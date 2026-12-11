@@ -1343,6 +1343,13 @@ pub(super) struct CEmitter<'m> {
     keep_at: Option<KeepAt>,
 }
 
+/// What [`CEmitter::cases`] calls to write the statements for a
+/// context calibrator's case: given the emitter, the case's calibrator
+/// (`None` for the default), the copy of the value and the indentation
+/// level.
+type CaseBody<'m, 'a> =
+    dyn Fn(&mut CEmitter<'m>, Option<&Calibrator>, &str, usize) + 'a;
+
 impl<'m> CEmitter<'m> {
     /// Writes a line.
     ///
@@ -1832,7 +1839,7 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         place: Place<'_>,
         err: &str,
-        body: &dyn Fn(&mut Self, Option<&Calibrator>, &str, usize),
+        body: &CaseBody<'m, '_>,
     ) {
         let recs = self.cx.recs;
         let v = format!("c{depth}");
@@ -7297,21 +7304,6 @@ fn wrapped(cond: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod wrapped_tests {
-    use super::wrapped;
-
-    #[test]
-    fn one_pair_only() {
-        assert_eq!(wrapped("x == 1"), "(x == 1)");
-        assert_eq!(wrapped("(x == 1)"), "(x == 1)");
-        assert_eq!(wrapped("(a) && (b)"), "((a) && (b))");
-        assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
-        assert_eq!(wrapped("(a == ')')"), "(a == ')')");
-        assert_eq!(wrapped("f(x)"), "(f(x))");
-    }
-}
-
 impl<'m> ReadItems<'m> for CEmitter<'m> {
     fn read_seek(&mut self, at: &At<'_>, s: &'m Seek) {
         let cx = self.cx;
@@ -7864,5 +7856,20 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         }
         self.e.line("}", at.depth + 1);
         self.e.line("}", at.depth);
+    }
+}
+
+#[cfg(test)]
+mod wrapped_tests {
+    use super::wrapped;
+
+    #[test]
+    fn one_pair_only() {
+        assert_eq!(wrapped("x == 1"), "(x == 1)");
+        assert_eq!(wrapped("(x == 1)"), "(x == 1)");
+        assert_eq!(wrapped("(a) && (b)"), "((a) && (b))");
+        assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
+        assert_eq!(wrapped("(a == ')')"), "(a == ')')");
+        assert_eq!(wrapped("f(x)"), "(f(x))");
     }
 }

@@ -421,9 +421,9 @@ pub const BATCH_LENGTH_BYTES: usize = 4;
 /// The length is always sent, so a receiver reads it and then the rest of
 /// the batch: two reads however many packets there are and however their
 /// sizes vary.  The packets carry no tags, so the receiver decodes them in
-/// the order the sender added them, with [`Batch::next`].  A packet with a
-/// value that takes the rest of the packet, and no packet length field,
-/// takes the rest of the batch, so it must come last.
+/// the order the sender added them, with [`Batch::next_packet`].  A packet
+/// with a value that takes the rest of the packet, and no packet length
+/// field, takes the rest of the batch, so it must come last.
 ///
 /// The capacity bounds the bytes after the length on both sides: adding a
 /// packet that would pass it fails with `TooLong`, and receiving a longer
@@ -624,12 +624,13 @@ impl Batch {
     }
 
     /// Decodes the next packet, which must be a `P`.
-    pub fn next<P: Packet>(&mut self) -> Result<P> {
+    pub fn next_packet<P: Packet>(&mut self) -> Result<P> {
         self.next_with(P::decode_prefix)
     }
 
-    /// Decodes the next packet with a decoder of its own: [`Batch::next`]
-    /// for packets that are not Rust's own, such as Python's.
+    /// Decodes the next packet with a decoder of its own:
+    /// [`Batch::next_packet`] for packets that are not Rust's own, such as
+    /// Python's.
     ///
     /// # Arguments
     ///
@@ -1366,7 +1367,7 @@ impl<'a> BitReader<'a> {
         n: Option<usize>,
         field: &'static str,
     ) -> Result<&'a [u8]> {
-        if self.pos % 8 != 0 {
+        if !self.pos.is_multiple_of(8) {
             return Err(PacketError::BadPosition { field });
         }
         let start = self.pos / 8;
@@ -1866,8 +1867,8 @@ impl<'a> BitReader<'a> {
         out: &mut S,
         field: &'static str,
     ) -> Result<()> {
-        self.need(n.checked_mul(8).unwrap_or(usize::MAX), field)?;
-        if self.pos % 8 == 0 && !self.lsb {
+        self.need(n.saturating_mul(8), field)?;
+        if self.pos.is_multiple_of(8) && !self.lsb {
             let start = self.pos / 8;
             // Past the end only when `n` is 0, which reads nothing.
             let got = self.data.get(start..start + n).unwrap_or(&[]);
@@ -2351,7 +2352,7 @@ pub fn checksum(
             let (mut k, mut total) = (0usize, 0u64);
             digits(data, start, end, field, |d| {
                 let mut d = d;
-                if (n - 1 - k) % 2 == 0 {
+                if (n - 1 - k).is_multiple_of(2) {
                     d *= 2;
                     if d > 9 {
                         d -= 9;
@@ -3508,7 +3509,7 @@ pub fn dec_decode(raw: u128, bits: u32, field: &'static str) -> Result<f64> {
         return Ok(0.0);
     }
     let frac = (raw & ((1 << f) - 1)) | (1 << f);
-    Ok(to_f64(neg, frac, exp - 129 - f as i32))
+    Ok(to_f64(neg, frac, exp - 129 - f))
 }
 
 /// Encodes a finite double as a DEC (VAX) float, rounding to the
@@ -4314,7 +4315,7 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
         }
         Inv => 1.0 / a,
         Factorial => {
-            if !(a >= 0.0) || a != math::floor(a) {
+            if a.is_nan() || a < 0.0 || a != math::floor(a) {
                 return f64::NAN;
             }
             if a > 170.0 {
@@ -4539,7 +4540,8 @@ pub fn dynamic_size(
 ) -> Result<usize> {
     let y = slope * x + intercept;
     let unit = unit as f64;
-    if !(y >= 0.0)
+    if y.is_nan()
+        || y < 0.0
         || math::fract(y) != 0.0
         || math::fract(y / unit) != 0.0
         || y / unit > max as f64
@@ -4709,12 +4711,12 @@ pub fn size_source(
     field: &'static str,
 ) -> Result<i64> {
     let bad = PacketError::BadSize { field };
-    if n % factor != 0 {
+    if !n.is_multiple_of(factor) {
         return Err(bad);
     }
     let y = ((n / factor) as f64) * unit as f64;
     let v = (y - intercept) / slope;
-    if !(v.abs() < 9.2e18) {
+    if v.is_nan() || v.abs() >= 9.2e18 {
         return Err(bad);
     }
     let x = math::floor(v + 0.5);
@@ -5216,7 +5218,10 @@ fn read_terminated<S: ByteSink>(
         r.bytes_to(&mut win[wn..wn + unit], field)?;
         wn += unit;
         total += unit;
-        if wn >= t && (total - t) % unit == 0 && &win[wn - t..wn] == term {
+        if wn >= t
+            && (total - t).is_multiple_of(unit)
+            && &win[wn - t..wn] == term
+        {
             return b.append(&win[..wn - t], field);
         }
         // What can no longer start the terminator is content.
@@ -5463,7 +5468,7 @@ fn decode_into<D: Decoded>(
     }
     let n = d.input().len();
     let (mut i, le) = bom(cs, d.input(), field)?;
-    if (n - i) % cs.unit() != 0 {
+    if !(n - i).is_multiple_of(cs.unit()) {
         return Err(bad);
     }
     while i < n {
@@ -7617,7 +7622,7 @@ mod tests {
     /// The bit, 0 or 1.
     fn oracle_bit(v: u128, n: u32, t: u32, lsb: bool, order: ByteOrder) -> u8 {
         let (j, i, groups) = (t / 8, t % 8, n.div_ceil(8));
-        let m = if j + 1 < groups || n % 8 == 0 {
+        let m = if j + 1 < groups || n.is_multiple_of(8) {
             8
         } else {
             n % 8

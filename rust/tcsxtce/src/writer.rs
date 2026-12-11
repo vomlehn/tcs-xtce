@@ -542,7 +542,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// `NoSpace` if the buffer can't hold them.
     pub fn bytes(&mut self, data: &[u8]) -> Result<()> {
-        if self.pos % 8 != 0 || self.lsb {
+        if !self.pos.is_multiple_of(8) || self.lsb {
             for &b in data {
                 self.tag(8, u64::from(b))?;
             }
@@ -687,7 +687,7 @@ impl<S: Sink> Writer<S> {
         F: FnOnce(&[u8], &mut [u8]) -> Made,
     {
         let start = self.pos;
-        if self.pos % 8 != 0 {
+        if !self.pos.is_multiple_of(8) {
             return Err(PacketError::BadPosition { field });
         }
         self.bytes(data)?;
@@ -727,7 +727,7 @@ impl<S: Sink> Writer<S> {
     {
         let a = self.pos / 8;
         let f = f.ok_or(PacketError::NotInvertible { field })?;
-        if self.pos % 8 != 0 {
+        if !self.pos.is_multiple_of(8) {
             return Err(PacketError::BadPosition { field });
         }
         self.buf.room(

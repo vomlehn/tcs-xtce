@@ -166,21 +166,19 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
         .collect();
     let mut ws = Workspace::new(plan);
     let root = |key: &str| {
-        model
+        *model
             .roots
             .iter()
             .find(|r| r.get(&model.recs).key == key)
             .unwrap_or_else(|| panic!("no tree {key}"))
-            .clone()
     };
     let tm = root("/Demo/CCSDSPacket");
     let tc = root("/Demo/CCSDSCommand");
-    let hk = model
+    let hk = *model
         .nodes
         .iter()
         .find(|n| n.get(&model.recs).key == "/Demo/Housekeeping")
-        .unwrap()
-        .clone();
+        .unwrap();
     let vectors = std::fs::read_to_string(mission_file("vectors.txt")).unwrap();
     let expected =
         std::fs::read_to_string(mission_file("vectors.expected")).unwrap();

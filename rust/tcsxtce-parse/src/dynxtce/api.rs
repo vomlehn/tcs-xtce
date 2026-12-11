@@ -604,12 +604,12 @@ impl Mission {
         self.nodes.iter().find_map(|n| {
             n.node.get(recs).fields.iter().find_map(|(_, l)| {
                 let l = l.get(recs);
-                let (first, count) = self.slot_run(&l)?;
+                let (first, count) = self.slot_run(l)?;
                 if !(first..first + count).contains(&slot) {
                     return None;
                 }
                 let v = scratch.work.vals.val(l.id)?;
-                nth_scalar(v, &l.vt(), slot - first, false)
+                nth_scalar(v, l.vt(), slot - first, false)
             })
         })
     }
@@ -1309,8 +1309,9 @@ fn scatter(vt: &VType, v: Option<&Val>, slots: &mut Values, at: &mut usize) {
             }
         }
         (Encoding::Array(e), Some(Val::Arr(xs, used))) => {
-            for i in 0..array_len(e) {
-                scatter(&e.elem, (i < *used).then(|| &xs[i]), slots, at);
+            let held = xs[..*used].iter().map(Some);
+            for x in held.chain(std::iter::repeat(None)).take(array_len(e)) {
+                scatter(&e.elem, x, slots, at);
             }
         }
         (Encoding::Aggregate(_) | Encoding::Array(_), _) => {
@@ -1774,11 +1775,9 @@ impl Store {
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {
-                if vt.wide() {
-                    if let Err(_) = interp::check_valid(&vt, &x) {
-                        self.values.restore(i as i64, x);
-                        return Err(SetError::OutOfRange);
-                    }
+                if vt.wide() && interp::check_valid(&vt, &x).is_err() {
+                    self.values.restore(i as i64, x);
+                    return Err(SetError::OutOfRange);
                 }
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
@@ -2143,12 +2142,12 @@ impl Mission {
         let id = self.node_id(&d.node);
         let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {
-            self.keep(&l.get(self.plan.recs()), scratch);
+            self.keep(l.get(self.plan.recs()), scratch);
         }
         // The values packing computes, packet lengths and checksums,
         // which a program may still read.
         for l in &self.nodes[id.index].computed {
-            self.keep(&l.get(self.plan.recs()), scratch);
+            self.keep(l.get(self.plan.recs()), scratch);
         }
         scratch.last = Some(id.index);
         Ok(id)
@@ -2182,7 +2181,7 @@ impl Mission {
             return;
         };
         let mut at = first;
-        scatter(&vt, Some(v), &mut scratch.values, &mut at);
+        scatter(vt, Some(v), &mut scratch.values, &mut at);
         let mut at = first;
         match scratch.work.raws.val(l.id) {
             Some(r) => {
@@ -2211,16 +2210,16 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
-                let t = self.plan.template(&l.vt());
+                let t = self.plan.template(l.vt());
                 let later = self.copy_names.later.contains(&l.id);
                 if !seen.insert(l.key.clone())
-                    && !(later && self.slot_run(&l).is_some())
+                    && !(later && self.slot_run(l).is_some())
                 {
                     // A second copy of the same value in one packet with no
                     // slots of its own has storage of its own.
                     by_id.insert(l.id, templates.len());
                     templates.push(t);
-                } else if self.slot_run(&l).is_none() {
+                } else if self.slot_run(l).is_none() {
                     // Shared by the packets whose values of it are of the
                     // same shape.
                     let w = *groups
@@ -2254,7 +2253,7 @@ impl Mission {
                     }
                     crate::model::Item::Value(v) => self
                         .plan
-                        .register_type_terms(&v.local.get(&model.recs).vt()),
+                        .register_type_terms(v.local.get(&model.recs).vt()),
                     _ => {}
                 }
             }
@@ -2281,10 +2280,10 @@ impl Mission {
                     if self.whole_by_id.contains_key(&l.id) {
                         continue;
                     }
-                    let Some((first, count)) = self.slot_run(&l) else {
+                    let Some((first, count)) = self.slot_run(l) else {
                         continue;
                     };
-                    match slot_offset(&l.vt(), path) {
+                    match slot_offset(l.vt(), path) {
                         Some(at) if at < count => put(first + at, lit),
                         _ => {}
                     }
@@ -2300,7 +2299,7 @@ impl Mission {
                 let Encoding::Aggregate(agg) = &e.elem.enc else {
                     continue;
                 };
-                let Some((first, count)) = self.slot_run(&l) else {
+                let Some((first, count)) = self.slot_run(l) else {
                     continue;
                 };
                 let per = slot_count(&e.elem).max(1);
@@ -2317,7 +2316,7 @@ impl Mission {
             }
             // The values it fixes, which no field holds.
             for (l, lit) in &nb.fixed.0 {
-                if let Some((first, 1)) = self.slot_run(&l.get(recs)) {
+                if let Some((first, 1)) = self.slot_run(l.get(recs)) {
                     put(first, lit);
                 }
             }
@@ -2355,11 +2354,11 @@ impl Mission {
             let read: Vec<(usize, usize)> = nb
                 .fields
                 .iter()
-                .filter_map(|(_, f)| self.slot_run(&f.get(recs)))
+                .filter_map(|(_, f)| self.slot_run(f.get(recs)))
                 .collect();
             let mut checks = Vec::new();
             for (l, lit) in &nb.fixed.0 {
-                let Some((slot, 1)) = self.slot_run(&l.get(recs)) else {
+                let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
                     continue;
                 };
                 if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
@@ -2392,7 +2391,7 @@ impl Mission {
                         _ => None,
                     })
                     .filter(|l| l.computed())
-                    .filter_map(|l| match self.slot_run(&l) {
+                    .filter_map(|l| match self.slot_run(l) {
                         Some((slot, 1)) => Some((slot, l.id)),
                         _ => None,
                     })
@@ -2493,7 +2492,7 @@ impl Mission {
             return Some((*s.first()?, s.len()));
         }
         let &(first, count) = self.owner_slots.get(l.key.as_str())?;
-        (slot_count(&l.vt()) == count).then_some((first, count))
+        (slot_count(l.vt()) == count).then_some((first, count))
     }
 
     /// Makes an alarm monitor with no samples, for
@@ -2531,7 +2530,7 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             alarms::validity(
-                &n.get(self.plan.recs()),
+                n.get(self.plan.recs()),
                 &scratch.work.vals,
                 &mut f,
             );
@@ -2573,7 +2572,7 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             alarms::levels(
-                &n.get(self.plan.recs()),
+                n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
                 &mut f,
@@ -2613,7 +2612,7 @@ impl Mission {
             let n = &self.nodes[i].node;
             let m = Some((monitor, &self.monitored, t));
             alarms::levels(
-                &n.get(self.plan.recs()),
+                n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
                 &mut f,
@@ -2647,7 +2646,7 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             alarms::outputs(
-                &n.get(self.plan.recs()),
+                n.get(self.plan.recs()),
                 &scratch.work.vals,
                 &mut f,
             );
@@ -2694,7 +2693,7 @@ impl Mission {
         for (_, l) in &n.get(self.plan.recs()).fields {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
-            if let Some(w) = self.whole_of(&l) {
+            if let Some(w) = self.whole_of(l) {
                 // A field with no slots, from its whole value.
                 if let Some(v) = values.wholes.val(w as i64) {
                     let mut x = ws.vals.take(l.id);
@@ -2703,12 +2702,12 @@ impl Mission {
                 }
                 continue;
             }
-            let Some((first, _)) = self.slot_run(&l) else {
+            let Some((first, _)) = self.slot_run(l) else {
                 continue;
             };
             let mut x = ws.vals.take(l.id);
             let mut at = first;
-            match gather(&vt, &mut x, values, &mut at) {
+            match gather(vt, &mut x, values, &mut at) {
                 Gathered::Whole => ws.vals.put(l.id, x),
                 Gathered::Missing => ws.vals.restore(l.id, x),
                 Gathered::BadShape => {
@@ -2762,12 +2761,12 @@ impl Mission {
         else {
             return RunError::Packet(e);
         };
-        let first = match self.whole_of(&l) {
+        let first = match self.whole_of(l) {
             Some(_) => None,
-            None => self.slot_run(&l).map(|r| r.0),
+            None => self.slot_run(l).map(|r| r.0),
         };
         RunError::Requires {
-            place: self.fault_place(node, &l, &f, first),
+            place: self.fault_place(node, l, &f, first),
             got: f.got,
             criterion: f.criterion,
         }
@@ -2923,17 +2922,17 @@ impl Mission {
                 continue;
             };
             let slots = match self.entry_by_id.contains_key(&l.id) {
-                true => self.slot_run(&l),
+                true => self.slot_run(l),
                 false => None,
             };
             match slots {
                 Some((first, _)) => {
                     self.check_copies(e, first, store)?;
-                    self.check_requires(node, &l, Some(first), ws)?;
-                    self.check_counted(&nb, &l, e, first, ws)?;
+                    self.check_requires(node, l, Some(first), ws)?;
+                    self.check_counted(nb, l, e, first, ws)?;
                 }
-                None if super::is_container_copies(&vt) => {
-                    self.check_requires(node, &l, None, ws)?;
+                None if super::is_container_copies(vt) => {
+                    self.check_requires(node, l, None, ws)?;
                 }
                 None => {}
             }
@@ -2966,7 +2965,7 @@ impl Mission {
         let Some(v) = ws.vals.val(l.id) else {
             return Ok(());
         };
-        match interp::copy_fault(&self.plan, l.id, &l.vt(), v, &ws.vals) {
+        match interp::copy_fault(&self.plan, l.id, l.vt(), v, &ws.vals) {
             Some(f) => Err(RunError::Requires {
                 place: self.fault_place(node, l, &f, first),
                 got: f.got,
@@ -3122,7 +3121,7 @@ impl Mission {
         };
         for (l, (c, _)) in &n.get(self.plan.recs()).derived.0 {
             let (l, c) = (l.get(self.plan.recs()), c.get(self.plan.recs()));
-            let Some((slot, 1)) = self.slot_run(&l) else {
+            let Some((slot, 1)) = self.slot_run(l) else {
                 continue;
             };
             // A value unpacking kept, or none, is worked out again.
@@ -3144,7 +3143,7 @@ impl Mission {
             let copies = self
                 .entry_by_id
                 .contains_key(&c.id)
-                .then(|| self.slot_run(&c))
+                .then(|| self.slot_run(c))
                 .flatten();
             return Err(match copies {
                 Some((first, _)) => RunError::Copies {

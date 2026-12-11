@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(fmt(100.0), "100.0");
         assert_eq!(fmt(f64::INFINITY), "INF");
         // Two shortest candidates are equally close; Python picks the even one.
-        assert_eq!(fmt(-830.72296142578125), "-830.7229614257812");
+        assert_eq!(fmt(-830.722_961_425_781_3), "-830.7229614257812");
         assert_eq!(fmt(5e-324), "5e-324");
         assert_eq!(fmt(-0.0), "-0.0");
     }

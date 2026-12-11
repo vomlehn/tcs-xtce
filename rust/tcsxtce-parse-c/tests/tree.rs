@@ -76,7 +76,7 @@ fn callbacks_stop_reading() {
         ..Default::default()
     };
     assert_eq!(xtce_observe(xml[..].into(), &obs, null_mut(), None), 0);
-    let stop = 1usize as *mut c_void;
+    let stop = std::ptr::dangling_mut::<c_void>();
     assert_eq!(xtce_observe(xml[..].into(), &obs, stop, None), 9);
 }
 

@@ -36,6 +36,10 @@ use crate::names::{snake, Namer};
 /// its order attribute, and which segment of the value it is.
 type Part = (Mut<Segment>, Option<i64>, i64);
 
+/// A value still incomplete in an entry list: its name, its Local, the
+/// bits of its encoding, and its segments so far.
+type Group = (String, Shared<Local>, Option<i64>, Vec<Part>);
+
 /// The segments of an entry list, as `one_segment` collects them.
 #[derive(Default)]
 pub struct Segs {
@@ -43,7 +47,7 @@ pub struct Segs {
     counts: HashMap<String, i64>,
     /// The values still incomplete, in the order first seen: each one's
     /// Local, the bits of its encoding, and its segments.
-    groups: Vec<(String, Shared<Local>, Option<i64>, Vec<Part>)>,
+    groups: Vec<Group>,
 }
 
 /// The names of the algorithms that transform the bits of a container's
@@ -96,7 +100,7 @@ pub enum EndSized {
     /// A number of bits.
     Bits(i64),
     /// The bits a span that values give takes.
-    Span(Span),
+    Span(Box<Span>),
 }
 
 /// Gives what an included container located from its container's end
@@ -123,7 +127,7 @@ pub fn included_sized(
     recs: &Records,
 ) -> Result<EndSized> {
     if let [Item::Value(v)] = got {
-        return Ok(EndSized::Value(v.local.clone()));
+        return Ok(EndSized::Value(v.local));
     }
     match static_end(got, -1, recs) {
         Some((bits, _)) => Ok(EndSized::Bits(bits)),
@@ -168,7 +172,7 @@ pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
     items
         .iter()
         .find_map(|i| match i {
-            Item::Value(v) => Some(EndSized::Value(v.local.clone())),
+            Item::Value(v) => Some(EndSized::Value(v.local)),
             _ => None,
         })
         .unwrap_or(EndSized::Bits(0))
@@ -593,7 +597,7 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             sc.binary_encoding.as_ref(),
-                            EndSized::Value(local.clone()),
+                            EndSized::Value(local),
                             &where_,
                             Some(scope),
                             path,
@@ -603,7 +607,7 @@ impl<'a> Compiler<'a> {
                         after = a;
                     }
                     out.push(Item::Value(Value {
-                        local: local.clone(),
+                        local,
                         assembled: 0,
                     }));
                     out.extend(after);
@@ -856,7 +860,7 @@ impl<'a> Compiler<'a> {
         let lc = self.raw_segment(&r, k, e.size_in_bits(), where_)?;
         let lc = self.repeat(lc, Some(rp), path, where_)?;
         let lc = self.bind(lc, scope, where_, arg_key)?;
-        scope.push(lc.clone());
+        scope.push(lc);
         Ok(vec![Item::Value(Value {
             local: lc,
             assembled: 0,
@@ -982,18 +986,18 @@ impl<'a> Compiler<'a> {
                     segs.groups.len() - 1
                 }
             };
-            let (local, total) = (segs.groups[gi].1.clone(), segs.groups[gi].2);
+            let (local, total) = (segs.groups[gi].1, segs.groups[gi].2);
             let seg = Mut::new(
                 &mut self.recs,
                 Segment {
-                    local: local.clone(),
+                    local,
                     bits,
                     total: total.unwrap_or(0),
                     shift: 0,
                     first: false,
                 },
             );
-            segs.groups[gi].3.push((seg.clone(), order, k));
+            segs.groups[gi].3.push((seg, order, k));
             let got: i64 = segs.groups[gi]
                 .3
                 .iter()
@@ -1008,7 +1012,7 @@ impl<'a> Compiler<'a> {
                 }
                 let parts = segs.groups.remove(gi).3;
                 assemble(&parts, where_, &r, &mut self.recs)?;
-                scope.push(local.clone());
+                scope.push(local);
                 return Ok(vec![
                     Item::Segment(seg),
                     Item::Value(Value {
@@ -1020,7 +1024,7 @@ impl<'a> Compiler<'a> {
             return Ok(vec![Item::Segment(seg)]);
         }
         let lc = self.raw_segment(&r, k, bits, where_)?;
-        scope.push(lc.clone());
+        scope.push(lc);
         Ok(vec![Item::Value(Value {
             local: lc,
             assembled: 0,
@@ -1116,7 +1120,7 @@ impl<'a> Compiler<'a> {
                     )
                     .expect("the segment among the items");
                 items[i] = Item::Value(Value {
-                    local: lc.clone(),
+                    local: lc,
                     assembled: 0,
                 });
                 scope.push(lc);
@@ -1303,7 +1307,7 @@ impl<'a> Compiler<'a> {
             out.push(Item::Cond(Cond {
                 criteria: vec![crit],
                 items: vec![Item::Value(Value {
-                    local: lc.clone(),
+                    local: lc,
                     assembled: 0,
                 })],
                 group,
@@ -1552,7 +1556,7 @@ impl<'a> Compiler<'a> {
         let mut after_previous = false;
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
-            EndSized::Span(sp) => (0, Some(sp)),
+            EndSized::Span(sp) => (0, Some(*sp)),
             EndSized::Value(l) => {
                 let vt = l.get(&self.recs).vt().clone();
                 match (fixed_bits(&vt), span_of(&vt)) {
@@ -1582,7 +1586,7 @@ impl<'a> Compiler<'a> {
         // gives.
         let (fixed, dist) = match &es.offset {
             Count::Int(o) => (*o, None),
-            Count::Dyn(d) => (0, Some(d.clone())),
+            Count::Dyn(d) => (0, Some((**d).clone())),
         };
         let size = if has_transform(be) {
             // Its end is that of its bytes before the transform.
@@ -1604,14 +1608,14 @@ impl<'a> Compiler<'a> {
             || self.resolve.get("overlap") == "refuse";
         let (place, after) = match size {
             Some(IntValue::Int(size)) => (
-                Item::Seek(Seek {
+                Item::Seek(Box::new(Seek {
                     from_start: Some(es.start),
                     offset: Count::Int(size - fixed - bits),
                     back: 0,
                     ahead,
                     span,
                     dist,
-                }),
+                })),
                 Vec::new(),
             ),
             Some(IntValue::Dyn(d)) if scope.is_some() => {
@@ -1619,14 +1623,14 @@ impl<'a> Compiler<'a> {
                     self.bind_dyn(&d, scope.unwrap(), where_, arg_key)?;
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 (
-                    Item::Seek(Seek {
+                    Item::Seek(Box::new(Seek {
                         from_start: Some(es.start),
-                        offset: Count::Dyn(off),
+                        offset: Count::Dyn(Box::new(off)),
                         back: fixed + bits,
                         ahead: true,
                         span,
                         dist,
-                    }),
+                    })),
                     Vec::new(),
                 )
             }
@@ -1649,11 +1653,11 @@ impl<'a> Compiler<'a> {
                          packet's end)"
                     ));
                 }
-                let place = Item::TailSeek(TailSeek {
+                let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
                     span,
                     dist,
-                });
+                }));
                 (place, self.tail_after(es, where_))
             }
         };
@@ -1781,7 +1785,7 @@ impl<'a> Compiler<'a> {
                 continue;
             };
             if let [Item::Value(v)] = &c.items[..] {
-                let local = v.local.clone();
+                let local = v.local;
                 let (s, after) = self.end_seek(
                     &es,
                     be,
@@ -1859,7 +1863,7 @@ impl<'a> Compiler<'a> {
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 return Ok(vec![Item::Fill(Fill {
                     start,
-                    size: Count::Dyn(off),
+                    size: Count::Dyn(Box::new(off)),
                     container: where_.into(),
                 })]);
             }
@@ -1977,7 +1981,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Item> {
         let local = self.repeat(local, rp, path, where_)?;
         let local = self.bind(local, values, where_, arg_key)?;
-        values.push(local.clone());
+        values.push(local);
         Ok(Item::Value(Value {
             local,
             assembled: 0,
@@ -2326,7 +2330,7 @@ impl<'a> Compiler<'a> {
                         let mut p = vec![PathStep::Field(mem.ident.clone())];
                         p.extend(cr.path.iter().cloned());
                         let new = Criterion {
-                            local: this.clone(),
+                            local: this,
                             op: cr.op.clone(),
                             value: cr.value.clone(),
                             text: cr.text.clone(),
@@ -2398,8 +2402,8 @@ impl<'a> Compiler<'a> {
                         Some(XformEnc {
                             raw,
                             dyn_: t.dyn_.clone(),
-                            decode: t.decode.clone(),
-                            encode: t.encode.clone(),
+                            decode: t.decode,
+                            encode: t.encode,
                             cap: t.cap,
                             time: false,
                         }),
@@ -2449,7 +2453,7 @@ impl<'a> Compiler<'a> {
                         optional,
                     };
                     members.push(mem.clone());
-                    fields.push(CopyField::Value(local.clone()));
+                    fields.push(CopyField::Value(*local));
                     match idents.iter_mut().find(|i| i.0 == local.index()) {
                         Some(i) => i.1 = mem,
                         None => idents.push((local.index(), mem)),
@@ -2511,8 +2515,8 @@ impl<'a> Compiler<'a> {
                 &mut self.recs,
                 Transform {
                     items: body,
-                    decode: x.decode.clone(),
-                    encode: x.encode.clone(),
+                    decode: x.decode,
+                    encode: x.encode,
                     raw: x.dyn_.is_none().then_some(x.raw),
                     dyn_: x.dyn_.clone(),
                     cap: x.cap,
@@ -2533,7 +2537,7 @@ impl<'a> Compiler<'a> {
             Encoding::Aggregate(AggregateEnc {
                 members,
                 checks,
-                this: Some(this.clone()),
+                this: Some(this),
                 body: Some(Arc::new(CopyBody {
                     bits: static_end(&body, m, &self.recs).map(|e| e.0),
                     most,
@@ -2577,7 +2581,7 @@ impl<'a> Compiler<'a> {
         r: &Require,
     ) -> MemberFix {
         let check = Criterion {
-            local: this.clone(),
+            local: *this,
             op: "==".into(),
             value: Some(value.clone()),
             text: text.clone(),
@@ -2634,7 +2638,7 @@ impl<'a> Compiler<'a> {
         let locs: Vec<Shared<Local>> = items
             .iter()
             .filter_map(|i| match i {
-                Item::Value(v) => Some(v.local.clone()),
+                Item::Value(v) => Some(v.local),
                 _ => None,
             })
             .collect();
@@ -2860,7 +2864,7 @@ impl<'a> Compiler<'a> {
                     ),
                 ));
             }
-            return Ok(n.clone());
+            return Ok(*n);
         }
         let (path, sc) = self.containers.get(key).unwrap().clone();
         let node = Shared::new(
@@ -2874,7 +2878,7 @@ impl<'a> Compiler<'a> {
                 ..Node::default()
             },
         );
-        self.nodes.insert(key.clone(), node.clone());
+        self.nodes.insert(key.clone(), node);
         self.set_node_place(&node, key, sc.at);
         match self.tm_build(&node, key, &path, sc) {
             Ok(()) => {}
@@ -2886,7 +2890,7 @@ impl<'a> Compiler<'a> {
             }
         }
         node.get_mut(&mut self.recs).building = false;
-        self.order.push(node.clone());
+        self.order.push(node);
         Ok(node)
     }
 
@@ -2922,7 +2926,7 @@ impl<'a> Compiler<'a> {
                     b.get(&self.recs).key
                 ));
             }
-            node.get_mut(&mut self.recs).base = Some(b.clone());
+            node.get_mut(&mut self.recs).base = Some(b);
             scope = b.scope(&self.recs);
             if let Some(rc) = &bc.restriction_criteria {
                 let crit = self.match_(
@@ -2955,7 +2959,7 @@ impl<'a> Compiler<'a> {
             items.extend(self.tm_items(
                 sc,
                 path,
-                &[key.clone()],
+                std::slice::from_ref(key),
                 m,
                 &mut scope,
                 false,
@@ -2964,8 +2968,14 @@ impl<'a> Compiler<'a> {
                 self.wrap_transform(be, items, m, &where_, path, &nkey, None)?;
             node.get_mut(&mut self.recs).items = wrapped;
         } else {
-            let items =
-                self.tm_items(sc, path, &[key.clone()], 0, &mut scope, false)?;
+            let items = self.tm_items(
+                sc,
+                path,
+                std::slice::from_ref(key),
+                0,
+                &mut scope,
+                false,
+            )?;
             node.get_mut(&mut self.recs).items = items;
             let pad = self.packet_pad(key, node, &where_, &scope)?;
             node.get_mut(&mut self.recs).items.extend(pad);
@@ -3027,7 +3037,7 @@ fn assemble(
 ) -> Result<()> {
     let orders: Vec<Option<i64>> = parts.iter().map(|p| p.1).collect();
     let ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
-        parts.iter().map(|p| p.0.clone()).collect()
+        parts.iter().map(|p| p.0).collect()
     } else {
         let mut seen = std::collections::HashSet::new();
         if orders.iter().any(|o| o.is_none() || !seen.insert(*o)) {
@@ -3037,7 +3047,7 @@ fn assemble(
         }
         let mut sorted: Vec<&Part> = parts.iter().collect();
         sorted.sort_by_key(|p| p.1);
-        sorted.into_iter().map(|p| p.0.clone()).collect()
+        sorted.into_iter().map(|p| p.0).collect()
     };
     let mut left = parts[0].0.get(recs).total;
     for s in ranked {
@@ -3220,7 +3230,7 @@ fn sized_by_fixed(
     };
     let y = d.slope * x + d.intercept;
     let unit = d.unit.max(1) as f64;
-    if !(y >= 0.0) || y.fract() != 0.0 || (y / unit).fract() != 0.0 {
+    if y.is_nan() || y < 0.0 || y.fract() != 0.0 || (y / unit).fract() != 0.0 {
         return Err(format!(
             "{y} isn't a whole, non-negative number of its units"
         ));
@@ -3234,12 +3244,12 @@ fn sized_by_fixed(
         Encoding::Array(e) => {
             let sizes: Vec<Option<i64>> =
                 e.sizes.iter().map(|s| Some(s.unwrap_or(n))).collect();
-            Encoding::Array(ArrayEnc {
+            Encoding::Array(Box::new(ArrayEnc {
                 count: Count::Int(n * d.factor.max(1)),
                 shape: sizes.iter().map(|s| s.unwrap_or(n)).collect(),
                 sizes,
-                ..e.clone()
-            })
+                ..*e.clone()
+            }))
         }
         Encoding::String(e) => Encoding::String(StringEnc {
             fixed_bits: Some(n * 8),

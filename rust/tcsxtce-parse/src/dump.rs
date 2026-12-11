@@ -250,13 +250,17 @@ pub enum Tree {
     Elem(&'static str),
 }
 
+/// The shared records turned into trees, by address: each one's class
+/// name and its fields, by name.
+type SharedTrees = HashMap<usize, (&'static str, Vec<(&'static str, Tree)>)>;
+
 /// What turning the model into a [`Tree`] keeps track of.
 pub struct Cx<'r> {
     /// The model's records, which handles are indices into.
     pub recs: &'r Records,
     /// Each shared record turned so far, by address: its class name and
     /// fields.
-    shared: HashMap<usize, (&'static str, Vec<(&'static str, Tree)>)>,
+    shared: SharedTrees,
     /// The value records being turned, by address and class, so that one
     /// reached inside itself is written as [`Tree::Above`].
     open: HashSet<(usize, &'static str)>,
@@ -632,7 +636,7 @@ pub fn float(x: f64) -> String {
 /// dumper.
 struct Writer<'a> {
     /// The shared records, by address.
-    shared: &'a HashMap<usize, (&'static str, Vec<(&'static str, Tree)>)>,
+    shared: &'a SharedTrees,
     /// How often each shared record is reached, from the first pass.
     seen: HashMap<usize, usize>,
     /// The number given to each shared record written so far.

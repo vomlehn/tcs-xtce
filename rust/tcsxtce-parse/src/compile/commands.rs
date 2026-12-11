@@ -713,7 +713,7 @@ impl<'a> Compiler<'a> {
         // Messages are named apart from containers.
         let mut mkey = vec!["message".to_string()];
         mkey.extend(key.iter().cloned());
-        self.nodes.insert(mkey, node.clone());
+        self.nodes.insert(mkey, node);
         self.set_node_place(&node, key, m.at);
         let where_ = format!("message {}", node.get(&self.recs).key);
         let built: Result<()> = (|| {
@@ -726,7 +726,7 @@ impl<'a> Compiler<'a> {
                     base.get(&self.recs).key
                 ));
             }
-            node.get_mut(&mut self.recs).base = Some(base.clone());
+            node.get_mut(&mut self.recs).base = Some(base);
             let crit = self.match_(
                 CritRef::match_criteria(&m.match_criteria),
                 &path,
@@ -740,7 +740,7 @@ impl<'a> Compiler<'a> {
                 ));
             }
             node.get_mut(&mut self.recs).criteria = crit;
-            base.get_mut(&mut self.recs).children.push(node.clone());
+            base.get_mut(&mut self.recs).children.push(node);
             Ok(())
         })();
         match built {
@@ -752,7 +752,7 @@ impl<'a> Compiler<'a> {
                 n.base = None;
             }
         }
-        self.order.push(node.clone());
+        self.order.push(node);
         Ok(node)
     }
 
@@ -786,7 +786,7 @@ impl<'a> Compiler<'a> {
                     ),
                 ));
             }
-            return Ok(n.clone());
+            return Ok(*n);
         }
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let node = Shared::new(
@@ -800,7 +800,7 @@ impl<'a> Compiler<'a> {
                 ..Node::default()
             },
         );
-        self.nodes.insert(nkey, node.clone());
+        self.nodes.insert(nkey, node);
         self.set_node_place(&node, key, mc.at);
         match self.tc_build(&node, key, &path, mc) {
             Ok(()) => {}
@@ -812,7 +812,7 @@ impl<'a> Compiler<'a> {
             }
         }
         node.get_mut(&mut self.recs).building = false;
-        self.order.push(node.clone());
+        self.order.push(node);
         Ok(node)
     }
 
@@ -851,7 +851,7 @@ impl<'a> Compiler<'a> {
                     b.get(&self.recs).key
                 ));
             }
-            node.get_mut(&mut self.recs).base = Some(b.clone());
+            node.get_mut(&mut self.recs).base = Some(b);
             let inherited = self
                 .node_assign
                 .get(&b.index())
@@ -900,14 +900,14 @@ impl<'a> Compiler<'a> {
                 let owner = self.nodes.get(&mc_node_key(&owner)).cloned();
                 // The container of its BaseMetaCommand, or, through bases
                 // with no CommandContainer of their own, theirs.
-                let mut b = base.clone();
-                while let Some(n) = b.clone() {
+                let mut b = base;
+                while let Some(n) = b {
                     if owner.as_ref().is_some_and(|o| o.same(&n))
                         || self.node_edc.contains_key(&n.index())
                     {
                         break;
                     }
-                    b = n.get(&self.recs).base.clone();
+                    b = n.get(&self.recs).base;
                 }
                 let same = match (&b, &owner) {
                     (Some(b), Some(n)) => b.same(n),
@@ -1071,7 +1071,7 @@ impl<'a> Compiler<'a> {
         assigned: Assigned,
         where_: &str,
     ) -> Result<()> {
-        let base = node.get(&self.recs).base.clone();
+        let base = node.get(&self.recs).base;
         let before = base.map(|b| b.scope(&self.recs)).unwrap_or_default();
         let after = node.scope(&self.recs);
         let mut a = Assign {
@@ -1366,7 +1366,7 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             be,
-                            EndSized::Value(local.clone()),
+                            EndSized::Value(local),
                             where_,
                             Some(values),
                             path,
@@ -1376,7 +1376,7 @@ impl<'a> Compiler<'a> {
                         after = a;
                     }
                     out.push(Item::Value(Value {
-                        local: local.clone(),
+                        local,
                         assembled: 0,
                     }));
                     out.extend(after);
@@ -1920,21 +1920,21 @@ impl<'a> Compiler<'a> {
                     let (mut d, rng) =
                         self.bind_dyn(&d, values, where_, arg_key)?;
                     d.max = dyn_units(&d, &rng, MAX_FIELD_BITS / step.max(1));
-                    Ok(Count::Dyn(d))
+                    Ok(Count::Dyn(Box::new(d)))
                 }
             };
             let count = match bound(count, bits)? {
                 // XTCE: "The value must be positive".
-                Count::Dyn(d) => Count::Dyn(DynSize {
+                Count::Dyn(d) => Count::Dyn(Box::new(DynSize {
                     positive: true,
-                    ..d
-                }),
+                    ..*d
+                })),
                 c => c,
             };
             let gap = bound(gap, 1)?;
             return Ok(vec![Item::Fixed(Fixed {
                 bits,
-                value: value.into(),
+                value,
                 count,
                 gap,
             })]);
@@ -1943,7 +1943,10 @@ impl<'a> Compiler<'a> {
         let mut out = Vec::new();
         for i in 0..count {
             if i != 0 && gap != 0 {
-                out.push(Item::Seek(Seek::new(None, Count::Int(gap))));
+                out.push(Item::Seek(Box::new(Seek::new(
+                    None,
+                    Count::Int(gap),
+                ))));
             }
             out.extend(one.iter().cloned());
         }
@@ -1965,11 +1968,11 @@ impl<'a> Compiler<'a> {
 fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
     if let [Item::Fixed(f)] = got {
         if f.varies() {
-            return EndSized::Span(crate::model::Span {
+            return EndSized::Span(Box::new(crate::model::Span {
                 count: f.count.clone(),
                 each: f.bits,
                 gap: f.gap.clone(),
-            });
+            }));
         }
     }
     let bits = super::layout::static_end(got, -1, recs)

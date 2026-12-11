@@ -348,7 +348,7 @@ impl<'a> Compiler<'a> {
             out.iter().chain(&verified).cloned().collect();
         stale_checks(node, &all, where_, &self.recs)?;
         for c in &all {
-            let cl = c.get(&self.recs).local.clone();
+            let cl = c.get(&self.recs).local;
             if criteria
                 .iter()
                 .flat_map(|t| t.locals(&self.recs))
@@ -369,7 +369,7 @@ impl<'a> Compiler<'a> {
                 })
                 .collect();
         let pos = |c: &Shared<Check>| {
-            let l = c.get(&self.recs).local.clone();
+            let l = c.get(&self.recs).local;
             // The last Value of the local, as the Python's dict keeps.
             order
                 .iter()
@@ -405,7 +405,7 @@ impl<'a> Compiler<'a> {
         checks: &[Shared<Check>],
         where_: &str,
     ) -> Result<()> {
-        let cl = c.get(&self.recs).local.clone();
+        let cl = c.get(&self.recs).local;
         let holders: Vec<Mut<Transform>> =
             walk(&node.all_items(&self.recs), true, &self.recs)
                 .into_iter()
@@ -461,7 +461,7 @@ impl<'a> Compiler<'a> {
         let later: Vec<Shared<Local>> = checks
             .iter()
             .filter(|k| !k.same(c))
-            .map(|k| k.get(&self.recs).local.clone())
+            .map(|k| k.get(&self.recs).local)
             .collect();
         let in_later = |l: &Shared<Local>| later.iter().any(|x| x.same(l));
         let mut back = 0;
@@ -533,7 +533,7 @@ impl<'a> Compiler<'a> {
                         }
                     }
                 }
-                c.get_mut(&mut self.recs).late = Some(outer.clone());
+                c.get_mut(&mut self.recs).late = Some(outer);
                 outer.get_mut(&mut self.recs).keeps = true;
                 return Ok(());
             }
@@ -566,7 +566,7 @@ impl<'a> Compiler<'a> {
             .unwrap()
             .get_mut(&mut self.recs)
             .patches
-            .push(c.clone());
+            .push(*c);
         Ok(())
     }
 
@@ -633,7 +633,7 @@ fn stale_checks(
             .unwrap_or(default)
     };
     for c in checks {
-        let Some(late) = c.get(recs).late.clone() else {
+        let Some(late) = c.get(recs).late else {
             continue;
         };
         let at = flat

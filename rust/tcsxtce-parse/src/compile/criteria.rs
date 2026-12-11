@@ -574,9 +574,9 @@ pub fn instance_of(
         ));
     }
     if instance == 0 && res.get("instance-zero") == "first" {
-        return Ok(Some(found[found.len() - 1].clone()));
+        return Ok(Some(*found[found.len() - 1]));
     }
-    Ok(Some(found[(-instance) as usize].clone()))
+    Ok(Some(*found[(-instance) as usize]))
 }
 
 /// Reads bytes from hexadecimal as Python's `bytes.fromhex` does: pairs of
@@ -1578,7 +1578,7 @@ fn label_term(
         Term::Criterion(Shared::new(
             recs,
             Criterion {
-                local: local.clone(),
+                local: *local,
                 op: o.into(),
                 value: Some(Lit::Int(v.into())),
                 text: text.into(),
@@ -2390,13 +2390,13 @@ impl Compiler<'_> {
         Ok(Term::Criterion(Shared::new(
             &mut self.recs,
             Criterion {
-                local: a.local.clone(),
+                local: a.local,
                 op: op.into(),
                 value: None,
                 text,
                 path: a.path.clone(),
                 target: Some(a.compared()),
-                other: Some(b.local.clone()),
+                other: Some(b.local),
                 other_path: b.path.clone(),
                 other_target: Some(b.compared()),
                 raw: a.kept(),
@@ -2495,7 +2495,7 @@ impl Compiler<'_> {
         Term::Criterion(Shared::new(
             &mut self.recs,
             Criterion {
-                local: s.local.clone(),
+                local: s.local,
                 op: op.into(),
                 value: Some(v),
                 text: text.into(),

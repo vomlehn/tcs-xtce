@@ -49,3 +49,6 @@ coremath-c = ["tcsxtce/coremath-c"]
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

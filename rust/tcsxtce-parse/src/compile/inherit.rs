@@ -484,7 +484,8 @@ fn yamcs(t: &XType, base: &XType, mut out: XType, notes: &mut Notes) -> XType {
         }};
     }
     match (&mut out, t, base) {
-        (XType::P(o), XType::P(t), XType::P(b)) => match (o, t, b) {
+        (XType::P(o), XType::P(t), XType::P(b)) => match (&mut **o, &**t, &**b)
+        {
             (
                 P::StringParameterType(o),
                 P::StringParameterType(t),
@@ -517,7 +518,8 @@ fn yamcs(t: &XType, base: &XType, mut out: XType, notes: &mut Notes) -> XType {
             ) => kind!(o, t, b, BooleanParameterChoice),
             _ => {}
         },
-        (XType::A(o), XType::A(t), XType::A(b)) => match (o, t, b) {
+        (XType::A(o), XType::A(t), XType::A(b)) => match (&mut **o, &**t, &**b)
+        {
             (
                 A::StringArgumentType(o),
                 A::StringArgumentType(t),
@@ -596,7 +598,8 @@ fn green_book(
         }};
     }
     match (&mut out, t, base) {
-        (XType::P(o), XType::P(t), XType::P(b)) => match (o, t, b) {
+        (XType::P(o), XType::P(t), XType::P(b)) => match (&mut **o, &**t, &**b)
+        {
             (
                 P::StringParameterType(o),
                 P::StringParameterType(t),
@@ -696,7 +699,8 @@ fn green_book(
             ) => time!(o, t, b),
             _ => {}
         },
-        (XType::A(o), XType::A(t), XType::A(b)) => match (o, t, b) {
+        (XType::A(o), XType::A(t), XType::A(b)) => match (&mut **o, &**t, &**b)
+        {
             (
                 A::StringArgumentType(o),
                 A::StringArgumentType(t),

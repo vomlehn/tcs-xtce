@@ -82,7 +82,7 @@ pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
 /// * `out` - Where its ValueRefs go, in the order the tree holds them.
 pub fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
     match e {
-        Expr::Value(v) => out.push(v.clone()),
+        Expr::Value(v) => out.push(*v),
         Expr::Op(_, args) => {
             for a in args {
                 expr_refs(a, out);
@@ -338,7 +338,7 @@ impl Compiler<'_> {
         let seek = |from, off| {
             let mut s = Seek::new(from, off);
             s.ahead = ahead;
-            Item::Seek(s)
+            Item::Seek(Box::new(s))
         };
         match reference {
             "containerStart" => Ok(vec![seek(Some(start), off)]),
@@ -386,7 +386,7 @@ impl Compiler<'_> {
     ) -> Result<Count> {
         let (mut off, rng) = self.bind_dyn(&d, scope, where_, arg_key)?;
         off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
-        Ok(Count::Dyn(off))
+        Ok(Count::Dyn(Box::new(off)))
     }
 
     /// Compiles a RepeatEntry's Count, as repeat-count reads it, and its
@@ -431,10 +431,10 @@ impl Compiler<'_> {
                          DiscreteLookupList, with repeat-count:green-book"
                     ))
                 }
-                IntValue::Dyn(d) => IntValue::Dyn(DynSize {
+                IntValue::Dyn(d) => IntValue::Dyn(Box::new(DynSize {
                     intercept: d.intercept + 1.0,
-                    ..d
-                }),
+                    ..*d
+                })),
             };
         }
         if let IntValue::Int(c) = count {
@@ -501,10 +501,10 @@ impl Compiler<'_> {
             IntValue::Int(1) => return Ok(local),
             IntValue::Int(c) => Count::Int(c),
             // XTCE: "The value must be positive".
-            IntValue::Dyn(d) => Count::Dyn(DynSize {
+            IntValue::Dyn(d) => Count::Dyn(Box::new(DynSize {
                 positive: true,
-                ..d
-            }),
+                ..*d
+            })),
         };
         let (shape, size) = match &count {
             Count::Int(c) => (vec![*c], Some(*c)),
@@ -514,7 +514,7 @@ impl Compiler<'_> {
             &vt.key,
             &vt.name,
             "array",
-            Encoding::Array(ArrayEnc {
+            Encoding::Array(Box::new(ArrayEnc {
                 elem: vt.clone(),
                 count,
                 gap,
@@ -522,7 +522,7 @@ impl Compiler<'_> {
                 starts: vec![0],
                 shape,
                 sizes: vec![size],
-            }),
+            })),
         );
         nvt.doc = vt.doc.clone();
         local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
@@ -599,8 +599,12 @@ impl Compiler<'_> {
                 format!("; {}", vt.doc)
             }
         );
-        let mut nvt =
-            VType::new(&vt.key, &vt.name, "array", Encoding::Array(enc));
+        let mut nvt = VType::new(
+            &vt.key,
+            &vt.name,
+            "array",
+            Encoding::Array(Box::new(enc)),
+        );
         nvt.doc = doc;
         local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
         Ok(local)
@@ -678,16 +682,16 @@ impl Compiler<'_> {
                     let (mut b, rng) =
                         self.bind_dyn(g, scope, where_, arg_key)?;
                     b.max = dyn_units(&b, &rng, MAX_FIELD_BITS);
-                    gap = Count::Dyn(b);
+                    gap = Count::Dyn(Box::new(b));
                     gap_bound = true;
                 }
             }
             if !Arc::ptr_eq(&elem, &e.elem) || gap_bound {
-                let enc = Encoding::Array(ArrayEnc {
+                let enc = Encoding::Array(Box::new(ArrayEnc {
                     elem,
                     gap,
-                    ..e.clone()
-                });
+                    ..*e.clone()
+                }));
                 vt = Arc::new(VType {
                     enc,
                     ..(*vt).clone()
@@ -785,7 +789,10 @@ impl Compiler<'_> {
                     return Ok(vt.clone());
                 }
                 Ok(Arc::new(VType {
-                    enc: Encoding::Array(ArrayEnc { elem, ..e.clone() }),
+                    enc: Encoding::Array(Box::new(ArrayEnc {
+                        elem,
+                        ..*e.clone()
+                    })),
                     ..(**vt).clone()
                 }))
             }
@@ -1239,7 +1246,7 @@ impl Compiler<'_> {
                 let mut back =
                     Seek::new(Some(from), Count::Int(off - k - bits));
                 back.ahead = s.ahead;
-                items[at] = Item::Seek(back);
+                items[at] = Item::Seek(Box::new(back));
                 return Ok(loc);
             }
         }
@@ -1256,10 +1263,10 @@ impl Compiler<'_> {
         let given: i64 = loc
             .iter()
             .filter_map(|i| match i {
-                Item::Seek(Seek {
-                    offset: Count::Int(o),
-                    ..
-                }) => Some(*o),
+                Item::Seek(s) => match s.offset {
+                    Count::Int(o) => Some(o),
+                    Count::Dyn(_) => None,
+                },
                 _ => None,
             })
             .sum();
@@ -1273,7 +1280,7 @@ impl Compiler<'_> {
         Ok(if k != 0 {
             let mut s = Seek::new(None, Count::Int(k));
             s.ahead = ahead;
-            vec![Item::Seek(s)]
+            vec![Item::Seek(Box::new(s))]
         } else {
             Vec::new()
         })

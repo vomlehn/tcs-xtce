@@ -358,10 +358,10 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 let m = ca.context_match.expect("a context alarm's match");
                 contexts.push((
-                    AlarmContext::Unbound(Elem {
+                    AlarmContext::Unbound(Box::new(Elem {
                         value: m.clone(),
                         class: "ContextMatchType",
-                    }),
+                    })),
                     self.alarm_def(ca, vt, path, where_)?,
                 ));
             }
@@ -440,10 +440,10 @@ impl Compiler<'_> {
             let h = self.hook("alarm", &qname(&child(path, &alg.name)), 0);
             d.custom = Some(CustomAlarm::Unbound(
                 h,
-                Elem {
+                Box::new(Elem {
                     value: alg.clone(),
                     class: "InputAlgorithmType",
-                },
+                }),
             ));
         } else if let Some(ac) = a.conditions {
             let levels = [
@@ -457,10 +457,10 @@ impl Compiler<'_> {
                 if let Some(mc) = mc {
                     d.conditions.push((
                         i as i64 + 1,
-                        AlarmCriteria::Unbound(Elem {
+                        AlarmCriteria::Unbound(Box::new(Elem {
                             value: mc.clone(),
                             class: "MatchCriteriaType",
-                        }),
+                        })),
                     ));
                 }
             }
@@ -482,7 +482,7 @@ impl Compiler<'_> {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second: cr
                     .change_type
-                    .map_or(true, |c| c == x::ChangeSpanType::ChangePerSecond),
+                    .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond),
                 percent: cr.change_basis
                     == Some(x::ChangeBasisType::PercentageChange),
                 samples: cr

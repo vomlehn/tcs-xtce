@@ -214,12 +214,12 @@ pub fn span_of(vt: &VType) -> Option<Span> {
             gap: e.gap.clone(),
         }),
         Encoding::Binary(e) => e.dyn_.as_ref().map(|d| Span {
-            count: Count::Dyn(d.clone()),
+            count: Count::Dyn(Box::new(d.clone())),
             each: 8,
             gap: Count::Int(0),
         }),
         Encoding::String(e) => e.dyn_.as_ref().map(|d| Span {
-            count: Count::Dyn(d.clone()),
+            count: Count::Dyn(Box::new(d.clone())),
             each: 8,
             gap: Count::Int(0),
         }),
@@ -500,7 +500,7 @@ fn walk_aligned(
             Item::Value(v) => {
                 if v.assembled == 0 {
                     let l = v.local.get(recs);
-                    pos = advance(&l.vt(), pos, &l.name, where_)?;
+                    pos = advance(l.vt(), pos, &l.name, where_)?;
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,

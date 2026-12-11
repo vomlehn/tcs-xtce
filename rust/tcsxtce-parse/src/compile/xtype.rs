@@ -9,16 +9,40 @@ use crate::generated as x;
 #[derive(Debug, Clone)]
 pub enum XType {
     /// A parameter type.
-    P(x::ParameterTypeSetChoice),
+    P(Box<x::ParameterTypeSetChoice>),
     /// An argument type.
-    A(x::ArgumentTypeSetChoice),
+    A(Box<x::ArgumentTypeSetChoice>),
+}
+
+/// A parameter type or an argument type, borrowed from an [`XType`], so
+/// that a match can look inside it.
+#[derive(Debug, Clone, Copy)]
+pub enum XRef<'a> {
+    /// A parameter type.
+    P(&'a x::ParameterTypeSetChoice),
+    /// An argument type.
+    A(&'a x::ArgumentTypeSetChoice),
+}
+
+impl XType {
+    /// Borrows the type to match on what it holds.
+    ///
+    /// # Returns
+    ///
+    /// The type, borrowed.
+    pub fn view(&self) -> XRef<'_> {
+        match self {
+            XType::P(p) => XRef::P(p),
+            XType::A(a) => XRef::A(a),
+        }
+    }
 }
 
 /// Runs an expression on the struct inside whichever kind a type is.
 macro_rules! each {
     ($t:expr, $v:ident => $e:expr) => {
-        match $t {
-            XType::P(p) => match p {
+        match $t.view() {
+            XRef::P(p) => match p {
                 x::ParameterTypeSetChoice::StringParameterType($v) => $e,
                 x::ParameterTypeSetChoice::EnumeratedParameterType($v) => $e,
                 x::ParameterTypeSetChoice::IntegerParameterType($v) => $e,
@@ -30,7 +54,7 @@ macro_rules! each {
                 x::ParameterTypeSetChoice::ArrayParameterType($v) => $e,
                 x::ParameterTypeSetChoice::AggregateParameterType($v) => $e,
             },
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 x::ArgumentTypeSetChoice::StringArgumentType($v) => $e,
                 x::ArgumentTypeSetChoice::EnumeratedArgumentType($v) => $e,
                 x::ArgumentTypeSetChoice::IntegerArgumentType($v) => $e,
@@ -473,12 +497,12 @@ impl XType {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         use InitialValue::{Float, Int, Text};
-        match self {
-            XType::P(P::IntegerParameterType(t)) => t.initial_value.map(Int),
-            XType::A(A::IntegerArgumentType(t)) => t.initial_value.map(Int),
-            XType::P(P::FloatParameterType(t)) => t.initial_value.map(Float),
-            XType::A(A::FloatArgumentType(t)) => t.initial_value.map(Float),
-            XType::P(p) => match p {
+        match self.view() {
+            XRef::P(P::IntegerParameterType(t)) => t.initial_value.map(Int),
+            XRef::A(A::IntegerArgumentType(t)) => t.initial_value.map(Int),
+            XRef::P(P::FloatParameterType(t)) => t.initial_value.map(Float),
+            XRef::A(A::FloatArgumentType(t)) => t.initial_value.map(Float),
+            XRef::P(p) => match p {
                 P::StringParameterType(t) => t.initial_value.as_deref(),
                 P::EnumeratedParameterType(t) => t.initial_value.as_deref(),
                 P::BinaryParameterType(t) => t.initial_value.as_deref(),
@@ -490,7 +514,7 @@ impl XType {
                 P::IntegerParameterType(_) | P::FloatParameterType(_) => None,
             }
             .map(Text),
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 A::StringArgumentType(t) => t.initial_value.as_deref(),
                 A::EnumeratedArgumentType(t) => t.initial_value.as_deref(),
                 A::BinaryArgumentType(t) => t.initial_value.as_deref(),
@@ -513,8 +537,8 @@ impl XType {
     pub fn kind(&self) -> &'static str {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(p) => match p {
+        match self.view() {
+            XRef::P(p) => match p {
                 P::StringParameterType(_) => "StringParameterType",
                 P::EnumeratedParameterType(_) => "EnumeratedParameterType",
                 P::IntegerParameterType(_) => "IntegerParameterType",
@@ -526,7 +550,7 @@ impl XType {
                 P::ArrayParameterType(_) => "ArrayParameterType",
                 P::AggregateParameterType(_) => "AggregateParameterType",
             },
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 A::StringArgumentType(_) => "StringArgumentType",
                 A::EnumeratedArgumentType(_) => "EnumeratedArgumentType",
                 A::IntegerArgumentType(_) => "IntegerArgumentType",
@@ -558,12 +582,12 @@ impl XType {
     pub fn base_type(&self) -> Option<&str> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(P::ArrayParameterType(_))
-            | XType::P(P::AggregateParameterType(_))
-            | XType::A(A::ArrayArgumentType(_))
-            | XType::A(A::AggregateArgumentType(_)) => None,
-            XType::P(p) => match p {
+        match self.view() {
+            XRef::P(P::ArrayParameterType(_))
+            | XRef::P(P::AggregateParameterType(_))
+            | XRef::A(A::ArrayArgumentType(_))
+            | XRef::A(A::AggregateArgumentType(_)) => None,
+            XRef::P(p) => match p {
                 P::StringParameterType(t) => t.base_type.as_deref(),
                 P::EnumeratedParameterType(t) => t.base_type.as_deref(),
                 P::IntegerParameterType(t) => t.base_type.as_deref(),
@@ -574,7 +598,7 @@ impl XType {
                 P::AbsoluteTimeParameterType(t) => t.base_type.as_deref(),
                 _ => None,
             },
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 A::StringArgumentType(t) => t.base_type.as_deref(),
                 A::EnumeratedArgumentType(t) => t.base_type.as_deref(),
                 A::IntegerArgumentType(t) => t.base_type.as_deref(),
@@ -614,8 +638,8 @@ impl XType {
                 }
             };
         }
-        match (self, base) {
-            (XType::P(t), XType::P(b)) => XType::P(kinds!(
+        match (self.view(), base.view()) {
+            (XRef::P(t), XRef::P(b)) => XType::P(Box::new(kinds!(
                 t,
                 b,
                 P,
@@ -629,8 +653,8 @@ impl XType {
                     RelativeTimeParameterType,
                     AbsoluteTimeParameterType
                 ]
-            )),
-            (XType::A(t), XType::A(b)) => XType::A(kinds!(
+            ))),
+            (XRef::A(t), XRef::A(b)) => XType::A(Box::new(kinds!(
                 t,
                 b,
                 A,
@@ -644,7 +668,7 @@ impl XType {
                     RelativeTimeArgumentType,
                     AbsoluteTimeArgumentType
                 ]
-            )),
+            ))),
             _ => panic!("a base type of another kind"),
         }
     }
@@ -657,12 +681,12 @@ impl XType {
     pub fn ancillary_data_set(&self) -> Option<&x::AncillaryDataSetType> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(P::ArrayParameterType(_))
-            | XType::P(P::AggregateParameterType(_))
-            | XType::A(A::ArrayArgumentType(_))
-            | XType::A(A::AggregateArgumentType(_)) => None,
-            XType::P(p) => match p {
+        match self.view() {
+            XRef::P(P::ArrayParameterType(_))
+            | XRef::P(P::AggregateParameterType(_))
+            | XRef::A(A::ArrayArgumentType(_))
+            | XRef::A(A::AggregateArgumentType(_)) => None,
+            XRef::P(p) => match p {
                 P::StringParameterType(t) => t.ancillary_data_set.as_ref(),
                 P::EnumeratedParameterType(t) => t.ancillary_data_set.as_ref(),
                 P::IntegerParameterType(t) => t.ancillary_data_set.as_ref(),
@@ -677,7 +701,7 @@ impl XType {
                 }
                 _ => None,
             },
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 A::StringArgumentType(t) => t.ancillary_data_set.as_ref(),
                 A::EnumeratedArgumentType(t) => t.ancillary_data_set.as_ref(),
                 A::IntegerArgumentType(t) => t.ancillary_data_set.as_ref(),
@@ -700,8 +724,8 @@ impl XType {
     pub fn data_encoding(&self) -> Option<EncRef<'_>> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(p) => match p {
+        match self.view() {
+            XRef::P(p) => match p {
                 P::StringParameterType(t) => {
                     enc_of!(t.choice, StringParameterChoice)
                 }
@@ -722,7 +746,7 @@ impl XType {
                 }
                 _ => None,
             },
-            XType::A(a) => match a {
+            XRef::A(a) => match a {
                 A::StringArgumentType(t) => {
                     enc_of!(arg t.choice, StringArgumentChoice)
                 }
@@ -752,11 +776,11 @@ impl XType {
     ///
     /// Each, if given; `None`s for other kinds.
     pub fn int_size(&self) -> (Option<i64>, Option<bool>) {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
                 (t.size_in_bits, t.signed)
             }
-            XType::A(x::ArgumentTypeSetChoice::IntegerArgumentType(t)) => {
+            XRef::A(x::ArgumentTypeSetChoice::IntegerArgumentType(t)) => {
                 (t.size_in_bits, t.signed)
             }
             _ => (None, None),
@@ -771,17 +795,17 @@ impl XType {
     pub fn valid_ranges(&self) -> Option<ValidRanges<'_>> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(P::IntegerParameterType(t)) => {
+        match self.view() {
+            XRef::P(P::IntegerParameterType(t)) => {
                 t.valid_range.as_ref().map(ValidRanges::Int)
             }
-            XType::P(P::FloatParameterType(t)) => {
+            XRef::P(P::FloatParameterType(t)) => {
                 t.valid_range.as_ref().map(ValidRanges::Float)
             }
-            XType::A(A::IntegerArgumentType(t)) => {
+            XRef::A(A::IntegerArgumentType(t)) => {
                 t.valid_range_set.as_ref().map(ValidRanges::IntSet)
             }
-            XType::A(A::FloatArgumentType(t)) => {
+            XRef::A(A::FloatArgumentType(t)) => {
                 t.valid_range_set.as_ref().map(ValidRanges::FloatSet)
             }
             _ => None,
@@ -794,11 +818,11 @@ impl XType {
     ///
     /// It, for an enumerated type.
     pub fn enumeration_list(&self) -> Option<&x::EnumerationListType> {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::EnumeratedParameterType(t)) => {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::EnumeratedParameterType(t)) => {
                 Some(&t.enumeration_list)
             }
-            XType::A(x::ArgumentTypeSetChoice::EnumeratedArgumentType(t)) => {
+            XRef::A(x::ArgumentTypeSetChoice::EnumeratedArgumentType(t)) => {
                 Some(&t.enumeration_list)
             }
             _ => None,
@@ -811,12 +835,12 @@ impl XType {
     ///
     /// Each, if given.
     pub fn bool_strings(&self) -> (Option<&str>, Option<&str>) {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::BooleanParameterType(t)) => (
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::BooleanParameterType(t)) => (
                 t.one_string_value.as_deref(),
                 t.zero_string_value.as_deref(),
             ),
-            XType::A(x::ArgumentTypeSetChoice::BooleanArgumentType(t)) => (
+            XRef::A(x::ArgumentTypeSetChoice::BooleanArgumentType(t)) => (
                 t.one_string_value.as_deref(),
                 t.zero_string_value.as_deref(),
             ),
@@ -831,12 +855,12 @@ impl XType {
     ///
     /// Each; false for other kinds.
     pub fn string_constraints(&self) -> (bool, bool) {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::StringParameterType(t)) => (
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::StringParameterType(t)) => (
                 t.restriction_pattern.is_some(),
                 t.size_range_in_characters.is_some(),
             ),
-            XType::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => (
+            XRef::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => (
                 t.restriction_pattern.is_some(),
                 t.size_range_in_characters.is_some(),
             ),
@@ -854,17 +878,17 @@ impl XType {
     ) -> (Option<&x::EncodingType>, Option<&x::ReferenceTimeType>) {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
-        match self {
-            XType::P(P::RelativeTimeParameterType(t)) => {
+        match self.view() {
+            XRef::P(P::RelativeTimeParameterType(t)) => {
                 (t.encoding.as_ref(), t.reference_time.as_ref())
             }
-            XType::P(P::AbsoluteTimeParameterType(t)) => {
+            XRef::P(P::AbsoluteTimeParameterType(t)) => {
                 (t.encoding.as_ref(), t.reference_time.as_ref())
             }
-            XType::A(A::RelativeTimeArgumentType(t)) => {
+            XRef::A(A::RelativeTimeArgumentType(t)) => {
                 (t.encoding.as_ref(), t.reference_time.as_ref())
             }
-            XType::A(A::AbsoluteTimeArgumentType(t)) => {
+            XRef::A(A::AbsoluteTimeArgumentType(t)) => {
                 (t.encoding.as_ref(), t.reference_time.as_ref())
             }
             _ => (None, None),
@@ -877,11 +901,11 @@ impl XType {
     ///
     /// It, for an aggregate type.
     pub fn member_list(&self) -> Option<&x::MemberListType> {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::AggregateParameterType(t)) => {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::AggregateParameterType(t)) => {
                 Some(&t.member_list)
             }
-            XType::A(x::ArgumentTypeSetChoice::AggregateArgumentType(t)) => {
+            XRef::A(x::ArgumentTypeSetChoice::AggregateArgumentType(t)) => {
                 Some(&t.member_list)
             }
             _ => None,
@@ -898,7 +922,7 @@ impl XType {
         &self,
     ) -> (Option<AlarmView<'_>>, Option<Vec<AlarmView<'_>>>) {
         use x::ParameterTypeSetChoice as P;
-        let XType::P(p) = self else {
+        let XRef::P(p) = self.view() else {
             return (None, None);
         };
         match p {
@@ -993,11 +1017,11 @@ impl XType {
     ///
     /// It, for an array type.
     pub fn array(&self) -> Option<ArrayRef<'_>> {
-        match self {
-            XType::P(x::ParameterTypeSetChoice::ArrayParameterType(t)) => {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::ArrayParameterType(t)) => {
                 Some(ArrayRef::P(t))
             }
-            XType::A(x::ArgumentTypeSetChoice::ArrayArgumentType(t)) => {
+            XRef::A(x::ArgumentTypeSetChoice::ArrayArgumentType(t)) => {
                 Some(ArrayRef::A(t))
             }
             _ => None,

@@ -213,10 +213,11 @@ fn repeats_meta_command() {
 #[test]
 fn shared_rejected() {
     let meta = r#"<BaseMetaCommand metaCommandRef="B"/>"#;
-    for (text, why) in [(
-        shared_mission("Body", "", meta),
-        "extends a container other than its BaseMetaCommand's",
-    )] {
+    {
+        let (text, why) = (
+            shared_mission("Body", "", meta),
+            "extends a container other than its BaseMetaCommand's",
+        );
         let m = compile_skipping(&text);
         assert!(
             !m.nodes.iter().any(|n| n.get(&m.recs).name == "C"),

@@ -1087,10 +1087,7 @@ impl KeepAt {
     /// # Returns
     ///
     /// Each path's number and its steps.
-    fn paths<'l>(
-        self,
-        l: &'l Local,
-    ) -> impl Iterator<Item = (usize, &'l [PathStep])> {
+    fn paths(self, l: &Local) -> impl Iterator<Item = (usize, &[PathStep])> {
         l.raw_members
             .iter()
             .enumerate()

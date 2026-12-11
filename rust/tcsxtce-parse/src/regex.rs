@@ -755,6 +755,10 @@ fn determinize(
     minimize(&table, &accept, pattern)
 }
 
+/// A state's signature while minimizing: its class, and the class each
+/// of its byte ranges leads to, as (low, high, class).
+type Signature = (usize, Vec<(u32, u32, usize)>);
+
 /// Finds the smallest automaton equivalent to a table by refining the
 /// partition of its states (Moore's algorithm).
 ///
@@ -781,8 +785,7 @@ fn minimize(
 ) -> Result<Dfa> {
     let mut cls: Vec<usize> = accept.iter().map(|&a| a as usize).collect();
     loop {
-        let mut sigs: HashMap<(usize, Vec<(u32, u32, usize)>), usize> =
-            HashMap::new();
+        let mut sigs: HashMap<Signature, usize> = HashMap::new();
         let mut new = Vec::new();
         for (q, row) in table.iter().enumerate() {
             let mut merged: Vec<(u32, u32, usize)> = Vec::new();

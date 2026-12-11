@@ -202,11 +202,8 @@ pub fn need(vt: &VType, recs: &Records) -> (Option<i64>, String) {
         );
     }
     let e = &vt.enc;
-    match e {
-        Encoding::Xform(_) => {
-            return (None, "made by transform algorithms".into());
-        }
-        _ => {}
+    if let Encoding::Xform(_) = e {
+        return (None, "made by transform algorithms".into());
     }
     if vt.kind == "int" && vt.calibrator.is_some() {
         return (

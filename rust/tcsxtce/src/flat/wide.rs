@@ -352,7 +352,7 @@ mod tests {
         let mut s = [0u8; 16];
         let mut v = 123_456_789_012_345_678_901u128.to_le_bytes();
         bcd_encode(&mut v, 84, true, "f", &mut s).unwrap();
-        assert_eq!(u128::from_le_bytes(v), 0x123_4567_8901_2345_6789_01);
+        assert_eq!(u128::from_le_bytes(v), 0x1_2345_6789_0123_4567_8901);
         bcd_decode(&mut v, 84, true, "f", &mut s).unwrap();
         assert_eq!(u128::from_le_bytes(v), 123_456_789_012_345_678_901);
         let mut bad = 0xau128.to_le_bytes();

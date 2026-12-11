@@ -25,6 +25,8 @@
 #   make operational-names  fail where operational code is built from
 #                        code with a non-operational name, or a directory
 #                        is in no category of categories.toml
+#   make clippy          fail where clippy finds anything in the Rust:
+#                        every crate, its tests, examples and benches
 #   make release-set     fail where a TCS deliverable this is built from
 #                        is at another version than the release set's, or
 #                        comes from a checkout of another project
@@ -258,7 +260,7 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 test: test-rust test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
       stream-check digest-check float-check bnum-check ccsds-check examples \
-      test-editor line-width doc-headers html-check \
+      test-editor line-width doc-headers html-check clippy \
       operational-names release-set rust-current
 
 # Every non-trivial function, hand-written or generated, has a header that
@@ -979,6 +981,19 @@ tcs-helpers:
 	    exit 1; \
 	fi
 	@"$(TCS_HELPERS)/bin/tcs-helpers" --require $(TCS_HELPERS_REQUIRED)
+
+# A clippy lint is a warning like any other, so none may stand: every
+# crate here, the workspace and those built apart from it, with its tests,
+# examples and benches.  Where one can't be fixed, the code allows it
+# beside a comment saying why.
+.PHONY: clippy
+clippy: $(RUST_GEN) $(C_GEN) $(PYO3_GEN)
+	cd rust && $(CARGO) clippy --release --workspace --all-targets \
+		-- -D warnings
+	for d in rust/tcsxtce-python rust/tcsxtce-parse-python ccsds/rust; do \
+		(cd $$d && $(CARGO) clippy --release --all-targets \
+			-- -D warnings) || exit 1; \
+	done
 
 # Fail where the Rust this would be built with is not the newest stable:
 # see "The newest stable Rust" in tcs-helpers' README. rust-toolchain.toml

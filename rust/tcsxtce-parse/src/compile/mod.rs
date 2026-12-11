@@ -404,9 +404,7 @@ impl Compiler<'_> {
                 })
                 .unwrap_or(b.children.len())
         };
-        base.get_mut(&mut self.recs)
-            .children
-            .insert(at, node.clone());
+        base.get_mut(&mut self.recs).children.insert(at, *node);
     }
 }
 
@@ -425,7 +423,6 @@ pub enum TypeTable {
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
 
 /// The parser: the definitions of a mission's documents, indexed by
-
 /// key, and what compiling them has made so far.
 pub struct Compiler<'a> {
     /// The root SpaceSystem of each document.
@@ -993,7 +990,7 @@ impl<'a> Compiler<'a> {
             }
             if let Some(pts) = pts {
                 for ch in &pts.items {
-                    let t = XType::P(ch.clone());
+                    let t = XType::P(Box::new(ch.clone()));
                     let key = names.unique(
                         self,
                         &path,
@@ -1057,7 +1054,7 @@ impl<'a> Compiler<'a> {
         if let Some(tc) = tc {
             if let Some(ats) = &tc.argument_type_set {
                 for ch in &ats.items {
-                    let t = XType::A(ch.clone());
+                    let t = XType::A(Box::new(ch.clone()));
                     let key = names.unique(
                         self,
                         &path,
@@ -1385,7 +1382,7 @@ impl<'a> Compiler<'a> {
     ) -> Shared<Hook> {
         let k = (kind.to_string(), name.to_string());
         if let Some(h) = self.hooks.get(&k) {
-            return h.clone();
+            return *h;
         }
         let h = Shared::new(
             &mut self.recs,
@@ -1396,8 +1393,8 @@ impl<'a> Compiler<'a> {
                 outputs,
             },
         );
-        self.hooks.insert(k, h.clone());
-        self.hook_order.push(h.clone());
+        self.hooks.insert(k, h);
+        self.hook_order.push(h);
         h
     }
 

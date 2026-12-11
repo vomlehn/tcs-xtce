@@ -641,7 +641,7 @@ mod tests {
         let mut buf = [0u8; 4];
         let mut w = FlatWriter::new(&mut buf);
         let term = StringSpec {
-            terminator: Some(&[b'x']),
+            terminator: Some(b"x"),
             ..tagged(Charset::Utf8, 0, 64)
         };
         let e = write_string(&mut w, &term, b"axb", "f");

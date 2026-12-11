@@ -429,7 +429,7 @@ fn computed_of(
                 && !fields.contains(&id)
                 && !out.iter().any(|l| l.get(recs).id == id)
             {
-                out.push(v.local.clone());
+                out.push(v.local);
             }
         }
     }
@@ -488,7 +488,7 @@ fn entry_owners(
         for (_, l) in fields {
             let l = l.get(recs);
             let first = seen.insert(l.key.clone());
-            let named = copy_name(&l);
+            let named = copy_name(l);
             let clashes = l.copy.first().is_some_and(|(c, _)| clash(c));
             if let Some(text) = &named {
                 let at = (ni, text.clone());
@@ -611,7 +611,7 @@ fn entry_owners(
             entries.push(Owner {
                 key: path,
                 fixed: match got {
-                    Ok(_) => fixed_members(&l),
+                    Ok(_) => fixed_members(l),
                     Err(_) => Vec::new(),
                 },
                 slots: got,
@@ -688,7 +688,7 @@ fn fixed_copies(n: &NodeEntry, recs: &Records) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(l, lit)| {
             let l = l.get(recs);
-            let name = copy_name(&l)?;
+            let name = copy_name(l)?;
             let by = requires.iter().find(|r| {
                 r.criteria.iter().any(|t| match t {
                     crate::model::Term::Criterion(c) => {
@@ -1635,7 +1635,7 @@ impl Mission {
             } else {
                 key.clone()
             };
-            let node = c.nodes.get(&nkey).unwrap().clone();
+            let node = *c.nodes.get(&nkey).unwrap();
             let mut names = Vec::new();
             if command {
                 let scope = c.arg_scope(key, &[])?;
@@ -1741,7 +1741,7 @@ impl Mission {
                 args: Vec::new(),
             });
         }
-        let all: Vec<_> = c.nodes.iter().map(|(_, n)| n.clone()).collect();
+        let all: Vec<_> = c.nodes.iter().map(|(_, n)| *n).collect();
         let mut plan = interp::Plan::new(
             all.iter(),
             (c.ids + 1) as usize,
@@ -2365,7 +2365,7 @@ impl Mission {
             })));
         };
         // Depth first, so a value's slots are together.
-        let last = inside.last().unwrap_or(first);
+        let last = inside.next_back().unwrap_or(first);
         Ok(Slots {
             mission: self.id,
             first,
@@ -3444,7 +3444,7 @@ impl Mission {
             self.plan.hook(&format!("stream {kind} {name}"))
         };
         let st = st.get(&self.model.recs);
-        streams::deframer(&st, &self.patterns, &fns, &self.model.recs).map_err(
+        streams::deframer(st, &self.patterns, &fns, &self.model.recs).map_err(
             |reason| LookupError {
                 what: "stream",
                 path: path.to_string(),
