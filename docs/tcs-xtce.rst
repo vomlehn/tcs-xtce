@@ -5520,6 +5520,13 @@ for associated types; the generated ``Tree`` implementation is a template
 to start from, and an element type a handler has no use for can be ``()``.
 An error a callback returns stops reading, and ``parse`` returns it.
 
+Two examples read a document both ways and write it back as XML, in
+Rust, C, C++ and Python: `echo-callbacks
+<../examples/echo-callbacks/index.html>`__ from the reader's callbacks,
+and `echo-tree <../examples/echo-tree/index.html>`__ by walking the tree
+it makes. Each checks that what it writes matches the document, so they
+test the callbacks and the tree too.
+
 Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
 
 .. list-table:: Python's parse functions
