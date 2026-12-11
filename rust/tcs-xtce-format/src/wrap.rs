@@ -142,6 +142,9 @@ struct Wrapper {
     /// The indentation for the next line of a Rust string literal that
     /// continues after a backslash, if one does.
     rust_string: Option<Vec<char>>,
+    /// Whether the language joins adjacent string literals, so that a long
+    /// one may be split into two: not when Rust code is broken as C.
+    join_strings: bool,
 }
 
 /// Makes a run of spaces.
@@ -189,6 +192,7 @@ impl Wrapper {
             block: false,
             triple: None,
             rust_string: None,
+            join_strings: true,
         }
     }
 
@@ -286,7 +290,9 @@ impl Wrapper {
                 if line.contains(&'\'') || self.rust_string.is_some() {
                     return vec![text(line)];
                 }
-                Wrapper::new(Lang::C, self.width).code(line, indent)
+                let mut c = Wrapper::new(Lang::C, self.width);
+                c.join_strings = false;
+                c.code(line, indent)
             }
             Some((m, end)) => {
                 let marker = format!("{m} ");
@@ -711,6 +717,12 @@ impl Wrapper {
         scan: &Scan,
         need_depth: usize,
     ) -> Option<usize> {
+        // Rust doesn't join adjacent literals: its long ones are split
+        // with backslash-newlines instead, by split_rust_strings and
+        // split_wide_rust_strings.
+        if !self.join_strings {
+            return None;
+        }
         // Room for the closing quote.
         let limit = s as isize + self.width as isize - lead as isize - 1;
         for lit in &scan.strings {
@@ -1509,4 +1521,130 @@ fn rust_pieces(content: &[char]) -> String {
     }
     parts.push(text(&content[start..]));
     parts.join("\\\n")
+}
+
+/// Splits the Rust string literals that still run past `width` once
+/// rustfmt has laid out the code, as a literal deep in the code can, with
+/// backslash-newlines that keep each literal's value.
+///
+/// [`split_rust_strings`] splits only literals longer than [`RUST_PIECE`],
+/// and only after a `|` or a space; this one splits where a line is too
+/// wide, after a `|`, a space, a `/`, a `.`, a `_`, a `-` or a `:`, so that
+/// a long path such as a container's name fits too. Lines that fit, and
+/// literals with no such place, are left as they are.
+///
+/// # Arguments
+///
+/// * `text`  - The Rust source, laid out by rustfmt.
+/// * `width` - The widest a line may be.
+///
+/// # Returns
+///
+/// The source, its wide literals split.
+pub fn split_wide_rust_strings(text: &str, width: usize) -> String {
+    text.split('\n')
+        .map(|line| split_wide_rust_line(&chars(line), width))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Splits the string literals of one line of Rust that run past `width`.
+///
+/// # Arguments
+///
+/// * `line`  - The line.
+/// * `width` - The widest a line may be.
+///
+/// # Returns
+///
+/// The line, split over as many lines as it takes to fit, where it can be.
+fn split_wide_rust_line(line: &[char], width: usize) -> String {
+    let indent: Vec<char> =
+        line.iter().take_while(|&&c| c == ' ').copied().collect();
+    let mut out = String::new();
+    let mut line = line.to_vec();
+    // Where the literal the line continues starts, after a split.
+    let mut inside = None;
+    while line.len() > width && !starts_with_at(lstrip(&line), 0, "//") {
+        let Some(k) = wide_split(&line, width, inside) else {
+            break;
+        };
+        out.push_str(&text(&line[..k]));
+        out.push_str("\\\n");
+        let mut rest = indent.clone();
+        rest.extend("    ".chars());
+        inside = Some(rest.len());
+        rest.extend_from_slice(&line[k..]);
+        line = rest;
+    }
+    out.push_str(&text(&line));
+    out
+}
+
+/// Finds where to split the string literal that a too-wide line of Rust
+/// runs past `width` in.
+///
+/// # Arguments
+///
+/// * `line`   - The line.
+/// * `width`  - The widest a line may be.
+/// * `inside` - Where the line's first literal's contents start, when the
+///              line continues one split before.
+///
+/// # Returns
+///
+/// The index to split at, with room for the backslash before `width`;
+/// None if the literal there has no place to split.
+fn wide_split(
+    line: &[char],
+    width: usize,
+    inside: Option<usize>,
+) -> Option<usize> {
+    let n = line.len();
+    let mut i = 0;
+    let mut cont = inside;
+    while i < n {
+        let (start, end) = if let Some(c) = cont.take() {
+            (c, string_end(line, c, "\"")?)
+        } else {
+            let c = line[i];
+            if starts_with_at(line, i, "//") {
+                return None;
+            }
+            if c == '\''
+                && i + 2 < n
+                && (line[i + 2] == '\''
+                    || (line[i + 1] == '\\'
+                        && slice(line, i + 3, i + 12).contains(&'\'')))
+            {
+                // A char literal, such as '"'.
+                i = find(line, "'", i + 2)? + 1;
+                continue;
+            }
+            let raw = i > 0
+                && (pystr::is_alnum(line[i - 1]) || "#_".contains(line[i - 1]));
+            if c != '"' || raw {
+                i += 1;
+                continue;
+            }
+            (i + 1, string_end(line, i + 1, "\"")?)
+        };
+        // The contents run from start to end - 1, before the quote.
+        if end - 1 > width {
+            // Room for the backslash, and something left on each line.
+            let mut j = (width - 1).min(end - 2);
+            while j > start + 8 {
+                if "| /._-:".contains(line[j - 1])
+                    && !pystr::is_space(line[j])
+                    && !in_escape(line, start, j)
+                {
+                    return Some(j);
+                }
+                j -= 1;
+            }
+            return None;
+        }
+        i = end;
+    }
+    None
 }
