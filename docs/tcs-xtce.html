@@ -4744,7 +4744,8 @@ refuses a number held as text, keeps a time held as text as its text,
 unconverted, and refuses such a time with units, a scale or an offset.</p>
 </li>
 <li><p id="reading-undefined-20"><strong>Enumeration ranges that overlap</strong> (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>). tcs-xtce
-refuses ranges that overlap.</p>
+refuses ranges that overlap; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-overlap:first</span></tt>
+gives a value in two the label listed first.</p>
 </li>
 <li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> takes a two's complement one
@@ -5944,6 +5945,19 @@ match is the one that holds, as an empty definition
 <td><tt class="docutils literal">reached</tt></td>
 <td>It disables it whenever no earlier context's match holds, whether
 or not its own does: no later context, nor the default, applies.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as a mistake, as
+the schema's &quot;cannot be duplicated&quot; may mean (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>A raw value in more than one range has the label listed first: each
+range keeps only the values no earlier one has, so a label's value,
+which encoding it writes, is its lowest value of its own. A
+<tt class="docutils literal">value</tt> given twice is still refused, and so is a label left
+with no values.</td>
 </tr>
 </tbody>
 </table>

@@ -1056,3 +1056,64 @@ fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
     let mut out = Buffer::with_capacity(1);
     assert!(m.pack(p, &store, &mut out).is_err());
 }
+
+/// A container P holding an enumeration M whose labels' ranges overlap,
+/// LOW 0 to 10 and HIGH 5 to 20; then X when M is HIGH.
+const OVERLAPPING: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" maxValue="10" label="LOW"/>
+          <Enumeration value="5" maxValue="20" label="HIGH"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="E"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P"><EntryList>
+      <ParameterRefEntry parameterRef="M"/>
+      <ParameterRefEntry parameterRef="X"><IncludeCondition>
+        <Comparison parameterRef="M" value="HIGH"/>
+      </IncludeCondition></ParameterRefEntry>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn overlapping_labels_take_the_first_on_request() {
+    // Nothing says which label a raw value in two ranges has
+    // (undefined 20).
+    let why = refusal(OVERLAPPING);
+    assert!(why.contains("cannot be duplicated"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-overlap:first"])
+            .unwrap();
+    let m =
+        Mission::read_from_with([OVERLAPPING.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    // 7 is in both, so LOW; 15 is HIGH alone.
+    for (data, want) in [(&[7u8][..], None), (&[15, 3], Some(Datum::Int(3)))] {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), want, "{data:?}");
+    }
+    // A value attribute given twice is still refused.
+    let twice =
+        OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
+    let why = Mission::read_from_with([twice.as_bytes()], &resolve)
+        .map(|m| m.unsupported().join("\n"))
+        .unwrap_or_else(|e| e.to_string());
+    assert!(why.contains("cannot be duplicated"), "{why}");
+}

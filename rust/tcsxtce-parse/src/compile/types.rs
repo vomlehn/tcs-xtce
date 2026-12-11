@@ -892,15 +892,54 @@ impl Compiler<'_> {
         }
         if vt.kind == "enum" {
             let mut names = Namer::default();
+            // Nothing says which label a raw value in two ranges has
+            // (undefined 20): refused, or the first listed, each later
+            // range keeping only what no earlier one has.
+            let first = self.resolve.get("enum-overlap") == "first";
+            let mut taken: Vec<(i64, i64)> = Vec::new();
+            // Each value attribute so far, and its label.
+            let mut values: Vec<(i64, &str)> = Vec::new();
             for ev in &t.enumeration_list().expect("an enumeration").enumeration
             {
                 let hi = ev.max_value.unwrap_or(ev.value);
-                vt.labels.push(EnumLabel {
-                    label: ev.label.clone(),
-                    ident: names.take(&[&upper(&ev.label)]),
-                    value: ev.value,
-                    max_value: hi,
-                });
+                let pieces = if first {
+                    if let Some((_, l)) =
+                        values.iter().find(|(v, _)| *v == ev.value)
+                    {
+                        return invalid(format!(
+                            "{where_}: labels {} and {} both have value {}, \
+                             but XTCE says that values cannot be duplicated",
+                            repr(l),
+                            repr(&ev.label),
+                            ev.value
+                        ));
+                    }
+                    let pieces = uncovered((ev.value, hi), &taken);
+                    if pieces.is_empty() {
+                        return invalid(format!(
+                            "{where_}: every value of label {}, {} to {}, is \
+                             an earlier label's, so with --resolve-open \
+                             enum-overlap:first it has none; remove it or \
+                             change its range",
+                            repr(&ev.label),
+                            ev.value,
+                            hi
+                        ));
+                    }
+                    taken.push((ev.value.min(hi), ev.value.max(hi)));
+                    values.push((ev.value, &ev.label));
+                    pieces
+                } else {
+                    vec![(ev.value, hi)]
+                };
+                for (lo, hi) in pieces {
+                    vt.labels.push(EnumLabel {
+                        label: ev.label.clone(),
+                        ident: names.take(&[&upper(&ev.label)]),
+                        value: lo,
+                        max_value: hi,
+                    });
+                }
             }
             check_enum_values(&vt, &where_)?;
             super::alarms::check_alarm_labels(&t, &vt, &where_)?;
@@ -2861,6 +2900,38 @@ fn is_date(s: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Gives what of a range of raw values no earlier range covers.
+///
+/// # Arguments
+///
+/// * `range` - The range, from its lowest value to its highest; a
+///             highest below the lowest is the lowest alone.
+/// * `taken` - The earlier ranges, each lowest to highest.
+///
+/// # Returns
+///
+/// The ranges left, in order.
+fn uncovered(range: (i64, i64), taken: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut left = vec![(range.0, range.1.max(range.0))];
+    for &(a, b) in taken {
+        let mut next = Vec::new();
+        for (lo, hi) in left {
+            if b < lo || a > hi {
+                next.push((lo, hi));
+                continue;
+            }
+            if a > lo {
+                next.push((lo, a - 1));
+            }
+            if b < hi {
+                next.push((b + 1, hi));
+            }
+        }
+        left = next;
+    }
+    left
 }
 
 /// Checks an enumeration's labels' values: XTCE says that "values cannot

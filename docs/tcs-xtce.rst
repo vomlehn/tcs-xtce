@@ -4452,7 +4452,8 @@ Types and encodings
 20. .. _reading-undefined-20:
 
     **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
-    refuses ranges that overlap.
+    refuses ranges that overlap; ``--resolve-open enum-overlap:first``
+    gives a value in two the label listed first.
 21. .. _reading-undefined-21:
 
     **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it;
@@ -5805,6 +5806,17 @@ The issues, each with its resolutions, the default first:
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
        or not its own does: no later context, nor the default, applies.
+   * - ``enum-overlap``
+     - ``refuse``
+     - ``Enumeration`` ranges that overlap are refused as a mistake, as
+       the schema's "cannot be duplicated" may mean (`undefined 20`_).
+   * -
+     - ``first``
+     - A raw value in more than one range has the label listed first: each
+       range keeps only the values no earlier one has, so a label's value,
+       which encoding it writes, is its lowest value of its own. A
+       ``value`` given twice is still refused, and so is a label left
+       with no values.
 
 Documents written for other implementations
 -------------------------------------------
