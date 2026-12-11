@@ -322,6 +322,92 @@ fn range_bands(
         .collect()
 }
 
+/// Says whether one range is within another: whether every value the
+/// first holds, the second holds too. A bound not given is unbounded.
+///
+/// # Arguments
+///
+/// * `a` - The range that may be within.
+/// * `b` - The range that may hold it.
+///
+/// # Returns
+///
+/// Whether it is.
+fn within(a: &x::FloatRangeType, b: &x::FloatRangeType) -> bool {
+    // Each lower bound as (value, exclusive), and each upper bound.
+    let lo = |r: &x::FloatRangeType| match (r.min_inclusive, r.min_exclusive) {
+        (Some(v), _) => Some((v, false)),
+        (_, Some(v)) => Some((v, true)),
+        _ => None,
+    };
+    let hi = |r: &x::FloatRangeType| match (r.max_inclusive, r.max_exclusive) {
+        (Some(v), _) => Some((v, false)),
+        (_, Some(v)) => Some((v, true)),
+        _ => None,
+    };
+    let low = match (lo(a), lo(b)) {
+        (_, None) => true,
+        (None, Some(_)) => false,
+        (Some((av, ax)), Some((bv, bx))) => {
+            bv < av || (bv == av && (ax || !bx))
+        }
+    };
+    let high = match (hi(a), hi(b)) {
+        (_, None) => true,
+        (None, Some(_)) => false,
+        (Some((av, ax)), Some((bv, bx))) => {
+            av < bv || (av == bv && (ax || !bx))
+        }
+    };
+    low && high
+}
+
+/// Refuses static alarm ranges that don't nest, as the XTCE 1.2 and 1.3
+/// schemas say they do: with rangeForm outside each less severe range
+/// within each more severe one, with inside the reverse (undefined 45).
+///
+/// # Arguments
+///
+/// * `ranges` - The ranges.
+/// * `res`    - The resolutions, which say whether the form is inside.
+/// * `where_` - What they are in, for the message.
+///
+/// # Errors
+///
+/// Invalid, if two levels' ranges don't nest.
+fn check_nesting(
+    ranges: RangesRef<'_>,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    let inside = inside_form(ranges.range_form(), res);
+    let given: Vec<(usize, &x::FloatRangeType)> = ranges
+        .levels()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| r.map(|r| (i + 1, r)))
+        .collect();
+    for (k, &(i, a)) in given.iter().enumerate() {
+        for &(j, b) in &given[k + 1..] {
+            let fine = if inside { within(b, a) } else { within(a, b) };
+            if !fine {
+                let (less, more) = (LEVELS[i], LEVELS[j]);
+                return invalid(format!(
+                    "{where_}: the {less} range and the {more} range don't \
+                     nest: with rangeForm {} the {} range must lie within \
+                     the {}, as the XTCE schema says; correct the ranges, \
+                     or leave out --resolve-open alarm-nesting:refuse to \
+                     take the most severe range a value is in alarm by",
+                    if inside { "inside" } else { "outside" },
+                    if inside { more } else { less },
+                    if inside { less } else { more },
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Compiler<'_> {
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
@@ -521,6 +607,9 @@ impl Compiler<'_> {
             });
         }
         if let Some(ranges) = a.static_ranges {
+            if self.resolve.get("alarm-nesting") == "refuse" {
+                check_nesting(ranges, &self.resolve, where_)?;
+            }
             let tu =
                 ranges.time_units().map(|u| u.as_str()).unwrap_or("seconds");
             d.bands

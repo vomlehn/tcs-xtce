@@ -4659,7 +4659,9 @@ Alarms, algorithms and names
 45. .. _reading-undefined-45:
 
     **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
-    doesn't check, and takes the most severe range the value violates.
+    doesn't check, and takes the most severe range the value violates;
+    ``--resolve-open alarm-nesting:refuse`` refuses ranges that don't
+    nest.
 46. .. _reading-undefined-46:
 
     **Raw values no label lists, in an alarm** (`undefined 46`_).
@@ -5764,6 +5766,17 @@ The issues, each with its resolutions, the default first:
      - ``first-value``
      - Such a label orders as the ``value`` of its first ``Enumeration``
        in the list.
+   * - ``alarm-nesting``
+     - ``most-severe``
+     - Static alarm ranges aren't checked, and a value is at the most
+       severe level whose range it violates, as XTCE 1.1 says
+       (`undefined 45`_).
+   * -
+     - ``refuse``
+     - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
+       with ``rangeForm="outside"`` each less severe range within each
+       more severe one, with ``inside`` each more severe range within each
+       less severe one. Ranges that don't are refused as a mistake.
 
 Documents written for other implementations
 -------------------------------------------
