@@ -1835,10 +1835,10 @@ int xtce_pk_read_bytes(xtce_pk_reader* r, const char* f, xtce_bytes_mut out);
  * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
  *              XTCE_PK_TOO_LONG if out isn't (bits + 7) / 8 bytes. */
 int xtce_pk_read_binary(xtce_pk_reader* r, size_t bits, const char* f,
-                        xtce_bytes_mut out);
+			xtce_bytes_mut out);
 #define xtce_pk_read_binary(r, bits, f, out) \
-        xtce_pk_read_binary((r), (bits), (f), \
-                            XTCE_MUT0((out), ((bits) + 7) / 8))
+	xtce_pk_read_binary((r), (bits), (f), \
+			    XTCE_MUT0((out), ((bits) + 7) / 8))
 
 /** Puts a value's encoding, which its segments gathered into one integer,
  * at the start of a buffer, first bit first.
@@ -2045,9 +2045,9 @@ int xtce_pk_write_bytes(xtce_pk_writer* w, xtce_bytes_ref data);
  *              bytes, XTCE_PK_OUT_OF_RANGE if it is shorter or has a bit
  *              set above the field's bits, or XTCE_PK_NO_SPACE. */
 int xtce_pk_write_binary(xtce_pk_writer* w, xtce_bytes_ref data,
-                         size_t bits, const char* f);
+			 size_t bits, const char* f);
 #define xtce_pk_write_binary(w, data, n, bits, f) \
-        xtce_pk_write_binary((w), XTCE_REF0((data), (n)), (bits), (f))
+	xtce_pk_write_binary((w), XTCE_REF0((data), (n)), (bits), (f))
 
 /** Replaces the bytes written from bit `start`, on a byte boundary, with
  * what a transform makes of them.  It works in the buffer, past what is
@@ -13002,16 +13002,16 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
  *                 flag that isn't known or a leap-seconds.list that isn't
  *                 usable (XTCE_DYN_ERROR_LEAP), or XTCE_DYN_STATUS_READ. */
 xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
-                                           const char* resolve,
-                                           uint32_t flags,
-                                           const char* leap,
-                                           xtce_dyn_mission** out,
-                                           xtce_parse_error* why);
+					   const char* resolve,
+					   uint32_t flags,
+					   const char* leap,
+					   xtce_dyn_mission** out,
+					   xtce_parse_error* why);
 #define xtce_dyn_mission_read_leap(docs, n, resolve, flags, leap, out,    \
-                                   why)                                   \
-        xtce_dyn_mission_read_leap(                                       \
-                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
-                (resolve), (flags), (leap), (out), (why))
+				   why)                                   \
+	xtce_dyn_mission_read_leap(                                       \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+		(resolve), (flags), (leap), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.

@@ -1366,60 +1366,6 @@ int main(int argc, char **argv)
 		/* --resolve-open values, known and not. */
 		xtce_dyn_mission *rm = NULL;
 
-<<<<<<< HEAD
-                check(ok(xtce_dyn_mission_read_resolved(
-                                 docs, 1, "overlap:refuse", &rm, NULL),
-                         NULL, "read resolved")
-                      && rm != NULL, "a mission");
-                xtce_dyn_mission_free(rm);
-                rm = NULL;
-                r = xtce_dyn_mission_read_resolved(docs, 1, "overlap:maybe",
-                                                   &rm, &why);
-                check(r.status == XTCE_DYN_STATUS_ARGUMENT
-                      && r.error == XTCE_DYN_ERROR_RESOLVE && rm == NULL
-                      && strstr(why.message, "no resolution") != NULL,
-                      "an unknown resolution");
-        }
-        {
-                /* A leap-seconds.list: the published one reads; one whose
-                 * hash doesn't match is refused, saying why. */
-                static const char damaged[] = "#$\t1\n#@\t2\n"
-                                              "2272060800\t10\n"
-                                              "#h\t0 0 0 0 0\n";
-                xtce_dyn_mission *lm = NULL;
-
-                check(ok(xtce_dyn_mission_read_leap(docs, 1, NULL, 0, NULL,
-                                                    &lm, NULL),
-                         NULL, "read with the table built in")
-                      && lm != NULL, "a mission");
-                xtce_dyn_mission_free(lm);
-                lm = NULL;
-                r = xtce_dyn_mission_read_leap(docs, 1, NULL, 0, damaged,
-                                               &lm, &why);
-                check(r.status == XTCE_DYN_STATUS_ARGUMENT
-                      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
-                      && strstr(why.message, "hash doesn't match") != NULL,
-                      "a damaged leap-seconds.list");
-        }
-        run_unlisted(docs);
-        run_mistake();
-        free(doc);
-        check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
-        set_algorithms(m);
-        run_algorithms(m);
-        run_vectors(m, argv[1]);
-        run_values(m);
-        run_copies(m);
-        run_two_rows(m);
-        run_required(m);
-        run_interface(m);
-        if (failures != 0) {
-                fprintf(stderr, "dyn_test: %d checks failed\n", failures);
-                return 1;
-        }
-        printf("dyn_test: all checks hold\n");
-        return 0;
-=======
 		check(ok(xtce_dyn_mission_read_resolved(
 				 docs, 1, "overlap:refuse", &rm, NULL),
 			 NULL, "read resolved")
@@ -1432,6 +1378,27 @@ int main(int argc, char **argv)
 		      && r.error == XTCE_DYN_ERROR_RESOLVE && rm == NULL
 		      && strstr(why.message, "no resolution") != NULL,
 		      "an unknown resolution");
+	}
+	{
+		/* A leap-seconds.list: the published one reads; one whose
+		 * hash doesn't match is refused, saying why. */
+		static const char damaged[] = "#$\t1\n#@\t2\n"
+					      "2272060800\t10\n"
+					      "#h\t0 0 0 0 0\n";
+		xtce_dyn_mission *lm = NULL;
+
+		check(ok(xtce_dyn_mission_read_leap(docs, 1, NULL, 0, NULL,
+						    &lm, NULL),
+			 NULL, "read with the table built in")
+		      && lm != NULL, "a mission");
+		xtce_dyn_mission_free(lm);
+		lm = NULL;
+		r = xtce_dyn_mission_read_leap(docs, 1, NULL, 0, damaged,
+					       &lm, &why);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
+		      && strstr(why.message, "hash doesn't match") != NULL,
+		      "a damaged leap-seconds.list");
 	}
 	run_unlisted(docs);
 	run_mistake();
@@ -1451,5 +1418,4 @@ int main(int argc, char **argv)
 	}
 	printf("dyn_test: all checks hold\n");
 	return 0;
->>>>>>> origin/main
 }

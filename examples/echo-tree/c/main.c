@@ -26,8 +26,8 @@
  * @param out   An empty piece, filled in with the child's.
  * @return      0, or -1 after writing why into c->error. */
 static int walk_child(echo_children* c, const void* v, echo_walk walk,
-                      echo_piece* out) {
-        return walk(v, c, out);
+		      echo_piece* out) {
+	return walk(v, c, out);
 }
 
 /** Reads a document into a tree, then echoes it by walking the tree.
@@ -38,28 +38,28 @@ static int walk_child(echo_children* c, const void* v, echo_walk walk,
  * @param error  Where to write why it failed, ECHO_ERROR_SIZE bytes.
  * @return       0, or -1 after writing why into `error`. */
 static int echo_tree(const char* input, size_t len, echo_text* out,
-                     char* error) {
-        xtce_parse_error err;
-        echo_children c;
-        echo_piece root;
-        xtce_space_system_type* t = xtce_read(input, len, NULL, NULL, &err);
-        if (!t) {
-                echo_read_error(&err, error);
-                return -1;
-        }
-        memset(&c, 0, sizeof c);
-        memset(&root, 0, sizeof root);
-        c.child = walk_child;
-        int r = echo_space_system(t, &c, &root);
-        if (r == 0)
-                echo_document(&root, out);
-        else
-                snprintf(error, ECHO_ERROR_SIZE, "%s", c.error);
-        echo_piece_free(&root);
-        xtce_tree_free(t);
-        return r;
+		     char* error) {
+	xtce_parse_error err;
+	echo_children c;
+	echo_piece root;
+	xtce_space_system_type* t = xtce_read(input, len, NULL, NULL, &err);
+	if (!t) {
+		echo_read_error(&err, error);
+		return -1;
+	}
+	memset(&c, 0, sizeof c);
+	memset(&root, 0, sizeof root);
+	c.child = walk_child;
+	int r = echo_space_system(t, &c, &root);
+	if (r == 0)
+		echo_document(&root, out);
+	else
+		snprintf(error, ECHO_ERROR_SIZE, "%s", c.error);
+	echo_piece_free(&root);
+	xtce_tree_free(t);
+	return r;
 }
 
 int main(int argc, char** argv) {
-        return echo_main(argc, argv, "echo-tree", echo_tree);
+	return echo_main(argc, argv, "echo-tree", echo_tree);
 }
