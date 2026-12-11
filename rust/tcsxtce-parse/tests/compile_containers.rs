@@ -464,7 +464,7 @@ fn containers_rejected() {
             size(64) + &entries(&[&a, &entry("Text", "containerEnd:0")]),
             String::new(),
             "a location from the container's end for Text, whose size \
-             varies",
+             only decoding it tells",
         ),
         (
             entries(&[&text, &entry("B", "containerEnd:0")]),
@@ -651,7 +651,70 @@ fn container_end_in_a_packet_of_varying_size() {
     assert_eq!(kinds[kinds.len() - 3..], ["TailSeek", "Value", "TailPad"]);
     match (&items[items.len() - 3], &items[items.len() - 1]) {
         (Item::TailSeek(s), Item::TailPad(p)) => {
-            assert_eq!((s.back, p.bits), (16, 8))
+            assert_eq!(s.back, 16);
+            assert!(matches!(p.bits, Count::Int(8)), "{:?}", p.bits);
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// Builds a ParameterRefEntry for B located from its container's end
+/// by as many bits as N gives.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn b_from_end_by_n() -> String {
+    r#"<ParameterRefEntry parameterRef="B">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + &dynamic("N")
+        + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Gives the name of the value a DynSize reads.
+///
+/// # Arguments
+///
+/// * `d` - The DynSize.
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The name.
+fn dyn_name(d: &tcsxtce_parse::model::DynSize, m: &Mission) -> String {
+    d.local.unwrap().get(&m.recs).name.clone()
+}
+
+#[test]
+fn end_of_a_fixed_size_container_by_a_value() {
+    // B ends N bits before the end of the 64-bit Record: a Seek from its
+    // start of 64 bits, less B's 8 and N, which must not go back.
+    let m = compile(&container_mission(
+        &(size(64) + &entries(&[&plain("A"), &b_from_end_by_n()])),
+        "",
+    ));
+    let seek = first_seek(&m);
+    assert!(matches!(seek.offset, Count::Int(56)), "{:?}", seek.offset);
+    assert_eq!((seek.back, seek.ahead), (0, true));
+    let d = seek.dist.as_ref().expect("a distance");
+    assert_eq!(dyn_name(d, &m), "N");
+}
+
+#[test]
+fn end_of_a_packet_of_varying_size_by_a_value() {
+    // B ends N bits before the packet's end, and N zero bits follow it.
+    let m = compile(&packet_mission(&[plain("Text"), b_from_end_by_n()], ""));
+    let items = &first(&m).items;
+    let kinds: Vec<_> = items.iter().map(kind).collect();
+    assert_eq!(kinds[kinds.len() - 3..], ["TailSeek", "Value", "TailPad"]);
+    match (&items[items.len() - 3], &items[items.len() - 1]) {
+        (Item::TailSeek(s), Item::TailPad(p)) => {
+            assert_eq!(s.back, 8);
+            assert_eq!(dyn_name(s.dist.as_ref().expect("a distance"), &m), "N");
+            match &p.bits {
+                Count::Dyn(d) => assert_eq!(dyn_name(d, &m), "N"),
+                c => panic!("{c:?} is not given by a value"),
+            }
         }
         _ => unreachable!(),
     }
@@ -681,6 +744,11 @@ fn locations_rejected() {
         ),
         (
             vec![entry("B", "containerEnd:0"), plain("A")],
+            String::new(),
+            "is not its last",
+        ),
+        (
+            vec![entry("B", "containerEnd:8"), entry("A", "containerEnd:0")],
             String::new(),
             "is not its last",
         ),
@@ -754,16 +822,99 @@ fn next_entry_over_a_container_whose_size_varies_rejected() {
 }
 
 #[test]
-fn indirect_entry_from_the_container_end_rejected() {
-    let ind = r#"<IndirectParameterRefEntry>
-        <LocationInContainerInBits referenceLocation="containerEnd">
-        <FixedValue>0</FixedValue></LocationInContainerInBits>
-        <ParameterInstance parameterRef="Text"/>
-        </IndirectParameterRefEntry>"#;
-    assert_unsupported(
-        &packet_mission(&[plain("Text"), ind.to_string()], ""),
-        "an indirect entry located from the container's end",
+fn indirect_entry_from_the_container_end() {
+    // Sel names A (4 bits) or B (8 bits), which ends the 64-bit packet:
+    // each choice has its own Seek from the start.
+    let doc = mission(
+        r#"
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="E"><IntegerDataEncoding
+            sizeInBits="8"/><EnumerationList>
+            <Enumeration value="1" label="A"/>
+            <Enumeration value="2" label="B"/></EnumerationList>
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U4" signed="false">
+          <IntegerDataEncoding sizeInBits="4"/></IntegerParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="Sel" parameterTypeRef="E"/>
+          <Parameter name="A" parameterTypeRef="U4"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Status">
+            <BinaryEncoding><SizeInBits><FixedValue>64</FixedValue>
+            </SizeInBits></BinaryEncoding>
+            <EntryList>
+            <ParameterRefEntry parameterRef="Sel"/>
+            <IndirectParameterRefEntry>
+              <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>0</FixedValue></LocationInContainerInBits>
+              <ParameterInstance parameterRef="Sel"/>
+            </IndirectParameterRefEntry>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
     );
+    let m = compile(&doc);
+    let offsets: Vec<i64> = first(&m)
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) => match &c.items[..] {
+                [Item::Seek(s), Item::Value(_)] => match s.offset {
+                    Count::Int(o) => Some(o),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offsets, [60, 56]);
+}
+
+#[test]
+fn included_container_from_the_container_end() {
+    // The 16-bit Inner ends the 64-bit Record: a Seek 48 bits from its
+    // start.
+    let inner = r#"<SequenceContainer name="Inner" abstract="true">"#
+        .to_string()
+        + &size(16)
+        + &entries(&[&plain("B")])
+        + "</SequenceContainer>";
+    let at_end = r#"<ContainerRefEntry containerRef="Inner">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + "<FixedValue>0</FixedValue></LocationInContainerInBits>"
+        + "</ContainerRefEntry>";
+    let doc =
+        container_mission(&(size(64) + &entries(&[&plain("A"), &at_end])), "")
+            .replacen("</ContainerSet>", &(inner + "</ContainerSet>"), 1);
+    let m = compile(&doc);
+    let seek = first_seek(&m);
+    assert!(
+        seek.from_start.is_some(),
+        "{seek:?} is not from Record's start"
+    );
+    assert!(matches!(seek.offset, Count::Int(48)), "{:?}", seek.offset);
+}
+
+#[test]
+fn conditional_entry_from_the_end_of_a_packet_of_varying_size() {
+    // B, there when N is 1, ends a byte before the packet's end.
+    let cond = r#"<ParameterRefEntry parameterRef="B">
+        <LocationInContainerInBits referenceLocation="containerEnd">
+        <FixedValue>8</FixedValue></LocationInContainerInBits>
+        <IncludeCondition><Comparison parameterRef="N" value="1"/>
+        </IncludeCondition></ParameterRefEntry>"#;
+    let items = located(&[plain("Text"), cond.to_string()], "").unwrap();
+    let Some(Item::Cond(c)) = items.last() else {
+        panic!("{:?} doesn't end with a Cond", items.last());
+    };
+    let kinds: Vec<_> = c.items.iter().map(kind).collect();
+    assert_eq!(kinds, ["TailSeek", "Value", "TailPad"]);
 }
 
 // --- EncodingTests ------------------------------------------------------

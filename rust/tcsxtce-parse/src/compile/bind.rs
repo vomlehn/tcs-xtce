@@ -345,15 +345,9 @@ impl Compiler<'_> {
                 Count::Int(0) => Vec::new(),
                 off => vec![seek(None, off)],
             }),
-            "containerEnd" => match off {
-                Count::Int(o) => {
-                    Ok(vec![Item::EndSeek(EndSeek { start, offset: o })])
-                }
-                Count::Dyn(_) => unsupported(format!(
-                    "{where_}: a location from the container's end that other \
-                     values give"
-                )),
-            },
+            "containerEnd" => {
+                Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
+            }
             _ => match off {
                 Count::Int(o) => {
                     Ok(vec![Item::NextSeek(NextSeek { offset: o })])

@@ -241,8 +241,13 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
             Item::Seek(s) => {
                 dyns.extend(count_dyn(&s.offset));
                 dyns.extend(span_dyns(&s.span));
+                dyns.extend(s.dist.iter().cloned());
             }
-            Item::TailSeek(s) => dyns.extend(span_dyns(&s.span)),
+            Item::TailSeek(s) => {
+                dyns.extend(span_dyns(&s.span));
+                dyns.extend(s.dist.iter().cloned());
+            }
+            Item::TailPad(p) => dyns.extend(count_dyn(&p.bits)),
             Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
             Item::Fixed(f) => {
                 dyns.extend(count_dyn(&f.count));
@@ -388,13 +393,13 @@ fn derived_sizes(
                 if let Count::Dyn(d) = &s.offset {
                     dyn_uses(&mut add, d, None, true, recs);
                 }
-                for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true, recs);
+                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             Item::TailSeek(s) => {
-                for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true, recs);
+                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             // Transformed data's length on the wire isn't known until it

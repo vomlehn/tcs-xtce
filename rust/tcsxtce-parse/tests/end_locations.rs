@@ -1,0 +1,182 @@
+//! Checks, through the run-time codec, the `--resolve-open` choices for
+//! entries located from the end of their container where XTCE leaves
+//! that undefined (undefined 28).
+
+mod xtce;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError};
+use tcsxtce_parse::resolve::Resolutions;
+use xtce::mission;
+
+/// Gives a mission whose packet P holds `entries`, with parameters N, A
+/// and B of 8 bits and Text, a string ended by a zero byte, and an
+/// abstract container Rec of Text then B, B located from Rec's end.
+///
+/// # Arguments
+///
+/// * `entries` - The XML of P's entries.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn doc(entries: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <StringParameterType name="S"><StringDataEncoding>
+          <Variable maxSizeInBits="64">
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="Text" parameterTypeRef="S"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{entries}
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="Rec" abstract="true"><EntryList>
+            <ParameterRefEntry parameterRef="Text"/>
+            <ParameterRefEntry parameterRef="B">
+              <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>0</FixedValue></LocationInContainerInBits>
+            </ParameterRefEntry>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Gives a ParameterRefEntry located from its container's end.
+///
+/// # Arguments
+///
+/// * `name` - The parameter.
+/// * `bits` - The bits from the end.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn from_end(name: &str, bits: i64) -> String {
+    format!(r#"<ParameterRefEntry parameterRef="{name}">"#)
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + &format!("<FixedValue>{bits}</FixedValue>")
+        + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Reads a mission with `--resolve-open` choices.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The choices.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The error's text, or the unsupported constructs joined, when the
+/// mission can't be read.
+fn read(text: &str, resolve: &str) -> Result<Mission, String> {
+    let opts = Options {
+        resolve: Resolutions::parse([resolve]).unwrap(),
+        ..Options::default()
+    };
+    let m = Mission::read_from_opts([text.as_bytes()], &opts)
+        .map_err(|e| e.to_string())?;
+    match m.unsupported() {
+        u if u.is_empty() => Ok(m),
+        u => Err(u.join("; ")),
+    }
+}
+
+/// Decodes P from `data`, then encodes what was decoded.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+/// * `name` - A parameter to give the value of.
+///
+/// # Returns
+///
+/// The parameter's value and the encoded packet.
+///
+/// # Errors
+///
+/// The decoding error, when P doesn't decode.
+fn round_trip(
+    m: &Mission,
+    data: &[u8],
+    name: &str,
+) -> Result<(Option<String>, Vec<u8>), RunError> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch)?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let got = store.get(x).map(|d| match d {
+        Datum::Str(s) => s.to_string(),
+        d => format!("{d:?}"),
+    });
+    let mut out = Buffer::with_capacity(16);
+    let packed = m.pack(p, &store, &mut out).unwrap().to_vec();
+    Ok((got, packed))
+}
+
+#[test]
+fn an_entry_sized_only_by_decoding_after_the_previous_one() {
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &from_end("Text", 8)));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("end-self-sized:after-previous"), "{why}");
+    let m = read(&text, "end-self-sized:after-previous").unwrap();
+    // Text follows N and ends a byte before the packet's end.
+    let data = [1, b'h', b'i', 0, 0];
+    let (got, packed) = round_trip(&m, &data, "Text").unwrap();
+    assert_eq!(got.as_deref(), Some("hi"));
+    assert_eq!(packed, data);
+    // Text ends after that place.
+    let late = [1, b'h', b'i', 0];
+    let e = round_trip(&m, &late, "Text").unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+#[test]
+fn the_end_of_an_included_container_without_a_size_is_the_packets() {
+    let text = doc(r#"<ContainerRefEntry containerRef="Rec"/>"#);
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("end-unsized-container:packet-end"), "{why}");
+    let m = read(&text, "end-unsized-container:packet-end").unwrap();
+    let data = [b'h', 0, 0x33];
+    let (got, packed) = round_trip(&m, &data, "B").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(51)"));
+    assert_eq!(packed, data);
+}
+
+#[test]
+fn entries_after_one_located_from_the_end_fit_before_it() {
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &from_end("B", 16)
+        + r#"<ParameterRefEntry parameterRef="A"/>"#));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("is not its last"), "{why}");
+    let m = read(&text, "end-not-last:fit").unwrap();
+    // B ends 16 bits before the end; A takes 8 of them, and 8 are padding.
+    let data = [1, 0x22, 0x33, 0];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(51)"));
+    assert_eq!(packed, data);
+    // A packet one byte shorter leaves A no room.
+    assert!(round_trip(&m, &data[..3], "A").is_err());
+}

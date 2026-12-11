@@ -3521,10 +3521,12 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         self.line(&format!("r.seek_end({back}, {w})"), at.depth);
     }
 
-    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64) {
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {
         // The packet's last bits, which encoding fills with zeros.
+        let cx = self.cx;
         let w = pstr(at.where_);
-        self.line(&format!("r.skip({bits}, {w})"), at.depth);
+        let n = cx.with_read(|r| cx.amount(&Amount::count(bits), r, &w, true));
+        self.line(&format!("r.skip({n}, {w})"), at.depth);
     }
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
@@ -3752,6 +3754,14 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         let back =
             self.with_write(|_, r| cx.amount(&Amount::tail(t), r, &w, false));
         self.e.line(&format!("w.seek_tail({back})"), at.depth);
+    }
+
+    fn write_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {
+        let w = pstr(at.where_);
+        let cx = self.e.cx;
+        let n = self
+            .with_write(|_, r| cx.amount(&Amount::count(bits), r, &w, false));
+        self.e.line(&format!("w.zeros({n})"), at.depth);
     }
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {

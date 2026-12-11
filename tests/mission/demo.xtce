@@ -1873,6 +1873,10 @@
       <Parameter name="XorLen" parameterTypeRef="U8"/>
       <Parameter name="GpsTime" parameterTypeRef="GpsTimeType"/>
       <Parameter name="GpsLate" parameterTypeRef="U8"/>
+      <Parameter name="GapLen" parameterTypeRef="U8"/>
+      <Parameter name="GapFirst" parameterTypeRef="U8"/>
+      <Parameter name="GapMid" parameterTypeRef="U8"/>
+      <Parameter name="GapLast" parameterTypeRef="U8"/>
       <Parameter name="ZipWire" parameterTypeRef="U8"/>
       <Parameter name="ZipN" parameterTypeRef="U8"/>
       <Parameter name="ZipBytes" parameterTypeRef="ZipBytesType"/>
@@ -3368,6 +3372,49 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="587"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Entries GapLen bytes before the ends of their containers: GapMid
+           in the 32-bit GapTray, and GapLast in the packet, whose size
+           varies, so that GapLen zero bytes end it. GapLast is there
+           unless GapFirst is 255. -->
+      <SequenceContainer name="GapTray" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>32</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GapFirst"/>
+          <ParameterRefEntry parameterRef="GapMid">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="GapLen"/>
+                <LinearAdjustment slope="8"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="EndGap">
+        <EntryList>
+          <ParameterRefEntry parameterRef="GapLen"/>
+          <ContainerRefEntry containerRef="GapTray"/>
+          <ParameterRefEntry parameterRef="GapLast">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="GapLen"/>
+                <LinearAdjustment slope="8"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="GapFirst" comparisonOperator="!="
+                          value="255"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="588"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

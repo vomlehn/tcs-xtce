@@ -272,6 +272,33 @@ fn fixed_values() {
     }
 }
 
+#[test]
+fn fixed_value_from_the_container_end() {
+    // A5 ends a byte before the end of Ping's container, whose size
+    // varies: 16 bits back from the end, then 8 zero bits.
+    let m = compile(&mission(
+        "",
+        &("<MetaCommandSet>".to_string()
+            + &command(
+                "Ping",
+                "",
+                r#"<FixedValueEntry binaryValue="A5" sizeInBits="8">
+                <LocationInContainerInBits referenceLocation="containerEnd">
+                <FixedValue>8</FixedValue></LocationInContainerInBits>
+                </FixedValueEntry>"#,
+            )
+            + "</MetaCommandSet>"),
+    ));
+    let items = &m.nodes[0].get(&m.recs).items;
+    match &items[..] {
+        [Item::TailSeek(t), Item::Fixed(_), Item::TailPad(p)] => {
+            assert_eq!(t.back, 16);
+            assert!(matches!(p.bits, Count::Int(8)), "{:?}", p.bits);
+        }
+        _ => panic!("{items:?}"),
+    }
+}
+
 /// Builds a mission with a command Beat of a 4-bit argument N and an
 /// 8-bit FixedValueEntry A5 with a RepeatEntry.
 ///

@@ -756,7 +756,7 @@ def main() -> None:
                                430, 440, 450, 460, 470, 475, 475, 480, 490, 500,
                                510, 520, 530, 550, 550, 560, 560, 565, 567, 567,
                                568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                               582, 583, 584, 585, 586, 587, 590, 600, 600, 610,
+                               582, 583, 584, 585, 586, 587, 588, 590, 600, 610,
                                610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
                                655, 661, 661, 663, 662, 662, 664, 664, 665, 665,
                                666, 666, 667, 667, 668, 668, 669, 669, 670, 670,
@@ -897,6 +897,12 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 588 and rng.random() < 0.9:
+                # GapLen mostly at most 2, GapTray's four bytes, GapLast,
+                # then GapLen bytes, mostly zeros.
+                n = rng.choice([0, 1, 2, 2, 3, rng.randrange(6)])
+                gap = rng.choice([bytes(n), rng.randbytes(n)])
+                data += bytes([n]) + rng.randbytes(5) + gap
             elif apid == 587 and rng.random() < 0.9:
                 # GpsTime about 2026-01-01, then GpsLate when it is past.
                 t = 1451260818 + rng.randrange(-2, 3)

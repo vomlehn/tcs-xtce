@@ -9,7 +9,8 @@ mod xtce;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Cond, Count, Encoding, Item, Local, Mission, Require, Segment, Term, Value,
+    Cond, Count, Encoding, Item, Local, Mission, Require, Segment, TailPad,
+    Term, Value,
 };
 use xtce::{
     assert_refused_as, compile, dynamic, field_names, first, fixed, invalid,
@@ -239,11 +240,13 @@ fn segment<'m>(it: &Item, m: &'m Mission) -> &'m Segment {
 ///
 /// # Panics
 ///
-/// If the item is neither a Pad nor a TailPad.
+/// If the item is neither a Pad nor a TailPad of a fixed size.
 fn pad_bits(it: &Item) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
-        Item::TailPad(p) => p.bits,
+        Item::TailPad(TailPad {
+            bits: Count::Int(n),
+        }) => *n,
         _ => panic!("not padding: {it:?}"),
     }
 }

@@ -1246,6 +1246,9 @@ fn seek_offset(s: &crate::model::Seek, vals: &dyn Look) -> pk::Result<i64> {
     if let Some(sp) = &s.span {
         off -= span(sp, vals)? as i64;
     }
+    if let Some(d) = &s.dist {
+        off -= size_of(d, vals, OUTER)? as i64;
+    }
     Ok(off)
 }
 
@@ -1267,6 +1270,9 @@ fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
     let mut back = t.back as usize;
     if let Some(sp) = &t.span {
         back += span(sp, vals)?;
+    }
+    if let Some(d) = &t.dist {
+        back += size_of(d, vals, OUTER)?;
     }
     Ok(back)
 }
@@ -3902,7 +3908,9 @@ impl Dec<'_, '_, '_> {
                 }
                 // The packet's last bits, which encoding fills with zeros.
                 Item::TailPad(t) => {
-                    self.r.skip(t.bits, F).map_err(at(self.plan, where_))?
+                    let n = count_of(&t.bits, &self.ws.vals, OUTER)
+                        .map_err(at(self.plan, where_))?;
+                    self.r.skip(n, F).map_err(at(self.plan, where_))?
                 }
                 Item::Segment(g) => {
                     let g = g.get(self.plan.recs());
@@ -5180,10 +5188,11 @@ impl Enc<'_, '_> {
                         .map_err(at(self.plan, where_))?;
                     self.w.seek_tail(back);
                 }
-                Item::TailPad(t) => self
-                    .w
-                    .zeros(t.bits as usize)
-                    .map_err(at(self.plan, where_))?,
+                Item::TailPad(t) => {
+                    let n = count_of(&t.bits, &self.ws.vals, OUTER)
+                        .map_err(at(self.plan, where_))?;
+                    self.w.zeros(n as usize).map_err(at(self.plan, where_))?
+                }
                 Item::Segment(g) => {
                     let g = g.get(self.plan.recs());
                     let l = g.local.get(self.plan.recs());

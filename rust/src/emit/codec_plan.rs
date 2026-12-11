@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Fill, Fixed, Item, Lit, Local, Node, Records, Require,
-    Seek, Segment, TailSeek, Term, Transform, VType, Value,
+    walk, Check, Cond, Count, Fill, Fixed, Item, Lit, Local, Node, Records,
+    Require, Seek, Segment, TailSeek, Term, Transform, VType, Value,
 };
 
 use super::common::written;
@@ -309,8 +309,8 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// # Arguments
     ///
     /// * `at`   - Where the walk stands.
-    /// * `bits` - The bits.
-    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64);
+    /// * `bits` - The bits: a number, or what a value gives.
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count);
 
     /// Reads past bits whose value is fixed, as many times as they are
     /// there.
@@ -413,7 +413,7 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Pad(p) => r.read_pad(at, p.bits),
             Item::TailSeek(t) => r.read_tail_seek(at, t),
             Item::Transform(t) => r.read_transform(at, t.get(recs)),
-            Item::TailPad(p) => r.read_tail_pad(at, p.bits),
+            Item::TailPad(p) => r.read_tail_pad(at, &p.bits),
             Item::Require(q) => r.read_require(at, q),
             Item::Verify(v) => r.read_verify(at, v.check.get(recs)),
             Item::Fill(f) => r.read_fill(at, f),
@@ -581,6 +581,15 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `t`  - The tail seek.
     fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek);
 
+    /// Writes the zeros that end the packet after an entry placed by a
+    /// TailSeek.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`   - Where the walk stands.
+    /// * `bits` - The bits: a number, or what a value gives.
+    fn write_tail_pad(&mut self, at: &At<'_>, bits: &'m Count);
+
     /// Checks criteria that must hold.
     ///
     /// # Arguments
@@ -691,7 +700,7 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             Item::Mark(m) => w.write_mark(at, m.id),
             Item::Fixed(f) => w.write_fixed(at, f),
             Item::Pad(p) => w.write_zeros(at, p.bits),
-            Item::TailPad(p) => w.write_zeros(at, p.bits),
+            Item::TailPad(p) => w.write_tail_pad(at, &p.bits),
             Item::TailSeek(t) => w.write_tail_seek(at, t),
             Item::Transform(t) => {
                 // Its items, then what the transform makes of them.

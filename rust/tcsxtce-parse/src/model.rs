@@ -2057,8 +2057,11 @@ pub struct Seek {
     pub ahead: bool,
     /// The bits of an entry whose size values give, which it goes back.
     pub span: Option<Span>,
+    /// The bits it goes back that a value gives: an entry's distance
+    /// from the end of its container.
+    pub dist: Option<DynSize>,
 }
-value_record!(Seek, "Seek", [from_start, offset, back, ahead, span]);
+value_record!(Seek, "Seek", [from_start, offset, back, ahead, span, dist]);
 
 impl Seek {
     /// Makes a Seek of a number of bits from a Mark or the last entry.
@@ -2078,6 +2081,7 @@ impl Seek {
             back: 0,
             ahead: false,
             span: None,
+            dist: None,
         }
     }
 
@@ -2085,9 +2089,11 @@ impl Seek {
     ///
     /// # Returns
     ///
-    /// True if its offset or span is given by other values.
+    /// True if its offset, span or distance is given by other values.
     pub fn varies(&self) -> bool {
-        matches!(self.offset, Count::Dyn(_)) || self.span.is_some()
+        matches!(self.offset, Count::Dyn(_))
+            || self.span.is_some()
+            || self.dist.is_some()
     }
 
     /// Gives the most bits it moves.
@@ -2106,8 +2112,8 @@ impl Seek {
 pub struct EndSeek {
     /// The container's Mark.
     pub start: i64,
-    /// The bits before its end.
-    pub offset: i64,
+    /// The bits before its end: a number, or what a value gives.
+    pub offset: Count,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -2119,14 +2125,16 @@ pub struct TailSeek {
     pub back: i64,
     /// The bits of the entry, when values give them.
     pub span: Option<Span>,
+    /// The bits before the end that a value gives, if one does.
+    pub dist: Option<DynSize>,
 }
-value_record!(TailSeek, "TailSeek", [back, span]);
+value_record!(TailSeek, "TailSeek", [back, span, dist]);
 
 /// The zero bits encoding writes after an entry placed by a TailSeek.
 #[derive(Debug, Clone)]
 pub struct TailPad {
-    /// The bits.
-    pub bits: i64,
+    /// The bits: a number, or what a value gives.
+    pub bits: Count,
 }
 value_record!(TailPad, "TailPad", [bits]);
 
