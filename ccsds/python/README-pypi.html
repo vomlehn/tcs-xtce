@@ -264,7 +264,11 @@ Rust, C and C++ give the same octets and the same seconds, bit for
 bit.</p>
 <h2 id="installing">Installing</h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install tcsccsds</span></code></pre></div>
-<p>It needs Python 3.10 or later.</p>
+<p>It needs Python 3.10 or later. <strong>PyPI publication is
+pending:</strong> until tcsccsds is on PyPI, pip answers
+<code>No matching distribution found</code>, and the package is built
+from the <a href="https://github.com/vomlehn/tcs-xtce">tcs-xtce
+repository</a>’s <code>ccsds/python</code> with maturin.</p>
 <h2 id="using-it">Using it</h2>
 <div class="sourceCode" id="cb2"><pre
 class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsccsds.time <span class="im">import</span> Cds, CdsTime, Epoch, SubMs, decode_cds_exact</span>

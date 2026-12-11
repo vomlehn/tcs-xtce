@@ -13,7 +13,10 @@
 # manual.rst is the short page that says what each manual covers;
 # tcs-xtce.rst is the code generator's manual and tcs-xtcee.rst the
 # editor's; xtce-issues.rst lists the issues in XTCE's documents, and
-# xtce-implementation-issues.rst those of other tools that read XTCE.
+# xtce-implementation-issues.rst those of other tools that read XTCE,
+# and xtce-extensions.rst the extensions those tools make to XTCE.
+# getting-started.rst walks a new user through installing tcs-xtce and a
+# first program, and troubleshooting.rst lists what goes wrong most often.
 # design.rst says the same of the design documents, tcs-xtce-design.rst
 # and tcs-xtcee-design.rst.
 
@@ -26,7 +29,8 @@ all: html
 html: index.html manual.html tcs-xtce.html tcs-xtcee.html design.html \
 	tcs-xtce-design.html tcs-xtcee-design.html runtime-codec-design.html \
 	rust-migration-design.html xtce-issues.html \
-	xtce-implementation-issues.html
+	xtce-implementation-issues.html xtce-extensions.html \
+	getting-started.html troubleshooting.html
 
 # The page the site gives at docs/: what each document here is, made from
 # README.rst, which GitHub shows when the directory is browsed.
@@ -49,6 +53,20 @@ xtce-issues.html: xtce-issues.rst
 # Where other tools that read XTCE depart from its documents, which the
 # manual links to beside the issues in XTCE's documents.
 xtce-implementation-issues.html: xtce-implementation-issues.rst
+	$(RST2HTML) --halt=warning $< $@
+
+# The extensions other tools that read XTCE make to it, which the issues
+# with those tools link to.
+xtce-extensions.html: xtce-extensions.rst
+	$(RST2HTML) --halt=warning $< $@
+
+# The step-by-step start for a new user, which the README and the manual
+# point to first.
+getting-started.html: getting-started.rst
+	$(RST2HTML) --halt=warning $< $@
+
+# What goes wrong most often, by the message the user sees.
+troubleshooting.html: troubleshooting.rst
 	$(RST2HTML) --halt=warning $< $@
 
 # The editor's manual shows screenshots, which make screenshots in the top

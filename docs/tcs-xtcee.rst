@@ -803,7 +803,7 @@ Keys
 
 The menus' keys, written beside their items:
 
-.. list-table::
+.. list-table:: The menus' keys
    :header-rows: 1
 
    * - Keys
