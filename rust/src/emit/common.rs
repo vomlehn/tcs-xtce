@@ -12,8 +12,8 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AlarmSite, CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc,
-    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, Records, Seek, Stream,
-    Term, VType, Watched,
+    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Seek, Stream, Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -732,7 +732,7 @@ pub fn wire_region(vt: &VType) -> i64 {
 pub fn binary_cap(vt: &VType) -> i64 {
     match &vt.enc {
         Encoding::Xform(e) => e.cap,
-        e => e.bits() / 8,
+        e => e.bytes(),
     }
 }
 
@@ -963,6 +963,135 @@ pub fn notes(n: &Node) -> Vec<String> {
     n.dropped
         .iter()
         .map(|x| format!("Skipped as unsupported: {x}."))
+        .collect()
+}
+
+/// A raw value that a packet's record keeps when it is decoded, for the
+/// alarm and validity conditions that compare it.
+#[derive(Debug, Clone)]
+pub struct RecordRaw {
+    /// The value's Local.
+    pub local: Shared<Local>,
+    /// The member and element steps into the value whose raw value it is.
+    pub path: Vec<PathStep>,
+    /// Its field's name in the packet's raw values: the value's field's,
+    /// then the steps', joined by `_`.
+    pub field: String,
+    /// The local that decoding and criteria keep it in: `raw<id>`, or
+    /// `raw<id>_<n>` for a member's or element's.
+    pub var: String,
+    /// The number of the member's or element's raw value among its
+    /// value's, `n` above, or `None` for the whole value's.
+    pub member: Option<usize>,
+    /// Its type.
+    pub vt: Arc<VType>,
+}
+
+/// Lists the raw values a packet's record keeps (see
+/// `Node::record_raws`).
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Each, in the order `Node::record_raws` gives.
+pub fn record_raws(n: &Node, recs: &Records) -> Vec<RecordRaw> {
+    n.record_raws(recs)
+        .into_iter()
+        .map(|(lc, path)| {
+            let l = lc.get(recs);
+            let mut field = n
+                .fields
+                .iter()
+                .find(|f| f.1 == lc)
+                .map_or_else(|| snake(&l.name), |f| f.0.clone());
+            for step in &path {
+                match step {
+                    PathStep::Field(m) => field += &format!("_{}", snake(m)),
+                    PathStep::Index(i) => field += &format!("_{}", i.i),
+                }
+            }
+            let member = l.raw_member(&path);
+            let (var, vt) = match member {
+                Some(k) => {
+                    (format!("raw{}_{k}", l.id), l.raw_members[k].1.clone())
+                }
+                None => (
+                    format!("raw{}", l.id),
+                    l.raw.clone().expect("a kept raw value"),
+                ),
+            };
+            RecordRaw {
+                local: lc,
+                path,
+                field,
+                var,
+                member,
+                vt,
+            }
+        })
+        .collect()
+}
+
+/// Names a value, or a member or element of one, as XTCE does.
+///
+/// # Arguments
+///
+/// * `l`    - The value's Local.
+/// * `path` - The member and element steps into it.
+///
+/// # Returns
+///
+/// Its qualified name, then `.member` and `[index]` for each step.
+pub fn raw_what(l: &Local, path: &[PathStep]) -> String {
+    let mut what = l.key.clone();
+    for step in path {
+        match step {
+            PathStep::Field(m) => what += &format!(".{m}"),
+            PathStep::Index(i) => what += &format!("[{}]", i.i),
+        }
+    }
+    what
+}
+
+/// Gives the name of a packet's record's field holding its raw values:
+/// `raw_values`, with `_` after it while a field of the packet has that
+/// name.
+///
+/// # Arguments
+///
+/// * `n` - The packet.
+///
+/// # Returns
+///
+/// The name.
+pub fn raws_field(n: &Node) -> String {
+    let mut name = "raw_values".to_string();
+    while n.fields.iter().any(|f| f.0 == name) {
+        name.push('_');
+    }
+    name
+}
+
+/// Picks out those of a packet's kept raw values that some criteria read.
+///
+/// # Arguments
+///
+/// * `all`   - The packet's, from [`record_raws`].
+/// * `paths` - The values and steps the criteria read the raw values of.
+///
+/// # Returns
+///
+/// Those read, in the order of `all`.
+pub fn raws_read<'a>(
+    all: &'a [RecordRaw],
+    paths: &[(Shared<Local>, Vec<PathStep>)],
+) -> Vec<&'a RecordRaw> {
+    all.iter()
+        .filter(|r| paths.iter().any(|p| p.0 == r.local && p.1 == r.path))
         .collect()
 }
 

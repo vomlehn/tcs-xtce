@@ -203,6 +203,9 @@ tm 0a1cc02a0002ff1426  # hooked: 255 is odd; Bands 5; min 10, max 255
 tm 0a1cc02a0002ff1427  # hooked, a checksum that Twice doesn't give
 tc 112ec00500150d0107a5a5a5a5a5a5a5a5a50a5a5a5a5a5a5a5a5a50  # arm: forced, level 7
 tc 112ec00500140d00a5a5a5a5a5a5a5a5a50a5a5a5a5a5a5a5a5a50  # arm: not forced, so no level
+tc 112ec0050015182123456789abcdef01230123456789abcdef012377  # beacon: a 76-bit FixedValueEntry repeated Beats (2) times, 4 bits apart
+tc 112ec005000b181123456789abcdef012342  # beacon: once
+tc 112ec00500021800  # beacon: Beats 0, but a RepeatEntry Count must be positive: BadSize
 tm 0a26c000009402c9ffffffffffffffffff00000000000000000080800000000000000040fffffffffffffffffffffffff000000000000000008b33e96617959ce3014303855106087889793350508080200070603040600050401000900281d478c82b12e9c9c21ea95cc9dde11800000000000000000000000000000000000000000000000008000000000000000007fffffffffffffffff11220  # wide: each integer its type's extreme
 tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634361212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: integers of 65 to 200 bits in every encoding
 tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634a61212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: a packed BCD digit of 10
@@ -213,7 +216,7 @@ tm 0a39c02a000d25dd85d670d35ec9bec000000007  # wide operand: WideRealScaled 7 + 
 tm 0a39c02a000dffffffffffffffffffffffffffff  # wide operand: the largest 104-bit integer, rounded to a double
 tm 0a3dc02a000c00000000000000000311223377  # wide sized: WideBlob of the 3 bytes a 72-bit WideLen gives
 tm 0a3dc02a000900000000000000000077  # wide sized: no bytes
-tm 0a3dc02a000c01000000000000000311223377  # wide sized: a WideLen past 2^64, beyond any size, which fails
+tm 0a3dc02a000c01000000000000000311223377  # wide sized: a WideLen past 2^64, beyond its ValidRange, which fails
 tm 0a3ec02a0011004000000000000000400000000000000000  # wide choice: WideEnum HIGH, and WideFlag true from a raw value past 64 bits
 tm 0a3ec02a0011ffffffffffffffffff000000000000000000  # wide choice: WideEnum BELOW, -1 in 72 bits, and WideFlag false
 tm 0a3ec02a0011010000000000000000000000000000000001  # wide choice: a WideEnum of 2^64, which no label lists, refused
@@ -228,9 +231,9 @@ tm 0a30c02a000a0600000000000000000000  # repeated: a tail segment count beyond i
 tm 0a35c02a000511a53c123400  # segments from the end: EndPair 5 and c from the block's last 12 bits, EndWord 1234 a byte before the end
 tm 0a35c02a000711a53cffff123400  # segments from the end: two bytes skipped before EndWord
 tm 0a35c02a000311a53c12  # segments from the end: EndWord would start before the block's end
-tm 0a37c02a0009a129640482cc8646c650  # lsb bytes: LsbName Hi, LsbBlob 1234 and LsbTagged abc, each starting 4 bits into a byte, least significant bit first
-tm 0a37c02a00040864600000  # lsb bytes: no blob, and an empty tagged string
-tm 0a37c02a0010f825a20ff00817e12ec6ceb41e2ec6a6c0  # lsb bytes: the longest blob and tagged string
+tm 0a37c02a000ba129640482cc8646c65d5780  # lsb bytes: LsbName Hi, LsbBlob 1234 and LsbTagged abc, each starting 4 bits into a byte, least significant bit first; LsbBits3 3 and Bits12 abc, not whole bytes
+tm 0a37c02a000608646000020020  # lsb bytes: no blob, and an empty tagged string; LsbBits3 4 and Bits12 1
+tm 0a37c02a0012f825a20ff00817e12ec6ceb41e2ec6a6cfffe0  # lsb bytes: the longest blob and tagged string; LsbBits3 7 and Bits12 fff
 tm 0a37c02a000988646a08040c020a0000  # lsb bytes: LsbLen 5, beyond its range, which fails
 tm 0a37c02a000d886460098c4ccc2cac6cec1c9c00  # lsb bytes: a tagged string of 9 bytes, longer than its 64-bit most, which fails
 tc 112ec0010006120007fffb012c  # set limits: Limits' container, its LimitKind fixed at 7
@@ -244,6 +247,15 @@ tc 112ec003000b130207ffff000108006400c8  # set many limits: the second copy's Li
 tc 112ec005000814112cc00900010102  # forward: a whole SetMode command
 tc 112ec005000814112cc00900020102  # forward: the SetMode command's length, an ordinary field, one too many
 tm 0a44c02a0002011005  # scaled: mode 1 doubles the value
+tm 0a45c02a0007020211aabbccdd22  # outer sized: Body 2 bytes from OuterLen and Pick 16 bits from OuterKind 2, members sized from outside the aggregate
+tm 0a45c02a0005010133eeff44  # outer sized: Body 1 byte, Pick 8 bits from OuterKind 1
+tm 0a45c02a000300091122  # outer sized: no Body, and OuterKind 9 takes the lookup's default, no Pick
+tm 0a46c02a000dffeeddccbbaa9988776655443320  # wide segments: 70 bits of SegWide (binary, right-aligned), SegWideSep, then its last 30 bits
+tm 0a47c02a0004020314030a  # tagged: two copies of TaggedTemp, a container with a BaseContainer, each RecKind 3
+tm 0a47c02a0004020314040a  # tagged: the second copy's RecKind is 4, not 3: Mismatch
+tm 0a48c02a00110203aa0002bb021122000000000000000000  # sized records: SizedRec copies of 3 and 2 bytes, as SrSize says, then two 6-byte PadRec copies whose PrData is 2 bytes and none
+tm 0a48c02a000e0101aa000000000000000000000000  # sized records: SrSize 1 is less than the copy's entries: BadSize
+tm 0a48c02a000d0006010203040506000000000000  # sized records: PrData's 6 bytes are more than PadRec's 6 bytes hold: BadSize
 tm 0a44c02a0002001005  # scaled: otherwise it is halved
 tm 0a4ec02a00070301020304050955  # two rows: three columns; TwoRows[1][2], element 1*3+2, is 9, so TwoRowNote
 tm 0a4ec02a000603010203040508  # two rows: TwoRows[1][2] is 8
@@ -287,6 +299,32 @@ tm 0a9ec02a000346461234  # zip after: ZipGuardSum, transformed, sums the bytes o
 tm 0a9ec02a000347471234  # zip after: a ZipGuardSum that isn't the sum, which fails
 tm 0a62c02a0004f0e1968777  # xor: XorBlob aabbccdd, masked on the wire
 tm 0a62c02a0002010203  # xor: three bytes, not XorBlob's four
+tm 0a49c02a000403f0e19677  # xor vary: XorVar aabbcc, XorLen bytes masked on the wire
+tm 0a49c02a00010077  # xor vary: XorLen 0, no XorVar bytes
+tm 0a49c02a000205f0  # xor vary: XorLen 5, but the packet ends first
+tm 0a4ac02a00070602025a5a6b6b77  # zip vary: ZipWire 6, ZipN 2, ZipBytes 5a6b, doubled
+tm 0a4ac02a000302000077  # zip vary: ZipWire 2, ZipN 0, no ZipBytes
+tm 0a4ac02a00050402025a5a77  # zip vary: ZipWire 4 gives ZipN 2, but one byte
+tm 0a4ac02a00040301010577  # zip vary: ZipWire 3, an odd number of bytes to halve
+tm 0a4bc02a000841d5a01ee480000007  # gps: 2026-01-01T00:00:00Z exactly, so GpsLate
+tm 0a4bc02a000741d5a01ee4400000  # gps: a second before 2026, so no GpsLate
+tm 0a4cc02a00070211220000330000  # end gap: GapLen 2, GapMid 2 bytes before GapTray's end, GapLast 2 before the packet's
+tm 0a4cc02a0005001100002233  # end gap: GapLen 0, GapMid and GapLast end their containers
+tm 0a4cc02a0005031122334455  # end gap: GapLen 3 puts GapMid before GapFirst's end
+tm 0a4cc02a0006011100220033aa  # end gap: GapLen 1 leaves a byte after GapLast
+tm 0a4cc02a000402ff220000  # end gap: GapFirst 255, so no GapLast
+tm 0a4dc02a001e00000001000000000000000007ff0000000000000000000000000000000009  # wide raw: WideRawCal raw 2^64 and WideRawSigned raw -2^128, so WideRawHigh and WideRawLow
+tm 0a4dc02a001c000000008000000000000000ff00000000000100000000000000000000  # wide raw: WideRawCal raw 2^63 and WideRawSigned raw -2^128 + 2^80, so neither
+tm 0a4dc02a001d000000000000000000000000fe00000000000000000000000000000000ff  # wide raw: WideRawSigned raw -2^129, so WideRawLow
+tm 0a4fc02a0010640301050702000901010500a1a2a3a4a5  # raw parts: raw RawPair.First 100, RawPair.Second 3 below RawList[1] 5, RawList[2] 7, RawVarList[1] 9 and RawNest[1].First 5, so every hit
+tm 0a4fc02a000b630901050602000801010400  # raw parts: raw RawPair.First 99, RawPair.Second 9 above RawList[1] 5, RawList[2] 6, RawVarList[1] 8, RawNest[1].First 4, so no hit
+tm 0a4fc02a000a6309010506010901010400  # raw parts: one RawVarList element, so RawVarList[1] is missing
+tm 0a50c02a000d01020304025b5b000003e8c1c2c3  # raw wire: RawBlob 01020304, XorVar 5B5B and RawStamp 000003E8 on the wire, so the three hits
+tm 0a50c02a000d010203040401020304000003e9c1  # raw wire: RawBlob 01020304, XorVar 01020304 and RawStamp 000003E9, so RawBlobHit alone
+tm 0a50c02a000900000000010000000000  # raw wire: nothing compared matches
+tm 0a51c02a000865010203040705c832  # raw alarmed: RawAlCount raw 101 and RawAlBlob 01020304 on the wire: RawAlLevel critical; RawAlPair.First raw 7, so RawAlValid valid and normal
+tm 0a51c02a0008650000000007059632  # raw alarmed: RawAlCount raw 101, RawAlBlob other bytes: RawAlLevel warning; RawAlValid valid and normal
+tm 0a51c02a00083c0102030408053232  # raw alarmed: RawAlCount raw 60, so calibrated 130, over 100: RawAlLevel normal all the same; RawAlPair.First raw 8, so RawAlValid has no level
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed
@@ -317,3 +355,17 @@ tm 0ab2c02a0014074040000000757075700105140102030405060708  # raw compared: RawCh
 tm 0ab2c02a000d960a3f800000646e757000090101  # raw compared: raw RawCount 150 >= 100, the others don't hold
 tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1.5 not > 1.5, raw RawOn and RawAlt both dn
 tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, true but not raw 1, which re-encodes as raw 1
+tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
+tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
+tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it
+tm 0a52c02a0002013f61  # placed: PlText longer than the packet
+tm 0a53c02a000701211100abcd4242  # placed more: PmBox of 2 bytes, PmWord 0xAC in halves around PmMid, PmZip of 1 byte doubled on the wire
+tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the second with a PmBox of 1 byte
+tm 0a53c02a000f02211100abcd424212225a3c07070808  # placed more: the second PmZip decodes to more than PmZipVal
+tm 0a53c02a0006010111abcd4242  # placed more: a PmBox of 0 bytes, too small for PmBoxVal
+tm 0a53c02a000701211100abcd4243  # placed more: PmZip's bytes not doubled
+tm 0a54c02a0007020202aabb02ccdd  # outer: OutScale 2 gives each OutVal's size, and each OutTag must equal it
+tm 0a54c02a0004020103aabb  # outer: an OutTag of 3, not OutScale's 2
+tm 0a55c02a000609010303112233  # outer B: the same copies after OutPad, with OutScale 3
+tm 0a56c02a0008020201112233004455  # cond copies: CcMode 2, so both copies have CcBonus; the first, CcFlag 1, CcExtra too
+tm 0a56c02a000600020111330055  # cond copies: CcMode 0, so no CcBonus; only the first has CcExtra

@@ -499,16 +499,12 @@ pub fn item_bits(vt: &VType) -> i64 {
             let n = e.count.max_total();
             n * item_bits(&e.elem) + (n - 1).max(0) * e.gap.max_total()
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => t.bits(),
-            None => {
-                e.members
-                    .iter()
-                    .map(|m| m.skip + item_bits(&m.vtype))
-                    .sum::<i64>()
-                    + e.pad
-            }
-        },
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            e.body.as_ref().map_or(0, |b| b.most)
+        }
+        Encoding::Aggregate(e) => {
+            e.members.iter().map(|m| item_bits(&m.vtype)).sum::<i64>()
+        }
         Encoding::String(e) => e.max_bits,
         e => e.bits(),
     }
@@ -557,6 +553,14 @@ pub fn bounded(
             b.max = units.min(cap.div_euclid(8));
             Encoding::Binary(BinaryEnc {
                 bits: b.max * 8,
+                dyn_: Some(b),
+                ..e.clone()
+            })
+        }
+        Encoding::Xform(e) => {
+            b.max = units.min(cap.div_euclid(8));
+            Encoding::Xform(XformEnc {
+                raw: b.max,
                 dyn_: Some(b),
                 ..e.clone()
             })
@@ -716,6 +720,7 @@ impl Compiler<'_> {
                 &vt,
                 v,
                 &format!("type {}", qname(key)),
+                &self.leap,
             )?);
         }
         let vt = Arc::new(vt);
@@ -858,6 +863,13 @@ impl Compiler<'_> {
             "String" => {
                 // A string encoded as binary is its UTF-8 bytes.
                 match &vt.enc {
+                    Encoding::Binary(b) if b.partial() => {
+                        return unsupported(format!(
+                            "{where_}: a string held as binary data of {} \
+                             bits, not whole bytes: its UTF-8 is bytes",
+                            b.bits
+                        ))
+                    }
                     Encoding::String(_) | Encoding::Binary(_) => {}
                     _ => {
                         return unsupported(format!(
@@ -1235,8 +1247,8 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it has no members, or a member is an array or has a
-    /// size that isn't from an earlier integer member; Cycle, if it contains
-    /// itself.
+    /// size from an earlier member that isn't an integer; Cycle, if it
+    /// contains itself.
     fn aggregate_type(
         &mut self,
         key: &Key,
@@ -1267,10 +1279,9 @@ impl Compiler<'_> {
             "aggregate",
             Encoding::Aggregate(AggregateEnc {
                 members,
-                pad: 0,
                 checks: Vec::new(),
                 this: None,
-                transform: None,
+                body: None,
             }),
         ))
     }
@@ -1363,24 +1374,15 @@ impl Compiler<'_> {
                 ));
             }
             if let Some(d) = mt.dyn_size().cloned() {
-                if d.table.is_some() {
-                    return unsupported(format!(
-                        "{where_}: member {} has a size from a \
-                         DiscreteLookupList",
-                        m.name
-                    ));
-                }
                 // Like Yamcs, a reference to an earlier member's name means
-                // that member of the same aggregate value.
-                let Some(sib) = members.iter().find(|x| x.name == d.name)
-                else {
-                    return unsupported(format!(
-                        "{where_}: member {} has a size that another value \
-                         gives, and {} is not an earlier member",
-                        m.name, d.name
-                    ));
-                };
-                mt = self.member_sized(&mt, d, sib, "member", where_)?;
+                // that member of the same aggregate value. Any other size,
+                // from a value outside the aggregate or a
+                // DiscreteLookupList, is bound where the aggregate is
+                // used, to the values decoded before it.
+                let sib = members.iter().find(|x| x.name == d.name);
+                if let (None, Some(sib)) = (&d.table, sib) {
+                    mt = self.member_sized(&mt, d, sib, "member", where_)?;
+                }
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.
@@ -1389,6 +1391,7 @@ impl Compiler<'_> {
                     &mt,
                     InitialValue::Text(v),
                     &format!("{where_}: member {}", m.name),
+                    &self.leap,
                 )?),
                 None => mt.initial.clone(),
             };
@@ -1396,11 +1399,11 @@ impl Compiler<'_> {
                 name: m.name.clone(),
                 ident: names.take(&[&snake(&m.name)]),
                 vtype: mt,
-                skip: 0,
                 initial,
                 copy: Vec::new(),
                 fixed: None,
                 key: String::new(),
+                optional: false,
             });
         }
         Ok(members)
@@ -1602,7 +1605,18 @@ impl Compiler<'_> {
                         ));
                     }
                 }
-                Encoding::Binary(b) => b.lsb = true,
+                Encoding::Binary(b) => {
+                    b.lsb = true;
+                    if b.partial() && b.bits > 8 {
+                        return unsupported(format!(
+                            "{where_}: binary data of {} bits, more than a \
+                             byte but not whole bytes, with bitOrder \
+                             leastSignificantBitFirst: XTCE doesn't say how \
+                             that order lays it out",
+                            b.bits
+                        ));
+                    }
+                }
                 _ => {}
             }
         }
@@ -1652,9 +1666,12 @@ impl Compiler<'_> {
                         "{where_}: BCD in {bits} bits, not whole bytes"
                     ));
                 }
-                if kind == "packedBCD" && bits % 4 != 0 {
+                if kind == "packedBCD" && bits % 8 != 0 {
+                    // A digit in each nibble, two to a byte (tcs-xtce's
+                    // reading of undefined 11).
                     return unsupported(format!(
-                        "{where_}: packedBCD in {bits} bits, not whole digits"
+                        "{where_}: packedBCD in {bits} bits, not whole bytes \
+                         (two 4-bit digits to a byte)"
                     ));
                 }
                 if matches!(
@@ -1881,7 +1898,7 @@ impl Compiler<'_> {
                     Some(bits),
                     bits,
                     None,
-                    Some(size_tag(tag, where_)?),
+                    Some(size_tag(tag, bits, where_)?),
                     None,
                 ));
             }
@@ -1978,7 +1995,8 @@ impl Compiler<'_> {
                 .size_in_bits_of_size_tag
                 .filter(|t| *t != 0)
                 .unwrap_or(16);
-            return Ok(new(None, mx, None, Some(size_tag(tag, where_)?), dyn_));
+            let tag = size_tag(tag, mx, where_)?;
+            return Ok(new(None, mx, None, Some(tag), dyn_));
         }
         let t = term(term_char, &cs, where_)?;
         Ok(new(None, mx, Some(t), None, dyn_))
@@ -1999,32 +2017,37 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size comes from another value or its bits are
-    /// least significant first.
+    /// Unsupported, if its bits are least significant first, or aren't
+    /// whole bytes.
     pub fn xform(
         &mut self,
         e: &BinaryEnc,
         time: bool,
         where_: &str,
     ) -> Result<XformEnc> {
-        if e.dyn_.is_some() {
-            return unsupported(format!(
-                "{where_}: transformed binary data whose size another value \
-                 gives"
-            ));
-        }
         if e.lsb {
             return unsupported(format!(
                 "{where_}: transformed binary data with bitOrder \
                  leastSignificantBitFirst"
             ));
         }
+        if e.partial() {
+            return unsupported(format!(
+                "{where_}: transformed binary data of {} bits, not whole \
+                 bytes: a transform algorithm works on bytes (undefined \
+                 30)",
+                e.bits
+            ));
+        }
         let (fa, ta) = e.transform.clone().expect("transform algorithms");
         let k = if time { "time" } else { "binary" };
         let decode = fa.map(|n| self.hook(&format!("{k}_from"), &n, 0));
         let encode = ta.map(|n| self.hook(&format!("{k}_to"), &n, 0));
+        // Its size on the wire may come from another value: binding it
+        // sets the most bytes, `raw`.
         Ok(XformEnc {
             raw: e.bits / 8,
+            dyn_: e.dyn_.clone(),
             decode,
             encode,
             cap: MAX_FIELD_BITS / 8,
@@ -2047,7 +2070,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if its size is -1 (the rest of the packet, a removed
-    /// tcs-xtce extension), negative or not whole bytes.
+    /// tcs-xtce extension); invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -2071,13 +2094,9 @@ impl Compiler<'_> {
                  {YAMCS_EXTENSION}"
             )),
             IntValue::Int(n) => {
-                let bits = size(n, "binary", where_)?;
-                if bits % 8 != 0 {
-                    return unsupported(format!(
-                        "{where_}: binary size {bits} is not whole bytes"
-                    ));
-                }
-                Ok(BinaryEnc::new(bits))
+                // A size that isn't whole bytes is held right-aligned
+                // (tcs-xtce's reading of undefined 5).
+                Ok(BinaryEnc::new(size(n, "binary", where_)?))
             }
         }
     }
@@ -2597,23 +2616,34 @@ fn size(bits: i64, what: &str, where_: &str) -> Result<i64> {
     Ok(bits)
 }
 
-/// Checks the size of a string's size tag.
+/// Checks the size of a string's size tag, which is inside the
+/// string's size (tcs-xtce's reading of undefined 12).
 ///
 /// # Arguments
 ///
-/// * `bits`   - The size.
+/// * `bits`   - The tag's size.
+/// * `room`   - The string's size, or its largest size, in bits.
 /// * `where_` - What it belongs to, for error messages.
 ///
 /// # Returns
 ///
-/// The size.
+/// The tag's size.
 ///
 /// # Errors
 ///
-/// Unsupported, unless it is 1 to 32 bits.
-fn size_tag(bits: i64, where_: &str) -> Result<i64> {
-    if !(1..=32).contains(&bits) {
-        return unsupported(format!("{where_}: {bits}-bit string size tag"));
+/// Invalid, unless it is at least 1 bit and no more than `room`.
+fn size_tag(bits: i64, room: i64, where_: &str) -> Result<i64> {
+    if bits < 1 {
+        return invalid(format!(
+            "{where_}: a {bits}-bit string size tag; sizeInBitsOfSizeTag \
+             must be at least 1"
+        ));
+    }
+    if bits > room {
+        return invalid(format!(
+            "{where_}: a {bits}-bit string size tag doesn't fit in the \
+             string's {room} bits, which hold the tag as well as the text"
+        ));
     }
     Ok(bits)
 }

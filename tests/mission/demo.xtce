@@ -698,6 +698,16 @@
         <IntegerDataEncoding sizeInBits="7"/>
       </IntegerParameterType>
       <!-- Times: every unit, a calibrated time, text and raw bytes. -->
+      <!-- Seconds of GPS time, from 1980-01-06T00:00:00 UTC, which
+           counts the leap seconds since. -->
+      <AbsoluteTimeParameterType name="GpsTimeType">
+        <Encoding>
+          <FloatDataEncoding sizeInBits="64"/>
+        </Encoding>
+        <ReferenceTime>
+          <Epoch>GPS</Epoch>
+        </ReferenceTime>
+      </AbsoluteTimeParameterType>
       <AbsoluteTimeParameterType name="MilliTimeType">
         <Encoding units="milliseconds">
           <IntegerDataEncoding sizeInBits="32"/>
@@ -841,6 +851,18 @@
               <LinearAdjustment slope="8"/>
             </DynamicValue>
           </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <!-- Binary data that isn't whole bytes, held right-aligned: 3 bits
+           least significant bit first, and 12 bits off a byte boundary. -->
+      <BinaryParameterType name="LsbBits3Type">
+        <BinaryDataEncoding bitOrder="leastSignificantBitFirst">
+          <SizeInBits><FixedValue>3</FixedValue></SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="Bits12Type">
+        <BinaryDataEncoding>
+          <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
       <!-- A parameter's name, short or its full path. -->
@@ -1145,6 +1167,57 @@
           </ContextCalibratorList>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <!-- Members sized from outside the aggregate: Body by OuterLen
+           bytes, and Pick by a DiscreteLookupList on OuterKind. -->
+      <BinaryParameterType name="OuterBodyType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="OuterLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="OuterPickType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DiscreteLookupList defaultValue="0">
+              <DiscreteLookup value="8">
+                <Comparison parameterRef="OuterKind" value="1"/>
+              </DiscreteLookup>
+              <DiscreteLookup value="16">
+                <Comparison parameterRef="OuterKind" value="2"/>
+              </DiscreteLookup>
+            </DiscreteLookupList>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <AggregateParameterType name="OuterSizedType">
+        <MemberList>
+          <Member name="Head" typeRef="U8"/>
+          <Member name="Body" typeRef="OuterBodyType"/>
+          <Member name="Pick" typeRef="OuterPickType"/>
+          <Member name="Tag" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
+      <!-- 100 bits sent as segments of 70 and 30 bits: each is a field of
+           its own, the 70 bits binary data, right-aligned. -->
+      <BinaryParameterType name="Wide100Type">
+        <BinaryDataEncoding>
+          <SizeInBits><FixedValue>100</FixedValue></SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="PrDataType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PrLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <AggregateParameterType name="ScaledPairType">
         <MemberList>
           <Member name="Value" typeRef="ContextScaledType"/>
@@ -1182,6 +1255,30 @@
         <BinaryDataEncoding>
           <SizeInBits>
             <FixedValue>32</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unmask"/>
+          <ToBinaryTransformAlgorithm name="Mask"/>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <!-- ZipN bytes, held in ZipVarBox. -->
+      <BinaryParameterType name="ZipBytesType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="ZipN"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <!-- XorLen bytes on the wire, XOR 0x5A, as XorBlobType. -->
+      <BinaryParameterType name="XorVarType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="XorLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
           </SizeInBits>
           <FromBinaryTransformAlgorithm name="Unmask"/>
           <ToBinaryTransformAlgorithm name="Mask"/>
@@ -1297,6 +1394,26 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <!-- Half its raw value, from a 96-bit integer encoding. -->
+      <FloatParameterType name="WideRawCalType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="96">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <!-- Half its raw value, from a signed 136-bit integer encoding. -->
+      <FloatParameterType name="WideRawSignedType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="136" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
       <IntegerParameterType name="WideRealCalType" sizeInBits="32"
         signed="true">
         <IntegerDataEncoding sizeInBits="96">
@@ -1357,6 +1474,12 @@
            against WideBlob. -->
       <IntegerParameterType name="WideLenType" signed="false">
         <IntegerDataEncoding sizeInBits="72"/>
+      </IntegerParameterType>
+      <!-- WideBlob's 72-bit size, whose ValidRange gives WideBlob its
+           largest size, 4096 bytes. -->
+      <IntegerParameterType name="WideSizeType" signed="false">
+        <IntegerDataEncoding sizeInBits="72"/>
+        <ValidRange minInclusive="0" maxInclusive="4096"/>
       </IntegerParameterType>
       <BinaryParameterType name="WideBlobType">
         <BinaryDataEncoding>
@@ -1465,6 +1588,116 @@
            and as 2 raw from a float one, booleans as text and as an
            integer, and an integer whose calibrator a raw value
            chooses. -->
+      <!-- Raw comparisons on members and elements: a pair of a
+           calibrated integer and float, arrays of calibrated integers of a
+           fixed and a varying count, and an array of pairs. -->
+      <!-- RawAlLevel's alarm: a warning when RawAlCount's raw value is
+           over 100, and critical then when RawAlBlob's bytes on the wire
+           are 01020304. -->
+      <IntegerParameterType name="RawAlLevelType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <AlarmConditions>
+            <WarningAlarm>
+              <Comparison parameterRef="RawAlCount" value="100"
+                          comparisonOperator="&gt;"
+                          useCalibratedValue="false"/>
+            </WarningAlarm>
+          </AlarmConditions>
+        </DefaultAlarm>
+        <ContextAlarmList>
+          <ContextAlarm>
+            <AlarmConditions>
+              <CriticalAlarm>
+                <Comparison parameterRef="RawAlCount" value="100"
+                            comparisonOperator="&gt;"
+                            useCalibratedValue="false"/>
+              </CriticalAlarm>
+            </AlarmConditions>
+            <ContextMatch>
+              <Comparison parameterRef="RawAlBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </IntegerParameterType>
+      <!-- PlText's size in bytes, PlLen, ending at a zero byte. -->
+      <StringParameterType name="PlTextType">
+        <StringDataEncoding>
+          <Variable maxSizeInBits="120">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PlLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+      <!-- OutScale bytes, OutScale decoded before the copies of OutEntry
+           that hold it. -->
+      <BinaryParameterType name="OutValType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="OutScale"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <IntegerParameterType name="RawAlValidType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="100"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <AggregateParameterType name="RawPairType">
+        <MemberList>
+          <Member name="First" typeRef="RawCountType"/>
+          <Member name="Second" typeRef="RawLevelType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="RawListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>2</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawVarListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="RawVarN"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawNestType" arrayTypeRef="RawPairType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <IntegerParameterType name="RawCountType" sizeInBits="16">
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
@@ -1773,6 +2006,18 @@
       <Parameter name="HkMin" parameterTypeRef="DrDoubleType"/>
       <Parameter name="HkMax" parameterTypeRef="DrDoubleType"/>
       <Parameter name="XorBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="XorLen" parameterTypeRef="U8"/>
+      <Parameter name="GpsTime" parameterTypeRef="GpsTimeType"/>
+      <Parameter name="GpsLate" parameterTypeRef="U8"/>
+      <Parameter name="GapLen" parameterTypeRef="U8"/>
+      <Parameter name="GapFirst" parameterTypeRef="U8"/>
+      <Parameter name="GapMid" parameterTypeRef="U8"/>
+      <Parameter name="GapLast" parameterTypeRef="U8"/>
+      <Parameter name="ZipWire" parameterTypeRef="U8"/>
+      <Parameter name="ZipN" parameterTypeRef="U8"/>
+      <Parameter name="ZipBytes" parameterTypeRef="ZipBytesType"/>
+      <Parameter name="XorVar" parameterTypeRef="XorVarType"/>
+      <Parameter name="XorVarEnd" parameterTypeRef="U8"/>
       <Parameter name="XorTail" parameterTypeRef="U8"/>
       <Parameter name="Stuffed" parameterTypeRef="StuffedType"/>
       <Parameter name="StuffTail" parameterTypeRef="U8"/>
@@ -1804,6 +2049,19 @@
       <Parameter name="TwoRowNote" parameterTypeRef="U8"/>
       <Parameter name="ScaleMode" parameterTypeRef="U8"/>
       <Parameter name="ScaledPair" parameterTypeRef="ScaledPairType"/>
+      <Parameter name="OuterLen" parameterTypeRef="U8"/>
+      <Parameter name="OuterKind" parameterTypeRef="U8"/>
+      <Parameter name="OuterSized" parameterTypeRef="OuterSizedType"/>
+      <Parameter name="SegWide" parameterTypeRef="Wide100Type"/>
+      <Parameter name="TagCount" parameterTypeRef="U8"/>
+      <Parameter name="SrCount" parameterTypeRef="U8"/>
+      <Parameter name="SrSize" parameterTypeRef="U8"/>
+      <Parameter name="SrValue" parameterTypeRef="U8"/>
+      <Parameter name="PrLen" parameterTypeRef="U8"/>
+      <Parameter name="PrData" parameterTypeRef="PrDataType"/>
+      <Parameter name="RecKind" parameterTypeRef="U8"/>
+      <Parameter name="RecTemp" parameterTypeRef="U8"/>
+      <Parameter name="SegWideSep" parameterTypeRef="U8"/>
       <Parameter name="TailCount" parameterTypeRef="RepCountType"/>
       <Parameter name="TailFlag" parameterTypeRef="U8"/>
       <Parameter name="TailData" parameterTypeRef="U16"/>
@@ -1820,6 +2078,8 @@
       <Parameter name="LsbTagged" parameterTypeRef="LsbTaggedType"/>
       <Parameter name="LsbLen" parameterTypeRef="LsbLenType"/>
       <Parameter name="LsbBlob" parameterTypeRef="LsbBlobType"/>
+      <Parameter name="LsbBits3" parameterTypeRef="LsbBits3Type"/>
+      <Parameter name="Bits12" parameterTypeRef="Bits12Type"/>
       <Parameter name="LsbTail" parameterTypeRef="LsbNibType"/>
       <Parameter name="EndLead" parameterTypeRef="U8"/>
       <Parameter name="EndPair" parameterTypeRef="U8"/>
@@ -1835,10 +2095,14 @@
       <Parameter name="VaryText" parameterTypeRef="VaryTextType"/>
       <Parameter name="WideRealFloat" parameterTypeRef="WideRealFloatType"/>
       <Parameter name="WideRealCal" parameterTypeRef="WideRealCalType"/>
+      <Parameter name="WideRawCal" parameterTypeRef="WideRawCalType"/>
+      <Parameter name="WideRawHigh" parameterTypeRef="U8"/>
+      <Parameter name="WideRawSigned" parameterTypeRef="WideRawSignedType"/>
+      <Parameter name="WideRawLow" parameterTypeRef="U8"/>
       <Parameter name="WideRealTime" parameterTypeRef="WideRealTimeType"/>
       <Parameter name="WideRealBcd" parameterTypeRef="WideRealBcdType"/>
       <Parameter name="WideRealInt" parameterTypeRef="WideRealIntType"/>
-      <Parameter name="WideLen" parameterTypeRef="WideLenType"/>
+      <Parameter name="WideLen" parameterTypeRef="WideSizeType"/>
       <Parameter name="WideBlob" parameterTypeRef="WideBlobType"/>
       <Parameter name="WideAfter" parameterTypeRef="U8"/>
       <Parameter name="WideEnum" parameterTypeRef="WideEnumType"/>
@@ -1868,6 +2132,59 @@
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
       <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawAlPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawAlLevel" parameterTypeRef="RawAlLevelType"/>
+      <!-- Valid only when RawAlPair.First's raw value is 7. -->
+      <Parameter name="RawAlValid" parameterTypeRef="RawAlValidType">
+        <ParameterProperties>
+          <ValidityCondition>
+            <Comparison parameterRef="RawAlPair.First" value="7"
+                        useCalibratedValue="false"/>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
+      <Parameter name="PlCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="PlLen" parameterTypeRef="U4"/>
+      <Parameter name="PlGap" parameterTypeRef="U4"/>
+      <Parameter name="PlBoth" parameterTypeRef="U8"/>
+      <Parameter name="PlText" parameterTypeRef="PlTextType"/>
+      <Parameter name="PlTail" parameterTypeRef="U8"/>
+      <Parameter name="PmCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="PmSize" parameterTypeRef="U4"/>
+      <Parameter name="PmZipLen" parameterTypeRef="U4"/>
+      <Parameter name="PmBoxVal" parameterTypeRef="U8"/>
+      <Parameter name="PmWord" parameterTypeRef="U8"/>
+      <Parameter name="PmMid" parameterTypeRef="U4"/>
+      <Parameter name="PmLow" parameterTypeRef="U4"/>
+      <Parameter name="PmZipVal" parameterTypeRef="U8"/>
+      <Parameter name="OutScale" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutPad" parameterTypeRef="U8"/>
+      <Parameter name="OutTag" parameterTypeRef="U8"/>
+      <Parameter name="OutVal" parameterTypeRef="OutValType"/>
+      <Parameter name="CcMode" parameterTypeRef="U8"/>
+      <Parameter name="CcCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="CcFlag" parameterTypeRef="U8"/>
+      <Parameter name="CcExtra" parameterTypeRef="U8"/>
+      <Parameter name="CcBonus" parameterTypeRef="U8"/>
+      <Parameter name="CcTail" parameterTypeRef="U8"/>
+      <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
+      <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
+      <Parameter name="RawXorHit" parameterTypeRef="U8"/>
+      <Parameter name="RawStampHit" parameterTypeRef="U8"/>
+      <Parameter name="RawPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawList" parameterTypeRef="RawListType"/>
+      <Parameter name="RawVarN" parameterTypeRef="U8"/>
+      <Parameter name="RawVarList" parameterTypeRef="RawVarListType"/>
+      <Parameter name="RawNest" parameterTypeRef="RawNestType"/>
+      <Parameter name="RawPairHit" parameterTypeRef="U8"/>
+      <Parameter name="RawPairLow" parameterTypeRef="U8"/>
+      <Parameter name="RawListHit" parameterTypeRef="U8"/>
+      <Parameter name="RawVarHit" parameterTypeRef="U8"/>
+      <Parameter name="RawNestHit" parameterTypeRef="U8"/>
       <Parameter name="RawLevel" parameterTypeRef="RawLevelType"/>
       <Parameter name="RawGain" parameterTypeRef="RawGainType"/>
       <Parameter name="RawOn" parameterTypeRef="RawOnType"/>
@@ -2950,7 +3267,7 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- Strings and binary data least significant bit first, starting 4
-           bits into a byte. -->
+           bits into a byte, then binary data that isn't whole bytes. -->
       <SequenceContainer name="LsbBytes">
         <EntryList>
           <ParameterRefEntry parameterRef="LsbHead"/>
@@ -2959,6 +3276,8 @@
           <ParameterRefEntry parameterRef="LsbBlob"/>
           <ParameterRefEntry parameterRef="LsbTagged"/>
           <ParameterRefEntry parameterRef="LsbTail"/>
+          <ParameterRefEntry parameterRef="LsbBits3"/>
+          <ParameterRefEntry parameterRef="Bits12"/>
         </EntryList>
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
@@ -3197,6 +3516,100 @@
           <ParameterRefEntry parameterRef="ZipA"/>
           <ParameterRefEntry parameterRef="ZipB"/>
         </EntryList>
+      </SequenceContainer>
+      <!-- An included transformed container whose bytes on the wire,
+           doubled, ZipWire gives: ZipN, then ZipN bytes. Abstract, as it
+           is only ever included. -->
+      <SequenceContainer name="ZipVarBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="ZipWire"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Shrink"/>
+          <ToBinaryTransformAlgorithm name="Expand"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipN"/>
+          <ParameterRefEntry parameterRef="ZipBytes"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ZipVary">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipWire"/>
+          <ContainerRefEntry containerRef="ZipVarBox"/>
+          <ParameterRefEntry parameterRef="OptEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="586"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- GpsLate is there from 2026 on: the comparison's date and time
+           of UTC is 1451260818 seconds of GPS time, with the 18 leap
+           seconds between. -->
+      <SequenceContainer name="GpsCheck">
+        <EntryList>
+          <ParameterRefEntry parameterRef="GpsTime"/>
+          <ParameterRefEntry parameterRef="GpsLate">
+            <IncludeCondition>
+              <Comparison parameterRef="GpsTime"
+                          comparisonOperator="&gt;="
+                          value="2026-01-01T00:00:00Z"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="587"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Entries GapLen bytes before the ends of their containers: GapMid
+           in the 32-bit GapTray, and GapLast in the packet, whose size
+           varies, so that GapLen zero bytes end it. GapLast is there
+           unless GapFirst is 255. -->
+      <SequenceContainer name="GapTray" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>32</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GapFirst"/>
+          <ParameterRefEntry parameterRef="GapMid">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="GapLen"/>
+                <LinearAdjustment slope="8"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="EndGap">
+        <EntryList>
+          <ParameterRefEntry parameterRef="GapLen"/>
+          <ContainerRefEntry containerRef="GapTray"/>
+          <ParameterRefEntry parameterRef="GapLast">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="GapLen"/>
+                <LinearAdjustment slope="8"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="GapFirst" comparisonOperator="!="
+                          value="255"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="588"/>
+          </RestrictionCriteria>
+        </BaseContainer>
       </SequenceContainer>
       <SequenceContainer name="ZipMeasured">
         <EntryList>
@@ -3507,6 +3920,127 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <SequenceContainer name="OuterBlock">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OuterLen"/>
+          <ParameterRefEntry parameterRef="OuterKind"/>
+          <ParameterRefEntry parameterRef="OuterSized"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="581"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="WideSegs">
+        <EntryList>
+          <ParameterSegmentRefEntry parameterRef="SegWide" sizeInBits="70"/>
+          <ParameterRefEntry parameterRef="SegWideSep"/>
+          <ParameterSegmentRefEntry parameterRef="SegWide" sizeInBits="30"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="582"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container with a BaseContainer: each copy is
+           RecKind, then RecTemp, and its RecKind must be 3. -->
+      <SequenceContainer name="TaggedRecord" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecKind"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="TaggedTemp" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecTemp"/>
+        </EntryList>
+        <BaseContainer containerRef="TaggedRecord">
+          <RestrictionCriteria>
+            <Comparison parameterRef="RecKind" value="3"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Repeated containers whose size varies: each SizedRec is SrSize
+           bytes, and each PadRec 6 bytes whatever PrData's size. -->
+      <SequenceContainer name="SizedRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="SrSize"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrSize"/>
+          <ParameterRefEntry parameterRef="SrValue"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PadRec" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>48</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PrLen"/>
+          <ParameterRefEntry parameterRef="PrData"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SizedRecs">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SrCount"/>
+          <ContainerRefEntry containerRef="SizedRec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="SrCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ContainerRefEntry containerRef="PadRec">
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="584"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Tagged">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TagCount"/>
+          <ContainerRefEntry containerRef="TaggedTemp">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="TagCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="583"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="XorVary">
+        <EntryList>
+          <ParameterRefEntry parameterRef="XorLen"/>
+          <ParameterRefEntry parameterRef="XorVar"/>
+          <ParameterRefEntry parameterRef="XorVarEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="585"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <SequenceContainer name="Tail">
         <EntryList>
           <ParameterRefEntry parameterRef="TailCount"/>
@@ -3546,6 +4080,37 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="568"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- WideRawHigh is there when the 96-bit raw value of WideRawCal is
+           at least 2^64, and WideRawLow when the signed 136-bit raw value
+           of WideRawSigned is at most -2^128: raw comparisons of more
+           than 64 and 128 bits. -->
+      <SequenceContainer name="WideRaw">
+        <EntryList>
+          <ParameterRefEntry parameterRef="WideRawCal"/>
+          <ParameterRefEntry parameterRef="WideRawHigh">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawCal"
+                          comparisonOperator="&gt;="
+                          value="18446744073709551616"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="WideRawSigned"/>
+          <ParameterRefEntry parameterRef="WideRawLow">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawSigned"
+                          comparisonOperator="&lt;="
+                          value="-340282366920938463463374607431768211456"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="589"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
@@ -3677,6 +4242,326 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Alarm and validity conditions on raw values, which a decoded
+           packet's record keeps: see RawAlLevelType and RawAlValid. -->
+      <SequenceContainer name="RawAlarmed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawAlCount"/>
+          <ParameterRefEntry parameterRef="RawAlBlob"/>
+          <ParameterRefEntry parameterRef="RawAlPair"/>
+          <ParameterRefEntry parameterRef="RawAlLevel"/>
+          <ParameterRefEntry parameterRef="RawAlValid"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="593"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of data a transform decodes, the bytes on the wire:
+           RawBlobHit is there when RawBlob's are 01020304, RawXorHit when
+           XorVar's are 5B5B, and RawStampHit when RawStamp's are
+           000003E8. -->
+      <SequenceContainer name="RawWire">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawBlob"/>
+          <ParameterRefEntry parameterRef="XorLen"/>
+          <ParameterRefEntry parameterRef="XorVar"/>
+          <ParameterRefEntry parameterRef="RawStamp"/>
+          <ParameterRefEntry parameterRef="RawBlobHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawXorHit">
+            <IncludeCondition>
+              <Comparison parameterRef="XorVar" value="5B5B"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawStampHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawStamp" value="000003E8"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="592"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container's copy whose entries are placed by
+           location: PlBoth overlaps PlLen and PlGap, PlText's size is
+           PlLen bytes, and PlTail follows it after PlGap bits. -->
+      <SequenceContainer name="PlacedEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PlLen"/>
+          <ParameterRefEntry parameterRef="PlGap"/>
+          <ParameterRefEntry parameterRef="PlBoth">
+            <LocationInContainerInBits referenceLocation="previousEntry">
+              <FixedValue>-8</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="PlText"/>
+          <ParameterRefEntry parameterRef="PlTail">
+            <LocationInContainerInBits referenceLocation="previousEntry">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="PlGap"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Placed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PlCount"/>
+          <ContainerRefEntry containerRef="PlacedEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="PlCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="594"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- PmSize bytes holding PmBoxVal, padded with zeros. -->
+      <SequenceContainer name="PmBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PmSize"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmBoxVal"/>
+        </EntryList>
+      </SequenceContainer>
+      <!-- PmZipVal, each byte doubled on the wire as in ZipBlock, in
+           PmZipLen bytes as decoded, twice that on the wire. -->
+      <SequenceContainer name="PmZip" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PmZipLen"/>
+              <LinearAdjustment slope="16"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Shrink"/>
+          <ToBinaryTransformAlgorithm name="Expand"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmZipVal"/>
+        </EntryList>
+      </SequenceContainer>
+      <!-- A repeated container's copy holding an included container whose
+           size varies, PmBox; a value in segments, PmWord's halves around
+           PmMid; and transformed data whose size varies, PmZip. -->
+      <SequenceContainer name="PlacedMoreEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmSize"/>
+          <ParameterRefEntry parameterRef="PmZipLen"/>
+          <ContainerRefEntry containerRef="PmBox"/>
+          <ParameterSegmentRefEntry parameterRef="PmWord" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="PmMid"/>
+          <ParameterSegmentRefEntry parameterRef="PmWord" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="PmLow"/>
+          <ContainerRefEntry containerRef="PmZip"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PlacedMore">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmCount"/>
+          <ContainerRefEntry containerRef="PlacedMoreEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="PmCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="595"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries read a value outside it,
+           OutScale: OutVal is OutScale bytes, and its base's criterion
+           compares OutTag with OutScale. OuterA and OuterB both include
+           it, each with its own OutScale. -->
+      <SequenceContainer name="OutBase" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutTag"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="OutEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutVal"/>
+        </EntryList>
+        <BaseContainer containerRef="OutBase">
+          <RestrictionCriteria>
+            <BooleanExpression>
+              <Condition>
+                <ParameterInstanceRef parameterRef="OutTag"/>
+                <ComparisonOperator>==</ComparisonOperator>
+                <ParameterInstanceRef parameterRef="OutScale"/>
+              </Condition>
+            </BooleanExpression>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterA">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="596"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterB">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutPad"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="597"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries have IncludeConditions: each
+           CcEntry has CcExtra when its own CcFlag is 1, and CcBonus when
+           the packet's CcMode, decoded before the copies, is 2. -->
+      <SequenceContainer name="CcEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcFlag"/>
+          <ParameterRefEntry parameterRef="CcExtra">
+            <IncludeCondition>
+              <Comparison parameterRef="CcFlag" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcBonus">
+            <IncludeCondition>
+              <Comparison parameterRef="CcMode" value="2"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcTail"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CondCopies">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcMode"/>
+          <ParameterRefEntry parameterRef="CcCount"/>
+          <ContainerRefEntry containerRef="CcEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="CcCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="598"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of members and elements: RawPairHit is there when
+           RawPair.First's raw value is at least 100, RawPairLow when the
+           raw RawPair.Second is below the raw RawList[1], RawListHit when
+           the raw RawList[2] is 7, RawVarHit when the raw RawVarList[1]
+           is 9 (a packet with fewer than two can't be decoded), and
+           RawNestHit when the raw RawNest[1].First is 5. -->
+      <SequenceContainer name="RawParts">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawPair"/>
+          <ParameterRefEntry parameterRef="RawList"/>
+          <ParameterRefEntry parameterRef="RawVarN"/>
+          <ParameterRefEntry parameterRef="RawVarList"/>
+          <ParameterRefEntry parameterRef="RawNest"/>
+          <ParameterRefEntry parameterRef="RawPairHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawPair.First" value="100"
+                          comparisonOperator="&gt;="
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawPairLow">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="RawPair.Second"
+                                        useCalibratedValue="false"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="RawList[1]"
+                                        useCalibratedValue="false"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawListHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawList[2]" value="7"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawVarHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawVarList[1]" value="9"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawNestHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawNest[1].First" value="5"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="591"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
@@ -3937,6 +4822,9 @@
       </IntegerArgumentType>
       <IntegerArgumentType name="U16Arg" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="BeatsArgType" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
       </IntegerArgumentType>
       <IntegerArgumentType name="OpcodeType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
@@ -4522,6 +5410,37 @@
                 <Offset><FixedValue>4</FixedValue></Offset>
               </RepeatEntry>
             </FixedValueEntry>
+          </EntryList>
+          <BaseContainer containerRef="CCSDSCommandContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <!-- A 76-bit FixedValueEntry repeated Beats times, 4 bits apart. -->
+      <MetaCommand name="Beacon">
+        <BaseMetaCommand metaCommandRef="CCSDSCommand">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="APID" argumentValue="302"/>
+            <ArgumentAssignment argumentName="Opcode" argumentValue="24"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="Beats" argumentTypeRef="BeatsArgType"/>
+          <Argument name="BeaconTail" argumentTypeRef="OpcodeType"/>
+        </ArgumentList>
+        <CommandContainer name="BeaconContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Beats"/>
+            <FixedValueEntry name="Beat" binaryValue="0123456789ABCDEF0123"
+              sizeInBits="76">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="Beats"/>
+                  </DynamicValue>
+                </Count>
+                <Offset><FixedValue>4</FixedValue></Offset>
+              </RepeatEntry>
+            </FixedValueEntry>
+            <ArgumentRefEntry argumentRef="BeaconTail"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

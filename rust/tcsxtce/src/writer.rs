@@ -509,17 +509,21 @@ impl<S: Sink> Writer<S> {
         Ok(&mut self.buf[start..start + n])
     }
 
-    /// Writes a string's size tag in the writer's bit order.
+    /// Writes a string's size tag in the writer's bit order.  A tag of
+    /// more than 64 bits starts with zeros above the 64 that hold its
+    /// value.
     ///
     /// # Arguments
     ///
-    /// * `bits` - The tag's size in bits, 1 to 64.
+    /// * `bits` - The tag's size in bits, at least 1.
     /// * `v`    - The tag's value.
     ///
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
     pub fn tag(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.zeros(bits.saturating_sub(64) as usize)?;
+        let bits = bits.min(64);
         if self.lsb {
             self.ordered(bits, true, ByteOrder::Big, u128::from(v))
         } else {
@@ -551,6 +555,25 @@ impl<S: Sink> Writer<S> {
         self.span(start, data.len())?.copy_from_slice(data);
         self.pos += data.len() * 8;
         Ok(())
+    }
+
+    /// Writes zero bits up to a position, as a container whose size
+    /// varies ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - The position, in bits from the packet's start.
+    /// * `field` - The container's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadSize` if the writer is already past `end`; `NoSpace` if the
+    /// buffer can't hold them.
+    pub fn zeros_to(&mut self, end: usize, field: &'static str) -> Result<()> {
+        if self.pos > end {
+            return Err(PacketError::BadSize { field });
+        }
+        self.zeros(end - self.pos)
     }
 
     /// Writes zero bits, overwriting whatever a seek left there.

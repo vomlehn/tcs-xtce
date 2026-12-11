@@ -338,13 +338,10 @@ fn repeated_container_is_a_list_of_aggregates() {
     let vt = field_vt(&m, 0);
     assert_eq!(vt.kind, "array");
     let a = agg(vt.elem());
-    let got: Vec<_> = a
-        .members
-        .iter()
-        .map(|x| (x.ident.as_str(), x.skip))
-        .collect();
-    assert_eq!(got, [("a", 0), ("b", 3)]);
-    assert_eq!(a.pad, 9); // 4 + 3 + 8 = 15 of 24 bits
+    let got: Vec<_> = a.members.iter().map(|x| x.ident.as_str()).collect();
+    assert_eq!(got, ["a", "b"]);
+    // 4 + 3 + 8 = 15 of 24 bits, padded by the copy's entries.
+    assert_eq!(a.body.as_deref().expect("entries").bits, Some(24));
     assert_eq!(item_bits(vt.elem()), 24);
     assert_eq!(m.aggregates[0].ident.get().unwrap(), "Record");
 }
@@ -354,8 +351,8 @@ fn container_start_locations() {
     let record = entries(&[&plain("A"), &entry("B", "containerStart:8")]);
     let m = compile(&container_mission(&record, &repeat()));
     let a = agg(field_vt(&m, 0).elem());
-    let skips: Vec<i64> = a.members.iter().map(|x| x.skip).collect();
-    assert_eq!((skips, a.pad), (vec![0, 4], 0));
+    // A's 4 bits, then B's 8 from bit 8.
+    assert_eq!(a.body.as_deref().expect("entries").bits, Some(16));
 }
 
 #[test]
@@ -464,7 +461,7 @@ fn containers_rejected() {
             size(64) + &entries(&[&a, &entry("Text", "containerEnd:0")]),
             String::new(),
             "a location from the container's end for Text, whose size \
-             varies",
+             only decoding it tells",
         ),
         (
             entries(&[&text, &entry("B", "containerEnd:0")]),
@@ -477,35 +474,95 @@ fn containers_rejected() {
             String::new(),
             "entries take 12 bits, more than the container size 8",
         ),
-        (
-            size(64) + &entries(&[&text]),
-            repeat(),
-            "entries whose size or position varies",
-        ),
-        (
-            entries(&[&a, &entry("B", "previousEntry:-2")]),
-            repeat(),
-            "has entries that overlap",
-        ),
-        (
-            entries(&[&text, &entry("A", "containerStart:80")]),
-            repeat(),
-            "location after a value whose size varies",
-        ),
-        // Sizes inside a copy can't come from values outside it.
-        (
-            entries(&[&(format!(
-                r#"<ParameterRefEntry parameterRef="B">{}"#,
-                repeat()
-            ) + "</ParameterRefEntry>")]),
-            repeat(),
-            "size or count from /Sat/N, which is not decoded before it",
-        ),
     ];
     for (record, entry, why) in cases {
         let wrong = why.starts_with("entries take");
         assert_refused_as(&container_mission(&record, &entry), why, wrong);
     }
+}
+
+#[test]
+fn repeated_container_entries_placed_by_location() {
+    // Copies are decoded and encoded by their entries, so entries that
+    // overlap, or that follow a value whose size varies, are measured by
+    // them: the first a fixed size, the second none.
+    let a = plain("A");
+    let m = compile(&container_mission(
+        &entries(&[&a, &entry("B", "previousEntry:-2")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, Some(10));
+    let m = compile(&container_mission(
+        &entries(&[&plain("Text"), &entry("A", "containerStart:80")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, None);
+}
+
+#[test]
+fn repeated_container_whose_size_varies() {
+    // A fixed size with entries whose size varies: each copy is padded up
+    // to it.
+    let m = compile(&container_mission(
+        &(size(64) + &entries(&[&plain("Text")])),
+        &repeat(),
+    ));
+    assert_eq!(item_bits(field_vt(&m, 0).elem()), 64);
+    // A size an entry of the copy gives: that member's.
+    let dynamic = format!(
+        "<BinaryEncoding><SizeInBits>{}</SizeInBits></BinaryEncoding>",
+        dynamic_with("B", "8", "0")
+    );
+    let m = compile(&container_mission(
+        &(dynamic.clone() + &entries(&[&plain("B"), &plain("A")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    let body = a.body.as_deref().expect("entries");
+    let size = body.items.iter().find_map(|it| match it {
+        Item::Fill(f) if f.start == body.start => Some(&f.size),
+        _ => None,
+    });
+    let Some(Count::Dyn(d)) = size else {
+        panic!("not a size from a value: {size:?}");
+    };
+    assert_eq!(d.max_total(), 255 * 8);
+    // Not from a value never decoded before it.
+    assert_unsupported(
+        &container_mission(
+            &(dynamic.clone() + &entries(&[&plain("A")])),
+            &repeat(),
+        ),
+        "size or count from /Sat/B, which is not decoded before it",
+    );
+    // From a value outside the copy, decoded before it: measured by the
+    // copy's entries alone.
+    let outside = format!(
+        "<BinaryEncoding><SizeInBits>{}</SizeInBits></BinaryEncoding>",
+        dynamic_with("N", "8", "0")
+    );
+    let m = compile(&container_mission(
+        &(outside + &entries(&[&plain("A")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    assert_eq!(a.body.as_deref().expect("entries").bits, None);
+    // A count inside a copy from a value outside it.
+    compile(&container_mission(
+        &entries(&[&(format!(
+            r#"<ParameterRefEntry parameterRef="B">{}"#,
+            repeat()
+        ) + "</ParameterRefEntry>")]),
+        &repeat(),
+    ));
 }
 
 // --- AggregateCalibratorTests -------------------------------------------
@@ -623,7 +680,70 @@ fn container_end_in_a_packet_of_varying_size() {
     assert_eq!(kinds[kinds.len() - 3..], ["TailSeek", "Value", "TailPad"]);
     match (&items[items.len() - 3], &items[items.len() - 1]) {
         (Item::TailSeek(s), Item::TailPad(p)) => {
-            assert_eq!((s.back, p.bits), (16, 8))
+            assert_eq!(s.back, 16);
+            assert!(matches!(p.bits, Count::Int(8)), "{:?}", p.bits);
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// Builds a ParameterRefEntry for B located from its container's end
+/// by as many bits as N gives.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn b_from_end_by_n() -> String {
+    r#"<ParameterRefEntry parameterRef="B">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + &dynamic("N")
+        + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Gives the name of the value a DynSize reads.
+///
+/// # Arguments
+///
+/// * `d` - The DynSize.
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The name.
+fn dyn_name(d: &tcsxtce_parse::model::DynSize, m: &Mission) -> String {
+    d.local.unwrap().get(&m.recs).name.clone()
+}
+
+#[test]
+fn end_of_a_fixed_size_container_by_a_value() {
+    // B ends N bits before the end of the 64-bit Record: a Seek from its
+    // start of 64 bits, less B's 8 and N, which must not go back.
+    let m = compile(&container_mission(
+        &(size(64) + &entries(&[&plain("A"), &b_from_end_by_n()])),
+        "",
+    ));
+    let seek = first_seek(&m);
+    assert!(matches!(seek.offset, Count::Int(56)), "{:?}", seek.offset);
+    assert_eq!((seek.back, seek.ahead), (0, true));
+    let d = seek.dist.as_ref().expect("a distance");
+    assert_eq!(dyn_name(d, &m), "N");
+}
+
+#[test]
+fn end_of_a_packet_of_varying_size_by_a_value() {
+    // B ends N bits before the packet's end, and N zero bits follow it.
+    let m = compile(&packet_mission(&[plain("Text"), b_from_end_by_n()], ""));
+    let items = &first(&m).items;
+    let kinds: Vec<_> = items.iter().map(kind).collect();
+    assert_eq!(kinds[kinds.len() - 3..], ["TailSeek", "Value", "TailPad"]);
+    match (&items[items.len() - 3], &items[items.len() - 1]) {
+        (Item::TailSeek(s), Item::TailPad(p)) => {
+            assert_eq!(s.back, 8);
+            assert_eq!(dyn_name(s.dist.as_ref().expect("a distance"), &m), "N");
+            match &p.bits {
+                Count::Dyn(d) => assert_eq!(dyn_name(d, &m), "N"),
+                c => panic!("{c:?} is not given by a value"),
+            }
         }
         _ => unreachable!(),
     }
@@ -653,6 +773,11 @@ fn locations_rejected() {
         ),
         (
             vec![entry("B", "containerEnd:0"), plain("A")],
+            String::new(),
+            "is not its last",
+        ),
+        (
+            vec![entry("B", "containerEnd:8"), entry("A", "containerEnd:0")],
             String::new(),
             "is not its last",
         ),
@@ -726,16 +851,99 @@ fn next_entry_over_a_container_whose_size_varies_rejected() {
 }
 
 #[test]
-fn indirect_entry_from_the_container_end_rejected() {
-    let ind = r#"<IndirectParameterRefEntry>
-        <LocationInContainerInBits referenceLocation="containerEnd">
-        <FixedValue>0</FixedValue></LocationInContainerInBits>
-        <ParameterInstance parameterRef="Text"/>
-        </IndirectParameterRefEntry>"#;
-    assert_unsupported(
-        &packet_mission(&[plain("Text"), ind.to_string()], ""),
-        "an indirect entry located from the container's end",
+fn indirect_entry_from_the_container_end() {
+    // Sel names A (4 bits) or B (8 bits), which ends the 64-bit packet:
+    // each choice has its own Seek from the start.
+    let doc = mission(
+        r#"
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="E"><IntegerDataEncoding
+            sizeInBits="8"/><EnumerationList>
+            <Enumeration value="1" label="A"/>
+            <Enumeration value="2" label="B"/></EnumerationList>
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U4" signed="false">
+          <IntegerDataEncoding sizeInBits="4"/></IntegerParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="Sel" parameterTypeRef="E"/>
+          <Parameter name="A" parameterTypeRef="U4"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Status">
+            <BinaryEncoding><SizeInBits><FixedValue>64</FixedValue>
+            </SizeInBits></BinaryEncoding>
+            <EntryList>
+            <ParameterRefEntry parameterRef="Sel"/>
+            <IndirectParameterRefEntry>
+              <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>0</FixedValue></LocationInContainerInBits>
+              <ParameterInstance parameterRef="Sel"/>
+            </IndirectParameterRefEntry>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
     );
+    let m = compile(&doc);
+    let offsets: Vec<i64> = first(&m)
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) => match &c.items[..] {
+                [Item::Seek(s), Item::Value(_)] => match s.offset {
+                    Count::Int(o) => Some(o),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offsets, [60, 56]);
+}
+
+#[test]
+fn included_container_from_the_container_end() {
+    // The 16-bit Inner ends the 64-bit Record: a Seek 48 bits from its
+    // start.
+    let inner = r#"<SequenceContainer name="Inner" abstract="true">"#
+        .to_string()
+        + &size(16)
+        + &entries(&[&plain("B")])
+        + "</SequenceContainer>";
+    let at_end = r#"<ContainerRefEntry containerRef="Inner">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + "<FixedValue>0</FixedValue></LocationInContainerInBits>"
+        + "</ContainerRefEntry>";
+    let doc =
+        container_mission(&(size(64) + &entries(&[&plain("A"), &at_end])), "")
+            .replacen("</ContainerSet>", &(inner + "</ContainerSet>"), 1);
+    let m = compile(&doc);
+    let seek = first_seek(&m);
+    assert!(
+        seek.from_start.is_some(),
+        "{seek:?} is not from Record's start"
+    );
+    assert!(matches!(seek.offset, Count::Int(48)), "{:?}", seek.offset);
+}
+
+#[test]
+fn conditional_entry_from_the_end_of_a_packet_of_varying_size() {
+    // B, there when N is 1, ends a byte before the packet's end.
+    let cond = r#"<ParameterRefEntry parameterRef="B">
+        <LocationInContainerInBits referenceLocation="containerEnd">
+        <FixedValue>8</FixedValue></LocationInContainerInBits>
+        <IncludeCondition><Comparison parameterRef="N" value="1"/>
+        </IncludeCondition></ParameterRefEntry>"#;
+    let items = located(&[plain("Text"), cond.to_string()], "").unwrap();
+    let Some(Item::Cond(c)) = items.last() else {
+        panic!("{:?} doesn't end with a Cond", items.last());
+    };
+    let kinds: Vec<_> = c.items.iter().map(kind).collect();
+    assert_eq!(kinds, ["TailSeek", "Value", "TailPad"]);
 }
 
 // --- EncodingTests ------------------------------------------------------
@@ -1310,4 +1518,71 @@ fn elements_rejected() {
     ] {
         assert_invalid(&condition(&dims, ref_), why);
     }
+}
+
+/// Builds telemetry where Status repeats Derived, a container whose base
+/// Base holds K and requires K to be 3.
+///
+/// # Arguments
+///
+/// * `base_enc` - XML put in Base before its entries, such as a
+///                BinaryEncoding.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn derived_mission(base_enc: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="K" parameterTypeRef="U8"/>
+          <Parameter name="V" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Status"><EntryList>
+            <ParameterRefEntry parameterRef="N"/>
+            <ContainerRefEntry containerRef="Derived">{}</ContainerRefEntry>
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="Base" abstract="true">{base_enc}
+            <EntryList><ParameterRefEntry parameterRef="K"/></EntryList>
+          </SequenceContainer>
+          <SequenceContainer name="Derived" abstract="true">
+            <EntryList><ParameterRefEntry parameterRef="V"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+              <Comparison parameterRef="K" value="3"/>
+            </RestrictionCriteria></BaseContainer>
+          </SequenceContainer>
+        </ContainerSet>"#,
+            repeat()
+        ),
+        "",
+    )
+}
+
+#[test]
+fn repeated_container_with_a_base() {
+    // Each copy is its base's entries, then its own, and the base's
+    // RestrictionCriteria is checked of each copy.
+    let m = compile(&derived_mission(""));
+    let a = agg(field_vt(&m, 0).elem());
+    let idents: Vec<&str> =
+        a.members.iter().map(|x| x.ident.as_str()).collect();
+    assert_eq!(idents, ["k", "v"]);
+    assert_eq!(a.checks.len(), 1);
+    assert_eq!(a.checks[0].container, "/Sat/Derived");
+    // A transform in a base would apply to part of each copy only.
+    let xf = "<BinaryEncoding><SizeInBits><FixedValue>8</FixedValue>\
+              </SizeInBits><FromBinaryTransformAlgorithm name=\"F\"/>\
+              </BinaryEncoding>";
+    assert_unsupported(
+        &derived_mission(xf),
+        "transform algorithms or ErrorDetectCorrect in its base container \
+         /Sat/Base",
+    );
 }

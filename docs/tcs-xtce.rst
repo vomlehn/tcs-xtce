@@ -208,6 +208,15 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
+=======
+
+Requirements: the README's "Building" lists them all, and ``make
+install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
+3.11 or later (the packages themselves run on 3.10), a Rust toolchain
+1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
+headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
+and clang, only for the examples' link-time optimized builds.
+=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -681,8 +690,8 @@ A field's need comes only from the document:
 * an enumeration needs the bits for its smallest and largest listed
   values;
 * a boolean needs one bit;
-* a BCD field needs 8 bits (4 if packed) per decimal digit of its
-  largest value;
+* a BCD field needs 8 bits per decimal digit of its largest value, and
+  a packed BCD field 4, rounded up to whole bytes;
 * a field with a byte order list is rounded up to whole bytes, which its
   encoding requires.
 
@@ -866,19 +875,55 @@ becomes one field: a list of a struct that holds one copy of the
 included container's entries, named like the container (or
 ``<Name>Item`` when a packet already has that name). In the demo,
 ``Log`` has ``log_record``, a list of ``LogRecord {channel, reading}``.
-The included container's entries can have locations, but can't have an
-``IncludeCondition`` or overlap. An entry can take its size or count
-from an earlier integer entry of the same copy, as the demo's
-``RecordElement`` takes ``RecData``'s from ``RecLen``, but not from a
-value outside the copy. Gaps that locations leave are written as zeros. A
-``containerStart`` location is relative to the start of each copy.
+A repeated container with a ``BaseContainer`` holds its bases' entries,
+then its own, and each base's ``RestrictionCriteria`` must hold of every
+copy: decoding and encoding fail with ``Mismatch`` otherwise. Its bases
+can't have transform algorithms or ``ErrorDetectCorrect``. In the demo,
+``Tagged`` repeats ``TaggedTemp``, whose base ``TaggedRecord`` gives each
+copy a ``RecKind`` that must be 3.
+Each copy is decoded and encoded by the included container's entries,
+as the container itself would be, so they can have locations, including
+ones that other values give or that follow a value whose size varies,
+and entries that overlap where ``--resolve-open overlap`` allows them;
+they can include containers whose size varies and transformed data
+whose size varies, and hold values in segments. In the demo, each
+``PlacedEntry`` in ``Placed`` has ``PlBoth`` overlapping ``PlLen`` and
+``PlGap`` and ``PlTail`` ``PlGap`` bits after a text of ``PlLen``
+bytes, so a copy may start in the middle of a byte; each
+``PlacedMoreEntry`` in ``PlacedMore`` holds ``PmBox``, ``PmSize``
+bytes, ``PmWord`` in halves around ``PmMid``, and ``PmZip``,
+transformed, ``PmZipLen`` bytes. Entries can have an
+``IncludeCondition``, which may read the copy's own values or the
+including container's; a member a copy may lack is an ``Option`` in
+Rust, ``None`` in Python when absent, and in C has a ``has_<member>``
+flag beside it, and is described as ``none`` when absent. In the demo,
+each ``CcEntry`` in ``CondCopies`` has ``CcExtra`` when its ``CcFlag``
+is 1 and ``CcBonus`` when the packet's ``CcMode`` is 2. Transformed
+data an ``IncludeCondition`` holds is refused in a copy. An entry can take its size or count from an
+earlier entry of the same copy, as the demo's ``RecordElement`` takes
+``RecData``'s from ``RecLen``, or from a value the including container
+decodes before the copies; and the criteria of the container's bases can
+read such values too. In the demo, ``OuterA`` and ``OuterB`` both
+repeat ``OutEntry``, whose ``OutVal`` is ``OutScale`` bytes and whose
+base requires ``OutTag`` to equal ``OutScale``; each reads its own
+packet's ``OutScale``, and both hold their copies in one struct. A copy
+that breaks a criterion other than a comparison of one of its values
+with a constant fails with ``Mismatch`` without saying which copy. Gaps
+that locations leave are written as zeros. A ``containerStart``
+location is relative to the start of each copy.
 
 **Container sizes.** A ``BinaryEncoding`` with a fixed ``SizeInBits`` on
 a container (other than one with a ``BaseContainer``) makes it take
 exactly that many bits. The bits its entries leave are padding:
 encoding writes zeros, and decoding ignores their value but fails with
-``Truncated`` if they are missing. Its entries must have a fixed size
-and position, and must fit.
+``Truncated`` if they are missing. Its entries must fit. When their
+size varies, or the ``SizeInBits`` is a ``DynamicValue``, it is padded
+up to its size at run time, and decoding and encoding fail with
+``BadSize`` if its entries take more. A repeated container's size may
+come only from an earlier entry of the same copy, and each copy is
+padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
+is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
+its ``PrData``.
 
 **Arrays and repeated entries.** An ``ArrayParameterType`` or
 ``ArrayArgumentType``, and a parameter or argument entry with a
@@ -927,8 +972,10 @@ Inside an aggregate type, a reference may instead name an earlier member
 of the aggregate, as Yamcs reads it. Each value of the aggregate then
 uses its own member: in the demo, each ``BatchType`` in ``Batches`` has
 a ``Size`` that counts its ``Values``. The member's name wins over a
-parameter or argument with the same name, and other references from
-inside an aggregate are not supported.
+parameter or argument with the same name. Any other reference from
+inside an aggregate type, and a ``DiscreteLookupList``, reads the values
+decoded before the aggregate where it is used, as for a value outside
+one: the demo's ``OuterSized`` has its ``Body`` sized by ``OuterLen``.
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
@@ -1782,7 +1829,9 @@ a function changes is used by one thread at a time.
    first; ``le(bits, field)`` whole bytes, little endian;
    ``be_or_le(bits, little_endian, field)`` either, chosen when it runs;
    ``le_yamcs`` and ``le_spp`` little endian as Yamcs and
-   space_packet_parser lay it out; ``bytes(n, field)``.
+   space_packet_parser lay it out; ``bytes(n, field)``;
+   ``binary(bits, field)`` (``xtce_pk_read_binary``) a binary value of
+   any number of bits, right-aligned in its bytes.
    ``ordered(bits, lsb, order, field)`` (``xtce_pk_read_ordered``, and
    ``xtce_pk_read_ordered64`` for at most 64 bits) reads 1–128 bits in any
    bit and byte order (see "Bit and byte order" under `Supported XTCE`_):
@@ -1855,7 +1904,9 @@ Calibrators
 Strings and binary
    ``read_string``, ``write_string`` (with a ``StringSpec``: fixed bits,
    maximum bits, the terminator's bytes, size-tag bits and character set)
-   and ``write_binary``. Rust's ``read_fixed_string::<N, W>`` reads a
+   and ``write_binary``, with ``write_binary_bits``
+   (``xtce_pk_write_binary``) for a size in bits that needn't be whole
+   bytes. Rust's ``read_fixed_string::<N, W>`` reads a
    string of at most ``N`` bytes of UTF-8 from at most ``W`` bytes on the
    wire. Python's ``decode_text(bytes, charset, field)`` and
    ``encode_text(string, charset, field)`` convert a character set.
@@ -2293,8 +2344,11 @@ Floats
    format.
 
 Strings and binary
-   A string's size tag is 1 to 32 bits. The size of binary data is a
-   whole number of bytes.
+   A string's size tag may be any size that fits in the string, but its
+   value is at most 64 bits: in a larger tag, the bits above those 64
+   are zero, and decoding fails with ``TooLong`` otherwise, as no string
+   is that long. Binary data of a fixed size may be any number of bits;
+   a size another value gives is in whole bytes.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -2346,9 +2400,15 @@ Ancillary data
    fails the run.
 
 Aggregates
-   Members of any supported type except the aggregate itself, arrays,
-   and values whose size another value gives, unless that value is an
-   earlier member of the same aggregate.
+   Members of any supported type except the aggregate itself and
+   arrays. A member's size may come from another value: a reference to
+   an earlier member's name means that member of the same aggregate
+   value, as Yamcs reads it; any other reference, and a
+   ``DiscreteLookupList``, is to the values of the packet decoded before
+   the aggregate, bound where the aggregate is used, as the demo's
+   ``OuterSized`` has its ``Body`` sized by ``OuterLen`` and its ``Pick``
+   by a lookup on ``OuterKind``. Each use of the aggregate holds such a
+   member in the room its type gives it.
    Criteria, lookups and sizes can refer to a member with XTCE's dot
    syntax (``parameterRef="RouteHdr.Count"``, also nested, as in
    ``P.a.b``, and in ``argumentRef``), but not to a whole aggregate. A
@@ -2403,9 +2463,13 @@ Repeated entries
    optional ``Offset`` of zero or more bits, a ``FixedValue`` or a
    ``DynamicValue``. A repeated array is an array of arrays, as the
    demo's ``Nested`` shows; so is a repeated value whose size another
-   field gives. On a command's ``FixedValueEntry`` the ``Count`` and
-   ``Offset`` must be fixed. XTCE says the count "must be positive", so a
-   count of 0 that another value gives fails decoding and encoding with
+   field gives. A command's ``FixedValueEntry`` may be repeated as an
+   argument says: decoding reads past its repeats, and encoding writes
+   its value that many times with zeros between, as the demo's
+   ``Beacon`` sends its 76-bit ``Beat`` ``Beats`` times, 4 bits apart.
+   The argument stays one the application sets. XTCE says the count
+   "must be positive", so a count of 0 that another value gives fails
+   decoding and encoding with
    ``BadSize``, as does encoding an empty list for a count computed from
    it. A ``Count`` is the number of entries, as XTCE 1.3 has it ("A
    Count of 1 indicates no repetition"); ``--resolve-open
@@ -2431,7 +2495,7 @@ Integer encoding
    bit and byte order (see "Bit and byte order" below). Packed BCD has a
    decimal digit in every 4 bits; BCD has one in the low 4 bits of every
    byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole digits, and decoding fails with ``InvalidValue`` for any other
+   whole bytes, and decoding fails with ``InvalidValue`` for any other
    bits.
 
    An integer of more than 64 bits is a field of the type the field types
@@ -2463,7 +2527,8 @@ Integer encoding
    other sizes do: one past the size's bound fails with ``BadSize``. Such a
    field is never computed when encoding; the application sets it, and
    encoding checks it against what it sizes. The demo's ``WideSized`` has
-   a 72-bit ``WideLen``. An enumeration or a boolean may have an integer
+   a 72-bit ``WideLen``, whose ``ValidRange`` gives ``WideBlob`` its
+   largest size. An enumeration or a boolean may have an integer
    encoding of more than 64 bits. The enumeration holds its value in the
    type a wide integer of that encoding has (see **Enumeration types**
    under `Generated packet types`_), so
@@ -2710,8 +2775,12 @@ Booleans
    Criteria).
 
 Binary
-   A fixed size in whole bytes, or a size another field gives. Values
-   must have exactly that length. A size of a packet length field's, as
+   A fixed size in bits, or a size in bytes another field gives. Values
+   must have exactly that length in bytes. A value that isn't whole
+   bytes is held right-aligned, as a number is: a 12-bit field whose
+   bits are ``ABC`` in hexadecimal is the bytes ``0A BC``, and encoding
+   fails with ``OutOfRange`` if a bit above the field's is set (see
+   `undefined 5`_). A size of a packet length field's, as
    a ``DynamicValue`` with a ``LinearAdjustment`` gives it, sizes data
    that fills the rest of a packet: the demo's ``Tailed`` command sizes
    its ``TailData`` from ``PacketLength``, less the float after it.
@@ -2745,8 +2814,10 @@ Times
    parameter) is recorded in the generated documentation and not applied:
    a value is the seconds from its reference, and converting between time
    scales such as TAI and UTC needs leap-second tables, which are outside
-   a codec. An epoch that is none of those forms is reported. The demo's
-   ``Times`` packet has one time of each kind.
+   a codec. Only a date and time written in the document, such as a
+   comparison's value, is converted, when the document is read (see
+   Criteria, below). An epoch that is none of those forms is reported.
+   The demo's ``Times`` packet has one time of each kind.
 
 Containers
    ``SequenceContainer`` entry lists with ``ParameterRefEntry``,
@@ -2754,8 +2825,8 @@ Containers
    containers are flattened in, or with a ``RepeatEntry`` become a list.
    An included container with a ``BaseContainer`` is its bases' entries,
    then its own, and its ``RestrictionCriteria`` must hold: decoding and
-   encoding fail with ``Mismatch`` otherwise (a repeated one can't have a
-   ``BaseContainer``). ``BaseContainer`` inheritance uses
+   encoding fail with ``Mismatch`` otherwise; repeated, it is checked of
+   each copy. ``BaseContainer`` inheritance uses
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
    see: decoding its base never picks it, so decode it directly.
@@ -2900,17 +2971,42 @@ Criteria
    is at least 100, ``RawLess`` when the raw ``RawCount`` is below the
    raw ``RawLevel``, ``RawSame`` when ``RawOn`` and ``RawAlt`` hold the
    same string, and so on; ``RawChosen`` extends it when the raw
-   ``RawCount`` is 7.
+   ``RawCount`` is 7. A raw value of an integer encoding of more than
+   64 bits is kept as a wide integer, as such a value is held: the
+   demo's ``WideRaw`` includes ``WideRawHigh`` when the 96-bit raw value
+   of ``WideRawCal`` is at least 2\ :sup:`64`, and ``WideRawLow`` when
+   the signed 136-bit raw value of ``WideRawSigned`` is at most
+   -2\ :sup:`128`. A raw value of an aggregate's member or an array's
+   element is kept in the same way, each one a comparison reads in a
+   local of its own (at most 64 for one value): the demo's ``RawParts``
+   compares the raw values of ``RawPair.First``, ``RawPair.Second``,
+   ``RawList[1]``, ``RawList[2]``, ``RawVarList[1]`` (of an array whose
+   count another value gives, so that a packet without it is refused as
+   one comparing its value would be) and ``RawNest[1].First``. The raw
+   value of data a transform algorithm decodes, binary data or a time, is
+   the bytes on the wire that its BinaryDataEncoding holds, before the
+   transform, kept as decoding reads them and encoding writes them, and
+   compared with an ``xs:hexBinary``: the demo's ``RawWire`` compares
+   those of ``RawBlob``, ``XorVar`` and ``RawStamp``.
 
-   A raw value exists only while a packet is decoded or encoded: the
-   packet's record holds the values alone. So a raw comparison never
-   fixes a field's value, and encoding checks one in a
-   ``RestrictionCriteria`` after it writes the packet's values. Alarms and
-   validity conditions, which read the record, refuse a raw comparison
-   of a value whose raw value differs from it, as do comparisons of an
-   aggregate's member or an array's element whose raw value differs, a
-   value that a transform algorithm decodes, and an integer encoding of
-   more than 64 bits whose raw value differs (see Not implemented).
+   A raw value exists while a packet is decoded or encoded, so a raw
+   comparison never fixes a field's value, and encoding checks one in a
+   ``RestrictionCriteria`` after it writes the packet's values. Alarms
+   and validity conditions read the packet's record, which keeps the
+   raw values they compare when it is decoded: a generated record has a
+   field ``raw_values`` (with ``_`` after it while a field of the packet
+   has that name), holding a ``<packet>Raws`` struct, or dataclass, of
+   them in Rust and Python, and ``None`` when the application made the
+   record; in C, a ``<packet>_raws`` struct with ``has_raw_values``,
+   which decoding sets. Encoding neither reads nor changes them.
+   Without them, an alarm whose conditions
+   compare one has no level, and a validity condition that does no
+   result, as when a value it reads is absent. The run-time codec
+   evaluates alarms on what it decodes, which keeps them. The demo's
+   ``RawAlarmed`` raises ``RawAlLevel`` to a warning when
+   ``RawAlCount``'s raw value is over 100, and to critical then when
+   ``RawAlBlob``'s bytes on the wire are ``01020304``; ``RawAlValid`` is
+   valid when ``RawAlPair.First``'s raw value is 7.
 
    A label whose ``Enumeration`` has a ``maxValue`` stands for every
    raw value from ``value`` to ``maxValue``: ``==`` and ``!=`` against it
@@ -2932,12 +3028,16 @@ Criteria
    ``zeroStringValue``, the form XTCE's initial values take; a relative
    time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
    year, as for time units); and an absolute time an ``xs:dateTime``,
-   counted from its ``Epoch`` in the calendar, without leap seconds (one
-   without a time zone is UTC). An ``xs:dateTime`` is refused for a time
-   with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
-   ``J2000`` or ``GPS``, which are time scales that leap seconds
-   separate from a date's. A plain number for a time, which is neither
-   form, is refused as a mistake. A value outside what
+   counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
+   it is counted in the calendar, without leap seconds (one without a
+   time zone is UTC). From ``TAI``, ``GPS`` or ``J2000`` it is a time of
+   UTC, counted with the leap seconds between, as the demo's
+   ``GpsCheck`` compares ``GpsTime`` with 2026-01-01T00:00:00Z, 1451260818
+   seconds of GPS time; it must have a time zone, and be from 1972 on and
+   before the leap-second table expires (see `XTCE extensions`_). An
+   ``xs:dateTime`` is refused for a time with no ``Epoch`` or an
+   ``OffsetFrom``. A plain number for a time, which is neither form, is
+   refused as a mistake. A value outside what
    its encoding holds, or outside its type's ``ValidRange`` (or every
    range of an argument type's ``ValidRangeSet``), is refused too: XTCE
    says the value "must be within the ValidRange specified for the
@@ -2966,21 +3066,30 @@ Locations
    ``Offset`` another value gives, or a string or binary value whose size
    one gives. A ``nextEntry`` location needs a fixed size: an included
    container's is all its entries take, its ``SizeInBits`` padding too,
-   and one with an entry included under a condition has none. An
-   included container or an indirect entry can't be located from its
-   container's end.
+   and one with an entry included under a condition has none.
 
    A ``containerEnd`` location puts the end of the entry that many bits
-   before the end of its container. In a container with a fixed
+   before the end of its container: a ``FixedValue``, or a
+   ``DynamicValue`` or ``DiscreteLookupList`` that values decoded before
+   it give. The entry may be a parameter or argument, a segment, a
+   ``FixedValueEntry``, an included container of a fixed size (one whose
+   entries take a fixed number of bits, or a repeated one whose copies
+   do), or an ``IndirectParameterRefEntry``, each parameter it can
+   select placed by its own size. In a container with a fixed
    ``SizeInBits`` that is a place from its start. In a packet whose size
    varies, it is the packet's end, which decoding knows as the end of the
-   data; there it must be the packet's
-   last entry, always present. Decoding moves there (failing with
+   data; there it must be the packet's last entry: only checks may follow
+   it, or the other choices of the same indirect entry. It may have an
+   ``IncludeCondition``; when it is absent, the packet ends after the
+   entries before it. Decoding moves there (failing with
    ``BadPosition`` if that is before the previous entry's end) and treats
    the bits after it as the packet's; encoding writes it after the
    previous entry, moved on by the fewest zero bits that end the packet
    on a byte boundary, then the offset's bits as zeros. Bits that the
-   decoded packet had before it are left out, as gaps are.
+   decoded packet had before it are left out, as gaps are. The demo's
+   ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
+   the ends of the 32-bit ``GapTray`` and of the packet, ``GapLast`` only
+   when ``GapFirst`` isn't 255.
 
    In an included container whose ``SizeInBits`` another value gives, that
    value, decoded before the container, says where it ends, and an entry
@@ -2991,7 +3100,12 @@ Locations
    ``BoxLast`` in the last byte of ``SizedBox``, which is ``BoxLen``
    bytes. The end of an included container without a ``SizeInBits``,
    whose entries' sizes vary, would depend on where those entries are,
-   so an entry there can't be located from it.
+   so an entry there can't be located from it (`undefined 28`_), unless
+   ``--resolve-open end-unsized-container:packet-end`` takes the packet's
+   end for it. Likewise ``end-self-sized:after-previous`` reads an entry
+   whose size only decoding it tells after the one before it, and
+   ``end-not-last:fit`` lets entries follow one located from the end of
+   a packet whose size varies.
 
    An entry whose size other values give, located from an end, ends
    there all the same: decoding and encoding work out its size from those
@@ -3123,12 +3237,15 @@ Segments
    entry list doesn't complete (or that varies in size, or has more than
    64 bits, or has an ``IncludeCondition``), and every container or stream
    segment, is a field of its own that holds the segment's bits as they
-   are: an unsigned integer of up to 64 bits, or else whole bytes. It is
+   are: an unsigned integer of up to 64 bits, or else binary data,
+   right-aligned when it isn't whole bytes (see Binary), and at most the
+   maximum field size, as any field is. It is
    named for what it is part of and its ``order``, or its place among
    that thing's segments in the entry list: ``SegPartSegment0``. The demo's
    ``Segmented`` packet splits a 16-bit word around another value and
    sends a float's halves low half first; ``Split`` sends a command
-   parameter's bytes the same way.
+   parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
+   data as a 70-bit segment and a 30-bit one around another value.
 
    A segment entry repeated a fixed number of times, one right after
    another, is that many segments, so they can still make up a value.
@@ -3211,7 +3328,11 @@ Alarms
      ``--skip-unsupported``, and the message names the type and the
      range.
    * ``AlarmMultiRanges``: each ``Range`` raises its own ``level``, by its
-     own ``rangeForm``.
+     own ``rangeForm``. A value in no range is at watch, as the schema
+     says such values are "non-normal" without saying at which level
+     (`undefined 43`_); ``--resolve-open multi-range-outside`` chooses
+     another. A range at ``normal`` covers its values, so they are
+     normal.
    * ``EnumerationAlarmList``: the level of the value's label, else
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
      type's labels is an error in the documents, as XTCE asks for that
@@ -3466,14 +3587,25 @@ Transform algorithms
    transform makes of them, in seconds, as a double like any other
    time. Its ``SizeInBits`` is its size on the wire, and the decoding
    transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
-   refused, as for other binary data. Transformed values may be
-   optional, repeated, array elements or aggregate members.
+   refused, as for other binary data. The size may come from another
+   value, as the demo's ``XorVar``'s comes from ``XorLen``: that value
+   stays a field the application sets when encoding, since the length
+   of the data before the transform says nothing of its length on the
+   wire. Transformed values may be optional, repeated, array elements
+   or aggregate members.
 
    On a container's ``BinaryEncoding``, its own entries (not a base
    container's) are read from what the transform makes of its bytes,
    and its ``SizeInBits`` is their size on the wire; an included
    container needs one, while a packet's own container without one
-   takes the rest of the packet. A transformed container may have an
+   takes the rest of the packet. An included container's may come from
+   a value read before it, as the demo's ``ZipWire`` gives the bytes on
+   the wire of its ``ZipVarBox``; as for binary data, that value is a
+   field the application sets, and a size that isn't whole bytes fails
+   with ``BadSize``. ``ZipVarBox`` is marked ``abstract="true"``, as it
+   is only ever included: a container is otherwise also compiled as a
+   packet of its own, whose size can't come from another value. A
+   transformed container may have an
    ``IncludeCondition``, as the demo's ``OptZip`` does, and may be
    repeated, as in its ``ZipRepeat``: each copy is then transformed on
    its own, and is its ``SizeInBits`` on the wire. It may also be included
@@ -3831,48 +3963,16 @@ Features XTCE defines
 ~~~~~~~~~~~~~~~~~~~~~
 
 High priority
-   * A string size tag of more than 32 bits.
+   None left.
 
 Medium priority
-   * A fixed binary size that isn't whole bytes.
-   * Transformed binary data whose size another value gives, and an
-     included transformed container whose size varies.
-   * An aggregate member whose size comes from a ``DiscreteLookupList``
-     or from a value other than an earlier member, and a reference from
-     inside an aggregate to anything else.
-   * An ``xs:dateTime`` value for a time counted from ``TAI``,
-     ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
-     applies no leap seconds.
-   * A value in ``ParameterSegmentRefEntry`` segments of which one is
-     more than 64 bits and not whole bytes, or larger than tcs-xtce's
-     largest field.
-   * Locations (``LocationInContainerInBits``): from the container's
-     end where other values give the distance; and from the end, for an
-     included container, for an entry whose size varies or only decoding
-     it tells (a terminated string, say), for an entry with an
-     ``IncludeCondition``, for one that isn't the last, for a
-     ``FixedValueEntry``, ``ArgumentRefEntry`` or
-     ``IndirectParameterRefEntry``, and for an included container
-     without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
-     the BogusSAT documents locate entries from the container's end.
-   * A repeated ``FixedValueEntry``, and a repeated container that has a
-     ``BaseContainer`` or whose size another value gives.
-   * Repeated containers decoded as copies of the container rather than
-     as an aggregate of its entries, which would allow in them an
-     ``IncludeCondition``, criteria on values outside them, an included
-     container or transformed data whose size varies, a location that
-     other values give or that is relative to another container's start
-     or after a value whose size varies, entries that overlap, a value
-     in segments, and an entry an aggregate can't hold; and a size or
-     count that an assignment in one fixes, where the value assigned
-     isn't a whole, non-negative integer within the largest the size or
-     count may be. Large.
-   * ``useCalibratedValue="false"`` where the raw value differs from the
-     value and is not kept: in an alarm or validity condition, which
-     reads the packet's record; on an aggregate's member or an array's
-     element; on a value that a transform algorithm decodes; and on an
-     integer encoding of more than 64 bits. Weak evidence: the BogusSAT
-     documents.
+   * In a repeated container: a location from the end of the packet
+     (``--resolve-open end-unsized-container:packet-end``); transformed
+     data that an ``IncludeCondition`` holds; and a size or count that
+     an assignment in one fixes, where the value assigned isn't a whole,
+     non-negative integer within the largest the size or count may be.
+     Medium: each copy is decoded by its entries already; these need
+     only how the entries are placed and checked to change.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw
@@ -3921,9 +4021,22 @@ High priority
      Yamcs gives it a reading of its own.
 
 Medium priority
-   None yet.
+   * Locations from the container's end that XTCE leaves undefined
+     (`undefined 28`_): for an entry whose size only decoding it tells,
+     such as a terminated string, whose start can't be found from its
+     end; in an included container without a ``SizeInBits`` whose
+     entries' sizes vary, which has no end but its entries'; and in a
+     packet whose size varies, for an entry that ordinary entries
+     follow, as XTCE doesn't say where such a packet ends when it is
+     encoded. Each is refused by default and has a ``--resolve-open``
+     reading (``end-self-sized``, ``end-unsized-container``,
+     ``end-not-last``). Weak evidence: the BogusSAT documents locate
+     entries from the container's end.
 
 Low priority
+   * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
+     ``OffsetFrom``, whose seconds depend on the other time's value at
+     run time; XTCE doesn't say how the two combine (`undefined 15`_).
    * A string type's ``restrictionPattern`` (`undefined 18`_), and in a
      ``StringAlarmList``'s ``matchPattern``: backreferences, lookarounds
      and other assertions, POSIX and Unicode classes, a class inside a
@@ -3932,8 +4045,7 @@ Low priority
    * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
      (`contradictory 14`_); give it in the container's
      ``BinaryEncoding``.
-   * BCD that isn't whole bytes, and packed BCD that isn't whole digits
-     (`undefined 11`_).
+   * BCD and packed BCD that aren't whole bytes (`undefined 11`_).
    * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
      21`_), and a calibrated integer type wider than 64 bits, which the
      run-time codec doesn't run either (`undefined 22`_).
@@ -3951,7 +4063,8 @@ Low priority
      value of more than 64 bits or one whose ``bitOrder`` is
      ``leastSignificantBitFirst``.
    * Transformed binary data whose ``bitOrder`` is
-     ``leastSignificantBitFirst``.
+     ``leastSignificantBitFirst``, or that isn't whole bytes (`undefined
+     30`_), and a string held as binary data that isn't whole bytes.
    * A type of any other kind without a data encoding, and a data
      encoding on a type whose base type has none, which the Element
      Description doesn't allow (Table 4-1); a time type without an
@@ -4099,6 +4212,65 @@ Known limitations
   through the copies' slots (``Batch[0].BatchValues[1]``).
 
 
+XTCE extensions
+---------------
+
+Where tcs-xtce goes beyond what the XTCE documents state -- requiring
+what they leave optional, or giving a meaning they don't give -- it is
+listed here. Each is also the reading of an open point in `Where XTCE is
+undefined, ambiguous or contradictory`_, where the sources are cited.
+
+A time zone on a date and time counted from ``TAI``, ``GPS`` or ``J2000``
+   XTCE only recommends a time zone on an ``xs:dateTime`` (Element
+   Description, 3.4.3.2.6: "Specifying the time zone is recommended").
+   tcs-xtce requires one where its type's ``Epoch`` is ``TAI``, ``GPS``
+   or ``J2000``, as the leap seconds between it and the epoch depend on
+   the zone, and refuses the value without one (`undefined 17`_). One
+   without a zone for a ``UNIX`` epoch, or an epoch given as a date, is
+   still taken as UTC.
+
+The instants and time scales of the ``GPS`` and ``J2000`` epochs
+   XTCE gives only ``TAI``'s instant, 1 January 1958, and no epoch's time
+   scale (`undefined 15`_). tcs-xtce takes ``TAI`` as
+   1958-01-01T00:00:00 TAI, counting seconds of TAI; ``GPS`` as
+   1980-01-06T00:00:00 UTC, counting seconds of GPS time (TAI less 19
+   seconds); and ``J2000`` as 2000-01-01T12:00:00 TT, counting seconds
+   of TT (TAI plus 32.184 seconds).
+
+Leap seconds (``--leap-seconds FILE``)
+   Turning a date and time of UTC into seconds of one of those epochs
+   takes a table of leap seconds, which XTCE doesn't provide for.
+   tcs-xtce uses the table of the IERS's ``leap-seconds.list`` as of its
+   release, or one a ``leap-seconds.list`` gives with ``--leap-seconds``
+   (``leap_seconds`` in Python, ``xtce_dyn_mission_read_leap`` in C). A
+   list whose ``#h`` hash doesn't match its data is refused; a date and
+   time before 1972-01-01, when UTC took its present form, or from the
+   table's expiry is refused; and converting one with a table past its
+   expiry gives a warning, as a leap second announced since may be
+   missing.
+
+Where a packet whose size varies ends, with an entry located from its end
+   XTCE puts a ``containerEnd`` entry's end a distance before its
+   container's end, but doesn't say where a packet whose size varies ends
+   (`undefined 28`_). tcs-xtce takes it as the end of the data when
+   decoding; when encoding, it writes the entry after the one before it,
+   moved on by the fewest zero bits that end the packet on a byte
+   boundary, then the distance's bits as zeros. Such an entry must be the
+   packet's last; when it is absent under its ``IncludeCondition``, the
+   packet ends after the entries before it.
+
+Readings of locations from an end, chosen with ``--resolve-open``
+   Where XTCE gives a ``containerEnd`` location no meaning
+   (`undefined 28`_), tcs-xtce refuses it by default, and offers readings
+   of its own: ``end-self-sized:after-previous`` reads an entry whose size
+   only decoding it tells after the entry before it, requiring it to end
+   by its location; ``end-unsized-container:packet-end`` takes the end of
+   an included container without a size of its own as the packet's; and
+   ``end-not-last:fit`` lets entries follow one located from the end of a
+   packet whose size varies, inside its distance from the end (see
+   `Resolving open issues: --resolve-open`_).
+
+
 Where XTCE is undefined, ambiguous or contradictory
 ===================================================
 
@@ -4172,13 +4344,21 @@ Bit layout
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). tcs-xtce
-   refuses them.
+   holds them right-aligned, as a number is: the first byte has zeros
+   above the bits that don't make a whole byte, so a 12-bit value whose
+   bits are ``ABC`` is ``0A BC``. This agrees with the schema's rule for
+   a binary ``initialValue``, whose "Extra bits are truncated from the
+   MSB (leftmost)", and an ``initialValue`` is cut to the field's bits
+   so. Least significant bit first, a value of more than a byte must be
+   whole bytes (`undefined 3`_); a string held as binary data, and
+   transformed binary data (`undefined 30`_), must be whole bytes.
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
    padding to a container's ``SizeInBits``, and the bits that round a
    packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-   Yamcs does, and doesn't check them when decoding.
+   Yamcs does, and doesn't check them when decoding; ``--resolve-open
+   unused-bits:check`` checks that they are zero.
 7. .. _reading-undefined-7:
 
    **Containers that don't end on an octet boundary** (`undefined 7`_).
@@ -4186,7 +4366,8 @@ Bit layout
 8. .. _reading-undefined-8:
 
    **Overlapping entries** (`undefined 8`_). tcs-xtce writes entries in
-   order, so a later one overwrites.
+   order, so a later one overwrites; ``--resolve-open overlap:refuse``
+   refuses them.
 9. .. _reading-undefined-9:
 
    **A value outside any container** (`undefined 9`_). The run-time codec
@@ -4204,9 +4385,10 @@ Types and encodings
 11. .. _reading-undefined-11:
 
     **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
-    every 4 bits, ``BCD`` one in the low 4 bits of every byte, whose high
-    4 bits are zero, and so a size in whole bytes; both are unsigned, and
-    decoding fails with ``InvalidValue`` for any other bits.
+    every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
+    every byte, whose high 4 bits are zero. Both have a size in whole
+    bytes and are unsigned, and decoding fails with ``InvalidValue`` for
+    any other bits.
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
@@ -4237,7 +4419,10 @@ Types and encodings
     (`undefined 15`_). tcs-xtce: the calibrator, then ``scale`` and
     ``offset``; the reference time is recorded in the generated
     documentation and never applied, so a time is the seconds from its
-    reference.
+    reference. The epochs are ``TAI``, 1958-01-01T00:00:00 TAI, counting
+    seconds of TAI; ``GPS``, 1980-01-06T00:00:00 UTC, counting seconds of
+    GPS time; and ``J2000``, 2000-01-01T12:00:00 TT, counting seconds of
+    TT (see `XTCE extensions`_).
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
@@ -4246,12 +4431,14 @@ Types and encodings
 
     **What a time written in a document means** (`undefined 17`_).
     tcs-xtce reads an ``xs:duration`` as its seconds, and an
-    ``xs:dateTime`` as the seconds from its type's ``Epoch`` in the
-    calendar, without leap seconds; it refuses an ``xs:dateTime`` for a
-    time with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
-    ``J2000`` or ``GPS``, whose time scales leap seconds separate from a
-    date's, and refuses a plain number, which is neither form (see
-    Criteria under `Supported XTCE`_).
+    ``xs:dateTime`` as the seconds from its type's ``Epoch``: for
+    ``UNIX`` or an epoch given as a date, in the calendar, without leap
+    seconds, one without a time zone being UTC; for ``TAI``, ``GPS`` or
+    ``J2000``, as a time of UTC with the leap seconds between, and only
+    with a time zone (see `XTCE extensions`_). It refuses an
+    ``xs:dateTime`` for a time with no ``Epoch`` or an ``OffsetFrom``,
+    and a plain number, which is neither form (see Criteria under
+    `Supported XTCE`_).
 18. .. _reading-undefined-18:
 
     **The regular expressions of string types** (`undefined 18`_).
@@ -4326,7 +4513,16 @@ Containers and streams
 
     ``containerEnd`` **in a container whose size varies**
     (`undefined 28`_). tcs-xtce: where the data ends; the entry must be the
-    packet's last (see Locations under `Supported XTCE`_). Though
+    packet's last (see Locations under `Supported XTCE`_), as where the
+    packet ends when it is encoded isn't said for one that other entries
+    follow. An entry whose size only decoding it tells, such as a
+    terminated string, is refused from either kind of end, as the Green
+    Book makes ``containerEnd`` depend on "a known fixed size or range"
+    and nothing gives its start; so is an entry located from the end of an
+    included container whose size only its entries give. ``--resolve-open
+    end-not-last:fit``, ``end-self-sized:after-previous`` and
+    ``end-unsized-container:packet-end`` read each of these instead (see
+    `Resolving open issues: --resolve-open`_). Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
     where the size of the entry and the place of the next are fixed, and
     refuses it where they vary, or with no entry after it, which is a
@@ -4448,8 +4644,10 @@ Alarms, algorithms and names
 43. .. _reading-undefined-43:
 
     **The level of a value outside every range of** ``AlarmMultiRanges``
-    (`undefined 43`_). tcs-xtce: such a value, and a range without a
-    level, are normal.
+    (`undefined 43`_). tcs-xtce: such a value is at watch, the lowest
+    level that isn't normal, as the schema says it is "non-normal";
+    ``--resolve-open multi-range-outside`` chooses another level. A range
+    without a level is normal.
 44. .. _reading-undefined-44:
 
     ``minViolations`` **and** ``minConformance`` **with several levels**
@@ -4508,7 +4706,8 @@ Bit layout
    ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
    value as a big-endian number and keeps its low ``sizeInBits`` bits, so
    ``A5`` in 4 bits is ``5``; a value with fewer bits than its size gets
-   leading zeros.
+   leading zeros, or with ``--resolve-open fixed-value-short:refuse`` is
+   refused.
 4. .. _reading-ambiguous-4:
 
    **Array and aggregate layout** (`ambiguous 4`_). tcs-xtce packs array
@@ -4602,7 +4801,9 @@ Bit layout
 
    **A character set's own byte order and** ``byteOrder``
    (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
-   warning and the character set's order is used; ``UTF-16`` and
+   warning and the character set's order is used (``--resolve-open
+   charset-byte-order:byte-order`` uses ``byteOrder``'s instead, and
+   ``charset-byte-order:refuse`` refuses the document); ``UTF-16`` and
    ``UTF-32`` are written with their mark, in the order ``byteOrder``
    gives (``--resolve-open byte-order-mark:big-endian`` writes them big
    endian), read in the order the mark gives, and refused without one.
@@ -5022,6 +5223,13 @@ Alarms, algorithms and names
     **Argument types and command parameter types of one name** (`contradictory
     72`_). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
     parameter type may share a name.
+73. .. _reading-contradictory-73:
+
+    **A fixed string with neither a terminator nor a size tag**
+    (`contradictory 73`_). tcs-xtce follows the Element Description: the
+    string is its whole field, zeros too, and a shorter one is written
+    followed by zeros; ``--resolve-open fixed-string:zero`` ends it at its
+    first zero byte, as the schema's default ``TerminationChar`` would.
 
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
@@ -5160,6 +5368,7 @@ Alarms, algorithms and names
 .. _contradictory 70: xtce-issues.html#contradictory-70
 .. _contradictory 71: xtce-issues.html#contradictory-71
 .. _contradictory 72: xtce-issues.html#contradictory-72
+.. _contradictory 73: xtce-issues.html#contradictory-73
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -5265,7 +5474,7 @@ The issues, each with its resolutions, the default first:
        ``LeadingSize`` is its whole field, zeros too, as the Element
        Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
        read it; a shorter string is written followed by zeros, as Yamcs
-       writes it.
+       writes it (`contradictory 73`_).
    * -
      - ``zero``
      - It ends at its first zero byte, as the schema's default
@@ -5390,6 +5599,49 @@ The issues, each with its resolutions, the default first:
      - ``refuse``
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
+   * - ``end-self-sized``
+     - ``refuse``
+     - An entry whose size only decoding it tells, such as a terminated
+       string, located from its container's end is refused, as nothing
+       gives its start (`undefined 28`_).
+   * -
+     - ``after-previous``
+     - It starts after the entry before it, as with no location, and must
+       have ended by the place its location gives: decoding then moves
+       there, failing with ``BadPosition`` if it ended after it, and
+       encoding writes zeros up to it (in a packet whose size varies, the
+       fewest that end the packet on a byte boundary, then the location's
+       distance).
+   * - ``end-unsized-container``
+     - ``refuse``
+     - An entry located from the end of an included container without a
+       ``SizeInBits`` whose entries' sizes vary is refused, as that
+       container has no end but its entries' (`undefined 28`_).
+   * -
+     - ``packet-end``
+     - Its container's end is taken as the end of the packet, which then
+       follows the rules for an entry located from a packet's end: the
+       entry must be the packet's last.
+   * - ``end-not-last``
+     - ``refuse``
+     - In a packet whose size varies, an entry located from its end must
+       be its last (`undefined 28`_).
+   * -
+     - ``fit``
+     - Entries after it in the same entry list may follow it: the packet
+       ends the location's distance after it, and they must fit in that
+       distance, or decoding and encoding fail with ``BadSize``; bits
+       they leave are zeros. Entries of a container derived from that
+       one still may not follow it. Under an ``IncludeCondition`` it
+       must still be last.
+   * - ``multi-range-outside``
+     - ``watch``
+     - A value in no range of an ``AlarmMultiRanges``, which the schema
+       says is "non-normal", is at watch (`undefined 43`_).
+   * -
+     - ``warning``, ``distress``, ``critical``, ``severe``
+     - It is at that level. Normal isn't offered, as the schema says
+       such a value isn't normal.
 
 Documents written for other implementations
 -------------------------------------------

@@ -53,6 +53,7 @@ pub mod dynxtce;
 // reference.
 #[doc(hidden)]
 pub mod generated;
+pub mod leap;
 pub mod model;
 pub mod names;
 pub mod pyfmt;

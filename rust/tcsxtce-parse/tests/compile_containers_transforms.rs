@@ -6,7 +6,7 @@ mod xtce;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Encoding, Hook, Item, Mission, Transform, XformEnc,
+    Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
     agg, assert_unsupported, compile, field, first, kind, local_names, mission,
@@ -251,25 +251,36 @@ fn hook_kind<'r>(m: &'r Mission, h: &Option<Shared<Hook>>) -> &'r str {
     h.expect("a hook").get(&m.recs).kind.as_str()
 }
 
-/// Gives, as Python's tuple, a transform's raw size, capacity and hooks.
+/// Gives the transform of a repeated container's copy, which wraps the
+/// copy's entries, as its size on the wire, the room it decodes into and
+/// its hooks' names.
 ///
 /// # Arguments
 ///
-/// * `m` - The mission.
-/// * `x` - The transformed encoding.
+/// * `m`  - The mission.
+/// * `vt` - The copy's type, an aggregate.
 ///
 /// # Returns
 ///
-/// Its raw bytes, capacity, decoding and encoding hooks' names.
-fn summary<'r>(
+/// The bytes on the wire, if fixed, the room, and the hooks' names.
+///
+/// # Panics
+///
+/// If the copy's entries aren't one Transform.
+fn copy_transform<'r>(
     m: &'r Mission,
-    x: &XformEnc,
-) -> (i64, i64, Option<&'r str>, Option<&'r str>) {
+    vt: &VType,
+) -> (Option<i64>, i64, Option<&'r str>, Option<&'r str>) {
+    let body = agg(vt).body.as_deref().expect("a copy's entries");
+    let [it] = &body.items[..] else {
+        panic!("{} items, not one Transform", body.items.len())
+    };
+    let t = transform(m, it);
     (
-        x.raw,
-        x.cap,
-        hook_name(m, &x.decode),
-        hook_name(m, &x.encode),
+        t.raw,
+        t.cap,
+        hook_name(m, &t.decode),
+        hook_name(m, &t.encode),
     )
 }
 
@@ -315,6 +326,16 @@ fn binary_value() {
         ("binary_from", "binary_to")
     );
     assert_eq!(local_names(&m, n), ["B", "A"]);
+}
+
+#[test]
+fn transformed_binary_in_whole_bytes() {
+    // A transform algorithm works on bytes, so binary data that isn't
+    // whole bytes isn't transformed (undefined 30).
+    assert_unsupported(
+        &transform_mission("", B_A, 12),
+        "transformed binary data of 12 bits, not whole bytes",
+    );
 }
 
 #[test]
@@ -376,6 +397,108 @@ fn transformed_container() {
     assert_eq!(local_names(&m, n), ["A"]);
 }
 
+// --- sizes another value gives -----------------------------------------
+
+/// A length L, a value A, and container P: L, then container Q of A,
+/// transformed, whose bytes on the wire `size` gives.
+///
+/// # Arguments
+///
+/// * `size` - The XML of Q's SizeInBits.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sized_q(size: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="L" parameterTypeRef="U8"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Q" abstract="true"><BinaryEncoding>
+            <SizeInBits>{size}</SizeInBits>{TRANSFORMS}</BinaryEncoding>
+            <EntryList>{A}</EntryList></SequenceContainer>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="L"/>
+            <ContainerRefEntry containerRef="Q"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// L's value in bits, as a SizeInBits DynamicValue.
+const L_BITS: &str = r#"<DynamicValue><ParameterInstanceRef parameterRef="L"/>
+    <LinearAdjustment slope="8"/></DynamicValue>"#;
+
+#[test]
+fn binary_value_sized_by_another_value() {
+    let text = transform_mission("", B_A, 32).replace(
+        "<FixedValue>32</FixedValue>",
+        &L_BITS.replace("\"L\"", "\"A\""),
+    );
+    let text = text.replace(
+        concat!(
+            r#"<ParameterRefEntry parameterRef="B"/>"#,
+            r#"<ParameterRefEntry parameterRef="A"/>"#
+        ),
+        concat!(
+            r#"<ParameterRefEntry parameterRef="A"/>"#,
+            r#"<ParameterRefEntry parameterRef="B"/>"#
+        ),
+    );
+    let m = compile(&text);
+    let n = first(&m);
+    let e = xform(&m, &n.items[1]);
+    let d = e.dyn_.as_ref().expect("a size from A");
+    let from = d.local.as_ref().expect("bound").get(&m.recs);
+    // A stays a field: the transformed bytes' length is only known on
+    // the wire.
+    assert_eq!((e.raw, d.max, from.name.as_str()), (255, 255, "A"));
+    assert!(!from.computed());
+}
+
+#[test]
+fn included_transformed_container_sized_by_another_value() {
+    let m = compile(&sized_q(L_BITS));
+    let p = node(&m, "P");
+    let t = transform(&m, &p.items[1]);
+    let d = t.dyn_.as_ref().expect("a size from L");
+    let from = d.local.as_ref().expect("bound").get(&m.recs);
+    assert_eq!(
+        (t.raw, t.out_cap, d.unit, from.name.as_str()),
+        (None, 255, 8, "L")
+    );
+    assert!(!t.rest());
+}
+
+#[test]
+fn transformed_container_sized_from_inside_it() {
+    // The bytes must be read before the transform makes its entries.
+    assert_unsupported(
+        &sized_q(&L_BITS.replace("\"L\"", "\"A\"")),
+        "container /Sat/P: size or count from /Sat/A, which is not decoded \
+         before it",
+    );
+}
+
+#[test]
+fn transformed_packet_sized_by_another_value() {
+    assert_unsupported(
+        &sized_q(L_BITS).replace(r#" abstract="true""#, ""),
+        "container /Sat/Q: a transformed container whose size another \
+         value gives, compiled as a packet of its own",
+    );
+}
+
 #[test]
 fn one_way() {
     // Decoding works, and encoding fails with NotInvertible.
@@ -429,8 +552,10 @@ fn transformed_repeated_container() {
     // Each copy is transformed: 2 bytes on the wire, from which A is read.
     let m = compile(&with_q(&plain_mission(REPEAT)));
     let copy = last_copy(&m);
-    let x = agg(copy).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(
+        copy_transform(&m, copy),
+        (Some(2), 1, Some("Unzip"), Some("Zip"))
+    );
     let names: Vec<_> = agg(copy).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }
@@ -453,8 +578,10 @@ fn included_in_a_repeated_container() {
     let names: Vec<_> = agg(copy).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["B", "Q"]);
     let q = &agg(copy).members[1].vtype;
-    let x = agg(q).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(
+        copy_transform(&m, q),
+        (Some(2), 1, Some("Unzip"), Some("Zip"))
+    );
     let names: Vec<_> = agg(q).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }

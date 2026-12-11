@@ -7,11 +7,12 @@ mod xtce;
 
 use tcsxtce_parse::compile::criteria::literal;
 use tcsxtce_parse::compile::{Compiler, TypeTable};
-use tcsxtce_parse::model::{Int, Item, Lit};
+use tcsxtce_parse::leap::LeapTable;
+use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::Document;
 use xtce::{
-    assert_invalid, assert_loop, command, compile, compile_skipping, invalid,
-    mission, node, unsupported, U8_ARG,
+    assert_invalid, assert_loop, command, compile, compile_skipping,
+    compile_with, invalid, mission, node, unsupported, Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -272,6 +273,107 @@ fn fixed_values() {
 }
 
 #[test]
+fn fixed_value_from_the_container_end() {
+    // A5 ends a byte before the end of Ping's container, whose size
+    // varies: 16 bits back from the end, then 8 zero bits.
+    let m = compile(&mission(
+        "",
+        &("<MetaCommandSet>".to_string()
+            + &command(
+                "Ping",
+                "",
+                r#"<FixedValueEntry binaryValue="A5" sizeInBits="8">
+                <LocationInContainerInBits referenceLocation="containerEnd">
+                <FixedValue>8</FixedValue></LocationInContainerInBits>
+                </FixedValueEntry>"#,
+            )
+            + "</MetaCommandSet>"),
+    ));
+    let items = &m.nodes[0].get(&m.recs).items;
+    match &items[..] {
+        [Item::TailSeek(t), Item::Fixed(_), Item::TailPad(p)] => {
+            assert_eq!(t.back, 16);
+            assert!(matches!(p.bits, Count::Int(8)), "{:?}", p.bits);
+        }
+        _ => panic!("{items:?}"),
+    }
+}
+
+/// Builds a mission with a command Beat of a 4-bit argument N and an
+/// 8-bit FixedValueEntry A5 with a RepeatEntry.
+///
+/// # Arguments
+///
+/// * `count` - The XML inside its RepeatEntry's Count.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn beat(count: &str) -> String {
+    mission(
+        "",
+        &(r#"<ArgumentTypeSet><IntegerArgumentType name="U4A"
+            signed="false"><IntegerDataEncoding sizeInBits="4"/>
+            </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>"#
+            .to_string()
+            + &command(
+                "Beat",
+                r#"<Argument name="N" argumentTypeRef="U4A"/>"#,
+                &format!(
+                    r#"<ArgumentRefEntry argumentRef="N"/>
+                    <FixedValueEntry binaryValue="A5" sizeInBits="8">
+                    <RepeatEntry><Count>{count}</Count></RepeatEntry>
+                    </FixedValueEntry>"#
+                ),
+            )
+            + "</MetaCommandSet>"),
+    )
+}
+
+#[test]
+fn fixed_value_repeated_as_an_argument_says() {
+    // One Fixed, as many times as N says, which must be positive.
+    let text = beat(
+        "<DynamicValue><ArgumentInstanceRef argumentRef=\"N\"/>\
+         </DynamicValue>",
+    );
+    let m = compile(&text);
+    let fixed: Vec<&Fixed> = m.nodes[0]
+        .get(&m.recs)
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Fixed(f) => Some(f),
+            _ => None,
+        })
+        .collect();
+    let [f] = &fixed[..] else {
+        panic!("not one Fixed: {fixed:?}");
+    };
+    let Count::Dyn(d) = &f.count else {
+        panic!("a fixed count: {:?}", f.count);
+    };
+    assert!(d.positive);
+    assert_eq!((f.bits, d.max, f.max_bits()), (8, 15, 120));
+}
+
+#[test]
+fn fixed_value_repeated_with_green_book_counts() {
+    // repeat-count:green-book counts the repeats after the first, for a
+    // FixedValueEntry as for any entry.
+    let count = |opts: &Options| {
+        let m = compile_with(&[&beat("<FixedValue>2</FixedValue>")], opts);
+        let n = m.nodes[0].get(&m.recs);
+        n.items
+            .iter()
+            .filter(|it| matches!(it, Item::Fixed(_)))
+            .count()
+    };
+    assert_eq!(count(&Options::default()), 2);
+    assert_eq!(count(&Options::resolving("repeat-count:green-book")), 3);
+}
+
+#[test]
 fn malformed_termination_char() {
     let text = mission(
         r#"
@@ -371,6 +473,36 @@ fn negative_sizes() {
         ),
     ] {
         wrong(&one_param(ptype, "T"), why, ptype);
+    }
+}
+
+#[test]
+fn binary_data_not_whole_bytes() {
+    // Held right-aligned (undefined 5), so a plain binary value of any
+    // size is supported, but not where bytes are needed.
+    let bin = |attrs: &str, bits: &str, kind: &str| {
+        format!(
+            "<{kind}ParameterType name='T'><BinaryDataEncoding{attrs}>\
+             <SizeInBits><FixedValue>{bits}</FixedValue></SizeInBits>\
+             </BinaryDataEncoding></{kind}ParameterType>"
+        )
+    };
+    let lsb = " bitOrder='leastSignificantBitFirst'";
+    for (attrs, bits) in [("", "12"), ("", "1"), (lsb, "3"), (lsb, "16")] {
+        compile(&one_param(&bin(attrs, bits, "Binary"), "T"));
+    }
+    for (ptype, why) in [
+        (
+            bin(lsb, "12", "Binary"),
+            "binary data of 12 bits, more than a byte but not whole bytes, \
+             with bitOrder leastSignificantBitFirst",
+        ),
+        (
+            bin("", "12", "String"),
+            "a string held as binary data of 12 bits, not whole bytes",
+        ),
+    ] {
+        refused(&one_param(&ptype, "T"), why, &ptype);
     }
 }
 
@@ -507,7 +639,7 @@ fn string_constraints_are_refused() {
 }
 
 /// A mission's parameter types for `values_in_xtces_forms`: an integer, an
-/// enumeration, a boolean, a relative time and absolute times of three
+/// enumeration, a boolean, a relative time and absolute times of six
 /// epochs.
 const FORMS: &str = r#"
     <ParameterTypeSet>
@@ -534,8 +666,16 @@ const FORMS: &str = r#"
       </Encoding><ReferenceTime><Epoch>2020-01-01</Epoch>
       </ReferenceTime></AbsoluteTimeParameterType>
       <AbsoluteTimeParameterType name="Tai"><Encoding>
-        <FloatDataEncoding sizeInBits="32"/>
+        <FloatDataEncoding sizeInBits="64"/>
       </Encoding><ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+      </AbsoluteTimeParameterType>
+      <AbsoluteTimeParameterType name="Gps"><Encoding>
+        <FloatDataEncoding sizeInBits="64"/>
+      </Encoding><ReferenceTime><Epoch>GPS</Epoch></ReferenceTime>
+      </AbsoluteTimeParameterType>
+      <AbsoluteTimeParameterType name="J2000"><Encoding>
+        <FloatDataEncoding sizeInBits="64"/>
+      </Encoding><ReferenceTime><Epoch>J2000</Epoch></ReferenceTime>
       </AbsoluteTimeParameterType>
     </ParameterTypeSet>"#;
 
@@ -552,7 +692,7 @@ fn values_in_xtces_forms() {
     let mut value = |t: &str, v: &str, raw: bool| {
         let key = vec!["Sat".to_string(), t.to_string()];
         let vt = c.vtype(&key, TypeTable::Param).unwrap();
-        literal(&vt, v, raw, "here")
+        literal(&vt, v, raw, "here", &c.leap)
     };
     let int = |i: i64| Lit::Int(Int::from(i));
     let fine = [
@@ -578,6 +718,30 @@ fn values_in_xtces_forms() {
         ("Unix", "1970-01-01T00:01:00.5Z", false, Lit::Float(60.5)),
         ("Unix", "1970-01-01T01:00:00+01:00", false, Lit::Float(0.0)),
         ("Day", "2019-12-31T00:00:00", false, Lit::Float(-86400.0)),
+        // Seconds of TAI from 1958, of GPS from 1980-01-06T00:00:00 UTC,
+        // and of TT from 2000-01-01T12:00:00 TT, across the leap seconds
+        // between (undefined 15).
+        (
+            "Tai",
+            "1972-01-01T00:00:00Z",
+            false,
+            Lit::Float(441763210.0),
+        ),
+        ("Gps", "1980-01-06T00:00:00Z", false, Lit::Float(0.0)),
+        ("Gps", "1980-01-06T01:00:00+01:00", false, Lit::Float(0.0)),
+        (
+            "Gps",
+            "2017-01-01T00:00:00Z",
+            false,
+            Lit::Float(1167264018.0),
+        ),
+        ("J2000", "2000-01-01T11:58:55.816Z", false, Lit::Float(0.0)),
+        (
+            "J2000",
+            "2025-01-01T00:00:00Z",
+            false,
+            Lit::Float(788961669.184),
+        ),
     ];
     for (t, v, raw, want) in fine {
         match value(t, v, raw) {
@@ -630,10 +794,24 @@ fn values_in_xtces_forms() {
         ),
         (
             "Tai",
-            "2020-01-01T00:00:00Z",
+            "2020-01-01T00:00:00",
             false,
-            "is a date and time, but counting it from epoch TAI needs leap \
-             seconds",
+            "is a date and time without a time zone, which a time counted \
+             from epoch TAI needs",
+        ),
+        (
+            "Gps",
+            "1971-12-31T23:59:59Z",
+            false,
+            "is a date and time before 1972-01-01, when UTC took its \
+             present form",
+        ),
+        (
+            "J2000",
+            "2027-06-28T00:00:00Z",
+            false,
+            "is a date and time on or after 2027-06-28, when the \
+             leap-second table expires",
         ),
         ("Unix", "PT5S", false, "does not fit float type"),
     ];
@@ -789,6 +967,12 @@ fn initial_values() {
     assert_eq!(
         initial(&with(BINARY_T, r#" initialValue="0A""#), ""),
         Some(Lit::Bytes(vec![0x00, 0x0a]))
+    );
+    // Not whole bytes: right-aligned, truncated to the field's 12 bits.
+    let bits12 = BINARY_T.replace(">16<", ">12<");
+    assert_eq!(
+        initial(&with(&bits12, r#" initialValue="ABCDEF""#), ""),
+        Some(Lit::Bytes(vec![0x0d, 0xef]))
     );
     for (atype, arg, why) in [
         (
@@ -961,4 +1145,166 @@ fn integers_of_no_bits_are_mistakes() {
                </PolynomialCalibrator></DefaultCalibrator>\
                </IntegerDataEncoding></IntegerParameterType>";
     wrong(&one_param(cal, "Z"), "0-bit integers", "a calibrated type");
+}
+
+/// Makes a leap-seconds.list in the published form, with its hash.
+///
+/// # Arguments
+///
+/// * `expires` - When it expires, in seconds since 1900.
+/// * `changes` - Each leap second: seconds since 1900 and TAI - UTC.
+///
+/// # Returns
+///
+/// The file's text.
+fn leap_list(expires: u64, changes: &[(u64, u32)]) -> String {
+    use sha1::{Digest, Sha1};
+    let mut hashed = format!("3992312697{expires}");
+    let mut text = format!("#$\t3992312697\n#@\t{expires}\n");
+    for (t, o) in changes {
+        hashed += &format!("{t}{o}");
+        text += &format!("{t}\t{o}\t# a change\n");
+    }
+    let d = Sha1::digest(hashed.as_bytes());
+    let words: Vec<String> = d
+        .chunks(4)
+        .map(|c| {
+            format!("{:08x}", u32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        })
+        .collect();
+    text + &format!("#h\t{}\n", words.join(" "))
+}
+
+/// A parameter T of a TAI time, whose initialValue is `initial`, in a
+/// packet P.
+///
+/// # Arguments
+///
+/// * `initial` - T's initialValue.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn tai_initial(initial: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <AbsoluteTimeParameterType name="Tai"><Encoding>
+                <FloatDataEncoding sizeInBits="64"/>
+              </Encoding><ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
+              </AbsoluteTimeParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="T" parameterTypeRef="Tai"
+              initialValue="{initial}"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="T"/>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Compiles a document with a leap-seconds.list.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `list` - The list's text.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// What the parser says is wrong with the document.
+///
+/// # Panics
+///
+/// If the list isn't a usable leap-seconds.list.
+fn with_leap(
+    text: &str,
+    list: &str,
+) -> Result<Mission, tcsxtce_parse::model::Error> {
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.leap = LeapTable::from_list(list).expect("a good list");
+    c.compile()
+}
+
+/// Gives T's initial value in a compiled mission.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The value.
+fn t_initial(m: &Mission) -> Lit {
+    let p = node(m, "P");
+    let Some(Item::Value(v)) = p.items.first() else {
+        panic!("P doesn't start with a Value")
+    };
+    v.local
+        .get(&m.recs)
+        .initial
+        .clone()
+        .expect("an initial value")
+}
+
+#[test]
+fn a_newer_leap_seconds_list() {
+    // A list expiring 2030-01-01, with a leap second invented for
+    // 2028-01-01, gives a time the built-in table can't.
+    let list = leap_list(
+        4_102_444_800,
+        &[
+            (2_272_060_800, 10),
+            (3_692_217_600, 37),
+            (4_039_286_400, 38),
+        ],
+    );
+    let text = tai_initial("2029-01-01T00:00:00Z");
+    let why = unsupported(&text);
+    assert!(why.contains("when the leap-second table expires"), "{why}");
+    let m = with_leap(&text, &list).unwrap();
+    assert_eq!(t_initial(&m), Lit::Float(2240611238.0));
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+}
+
+#[test]
+fn an_expired_leap_seconds_list_is_warned_of() {
+    // A list that expired on 1990-01-01 still converts times before
+    // then, with a warning that it may miss a newer leap second.
+    let list =
+        leap_list(2_840_140_800, &[(2_272_060_800, 10), (2_698_012_800, 23)]);
+    let m = with_leap(&tai_initial("1986-01-01T00:00:00Z"), &list).unwrap();
+    assert_eq!(t_initial(&m), Lit::Float(883612823.0));
+    assert_eq!(
+        m.warnings,
+        [
+            "the leap-second table expired on 1990-01-01, so a leap second \
+          announced since may be missing from the times converted with it; \
+          give a newer leap-seconds.list, from the IERS, NIST or IANA, with \
+          --leap-seconds"
+        ]
+    );
+    // Unused, it isn't.
+    let m = with_leap(
+        &tai_initial("PT0S").replace(r#" initialValue="PT0S""#, ""),
+        &list,
+    )
+    .unwrap();
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+}
+
+#[test]
+fn the_published_list_is_the_built_in_table() {
+    // tests/leap-seconds.list is the IERS's, as published through
+    // Bulletin C; the table built in must be the same.
+    let path =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/leap-seconds.list");
+    let text = std::fs::read_to_string(path).expect("the published list");
+    let read = LeapTable::from_list(&text).expect("a good list");
+    assert_eq!(read.table(), tcsccsds::utc::LEAP_SECONDS);
 }

@@ -736,6 +736,105 @@ def raw_compared(rng) -> bytes:
     return data
 
 
+def placed(rng) -> bytes:
+    """Makes the body of a Placed packet: PlCount, then that many copies of
+    PlacedEntry, each PlLen and PlGap, PlLen bytes of PlText ending at a
+    zero byte, PlGap bits and PlTail, each copy starting where the last
+    ends, which may be mid-byte.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes, the last padded with zero bits.
+    """
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    fields = [(8, count)]
+    for _ in range(count):
+        n, gap = rng.choice([0, 1, 3, 5]), rng.choice([0, 4, 8, 15])
+        text = bytes(rng.choice(b"abc") for _ in range(max(n - 1, 0)))
+        fields += [(4, n), (4, gap)]
+        fields += [(8, b) for b in text + b"\0"[:n]]
+        if gap:
+            fields.append((gap, 0))
+        fields.append((8, rng.randrange(256)))
+    return bits(fields)
+
+
+def placed_more(rng) -> bytes:
+    """Makes the body of a PlacedMore packet: PmCount, then that many
+    copies of PlacedMoreEntry, each PmSize and PmZipLen, PmBox of PmSize
+    bytes, PmWord's halves around PmMid, PmLow, and PmZip, PmZipLen bytes
+    each doubled on the wire, now and then not.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes.
+    """
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = bytes([count])
+    for _ in range(count):
+        size = rng.choice([1, 2, 4, rng.randrange(16)])
+        zips = rng.choice([1, 1, 1, 1, 2])
+        out += bytes([size << 4 | zips])
+        out += bytes([rng.randrange(256)]) + bytes(max(size - 1, 0))
+        out += rng.randbytes(2)
+        zipped = bytes(b for b in rng.randbytes(zips) for _ in range(2))
+        if rng.random() < 0.1:
+            zipped = rng.randbytes(2 * zips)
+        out += zipped
+    return out
+
+
+def outer(rng, b: bool) -> bytes:
+    """Makes the body of an OuterA or OuterB packet: OutScale and OutCount
+    (in OuterB, OutPad, OutCount, then OutScale), then OutCount copies of
+    OutEntry, each OutTag, mostly OutScale, and OutScale bytes of OutVal.
+
+    Args:
+        rng: The random number generator.
+        b:   Whether it is OuterB's.
+
+    Returns:
+        The bytes.
+    """
+    scale = rng.choice([1, 2, 6, rng.randrange(8)])
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = (bytes([rng.randrange(256), count, scale]) if b
+           else bytes([scale, count]))
+    for _ in range(count):
+        tag = scale if rng.random() < 0.9 else rng.randrange(256)
+        out += bytes([tag]) + rng.randbytes(scale)
+    return out
+
+
+def cond_copies(rng) -> bytes:
+    """Makes the body of a CondCopies packet: CcMode, mostly 2 or 0, and
+    CcCount, then that many copies of CcEntry, each CcFlag, mostly 1 or
+    0, CcExtra when CcFlag is 1, CcBonus when CcMode is 2, and CcTail.
+
+    Args:
+        rng: The random number generator.
+
+    Returns:
+        The bytes.
+    """
+    mode = rng.choice([0, 2, 2, rng.randrange(256)])
+    count = rng.choice([1, 2, 3, rng.randrange(8)])
+    out = bytes([mode, count])
+    for _ in range(count):
+        flag = rng.choice([0, 1, 1, rng.randrange(256)])
+        out += bytes([flag])
+        if flag == 1:
+            out += bytes([rng.randrange(256)])
+        if mode == 2:
+            out += bytes([rng.randrange(256)])
+        out += bytes([rng.randrange(256)])
+    return out
+
+
 def main() -> None:
     """Prints COUNT random packets, seeded with SEED, each as a line of
     ``tm`` or ``tc`` and its bytes in hex.
@@ -755,10 +854,12 @@ def main() -> None:
                  310, 320, 330, 340, 350, 360, 370, 380, 380, 390, 395, 395,
                  400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
                  475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
-                 567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 590, 600,
-                 600, 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
-                 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666,
-                 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
+                 567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
+                 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
+                 594, 594, 595, 595, 596, 596, 597, 597, 598, 598, 600, 600,
+                 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655, 655,
+                 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666, 667,
+                 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
                  rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
@@ -896,6 +997,93 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 598 and rng.random() < 0.9:
+                data += cond_copies(rng)
+            elif apid in (596, 597) and rng.random() < 0.9:
+                data += outer(rng, apid == 597)
+            elif apid == 595 and rng.random() < 0.9:
+                data += placed_more(rng)
+            elif apid == 594 and rng.random() < 0.9:
+                data += placed(rng)
+            elif apid == 593 and rng.random() < 0.9:
+                # RawAlCount, RawAlBlob, RawAlPair, RawAlLevel and
+                # RawAlValid, near the raw values the alarms compare.
+                data += bytes([rng.choice([100, 101, rng.randrange(256)])])
+                data += rng.choice([bytes([1, 2, 3, 4]), rng.randbytes(4)])
+                data += bytes([rng.choice([7, rng.randrange(256)])])
+                data += rng.randbytes(3)
+            elif apid == 592 and rng.random() < 0.9:
+                # RawBlob, XorLen, XorVar and RawStamp, on the wire near
+                # what is compared, then the hits.
+                n = rng.choice([1, 2, 2, 4])
+                data += rng.choice([bytes([1, 2, 3, 4]), rng.randbytes(4)])
+                data += bytes([n])
+                data += rng.choice([bytes([0x5B] * n), rng.randbytes(n)])
+                data += rng.choice([bytes([0, 0, 3, 0xE8]), rng.randbytes(4)])
+                data += rng.randbytes(3)
+            elif apid == 591 and rng.random() < 0.9:
+                # RawPair, RawList, RawVarN mostly at least 2, RawVarList,
+                # RawNest, then the hits, raw values near those compared.
+                near = [3, 5, 7, 9, 99, 100, rng.randrange(256)]
+                k = rng.choice([1, 2, 2, 3])
+                data += bytes(rng.choice(near) for _ in range(5))
+                data += bytes([k])
+                data += bytes(rng.choice(near) for _ in range(k + 4))
+                data += rng.randbytes(5)
+            elif apid == 589 and rng.random() < 0.9:
+                # WideRawCal's 96-bit raw value about 2^64, then WideRawHigh.
+                raw = rng.choice([1 << 64, 1 << 63, (1 << 64) - 1,
+                                  rng.getrandbits(96)])
+                data += raw.to_bytes(12, "big") + bytes([7])
+                # WideRawSigned's signed 136-bit raw value about -2^128,
+                # then WideRawLow.
+                low = rng.choice([-(1 << 128), -(1 << 128) + (1 << 80),
+                                  1 << 128, rng.getrandbits(135) - (1 << 134)])
+                data += low.to_bytes(17, "big", signed=True) + bytes([9])
+            elif apid == 588 and rng.random() < 0.9:
+                # GapLen mostly at most 2, GapTray's four bytes, GapLast,
+                # then GapLen bytes, mostly zeros.
+                n = rng.choice([0, 1, 2, 2, 3, rng.randrange(6)])
+                gap = rng.choice([bytes(n), rng.randbytes(n)])
+                data += bytes([n]) + rng.randbytes(5) + gap
+            elif apid == 587 and rng.random() < 0.9:
+                # GpsTime about 2026-01-01, then GpsLate when it is past.
+                t = 1451260818 + rng.randrange(-2, 3)
+                data += struct.pack(">d", t) + bytes([7] * (t >= 1451260818))
+            elif apid == 586 and rng.random() < 0.9:
+                # ZipWire, then ZipN and its bytes, each doubled, then OptEnd.
+                n = rng.randrange(6)
+                box = bytes([n]) + rng.randbytes(n)
+                data += (bytes([2 * len(box)])
+                         + bytes(b for x in box for b in (x, x))
+                         + rng.randbytes(1))
+            elif apid == 585 and rng.random() < 0.9:
+                # XorLen, mostly as many masked bytes as it says, then a byte.
+                n = rng.choice([0, 1, 4, rng.randrange(256)])
+                data += bytes([n]) + rng.randbytes(min(n, 12) + 1)
+            elif apid == 584 and rng.random() < 0.9:
+                # SizedRec copies of mostly 2 to 5 bytes, then two PadRec
+                # copies with PrLen mostly at most 5.
+                n = rng.choice([0, 1, 3, rng.randrange(6)])
+                data += bytes([n])
+                for _ in range(n):
+                    size = rng.choice([2, 3, 5, rng.randrange(8)])
+                    data += bytes([size]) + rng.randbytes(max(size - 1, 1))
+                for _ in range(2):
+                    k = rng.choice([0, 2, 5, rng.randrange(8)])
+                    data += bytes([k]) + bytes(5)
+            elif apid == 583 and rng.random() < 0.9:
+                # Copies of TaggedTemp, whose RecKind is mostly 3.
+                n = rng.choice([0, 1, 3, rng.randrange(8)])
+                for _ in range(n):
+                    data += bytes([rng.choice([3, 3, 3, rng.randrange(256)]),
+                                   rng.randrange(256)])
+            elif apid == 581 and rng.random() < 0.9:
+                # OuterSized's members sized from outside it: OuterLen
+                # bytes of Body, and Pick as OuterKind looks it up.
+                n = rng.choice([0, 1, 3, rng.randrange(256)])
+                sel = rng.choice([1, 2, 2, 0, rng.randrange(256)])
+                data += bytes([n, sel]) + rng.randbytes(min(n, 8) + 4)
             elif apid == 570 and rng.random() < 0.9:
                 data += tail(rng)
             elif apid == 560 and rng.random() < 0.9:
@@ -911,9 +1099,23 @@ def main() -> None:
             data = header(rng, 1, rng.choice([300, 301, 302]))
             opcode = rng.choice([1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12,
                                  12, 13, 13, 14, 15, 16, 17, 17, 18, 18, 19, 19,
-                                 20, 20, 21, 21, 22, 22, rng.randrange(256)])
+                                 20, 20, 21, 21, 22, 22, 24, 24,
+                                 rng.randrange(256)])
             data += bytes([opcode])
-            if opcode == 2 and rng.random() < 0.7:
+            if opcode == 24 and rng.random() < 0.8:
+                # Beacon: Beats, then a 76-bit pattern Beats times, 4 bits
+                # apart, mostly the right one, then a byte.
+                n = rng.choice([0, 1, 2, 3, rng.randrange(16)])
+                val, nbits = n, 4
+                for i in range(n):
+                    if i:
+                        val, nbits = val << 4, nbits + 4
+                    beat = rng.choice([0x123456789ABCDEF0123,
+                                       rng.getrandbits(76)])
+                    val, nbits = (val << 76) | beat, nbits + 76
+                val, nbits = (val << 8) | rng.randrange(256), nbits + 8
+                data += val.to_bytes((nbits + 7) // 8, "big")
+            elif opcode == 2 and rng.random() < 0.7:
                 n = rng.randrange(16)
                 data += (rng.randbytes(3) + n.to_bytes(2, "big")
                          + bytes(rng.choice(b"ab\xc3\xa9") for _ in range(n)))

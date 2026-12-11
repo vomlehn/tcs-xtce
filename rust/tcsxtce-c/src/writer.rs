@@ -384,7 +384,8 @@ pub fn xtce_pk_write_set_lsb<'a>(w: &'a mut xtce_pk_writer<'a>, lsb: bool) {
 /// # Arguments
 ///
 /// * `w`    - The writer.
-/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `bits` - The tag's size in bits, at least 1; bits above 64 are
+///            written as zeros.
 /// * `v`    - The tag's value.
 ///
 /// # Returns
@@ -416,6 +417,33 @@ pub fn xtce_pk_write_bytes<'a>(
     data: c_slice::Ref<'_, u8>,
 ) -> c_int {
     w.run(None, |x| x.bytes(data.as_slice()))
+}
+
+/// Writes a binary value of any number of bits, held right-aligned as
+/// `xtce_pk_read_binary` reads it.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `data` - The value, in `(bits + 7) / 8` bytes.
+/// * `bits` - The value's size in bits.
+/// * `f`    - The field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TOO_LONG` if `data` is longer than the field's bytes,
+/// `XTCE_PK_OUT_OF_RANGE` if it is shorter or has a bit set above the
+/// field's bits, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_binary<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    data: c_slice::Ref<'_, u8>,
+    bits: usize,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| {
+        packet::write_binary_bits(x, data.as_slice(), bits, FIELD)
+    })
 }
 
 /// Replaces the bytes written from bit `start`, on a byte boundary, with
@@ -537,6 +565,28 @@ pub fn xtce_pk_write_zeros<'a>(
     bits: usize,
 ) -> c_int {
     w.run(None, |x| x.zeros(bits))
+}
+
+/// Writes zero bits up to a position, as a container whose size varies
+/// ends.
+///
+/// # Arguments
+///
+/// * `w`   - The writer.
+/// * `end` - The position, in bits from the packet's start.
+/// * `f`   - The container, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_SIZE` if the writer is already past `end`, or
+/// `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_zeros_to<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    end: usize,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.zeros_to(end, FIELD))
 }
 
 /// Gives the end of the packet written so far, in bits.

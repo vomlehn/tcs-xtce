@@ -117,16 +117,16 @@ pub(crate) fn most_bits(vt: &VType) -> Option<i64> {
             let gaps = (n - 1).max(0) * e.gap.max_total();
             Some(n * most_bits(&e.elem)? + gaps)
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => Some(t.bits()),
-            None => {
-                let mut sum = e.pad;
-                for m in &e.members {
-                    sum += m.skip + most_bits(&m.vtype)?;
-                }
-                Some(sum)
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            e.body.as_ref().map(|b| b.most)
+        }
+        Encoding::Aggregate(e) => {
+            let mut sum = 0;
+            for m in &e.members {
+                sum += most_bits(&m.vtype)?;
             }
-        },
+            Some(sum)
+        }
         Encoding::String(e) => (e.max_bits > 0).then_some(e.max_bits),
         Encoding::Binary(e) => (e.bits > 0).then_some(e.bits),
         e => Some(e.bits()),
@@ -161,7 +161,6 @@ impl ValueSpace {
         // they need, for a value with no largest size of its own in a
         // mission read with dynamic allocations.
         let work = plan.room(bytes);
-        let (depth, cap) = interp::xform_nesting(vt);
         let mut vals = Values::new(Vec::new());
         vals.prepare(plan.hooks(), plan.rules);
         ValueSpace {
@@ -173,7 +172,6 @@ impl ValueSpace {
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * work + 8),
                 text: String::with_capacity(4 * work + 8),
-                xforms: (0..depth).map(|_| Vec::with_capacity(cap)).collect(),
             },
         }
     }
@@ -189,7 +187,11 @@ fn fill_counts(vt: &VType, v: &mut Val) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                fill_counts(&m.vtype, x);
+                if let Val::Maybe(b, _) = x {
+                    fill_counts(&m.vtype, b);
+                } else {
+                    fill_counts(&m.vtype, x);
+                }
             }
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {
@@ -224,7 +226,8 @@ fn each_scalar<E>(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                if m.fixed.is_none() {
+                // A member a copy lacks has no scalars.
+                if let (None, Some(x)) = (&m.fixed, x.held_mut()) {
                     each_scalar(&m.vtype, x, f)?;
                 }
             }
@@ -401,7 +404,7 @@ fn walk<'v>(vt: &VType, v: &'v Val, f: &mut dyn FnMut(&VType, &'v Val)) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             for (m, x) in e.members.iter().zip(ms) {
-                if m.fixed.is_none() {
+                if let (None, Some(x)) = (&m.fixed, x.held()) {
                     walk(&m.vtype, x, f);
                 }
             }

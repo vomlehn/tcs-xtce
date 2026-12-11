@@ -1667,6 +1667,15 @@ size_t xtce_pk_read_packet_end(const xtce_pk_reader* r);
  *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits, const char* f);
 
+/** Skips padding up to a position, as a container whose size varies ends.
+ *
+ * @param r    The reader.
+ * @param end  The position, in bits from the packet's start.
+ * @param f    The container, for the error.
+ * @return     0; XTCE_PK_BAD_SIZE if the reader is already past `end`;
+ *             XTCE_PK_TRUNCATED; or XTCE_PK_UNUSED. */
+int xtce_pk_read_pad_to(xtce_pk_reader* r, size_t end, const char* f);
+
 /* A FromBinaryTransformAlgorithm that makes bytes: puts what it makes of
  * the first of the `n` bytes at `in` into the `cap` bytes at `out`, sets
  * *consumed to how many it took, and returns how many bytes it made (more
@@ -1795,10 +1804,12 @@ void xtce_pk_read_set_lsb(xtce_pk_reader* r, bool lsb);
  * xtce_pk_read_set_lsb).
  *
  * @param r     The reader.
- * @param bits  The tag's size in bits, 1 to 64.
+ * @param bits  The tag's size in bits, at least 1; bits above the 64
+ *              that hold the value must be zero.
  * @param f     The string, for the error.
  * @param out   Filled in with the tag's value.
- * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+ * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *              XTCE_PK_TOO_LONG if the bits above 64 aren't zero. */
 int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
 		     uint64_t* out);
 
@@ -1812,6 +1823,22 @@ int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
 int xtce_pk_read_bytes(xtce_pk_reader* r, const char* f, xtce_bytes_mut out);
 #define xtce_pk_read_bytes(r, n, f, out) \
 	xtce_pk_read_bytes((r), (f), XTCE_MUT0((out), (n)))
+
+/** Reads a binary value of any number of bits, right-aligned: its first
+ * byte has zeros above the bits that don't make a whole byte; called as
+ * (r, bits, f, out).
+ *
+ * @param r     The reader.
+ * @param bits  The value's size in bits.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value; (bits + 7) / 8 bytes.
+ * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *              XTCE_PK_TOO_LONG if out isn't (bits + 7) / 8 bytes. */
+int xtce_pk_read_binary(xtce_pk_reader* r, size_t bits, const char* f,
+			xtce_bytes_mut out);
+#define xtce_pk_read_binary(r, bits, f, out) \
+	xtce_pk_read_binary((r), (bits), (f), \
+			    XTCE_MUT0((out), ((bits) + 7) / 8))
 
 /** Puts a value's encoding, which its segments gathered into one integer,
  * at the start of a buffer, first bit first.
@@ -1991,7 +2018,8 @@ void xtce_pk_write_set_lsb(xtce_pk_writer* w, bool lsb);
  * xtce_pk_write_set_lsb).
  *
  * @param w     The writer.
- * @param bits  The tag's size in bits, 1 to 64.
+ * @param bits  The tag's size in bits, at least 1; bits above 64 are
+ *              written as zeros.
  * @param v     The tag's value.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_tag(xtce_pk_writer* w, unsigned bits, uint64_t v);
@@ -2005,6 +2033,21 @@ int xtce_pk_write_tag(xtce_pk_writer* w, unsigned bits, uint64_t v);
 int xtce_pk_write_bytes(xtce_pk_writer* w, xtce_bytes_ref data);
 #define xtce_pk_write_bytes(w, data, n) \
 	xtce_pk_write_bytes((w), XTCE_REF0((data), (n)))
+
+/** Writes a binary value of any number of bits, held right-aligned as
+ * xtce_pk_read_binary reads it; called as (w, data, n, bits, f).
+ *
+ * @param w     The writer.
+ * @param data  The value, in (bits + 7) / 8 bytes.
+ * @param bits  The value's size in bits.
+ * @param f     The field, for the error.
+ * @return      0, XTCE_PK_TOO_LONG if data is longer than the field's
+ *              bytes, XTCE_PK_OUT_OF_RANGE if it is shorter or has a bit
+ *              set above the field's bits, or XTCE_PK_NO_SPACE. */
+int xtce_pk_write_binary(xtce_pk_writer* w, xtce_bytes_ref data,
+			 size_t bits, const char* f);
+#define xtce_pk_write_binary(w, data, n, bits, f) \
+	xtce_pk_write_binary((w), XTCE_REF0((data), (n)), (bits), (f))
 
 /** Replaces the bytes written from bit `start`, on a byte boundary, with
  * what a transform makes of them.  It works in the buffer, past what is
@@ -2077,6 +2120,16 @@ int xtce_pk_write_time_to(xtce_pk_writer* w, xtce_pk_time_to_fn fn, double s,
  * @param bits  How many zero bits to write.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold them. */
 int xtce_pk_write_zeros(xtce_pk_writer* w, size_t bits);
+
+/** Writes zero bits up to a position, as a container whose size varies
+ * ends.
+ *
+ * @param w    The writer.
+ * @param end  The position, in bits from the packet's start.
+ * @param f    The container, for the error.
+ * @return     0; XTCE_PK_BAD_SIZE if the writer is already past `end`; or
+ *             XTCE_PK_NO_SPACE. */
+int xtce_pk_write_zeros_to(xtce_pk_writer* w, size_t end, const char* f);
 
 /** Gives the end of the packet written so far, in bits.
  *
@@ -12800,6 +12853,9 @@ typedef struct xtce_dyn_result {
 /* An error of a kind this interface doesn't know, from a newer codec
  * library than the interface was built for. */
 #define XTCE_DYN_ERROR_UNKNOWN 35
+/* The leap-seconds.list given to xtce_dyn_mission_read_leap isn't usable:
+ * not in the published form, or its hash doesn't match. */
+#define XTCE_DYN_ERROR_LEAP 36
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -12926,6 +12982,36 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
 	xtce_dyn_mission_read_opts(                                       \
 		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
 		(resolve), (flags), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, with the
+ * designations its setup makes and the leap seconds that a date and time
+ * written for a time counted from the TAI, GPS or J2000 epochs is
+ * converted with; called as (docs, n, resolve, flags, leap, out, why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
+ *                 IANA publish it, or NULL for the table built in.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
+ *                 flag that isn't known or a leap-seconds.list that isn't
+ *                 usable (XTCE_DYN_ERROR_LEAP), or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
+					   const char* resolve,
+					   uint32_t flags,
+					   const char* leap,
+					   xtce_dyn_mission** out,
+					   xtce_parse_error* why);
+#define xtce_dyn_mission_read_leap(docs, n, resolve, flags, leap, out,    \
+				   why)                                   \
+	xtce_dyn_mission_read_leap(                                       \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+		(resolve), (flags), (leap), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.

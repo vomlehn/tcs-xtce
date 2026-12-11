@@ -348,16 +348,16 @@ fn unchanged_files_are_not_rewritten() {
 
 #[test]
 fn unbounded_binary_is_warned_of() {
-    let demo = demo();
+    let doc = demo().replace("demo.xtce", "unbounded.xtce");
     let d = tempfile::tempdir().unwrap();
     let file = d.path().join("out.rs");
     let f = file.to_string_lossy();
-    let (status, _, err) = tcs_xtce(&[&demo, &f, "--lang", "rust"]);
+    let (status, _, err) = tcs_xtce(&[&doc, &f, "--lang", "rust"]);
     assert_eq!(status, 0);
     // The code is written all the same.
     assert!(file.exists());
     // Sized by a 32-bit value with no ValidRange.
-    assert!(err.contains("WideBlobType is binary data with no maximum size"));
+    assert!(err.contains("BlobType is binary data with no maximum size"));
     assert!(err.contains("give the size a ValidRange"));
     // Each once, however many packets use the type.
     let lines: Vec<&str> = err.lines().collect();
@@ -368,12 +368,13 @@ fn unbounded_binary_is_warned_of() {
 
 #[test]
 fn fatal_warnings_fail_and_write_nothing() {
-    let demo = demo();
+    // A document that warns of a value with no maximum size.
+    let doc = demo().replace("demo.xtce", "unbounded.xtce");
     let d = tempfile::tempdir().unwrap();
     let file = d.path().join("out.rs");
     let f = file.to_string_lossy();
     let (status, _, err) =
-        tcs_xtce(&[&demo, &f, "--lang", "rust", "--fatal-warnings"]);
+        tcs_xtce(&[&doc, &f, "--lang", "rust", "--fatal-warnings"]);
     assert_eq!(status, 1);
     assert!(!file.exists());
     assert!(err.contains("tcs-xtce: warning: "));

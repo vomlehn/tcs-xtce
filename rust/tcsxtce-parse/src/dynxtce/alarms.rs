@@ -627,7 +627,8 @@ fn visit(
                 return;
             };
             let i = *i as usize;
-            if let (Some(m), Some(x)) = (e.members.get(i), ms.get(i)) {
+            let x = ms.get(i).and_then(Val::held);
+            if let (Some(m), Some(x)) = (e.members.get(i), x) {
                 visit(x, &m.vtype, rest, at, leaf);
             }
         }

@@ -31,12 +31,12 @@ extern "C" {
 /* A string that grows as text is appended; the program exits if memory
  * runs out. */
 typedef struct echo_text {
-        /* The text, NUL-terminated, or NULL while it is empty. */
-        char* s;
-        /* Its length, without the NUL. */
-        size_t len;
-        /* The size of the memory `s` points to. */
-        size_t cap;
+	/* The text, NUL-terminated, or NULL while it is empty. */
+	char* s;
+	/* Its length, without the NUL. */
+	size_t len;
+	/* The size of the memory `s` points to. */
+	size_t cap;
 } echo_text;
 
 typedef struct echo_children echo_children;
@@ -49,30 +49,30 @@ typedef int (*echo_walk)(const void* v, echo_children* c, echo_piece* out);
 /* An element echoed, all but its name, which its parent gives when it
  * writes the element. */
 struct echo_piece {
-        /* The walk that made it, which echo-callbacks checks a piece
-         * against when the parent's walk takes it. */
-        echo_walk walk;
-        /* The start tag's attributes, each written as ` name="value"`. */
-        echo_text attrs;
-        /* The element's text, escaped. */
-        echo_text text;
-        /* Whether the element has text. */
-        bool has_text;
-        /* Each child element, written whole, each of its lines after a
-         * newline and one level of indentation. */
-        echo_text children;
+	/* The walk that made it, which echo-callbacks checks a piece
+	 * against when the parent's walk takes it. */
+	echo_walk walk;
+	/* The start tag's attributes, each written as ` name="value"`. */
+	echo_text attrs;
+	/* The element's text, escaped. */
+	echo_text text;
+	/* Whether the element has text. */
+	bool has_text;
+	/* Each child element, written whole, each of its lines after a
+	 * newline and one level of indentation. */
+	echo_text children;
 };
 
 /* Where a walk gets the echo of each child element from.  A program's
  * own children put this first in a struct of their own. */
 struct echo_children {
-        /* Gives the echo of a child element: `v`, the child; `walk`, the
-         * walk for its type; `out`, an empty piece it fills in.  It
-         * returns 0, or -1 after writing why into `error`. */
-        int (*child)(echo_children* c, const void* v, echo_walk walk,
-                     echo_piece* out);
-        /* Why a walk failed, NUL-terminated. */
-        char error[ECHO_ERROR_SIZE];
+	/* Gives the echo of a child element: `v`, the child; `walk`, the
+	 * walk for its type; `out`, an empty piece it fills in.  It
+	 * returns 0, or -1 after writing why into `error`. */
+	int (*child)(echo_children* c, const void* v, echo_walk walk,
+		     echo_piece* out);
+	/* Why a walk failed, NUL-terminated. */
+	char error[ECHO_ERROR_SIZE];
 };
 
 /** Frees what a piece holds, leaving it empty.
@@ -271,7 +271,7 @@ void echo_read_error(const xtce_parse_error* err, char* error);
  * into `out`, an empty text.  It returns 0, or -1 after writing why into
  * `error`, ECHO_ERROR_SIZE bytes. */
 typedef int (*echo_fn)(const char* input, size_t len, echo_text* out,
-                       char* error);
+		       char* error);
 
 /** Runs an echo example: reads the document named on the command line,
  * echoes it, writes the echo to standard output, and compares it with the

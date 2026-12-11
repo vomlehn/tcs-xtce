@@ -434,6 +434,13 @@ pub struct Compiler<'a> {
     pub skip_unsupported: bool,
     /// How what XTCE leaves open is resolved.
     pub resolve: crate::resolve::Resolutions,
+    /// The leap seconds that a date and time written for a time counted
+    /// from the TAI, GPS or J2000 epochs is converted with.
+    pub leap: crate::leap::LeapTable,
+    /// While compiling an entry list under `--resolve-open
+    /// end-not-last:fit`: the Fills that end the packet a distance after
+    /// an entry located from its end, added at the end of the list.
+    pub tail_fills: Vec<crate::model::Fill>,
     /// The parameter types: each one's SpaceSystem and definition.
     pub ptypes: Table<(Key, XType)>,
     /// The parameters.
@@ -488,6 +495,11 @@ pub struct Compiler<'a> {
     pub segmented: HashSet<i64>,
     /// The aggregate of each repeated container compiled so far.
     pub ctypes: HashMap<Key, Arc<VType>>,
+    /// The first copy type compiled for each repeated container whose
+    /// entries read values outside it, which is compiled for each
+    /// container including it: the origin of the others, whose name they
+    /// share.
+    pub copy_origins: HashMap<Key, Arc<VType>>,
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
     pub included_checks: Vec<Included<'a>>,
@@ -607,6 +619,8 @@ impl<'a> Compiler<'a> {
             roots,
             skip_unsupported,
             resolve: crate::resolve::Resolutions::default(),
+            leap: crate::leap::LeapTable::default(),
+            tail_fills: Vec::new(),
             ptypes: Table::default(),
             params: Table::default(),
             atypes: Table::default(),
@@ -631,6 +645,7 @@ impl<'a> Compiler<'a> {
             order: Vec::new(),
             segmented: HashSet::new(),
             ctypes: HashMap::new(),
+            copy_origins: HashMap::new(),
             included_checks: Vec::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),

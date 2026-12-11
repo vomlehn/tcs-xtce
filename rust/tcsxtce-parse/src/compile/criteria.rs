@@ -12,11 +12,12 @@ use super::types::{int_range, member_path, value_range};
 use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
+use crate::leap::{civil_from_days, days_from_civil, LeapTable};
 use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
-    VType,
+    VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
@@ -621,6 +622,8 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// * `text`   - The value as written.
 /// * `raw`    - Whether it is a raw value, which is an integer.
 /// * `where_` - Where it is written, for error messages.
+/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
+///              J2000 epochs.
 ///
 /// # Returns
 ///
@@ -632,7 +635,13 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 ///
 /// Unsupported, if the value isn't in its type's form, is outside what its
 /// encoding holds or its ValidRange, or the type is an array or aggregate.
-pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
+pub fn literal(
+    vt: &VType,
+    text: &str,
+    raw: bool,
+    where_: &str,
+    leap: &LeapTable,
+) -> Result<Lit> {
     let s = text.trim();
     if vt.kind == "array" || vt.kind == "aggregate" {
         return invalid(format!(
@@ -670,7 +679,7 @@ pub fn literal(vt: &VType, text: &str, raw: bool, where_: &str) -> Result<Lit> {
             // xs:dateTime, never as a number.
             let time = vt.doc.starts_with("relative time, seconds ")
                 || vt.doc.starts_with("absolute time, seconds ");
-            let v = match time_literal(vt, s, text, where_)? {
+            let v = match time_literal(vt, s, text, where_, leap)? {
                 Some(v) => v,
                 None if time => return bad(),
                 None => match crate::pyparse::float(s) {
@@ -772,31 +781,28 @@ pub enum RawForm {
 ///
 /// # Errors
 ///
-/// Unsupported, for a raw value tcs-xtce doesn't keep: one from an
-/// integer encoding of more than 64 bits that differs from the value
-/// held, and one a transform algorithm decodes.
+/// Unsupported, for a raw value tcs-xtce doesn't keep: one of an
+/// aggregate or array as a whole.
 pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
-    let kept = || match vt.raw_type() {
-        Some(t) => Ok(RawForm::Kept(Arc::new(t))),
-        None => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
-             value has more than 64 bits"
-        )),
-    };
     match &vt.enc {
         Encoding::Int(_) if plain && matches!(kind, "int" | "enum") => {
             Ok(RawForm::Held)
         }
         Encoding::Float(_) if plain && kind == "float" => Ok(RawForm::Held),
-        Encoding::Int(_) | Encoding::Float(_) => kept(),
+        Encoding::Int(_) | Encoding::Float(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("an integer or float encoding"),
+        ))),
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
         Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),
+        Encoding::Xform(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("data a transform decodes"),
+        ))),
         _ => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, which a \
-             transform algorithm decodes"
+            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
+             value tcs-xtce doesn't keep"
         )),
     }
 }
@@ -951,6 +957,8 @@ fn c_unescape(text: &str, where_: &str) -> Result<String> {
 /// * `vt`     - The type of the value.
 /// * `value`  - The initialValue.
 /// * `where_` - What has it, for error messages.
+/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
+///              J2000 epochs.
 ///
 /// # Returns
 ///
@@ -964,6 +972,7 @@ pub fn initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
+    leap: &LeapTable,
 ) -> Result<Lit> {
     let here = format!("{where_}'s initialValue");
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -999,7 +1008,7 @@ pub fn initial(
     }
     if vt.kind == "binary" {
         let n = match &vt.enc {
-            Encoding::Binary(e) if e.dyn_.is_none() => (e.bits / 8) as usize,
+            Encoding::Binary(e) if e.dyn_.is_none() => e.bytes() as usize,
             _ => {
                 return unsupported(format!(
                     "{where_}: an initialValue of binary data whose size \
@@ -1007,18 +1016,26 @@ pub fn initial(
                 ))
             }
         };
-        let Lit::Bytes(v) = literal(vt, &text, false, &here)? else {
+        let Lit::Bytes(v) = literal(vt, &text, false, &here, leap)? else {
             unreachable!("binary data's literal is bytes")
         };
-        return Ok(Lit::Bytes(if v.len() < n {
+        // Extra bits are truncated from the most significant end, as the
+        // schema says, down to the field's bits.
+        let mut out = if v.len() < n {
             let mut out = vec![0; n - v.len()];
             out.extend_from_slice(&v);
             out
         } else {
             v[v.len() - n..].to_vec()
-        }));
+        };
+        if let (Encoding::Binary(e), Some(b)) = (&vt.enc, out.first_mut()) {
+            if e.partial() {
+                *b &= (1u8 << (e.bits % 8)) - 1;
+            }
+        }
+        return Ok(Lit::Bytes(out));
     }
-    literal(vt, &text, false, &here)
+    literal(vt, &text, false, &here, leap)
 }
 
 /// Reads an integer as a document writes one: an xs:integer, base 10
@@ -1154,27 +1171,6 @@ fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
     Some((neg, parts, secs))
 }
 
-/// Counts the days from 1970-01-01 to a date of the proleptic Gregorian
-/// calendar.
-///
-/// # Arguments
-///
-/// * `y` - The year.
-/// * `m` - The month, 1 to 12.
-/// * `d` - The day of the month.
-///
-/// # Returns
-///
-/// The days; negative before 1970.
-fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
-}
-
 /// Reads an xs:dateTime, or an xs:date (midnight), as seconds from
 /// 1970-01-01T00:00:00 in its time scale, without leap seconds; one
 /// without a time zone is taken as UTC.
@@ -1186,9 +1182,9 @@ fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
 ///
 /// # Returns
 ///
-/// The whole seconds and the fraction as written (such as `.25`, or
-/// empty), or `None` if it isn't one.
-fn date_time_seconds(s: &str, time: bool) -> Option<(i128, &str)> {
+/// The whole seconds, the fraction as written (such as `.25`, or empty),
+/// and whether a time zone was given; `None` if it isn't one.
+fn date_time_seconds(s: &str, time: bool) -> Option<(i128, &str, bool)> {
     /// Reads exactly two digits.
     fn two(s: &str) -> Option<i128> {
         let b = s.as_bytes();
@@ -1275,7 +1271,7 @@ fn date_time_seconds(s: &str, time: bool) -> Option<(i128, &str)> {
         }
     };
     let whole = days_from_civil(y, mo, d) * 86400 + hh * 3600 + mi * 60 + ss;
-    Some((whole - zone, frac))
+    Some((whole - zone, frac, !rest.is_empty()))
 }
 
 /// Reads a fraction of a second as written, such as `.25`.
@@ -1304,6 +1300,7 @@ fn fraction(f: &str) -> f64 {
 /// * `s`      - The value, stripped.
 /// * `text`   - The value as written, for the message.
 /// * `where_` - Where it is written, for the message.
+/// * `leap`   - The leap seconds, for the TAI, GPS and J2000 epochs.
 ///
 /// # Returns
 ///
@@ -1313,12 +1310,14 @@ fn fraction(f: &str) -> f64 {
 /// # Errors
 ///
 /// Unsupported, if the value is an xs:dateTime, but the time has no Epoch
-/// it can be counted from.
+/// it can be counted from, or its epoch is TAI, GPS or J2000 and it has
+/// no time zone or is outside what the leap-second table covers.
 fn time_literal(
     vt: &VType,
     s: &str,
     text: &str,
     where_: &str,
+    leap: &LeapTable,
 ) -> Result<Option<f64>> {
     if let Some(_ref) = vt.doc.strip_prefix("relative time, seconds ") {
         let Some((neg, parts, secs)) = xs_duration(s) else {
@@ -1343,19 +1342,26 @@ fn time_literal(
     let Some(r) = vt.doc.strip_prefix("absolute time, seconds ") else {
         return Ok(None);
     };
-    let Some((at, at_frac)) = date_time_seconds(s, true) else {
+    let Some((at, at_frac, zoned)) = date_time_seconds(s, true) else {
         return Ok(None);
     };
     let epoch = r.strip_prefix("since epoch ").unwrap_or("");
     let start = match epoch {
-        "UNIX" => (0, ""),
+        "UNIX" => (0, "", true),
         "TAI" | "J2000" | "GPS" => {
-            return unsupported(format!(
-                "{where_}: value {} is a date and time, but counting it from \
-                 epoch {epoch} needs leap seconds, which tcs-xtce doesn't \
-                 apply",
-                repr(text)
-            ))
+            if !zoned {
+                return unsupported(format!(
+                    "{where_}: value {} is a date and time without a time \
+                     zone, which a time counted from epoch {epoch} needs: \
+                     its leap seconds depend on it; add Z for UTC, or an \
+                     offset such as +01:00 (undefined 17)",
+                    repr(text)
+                ));
+            }
+            let tai = tai_seconds(at, text, where_, leap)?;
+            let (whole, frac) = epoch_tai(epoch);
+            let v = (tai - whole) as f64 + fraction(at_frac) - frac;
+            return Ok(Some(v));
         }
         "" => {
             return unsupported(format!(
@@ -1382,6 +1388,90 @@ fn time_literal(
         return Ok(None);
     }
     Ok(Some(whole as f64 + fraction(at_frac) - fraction(start.1)))
+}
+
+/// Gives an epoch's instant as seconds of TAI since 1958-01-01T00:00:00
+/// TAI, as tcs-xtce reads undefined 15: TAI's start, GPS's
+/// 1980-01-06T00:00:00 UTC (19 seconds of TAI later), and J2000's
+/// 2000-01-01T12:00:00 TT (32.184 seconds of TAI earlier).
+///
+/// # Arguments
+///
+/// * `epoch` - `TAI`, `GPS` or `J2000`.
+///
+/// # Returns
+///
+/// The whole seconds and the fraction.
+fn epoch_tai(epoch: &str) -> (i128, f64) {
+    let days = |y, m, d| days_from_civil(y, m, d) - days_from_civil(1958, 1, 1);
+    match epoch {
+        "GPS" => (days(1980, 1, 6) * 86_400 + 19, 0.0),
+        "J2000" => (days(2000, 1, 1) * 86_400 + 43_167, 0.816),
+        _ => (0, 0.0),
+    }
+}
+
+/// Converts a date and time of UTC to whole seconds of TAI since
+/// 1958-01-01T00:00:00 TAI, with the leap seconds of the table.
+///
+/// # Arguments
+///
+/// * `utc`    - Its seconds since 1970-01-01T00:00:00 UTC, without leap
+///              seconds.
+/// * `text`   - The value as written, for the message.
+/// * `where_` - Where it is written, for the message.
+/// * `leap`   - The leap seconds.
+///
+/// # Returns
+///
+/// The seconds of TAI.
+///
+/// # Errors
+///
+/// Unsupported, if it is before 1972-01-01, when UTC took its present
+/// form, or on or after the day the table expires.
+fn tai_seconds(
+    utc: i128,
+    text: &str,
+    where_: &str,
+    leap: &LeapTable,
+) -> Result<i128> {
+    let table = leap.table();
+    let days = utc.div_euclid(86_400);
+    let of_day = utc.rem_euclid(86_400) as u32;
+    let date = i64::try_from(days).ok().and_then(civil_from_days);
+    let tai = date.and_then(|(year, month, day)| {
+        let t = tcsccsds::calendar::CalendarTime {
+            year,
+            month,
+            day,
+            hour: (of_day / 3600) as u8,
+            minute: (of_day / 60 % 60) as u8,
+            second: (of_day % 60) as u8,
+            picos: 0,
+        };
+        tcsccsds::utc::utc_to_tai(&t, &table)
+    });
+    if let Some(t) = tai {
+        return Ok(i128::from(t.seconds));
+    }
+    if utc < days_from_civil(1972, 1, 1) * 86_400 {
+        return unsupported(format!(
+            "{where_}: value {} is a date and time before 1972-01-01, when \
+             UTC took its present form, so no count of leap seconds turns \
+             it into TAI",
+            repr(text)
+        ));
+    }
+    let (y, m, d) = leap.expires();
+    unsupported(format!(
+        "{where_}: value {} is a date and time on or after \
+         {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
+         nobody yet knows how many leap seconds it is from TAI; give a \
+         newer leap-seconds.list, from the IERS, NIST or IANA, with \
+         --leap-seconds",
+        repr(text)
+    ))
 }
 
 /// Reads an xs:duration's seconds, which may have a fraction.
@@ -2118,7 +2208,7 @@ impl Compiler<'_> {
                 raw_literal(&vt, form, text, where_)?,
                 matches!(form, RawForm::Kept(_)),
             ),
-            None => (literal(&vt, text, false, where_)?, false),
+            None => (literal(&vt, text, false, where_, &self.leap)?, false),
         };
         let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels
@@ -2189,9 +2279,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't decoded before, is an array or
-    /// aggregate, or is a raw value tcs-xtce doesn't keep: one of a member
-    /// or element that differs from the value held, or one [`raw_form`]
-    /// refuses.
+    /// aggregate, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
+    /// refuses, or one past the [`RAW_MEMBERS`] members and elements of
+    /// one value whose raw values it keeps.
     fn side(
         &mut self,
         r: &XRef,
@@ -2208,15 +2298,20 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            if !member.is_empty() {
-                return unsupported(format!(
-                    "{where_}: raw comparison on {name}, a member or \
-                     element, whose raw value tcs-xtce doesn't keep"
-                ));
-            }
             let l = local.get_mut(&mut self.recs);
-            if l.raw.is_none() {
-                l.raw = Some(t.clone());
+            if member.is_empty() {
+                if l.raw.is_none() {
+                    l.raw = Some(t.clone());
+                }
+            } else if l.raw_member(&member).is_none() {
+                if l.raw_members.len() == RAW_MEMBERS {
+                    return unsupported(format!(
+                        "{where_}: raw comparison on {name}, past the \
+                         {RAW_MEMBERS} members and elements of one value \
+                         whose raw values tcs-xtce keeps"
+                    ));
+                }
+                l.raw_members.push((member.clone(), t.clone()));
             }
         }
         Ok(Side {

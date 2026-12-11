@@ -645,6 +645,22 @@ impl Reader {
         self.with(|r| r.pad(bits, F)).or_raise(field)
     }
 
+    /// Skips padding up to a position, as a container whose size varies
+    /// ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - The position, in bits from the packet's start.
+    /// * `field` - The container, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadSize` if the reader is already past `end`, and as
+    /// `pad` says.
+    fn pad_to(&mut self, end: usize, field: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.with(|r| r.pad_to(end, F)).or_raise(field)
+    }
+
     /// Reads data that a transform decodes.
     ///
     /// # Arguments
@@ -764,6 +780,31 @@ impl Reader {
         field: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let b = self.with(|r| r.bytes(n, F)).or_raise(field)?;
+        Ok(PyBytes::new(field.py(), &b))
+    }
+
+    /// Reads a binary value of any number of bits, in the reader's bit
+    /// order, right-aligned: its first byte has zeros above the bits that
+    /// don't make a whole byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The value, in `(bits + 7) // 8` bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn binary<'py>(
+        &mut self,
+        bits: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let b = self.with(|r| r.binary(bits, F)).or_raise(field)?;
         Ok(PyBytes::new(field.py(), &b))
     }
 }
@@ -1333,6 +1374,27 @@ impl Writer {
         let got = self.with(py, |w| w.time_to_with(call, t, raw, cap, F))?;
         kept.raise()?;
         got.or_raise(field)
+    }
+
+    /// Writes zero bits up to a position, as a container whose size varies
+    /// ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `end`   - The position, in bits from the packet's start.
+    /// * `field` - The container, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadSize` if the writer is already past `end`, or
+    /// `NoSpace`.
+    fn zeros_to(
+        &mut self,
+        end: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.zeros_to(end, F))?
+            .or_raise(field)
     }
 
     /// Writes zero bits.

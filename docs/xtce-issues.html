@@ -1280,6 +1280,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-72">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-73">73</a></td>
+<td>A fixed string with neither a terminator nor a size tag</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-73">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -3758,6 +3763,40 @@ syntax allows it.&quot;</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-7">contradictory 7 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-73-a-fixed-string-with-neither-a-terminator-nor-a-size-tag">
+<span id="contradictory-73"></span><h3>Contradictory 73: A fixed string with neither a terminator nor a size tag</h3>
+<p>A string whose <tt class="docutils literal">SizeInBits</tt> has only <tt class="docutils literal">Fixed</tt>, with no
+<tt class="docutils literal">TerminationChar</tt> and no <tt class="docutils literal">LeadingSize</tt>, is the whole of its field to
+the Element Description: &quot;If no other elements are set, then this is the
+specific size of the string.&quot; The schema's annotation on the optional
+<tt class="docutils literal">TerminationChar</tt> says its value, null (<tt class="docutils literal">00</tt>), &quot;is the default&quot;, and
+the element is declared with <tt class="docutils literal"><span class="pre">default=&quot;00&quot;</span></tt>, which reads as such a
+string ending at its first zero byte within the field. (An XML Schema
+default applies only to an element that is present and empty, so the
+declaration alone doesn't settle it; the annotation does say it is the
+default.)</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, says only &quot;the size in bits or variable size determined by either
+a termination character, or a leading size parameter&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SizeInBitsType</tt> (line 4222): <tt class="docutils literal">TerminationChar</tt>
+(line 4238), <tt class="docutils literal"><span class="pre">default=&quot;00&quot;</span> <span class="pre">minOccurs=&quot;0&quot;</span></tt>, with the annotation &quot;For C
+and most strings, this is null (00), which is the default.&quot;</li>
+<li>XTCE 1.2 specification: not addressed, as XTCE 1.3, p. 7.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">SizeInBitsType</tt> (line 3969): <tt class="docutils literal">TerminationChar</tt>
+(line 3985), the same.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">SizeInBits</tt> (line 2249) is a
+choice of <tt class="docutils literal">Fixed</tt>, <tt class="docutils literal">TerminationChar</tt> (line 2253, with no default)
+and <tt class="docutils literal">LeadingSize</tt>, so a <tt class="docutils literal">Fixed</tt> string has no terminator.</li>
+<li>660.1-G-2: 4.3.2.2.5.5.4, &quot;SizeInBits/Fixed/FixedValue Element&quot;, p.
+4-28: &quot;If no other elements are set, then this is the specific size of
+the string.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-73">contradictory 73 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-8-what-sizerangeincharacters-restricts">
 <span id="contradictory-8"></span><h3>Contradictory 8: What <tt class="docutils literal">SizeRangeInCharacters</tt> restricts</h3>

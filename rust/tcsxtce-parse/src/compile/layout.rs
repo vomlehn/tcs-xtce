@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    unsupported, Count, Encoding, Item, Result, Span, Term, VType,
+    unsupported, Count, DynSize, Encoding, Item, Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -30,16 +30,16 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
             }
             Some(n * b + (n - 1).max(0) * e.gap.max_total())
         }
-        Encoding::Aggregate(e) => match &e.transform {
-            Some(t) => Some(t.bits()),
-            None => {
-                let mut sum = 0;
-                for m in &e.members {
-                    sum += fixed_bits(&m.vtype)? + m.skip;
-                }
-                Some(sum + e.pad)
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            e.body.as_ref().and_then(|b| b.bits)
+        }
+        Encoding::Aggregate(e) => {
+            let mut sum = 0;
+            for m in &e.members {
+                sum += fixed_bits(&m.vtype)?;
             }
-        },
+            Some(sum)
+        }
         Encoding::String(e) => {
             if e.dyn_.is_none() {
                 e.fixed_bits
@@ -68,14 +68,15 @@ pub fn fixed_bits(vt: &VType) -> Option<i64> {
 ///
 /// # Returns
 ///
-/// Its bits: a Pad's, a Fixed's, a Segment's, a TailPad's, a
-/// Transform's, a TailSeek's 7, and 0 for those that take none.
+/// Its bits: a Pad's, a Fixed's or a TailPad's (the most it may take), a
+/// Segment's, a Transform's, a TailSeek's 7, and 0 for those that take
+/// none.
 pub fn own_bits(it: &Item, recs: &Records) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
-        Item::Fixed(f) => f.bits,
+        Item::Fixed(f) => f.max_bits(),
         Item::Segment(s) => s.get(recs).bits,
-        Item::TailPad(t) => t.bits,
+        Item::TailPad(t) => t.bits.max_total(),
         Item::TailSeek(_) => 7,
         Item::Transform(t) => t.get(recs).bits(),
         Item::Require(_) | Item::Verify(_) | Item::Fill(_) => 0,
@@ -106,6 +107,7 @@ pub fn static_end(
     for it in items {
         match it {
             Item::Cond(_) | Item::TailSeek(_) => return None,
+            Item::Fixed(f) if f.varies() => return None,
             Item::Transform(t) if t.get(recs).raw.is_none() => return None,
             Item::Fill(f) => {
                 let Count::Int(size) = f.size else {
@@ -173,6 +175,11 @@ pub fn conds(it: &Item) -> Vec<Term> {
 ///
 /// The bytes, for the value and those inside it.
 pub fn work_bytes(vt: &VType) -> i64 {
+    if let Encoding::Aggregate(e) = &vt.enc {
+        if let Some(b) = &e.body {
+            return b.work;
+        }
+    }
     let inner = match &vt.enc {
         Encoding::Array(e) => work_bytes(&e.elem),
         Encoding::Aggregate(e) => e
@@ -185,9 +192,6 @@ pub fn work_bytes(vt: &VType) -> i64 {
     };
     match &vt.enc {
         Encoding::Xform(e) if !e.time => e.cap,
-        Encoding::Aggregate(e) if e.transform.is_some() => {
-            e.transform.as_ref().unwrap().cap + inner
-        }
         _ => inner,
     }
 }
@@ -283,6 +287,22 @@ pub fn alternatives(items: &[Item]) -> Vec<Alt> {
 /// The most bits it may occupy, and encoding may use while transforming
 /// data.
 pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
+    measure(items, 0, recs).1
+}
+
+/// Bounds where a list of items ends and the bits it occupies.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The furthest position after them, and the most bits they may occupy
+/// and encoding may use while transforming data, in bits from the Mark.
+pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
     /// Where the walk is.
     struct State {
         /// The position.
@@ -345,10 +365,42 @@ pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
     let mut st = State {
         pos: 0,
         extent: 0,
-        marks: HashMap::from([(0, 0)]),
+        marks: HashMap::from([(start, 0)]),
     };
     run(&mut st, &alternatives(items), recs);
-    st.extent
+    (st.pos, st.extent)
+}
+
+/// Works out how a repeated container's copy keeps transformed data in
+/// it on byte boundaries.
+///
+/// # Arguments
+///
+/// * `items`  - The copy's entries.
+/// * `start`  - The id of the Mark at its start.
+/// * `where_` - What the container is, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// Whether the copy must start on a byte boundary, and where it then
+/// ends, in bits after one (`None` if that depends on the data).
+///
+/// # Errors
+///
+/// Unsupported, if transformed data in it may not start on a byte
+/// boundary even when the copy does.
+pub fn copy_alignment(
+    items: &[Item],
+    start: i64,
+    where_: &str,
+    recs: &Records,
+) -> Result<(bool, Option<i64>)> {
+    let mut marks = HashMap::from([(start, None)]);
+    let aligned = walk_aligned(items, None, &mut marks, where_, recs).is_err();
+    let mut marks = HashMap::from([(start, Some(0))]);
+    let end = walk_aligned(items, Some(0), &mut marks, where_, recs)?;
+    Ok((aligned, end))
 }
 
 /// Checks that transformed data starts on a byte boundary, as the
@@ -440,6 +492,8 @@ fn walk_aligned(
                 let base = marks.get(&f.start).copied().flatten();
                 pos = match (base, &f.size) {
                     (Some(b), Count::Int(size)) => Some(m8(b + size)),
+                    // A size in whole bytes keeps the alignment.
+                    (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
             }
@@ -450,6 +504,7 @@ fn walk_aligned(
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
+            Item::Fixed(f) if f.varies() => pos = None,
             Item::Transform(t) => {
                 let t = t.get(recs);
                 if pos != Some(0) {
@@ -460,12 +515,31 @@ fn walk_aligned(
                     ));
                 }
                 walk_aligned(&t.items, Some(0), marks, where_, recs)?;
-                pos = if t.raw.is_some() { Some(0) } else { None };
+                pos = if t.rest() { None } else { Some(0) };
             }
             other => pos = pos.map(|p| m8(p + own_bits(other, recs))),
         }
     }
     Ok(pos)
+}
+
+/// Says whether a size that a value gives is always a whole number of
+/// bytes.
+///
+/// # Arguments
+///
+/// * `d` - The size.
+///
+/// # Returns
+///
+/// Whether it is: a LinearAdjustment whose slope and intercept are whole
+/// bytes, and no lookup table.
+fn whole_bytes(d: &DynSize) -> bool {
+    let bytes = |x: f64| x.fract() == 0.0 && (x as i64) % 8 == 0;
+    d.table.is_none()
+        && d.lookup.is_none()
+        && bytes(d.slope)
+        && bytes(d.intercept)
 }
 
 /// Checks a value that may hold transformed data, for `check_aligned`.
@@ -500,21 +574,22 @@ fn advance(
         ))
     };
     match &vt.enc {
-        Encoding::Aggregate(e) => {
-            if e.transform.is_some() {
-                if pos != Some(0) {
-                    return refuse();
-                }
-                pos = Some(0);
+        // A repeated container's copy, measured by its entries.
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            let b = e.body.as_ref().expect("a copy's entries");
+            if b.aligned && pos != Some(0) {
+                return refuse();
             }
+            Ok(match (pos, b.end8) {
+                (Some(p), Some(x)) => Some(m8(p + x)),
+                _ => None,
+            })
+        }
+        Encoding::Aggregate(e) => {
             for m in &e.members {
-                pos = pos.map(|p| m8(p + m.skip));
                 pos = advance(&m.vtype, pos, name, where_)?;
             }
-            if e.transform.is_some() {
-                return Ok(Some(0));
-            }
-            Ok(pos.map(|p| m8(p + e.pad)))
+            Ok(pos)
         }
         Encoding::Array(e) => {
             let gap = match e.gap {
@@ -544,7 +619,7 @@ fn advance(
             for t in tree(&e.elem) {
                 let xf = matches!(t.enc, Encoding::Xform(_))
                     || matches!(&t.enc, Encoding::Aggregate(a)
-                        if a.transform.is_some());
+                        if a.body.as_ref().is_some_and(|b| b.aligned));
                 if xf {
                     advance(&t, None, name, where_)?;
                 }

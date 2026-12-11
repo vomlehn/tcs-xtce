@@ -83,9 +83,15 @@ pub fn bits_for(lo: i64, hi: i64, encoding: &str) -> Option<i64> {
     match encoding {
         "unsigned" => (lo >= 0).then(|| bit_length(hi).max(1)),
         "BCD" | "packedBCD" => {
-            // A decimal digit in 8 or 4 bits.
-            let width = if encoding == "BCD" { 8 } else { 4 };
-            (lo >= 0).then(|| width * (hi.to_string().len() as i64).max(1))
+            // A decimal digit in a byte, or in a nibble, two to a byte:
+            // whole bytes either way.
+            let digits = (hi.to_string().len() as i64).max(1);
+            let bytes = if encoding == "BCD" {
+                digits
+            } else {
+                (digits + 1) / 2
+            };
+            (lo >= 0).then(|| 8 * bytes)
         }
         "twosComplement" => {
             let pos = if hi >= 0 { bit_length(hi) } else { 0 };
@@ -311,9 +317,16 @@ pub fn rows(n: &Shared<Node>, recs: &Records) -> Vec<Row> {
             Item::Fixed(f) => out.push(Row {
                 name: "(FixedValueEntry)".into(),
                 vtype: String::new(),
-                bits: f.bits,
+                bits: f.max_bits(),
                 need: Some(f.bits),
-                note: format!("0x{:x}", f.value),
+                note: match &f.count {
+                    Count::Dyn(d) => format!(
+                        "0x{:x}, as many times as {} says",
+                        f.value,
+                        d.source(recs)
+                    ),
+                    Count::Int(_) => format!("0x{:x}", f.value),
+                },
                 fixed: true,
             }),
             _ => {}
@@ -619,7 +632,9 @@ mod tests {
     #[test]
     fn bcd() {
         assert_eq!(bits_for(0, 99, "BCD"), Some(16));
-        assert_eq!(bits_for(0, 999, "packedBCD"), Some(12));
+        assert_eq!(bits_for(0, 999, "packedBCD"), Some(16));
+        assert_eq!(bits_for(0, 9999, "packedBCD"), Some(16));
+        assert_eq!(bits_for(0, 9, "packedBCD"), Some(8));
         assert_eq!(bits_for(-1, 9, "BCD"), None);
     }
 }

@@ -608,6 +608,27 @@ pub fn xtce_pk_read_pad<'a>(
     r.run(f, |b| b.pad(bits, FIELD))
 }
 
+/// Skips padding up to a position, as a container whose size varies ends.
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `end` - The position, in bits from the packet's start.
+/// * `f`   - The container, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_SIZE` if the reader is already past `end`,
+/// `XTCE_PK_TRUNCATED` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_pad_to<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    end: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.pad_to(end, FIELD))
+}
+
 /// Finds the next `raw` whole bytes (the rest of the packet unless
 /// `has_raw`), which must start on a byte boundary, without reading them.
 ///
@@ -806,13 +827,15 @@ pub fn xtce_pk_read_set_lsb<'a>(r: &'a mut xtce_pk_reader<'a>, lsb: bool) {
 /// # Arguments
 ///
 /// * `r`    - The reader.
-/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `bits` - The tag's size in bits, at least 1; bits above the 64
+///            that hold the value must be zero.
 /// * `f`    - The string, for the error.
 /// * `out`  - Filled in with the tag's value.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or
+/// `XTCE_PK_TOO_LONG` if the bits above 64 aren't zero.
 #[ffi_export]
 pub fn xtce_pk_read_tag<'a>(
     r: &'a mut xtce_pk_reader<'a>,
@@ -842,6 +865,31 @@ pub fn xtce_pk_read_bytes<'a>(
 ) -> c_int {
     let out = out.as_slice();
     r.run(f, |b| b.bytes_to(out, FIELD))
+}
+
+/// Reads a binary value of any number of bits, right-aligned: its first
+/// byte has zeros above the bits that don't make a whole byte.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The value's size in bits.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the value; `(bits + 7) / 8` bytes.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or
+/// `XTCE_PK_TOO_LONG` if `out` isn't `(bits + 7) / 8` bytes.
+#[ffi_export]
+pub fn xtce_pk_read_binary<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: usize,
+    f: Name,
+    out: c_slice::Mut<'_, u8>,
+) -> c_int {
+    let out = out.as_slice();
+    r.run(f, |b| b.binary_to(bits, out, FIELD))
 }
 
 /// Puts a value's encoding, which its segments gathered into one integer,

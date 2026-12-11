@@ -9,7 +9,8 @@ mod xtce;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Cond, Count, Encoding, Item, Local, Mission, Require, Segment, Term, Value,
+    Cond, Count, Encoding, Item, Local, Mission, Require, Segment, TailPad,
+    Term, Value,
 };
 use xtce::{
     assert_refused_as, compile, dynamic, field_names, first, fixed, invalid,
@@ -239,11 +240,13 @@ fn segment<'m>(it: &Item, m: &'m Mission) -> &'m Segment {
 ///
 /// # Panics
 ///
-/// If the item is neither a Pad nor a TailPad.
+/// If the item is neither a Pad nor a TailPad of a fixed size.
 fn pad_bits(it: &Item) -> i64 {
     match it {
         Item::Pad(p) => p.bits,
-        Item::TailPad(p) => p.bits,
+        Item::TailPad(TailPad {
+            bits: Count::Int(n),
+        }) => *n,
         _ => panic!("not padding: {it:?}"),
     }
 }
@@ -454,12 +457,25 @@ fn segments_rejected() {
             seg("W", 8, "", "", "") + &seg("W", 12, "", "", ""),
             "the segments of /Sat/W have 20 bits, and its encoding 16",
         ),
-        (seg("V", 70, "", "", ""), "a 70-bit segment of /Sat/V"),
     ];
     for (entries, why) in cases {
-        let wrong = !why.contains("-bit segment");
-        assert_refused_as(&segment_mission(&entries), why, wrong);
+        assert_refused_as(&segment_mission(&entries), why, true);
     }
+}
+
+#[test]
+fn wide_segment_not_whole_bytes() {
+    // A segment over 64 bits is binary data of its very bits,
+    // right-aligned when they aren't whole bytes.
+    let m = compile(&segment_mission(&seg("V", 70, "", "", "")));
+    let [v] = &first(&m).items[..] else {
+        panic!("not one item: {:?}", first(&m).items);
+    };
+    let vt = value(v).local.get(&m.recs).vt();
+    let Encoding::Binary(b) = &vt.enc else {
+        panic!("not binary data: {:?}", vt.enc);
+    };
+    assert_eq!((b.bits, b.bytes()), (70, 9));
 }
 
 // --- LsbFirstTests ------------------------------------------------------

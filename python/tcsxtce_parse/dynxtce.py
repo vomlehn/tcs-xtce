@@ -24,6 +24,12 @@ raises ``PacketError``.
 leaves undefined, ambiguous or contradictory as the parser's
 ``--resolve-open`` does.
 
+``Mission(docs, leap_seconds=text)`` converts the dates and times
+written for times counted from the TAI, GPS or J2000 epochs with the
+leap seconds of ``text``, a ``leap-seconds.list`` as the IERS, NIST and
+IANA publish it, rather than the table built in, as the parser's
+``--leap-seconds`` does.
+
 ``Mission(docs, dynamic_allocations=True)`` lets the core codec allocate
 for string and binary values with no largest size of their own, which
 then start empty and grow; without it they have room for the maximum

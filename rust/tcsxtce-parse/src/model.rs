@@ -570,6 +570,26 @@ impl BinaryEnc {
     pub fn variable(&self) -> bool {
         self.dyn_.is_some()
     }
+
+    /// Gives the bytes that hold the value, or the most it may take: a
+    /// value that isn't whole bytes is held right-aligned in one more
+    /// byte (tcs-xtce's reading of undefined 5).
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    pub fn bytes(&self) -> i64 {
+        (self.bits.max(0) + 7) / 8
+    }
+
+    /// Says whether the value isn't whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// True when its fixed size isn't a multiple of 8 bits.
+    pub fn partial(&self) -> bool {
+        self.dyn_.is_none() && self.bits % 8 != 0
+    }
 }
 
 /// A count or gap: a number, or a size another value gives.
@@ -813,8 +833,6 @@ pub struct Member {
     pub ident: String,
     /// Its type.
     pub vtype: Arc<VType>,
-    /// The bits to skip before it.
-    pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
     /// For a value of a container that a repeated container includes,
@@ -830,11 +848,14 @@ pub struct Member {
     /// The key of the parameter it holds, for a member made from an
     /// included container's entry; empty for others.
     pub key: String,
+    /// Whether a copy of a repeated container may lack it: an entry an
+    /// IncludeCondition leaves out when it doesn't hold.
+    pub optional: bool,
 }
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, skip, initial, key, fixed]
+    [name, ident, vtype, initial, key, fixed, optional]
 );
 
 /// The value a member of a repeated container's copy is fixed at, and
@@ -850,33 +871,103 @@ pub struct MemberFix {
 }
 value_record!(MemberFix, "MemberFix", [value, check]);
 
-/// The members of an aggregate, encoded one after another in order, then
-/// `pad` bits.
+/// The members of an aggregate, encoded one after another in order; for
+/// a copy of a repeated container, by the copy's entries in `body`.
 #[derive(Debug, Clone)]
 pub struct AggregateEnc {
     /// The members.
     pub members: Vec<Member>,
-    /// The bits after them.
-    pub pad: i64,
     /// Requires on the aggregate's own members, on `this`.
     pub checks: Vec<Require>,
     /// The aggregate value itself, which the checks are on.
     pub this: Option<Shared<Local>>,
-    /// A repeated container's transform algorithms.
-    pub transform: Option<XformEnc>,
+    /// For one copy of a repeated container: its entries, which codecs
+    /// decode and encode the copy by.
+    pub body: Option<Arc<CopyBody>>,
+}
+value_record!(AggregateEnc, "AggregateEnc", [members, checks, this, body]);
+
+/// The entries of one copy of a repeated container, which codecs decode
+/// and encode each copy by, as they do a container's, and where each of
+/// its aggregate's members is among their values.
+#[derive(Debug, Clone)]
+pub struct CopyBody {
+    /// The entries.
+    pub items: Vec<Item>,
+    /// Where each member of the aggregate is, in order.
+    pub fields: Vec<CopyField>,
+    /// The id of the Mark at the start of each copy, which its entries'
+    /// locations and size may be relative to.
+    pub start: i64,
+    /// The bits of each copy, or `None` if they depend on the data.
+    pub bits: Option<i64>,
+    /// The most bits a copy may occupy.
+    pub most: i64,
+    /// The most bytes after a copy that encoding it may use while
+    /// transforming data in it.
+    pub work: i64,
+    /// Whether a copy must start on a byte boundary, as transformed data
+    /// in it then does.
+    pub aligned: bool,
+    /// Where a copy that starts on a byte boundary ends, in bits after
+    /// one, or `None` if that depends on the data.
+    pub end8: Option<i64>,
 }
 value_record!(
-    AggregateEnc,
-    "AggregateEnc",
-    [members, pad, checks, this, transform]
+    CopyBody,
+    "CopyBody",
+    [items, fields, start, bits, most, work, aligned, end8]
 );
+
+/// Gives the parts of a list of copies of a repeated container that
+/// codecs decode and encode by the copy's entries.
+///
+/// # Arguments
+///
+/// * `vt` - The list's type.
+///
+/// # Returns
+///
+/// Its array encoding, its element's aggregate encoding and the copy's
+/// entries, or `None` if it is no such list.
+pub fn copy_parts(vt: &VType) -> Option<(&ArrayEnc, &AggregateEnc, &CopyBody)> {
+    let Encoding::Array(e) = &vt.enc else {
+        return None;
+    };
+    let Encoding::Aggregate(a) = &e.elem.enc else {
+        return None;
+    };
+    Some((e, a, a.body.as_deref()?))
+}
+
+/// Where a member of a repeated container's copy is among the values its
+/// entries decode.
+#[derive(Debug, Clone)]
+pub enum CopyField {
+    /// A value of the entries.
+    Value(Shared<Local>),
+    /// An aggregate of them: an included container's entries,
+    /// transformed on the wire, its members in order.
+    Members(Vec<CopyField>),
+}
+
+impl ToTree for CopyField {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            CopyField::Value(l) => l.tree(cx),
+            CopyField::Members(m) => m.tree(cx),
+        }
+    }
+}
 
 /// A value that algorithms the application supplies make from its bits on
 /// the wire and back.
 #[derive(Debug, Clone)]
 pub struct XformEnc {
-    /// The bytes on the wire.
+    /// The bytes on the wire: the most, when `dyn_` gives them.
     pub raw: i64,
+    /// The bytes on the wire, when another value gives them.
+    pub dyn_: Option<DynSize>,
     /// The decoding algorithm.
     pub decode: Option<Shared<Hook>>,
     /// The encoding algorithm.
@@ -886,7 +977,7 @@ pub struct XformEnc {
     /// Whether the value is a time in seconds rather than bytes.
     pub time: bool,
 }
-value_record!(XformEnc, "XformEnc", [raw, decode, encode, cap, time]);
+value_record!(XformEnc, "XformEnc", [raw, dyn_, decode, encode, cap, time]);
 
 impl XformEnc {
     /// Gives the most bits it takes on the wire.
@@ -943,6 +1034,23 @@ impl ToTree for Encoding {
 }
 
 impl Encoding {
+    /// Gives the bytes that hold a binary value, as
+    /// [`BinaryEnc::bytes`] does, or a transformed one's raw bytes.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Panics
+    ///
+    /// As [`Encoding::bits`] does.
+    pub fn bytes(&self) -> i64 {
+        match self {
+            Encoding::Binary(e) => e.bytes(),
+            e => e.bits() / 8,
+        }
+    }
+
     /// Gives the bits of the encoding, as the Python's `enc.bits` does.
     ///
     /// # Returns
@@ -967,11 +1075,12 @@ impl Encoding {
     ///
     /// # Returns
     ///
-    /// A string's or binary data's DynSize.
+    /// A string's, binary data's or transformed data's DynSize.
     pub fn dyn_size(&self) -> Option<&DynSize> {
         match self {
             Encoding::String(e) => e.dyn_.as_ref(),
             Encoding::Binary(e) => e.dyn_.as_ref(),
+            Encoding::Xform(e) => e.dyn_.as_ref(),
             _ => None,
         }
     }
@@ -1417,17 +1526,30 @@ impl VType {
     ///
     /// # Returns
     ///
-    /// An `int` type with the integer encoding, or a `float` type with the
-    /// float encoding; `None` for any other encoding, and for an integer
-    /// encoding of more than 64 bits.
+    /// An `int` type with the integer encoding, of any size, or a `float`
+    /// type with the float encoding; for data a transform algorithm
+    /// decodes, a `binary` type of the bytes on the wire, which the
+    /// BinaryDataEncoding holds (its encoding the transform's, with no
+    /// algorithms and room for those bytes); `None` for any other
+    /// encoding.
     pub fn raw_type(&self) -> Option<VType> {
-        let kind = match &self.enc {
-            Encoding::Int(e) if e.bits <= 64 => "int",
-            Encoding::Float(_) => "float",
+        let key = format!("{} (raw)", self.key);
+        let (kind, enc) = match &self.enc {
+            Encoding::Int(_) => ("int", self.enc.clone()),
+            Encoding::Float(_) => ("float", self.enc.clone()),
+            Encoding::Xform(e) => (
+                "binary",
+                Encoding::Xform(XformEnc {
+                    decode: None,
+                    encode: None,
+                    cap: e.raw,
+                    time: false,
+                    ..e.clone()
+                }),
+            ),
             _ => return None,
         };
-        let key = format!("{} (raw)", self.key);
-        Some(VType::new(&key, &self.name, kind, self.enc.clone()))
+        Some(VType::new(&key, &self.name, kind, enc))
     }
 }
 
@@ -1732,6 +1854,39 @@ value_record!(
 );
 
 impl AlarmSite {
+    /// Finds every raw value its alarm's context and alarm conditions
+    /// compare.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, but for those it holds
+    ///            already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let a = &self.alarm;
+        for (c, _) in &a.contexts {
+            if let AlarmContext::Bound(ts) = c {
+                for t in ts {
+                    t.raw_paths(recs, out);
+                }
+            }
+        }
+        for d in a.defs() {
+            for (_, c) in &d.conditions {
+                if let AlarmCriteria::Bound(ts) = c {
+                    for t in ts {
+                        t.raw_paths(recs, out);
+                    }
+                }
+            }
+        }
+    }
+
     /// Says whether the value is in an array, so gives an entry for each
     /// element decoded rather than exactly one.
     ///
@@ -1805,12 +1960,30 @@ pub struct Local {
     /// false reads it (see [`VType::raw_type`]); `None` when nothing
     /// does.
     pub raw: Option<Arc<VType>>,
+    /// For an aggregate or array, the members and elements whose raw
+    /// values decoding and encoding keep, each by its path into the value
+    /// and with the type of its raw value, because a comparison with
+    /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
+    pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
 }
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, checksum, initial, raw]
+    [
+        id,
+        name,
+        key,
+        vtype,
+        optional,
+        checksum,
+        initial,
+        raw,
+        raw_members
+    ]
 );
+
+/// The most members and elements of one value whose raw values are kept.
+pub const RAW_MEMBERS: usize = 64;
 
 /// A literal value of the document, as the Python holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2013,8 +2186,11 @@ pub struct Seek {
     pub ahead: bool,
     /// The bits of an entry whose size values give, which it goes back.
     pub span: Option<Span>,
+    /// The bits it goes back that a value gives: an entry's distance
+    /// from the end of its container.
+    pub dist: Option<DynSize>,
 }
-value_record!(Seek, "Seek", [from_start, offset, back, ahead, span]);
+value_record!(Seek, "Seek", [from_start, offset, back, ahead, span, dist]);
 
 impl Seek {
     /// Makes a Seek of a number of bits from a Mark or the last entry.
@@ -2034,6 +2210,7 @@ impl Seek {
             back: 0,
             ahead: false,
             span: None,
+            dist: None,
         }
     }
 
@@ -2041,9 +2218,11 @@ impl Seek {
     ///
     /// # Returns
     ///
-    /// True if its offset or span is given by other values.
+    /// True if its offset, span or distance is given by other values.
     pub fn varies(&self) -> bool {
-        matches!(self.offset, Count::Dyn(_)) || self.span.is_some()
+        matches!(self.offset, Count::Dyn(_))
+            || self.span.is_some()
+            || self.dist.is_some()
     }
 
     /// Gives the most bits it moves.
@@ -2062,8 +2241,8 @@ impl Seek {
 pub struct EndSeek {
     /// The container's Mark.
     pub start: i64,
-    /// The bits before its end.
-    pub offset: i64,
+    /// The bits before its end: a number, or what a value gives.
+    pub offset: Count,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -2075,14 +2254,16 @@ pub struct TailSeek {
     pub back: i64,
     /// The bits of the entry, when values give them.
     pub span: Option<Span>,
+    /// The bits before the end that a value gives, if one does.
+    pub dist: Option<DynSize>,
 }
-value_record!(TailSeek, "TailSeek", [back, span]);
+value_record!(TailSeek, "TailSeek", [back, span, dist]);
 
 /// The zero bits encoding writes after an entry placed by a TailSeek.
 #[derive(Debug, Clone)]
 pub struct TailPad {
-    /// The bits.
-    pub bits: i64,
+    /// The bits: a number, or what a value gives.
+    pub bits: Count,
 }
 value_record!(TailPad, "TailPad", [bits]);
 
@@ -2095,8 +2276,11 @@ pub struct Transform {
     pub decode: Option<Shared<Hook>>,
     /// The encoding algorithm.
     pub encode: Option<Shared<Hook>>,
-    /// The bytes on the wire, or `None` for the rest of the packet.
+    /// The bytes on the wire; `None` for the rest of the packet, or when
+    /// `dyn_` gives them.
     pub raw: Option<i64>,
+    /// The bytes on the wire, when a value before it gives them.
+    pub dyn_: Option<DynSize>,
     /// The most bytes of the items.
     pub cap: i64,
     /// The most bytes the encoding algorithm gives.
@@ -2113,7 +2297,10 @@ pub struct Transform {
 value_record!(
     Transform,
     "Transform",
-    [items, decode, encode, raw, cap, out_cap, name, start, patches, keeps]
+    [
+        items, decode, encode, raw, dyn_, cap, out_cap, name, start, patches,
+        keeps
+    ]
 );
 
 impl Transform {
@@ -2124,6 +2311,15 @@ impl Transform {
     /// 8 times `raw`, or `out_cap` when `raw` is not given.
     pub fn bits(&self) -> i64 {
         8 * self.raw.unwrap_or(self.out_cap)
+    }
+
+    /// Says whether it takes the rest of the packet.
+    ///
+    /// # Returns
+    ///
+    /// True if neither `raw` nor `dyn_` gives its size.
+    pub fn rest(&self) -> bool {
+        self.raw.is_none() && self.dyn_.is_none()
     }
 }
 
@@ -2178,15 +2374,107 @@ pub struct Pad {
 }
 value_record!(Pad, "Pad", [bits]);
 
-/// A constant bit pattern (a FixedValueEntry).
+/// A constant bit pattern (a FixedValueEntry), repeated as many times
+/// as another value says when its RepeatEntry varies; a fixed repeat is
+/// one Fixed for each.
 #[derive(Debug, Clone)]
 pub struct Fixed {
-    /// Its bits.
+    /// Its bits: at most 64 unless it is repeated as another value says.
     pub bits: i64,
     /// Its value.
     pub value: Int,
+    /// How many times it is there, one after another: 1 unless another
+    /// value gives it.
+    pub count: Count,
+    /// The bits between one time and the next.
+    pub gap: Count,
 }
-value_record!(Fixed, "Fixed", [bits, value]);
+value_record!(Fixed, "Fixed", [bits, value, count, gap]);
+
+impl Fixed {
+    /// Makes a Fixed that is there once.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - Its bits, at most 64.
+    /// * `value` - Its value.
+    ///
+    /// # Returns
+    ///
+    /// The Fixed.
+    pub fn once(bits: i64, value: Int) -> Fixed {
+        Fixed {
+            bits,
+            value,
+            count: Count::Int(1),
+            gap: Count::Int(0),
+        }
+    }
+
+    /// Gives whether another value says how many times it is there, or the
+    /// bits between them.
+    ///
+    /// # Returns
+    ///
+    /// True if so.
+    pub fn varies(&self) -> bool {
+        matches!(self.count, Count::Dyn(_)) || matches!(self.gap, Count::Dyn(_))
+    }
+
+    /// Gives its value in parts of at most 64 bits, without allocating.
+    ///
+    /// # Returns
+    ///
+    /// (bits, value) of each part, most significant first: a short first
+    /// part, then 64 bits each.
+    pub fn parts(&self) -> impl Iterator<Item = (i64, u64)> + '_ {
+        let first = if self.bits % 64 == 0 {
+            64
+        } else {
+            self.bits % 64
+        };
+        let n = (self.bits - first) / 64 + 1;
+        (0..n).map(move |k| {
+            let width = if k == 0 { first } else { 64 };
+            (width, self.bits_at(self.bits - first - 64 * k, width))
+        })
+    }
+
+    /// Gives some bits of its value.
+    ///
+    /// # Arguments
+    ///
+    /// * `lo`    - The place of the lowest of them, from 0.
+    /// * `width` - How many, at most 64.
+    ///
+    /// # Returns
+    ///
+    /// Them.
+    fn bits_at(&self, lo: i64, width: i64) -> u64 {
+        let digit = |i: i64| -> u64 {
+            self.value.iter_u64_digits().nth(i as usize).unwrap_or(0)
+        };
+        let (i, s) = (lo / 64, lo % 64);
+        let mut v = digit(i) >> s;
+        if s != 0 && width > 64 - s {
+            v |= digit(i + 1) << (64 - s);
+        }
+        if width < 64 {
+            v &= (1u64 << width) - 1;
+        }
+        v
+    }
+
+    /// Gives the most bits it can take.
+    ///
+    /// # Returns
+    ///
+    /// Its bits times the most times it can be there, and the gaps between.
+    pub fn max_bits(&self) -> i64 {
+        let n = self.count.max_total();
+        n * self.bits + (n - 1).max(0) * self.gap.max_total()
+    }
+}
 
 /// Entries present only when all of some criteria hold.
 #[derive(Debug, Clone)]
@@ -2539,6 +2827,35 @@ pub fn walk(items: &[Item], inner: bool, recs: &Records) -> Vec<Item> {
     out
 }
 
+/// Flattens items as [`walk`] does with `inner`, and goes on into the
+/// entries of the copies of repeated containers among them, which codecs
+/// decode and encode by those entries.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The items, each list of copies followed by its copy's entries.
+pub fn walk_copies(items: &[Item], recs: &Records) -> Vec<Item> {
+    let mut out = Vec::new();
+    for it in walk(items, true, recs) {
+        let body = match &it {
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                l.vtype.as_deref().and_then(copy_parts).map(|p| p.2)
+            }
+            _ => None,
+        };
+        let inner = body.map(|b| walk_copies(&b.items, recs));
+        out.push(it);
+        out.extend(inner.into_iter().flatten());
+    }
+    out
+}
+
 impl Term {
     /// Gives the term as written, for messages.
     ///
@@ -2723,6 +3040,48 @@ impl Term {
         }
     }
 
+    /// Finds every raw value the term compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, in the term's order, but
+    ///            for those it holds already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let mut add = |x: (Shared<Local>, Vec<PathStep>)| {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        };
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                if c.raw {
+                    add((c.local, c.path.clone()));
+                }
+                if let (Some(o), true) = (c.other, c.other_raw) {
+                    add((o, c.other_path.clone()));
+                }
+            }
+            Term::Custom(_) => {}
+            Term::AllOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+            Term::AnyOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+        }
+    }
+
     /// Finds the array elements the term reads, so that encoding can check
     /// those arrays' lengths before it indexes them.
     ///
@@ -2770,6 +3129,19 @@ fn input_paths(inputs: &[Input]) -> Vec<(Shared<Local>, Vec<PathStep>)> {
 }
 
 impl Local {
+    /// Finds a member or element whose raw value the value keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Its path into the value.
+    ///
+    /// # Returns
+    ///
+    /// Its place in [`Local::raw_members`], if the value keeps it.
+    pub fn raw_member(&self, path: &[PathStep]) -> Option<usize> {
+        self.raw_members.iter().position(|(p, _)| p == path)
+    }
+
     /// Says whether generated code computes the value: it is not a field
     /// of the generated struct.
     ///
@@ -2792,6 +3164,37 @@ impl Local {
     /// while it is made.
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
+    }
+}
+
+impl Node {
+    /// Lists the raw values that the packet's alarm and validity
+    /// conditions compare, which its record keeps when it is decoded.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each value with the member and element steps into it whose raw
+    /// value is compared, once each: those of the alarms in order, then
+    /// those of the validity conditions.
+    pub fn record_raws(
+        &self,
+        recs: &Records,
+    ) -> Vec<(Shared<Local>, Vec<PathStep>)> {
+        let n = self;
+        let mut out = Vec::new();
+        for site in &n.alarms {
+            site.raw_paths(recs, &mut out);
+        }
+        for (_, _, ts) in &n.validity {
+            for t in ts {
+                t.raw_paths(recs, &mut out);
+            }
+        }
+        out
     }
 }
 

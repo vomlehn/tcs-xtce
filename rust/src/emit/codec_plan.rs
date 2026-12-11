@@ -5,11 +5,12 @@
 
 use std::sync::Arc;
 
-use num_bigint::BigInt;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Fill, Item, Lit, Local, Node, Records, Require, Seek,
-    Segment, TailSeek, Term, Transform, VType, Value,
+    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, CopyField,
+    Count, Encoding, Fill, Fixed, Index, Item, Lit, Local, Member, Node,
+    PathStep, Records, Require, Seek, Segment, TailSeek, Term, Transform,
+    VType, Value,
 };
 
 use super::common::written;
@@ -157,6 +158,105 @@ pub fn read_value<'m>(
     }
 }
 
+/// A list of copies of a repeated container, which codecs decode and
+/// encode each copy of by its entries.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy)]
+pub struct Copies<'m> {
+    /// The list.
+    pub local: &'m Local,
+    /// The list's encoding: its count, and the bits between copies.
+    pub array: &'m ArrayEnc,
+    /// The copy's aggregate encoding, whose members the copy holds.
+    pub agg: &'m AggregateEnc,
+    /// The copy's entries.
+    pub body: &'m CopyBody,
+    /// Where decoding puts the list.
+    pub store: Store,
+}
+
+/// Lists the transforms among items, those of the copies of repeated
+/// containers among them too, each once: those whose buffers a decoding
+/// or encoding function begins with.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The transforms, in order, one for each Mark they start at.
+pub fn all_transforms<'m>(
+    items: &[Item],
+    recs: &'m Records,
+) -> Vec<&'m Transform> {
+    let mut out: Vec<&'m Transform> = Vec::new();
+    add_transforms(items, recs, &mut out);
+    out
+}
+
+/// Adds the transforms among items to a list, as [`all_transforms`]
+/// gives them.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+/// * `out`   - The list.
+fn add_transforms<'m>(
+    items: &[Item],
+    recs: &'m Records,
+    out: &mut Vec<&'m Transform>,
+) {
+    for it in walk(items, true, recs) {
+        match it {
+            Item::Transform(t) => {
+                let t = t.get(recs);
+                if !out.iter().any(|o| o.start == t.start) {
+                    out.push(t);
+                }
+            }
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                if let Some((_, _, b)) = l.vtype.as_deref().and_then(copy_parts)
+                {
+                    add_transforms(&b.items, recs, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Plans the decoding or encoding of a list of copies of a repeated
+/// container, if a value is one.
+///
+/// # Arguments
+///
+/// * `recs`   - The records of the model.
+/// * `v`      - The value.
+/// * `nested` - Whether it is inside an include condition.
+///
+/// # Returns
+///
+/// The plan, or `None` if the value is no such list.
+pub fn copies<'m>(
+    recs: &'m Records,
+    v: &'m Value,
+    nested: bool,
+) -> Option<Copies<'m>> {
+    let local = v.local.get(recs);
+    let (array, agg, body) = copy_parts(local.vtype.as_deref()?)?;
+    Some(Copies {
+        local,
+        array,
+        agg,
+        body,
+        store: store(nested),
+    })
+}
+
 /// How a decoder reads the items an include condition holds.
 #[non_exhaustive]
 #[derive(Debug, Clone)]
@@ -240,7 +340,7 @@ pub fn kept_raws<'m>(n: &Shared<Node>, recs: &'m Records) -> Vec<&'m Local> {
             Item::Value(v) => Some(v.local.get(recs)),
             _ => None,
         })
-        .filter(|l| l.raw.is_some())
+        .filter(|l| l.raw.is_some() || !l.raw_members.is_empty())
         .collect()
 }
 
@@ -266,6 +366,26 @@ impl<'a> At<'a> {
             depth: self.depth + 1,
             nested: true,
             ..*self
+        }
+    }
+
+    /// Gives where the entries of a copy of a repeated container stand:
+    /// inside its loop, which is a scope of its own, as a container's
+    /// entries are.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - The repeated container's qualified name, for errors.
+    /// * `levels` - How many levels deeper the loop's body is.
+    ///
+    /// # Returns
+    ///
+    /// Where they stand, not nested.
+    pub fn copy(&self, where_: &'a str, levels: usize) -> At<'a> {
+        At {
+            depth: self.depth + levels,
+            where_,
+            nested: false,
         }
     }
 }
@@ -310,16 +430,17 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// # Arguments
     ///
     /// * `at`   - Where the walk stands.
-    /// * `bits` - The bits.
-    fn read_tail_pad(&mut self, at: &At<'_>, bits: i64);
+    /// * `bits` - The bits: a number, or what a value gives.
+    fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count);
 
-    /// Reads past bits whose value is fixed.
+    /// Reads past bits whose value is fixed, as many times as they are
+    /// there.
     ///
     /// # Arguments
     ///
-    /// * `at`   - Where the walk stands.
-    /// * `bits` - The bits.
-    fn read_fixed(&mut self, at: &At<'_>, bits: i64);
+    /// * `at` - Where the walk stands.
+    /// * `f`  - The fixed value.
+    fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed);
 
     /// Checks criteria that must hold.
     ///
@@ -385,6 +506,36 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The transform.
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Gives how many levels deeper than a list of copies of a repeated
+    /// container the statements of one copy's entries are.
+    ///
+    /// # Returns
+    ///
+    /// The levels: two, the loop and a block of the copy's own, unless
+    /// the language's loops are scopes of their own.
+    fn copy_levels(&self) -> usize {
+        2
+    }
+
+    /// Starts reading a list of copies of a repeated container: its
+    /// storage, and the loop whose body reads one copy's entries, which
+    /// are [`walk_read`]'s, at [`At::copy`].
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `c`  - The list.
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>);
+
+    /// Ends reading a list of copies of a repeated container: puts the
+    /// copy whose entries were read in the list, and ends the loop.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the loop.
+    /// * `c`  - The list.
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>);
 }
 
 /// Writes the statements decoding items, each as the generator renders
@@ -413,19 +564,28 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             Item::Pad(p) => r.read_pad(at, p.bits),
             Item::TailSeek(t) => r.read_tail_seek(at, t),
             Item::Transform(t) => r.read_transform(at, t.get(recs)),
-            Item::TailPad(p) => r.read_tail_pad(at, p.bits),
+            Item::TailPad(p) => r.read_tail_pad(at, &p.bits),
             Item::Require(q) => r.read_require(at, q),
             Item::Verify(v) => r.read_verify(at, v.check.get(recs)),
             Item::Fill(f) => r.read_fill(at, f),
             Item::Segment(s) => r.read_segment(at, s.get(recs)),
-            Item::Value(v) => r.read_value(at, &read_value(recs, v, at.nested)),
+            Item::Value(v) => match copies(recs, v, at.nested) {
+                Some(c) => {
+                    r.open_copies(at, &c);
+                    let key = c.array.elem.key.as_str();
+                    let inner = at.copy(key, r.copy_levels());
+                    walk_read(r, recs, &c.body.items, &inner);
+                    r.close_copies(at, &c);
+                }
+                None => r.read_value(at, &read_value(recs, v, at.nested)),
+            },
             Item::Cond(c) => {
                 let c = read_cond(recs, c, at.nested);
                 r.open_cond(at, &c);
                 walk_read(r, recs, c.items, &at.inside());
                 r.close_cond(at);
             }
-            Item::Fixed(f) => r.read_fixed(at, f.bits),
+            Item::Fixed(f) => r.read_fixed(at, f),
             Item::EndSeek(_) | Item::NextSeek(_) => {
                 panic!("an item that only compiling has")
             }
@@ -557,14 +717,13 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `id` - The mark's number.
     fn write_mark(&mut self, at: &At<'_>, id: i64);
 
-    /// Writes bits whose value is fixed.
+    /// Writes bits whose value is fixed, as many times as they are there.
     ///
     /// # Arguments
     ///
-    /// * `at`    - Where the walk stands.
-    /// * `bits`  - The bits.
-    /// * `value` - Their value.
-    fn write_fixed(&mut self, at: &At<'_>, bits: i64, value: &BigInt);
+    /// * `at` - Where the walk stands.
+    /// * `f`  - The fixed value.
+    fn write_fixed(&mut self, at: &At<'_>, f: &'m Fixed);
 
     /// Writes zeros: padding, or the packet's last bits.
     ///
@@ -581,6 +740,15 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The tail seek.
     fn write_tail_seek(&mut self, at: &At<'_>, t: &'m TailSeek);
+
+    /// Writes the zeros that end the packet after an entry placed by a
+    /// TailSeek.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`   - Where the walk stands.
+    /// * `bits` - The bits: a number, or what a value gives.
+    fn write_tail_pad(&mut self, at: &At<'_>, bits: &'m Count);
 
     /// Checks criteria that must hold.
     ///
@@ -663,6 +831,111 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// * `at` - Where the walk stands.
     /// * `t`  - The transform.
     fn close_transform(&mut self, at: &At<'_>, t: &'m Transform);
+
+    /// Gives how many levels deeper than a list of copies of a repeated
+    /// container the statements writing one copy's entries are.
+    ///
+    /// # Returns
+    ///
+    /// The levels: two, a block and the loop, unless the language's
+    /// loops need no block around them.
+    fn copy_levels(&self) -> usize {
+        2
+    }
+
+    /// Starts writing a list of copies of a repeated container: checks
+    /// its count, and starts the loop whose body writes one copy's
+    /// entries, which are [`walk_write`]'s, at [`At::copy`], each taking
+    /// its value from the copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands.
+    /// * `c`  - The list.
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>);
+
+    /// Ends writing a list of copies of a repeated container.
+    ///
+    /// # Arguments
+    ///
+    /// * `at` - Where the walk stands, outside the loop.
+    /// * `c`  - The list.
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>);
+}
+
+/// How an encoder writes a list of copies of a repeated container.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct WriteCopies<'m> {
+    /// The list and how it is encoded.
+    pub copies: Copies<'m>,
+    /// Where the list comes from.
+    pub source: WriteSource<'m>,
+    /// Where in a copy each of its entries' values is.
+    pub entries: Vec<CopyEntry<'m>>,
+}
+
+/// One of the values of a copy of a repeated container's entries, and
+/// the member of the copy holding it.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct CopyEntry<'m> {
+    /// The value.
+    pub local: Shared<Local>,
+    /// The members leading from the copy to the one holding it; the last
+    /// may be one the copy is fixed at, which holds no field.
+    pub path: Vec<&'m Member>,
+}
+
+/// Lists where in a copy of a repeated container each of its entries'
+/// values is.
+///
+/// # Arguments
+///
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+///
+/// # Returns
+///
+/// The values, each with the members leading to it.
+pub fn copy_entries<'m>(
+    vt: &'m VType,
+    fields: &'m [CopyField],
+) -> Vec<CopyEntry<'m>> {
+    let mut out = Vec::new();
+    add_entries(vt, fields, &mut Vec::new(), &mut out);
+    out
+}
+
+/// Adds the values of a copy's members to a list, as [`copy_entries`]
+/// gives them.
+///
+/// # Arguments
+///
+/// * `vt`     - The aggregate type holding the members.
+/// * `fields` - Where each of its members is among the values.
+/// * `path`   - The members leading to the aggregate.
+/// * `out`    - The list.
+fn add_entries<'m>(
+    vt: &'m VType,
+    fields: &'m [CopyField],
+    path: &mut Vec<&'m Member>,
+    out: &mut Vec<CopyEntry<'m>>,
+) {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    for (m, f) in a.members.iter().zip(fields) {
+        path.push(m);
+        match f {
+            CopyField::Value(lc) => out.push(CopyEntry {
+                local: *lc,
+                path: path.clone(),
+            }),
+            CopyField::Members(fs) => add_entries(&m.vtype, fs, path, out),
+        }
+        path.pop();
+    }
 }
 
 /// Writes the statements encoding items, each as the generator renders
@@ -690,9 +963,9 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
         match it {
             Item::Seek(s) => w.write_seek(at, s),
             Item::Mark(m) => w.write_mark(at, m.id),
-            Item::Fixed(f) => w.write_fixed(at, f.bits, &f.value),
+            Item::Fixed(f) => w.write_fixed(at, f),
             Item::Pad(p) => w.write_zeros(at, p.bits),
-            Item::TailPad(p) => w.write_zeros(at, p.bits),
+            Item::TailPad(p) => w.write_tail_pad(at, &p.bits),
             Item::TailSeek(t) => w.write_tail_seek(at, t),
             Item::Transform(t) => {
                 // Its items, then what the transform makes of them.
@@ -735,6 +1008,19 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             }
             // Written by its segments.
             Item::Value(v) if v.assembled != 0 => {}
+            Item::Value(v) if copies(recs, v, at.nested).is_some() => {
+                let c = copies(recs, v, at.nested).expect("copies");
+                let wc = WriteCopies {
+                    copies: c,
+                    source: write_source(n, &v.local, recs),
+                    entries: copy_entries(&c.array.elem, &c.body.fields),
+                };
+                w.open_write_copies(at, &wc);
+                let key = c.array.elem.key.as_str();
+                let inner = at.copy(key, w.copy_levels());
+                walk_write(w, n, recs, &c.body.items, &inner);
+                w.close_write_copies(at, &wc);
+            }
             Item::Value(v) => {
                 let lc = v.local.get(recs);
                 let plan = if lc.computed() {
@@ -760,3 +1046,165 @@ impl sealed::Sealed for super::python::PythonEmitter<'_> {}
 impl sealed::Sealed for super::python::PythonWrite<'_, '_> {}
 impl sealed::Sealed for super::c::CEmitter<'_> {}
 impl sealed::Sealed for super::c::CWrite<'_, '_> {}
+
+/// Where reading or writing a value stands among the members and
+/// elements whose raw values it keeps ([`Local::raw_members`]): which of
+/// their paths still lead from here, and how many of their steps have
+/// been taken.
+#[derive(Debug, Clone, Copy)]
+pub struct KeepAt {
+    /// Bit `n` is set while the path of raw member `n` leads from here.
+    pub mask: u64,
+    /// The steps of those paths taken so far.
+    pub at: usize,
+}
+
+impl KeepAt {
+    /// Gives where reading or writing a value starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Every path leading from the value, or `None` if it keeps no
+    /// member's or element's raw value.
+    pub fn all(l: &Local) -> Option<Self> {
+        let n = l.raw_members.len();
+        (n > 0).then(|| KeepAt {
+            mask: if n == 64 { u64::MAX } else { (1 << n) - 1 },
+            at: 0,
+        })
+    }
+
+    /// Gives the paths still leading from here, by number.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Each path's number and its steps.
+    fn paths<'l>(
+        self,
+        l: &'l Local,
+    ) -> impl Iterator<Item = (usize, &'l [PathStep])> {
+        l.raw_members
+            .iter()
+            .enumerate()
+            .filter(move |(n, _)| self.mask & (1 << n) != 0)
+            .map(|(n, (p, _))| (n, p.as_slice()))
+    }
+
+    /// Steps into a member of the aggregate read or written here.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value's Local.
+    /// * `ident` - The member's field name.
+    ///
+    /// # Returns
+    ///
+    /// Where the member's reading or writing stands, or `None` if no path
+    /// leads into it.
+    pub fn member(self, l: &Local, ident: &str) -> Option<Self> {
+        let mut mask = 0;
+        for (n, p) in self.paths(l) {
+            if matches!(p.get(self.at), Some(PathStep::Field(f)) if f == ident)
+            {
+                mask |= 1 << n;
+            }
+        }
+        (mask != 0).then_some(KeepAt {
+            mask,
+            at: self.at + 1,
+        })
+    }
+
+    /// Steps into the elements of the array read or written here.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Each element a path leads into, once, and where its reading or
+    /// writing stands.
+    pub fn elements(self, l: &Local) -> Vec<(&Index, KeepAt)> {
+        let mut out: Vec<(&Index, KeepAt)> = Vec::new();
+        for (n, p) in self.paths(l) {
+            let Some(PathStep::Index(ix)) = p.get(self.at) else {
+                continue;
+            };
+            match out.iter_mut().find(|(i, _)| *i == ix) {
+                Some((_, k)) => k.mask |= 1 << n,
+                None => out.push((
+                    ix,
+                    KeepAt {
+                        mask: 1 << n,
+                        at: self.at + 1,
+                    },
+                )),
+            }
+        }
+        out
+    }
+
+    /// Gives the member or element whose raw value the scalar read or
+    /// written here is.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Its number in [`Local::raw_members`], if a path ends here.
+    pub fn leaf(self, l: &Local) -> Option<usize> {
+        self.paths(l)
+            .find(|(_, p)| p.len() == self.at)
+            .map(|(n, _)| n)
+    }
+}
+
+/// Gives the condition that the element an array's loop reads or writes
+/// is one a path leads into.
+///
+/// # Arguments
+///
+/// * `ix`  - The element's index.
+/// * `i`   - The expression for the loop's index.
+/// * `n`   - The expression for the array's elements.
+/// * `div` - The language's integer division operator.
+///
+/// # Returns
+///
+/// The condition, in the syntax Rust, C and Python share.
+pub fn element_is(ix: &Index, i: &str, n: &str, div: &str) -> String {
+    if ix.stride != 0 {
+        // An element of an array whose count varies, in a dimension of a
+        // fixed size: at `i + stride * d`, `d` the length over `per`.
+        format!("{i} == {} + {} * ({n} {div} {})", ix.i, ix.stride, ix.per)
+    } else {
+        format!("{i} == {}", ix.i)
+    }
+}
+
+/// Says whether a path into a value may reach an element that isn't
+/// there: one of an array whose count another value gives.
+///
+/// # Arguments
+///
+/// * `path` - The path.
+///
+/// # Returns
+///
+/// Whether it may.
+pub fn may_be_missing(path: &[PathStep]) -> bool {
+    path.iter().any(|p| {
+        matches!(p, PathStep::Index(ix) if ix.count.is_none() || ix.stride != 0)
+    })
+}

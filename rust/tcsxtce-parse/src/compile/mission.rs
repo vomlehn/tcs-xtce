@@ -18,10 +18,10 @@ use super::types::triggered_items;
 use super::{mistakes, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
 use crate::model::{
-    invalid, unsupported, walk, Alarm, AlarmContext, AlarmCriteria, AlarmDef,
-    AlarmSite, Algorithm, Count, CustomAlarm, DynSize, Encoding, Expr, Hook,
-    Input, Item, Kind, Lit, Local, Mission, Node, Result, SiteStep, Spec, Term,
-    VType, ValueRef, Watched, MAX_ALARM_RANK,
+    copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
+    AlarmCriteria, AlarmDef, AlarmSite, Algorithm, Count, CustomAlarm, DynSize,
+    Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
+    SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::model::{Key, Member, PathStep, Records};
@@ -227,34 +227,46 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
     let mut terms: Vec<Term> = items.iter().flat_map(conds).collect();
     let mut checks = Vec::new();
     let mut transforms: Vec<Shared<Hook>> = Vec::new();
-    for it in walk(items, true, recs) {
+    // Copies of repeated containers too, whose entries have their own.
+    for it in walk_copies(items, recs) {
         let mut dyns: Vec<DynSize> = Vec::new();
+        if let Item::Value(v) = &it {
+            let vt = v.local.get(recs).vtype.as_deref();
+            if let Some((_, _, body)) = vt.and_then(copy_parts) {
+                terms.extend(body.items.iter().flat_map(conds));
+            }
+        }
         match &it {
             Item::Transform(t) => {
                 let t = t.get(recs);
                 transforms
                     .extend(t.decode.iter().chain(t.encode.iter()).cloned());
+                dyns.extend(t.dyn_.iter().cloned());
             }
             Item::Require(r) => terms.extend(r.criteria.iter().cloned()),
             Item::Verify(v) => checks.push(v.check.clone()),
             Item::Seek(s) => {
                 dyns.extend(count_dyn(&s.offset));
                 dyns.extend(span_dyns(&s.span));
+                dyns.extend(s.dist.iter().cloned());
             }
-            Item::TailSeek(s) => dyns.extend(span_dyns(&s.span)),
+            Item::TailSeek(s) => {
+                dyns.extend(span_dyns(&s.span));
+                dyns.extend(s.dist.iter().cloned());
+            }
+            Item::TailPad(p) => dyns.extend(count_dyn(&p.bits)),
             Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
+            Item::Fixed(f) => {
+                dyns.extend(count_dyn(&f.count));
+                dyns.extend(count_dyn(&f.gap));
+            }
             Item::Value(v) => {
                 let vt = v.local.get(recs).vt().clone();
                 for t in tree(&vt) {
                     dyns.extend(t.dyn_size().cloned());
                 }
                 for t in tree(&vt) {
-                    let xf = match &t.enc {
-                        Encoding::Aggregate(a) => a.transform.as_ref(),
-                        Encoding::Xform(e) => Some(e),
-                        _ => None,
-                    };
-                    if let Some(e) = xf {
+                    if let Encoding::Xform(e) = &t.enc {
                         transforms.extend(
                             e.decode.iter().chain(e.encode.iter()).cloned(),
                         );
@@ -383,13 +395,27 @@ fn derived_sizes(
                 if let Count::Dyn(d) = &s.offset {
                     dyn_uses(&mut add, d, None, true, recs);
                 }
-                for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true, recs);
+                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             Item::TailSeek(s) => {
-                for d in span_dyns(&s.span) {
-                    dyn_uses(&mut add, &d, None, true, recs);
+                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                    dyn_uses(&mut add, d, None, true, recs);
+                }
+            }
+            // Transformed data's length on the wire isn't known until it
+            // is transformed: its size stays a field the application sets.
+            Item::Transform(t) => {
+                if let Some(d) = &t.get(recs).dyn_ {
+                    dyn_uses(&mut add, d, None, true, recs);
+                }
+            }
+            // A fixed value's repeats only read their count: there is no
+            // data to compute it from.
+            Item::Fixed(f) => {
+                for d in count_dyn(&f.count).iter().chain(&count_dyn(&f.gap)) {
+                    dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             Item::Value(v) => {
@@ -397,8 +423,11 @@ fn derived_sizes(
                 let vt = lc.get(recs).vt().clone();
                 for t in tree(&vt) {
                     let Some(d) = t.dyn_size() else { continue };
+                    // Transformed data's length on the wire isn't known
+                    // until it is transformed: its size stays a field.
                     let top = Arc::ptr_eq(&t, &vt)
-                        && (t.kind == "array" || t.kind == "binary");
+                        && (t.kind == "array" || t.kind == "binary")
+                        && !matches!(t.enc, Encoding::Xform(_));
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then(|| lc.clone());
@@ -915,6 +944,10 @@ impl<'a> Compiler<'a> {
                 }
             })
             .collect();
+        if self.leap.used_expired(today()) {
+            let w = self.leap.expiry_warning();
+            self.warn(w);
+        }
         Ok(Mission {
             name: self.roots.last().unwrap().name.clone(),
             spaces: self.roots.iter().map(|r| r.name.clone()).collect(),
@@ -1549,15 +1582,9 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Vec<Term>> {
         let ts = self.match_(mc, path, scope, where_, None)?;
+        // A raw value compared is kept in the packet's record when it is
+        // decoded (see Node::record_raws).
         for t in &ts {
-            if let Some(text) = t.raw_read(&self.recs) {
-                // The packet's record, which these read, holds no raw
-                // values: one the application fills in has none.
-                return unsupported(format!(
-                    "{where_}: {text} compares a raw value, which the \
-                     packet's record doesn't hold"
-                ));
-            }
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
                     let what =
@@ -2196,4 +2223,15 @@ pub(super) fn stream_at(s: &x::StreamSetChoice) -> Pos {
         x::StreamSetChoice::VariableFrameStream(v) => v.at,
         x::StreamSetChoice::CustomStream(c) => c.at,
     }
+}
+
+/// Gives today's date, for whether the leap-second table has expired.
+///
+/// # Returns
+///
+/// Days since 1970-01-01, in UTC; 0 if the clock is before then.
+fn today() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| (d.as_secs() / 86_400) as i64)
 }

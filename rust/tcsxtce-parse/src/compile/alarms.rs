@@ -11,6 +11,7 @@ use crate::model::{
     invalid, unsupported, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band,
     Change, CustomAlarm, Error, Key, Num, Result, VType, LEVELS,
 };
+use crate::packet::in_band;
 use crate::pyfmt::repr;
 use crate::regex::compile_pattern;
 use crate::resolve::Resolutions;
@@ -515,10 +516,11 @@ impl Compiler<'_> {
             d.bands
                 .extend(range_bands(ranges, time_unit(tu), &self.resolve));
         }
+        let mut multi = Vec::new();
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
             let inside = inside_form(r.range_form, &self.resolve);
-            d.bands.push(band(
+            multi.push(band(
                 &Bounds {
                     min_inclusive: r.min_inclusive,
                     min_exclusive: r.min_exclusive,
@@ -530,6 +532,14 @@ impl Compiler<'_> {
                 1.0,
                 &self.resolve,
             ));
+        }
+        if a.multi.is_some() {
+            // Values in no range are non-normal, as the schema says; the
+            // level is the one multi-range-outside chooses (undefined 43).
+            let lv = level_index(self.resolve.get("multi-range-outside"));
+            let gaps = uncovered(&multi, lv);
+            d.bands.extend(multi);
+            d.bands.extend(gaps);
         }
         if let Some(l) = a.default_level {
             d.default = level_of(l);
@@ -572,4 +582,98 @@ impl Compiler<'_> {
         }
         Ok(d)
     }
+}
+
+/// Gives a level's index in [`LEVELS`].
+///
+/// # Arguments
+///
+/// * `name` - The level's name, one of [`LEVELS`].
+///
+/// # Returns
+///
+/// Its index.
+///
+/// # Panics
+///
+/// If it isn't a level, which `--resolve-open` refuses first.
+fn level_index(name: &str) -> i64 {
+    LEVELS
+        .iter()
+        .position(|l| *l == name)
+        .expect("a level --resolve-open accepts") as i64
+}
+
+/// Makes the bands for the values that no range of an `AlarmMultiRanges`
+/// covers: those that none of its ranges' bands raises, at any level,
+/// normal included.
+///
+/// # Arguments
+///
+/// * `bands` - The ranges' bands.
+/// * `level` - The level of a value in no range.
+///
+/// # Returns
+///
+/// One band, raising values inside it to `level`, for each stretch of
+/// values that no range covers, in order.
+fn uncovered(bands: &[Band], level: i64) -> Vec<Band> {
+    let covered = |x: f64| {
+        bands.iter().any(|b| {
+            let lo = b.lo.as_ref().map(Num::as_f64);
+            let hi = b.hi.as_ref().map(Num::as_f64);
+            in_band(x, lo, b.lo_incl, hi, b.hi_incl) == b.inside
+        })
+    };
+    let mut points: Vec<f64> = bands
+        .iter()
+        .flat_map(|b| [&b.lo, &b.hi])
+        .flatten()
+        .map(Num::as_f64)
+        .collect();
+    points.sort_by(f64::total_cmp);
+    points.dedup();
+    // The number line in pieces, in order: each stretch between two
+    // bounds (or before the first or after the last), and each bound.
+    // A piece is its lower bound, its upper bound, whether it is a single
+    // bound, and a value in it.
+    let mut pieces: Vec<(Option<f64>, Option<f64>, bool, f64)> = Vec::new();
+    let away = |p: f64| p.abs().max(1.0);
+    match (points.first(), points.last()) {
+        (Some(&first), Some(&last)) => {
+            pieces.push((None, Some(first), false, first - away(first)));
+            for (i, &p) in points.iter().enumerate() {
+                pieces.push((Some(p), Some(p), true, p));
+                let next = points.get(i + 1).copied();
+                let x = match next {
+                    Some(n) => p + (n - p) / 2.0,
+                    None => last + away(last),
+                };
+                pieces.push((Some(p), next, false, x));
+            }
+        }
+        _ => pieces.push((None, None, false, 0.0)),
+    }
+    // Runs of pieces no range covers, each a band.
+    let mut out = Vec::new();
+    let mut run: Option<(Option<f64>, bool)> = None;
+    for (i, &(lo, hi, point, x)) in pieces.iter().enumerate() {
+        let free = !covered(x);
+        if free && run.is_none() {
+            run = Some((lo, point));
+        }
+        let ends = pieces.get(i + 1).is_none_or(|n| covered(n.3));
+        if let (true, true, Some((start, start_incl))) = (free, ends, run) {
+            out.push(Band {
+                level,
+                lo: start.map(Num::Float),
+                lo_incl: start_incl,
+                hi: hi.map(Num::Float),
+                hi_incl: point,
+                inside: true,
+            });
+            run = None;
+        }
+    }
+    out
 }

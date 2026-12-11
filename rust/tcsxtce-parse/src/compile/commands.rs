@@ -7,21 +7,25 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::leap::LeapTable;
 use crate::pyfmt::repr;
 use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
-use super::containers::{check_tail, has_transform, Indirect, SegRef, Segs};
+use super::containers::{
+    check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
+};
 use super::criteria::{literal, ArgKey, CritRef};
 use super::layout::check_aligned;
-use super::types::{hex_bytes, IntValue, IntValueRef};
+use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Cond, Count, Criterion, Fixed, Item, Key,
-    Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
+    invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
+    Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
+    MAX_FIELD_BITS,
 };
 
 /// The arguments visible in a meta-command: each one's name, with the key
@@ -413,6 +417,8 @@ pub(super) fn and_text(terms: &[Term], recs: &Records) -> String {
 /// * `text`   - The value assigned, as written.
 /// * `where_` - What assigns it, for error messages.
 /// * `recs`   - The records of the model.
+/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
+///              J2000 epochs.
 ///
 /// # Returns
 ///
@@ -427,9 +433,10 @@ fn assignment(
     text: &str,
     where_: &str,
     recs: &mut Records,
+    leap: &LeapTable,
 ) -> Result<Term> {
     let vt = local.get(recs).vt().clone();
-    let value = literal(&vt, text, false, where_)?;
+    let value = literal(&vt, text, false, where_, leap)?;
     Ok(Term::Criterion(Shared::new(
         recs,
         Criterion {
@@ -459,6 +466,8 @@ fn assignment(
 /// * `key`      - The meta-command's key.
 /// * `where_`   - What includes it, for error messages.
 /// * `recs`     - The records of the model.
+/// * `leap`     - The leap seconds, for a time counted from the TAI, GPS
+///                or J2000 epochs.
 ///
 /// # Returns
 ///
@@ -473,6 +482,7 @@ fn assignment_require(
     key: &Key,
     where_: &str,
     recs: &mut Records,
+    leap: &LeapTable,
 ) -> Result<Vec<Item>> {
     let mut crit = Vec::new();
     let mut left = Vec::new();
@@ -483,7 +493,9 @@ fn assignment_require(
             .find(|l| l.get(recs).key == akey)
             .cloned()
         {
-            Some(lc) => crit.push(assignment(lc, &name, &value, where_, recs)?),
+            Some(lc) => {
+                crit.push(assignment(lc, &name, &value, where_, recs, leap)?)
+            }
             None => left.push((akey, name, value)),
         }
     }
@@ -536,7 +548,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if it names none; Unsupported, if the nearest container of
     /// the name is a meta-command's CommandContainer.
-    fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if !self.tc_containers.contains(&key) {
             return unsupported(format!(
@@ -663,6 +675,7 @@ impl<'a> Compiler<'a> {
                 &lvt,
                 super::xtype::InitialValue::Text(v),
                 &format!("argument {key}"),
+                &self.leap,
             )?),
             None => lvt.initial.clone(),
         };
@@ -947,7 +960,7 @@ impl<'a> Compiler<'a> {
                 )?);
                 self.number_after_bases(&values, from);
                 let wrapped = self
-                    .wrap_transform(be, inner, m, &where_, path, &nkey, true)?;
+                    .wrap_transform(be, inner, m, &where_, path, &nkey, None)?;
                 prefix.extend(wrapped);
                 node.get_mut(&mut self.recs).items = prefix;
             } else {
@@ -1079,7 +1092,14 @@ impl<'a> Compiler<'a> {
                 else {
                     continue;
                 };
-                let c = assignment(lc, name, value, where_, &mut self.recs)?;
+                let c = assignment(
+                    lc,
+                    name,
+                    value,
+                    where_,
+                    &mut self.recs,
+                    &self.leap,
+                )?;
                 let out = if gate { &mut a.gate } else { &mut a.own };
                 out.insert(akey.clone(), c);
             }
@@ -1204,7 +1224,9 @@ impl<'a> Compiler<'a> {
         let mut segs = Segs::default();
         // How many times each meta-command's container is included so far.
         let mut included: HashMap<String, i64> = HashMap::new();
+        let pending = self.tail_fills.len();
         for en in entries {
+            let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
                 Some(c) => Some(self.match_(c, path, values, where_, arg_key)?),
                 None => None,
@@ -1215,17 +1237,17 @@ impl<'a> Compiler<'a> {
             let mut out =
                 Self::next_seek(&mut items, loc, where_, refuse, &self.recs)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
-            if at_end
-                && !matches!(
-                    en.kind,
-                    Kind::Param { .. } | Kind::Arg { .. } | Kind::Seg(_)
-                )
-            {
-                return unsupported(format!(
-                    "{where_}: a {} located from the container's end",
-                    en.name
-                ));
+            if at_end && matches!(en.kind, Kind::Container { .. }) {
+                if let Kind::Container { name, rp } = en.kind {
+                    if self.mc_owner(name, path).is_some() && rp.is_none() {
+                        return unsupported(format!(
+                            "{where_}: a {} located from the container's end",
+                            en.name
+                        ));
+                    }
+                }
             }
+            let before = values.clone();
             match en.kind {
                 Kind::Seg(seg) => {
                     let es = match out.last() {
@@ -1248,14 +1270,13 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             be,
-                            super::containers::varying_segment(&got, bits),
+                            super::containers::segment_sized(&got, bits),
                             where_,
-                            bits.unwrap_or(0),
                             Some(&before),
                             path,
                             arg_key,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        super::containers::put_place(&mut out, s);
                         after = a;
                     }
                     out.extend(got);
@@ -1264,7 +1285,9 @@ impl<'a> Compiler<'a> {
                 Kind::Indirect(ind) => {
                     let got =
                         self.indirect(ind, path, values, where_, arg_key)?;
-                    out.extend(got);
+                    self.end_indirect(
+                        &mut out, got, be, where_, &before, path, arg_key,
+                    )?;
                 }
                 Kind::Container { name, rp } => {
                     if let Some(owner) = self.mc_owner(name, path) {
@@ -1287,23 +1310,44 @@ impl<'a> Compiler<'a> {
                             let vt =
                                 self.mc_container_type(&owner, where_, stack)?;
                             let local = self.local(&cname, &qname(&owner), vt);
-                            out.push(self.repeated(
+                            let got = vec![self.repeated(
                                 local, rp, path, where_, values, arg_key,
-                            )?);
+                            )?];
+                            self.end_place(
+                                &mut out,
+                                got,
+                                |c, got| {
+                                    included_sized(got, name, where_, &c.recs)
+                                },
+                                be,
+                                where_,
+                                &before,
+                                path,
+                                arg_key,
+                            )?;
                         }
                     } else {
                         let ckey = self.tc_key(name, path)?;
-                        if rp.is_none() {
-                            let got = self.tc_include(
+                        let got = if rp.is_none() {
+                            self.tc_include(
                                 &ckey, scope, where_, values, stack,
-                            )?;
-                            out.extend(got);
+                            )?
                         } else {
-                            out.push(self.repeated_container(
+                            vec![self.repeated_container(
                                 &ckey, true, rp, path, where_, stack, values,
                                 arg_key,
-                            )?);
-                        }
+                            )?]
+                        };
+                        self.end_place(
+                            &mut out,
+                            got,
+                            |c, got| included_sized(got, name, where_, &c.recs),
+                            be,
+                            where_,
+                            &before,
+                            path,
+                            arg_key,
+                        )?;
                     }
                 }
                 Kind::Param { name, rp, dl } | Kind::Arg { name, rp, dl } => {
@@ -1322,14 +1366,13 @@ impl<'a> Compiler<'a> {
                         let (s, a) = self.end_seek(
                             &es,
                             be,
-                            Some(local.clone()),
+                            EndSized::Value(local.clone()),
                             where_,
-                            0,
                             Some(values),
                             path,
                             arg_key,
                         )?;
-                        *out.last_mut().unwrap() = s;
+                        super::containers::put_place(&mut out, s);
                         after = a;
                     }
                     out.push(Item::Value(Value {
@@ -1340,8 +1383,18 @@ impl<'a> Compiler<'a> {
                     values.push(local);
                 }
                 Kind::Fixed(e) => {
-                    let got = self.fixed_entry(e, path, where_)?;
-                    out.extend(got);
+                    let got =
+                        self.fixed_entry(e, path, where_, values, arg_key)?;
+                    self.end_place(
+                        &mut out,
+                        got,
+                        |c, got| Ok(fixed_sized(got, &c.recs)),
+                        be,
+                        where_,
+                        &before,
+                        path,
+                        arg_key,
+                    )?;
                 }
             }
             match cond {
@@ -1352,6 +1405,11 @@ impl<'a> Compiler<'a> {
                             v.local.get_mut(&mut self.recs).optional = true;
                         }
                     }
+                    // An entry there only under its condition ends the
+                    // packet only when it is there.
+                    out.extend(
+                        self.tail_fills.drain(entry_fills..).map(Item::Fill),
+                    );
                     items.push(Item::Cond(Cond {
                         criteria: cond,
                         items: out,
@@ -1360,6 +1418,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        items.extend(self.tail_fills.drain(pending..).map(Item::Fill));
         Self::no_next(&items, where_, &self.recs)?;
         self.raw_segments(&mut items, segs, values)?;
         Ok(items)
@@ -1398,29 +1457,11 @@ impl<'a> Compiler<'a> {
         let m = self.next_id();
         let mut items = vec![Item::Mark(Mark { id: m })];
         let ak = |n: &str| arg_key_of(scope, n, where_);
-        let mut chain: Vec<(Key, &'a x::SequenceContainerType, Key)> =
-            Vec::new();
-        let mut key = ckey.clone();
-        loop {
-            let (kpath, c) = self.tc_containers.get(&key).unwrap().clone();
-            if stack.contains(&key) || chain.iter().any(|c| c.2 == key) {
-                return Err(self.cycle(
-                    &key,
-                    c.at,
-                    &format!(
-                        "{where_}: container {} includes itself, a loop",
-                        qname(&key)
-                    ),
-                ));
-            }
-            chain.push((kpath.clone(), c, key.clone()));
-            match &c.base_container {
-                None => break,
-                Some(b) => key = self.tc_key(&b.container_ref, &kpath)?,
-            }
-        }
+        // The values its size may come from, read before it.
+        let before = values.len();
+        let chain = self.include_chain(ckey, stack, where_, true)?;
         let mut inner: Vec<Item> = Vec::new();
-        for (kpath, c, key) in chain.iter().rev() {
+        for (kpath, c, key) in &chain {
             if !edc_items(c.binary_encoding.as_ref()).is_empty() {
                 return unsupported(format!(
                     "{where_}: ErrorDetectCorrect in container {}, which a \
@@ -1457,7 +1498,7 @@ impl<'a> Compiler<'a> {
             }
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
-        for (_, c, key) in &chain[1..] {
+        for (_, c, key) in &chain[..chain.len() - 1] {
             if has_transform(c.binary_encoding.as_ref()) {
                 return unsupported(format!(
                     "{where_}: transform algorithms in base container {}",
@@ -1469,7 +1510,8 @@ impl<'a> Compiler<'a> {
         let pad = self.size_pad(be, &inner, m, where_, Some(values), &cpath)?;
         items.extend(inner);
         items.extend(pad);
-        self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), false)
+        let before = Some((&values[..before], Some(&ak as &dyn Fn(&str) -> _)));
+        self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), before)
     }
 
     /// Finds the meta-command whose CommandContainer a reference names.
@@ -1639,6 +1681,7 @@ impl<'a> Compiler<'a> {
             key,
             where_,
             &mut self.recs,
+            &self.leap,
         )?);
         if let Some(rc) = cc_criteria(cc) {
             let terms = self.match_(
@@ -1665,12 +1708,14 @@ impl<'a> Compiler<'a> {
             key,
             where_,
             &mut self.recs,
+            &self.leap,
         )?);
         let pad = self.size_pad(be, &inner, m, where_, Some(values), &path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
-        self.wrap_transform(be, items, m, where_, &path, &qname(key), false)
+        let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
+        self.wrap_transform(be, items, m, where_, &path, &qname(key), before)
     }
 
     /// Gives the argument assignments that hold for a meta-command,
@@ -1807,24 +1852,31 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `e`      - The XTCE entry.
-    /// * `path`   - The key of the SpaceSystem it is in.
-    /// * `where_` - What it is in, for error messages.
+    /// * `e`       - The XTCE entry.
+    /// * `path`    - The key of the SpaceSystem it is in.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `values`  - The values before it, which a RepeatEntry may name.
+    /// * `arg_key` - Finds an argument a RepeatEntry names.
     ///
     /// # Returns
     ///
     /// Fixed items of at most 64 bits each, most significant first, with a
-    /// Seek between repeats that have an Offset.
+    /// Seek between repeats that have an Offset; or, repeated as other
+    /// values say, one Fixed of all its bits whose count and gap are
+    /// theirs.
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size is less than a bit, or it is repeated as
-    /// other values say, or its Count or Offset is out of range.
+    /// Invalid, if its size is less than a bit, or its Count or Offset is
+    /// out of range; Unsupported, if a value its RepeatEntry names can't
+    /// give a count.
     fn fixed_entry(
         &mut self,
         e: &x::ArgumentFixedValueEntryType,
         path: &Key,
         where_: &str,
+        values: &[Shared<Local>],
+        arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
         let bits = e.size_in_bits;
         let text = e.binary_value.trim();
@@ -1851,46 +1903,43 @@ impl<'a> Compiler<'a> {
             BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
                 & ((BigInt::from(1) << (bits as usize)) - 1);
         // Most significant first: a short first part, then 64 bits each.
-        let mut one = Vec::new();
-        let mut left = bits;
-        while left > 0 {
-            let n = if left % 64 == 0 { 64 } else { left % 64 };
-            left -= n;
-            let mask = (BigInt::from(1) << (n as usize)) - 1;
-            let part = (value.clone() >> (left as usize)) & mask;
-            one.push(Item::Fixed(Fixed {
-                bits: n,
-                value: part,
-            }));
-        }
-        let Some(rp) = &e.repeat_entry else {
+        let one: Vec<Item> = Fixed::once(bits, value.clone())
+            .parts()
+            .map(|(n, part)| Item::Fixed(Fixed::once(n, part.into())))
+            .collect();
+        let Some(rp) = RepeatRef::arg(e.repeat_entry.as_ref()) else {
             return Ok(one);
         };
-        let count = self.int_value(
-            IntValueRef::A(&rp.count),
-            path,
-            "RepeatEntry Count",
-            where_,
-        )?;
-        let gap = match &rp.offset {
-            Some(o) => self.int_value(
-                IntValueRef::A(o),
-                path,
-                "RepeatEntry Offset",
-                where_,
-            )?,
-            None => IntValue::Int(0),
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        let (IntValue::Int(count), IntValue::Int(gap)) = (&count, &gap) else {
+            // As many times as other values say: one Fixed of all its bits,
+            // whose count and gap are bound to them.
+            let mut bound = |v: IntValue, step: i64| match v {
+                IntValue::Int(n) => Ok(Count::Int(n)),
+                IntValue::Dyn(d) => {
+                    let (mut d, rng) =
+                        self.bind_dyn(&d, values, where_, arg_key)?;
+                    d.max = dyn_units(&d, &rng, MAX_FIELD_BITS / step.max(1));
+                    Ok(Count::Dyn(d))
+                }
+            };
+            let count = match bound(count, bits)? {
+                // XTCE: "The value must be positive".
+                Count::Dyn(d) => Count::Dyn(DynSize {
+                    positive: true,
+                    ..d
+                }),
+                c => c,
+            };
+            let gap = bound(gap, 1)?;
+            return Ok(vec![Item::Fixed(Fixed {
+                bits,
+                value: value.into(),
+                count,
+                gap,
+            })]);
         };
-        let (IntValue::Int(count), IntValue::Int(gap)) = (count, gap) else {
-            return unsupported(format!(
-                "{where_}: a FixedValueEntry repeated as other values say"
-            ));
-        };
-        if count < 1 || gap < 0 {
-            return invalid(format!(
-                "{where_}: RepeatEntry Count {count} or Offset {gap}"
-            ));
-        }
+        let (count, gap) = (*count, *gap);
         let mut out = Vec::new();
         for i in 0..count {
             if i != 0 && gap != 0 {
@@ -1900,6 +1949,33 @@ impl<'a> Compiler<'a> {
         }
         Ok(out)
     }
+}
+
+/// Gives what a FixedValueEntry located from its container's end takes.
+///
+/// # Arguments
+///
+/// * `got`  - Its items, as `fixed_entry` gives them.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The span of its repeats, when values give their count or the bits
+/// between them, or else its bits.
+fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
+    if let [Item::Fixed(f)] = got {
+        if f.varies() {
+            return EndSized::Span(crate::model::Span {
+                count: f.count.clone(),
+                each: f.bits,
+                gap: f.gap.clone(),
+            });
+        }
+    }
+    let bits = super::layout::static_end(got, -1, recs)
+        .expect("a fixed value's repeats, with fixed counts and gaps")
+        .0;
+    EndSized::Bits(bits)
 }
 
 /// Makes the Requires of a RestrictionCriteria in commanding, where, as
@@ -1919,7 +1995,11 @@ impl<'a> Compiler<'a> {
 ///
 /// A Require that fixes the values, then one that checks the rest, each
 /// left out if it would have no criteria.
-fn asserted(terms: Vec<Term>, container: String, recs: &Records) -> Vec<Item> {
+pub fn asserted(
+    terms: Vec<Term>,
+    container: String,
+    recs: &Records,
+) -> Vec<Item> {
     let fixes = |t: &Term| match t {
         Term::Criterion(c) => {
             let c = c.get(recs);
