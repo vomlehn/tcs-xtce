@@ -21,19 +21,21 @@ written separately again, in C and C++. This design moves all of it to
 Rust, so that each piece is written once, in Rust, and Python, C and
 C++ reach it through interfaces:
 
-==============================  ======================  ========================
-Piece                           Today                   After
-==============================  ======================  ========================
-Compiler: analysis and model    Python, ``compiler/``   Rust crate, shared
-Emitters (Rust, C/C++, Python)  Python, ``compiler/``   Rust, in the compiler
-Binding generator (XSD)         Python, ``binding/``    Rust
-``xtce-digest``, ``tcs-xtce``   Python                  Rust programs
-Python runtime ``tcsxtce``      pure Python             Python interface
-Python binding ``tcs_xtce``     generated Python        Python interface
-C runtime ``tcsxtce-*.h``       header-only C           C interface
-C/C++ binding ``libtcs-xtce``   generated C++           C and C++ interfaces
-Run-time codec                  (new)                   Rust, on the model
-==============================  ======================  ========================
+.. table:: Each piece today and after the migration
+
+   ==============================  ======================  =====================
+   Piece                           Today                   After
+   ==============================  ======================  =====================
+   Compiler: analysis and model    Python, ``compiler/``   Rust crate, shared
+   Emitters (Rust, C/C++, Python)  Python, ``compiler/``   Rust, in the compiler
+   Binding generator (XSD)         Python, ``binding/``    Rust
+   ``xtce-digest``, ``tcs-xtce``   Python                  Rust programs
+   Python runtime ``tcsxtce``      pure Python             Python interface
+   Python binding ``tcs_xtce``     generated Python        Python interface
+   C runtime ``tcsxtce-*.h``       header-only C           C interface
+   C/C++ binding ``libtcs-xtce``   generated C++           C and C++ interfaces
+   Run-time codec                  (new)                   Rust, on the model
+   ==============================  ======================  =====================
 
 Two things motivate it:
 
@@ -362,17 +364,19 @@ The Python packages ``tcsxtce`` and ``tcs-xtce`` each have a wheel for
 every platform below, all ``abi3`` from Python 3.10, so that one wheel
 for each platform serves every Python from 3.10 on:
 
-==========================  ==============================  ============
-Platform                    Wheel tag                       Built on
-==========================  ==============================  ============
-Linux, x86-64, glibc        ``manylinux_2_28_x86_64``       Linux x86-64
-Linux, ARM64, glibc         ``manylinux_2_28_aarch64``      Linux ARM64
-Linux, x86-64, musl         ``musllinux_1_2_x86_64``        Linux x86-64
-Linux, ARM64, musl          ``musllinux_1_2_aarch64``       Linux ARM64
-macOS, Apple silicon        ``macosx_11_0_arm64``           macOS ARM64
-macOS, Intel                ``macosx_10_12_x86_64``         macOS ARM64
-Windows, x86-64             ``win_amd64``                   Windows
-==========================  ==============================  ============
+.. table:: The wheels' platforms
+
+   ==========================  ==============================  ============
+   Platform                    Wheel tag                       Built on
+   ==========================  ==============================  ============
+   Linux, x86-64, glibc        ``manylinux_2_28_x86_64``       Linux x86-64
+   Linux, ARM64, glibc         ``manylinux_2_28_aarch64``      Linux ARM64
+   Linux, x86-64, musl         ``musllinux_1_2_x86_64``        Linux x86-64
+   Linux, ARM64, musl          ``musllinux_1_2_aarch64``       Linux ARM64
+   macOS, Apple silicon        ``macosx_11_0_arm64``           macOS ARM64
+   macOS, Intel                ``macosx_10_12_x86_64``         macOS ARM64
+   Windows, x86-64             ``win_amd64``                   Windows
+   ==========================  ==============================  ============
 
 - **Each wheel is tested where it runs.** CI installs every wheel built
   on a machine of its own architecture and runs the Python tests

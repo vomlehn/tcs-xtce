@@ -6,6 +6,7 @@ tcs-xtce User Manual
    :depth: 2
    :local:
 
+
 Summary
 =======
 
@@ -17,6 +18,11 @@ Summary
    https://github.com/vomlehn/tcs-xtce; the contributing guide,
    https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html, says
    how.
+
+New to tcs-xtce? `Getting started <getting-started.html>`__ walks
+through installing it and a first program, step by step. When something
+goes wrong, `Troubleshooting <troubleshooting.html>`__ lists what goes
+wrong most often and what to do about it.
 
 **XTCE** (XML Telemetric and Command Exchange) is a standard for
 describing the telemetry and command messages that a spacecraft,
@@ -64,6 +70,7 @@ caller provides the buffers, and the generated constants give the
 largest size each packet can need. Python allocates every object on the
 heap, so it always needs dynamic allocation. See
 `Code without dynamic allocation`_.
+
 
 Introduction
 ============
@@ -135,7 +142,7 @@ to find what the message holds. With a shared, verified XTCE document,
 none of that is needed: the 7 bytes are the whole message, and decoding
 reads each field from where the document says it is.
 
-.. list-table::
+.. list-table:: The repository's directories
    :header-rows: 1
    :widths: auto
 
@@ -172,63 +179,36 @@ reads each field from where the document says it is.
      - Example XTCE files and programs in each language that use the code generated from them
 
 
-Limitations
-===========
+Installing
+==========
 
-These are the limits on sizes and numbers. The parts of XTCE that
-tcs-xtce doesn't implement are listed under `Not implemented`_, and
-other behaviour to know about under `Known limitations`_.
+`Getting started <getting-started.html>`__ walks through installing and
+a first program, step by step, with what to expect at each step. This
+chapter says what each way of installing gives, and where it puts it. To
+build tcs-xtce yourself instead, see `Building and testing`_.
 
-Message size
-   tcs-xtce sets no limit of its own on a packet's size. Each generated
-   packet type gives the most bytes it can take, ``MAX_BYTES`` (in C,
-   the type's ``_MAX_BYTES``), worked out from its encodings, and a
-   buffer of that size always holds it. What bounds a packet whose size
-   varies is the maximum field size.
+From the packages
+-----------------
 
-Maximum field size
-   A value whose size, count or location another value gives takes at
-   most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
-   count field bounds it more tightly: see `Generated packet types`_. A
-   size or count past its bound fails with ``BadSize``.
+Each release on GitHub (https://github.com/vomlehn/tcs-xtce/releases)
+has a .deb and an RPM of two packages, built on Ubuntu 22.04, so that
+they install on Ubuntu 22.04 or later, Debian 12 or later and a current
+Fedora, on x86-64:
 
-32-bit targets
-   A packet of more than 512 MiB (2\ :sup:`32` - 1 bits) builds on 64-bit
-   targets, but its generated C and Rust refuse to compile on 32-bit
-   ones.
+``tcsxtce``
+    The operational code: the header ``tcsxtce.h``, the packet runtime
+    the generated code runs on, ``libtcsxtce`` and the ``tcsxtce`` Python
+    package, ``libtcsxtce-parse``, which reads XTCE, computes digests and
+    is the run-time codec for C and C++, the ``tcsxtce_parse`` Python
+    package, which does the same for Python, and tcsccsds's
+    ``tcsccsds-time.h`` and Python package, with ``tcsxtce.pc``,
+    ``tcsxtce-parse.pc`` and ``tcsccsds.pc``.
+``tcs-xtce``
+    The software tools: the ``tcs-xtce``, ``xtce-digest`` and
+    ``tcs-xtcee`` commands, with the documents and examples. It requires
+    the ``tcsxtce`` built with it.
 
-Integers
-   Integers of any width are decoded, encoded and compared, but sizes,
-   counts, locations, calibrators, algorithms and alarms compute with at
-   most 64 bits. Enumeration values are ``xs:long``, as XTCE gives them,
-   but an enumeration on a wider encoding holds any raw value.
-   Rust holds integers of up to 128 bits natively, and C and C++ of up
-   to 64; wider ones use the libraries under `Integers of any size`_.
-
-Floats
-   Engineering values are 64-bit doubles. Decoding a format with more
-   precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
-   64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
-   nearest double, and encoding rounds to the nearest value of the
-   format.
-
-Strings and binary
-   A string's size tag may be any size that fits in the string, but its
-   value is at most 64 bits: in a larger tag, the bits above those 64
-   are zero, and decoding fails with ``TooLong`` otherwise, as no string
-   is that long. Binary data of a fixed size may be any number of bits;
-   a size another value gives is in whole bytes.
-
-Batches
-   A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
-   32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
-   panics, and Python's ``Batch`` raises ``ValueError``. A C batch is kept
-   in a buffer the caller gives ``xtce_pk_batch_init``, which returns
-   ``XTCE_PK_NO_SPACE`` for one too small to hold the length, and uses no
-   more of a larger one than the length can count.
-
-Building and testing
-====================
+=======
 
 Requirements: the README's "Building" lists them all, and ``make
 install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
@@ -236,39 +216,93 @@ install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
 1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
 headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
 and clang, only for the examples' link-time optimized builds.
+=======
+Install the two together, of the same version, with the system's own
+installer, which fetches what they depend on:
 
 .. code-block:: sh
 
-   make                 # fetch references if missing, generate, build, test
-   make references      # check OMG for the latest XTCE and download it
-   make generate        # regenerate all generated code
-   make packets         # regenerate the demo mission's packet codecs
-   make rust | cpp | python
-   make test            # every language's tests and the cross-language checks
-   make samples-check   # check against public XTCE documents (downloads them)
-   make python-dist     # build the Python distributions into dist/, try them
-   make fmt             # format Rust and Python code
-   make fmt-check       # verify it (Rust is also checked by every `make rust`)
-   make install         # build the packages, install them (see Installing)
-   make install DRY_RUN=1   # show what install would do; change nothing
-   make uninstall       # remove the packages
-   make install-files   # copy the files under PREFIX, /opt/tcs, unpackaged
-   make uninstall-files # remove what install-files put there
-   make links | unlinks # link the installed programs into /usr/local/bin
-   make stage           # install each package into build/stage/<package>
-   make deb | rpm       # build the tcsxtce and tcs-xtce packages
-   make packages        # both; STRIP=0 keeps the libraries unstripped
-   make lint-packages   # check them with lintian, rpmlint and shellcheck
-   make clean           # remove build products
-   make distclean       # also remove the downloaded references
+   sudo apt install ./tcsxtce_<version>-1_amd64.deb ./tcs-xtce_<version>-1_amd64.deb
+   sudo dnf install ./tcsxtce-<version>-1.x86_64.rpm ./tcs-xtce-<version>-1.x86_64.rpm
 
-Installing
-----------
+and remove them with ``sudo apt remove tcs-xtce tcsxtce`` or ``sudo dnf
+remove tcs-xtce tcsxtce``.
+
+Besides ``/opt/tcs``, ``tcs-xtce`` installs
+``/etc/profile.d/tcs-xtce.sh``, which puts ``/opt/tcs/bin`` on ``PATH``. ``tcsxtce``, which holds the libraries
+and the Python packages, installs ``/etc/ld.so.conf.d/tcsxtce.conf``, so
+the loader finds the libraries in ``/opt/tcs/lib``;
+``/etc/profile.d/tcsxtce.sh``, which puts ``/opt/tcs/lib/pkgconfig`` on
+``PKG_CONFIG_PATH``; and ``tcsxtce.pth`` in ``python3``'s own
+site-packages, which puts the Python packages on its path. The
+``profile.d`` files are read when you log in, so a shell started before
+installing has neither variable: log out and in again, or run ``.
+/etc/profile.d/tcs-xtce.sh`` and ``. /etc/profile.d/tcsxtce.sh`` in it.
+
+``/etc/profile.d`` is read only by login shells, so ``sudo``, cron and
+other minimal environments do not see ``/opt/tcs/bin``. The package's
+``/opt/tcs/sbin/tcs-xtce-links`` links its programs, ``tcs-xtce``,
+``xtce-digest`` and ``tcs-xtcee`` and no others, into
+``/usr/local/bin``, which they all
+search (``sudo``'s ``secure_path`` included):
+
+.. code-block:: sh
+
+   sudo /opt/tcs/sbin/tcs-xtce-links             # make the links
+   sudo /opt/tcs/sbin/tcs-xtce-links --remove    # take them away again
+   sudo /opt/tcs/sbin/tcs-xtce-links --dir /opt/bin
+
+A link already there is left as it is; anything else of the same name is
+left alone and named, and the script exits with 1 once it has linked the
+rest. A missing directory is not made. ``--remove`` removes only links to
+``/opt/tcs/bin``. Installing the package never makes the links; removing it
+removes them from ``/usr/local/bin`` and ``/opt/bin``.
+
+From crates.io
+--------------
+
+For Rust alone, the crates come from crates.io and need no ``sudo``:
+
+.. code-block:: sh
+
+   cargo install tcs-xtce          # the tcs-xtce and xtce-digest commands
+   cargo add tcsxtce@=<version>    # the runtime, in a program that uses
+                                   # code tcs-xtce generated
+
+``cargo install`` puts the commands in ``~/.cargo/bin``. The runtime
+must be the version of ``tcs-xtce`` that generated the code, which the
+``=`` keeps it at; ``cargo install --list`` shows that version. A program
+that reads XTCE itself, computes digests or runs the run-time codec adds
+``tcsxtce-parse`` too, and one that uses the CCSDS time codes
+``tcsccsds``.
+
+Python
+------
+
+The Python packages come with the ``tcsxtce`` package, for the
+system's own ``python3``, 3.10 or later; they aren't on PyPI yet. A
+virtual environment needs them added to its path (see `Troubleshooting
+<troubleshooting.html#no-module-named-tcsxtce>`__), and `Building and
+testing`_ says how to build wheels of them instead. There are three:
+``tcsxtce``, the runtime the generated Python imports; ``tcsccsds``,
+the CCSDS time codes; and ``tcsxtce_parse``, which reads XTCE. They
+install no commands: ``tcs-xtce`` and ``xtce-digest`` are Rust
+programs.
+
+``tcsxtce_parse`` is only a bridge to the ``tcsxtce-parse`` crate,
+through its extension module,
+``tcsxtce_parse._native``: the XML binding at its top, reading XTCE into a
+tree and writing it; ``tcsxtce_parse.handler``, reading it with typed
+callbacks; ``tcsxtce_parse.dynxtce``, the run-time codec; and
+``tcsxtce_parse.digest``, the digest. Its version is the Rust crate's.
+
+What is installed where
+-----------------------
 
 Everything installs under ``/opt/tcs``, the tree the TCS packages share
 (FHS 3.0's ``/opt/<package>``):
 
-.. list-table::
+.. list-table:: What is installed where
    :header-rows: 1
    :widths: auto
 
@@ -304,135 +338,8 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
      - This manual, the design, the README and licences; the examples'
        sources
 
-Installing and packaging use tcs-helpers
-(https://github.com/vomlehn/tcs-helpers), the packaging scripts and make
-rules the TCS projects share, from a checkout of it beside this one: clone
-it there first, with ``git clone https://github.com/vomlehn/tcs-helpers.git
-../tcs-helpers``. It is used where it is, never installed, and
-``TCS_HELPERS=<path>`` names a checkout elsewhere. ``make tcs-helpers``
-checks that it is there and new enough, which installing and packaging do
-first.
-
-``make install`` builds both packages, described below, as you, and
-then installs the one this system takes with its own installer: the
-.deb with ``apt-get`` on Debian and Ubuntu, the RPM with ``dnf``, or
-``yum`` where there is no dnf, on Fedora and Red Hat's, and with
-``zypper`` on SUSE's, each of which installs what the package depends
-on too. Only the installer runs as root, under ``sudo``, which asks for
-your password then; ``SUDO=<command>`` names another, and nothing is
-used when make runs as root. ``make uninstall`` removes the package with
-the same installer:
-
-.. code-block:: sh
-
-   make install                # build the packages, install this system's
-   make install DRY_RUN=1      # show what install would do; change nothing
-   make uninstall              # remove the package
-   make uninstall DRY_RUN=1    # show what uninstall would do
-
-``DRY_RUN=1`` runs the installer's own mode for showing what it would
-do -- ``apt-get -s``, ``dnf --assumeno``, ``zypper --dry-run`` -- without
-sudo, so that nothing is installed or removed. Which system this is
-comes from the ``ID`` and ``ID_LIKE`` of ``/etc/os-release``, not from
-which tools are present, since a Debian system may have ``rpm`` too. On
-a system it does not know, ``make install`` stops and says so; there,
-or to install the other kind, ``PACKAGE_FORMAT=deb`` or
-``PACKAGE_FORMAT=rpm`` chooses the kind and ``INSTALLER=<command>`` the
-installer, one of ``apt-get``, ``apt``, ``dpkg``, ``dnf``, ``yum``,
-``zypper`` and ``rpm``. If the kind the system takes was not built,
-because ``dpkg-deb`` or ``rpmbuild`` is missing, it stops, saying which
-to install.
-
-``make deb`` and ``make rpm`` build two packages into
-``build/packages/``, since a package with operational code holds nothing
-else:
-
-``tcsxtce``
-    The operational code: the header ``tcsxtce.h``, the packet runtime
-    the generated code runs on, ``libtcsxtce`` and the ``tcsxtce`` Python
-    package, ``libtcsxtce-parse``, which reads XTCE, computes digests and
-    is the run-time codec for C and C++, the ``tcsxtce_parse`` Python
-    package, which does the same for Python, and tcsccsds's
-    ``tcsccsds-time.h`` and Python package, with ``tcsxtce.pc``,
-    ``tcsxtce-parse.pc`` and ``tcsccsds.pc``.
-``tcs-xtce``
-    The software tools: the ``tcs-xtce``, ``xtce-digest`` and
-    ``tcs-xtcee`` commands, with the documents and examples. It requires
-    the ``tcsxtce`` built with it.
-
-``make packages`` builds both kinds, the RPMs only where ``rpmbuild`` is
-installed and the .debs only where ``dpkg-deb`` is. Each is made from the
-tree ``make stage`` installs it into, ``build/stage/<package>/``. Besides
-``/opt/tcs``, ``tcs-xtce`` installs ``/etc/profile.d/tcs-xtce.sh``, which
-puts ``/opt/tcs/bin`` on ``PATH``. ``tcsxtce``, which holds the libraries
-and the Python packages, installs ``/etc/ld.so.conf.d/tcsxtce.conf``, so
-the loader finds the libraries in ``/opt/tcs/lib``;
-``/etc/profile.d/tcsxtce.sh``, which puts ``/opt/tcs/lib/pkgconfig`` on
-``PKG_CONFIG_PATH``; and ``tcsxtce.pth`` in ``python3``'s own
-site-packages, which puts the Python packages on its path.
-
-``/etc/profile.d`` is read only by login shells, so ``sudo``, cron and
-other minimal environments do not see ``/opt/tcs/bin``. The package's
-``/opt/tcs/sbin/tcs-xtce-links`` links its programs, ``tcs-xtce``,
-``xtce-digest`` and ``tcs-xtcee`` and no others, into
-``/usr/local/bin``, which they all
-search (``sudo``'s ``secure_path`` included):
-
-.. code-block:: sh
-
-   sudo /opt/tcs/sbin/tcs-xtce-links             # make the links
-   sudo /opt/tcs/sbin/tcs-xtce-links --remove    # take them away again
-   sudo /opt/tcs/sbin/tcs-xtce-links --dir /opt/bin
-
-A link already there is left as it is; anything else of the same name is
-left alone and named, and the script exits with 1 once it has linked the
-rest. A missing directory is not made. ``--remove`` removes only links to
-``/opt/tcs/bin``. Installing the package never makes the links; removing it
-removes them from ``/usr/local/bin`` and ``/opt/bin``. After ``make
-install``, ``make links`` and ``make unlinks`` run it, into ``LINKDIR``
-(``/usr/local/bin`` unless given).
-
-``make install-files`` copies the same files into place from the source
-tree, without a package, for development, which is what ``make install``
-once did: under ``PREFIX`` (``/opt/tcs`` unless given) and ``DESTDIR``,
-but nothing outside ``PREFIX`` unless ``HOOKS=1`` is given too, which
-needs ``PREFIX=/opt/tcs``. ``make uninstall-files``, with the same
-variables, removes them. ``make install`` takes neither ``PREFIX`` nor
-``DESTDIR``, and stops if given one. The Python packages ``tcsxtce`` and
-``tcsxtce_parse`` are installed from their wheels, which ``make wheel``
-builds into ``build/wheel`` with maturin, their Rust extension modules
-included, so that installing compiles no Rust; as root, as under ``sudo
-make install-files``, the wheels are taken as built, and ``make wheel``, as
-yourself, comes first. The Rust crates, ``tcs-xtce`` and
-``tcsccsds``, come from crates.io and are not installed.
-
-``install-files``, stage and so the packages strip the libraries:
-each ``.so`` with ``strip --strip-unneeded``, of all only a debugger needs,
-and each ``.a`` with ``strip --strip-debug``, of its debugging
-information, keeping the symbols a link needs. The stage is stripped, so the .deb and
-the .rpm hold the same files, and ``rpmbuild`` is kept from stripping
-again. ``STRIP=0``, as in ``make packages STRIP=0``, keeps everything as
-built. The .deb's version is ``<version>-1`` and the RPM's release 1;
-``DEB_REVISION`` gives another revision, to both.
-
-The .deb also carries what Debian expects of every package, outside
-``/opt/tcs`` as the hooks are: ``/usr/share/doc/tcs-xtce/copyright``, in
-Debian's machine-readable format, and ``changelog.Debian.gz``, both made as
-the package is built, from ``LICENSE-MIT`` and the version; lintian's
-overrides, in ``/usr/share/lintian/overrides/tcs-xtce``; and a trigger that
-has dpkg run ``ldconfig`` once the library is installed or removed. The RPM
-says the same in its own ``License``, ``%changelog``, ``%post`` and
-``%postun``. An example that is a script, starting with ``#!``, is
-installed executable.
-
-``make lint-packages`` checks the packages ``make packages`` built with
-lintian and rpmlint, and the shell scripts they run or install with
-shellcheck: the hook and ``tcs-xtce-links`` as the stage has them, the
-.deb's ``prerm`` and the packaging scripts. It skips, in a line, any of the
-three that is not installed, and fails on any finding that is not
-overridden. What is overridden is intended, and says why: for lintian in
-``packaging/deb/tcs-xtce/lintian-overrides``, which the .deb carries, and
-for rpmlint in ``packaging/rpm/rpmlint.toml``, which is not shipped.
+Compiling and linking C and C++
+-------------------------------
 
 A C or C++ program that only runs generated codecs, as flight software
 does, links ``libtcsxtce``; one that reads XTCE, computes digests or runs
@@ -452,449 +359,16 @@ program.
 
 The headers are straight in the include directory, each named with its
 library's prefix: ``tcsxtce`` for both libraries of tcs-xtce, which share
-``tcsxtce.h``, and ``tcsccsds-`` for the CCSDS time codes. The README's
-Incompatible changes say what each was called before.
-
-Installing the Python package
------------------------------
-
-The Python distribution ``tcsxtce-parse`` is a library, which reads
-XTCE, and installs no commands: the parser, ``tcs-xtce``, and ``xtce-digest`` are
-Rust programs, which the tcs-xtce crate (``cargo install tcs-xtce``) and
-the .deb and RPM install. It depends on ``tcsxtce``, the packet runtime
-generated Python imports. Build them from the repository and install the
-wheels:
-
-.. code-block:: sh
-
-   make python-dist
-   pip install --find-links dist dist/tcsxtce_parse-*.whl
-
-``make python-dist`` writes the wheels and sdists to ``dist/``. It
-generates ``python/tcsxtce_parse/generated.py`` first, which is not in
-git, and then installs the wheels in a fresh virtual environment and
-checks that ``tcsxtce-parse`` installs no commands and cannot be run as a
-module, that it reads the demo mission, into a tree and with typed
-callbacks, and writes it back unchanged, and that the Python
-the parser generates for the demo mission decodes a packet with the
-installed runtime. It downloads nothing. The packages need nothing but
-Python 3.10 or later.
-
-It installs one Python package, ``tcsxtce_parse``, only a bridge to the
-``tcsxtce-parse`` crate through its extension module,
-``tcsxtce_parse._native``: the XML binding at its top, reading XTCE into a
-tree and writing it; ``tcsxtce_parse.handler``, reading it with typed
-callbacks; ``tcsxtce_parse.dynxtce``, the run-time codec; and
-``tcsxtce_parse.digest``, the digest. Its version is the Rust crate's.
-
-``references/Makefile`` reads the OMG specification page
-(https://www.omg.org/spec/XTCE/) to find the latest version instead of
-using a fixed one. At the time of writing that is XTCE 1.3, schema
-namespace ``http://www.omg.org/spec/XTCE/20250214``.
-
-All Rust code must follow standard ``rustfmt`` formatting. Generated Rust
-is passed through ``rustfmt``. ``make rust`` runs ``cargo fmt --check``.
-In Claude Code sessions, a hook in ``.claude/settings.json`` checks each
-``.rs`` file as it is edited.
+``tcsxtce.h``, and ``tcsccsds-`` for the CCSDS time codes.
 
 
-Managed buffers
+Generating code
 ===============
 
-Every buffer the libraries serialize into, or parse from, is a managed
-buffer:
+``tcs-xtce`` reads a mission's XTCE documents and writes the code for
+its packets in one language. This chapter says how to run it, what it
+checks, and what it can report.
 
-* It is preallocated when it is created. The default is 64 KiB for
-  documents; packet codecs use the size of the largest packet.
-* Clearing a buffer resets its length but keeps its allocation, so later
-  operations reuse the same memory.
-* A buffer grows only when its contents exceed the current allocation.
-* It is owned by a ``Document`` or ``Codec`` and is freed with that
-  object.
-
-Rust: ``tcsxtce_parse::Buffer``
--------------------------------
-
-.. list-table::
-   :widths: auto
-
-   * - ``Buffer::new()``
-     - Preallocate ``DEFAULT_CAPACITY`` (65536) bytes
-   * - ``Buffer::with_capacity(n)``
-     - Preallocate ``n`` bytes
-   * - ``clear()``
-     - Empty the buffer, keep the allocation
-   * - ``reserve(n)``
-     - Ensure room for ``n`` more bytes
-   * - ``load(&[u8])``
-     - Replace the contents
-   * - ``load_from(impl Read) -> io::Result<usize>``
-     - Replace the contents with a reader's data
-   * - ``resize(n)``
-     - Set the length, zero filling new bytes
-   * - ``push(u8)``, ``extend_from_slice``, ``push_str``
-     - Append
-   * - ``as_bytes() -> &[u8]``
-     - View the contents
-   * - ``as_mut_bytes() -> &mut [u8]``
-     - Mutable view of the contents
-   * - ``len()``, ``is_empty()``, ``capacity()``
-     - Sizes
-
-Python: ``tcsxtce_parse.ManagedBuffer``
----------------------------------------
-
-.. list-table::
-   :widths: auto
-
-   * - ``ManagedBuffer(capacity=DEFAULT_CAPACITY)``
-     - Preallocate the Rust runtime's ``Buffer``, which it holds
-   * - ``clear()``, ``reserve(n)``
-     - As in Rust
-   * - ``load(data)``, ``write(data)``
-     - Replace or append the contents
-   * - ``load_from(stream)``
-     - Replace the contents; fills the existing allocation before growing it
-   * - ``resize(n)``
-     - Set the length, zero filling new bytes
-   * - ``view() -> memoryview``
-     - View of a copy of the contents, which later changes to the buffer
-       leave as it is
-   * - ``getvalue() -> bytes``
-     - Copy of the contents
-   * - ``len(buf)``, ``buf.capacity``
-     - Sizes
-
-
-The XML binding
-===============
-
-Documents
----------
-
-A ``Document`` holds a root ``SpaceSystemType`` together with an input
-buffer and an output buffer.
-
-Rust (``tcsxtce_parse::Document``):
-
-.. list-table::
-   :widths: auto
-
-   * - ``root: SpaceSystemType``
-     - The document's data (public field)
-   * - ``indent: bool``
-     - Pretty-print output (default ``true``)
-   * - ``Document::new(root)``
-     - Wrap ``root``; both buffers get ``DEFAULT_CAPACITY``
-   * - ``Document::with_capacity(root, input, output)``
-     - Wrap ``root`` with explicit buffer sizes
-   * - ``Document::from_bytes(&[u8]) -> Result<Document>``
-     - Parse a document
-   * - ``load(&mut self, &[u8]) -> Result<()>``
-     - Replace ``root`` by parsing, reusing the input buffer
-   * - ``read_from(&mut self, impl Read) -> Result<()>``
-     - Same, reading from a stream
-   * - ``serialize(&mut self) -> Result<&[u8]>``
-     - Write ``root`` into the output buffer; the slice is valid until the document changes
-   * - ``write_to(&mut self, impl Write) -> Result<()>``
-     - Serialize and write to a stream
-   * - ``input()``, ``output() -> &Buffer``
-     - The managed buffers
-
-``tcsxtce_parse::to_xml(&value, tag, &mut buf, indent)`` and
-``tcsxtce_parse::from_xml::<T>(bytes, tag)`` read and write any generated
-type as a stand-alone element.
-
-Errors are ``tcsxtce_parse::Error { message, line, column }``. ``line`` is 1-based,
-or 0 when the error is not tied to a position in the input.
-
-Reading with callbacks
-~~~~~~~~~~~~~~~~~~~~~~
-
-In Rust the reader is driven by a handler, so a program can build whatever
-structure it wants from a document instead of the binding's structs.
-``tcsxtce_parse::handler::parse(bytes, &mut h)`` reads a document, checks it
-against the schema, and calls the handler ``h`` once for each element it
-reads, bottom-up: it reads an element's attributes and children, calling
-the handler for each child first, then calls the handler for the element.
-
-.. list-table::
-   :widths: auto
-
-   * - ``trait Handler``
-     - One associated type and one callback for each element type a
-       document can hold: ``type ParameterType;`` and ``fn
-       parameter_type(&mut self, parts: ParameterTypeParts<Self>) ->
-       Result<Self::ParameterType>``, and so on. The associated type is
-       what the handler makes of such an element; the callback makes it.
-   * - ``ParameterTypeParts<H>``, …
-     - What a callback gets: the element's attributes as values, its
-       text, and what the handler made of each child element (a choice
-       among children is a ``…ChoiceParts<H>`` enum). Parts of elements
-       with no complex children aren't generic.
-   * - ``Tree``
-     - The handler that makes the binding's structs. ``Document`` and
-       ``from_xml`` read with it, so ``parse(bytes, &mut Tree)`` gives
-       the same ``SpaceSystemType`` as ``Document::from_bytes``.
-   * - ``trait Observer``, ``Observing(observer)``
-     - Callbacks that see each element as ``Tree`` makes it, each doing
-       nothing unless overridden. ``Observing`` is the handler that
-       builds the tree and calls them; an observer's error stops reading.
-   * - ``tree_parameter_type(parts)``, …, ``trait TreeTypes``
-     - The conversions ``Tree`` and ``Observing`` share, from parts to the
-       binding's structs, for any handler whose types are those structs.
-
-A handler gives a type for every element type, since Rust has no defaults
-for associated types; the generated ``Tree`` implementation is a template
-to start from, and an element type a handler has no use for can be ``()``.
-An error a callback returns stops reading, and ``parse`` returns it.
-
-Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
-
-.. list-table::
-   :widths: auto
-
-   * - ``parse(data, handler)``, ``parse_file(path, handler)``
-     - Read a document, given as ``str`` or bytes-like UTF-8, or the one
-       in a file, calling the handler's methods, and give its root
-       ``SpaceSystemType``, as ``Document`` reads it
-   * - ``METHODS``
-     - The names of the methods a handler may have, one for each element
-       type, as ``Observer`` names its callbacks: ``parameter_type``,
-       ``space_system_type`` and so on
-
-A handler is any object. Its method for an element type is called with
-each element of the type as it is made, children before their parents,
-as an object of the class the tree uses; a method it lacks is a type it
-ignores, and what a method returns is ignored. An exception a method
-raises stops reading and is raised from ``parse``. The callbacks, like
-the reader, are the Rust: the binding generator writes the glue that
-calls a Python method for each of the Rust ``Observer``'s callbacks.
-
-.. code-block:: python
-
-   from tcsxtce_parse.handler import parse_file
-
-   class Parameters:
-       def parameter_type(self, p):
-           print(p.name, p.parameter_type_ref)
-
-   root = parse_file("sat.xtce", Parameters())
-
-C and C++ (``#include <tcsxtce.h>``, link with ``libtcsxtce-parse``):
-a document is read into a tree of C structs, generated from the schema
-(see `Generated data structures`_), which the library owns and frees, or
-by typed callbacks. Both read with the Rust reader, so errors are Rust's.
-
-.. list-table::
-   :widths: auto
-
-   * - ``xtce_space_system_type* xtce_read(xml, len, obs, ctx, &err)``
-     - Read a document into a tree; NULL on failure. ``obs``, an
-       ``xtce_observer*`` or NULL, is called with each element as it is
-       made, with ``ctx``
-   * - ``xtce_space_system_type* xtce_read_file(path, obs, ctx, &err)``
-     - Same, from a file
-   * - ``int xtce_observe(xml, len, obs, ctx, &err)``
-     - Read by callbacks alone; ``XTCE_PARSE_OK``, the status a callback
-       stopped reading with, or ``XTCE_PARSE_FAILED``
-   * - ``void xtce_tree_free(tree)``
-     - Free a tree the library made, and every struct and string in it
-   * - ``xtce_xml* xtce_write(tree, indent, &err)``
-     - Write a tree, the library's or the program's own, as XML:
-       ``x->bytes``, ``x->len``; NULL on failure
-   * - ``void xtce_xml_free(xml)``
-     - Free what ``xtce_write`` wrote
-   * - ``int xtce_tree_equal(a, b, &err)``
-     - 1 if two trees hold the same document, 0 if not
-   * - ``char* xtce_string_new(s)``, ``void xtce_string_free(s)``
-     - A string of the library's, for a tree it frees to hold
-   * - ``xtce_schema_version()``, ``xtce_namespace()``,
-       ``xtce_root_element()``
-     - Schema information
-
-A function that fails fills in the ``xtce_parse_error`` it was given, if
-not NULL: ``message``, ``line`` and ``column``, as in Rust.
-
-A tree the library makes is the library's: what a program puts in it must
-be the library's too, a string from ``xtce_string_new`` or a part of a
-tree it frees no longer. A tree a program makes in its own memory, such as
-a zeroed ``xtce_space_system_type`` with ``name`` set, may be written and
-compared, but not freed by the library.
-
-The typed callbacks are a struct, ``xtce_observer``, of one function
-pointer for each element type a document can hold, named for the type:
-
-.. code-block:: c
-
-   static int on_parameter(void* ctx, const xtce_parameter_type* p) {
-           printf("%s\n", p->name);
-           return 0;          /* or a positive status, which stops reading */
-   }
-
-   xtce_observer obs = {0};
-   obs.parameter_type = on_parameter;
-   xtce_observe(xml, len, &obs, NULL, &err);
-
-Each callback not NULL is called with each element of its type as the
-element is made, children before their parents, as Rust's ``Observer``
-is; it may read the element but not keep it.
-
-Threads: any number of threads may read documents at once; a callback is
-called on the thread that reads. A tree is plain data, which any number
-of threads may read, write as XML or compare at once while none changes
-or frees it.
-
-C++23 uses the same functions through the same header, in namespace
-``tcsxtce``; each call that can fail gives a ``std::expected`` whose
-error is a ``tcsxtce::Error``, with ``message()``, ``line()`` and
-``column()`` (``status()`` is ``XTCE_DYN_STATUS_READ``):
-
-.. list-table::
-   :widths: auto
-
-   * - ``tcsxtce::Tree``
-     - A tree the library made, which frees it; ``*t`` and ``t->`` give
-       its root ``xtce_space_system_type``
-   * - ``Tree::read(std::string_view, obs = nullptr, ctx = nullptr)``,
-       ``Tree::read_file(path, ...)``
-     - Read a document into a ``Tree``
-   * - ``tcsxtce::write(const xtce_space_system_type&, indent = true)``
-     - Write a tree as XML, a ``std::string``
-
-Python (``tcsxtce_parse.Document``):
-
-.. list-table::
-   :widths: auto
-
-   * - ``Document(root=None, *, input_capacity=..., output_capacity=..., indent=True)``
-     - Wrap ``root`` (an empty ``SpaceSystemType`` by default) and preallocate both buffers
-   * - ``root``, ``indent``
-     - Attributes
-   * - ``Document.from_bytes(data)``, ``Document.from_file(path)``
-     - Parse a document
-   * - ``load(data)``, ``read_from(stream)``
-     - Replace ``root`` by parsing
-   * - ``serialize() -> memoryview``
-     - View of a copy of the output buffer; use it in a ``with`` block
-   * - ``to_bytes() -> bytes``, ``write_to(stream)``
-     - Serialize to a copy or a stream
-   * - ``input``, ``output``
-     - The managed buffers (properties)
-   * - ``close()``, ``with Document(...) as doc:``
-     - Release the buffers early
-
-``tcsxtce_parse.to_xml`` and ``tcsxtce_parse.from_xml`` work like their
-Rust counterparts. Errors are raised as ``tcsxtce.XtceError`` (a
-``ValueError``), which ``tcsxtce_parse`` gives too, with ``message`` and
-``line`` attributes.
-
-Generated data structures
--------------------------
-
-Every complex type in ``SpaceSystem.xsd`` becomes a record. Type names
-match the schema (``SpaceSystemType``, ``IntegerParameterType``, ...).
-Field names are the snake_case form of the XML names. Inherited content
-(``complexContent`` extensions) is copied into the derived record.
-
-.. list-table::
-   :header-rows: 1
-   :widths: auto
-
-   * - XSD
-     - Rust
-     - C and C++
-     - Python
-   * - complex type
-     - ``struct``
-     - ``struct``, ``xtce_`` and the type's name in snake case
-     - ``@dataclass``
-   * - ``<choice>``
-     - ``enum``
-     - ``struct`` of a ``kind`` and a pointer for each alternative
-     - dataclass with ``name`` and ``value``
-   * - enumeration
-     - ``enum``
-     - ``int32_t`` typedef and ``XTCE_<TYPE>_<VALUE>`` constants
-     - ``str`` ``Enum``
-   * - optional element or attribute
-     - ``Option<T>``
-     - ``T*``, NULL when absent
-     - ``Optional[T]``
-   * - repeated element
-     - ``Vec<T>``
-     - ``T*`` and ``size_t <name>_len``
-     - ``list[T]``
-   * - recursive field
-     - ``Box<T>``
-     - ``T*``
-     - plain reference
-   * - string, dates, durations, hexBinary, unions
-     - ``String``
-     - ``char*``, NUL-terminated UTF-8
-     - ``str``
-   * - boolean
-     - ``bool``
-     - ``bool``
-     - ``bool``
-   * - long, integer / int / unsignedShort
-     - ``i64`` / ``i32`` / ``u16``
-     - ``int64_t`` / ``int32_t`` / ``uint16_t``
-     - ``int``
-   * - double
-     - ``f64``
-     - ``double``
-     - ``float``
-
-Choices:
-
-* **Rust**: an ``enum`` with one variant per alternative, for example
-  ``EntryListChoice::ParameterRefEntry(ParameterRefEntryType)``.
-* **C and C++**: a struct whose ``kind`` is a constant naming the
-  alternative it holds, such as ``XTCE_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY``,
-  and a pointer for each alternative, all NULL but that one's.
-* **Python**: a dataclass with ``name`` (the element name) and ``value``,
-  plus class-method constructors such as
-  ``EntryListChoice.parameter_ref_entry(v)``.
-
-Every record and choice has a default value that is schema-valid where
-the schema allows (in C, a zeroed struct is a start, but a required
-string or choice must still be set). Every language compares trees
-(``xtce_tree_equal`` in C). Each record reads and writes itself as XML
-(``XmlElement`` in Rust, ``to_xml``/``from_xml`` in Python); C reads and
-writes whole documents. Usually you don't call these directly.
-
-Example (Rust):
-
-.. code-block:: rust
-
-   use tcsxtce_parse::{Document, SpaceSystemType};
-
-   let mut doc = Document::from_bytes(&std::fs::read("sat.xtce")?)?;
-   println!("{}", doc.root.name);
-   doc.root.short_description = Some("updated".into());
-   let bytes: &[u8] = doc.serialize()?;   // view of the managed buffer
-
-Behaviour
----------
-
-* The binding follows XTCE 1.3 strictly. Documents written for older
-  versions are rejected wherever the schema changed, and errors give the
-  line number.
-* Elements are matched by local name; the namespace URI is not checked.
-* Pattern, range and ``xs:key`` constraints are not checked. Use
-  ``xmllint`` with ``references/catalog.xml`` for full validation. (The
-  parser checks the ``xs:key`` constraints: see Name
-  references under `Supported XTCE`_.)
-* Schema defaults are not filled in, so documents round-trip as written.
-* Comments, processing instructions and attributes in other namespaces
-  (such as ``xsi:schemaLocation``) are not preserved.
-* Doubles are written in their shortest round-trip form (Python ``repr``
-  style), identically in every language.
-
-
-Packet codecs
-=============
 
 Overview
 --------
@@ -915,6 +389,7 @@ The generated code uses a small runtime: ``tcsxtce::packet`` in Rust,
 ``tcsxtce.packet`` in Python. ``libtcsxtce`` is the Rust runtime, built
 for C by ``rust/tcsxtce-c``.
 
+
 Running the parser
 ------------------
 
@@ -934,7 +409,7 @@ The parser, ``tcs-xtce``, is a Rust program, from the ``tcs-xtce`` crate
 checkout, ``make`` builds it as ``rust/target/release/tcs-xtce``, as
 does ``cd rust && cargo build --release --bin tcs-xtce``.
 
-.. list-table::
+.. list-table:: tcs-xtce's arguments and options
    :widths: auto
 
    * - ``INPUT...``
@@ -1026,6 +501,58 @@ A string always states its maximum, as XTCE requires. ``--skip-unsupported``
 warns of each construct it leaves out too. ``--fatal-warnings`` turns every
 warning into a failure, for a build that must know each buffer's size.
 
+
+Missions in several documents
+-----------------------------
+
+Large missions often split their XTCE across documents: one of data types,
+one of the packet header, and one per service or application, each building
+on the others. Yamcs loads such a mission from a list of documents, and
+``tcs-xtce`` reads it the same way. The root SpaceSystem of each document
+sits at the top of one tree, so a reference in one document can name a
+definition in another (the ``split-mission`` example, under `Examples`_,
+is one such mission):
+
+.. code-block:: xml
+
+   <!-- dt.xtce -->
+   <SpaceSystem name="dt"> ... <IntegerParameterType name="uint16"> ...
+
+   <!-- pus.xtce -->
+   <SpaceSystem name="PUS"> ... <SequenceContainer name="pus-tm"> ...
+
+   <!-- pus17.xtce -->
+   <SpaceSystem name="PUS17"> ...
+     <SequenceContainer name="are-you-alive-report">
+       <BaseContainer containerRef="/PUS/pus-tm"> ...
+       <ParameterRefEntry parameterRef="..."/> <!-- of type /dt/uint16 -->
+
+* An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
+  document's root SpaceSystem.
+* A relative path, such as ``../cfs-ccsds/cfs-cmd``, names exactly what
+  it points to from the SpaceSystem it appears in, as XTCE and the
+  Element Description (3.3.1 b: "a qualified NameReference refers to an
+  item specifically pointed to by the path") say. Yamcs also looks one
+  that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
+  up from each enclosing SpaceSystem, to the top of the tree, which
+  documents written for it rely on; tcs-xtce doesn't, as it departs
+  from XTCE, so such a document needs ``../cfs-ccsds/cfs-cmd``
+  or an absolute path.
+* An unqualified name is looked up in the SpaceSystem it appears in and
+  then in each enclosing one, as the Element Description (3.3.1 a)
+  says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
+  alone, as the schema says (see `Resolving open issues:
+  --resolve-open`_).
+* Two documents can't have root SpaceSystems with the same name.
+
+Code is generated for the packets of every document, in one file. List the
+documents in the order they build on each other (types, headers, then
+services), since the mission, the default C ``--prefix`` and the generated
+module's description are named for the last; the order changes nothing
+else. Two programs agree on the mission's packets when they used the same
+set of documents, which the digest of the set checks (see `xtce-digest`_).
+
+
 Mistakes in the documents
 -------------------------
 
@@ -1061,7 +588,7 @@ loop does. Mistakes are
   supported, a backreference or look-around, is unsupported instead).
 
 ``AncillaryData`` whose name starts ``tcs-xtce.`` is not a mistake but
-unsupported (see `Possible Future Extensions`_).
+unsupported (see Ancillary data under `Supported XTCE`_).
 
 The parser checks every parameter type, argument type, parameter and
 algorithm, whether or not anything uses it: a mistake in one that nothing
@@ -1092,55 +619,6 @@ Mistakes are their own class of error
 everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
 in C and ``InvalidError``, a ``ValueError``, in Python.
 
-Missions in several documents
------------------------------
-
-Large missions often split their XTCE across documents: one of data types,
-one of the packet header, and one per service or application, each building
-on the others. Yamcs loads such a mission from a list of documents, and
-``tcs-xtce`` reads it the same way. The root SpaceSystem of each document
-sits at the top of one tree, so a reference in one document can name a
-definition in another (the ``split-mission`` example, under `Examples`_,
-is one such mission):
-
-.. code-block:: xml
-
-   <!-- dt.xtce -->
-   <SpaceSystem name="dt"> ... <IntegerParameterType name="uint16"> ...
-
-   <!-- pus.xtce -->
-   <SpaceSystem name="PUS"> ... <SequenceContainer name="pus-tm"> ...
-
-   <!-- pus17.xtce -->
-   <SpaceSystem name="PUS17"> ...
-     <SequenceContainer name="are-you-alive-report">
-       <BaseContainer containerRef="/PUS/pus-tm"> ...
-       <ParameterRefEntry parameterRef="..."/> <!-- of type /dt/uint16 -->
-
-* An absolute reference, such as ``/PUS/pus-tm``, starts with the name of a
-  document's root SpaceSystem.
-* A relative path, such as ``../cfs-ccsds/cfs-cmd``, names exactly what
-  it points to from the SpaceSystem it appears in, as XTCE and the
-  Element Description (3.3.1 b: "a qualified NameReference refers to an
-  item specifically pointed to by the path") say. Yamcs also looks one
-  that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
-  up from each enclosing SpaceSystem, to the top of the tree, which
-  documents written for it rely on; tcs-xtce doesn't (see `Possible
-  Future Extensions`_), so such a document needs ``../cfs-ccsds/cfs-cmd``
-  or an absolute path.
-* An unqualified name is looked up in the SpaceSystem it appears in and
-  then in each enclosing one, as the Element Description (3.3.1 a)
-  says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
-  alone, as the schema says (see `Resolving open issues:
-  --resolve-open`_).
-* Two documents can't have root SpaceSystems with the same name.
-
-Code is generated for the packets of every document, in one file. List the
-documents in the order they build on each other (types, headers, then
-services), since the mission, the default C ``--prefix`` and the generated
-module's description are named for the last; the order changes nothing
-else. Two programs agree on the mission's packets when they used the same
-set of documents, which the digest of the set checks (see `xtce-digest`_).
 
 Code without dynamic allocation
 -------------------------------
@@ -1193,6 +671,7 @@ The run-time codec
    without allocating. The Python bridge makes Python objects on every
    call, so the option governs only the core codec beneath it. See
    `Run-time Codec Design <runtime-codec-design.html>`__.
+
 
 Size report
 -----------
@@ -1273,6 +752,15 @@ Using the generated code:
 (``tests/mission/demo.xtce``) into ``rust/tests/mission/demo.rs``,
 ``cpp/tests/mission/demo.h`` and ``python/tests/mission/demo.py``.
 
+
+Using the generated code
+========================
+
+What the generated code holds, in each language, and the runtime it
+runs on: the packet types and their methods, the codec that encodes and
+decodes them, the errors they report, and the libraries beside them.
+
+
 Generated packet types
 ----------------------
 
@@ -1308,7 +796,7 @@ written automatically and ignored when decoding.
 
 Field types:
 
-.. list-table::
+.. list-table:: Field types in each language
    :header-rows: 1
    :widths: auto
 
@@ -1527,8 +1015,7 @@ Where a standard construct sizes an entry from the field, as a
 ``DynamicValue`` that refers to it does, encoding works the field out
 from that entry, as it does for any size field: the demo's ``Poke``
 sizes its ``Data`` from ``PacketLength``, so ``PacketLength`` is not a
-field of ``Poke``'s struct. (tcs-xtce once had an extension that made
-any length field computed; see `Possible Future Extensions`_.)
+field of ``Poke``'s struct.
 
 Integer field widths come from the *encoding*: an 11-bit unsigned field
 is a ``u16``, and a 12-bit sign-magnitude field is an ``i16``. Floats
@@ -1575,6 +1062,7 @@ command) in the tree, in document order:
 * **Python**: ``class CCSDSPacketKind`` with ``MEMBERS``. Its ``decode``
   returns an instance of the matching member class.
 
+
 Methods
 -------
 
@@ -1584,7 +1072,7 @@ Every packet struct and kind has the members below. Rust implements the
 In C/C++ they are macros and ``static inline`` functions named after the
 type, shown here for ``T`` = ``demo_Housekeeping``.
 
-.. list-table::
+.. list-table:: A packet type's methods
    :header-rows: 1
    :widths: auto
 
@@ -1664,6 +1152,7 @@ Encoding checks every criterion that involves a field (for example the
 demo's ``Temperature < 40`` for ``ScienceHousekeeping``). It writes the
 fixed values and fails with ``Mismatch`` if a criterion doesn't hold.
 
+
 The codec
 ---------
 
@@ -1738,6 +1227,7 @@ Python (``tcsxtce.packet.Codec``):
 and the properties ``input``, ``output``, ``input_capacity`` and
 ``output_capacity``.
 
+
 Batches
 -------
 
@@ -1759,7 +1249,7 @@ caller gives; each packet type ``T`` has ``T_batch_add`` and
 ``T_batch_next``. The C/C++ functions return ``0`` or an ``XTCE_PK_*``
 error code, filling in ``err``, the last argument, which may be ``NULL``.
 
-.. list-table::
+.. list-table:: The batch functions
    :header-rows: 1
    :widths: auto
 
@@ -1837,6 +1327,7 @@ error code, filling in ``err``, the last argument, which may be ``NULL``.
 
 Reading or loading a batch starts decoding again at its first packet.
 
+
 Errors
 ------
 
@@ -1849,7 +1340,7 @@ every language: ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
 formats the message.
 
-.. list-table::
+.. list-table:: The kinds of error
    :header-rows: 1
    :widths: auto
 
@@ -1903,6 +1394,7 @@ formats the message.
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
 
+
 Canonical text
 --------------
 
@@ -1924,6 +1416,367 @@ language. The cross-language tests compare it directly.
 * Aggregates are written as ``{x=1, y=-2}``, with the members' field
   names.
 * Absent optional fields are written as ``none``.
+
+
+Integers of any size
+--------------------
+
+Rust has integers of up to 128 bits, and C and C++ of up to 64. For
+wider ones, the Rust runtime uses the `bnum <https://docs.rs/bnum>`_
+crate, and the C and C++ runtime the ``xtce_bn_`` functions of
+``tcsxtce.h``, which ``libtcsxtce`` defines in Rust (``tcsxtce::bn``) to
+mirror bnum, so that all of them hold and compute such integers alike.
+Python's ``int`` has no size limit; the Python runtime, which is the
+Rust one, takes integer fields of up to 8192 bits.
+
+The functions compile as C11 and as C++, allocate nothing, and work on
+integers of ``n`` bytes held least significant first, two's complement
+when signed. Each is named after the bnum method it mirrors
+(``xtce_bn_wrapping_add`` is bnum's ``wrapping_add``) and takes its
+integers as byte pointers with their size and signedness:
+
+.. code-block:: c
+
+   #include <tcsxtce.h>
+
+   XTCE_BN_TYPEDEF(u256, 32);  /* typedef struct { uint8_t bytes[32]; } */
+
+   u256 a, b, sum;
+   xtce_bn_from_str_radix(a.bytes, 32, false, "1e40", 4, 16);
+   xtce_bn_from_u64(b.bytes, 32, 1);
+   if (xtce_bn_overflowing_add(sum.bytes, a.bytes, b.bytes, 32, false))
+           /* it overflowed */;
+
+They cover construction, casts between sizes, byte order, comparison,
+bit operations, shifts and rotations, counting bits, and addition,
+subtraction, multiplication, division (truncating and Euclidean),
+remainders, negation and absolute values, each in bnum's wrapping,
+overflowing, checked and saturating forms, and parsing and formatting in
+any radix from 2 to 36. ``overflowing_`` functions return whether the
+result overflowed, and ``checked_`` ones whether it succeeded. Functions
+that need room to work take a ``scratch`` buffer of ``n`` bytes; the
+header says which may not be given the same integer twice. Each is a
+macro over the library's function, which takes each integer as one
+``xtce_bytes_ref`` or ``xtce_bytes_mut``; the macro passes an operand that
+is the result itself as no bytes, so that the library never reads and
+writes the same integer through two arguments.
+
+Generated packets hold integers of more than 64 bits in these types (see
+"Integer encoding" under `Supported XTCE`_): bnum's, past 128 bits, in
+Rust, and in C structs declared with ``XTCE_BN_TYPEDEF``, ``demo_uint200``
+for a 200-bit unsigned integer, whose ``bytes`` the functions take.
+
+Sizes are whole bytes; bnum's third parameter, a width in bits that
+isn't, has no counterpart. ``make bnum-check`` checks the library
+against bnum (see `Testing`_). It also found one difference, kept
+deliberately: bnum 0.14's ``from_le_slice`` and ``from_be_slice`` give a
+signed integer the truncated bytes of a longer negative slice whose
+value doesn't fit (``I8::from_le_slice(&[0x05, 0xff])`` is ``Some(5)``,
+though the bytes are -251), where the library gives none.
+
+
+CCSDS time codes (tcsccsds)
+---------------------------
+
+.. warning::
+
+   tcsccsds is an alpha release. It is not fully tested, it is not
+   feature complete, and it is subject to rapid change. Until 1.0, any
+   change to its API changes the minor version number (0.1 to 0.2), so a
+   release that changes only the patch number never breaks code built
+   against it. Feedback is welcome, even at this stage: open an issue at
+   https://github.com/vomlehn/tcs-xtce/issues.
+
+tcsccsds is a second library, in ``ccsds/``, for CCSDS standards that XTCE
+knows nothing about. It doesn't depend on tcs-xtce: it is plain functions
+over bytes, which a packet codec can use as hooks, or any program can use
+by itself. It has the binary time codes of CCSDS 301.0-B-4, *Time Code
+Formats*:
+
+CUC (CCSDS Unsegmented time Code)
+   1 to 7 coarse octets of whole seconds, then 0 to 10 fine octets of
+   binary fractions of a second.
+
+CDS (CCSDS Day Segmented time code)
+   Days in 16 or 24 bits, milliseconds of the day in 32, and optionally
+   microseconds (16 bits) or picoseconds (32) of the millisecond.
+
+A time is seconds since the code's epoch, as a double: the CCSDS epoch
+(1958-01-01, TAI) or the agency's (the mission's), as the code's P-field,
+its preamble, says. A layout gives its P-field and decodes and encodes
+its T-field; decoding a time that starts with its P-field reads the layout
+from it. Decoding gives the octets read and the seconds; encoding gives
+the octets, rounding to the layout's unit, halves up, and gives nothing
+for a negative time or one the layout can't hold. A CDS time's
+milliseconds may reach a leap second's.
+
+.. list-table:: The time code libraries
+   :header-rows: 1
+   :widths: auto
+
+   * - Language
+     - Library
+     - Decode a time with its P-field
+   * - Rust
+     - crate ``tcsccsds``, ``tcsccsds::time``
+     - ``decode_cuc(&data) -> Option<(usize, f64)>``
+   * - C/C++
+     - ``ccsds/include/tcsccsds-time.h``, ``ccsds_`` names
+     - ``bool ccsds_decode_cuc(data, n, &k, &s)``
+   * - Python
+     - package ``tcsccsds``, ``tcsccsds.time``
+     - ``decode_cuc(data) -> (k, s) or None``
+
+The layouts are ``Cuc`` and ``Cds`` (``ccsds_cuc`` and ``ccsds_cds``),
+with ``pfield``, ``from_pfield``, ``decode_t``, ``encode_t`` and
+``encode``. In Rust and C, encoding into too small an output writes
+nothing and gives the octets it needs, more than the room given.
+
+**Exact times.** A double holds about a quarter of a microsecond at
+today's times, which is coarser than a CUC time of more than three fine
+octets or a CDS time of microseconds or picoseconds. So each code also has
+an exact form, in integers, that holds every time its layouts can:
+
+.. list-table:: The time codes' exact forms
+   :header-rows: 1
+   :widths: auto
+
+   * - Code
+     - Rust and Python
+     - C/C++
+     - Fields
+   * - CUC
+     - ``CucTime``
+     - ``ccsds_cuc_time``
+     - ``seconds``, and ``fraction``: the fraction of a second in units of
+       2\ :sup:`-80`, ten fine octets' worth. Rust holds it in a ``u128``
+       below 2\ :sup:`80`, Python in an ``int``, and C as ten octets, most
+       significant first; all three are the same number.
+   * - CDS
+     - ``CdsTime``
+     - ``ccsds_cds_time``
+     - ``day``; ``ms``, milliseconds of the day, below 86 401 000 for a
+       leap second's; ``picos``, picoseconds of the millisecond, below
+       10\ :sup:`9`.
+
+The layouts' ``decode_t_exact``, ``encode_t_exact`` and ``encode_exact``,
+and ``decode_cuc_exact`` and ``decode_cds_exact``
+(``ccsds_cuc_decode_t_exact`` and so on in C), are the exact decoders and
+encoders. Decoding is exact for every layout. Encoding is exact wherever
+the layout has the resolution, and otherwise rounds to its unit, halves
+up: a CUC fraction to its fine octets, carrying into the seconds, and CDS
+picoseconds to its microseconds or milliseconds, carrying into the
+milliseconds and the day. A time in a leap second carries into the next
+day only past the leap second. A field out of range, or a time the layout
+can't hold once rounded, gives nothing. ``to_seconds``
+(``ccsds_cuc_time_seconds`` and ``ccsds_cds_time_seconds``) converts an
+exact time to a double: the double decoders are the exact ones followed by
+it, except that a CDS microsecond layout divides microseconds rather than
+picoseconds, as it always has.
+
+**Calendar time codes.** ``calendar`` (``tcsccsds.calendar`` in Python,
+the ``ccsds_calendar``, ``ccsds_ccs`` and ASCII functions in C) has the
+codes that give a date and a time of day, usually UTC, held exactly as a
+``CalendarTime`` (``ccsds_calendar_time``): year 1 to 9999, month, day,
+hour, minute, second (60 in a leap second, which only ends a day, at
+23:59) and picoseconds.
+
+CCS (CCSDS Calendar Segmented time code)
+   An optional one-octet P-field, then BCD digits: the year in two octets,
+   the month and day in one each or the day of the year in two, the hour,
+   minute and second in one each, and 0 to 6 octets of two decimal digits
+   of a second, hundredths first. The layout is ``Ccs`` (``ccsds_ccs``),
+   with the same ``pfield``, ``from_pfield``, ``decode_t``, ``encode_t``
+   and ``encode`` as the binary codes, and ``decode_ccs``.
+
+ASCII time codes A and B
+   ``YYYY-MM-DDThh:mm:ss.d...dZ`` and ``YYYY-DDDThh:mm:ss.d...dZ``. The
+   fraction and the ``Z`` are optional; here a fraction has at most twelve
+   digits, a picosecond. ``parse_ascii`` reads one from the start of some
+   characters, saying how many it read and which code it was;
+   ``format_ascii`` writes one with as many fraction digits as asked.
+
+Decoding and parsing check every field: digits, a Gregorian date, and a
+second of 60 only at 23:59. Encoding and formatting round the picoseconds
+to the unit asked for, halves up, carrying through the calendar; a carry
+out of second 59 goes to the next minute, because the codes do not know
+which days had leap seconds.
+
+**TAI and UTC.** ``utc`` (``tcsccsds.utc``; ``ccsds_utc_to_tai`` and
+``ccsds_tai_to_utc`` in C) converts between a ``CalendarTime`` of UTC and a
+``TaiTime`` (``ccsds_tai_time``): seconds since the CCSDS epoch,
+1958-01-01T00:00:00 TAI, and picoseconds, exactly, with ``to_seconds`` for
+the binary codes' double encoders. It takes a table of leap seconds:
+``LEAP_SECONDS`` (``ccsds_leap_seconds_table``) is the IERS's
+``leap-seconds.list``, updated through Bulletin C and expiring on 28 June
+2027, with TAI - UTC at 37 seconds since 2017-01-01; a mission can give its
+own ``LeapSeconds`` as newer bulletins come. A second of 60 is accepted only
+before a midnight where TAI - UTC goes up, and converts to the one TAI
+second the leap second is. A time before 1972-01-01, when UTC took its
+present form, or from the table's expiry is refused: nobody can say how
+many leap seconds it is from TAI.
+
+``make ccsds-check`` runs ``tests/ccsds_check.sh``: Rust, C, C++ and
+Python decode and encode the cases of ``tests/ccsds/known.txt``, worked
+out by hand from the formats (extended P-fields, a leap second, rounding
+that carries, times a layout can't hold, the exact forms keeping every bit
+and picosecond, CCS and ASCII codes, and the leap second at the end of
+2016 and the table's expiry), and must give their results;
+on random cases from ``tests/ccsds_cases.py`` they must agree with each
+other.
+
+
+xtce-digest
+-----------
+
+``xtce-digest`` prints an MD5 digest of what each XTCE document given to
+it means, so that a change to a mission database that would change the
+generated data structures and methods can be noticed, and an edit that
+only rearranges the document can be told apart from one that doesn't.
+
+Two programs that exchange packets can use it to check that they were
+built from the same definition: if their documents have the same
+digest, they agree on every packet's fields, types and order (see
+`Exchanging data between programs`_).
+
+.. code-block:: sh
+
+   xtce-digest FILE...
+   xtce-digest --set FILE...
+
+   xtce-digest tests/mission/demo.xtce \
+       examples/simple-string/simple_string.xtce
+
+``xtce-digest`` is a Rust program, installed with the parser (see
+`Running the parser`_); in a checkout, ``make`` builds it as
+``rust/target/release/xtce-digest``. From Python,
+``tcsxtce_parse.digest``'s ``digest_file`` and ``digest_files`` compute
+the same digests, and its ``checked_digest`` checks the document as
+``xtce-digest`` does.
+
+It reads the files in the order given. For each one it prints the file
+name as given, a colon, a space and the digest, in hex:
+
+.. code-block:: text
+
+   tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
+
+Each file gets its own digest, computed afresh, so a file gives the same
+digest wherever it appears in the list. A file that can't be read, isn't
+well-formed XML or isn't valid XTCE is reported on standard error and
+ends the command with status 1; the files before it have been printed,
+and the ones after it are not read. Status 0 means every file was
+digested.
+
+A mission split across several documents (see `Missions in several
+documents`_) has one digest for the whole set, which ``--set`` prints,
+alone on a line. It is the MD5 digest of the documents' canonical
+encodings (described below), sorted by their bytes and joined. So the
+order the files are given in doesn't matter, a set of one document has
+that document's digest, and changing any document of the set changes it.
+Two programs built from the same set of documents get the same digest
+for it, though the digests of the individual documents would not tell
+them that a document is missing from one of the sets.
+
+Every runtime computes the same digest, so that a program in any
+language can compute its document's digest, send it, and compare it with
+the digest it receives. Each has functions that give the digest of a
+document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
+hex digits (to print):
+
+.. list-table:: The digest functions
+   :header-rows: 1
+   :widths: auto
+
+   * - Language
+     - Functions
+     - Errors
+   * - Rust (``tcsxtce_parse::digest``)
+     - ``digest_bytes(&[u8]) -> [u8; 16]``, ``digest(&[u8])``,
+       ``digest_string(&str)``, ``digest_file_bytes(path)``,
+       ``digest_file(path)``, ``hex(&[u8; 16])``; for a set,
+       ``digest_set_bytes(&[D])``, ``digest_set(&[D])`` (each ``D`` bytes),
+       ``digest_files_bytes(&[P])`` and ``digest_files(&[P])`` (each ``P``
+       a path); ``checked_digest(&[u8])``, which checks the document
+       first; ``encoding(&[u8])``, the canonical encoding
+     - ``Err(tcsxtce_parse::Error)``
+   * - C and C++ (``tcsxtce.h``, from ``libtcsxtce-parse``)
+     - ``xtce_digest_bytes(data, len, out, &err)``,
+       ``xtce_digest(data, len, hex, &err)``,
+       ``xtce_digest_string(text, hex, &err)``,
+       ``xtce_digest_file_bytes(path, out, &err)``,
+       ``xtce_digest_file(path, hex, &err)``,
+       ``xtce_digest_hex(out, hex)``; for a set,
+       ``xtce_digest_set_bytes(docs, n, out, &err)``,
+       ``xtce_digest_set(docs, n, hex, &err)`` (``docs`` an array of
+       ``xtce_bytes_ref``, which ``XTCE_REF(p, len)`` makes),
+       ``xtce_digest_files_bytes(paths, n, out, &err)`` and
+       ``xtce_digest_files(paths, n, hex, &err)``; in C++ also
+       ``tcsxtce::digest(std::string_view)``,
+       ``tcsxtce::digest_file(path)``, ``tcsxtce::digest_set(texts)``
+       (a ``std::span<const std::string_view>``) and
+       ``tcsxtce::digest_files(paths)`` (a
+       ``std::span<const std::string>``), each giving a
+       ``std::expected`` of the ``std::string``
+     - ``XTCE_PARSE_FAILED`` (-1) and ``err.message``, an
+       ``xtce_parse_error``; in C++, the ``tcsxtce::Error``
+   * - Python (``tcsxtce_parse.digest``, the Rust through an extension
+       module)
+     - ``digest_bytes(data)``, ``digest(data)``, ``digest_string(text)``,
+       ``digest_file_bytes(path)``, ``digest_file(path)``; for a set,
+       ``digest_set_bytes(documents)``, ``digest_set(documents)``,
+       ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
+       ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
+       in Rust. A document is ``str`` or bytes-like UTF-8, a path ``str``
+       or ``os.PathLike``, and a set any iterable
+     - ``XtceError``, and ``OSError`` for a file that can't be read
+
+.. code-block:: python
+
+   from tcsxtce_parse.digest import digest_file, digest_file_bytes
+
+   digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
+   digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
+
+The document must be well-formed XML 1.0 in UTF-8 whose root element is
+``SpaceSystem``; a document that declares another encoding, or has a
+DOCTYPE, is rejected. The functions but ``checked_digest`` don't check
+the document against the XTCE schema: ``xtce-digest`` does, before it
+digests each file. Computing
+a digest allocates memory, so programs that must not allocate compute it
+at start-up.
+
+The digest covers every element, attribute and piece of text, but not
+what leaves the document meaning the same:
+
+* comments and processing instructions;
+* whitespace (spaces, tabs, carriage returns and line feeds) between
+  elements, and at the start and end of text;
+* the order of attributes, and the namespace prefixes used;
+* the order of the children of an element that holds an unordered
+  collection: the nested ``SpaceSystem`` elements of a
+  ``SpaceSystem``, the ``…Set`` elements (``ParameterTypeSet``,
+  ``ParameterSet``, ``ContainerSet``, ``MetaCommandSet``,
+  ``ArgumentTypeSet``, ``AncillaryDataSet``, ``ValidRangeSet`` and the
+  others whose members are named or independent), and
+  ``ANDedConditions``, ``ORedConditions``, ``ComparisonList``,
+  ``ArgumentAssignmentList``, ``EnumerationList``,
+  ``EnumerationAlarmList`` and ``PolynomialCalibrator``. Their children
+  are taken in a fixed (sorted) order instead.
+
+The children of every other element keep their order, as it carries
+meaning: the entries of an ``EntryList``, the members of a
+``MemberList``, the dimensions of a ``DimensionList``, the arguments of
+an ``ArgumentList``, spline points, and the cases of a
+``DiscreteLookupList``, ``ContextCalibratorList`` or ``ContextAlarmList``,
+where the first match wins. The full list is ``UNORDERED`` in
+``rust/tcsxtce-parse/src/digest.rs``.
+
+The digest errs on the side of changing: anything a document says is
+covered, including descriptions, aliases and ancillary data, even where
+tcs-xtce ignores them. An attribute given its default value explicitly
+also changes the digest, though the meaning is the same.
+
 
 Runtime reference
 -----------------
@@ -2065,6 +1918,423 @@ Sizes from other fields
    read)``, ``check_size(value, n, field)`` and ``describe_list(values,
    describe)``, which the other languages generate inline.
 
+
+Examples
+========
+
+``examples/`` holds self-contained examples. Every example supports all
+four languages ``tcs-xtce`` generates: C, C++, Rust and Python 3, one for
+each ``--lang`` value. ``make examples`` fails if an example is missing
+one. Each has an XTCE file, a program per language that uses the code
+``tcs-xtce`` generates from it, a ``README.rst`` that explains the example
+and how to run each program, and a ``Makefile``. The C and C++ programs share one source
+file, which is compiled once as C11 against the ``--lang c`` header and once
+as C++20 against the ``--lang c++`` header. ``make`` in an example's
+directory, or ``make examples`` at the top level:
+
+* regenerates the code for all four languages if the XTCE file or the
+  generator changed;
+* builds and runs the C, C++, Rust and Python programs;
+* checks that their output is identical.
+
+Every example that sends packets first sends the 16-byte digest of its
+XTCE file, and the side that receives them checks it against the digest
+of its own copy before it reads a packet (see `Exchanging data between
+programs`_).
+
+``make html`` in an example's directory converts its ``README.rst`` into
+``index.html``. ``make`` in ``examples/`` itself does that for every
+example and for ``examples/README.rst``, the `index of examples
+<../examples/index.html>`__.
+
+The examples are:
+
+* `enum-labels <../examples/enum-labels/index.html>`__: a status whose
+  mode is an enumeration that its include conditions, a derived packet
+  and an alarm all compare by label, with a label for a range of values
+  and a value that no label names.
+* `housekeeping <../examples/housekeeping/index.html>`__: status packets
+  with a packet length field that the program sets, calibrated
+  temperatures, voltages and powers, and a field present only when a
+  heater is on, stored one after another in a stream and split apart
+  again by their length fields.
+* `simple-string <../examples/simple-string/index.html>`__: a structure
+  holding one string of up to 8 bytes, serialized into and deserialized
+  from managed buffers.
+* `split-mission <../examples/split-mission/index.html>`__: a rover's
+  PUS telemetry described in three documents (data types, packet headers
+  and the rover's packets), with types derived by ``baseType``, recorded
+  after the digest of the set of documents.
+* `to-from <../examples/to-from/index.html>`__: words of varying
+  length, with a leading size tag, written by the program in one language
+  and read by the program in another, for any pair of C, C++, Rust and
+  Python.
+* `variable-array <../examples/variable-array/index.html>`__: two
+  two-dimensional arrays whose dimensions both vary, the lines and words of
+  a paragraph, sent one after the other over one TCP connection from one
+  thread to another, each after its length.
+
+Each is summarized below; its README has the details.
+
+``housekeeping``
+----------------
+
+``examples/housekeeping/housekeeping.xtce`` describes a container,
+``Status``:
+
+::
+
+   PacketLength    16 bits   bytes after this field; set by the program
+   HeaterOn         4 bits   0 for false, anything else for true
+   Temperature     12 bits   raw / 16 - 50 degrees C
+   BusVoltage       8 bits   raw / 8 volts
+   HeaterPower     16 bits   raw / 64 watts, only when HeaterOn is true
+
+``PacketLength`` is a packet length field, an ordinary field of the
+structure (see `Generated packet types`_): the program sets it before
+encoding and checks it after decoding. ``Temperature``, ``BusVoltage``
+and ``HeaterPower`` have ``PolynomialCalibrator``\ s, so the structure
+holds degrees, volts and watts while the packet holds raw counts.
+``HeaterPower`` has an ``IncludeCondition`` on the boolean ``HeaterOn``,
+so it is optional: ``Option<f64>`` in Rust, ``has_heater_power`` and
+``heater_power`` in C/C++, and ``Optional[float]`` in Python.
+
+Each program starts a stream with the digest of ``housekeeping.xtce`` and
+encodes four readings into it, one packet after another, then walks the
+stream: it checks the digest against that of its own copy, then reads each
+packet's ``PacketLength`` to
+find where the packet ends, decodes it, and checks it against the reading,
+rounded to the nearest step of each calibrator. It then shows the errors
+for a missing heater power, a temperature out of range and a packet cut
+short, and its own check's for a wrong ``PacketLength``:
+
+::
+
+   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
+   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
+   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
+   encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
+
+See the `housekeeping README <../examples/housekeeping/index.html>`__ for
+more.
+
+``simple-string``
+-----------------
+
+``examples/simple-string/simple_string.xtce`` describes a container,
+``SimpleString``, holding one parameter, ``Text``. ``Text`` is a string
+that always occupies 64 bits and ends at a NUL byte, so it holds up to
+8 bytes:
+
+.. code-block:: xml
+
+   <StringParameterType name="String8Type">
+     <StringDataEncoding encoding="UTF-8">
+       <SizeInBits>
+         <Fixed><FixedValue>64</FixedValue></Fixed>
+         <TerminationChar>00</TerminationChar>
+       </SizeInBits>
+     </StringDataEncoding>
+   </StringParameterType>
+
+``tcs-xtce`` generates a ``SimpleString`` structure in each language:
+
+* Rust: ``struct SimpleString { pub text: String }``
+  (``rust/src/simple_string.rs``)
+* C/C++: ``simple_string_SimpleString``, whose ``text`` is a
+  ``simple_string_str8`` (``c/simple_string.h`` for C,
+  ``cxx/simple_string.h`` for C++)
+* Python: ``@dataclass class SimpleString`` with ``text: str``
+  (``python/simple_string.py``)
+
+Each has the methods described in `Methods`_. The Rust and Python
+programs use a ``Codec``, whose two buffers are preallocated to
+``MAX_BYTES`` (8). The C program (``c/main.c``) uses two arrays of
+``simple_string_SimpleString_MAX_BYTES`` bytes instead. Each program
+serializes several strings into the codec's output buffer and
+deserializes them from its input buffer. It shows that a 9-byte string
+fails with ``TooLong``, and that the buffers were never reallocated:
+
+::
+
+   serialize "Hi" -> 4869000000000000
+   deserialize 4869000000000000 -> SimpleString{text="Hi"}
+   serialize "ABCDEFGHI" -> error:TooLong (Text is too long for its encoding)
+   buffers reused without reallocation: true
+
+See the `simple-string README <../examples/simple-string/index.html>`__
+for more.
+
+``to-from``
+-----------
+
+``examples/to-from/to_from.xtce`` describes a container, ``Word``,
+holding one parameter, ``Text``. ``Text`` is a string of varying length
+with a 32-bit size tag before it. The tag and the string together occupy
+at most 288 bits, so a word holds up to 32 bytes:
+
+.. code-block:: xml
+
+   <StringParameterType name="WordType">
+     <StringDataEncoding encoding="UTF-8">
+       <Variable maxSizeInBits="288">
+         <LeadingSize sizeInBitsOfSizeTag="32"/>
+       </Variable>
+     </StringDataEncoding>
+   </StringParameterType>
+
+The example shows that code generated for one language reads what code
+generated for another wrote. Each language's program takes one argument.
+With ``write``, it writes the digest of ``to_from.xtce``, then serializes
+each of the 69 words of the lorem ipsum paragraph into a ``Word`` packet
+and writes the packets, to standard output. With ``read``, it checks the
+digest against that of its own ``to_from.xtce``, then reads packets from
+standard input, using each packet's
+size tag to find where it ends, and deserializes them. It prints each word
+as it arrives, with a space before every word but the first, and a newline
+when the input ends. It checks that every word arrives intact and in
+order, and exits with status 1 if one doesn't.
+
+The script ``examples/to-from/to-from`` takes two arguments, each ``c``,
+``c++``, ``rust`` or ``python``: the language that reads (to), then the
+language that writes (from). It prints them back on one line, then pipes
+the writer's output to the reader:
+
+::
+
+   $ ./to-from python c
+   to: python from: c
+   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
+   Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do ...
+
+``make`` in the example's directory checks that the four writers write the
+same bytes, and runs all 16 pairs of reader and writer.
+
+See the `to-from README <../examples/to-from/index.html>`__ for more.
+
+``variable-array``
+------------------
+
+``examples/variable-array/variable_array.xtce`` describes a container,
+``Paragraph``, holding two dimensions that both vary: copies of a
+repeated container, ``Line``, each an array of words. A count before each
+gives its number of elements, so every line can have its own number of
+words:
+
+::
+
+   LineCount               8 bits, 0 to 8
+   Line, LineCount times
+     WordCount             8 bits, 0 to 20
+     Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
+
+An array type can have only one dimension whose size varies (see
+"Arrays" under `Supported XTCE`_), and an aggregate member can't be an
+array (see "Aggregates"), so each line is a copy of a container,
+``Line``, holding ``WordCount`` and the array ``Words``, which
+``Paragraph`` repeats ``LineCount`` times:
+
+.. code-block:: xml
+
+   <SequenceContainer name="Line" abstract="true">
+     <EntryList>
+       <ParameterRefEntry parameterRef="WordCount"/>
+       <ArrayParameterRefEntry parameterRef="Words"/>
+     </EntryList>
+   </SequenceContainer>
+   <SequenceContainer name="Paragraph">
+     <EntryList>
+       <ParameterRefEntry parameterRef="LineCount"/>
+       <ContainerRefEntry containerRef="Line">
+         <RepeatEntry>
+           <Count>
+             <DynamicValue>
+               <ParameterInstanceRef parameterRef="LineCount"/>
+             </DynamicValue>
+           </Count>
+         </RepeatEntry>
+       </ContainerRefEntry>
+     </EntryList>
+   </SequenceContainer>
+
+``WordsType`` is sized by ``WordCount``. ``ValidRange``\ s
+on the two counts bound the arrays, and so ``MAX_BYTES`` (3049) and the
+size of the C structures.
+
+Each program builds two ``Paragraph``\ s from the lorem ipsum paragraph
+in five lines, one word per element: the first three lines, then the last
+two. One thread opens a TCP connection on the loopback interface, writes
+the digest of ``variable_array.xtce``, and, for each array, writes its
+length, then the whole ``Paragraph`` in a single write. The length is a second container in the same XTCE file, ``Length``,
+holding a 32-bit ``ByteCount``, so it too is encoded and decoded with the
+generated code. Another thread checks the digest against that of its own
+copy, then reads and decodes each 4-byte ``Length``,
+then reads that many bytes, deserializes the ``Paragraph`` and checks
+every line and word.
+It then prints each line, with spaces between the words,
+or exits with status 1 if anything differs. The lengths let the receiver
+find where each packet ends, since a TCP stream doesn't keep writes apart:
+
+::
+
+   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
+   Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
+   labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
+   laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
+   voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat
+   cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+See the `variable-array README <../examples/variable-array/index.html>`__
+for more.
+
+``enum-labels``
+---------------
+
+``examples/enum-labels/modes.xtce`` describes a probe's ``Status``, whose
+``Mode`` is an enumeration (``SAFE``, ``IDLE``, ``SCIENCE``,
+``DOWNLINK``, and ``TEST`` for the values 16 to 31). Everything that
+depends on the mode names a label: ``Target`` is there only in
+``SCIENCE`` mode and ``Station`` only in ``DOWNLINK`` mode, a
+``SafeStatus`` is a ``Status`` in ``SAFE`` mode (so its structure has no
+mode field), and the mode's alarm is a warning in ``SAFE`` mode and a
+watch in ``TEST`` mode:
+
+.. code-block:: xml
+
+   <ParameterRefEntry parameterRef="Target">
+     <IncludeCondition>
+       <Comparison parameterRef="Mode" value="SCIENCE"/>
+     </IncludeCondition>
+   </ParameterRefEntry>
+
+The programs name labels too, through the generated constants
+(``ModeType::SCIENCE``, ``probe_ModeType_SCIENCE``,
+``ModeType.SCIENCE``), so renumbering the modes changes the bytes on the
+wire and nothing else. They print the labels of a few values, encode a
+status in each mode, decode each as a ``StatusKind`` with its alarm, and
+decode a value in ``TEST``'s range and one that no label names, which
+decoding keeps:
+
+::
+
+   mode 20 is TEST
+   mode 40 has no label
+   ...
+   decode 000901 -> SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
+   decode 2850 -> Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
+
+See the `enum-labels README <../examples/enum-labels/index.html>`__ for
+more.
+
+``split-mission``
+-----------------
+
+``examples/split-mission`` describes a rover's PUS telemetry in three
+documents, as Yamcs's PUS example lays them out: ``dt.xtce`` holds data
+types, ``pus.xtce`` the CCSDS primary header and PUS telemetry secondary
+header, and ``rover.xtce`` the rover's housekeeping and event packets,
+derived from ``/PUS/pus-tm`` and picked by ``/PUS/pus-service`` and
+``/PUS/pus-subservice`` (see `Missions in several documents`_). Its types
+derive from ``dt.xtce``'s with ``baseType``, adding units and a
+``ValidRange``:
+
+.. code-block:: xml
+
+   <IntegerParameterType name="turns" baseType="/dt/uint16">
+     <ValidRange minInclusive="0" maxInclusive="1000"/>
+   </IntegerParameterType>
+
+The parser reads the three together, the documents others build on
+first, and names the mission ``Rover`` for the last. Each program checks
+that the digest of the set doesn't depend on the order of the
+documents, records three packets after it, and decodes them again as a
+``CcsdsKind``; a wheel turned 1001 times can't be encoded:
+
+::
+
+   set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
+   set digest: the same for rover.xtce, dt.xtce, pus.xtce
+   ...
+   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
+   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range or encoding)
+
+See the `split-mission README <../examples/split-mission/index.html>`__
+for more.
+
+
+Troubleshooting
+===============
+
+`Troubleshooting <troubleshooting.html>`__ is a page of its own: what
+goes wrong most often, from installing to exchanging data with other
+programs, each entry starting with the message you see, then what it
+means and what to do.
+
+
+What tcs-xtce supports
+======================
+
+The limits on sizes and numbers, which parts of XTCE tcs-xtce
+implements and how, what it doesn't implement, and other behaviour to
+know about.
+
+
+Limitations
+-----------
+
+These are the limits on sizes and numbers. The parts of XTCE that
+tcs-xtce doesn't implement are listed under `Not implemented`_, and
+other behaviour to know about under `Known limitations`_.
+
+Message size
+   tcs-xtce sets no limit of its own on a packet's size. Each generated
+   packet type gives the most bytes it can take, ``MAX_BYTES`` (in C,
+   the type's ``_MAX_BYTES``), worked out from its encodings, and a
+   buffer of that size always holds it. What bounds a packet whose size
+   varies is the maximum field size.
+
+Maximum field size
+   A value whose size, count or location another value gives takes at
+   most 64 KiB (65536 bytes) on the wire. A ``ValidRange`` on the size or
+   count field bounds it more tightly: see `Generated packet types`_. A
+   size or count past its bound fails with ``BadSize``.
+
+32-bit targets
+   A packet of more than 512 MiB (2\ :sup:`32` - 1 bits) builds on 64-bit
+   targets, but its generated C and Rust refuse to compile on 32-bit
+   ones.
+
+Integers
+   Integers of any width are decoded, encoded and compared, but sizes,
+   counts, locations, calibrators, algorithms and alarms compute with at
+   most 64 bits. Enumeration values are ``xs:long``, as XTCE gives them,
+   but an enumeration on a wider encoding holds any raw value.
+   Rust holds integers of up to 128 bits natively, and C and C++ of up
+   to 64; wider ones use the libraries under `Integers of any size`_.
+
+Floats
+   Engineering values are 64-bit doubles. Decoding a format with more
+   precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
+   64-bit and 128-bit ones and DEC's 64-bit D_floating) rounds to the
+   nearest double, and encoding rounds to the nearest value of the
+   format.
+
+Strings and binary
+   A string's size tag may be any size that fits in the string, but its
+   value is at most 64 bits: in a larger tag, the bits above those 64
+   are zero, and decoding fails with ``TooLong`` otherwise, as no string
+   is that long. Binary data of a fixed size may be any number of bits;
+   a size another value gives is in whole bytes.
+
+Batches
+   A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
+   32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
+   panics, and Python's ``Batch`` raises ``ValueError``. A C batch is kept
+   in a buffer the caller gives ``xtce_pk_batch_init``, which returns
+   ``XTCE_PK_NO_SPACE`` for one too small to hold the length, and uses no
+   more of a larger one than the length can count.
+
+
 Supported XTCE
 --------------
 
@@ -2096,10 +2366,11 @@ Parameter and argument types
    may have several entries of different values.
 
 Ancillary data
-   Ignored, but for ``AncillaryData`` whose name starts ``tcs-xtce.``:
-   names tcs-xtce once read as extensions of its own, so it refuses each
-   as unsupported rather than ignore what a document meant (see
-   `Possible Future Extensions`_). On a parameter, argument, type,
+   Ignored, as XTCE says, but for ``AncillaryData`` whose name starts
+   ``tcs-xtce.``: those names are kept for tcs-xtce's own use, and it
+   defines none, so a document that uses one was written for something
+   tcs-xtce can't do. It refuses each as unsupported rather than ignore
+   what the document meant. On a parameter, argument, type,
    container or meta-command, ``--skip-unsupported`` skips what holds
    it; on a ``SpaceSystem``, which would change every packet, it always
    fails the run.
@@ -2124,8 +2395,7 @@ Aggregates
    A member may not be an array. The documentation of ``MemberType`` in
    the XTCE 1.2 and 1.3 schemas says "References to an array data type
    is currently not supported", though the schemas accept such a member;
-   tcs-xtce refuses one as unsupported (see `Possible Future
-   Extensions`_). Members of their own, as the demo's ``Probes`` has
+   tcs-xtce refuses one as unsupported. Members of their own, as the demo's ``Probes`` has
    (``Gain0`` and ``Gain1``), or a repeated container, as the
    variable-array example's ``Line`` is, do instead.
 
@@ -2395,7 +2665,7 @@ Rounding to an integer
    is 2, -2.7 is -2), as Yamcs's ``ArgumentTypeProcessor`` does.
    ``--resolve-open rounding:half-away`` rounds every one half away from
    zero instead (2.5 is 3, -2.5 is -3, -0.5 is -1), with a negative value
-   for an unsigned integer out of range: tcs-xtce's rule before 0.8.0.
+   for an unsigned integer out of range.
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
@@ -2492,9 +2762,9 @@ Binary
 
    A ``SizeInBits`` of ``-1`` is refused as unsupported. The schema
    allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE gives it
-   no meaning; Yamcs reads it as "the size of the value given", and
-   tcs-xtce once read it as the rest of the packet (see `Possible Future
-   Extensions`_).
+   no meaning; Yamcs reads it as "the size of the value given" (see
+   `Extensions to XTCE in other implementations
+   <xtce-extensions.html>`__).
 
 Times
    ``AbsoluteTime`` and ``RelativeTime`` types with an integer or float
@@ -3074,18 +3344,20 @@ Alarms
    code as in the codec, though a generated array's elements are a flat
    list from 0.
 
-   ====================  ==============================================
-   Language              An entry
-   ====================  ==============================================
-   Rust                  ``pk::Alarm``: ``pattern``, ``index`` and
-                         ``rank`` (``indices()``), ``level``;
-                         ``name()`` formats as the name
-   C/C++                 ``xtce_pk_alarm``: ``pattern``,
-                         ``index[XTCE_PK_MAX_RANK]``, ``rank``,
-                         ``level``; ``xtce_pk_alarm_text(a, buf, cap)``
-                         writes the name like ``snprintf``
-   Python                ``(name, level)``, the name written out
-   ====================  ==============================================
+   .. table:: An alarm entry in each language
+
+      ====================  ==============================================
+      Language              An entry
+      ====================  ==============================================
+      Rust                  ``pk::Alarm``: ``pattern``, ``index`` and
+                            ``rank`` (``indices()``), ``level``;
+                            ``name()`` formats as the name
+      C/C++                 ``xtce_pk_alarm``: ``pattern``,
+                            ``index[XTCE_PK_MAX_RANK]``, ``rank``,
+                            ``level``; ``xtce_pk_alarm_text(a, buf, cap)``
+                            writes the name like ``snprintf``
+      Python                ``(name, level)``, the name written out
+      ====================  ==============================================
 
    The caller owns the list, made once at setup: in Rust
    ``pk::Alarms<N>`` with ``N`` at least the packet's ``ALARMS``, which
@@ -3383,7 +3655,7 @@ Custom algorithms
    ``CustomAlarm``'s own value, see Alarms) and ``Constant``\ s, in
    order, as doubles. The generated code has a place for each hook:
 
-   .. list-table::
+   .. list-table:: The algorithm hooks
       :header-rows: 1
       :widths: auto
 
@@ -3513,7 +3785,7 @@ Streams
    A stream type whose chain needs functions takes them when it is made,
    named for their streams (``scrambled_decode``, ``clear_invert``):
 
-   .. list-table::
+   .. list-table:: A stream type's functions
       :header-rows: 1
       :widths: auto
 
@@ -3612,6 +3884,7 @@ Name references
 Not supported
    See `Not implemented`_, which lists every construct the parser
    refuses as unsupported and every one it ignores.
+
 
 Not implemented
 ---------------
@@ -3717,8 +3990,7 @@ Features where XTCE is undefined, incomplete or contradictory
 
 High priority
    * A binary ``SizeInBits`` of ``-1``, which the schema allows and
-     XTCE gives no meaning (see Binary and `Possible Future
-     Extensions`_). Evidence: the Yamcs PUS documents' time type and
+     XTCE gives no meaning (see Binary). Evidence: the Yamcs PUS documents' time type and
      embedded commands, refused in 18 packets of documents that load;
      Yamcs gives it a reading of its own.
 
@@ -3774,8 +4046,8 @@ Low priority
      or an offset.
    * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
      one dimension from one.
-   * An aggregate member that is an array (see Aggregates and `Possible
-     Future Extensions`_), which the schema accepts and ``MemberType``'s
+   * An aggregate member that is an array (see Aggregates), which the
+     schema accepts and ``MemberType``'s
      documentation says is "not supported". Evidence: one Yamcs test
      document.
    * A size or count from a value that isn't an integer, from a value
@@ -3871,9 +4143,9 @@ Dropped extensions
    ``AncillaryData`` whose name starts ``tcs-xtce.`` (see Ancillary
    data), a string size from ``_yamcs_ignore`` where no parameter has
    that name, and a parameter reference such as ``Hdr/Version`` that
-   names an aggregate's member after a ``/``: the Yamcs dialect read
-   them, and tcs-xtce no longer does (see `Possible Future
-   Extensions`_). Evidence: two Yamcs test documents use
+   names an aggregate's member after a ``/``: Yamcs extensions (see
+   `Extensions to XTCE in other implementations
+   <xtce-extensions.html>`__). Evidence: two Yamcs test documents use
    ``_yamcs_ignore``.
 
 Ignored, without a warning
@@ -3973,143 +4245,6 @@ Readings of locations from an end, chosen with ``--resolve-open``
    `Resolving open issues: --resolve-open`_).
 
 
-Possible Future Extensions
---------------------------
-
-tcs-xtce once read some constructs that standard XTCE doesn't define,
-and once had resolutions of open points that went against what XTCE
-states, and has dropped them, so that it reads only what XTCE states. Each could
-come back as an extension that a document or the command line asks for.
-Until then each is refused as unsupported, with a message that names the
-construct and says it is "a tcs-xtce extension that was removed", so
-that a document written for it fails rather than means something else;
-``--skip-unsupported`` skips what uses one where it can (see `Not
-implemented`_).
-
-Packet length fields (``tcs-xtce.length``)
-   An ``AncillaryData`` named ``tcs-xtce.length`` on a parameter or
-   argument made it a packet length field, its value added to the
-   number of bytes after the field (-1 for the CCSDS packet length).
-   The field was left out of the generated struct: encoding filled it in
-   from the packet's size, and decoding ended the packet where it said,
-   failing with ``BadLength`` if the entries ended sooner. In an
-   included container it measured that container instead. Standard XTCE
-   can't say this: a ``DynamicValue`` can size a later entry from a
-   field, but nothing computes a field from the size of the entries
-   after it. The field is now an ordinary one, which the application
-   sets (see Packet length fields under `Generated packet types`_).
-
-The maximum field size (``tcs-xtce.max-field-bytes``)
-   An ``AncillaryData`` named ``tcs-xtce.max-field-bytes`` on a root
-   ``SpaceSystem`` set the most bytes a value whose size another value
-   gives may take, from 1 to 4294967295. XTCE has no such setting: it
-   bounds a size only by the ``ValidRange`` of the field that gives it.
-   The maximum is now fixed at 64 KiB; a ``ValidRange`` still bounds a
-   size more tightly.
-
-Dialects (``tcs-xtce.dialect`` and ``--dialect yamcs``)
-   An ``AncillaryData`` named ``tcs-xtce.dialect`` on a root
-   ``SpaceSystem``, or ``--dialect yamcs`` on the command line, read a
-   document as Yamcs does in four places:
-
-   * a transformed binary value's ``SizeInBits`` of ``-1``: the
-     decoding algorithm found the size, so entries could follow it.
-     XTCE gives ``-1`` no meaning (see the next entry);
-   * a string's ``Variable`` size from a ``ParameterInstanceRef`` to
-     ``_yamcs_ignore``, a name for no parameter, so that the
-     ``LeadingSize`` or ``TerminationChar`` alone gave the size. XTCE
-     1.3 says this directly: leave the ``DynamicValue`` out, as the
-     demo's ``RecLabel`` does. tcs-xtce refuses ``_yamcs_ignore`` only
-     when no parameter has that name;
-   * binary data of size ``-1`` whose type had an ``AncillaryData``
-     named ``Yamcs:EmbeddedTc``: a complete CCSDS packet, sized by its
-     own packet length field, which encoding filled in. Standard XTCE
-     can't size an entry from a field inside it. ``Yamcs:EmbeddedTc``
-     is now ignored, as other ancillary data is, and the size of
-     ``-1`` refused;
-   * a parameter reference such as ``Hdr/Version`` that named no
-     parameter: a member of the aggregate parameter ``Hdr``. XTCE names
-     a member as ``Hdr.Version``, and the refusal says so.
-
-   ``--dialect`` is now refused as a usage error, and
-   ``tcs-xtce.dialect`` as unsupported.
-
-Aggregate members of an array type
-   tcs-xtce decoded, encoded and named a member whose type is an array
-   (``Probes[1].Gains[0]``). The documentation of ``MemberType`` in the
-   XTCE 1.2 and 1.3 schemas says "References to an array data type is
-   currently not supported", though the schemas accept one, so other
-   tools may refuse it or read it otherwise. Such a member is now
-   refused; members of their own (``Gain0`` and ``Gain1`` in the demo's
-   ``ProbeType``) or a repeated container (the variable-array example's
-   ``Line``) express the same layouts.
-
-Other implementations' departures (``--resolve-open``)
-   ``--resolve-open`` once had resolutions that copied what Yamcs or
-   space_packet_parser do where they depart from a clear statement of
-   XTCE or the Element Description, so that tcs-xtce gave the values
-   they gave. Each is now refused as unsupported, with a message that
-   names it and the statement it departs from:
-
-   * ``bit-order:ignore``: ``bitOrder`` changed nothing, every field
-     being most significant bit first, as in both tools. Every encoding
-     has a ``bitOrder``, and the Element Description says which bit
-     ``leastSignificantBitFirst`` sends first (`ambiguous 1`_ is only
-     about whether that applies to each byte or the whole value).
-   * ``little-endian:yamcs``: a ``leastSignificantByteFirst`` value laid
-     out as a C bit field on a little-endian machine, as Yamcs lays it
-     out: bit ``i`` of the value is bit ``p + i`` of the packet, counted
-     from the least significant end of each byte. That takes bits outside
-     the value's location, which numbers bits in the order they are sent
-     for every other field: a 12-bit value at bit 3 occupies bits 3 to 14,
-     but Yamcs reads bits 0 to 4 and 9 to 15, overwriting the field
-     before it. It also ignored ``bitOrder``, and laid out whole bytes off
-     a byte boundary, and values of a byte or less, otherwise than XTCE
-     defines. Even restricted to the values XTCE leaves open (more than a
-     byte but not whole bytes, `undefined 3`_), it reads outside the
-     field, so no part of it is offered; ``little-endian:spp`` reads
-     those values within their bits.
-   * ``byte-order-mark:yamcs``: ``UTF-16`` and ``UTF-32`` as Java, and so
-     Yamcs, have them: ``UTF-32`` written with no byte order mark, and
-     either read without one. The schema and the Element Description say
-     the encoded bits "must be prepended with a Byte Order Mark". The
-     part that reads an open point, writing ``UTF-16`` big endian after
-     the mark whatever ``byteOrder`` says (`contradictory 1`_), is
-     ``byte-order-mark:big-endian``, which writes ``UTF-32`` so too, with
-     its mark.
-   * ``byte-order-mark:none``: no byte order mark written or looked for,
-     as space_packet_parser reads ``UTF-16`` and ``UTF-32``; the same
-     statement.
-   * ``container-size:none``: a command container's ``BinaryEncoding``
-     ``SizeInBits`` didn't pad the command, as in Yamcs, which doesn't read
-     a container's ``BinaryEncoding``. The schema says the size is "only
-     needed to "force" the bit length of the container to be a fixed
-     value"
-     (`ambiguous 9`_ is only about which entries it counts).
-   * ``name-path:yamcs``: a relative path that doesn't start with ``.``
-     or ``..`` was also looked up from each enclosing SpaceSystem, as
-     Yamcs looks it up. The Element Description says "a qualified
-     NameReference refers to an item specifically pointed to by the
-     path", and nothing says otherwise (`contradictory 29`_ is about
-     unqualified names). Such a reference can be written as an absolute
-     path, or from the SpaceSystem it is in.
-
-   `Issues with other XTCE implementations
-   <xtce-implementation-issues.html>`__ says what each tool does.
-
-Binary data that takes the rest of the packet (``SizeInBits`` of ``-1``)
-   A binary ``SizeInBits`` of ``-1`` took the rest of the packet, up to
-   the maximum field size, but the bits of fixed-size entries after it,
-   with a warning that only the packet's end bounded it. The schema
-   allows ``-1``, as a ``FixedValue`` is any ``xs:long``, but XTCE gives
-   it no meaning: Yamcs reads it as "the size of the value given". So it
-   is unsupported rather than wrong. A size from the packet length
-   field, as a ``DynamicValue`` with a ``LinearAdjustment``, says the
-   same in standard XTCE when the packet has such a field: the demo's
-   ``Poke`` and ``Tailed`` commands size their data so. A packet's own
-   transformed container without a ``SizeInBits`` still takes the rest
-   of the packet, as XTCE reads it.
-
 Where XTCE is undefined, ambiguous or contradictory
 ===================================================
 
@@ -4120,6 +4255,9 @@ XTCE's documents fall short in places in three ways:
   and the readings give different bits or values;
 * **contradictory**: two statements, or the schema and the text, say
   different things.
+
+Together these are the **UAC issues**, for undefined, ambiguous and
+contradictory.
 
 `Issues in the XTCE specifications <xtce-issues.html>`__ lists each of
 these points, numbered through each kind (as in "undefined 33" or
@@ -4237,8 +4375,7 @@ Types and encodings
     invalid data, so
     decoding and encoding refuse a raw value that no label of an
     enumeration lists with ``InvalidValue``;
-    ``--resolve-open unlisted-enum:accept`` keeps it, as tcs-xtce did
-    before 0.8.0. A range's label encodes as its first value, and a label
+    ``--resolve-open unlisted-enum:accept`` keeps it. A range's label encodes as its first value, and a label
     given twice as its first.
 14. .. _reading-undefined-14:
 
@@ -5006,8 +5143,7 @@ Alarms, algorithms and names
     **A received value outside its** ``ValidRange``
     (`contradictory 34`_). tcs-xtce fails on invalid data, so decoding
     refuses one with ``OutOfRange``, as encoding always has;
-    ``--resolve-open valid-range:accept`` decodes it, as tcs-xtce did
-    before 0.8.0.
+    ``--resolve-open valid-range:accept`` decodes it.
 35. .. _reading-contradictory-35:
 
     **Whether** ``ValidRange`` **applies to the raw or the calibrated
@@ -5227,19 +5363,13 @@ No resolution, default or not, goes against a clear statement of XTCE
 or of the Element Description that the other documents don't
 contradict: each reads a point that is undefined or ambiguous, or where
 the documents contradict each other. Those named for another
-implementation (``yamcs``) are its reading of such a point. The
-resolutions that copied another implementation's departure from a clear
-statement (``bit-order:ignore``, ``little-endian:yamcs``,
-``byte-order-mark:yamcs``, ``byte-order-mark:none``,
-``container-size:none`` and ``name-path:yamcs``) were removed: choosing
-one is refused as unsupported, with a message that names it and the
-statement it departs from (see `Possible Future Extensions`_). Where part
-of what one did reads an open point, that part is offered alone
-(``little-endian:spp`` and ``byte-order-mark:big-endian``).
+implementation (``yamcs``) are its reading of such a point. No
+resolution copies another implementation's departure from a clear
+statement of XTCE: each reads a point XTCE leaves open.
 
 The issues, each with its resolutions, the default first:
 
-.. list-table::
+.. list-table:: The open issues and their resolutions
    :header-rows: 1
    :widths: 18 18 64
 
@@ -5308,7 +5438,7 @@ The issues, each with its resolutions, the default first:
      - ``zero``
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
-       is written followed by a zero: tcs-xtce's reading before 0.8.0.
+       is written followed by a zero.
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
@@ -5382,14 +5512,14 @@ The issues, each with its resolutions, the default first:
        argument's ``ValidRangeSet``) with ``OutOfRange`` (`contradictory 34`_).
    * -
      - ``accept``
-     - Decoding takes it, as before 0.8.0; encoding still refuses it.
+     - Decoding takes it; encoding still refuses it.
    * - ``unlisted-enum``
      - ``refuse``
      - Decoding and encoding refuse an enumerated value that no label
        lists with ``InvalidValue`` (`undefined 13`_).
    * -
      - ``accept``
-     - Both take it, as before 0.8.0: the generated code keeps the raw
+     - Both take it: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
    * - ``calibration-precision``
      - ``libm``
@@ -5481,7 +5611,7 @@ and space_packet_parser's with
 ``little-endian:spp,charset-byte-order:byte-order``. Where either
 departs from a clear statement of XTCE, as both do in ignoring
 ``bitOrder``, tcs-xtce doesn't copy it, so their values differ from
-tcs-xtce's for such fields (see `Possible Future Extensions`_). Nor does
+tcs-xtce's for such fields. Nor does
 it copy what that page lists as their errors, or refuse what they
 refuse that tcs-xtce supports, such as integers of more than 64 bits,
 ``BCD``, byte order lists and strings off a byte boundary. XTCE Tools
@@ -5507,716 +5637,617 @@ The documents, packets and the values each implementation gave are in
 ``tests/interop``, and ``tests/interop/tools`` has the programs that ran
 Yamcs and space_packet_parser on them. With ``--resolve-open
 little-endian:spp``, tcs-xtce gives the values space_packet_parser gave
-for every most significant bit first packet. tcs-xtce once had
-resolutions that gave the same values as each for every packet; those
-that departed from XTCE were removed (see `Possible Future
-Extensions`_).
-
-Integers of any size
-====================
-
-Rust has integers of up to 128 bits, and C and C++ of up to 64. For
-wider ones, the Rust runtime uses the `bnum <https://docs.rs/bnum>`_
-crate, and the C and C++ runtime the ``xtce_bn_`` functions of
-``tcsxtce.h``, which ``libtcsxtce`` defines in Rust (``tcsxtce::bn``) to
-mirror bnum, so that all of them hold and compute such integers alike.
-Python's ``int`` has no size limit; the Python runtime, which is the
-Rust one, takes integer fields of up to 8192 bits.
-
-The functions compile as C11 and as C++, allocate nothing, and work on
-integers of ``n`` bytes held least significant first, two's complement
-when signed. Each is named after the bnum method it mirrors
-(``xtce_bn_wrapping_add`` is bnum's ``wrapping_add``) and takes its
-integers as byte pointers with their size and signedness:
-
-.. code-block:: c
-
-   #include <tcsxtce.h>
-
-   XTCE_BN_TYPEDEF(u256, 32);  /* typedef struct { uint8_t bytes[32]; } */
-
-   u256 a, b, sum;
-   xtce_bn_from_str_radix(a.bytes, 32, false, "1e40", 4, 16);
-   xtce_bn_from_u64(b.bytes, 32, 1);
-   if (xtce_bn_overflowing_add(sum.bytes, a.bytes, b.bytes, 32, false))
-           /* it overflowed */;
-
-They cover construction, casts between sizes, byte order, comparison,
-bit operations, shifts and rotations, counting bits, and addition,
-subtraction, multiplication, division (truncating and Euclidean),
-remainders, negation and absolute values, each in bnum's wrapping,
-overflowing, checked and saturating forms, and parsing and formatting in
-any radix from 2 to 36. ``overflowing_`` functions return whether the
-result overflowed, and ``checked_`` ones whether it succeeded. Functions
-that need room to work take a ``scratch`` buffer of ``n`` bytes; the
-header says which may not be given the same integer twice. Each is a
-macro over the library's function, which takes each integer as one
-``xtce_bytes_ref`` or ``xtce_bytes_mut``; the macro passes an operand that
-is the result itself as no bytes, so that the library never reads and
-writes the same integer through two arguments.
-
-Generated packets hold integers of more than 64 bits in these types (see
-"Integer encoding" under `Supported XTCE`_): bnum's, past 128 bits, in
-Rust, and in C structs declared with ``XTCE_BN_TYPEDEF``, ``demo_uint200``
-for a 200-bit unsigned integer, whose ``bytes`` the functions take.
-
-Sizes are whole bytes; bnum's third parameter, a width in bits that
-isn't, has no counterpart. ``make bnum-check`` checks the library
-against bnum (see `Testing`_). It also found one difference, kept
-deliberately: bnum 0.14's ``from_le_slice`` and ``from_be_slice`` give a
-signed integer the truncated bytes of a longer negative slice whose
-value doesn't fit (``I8::from_le_slice(&[0x05, 0xff])`` is ``Some(5)``,
-though the bytes are -251), where the library gives none.
+for every most significant bit first packet.
 
 
-CCSDS time codes (tcsccsds)
-===========================
+The XML binding
+===============
 
-.. warning::
+Documents
+---------
 
-   tcsccsds is an alpha release. It is not fully tested, it is not
-   feature complete, and it is subject to rapid change. Until 1.0, any
-   change to its API changes the minor version number (0.1 to 0.2), so a
-   release that changes only the patch number never breaks code built
-   against it. Feedback is welcome, even at this stage: open an issue at
-   https://github.com/vomlehn/tcs-xtce/issues.
+A ``Document`` holds a root ``SpaceSystemType`` together with an input
+buffer and an output buffer.
 
-tcsccsds is a second library, in ``ccsds/``, for CCSDS standards that XTCE
-knows nothing about. It doesn't depend on tcs-xtce: it is plain functions
-over bytes, which a packet codec can use as hooks, or any program can use
-by itself. It has the binary time codes of CCSDS 301.0-B-4, *Time Code
-Formats*:
+Rust (``tcsxtce_parse::Document``):
 
-CUC (CCSDS Unsegmented time Code)
-   1 to 7 coarse octets of whole seconds, then 0 to 10 fine octets of
-   binary fractions of a second.
-
-CDS (CCSDS Day Segmented time code)
-   Days in 16 or 24 bits, milliseconds of the day in 32, and optionally
-   microseconds (16 bits) or picoseconds (32) of the millisecond.
-
-A time is seconds since the code's epoch, as a double: the CCSDS epoch
-(1958-01-01, TAI) or the agency's (the mission's), as the code's P-field,
-its preamble, says. A layout gives its P-field and decodes and encodes
-its T-field; decoding a time that starts with its P-field reads the layout
-from it. Decoding gives the octets read and the seconds; encoding gives
-the octets, rounding to the layout's unit, halves up, and gives nothing
-for a negative time or one the layout can't hold. A CDS time's
-milliseconds may reach a leap second's.
-
-.. list-table::
-   :header-rows: 1
+.. list-table:: Rust's Document
    :widths: auto
 
-   * - Language
-     - Library
-     - Decode a time with its P-field
-   * - Rust
-     - crate ``tcsccsds``, ``tcsccsds::time``
-     - ``decode_cuc(&data) -> Option<(usize, f64)>``
-   * - C/C++
-     - ``ccsds/include/tcsccsds-time.h``, ``ccsds_`` names
-     - ``bool ccsds_decode_cuc(data, n, &k, &s)``
-   * - Python
-     - package ``tcsccsds``, ``tcsccsds.time``
-     - ``decode_cuc(data) -> (k, s) or None``
+   * - ``root: SpaceSystemType``
+     - The document's data (public field)
+   * - ``indent: bool``
+     - Pretty-print output (default ``true``)
+   * - ``Document::new(root)``
+     - Wrap ``root``; both buffers get ``DEFAULT_CAPACITY``
+   * - ``Document::with_capacity(root, input, output)``
+     - Wrap ``root`` with explicit buffer sizes
+   * - ``Document::from_bytes(&[u8]) -> Result<Document>``
+     - Parse a document
+   * - ``load(&mut self, &[u8]) -> Result<()>``
+     - Replace ``root`` by parsing, reusing the input buffer
+   * - ``read_from(&mut self, impl Read) -> Result<()>``
+     - Same, reading from a stream
+   * - ``serialize(&mut self) -> Result<&[u8]>``
+     - Write ``root`` into the output buffer; the slice is valid until the document changes
+   * - ``write_to(&mut self, impl Write) -> Result<()>``
+     - Serialize and write to a stream
+   * - ``input()``, ``output() -> &Buffer``
+     - The managed buffers
 
-The layouts are ``Cuc`` and ``Cds`` (``ccsds_cuc`` and ``ccsds_cds``),
-with ``pfield``, ``from_pfield``, ``decode_t``, ``encode_t`` and
-``encode``. In Rust and C, encoding into too small an output writes
-nothing and gives the octets it needs, more than the room given.
+``tcsxtce_parse::to_xml(&value, tag, &mut buf, indent)`` and
+``tcsxtce_parse::from_xml::<T>(bytes, tag)`` read and write any generated
+type as a stand-alone element.
 
-**Exact times.** A double holds about a quarter of a microsecond at
-today's times, which is coarser than a CUC time of more than three fine
-octets or a CDS time of microseconds or picoseconds. So each code also has
-an exact form, in integers, that holds every time its layouts can:
+Errors are ``tcsxtce_parse::Error { message, line, column }``. ``line`` is 1-based,
+or 0 when the error is not tied to a position in the input.
 
-.. list-table::
-   :header-rows: 1
+Reading with callbacks
+~~~~~~~~~~~~~~~~~~~~~~
+
+In Rust the reader is driven by a handler, so a program can build whatever
+structure it wants from a document instead of the binding's structs.
+``tcsxtce_parse::handler::parse(bytes, &mut h)`` reads a document, checks it
+against the schema, and calls the handler ``h`` once for each element it
+reads, bottom-up: it reads an element's attributes and children, calling
+the handler for each child first, then calls the handler for the element.
+
+.. list-table:: Rust's Handler and parse
    :widths: auto
 
-   * - Code
-     - Rust and Python
-     - C/C++
-     - Fields
-   * - CUC
-     - ``CucTime``
-     - ``ccsds_cuc_time``
-     - ``seconds``, and ``fraction``: the fraction of a second in units of
-       2\ :sup:`-80`, ten fine octets' worth. Rust holds it in a ``u128``
-       below 2\ :sup:`80`, Python in an ``int``, and C as ten octets, most
-       significant first; all three are the same number.
-   * - CDS
-     - ``CdsTime``
-     - ``ccsds_cds_time``
-     - ``day``; ``ms``, milliseconds of the day, below 86 401 000 for a
-       leap second's; ``picos``, picoseconds of the millisecond, below
-       10\ :sup:`9`.
+   * - ``trait Handler``
+     - One associated type and one callback for each element type a
+       document can hold: ``type ParameterType;`` and ``fn
+       parameter_type(&mut self, parts: ParameterTypeParts<Self>) ->
+       Result<Self::ParameterType>``, and so on. The associated type is
+       what the handler makes of such an element; the callback makes it.
+   * - ``ParameterTypeParts<H>``, …
+     - What a callback gets: the element's attributes as values, its
+       text, and what the handler made of each child element (a choice
+       among children is a ``…ChoiceParts<H>`` enum). Parts of elements
+       with no complex children aren't generic.
+   * - ``Tree``
+     - The handler that makes the binding's structs. ``Document`` and
+       ``from_xml`` read with it, so ``parse(bytes, &mut Tree)`` gives
+       the same ``SpaceSystemType`` as ``Document::from_bytes``.
+   * - ``trait Observer``, ``Observing(observer)``
+     - Callbacks that see each element as ``Tree`` makes it, each doing
+       nothing unless overridden. ``Observing`` is the handler that
+       builds the tree and calls them; an observer's error stops reading.
+   * - ``tree_parameter_type(parts)``, …, ``trait TreeTypes``
+     - The conversions ``Tree`` and ``Observing`` share, from parts to the
+       binding's structs, for any handler whose types are those structs.
 
-The layouts' ``decode_t_exact``, ``encode_t_exact`` and ``encode_exact``,
-and ``decode_cuc_exact`` and ``decode_cds_exact``
-(``ccsds_cuc_decode_t_exact`` and so on in C), are the exact decoders and
-encoders. Decoding is exact for every layout. Encoding is exact wherever
-the layout has the resolution, and otherwise rounds to its unit, halves
-up: a CUC fraction to its fine octets, carrying into the seconds, and CDS
-picoseconds to its microseconds or milliseconds, carrying into the
-milliseconds and the day. A time in a leap second carries into the next
-day only past the leap second. A field out of range, or a time the layout
-can't hold once rounded, gives nothing. ``to_seconds``
-(``ccsds_cuc_time_seconds`` and ``ccsds_cds_time_seconds``) converts an
-exact time to a double: the double decoders are the exact ones followed by
-it, except that a CDS microsecond layout divides microseconds rather than
-picoseconds, as it always has.
+A handler gives a type for every element type, since Rust has no defaults
+for associated types; the generated ``Tree`` implementation is a template
+to start from, and an element type a handler has no use for can be ``()``.
+An error a callback returns stops reading, and ``parse`` returns it.
 
-**Calendar time codes.** ``calendar`` (``tcsccsds.calendar`` in Python,
-the ``ccsds_calendar``, ``ccsds_ccs`` and ASCII functions in C) has the
-codes that give a date and a time of day, usually UTC, held exactly as a
-``CalendarTime`` (``ccsds_calendar_time``): year 1 to 9999, month, day,
-hour, minute, second (60 in a leap second, which only ends a day, at
-23:59) and picoseconds.
+Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
 
-CCS (CCSDS Calendar Segmented time code)
-   An optional one-octet P-field, then BCD digits: the year in two octets,
-   the month and day in one each or the day of the year in two, the hour,
-   minute and second in one each, and 0 to 6 octets of two decimal digits
-   of a second, hundredths first. The layout is ``Ccs`` (``ccsds_ccs``),
-   with the same ``pfield``, ``from_pfield``, ``decode_t``, ``encode_t``
-   and ``encode`` as the binary codes, and ``decode_ccs``.
-
-ASCII time codes A and B
-   ``YYYY-MM-DDThh:mm:ss.d...dZ`` and ``YYYY-DDDThh:mm:ss.d...dZ``. The
-   fraction and the ``Z`` are optional; here a fraction has at most twelve
-   digits, a picosecond. ``parse_ascii`` reads one from the start of some
-   characters, saying how many it read and which code it was;
-   ``format_ascii`` writes one with as many fraction digits as asked.
-
-Decoding and parsing check every field: digits, a Gregorian date, and a
-second of 60 only at 23:59. Encoding and formatting round the picoseconds
-to the unit asked for, halves up, carrying through the calendar; a carry
-out of second 59 goes to the next minute, because the codes do not know
-which days had leap seconds.
-
-**TAI and UTC.** ``utc`` (``tcsccsds.utc``; ``ccsds_utc_to_tai`` and
-``ccsds_tai_to_utc`` in C) converts between a ``CalendarTime`` of UTC and a
-``TaiTime`` (``ccsds_tai_time``): seconds since the CCSDS epoch,
-1958-01-01T00:00:00 TAI, and picoseconds, exactly, with ``to_seconds`` for
-the binary codes' double encoders. It takes a table of leap seconds:
-``LEAP_SECONDS`` (``ccsds_leap_seconds_table``) is the IERS's
-``leap-seconds.list``, updated through Bulletin C and expiring on 28 June
-2027, with TAI - UTC at 37 seconds since 2017-01-01; a mission can give its
-own ``LeapSeconds`` as newer bulletins come. A second of 60 is accepted only
-before a midnight where TAI - UTC goes up, and converts to the one TAI
-second the leap second is. A time before 1972-01-01, when UTC took its
-present form, or from the table's expiry is refused: nobody can say how
-many leap seconds it is from TAI.
-
-``make ccsds-check`` runs ``tests/ccsds_check.sh``: Rust, C, C++ and
-Python decode and encode the cases of ``tests/ccsds/known.txt``, worked
-out by hand from the formats (extended P-fields, a leap second, rounding
-that carries, times a layout can't hold, the exact forms keeping every bit
-and picosecond, CCS and ASCII codes, and the leap second at the end of
-2016 and the table's expiry), and must give their results;
-on random cases from ``tests/ccsds_cases.py`` they must agree with each
-other.
-
-
-xtce-digest
-===========
-
-``xtce-digest`` prints an MD5 digest of what each XTCE document given to
-it means, so that a change to a mission database that would change the
-generated data structures and methods can be noticed, and an edit that
-only rearranges the document can be told apart from one that doesn't.
-
-Two programs that exchange packets can use it to check that they were
-built from the same definition: if their documents have the same
-digest, they agree on every packet's fields, types and order (see
-`Exchanging data between programs`_).
-
-.. code-block:: sh
-
-   xtce-digest FILE...
-   xtce-digest --set FILE...
-
-   xtce-digest tests/mission/demo.xtce \
-       examples/simple-string/simple_string.xtce
-
-``xtce-digest`` is a Rust program, installed with the parser (see
-`Running the parser`_); in a checkout, ``make`` builds it as
-``rust/target/release/xtce-digest``. From Python,
-``tcsxtce_parse.digest``'s ``digest_file`` and ``digest_files`` compute
-the same digests, and its ``checked_digest`` checks the document as
-``xtce-digest`` does.
-
-It reads the files in the order given. For each one it prints the file
-name as given, a colon, a space and the digest, in hex:
-
-.. code-block:: text
-
-   tests/mission/demo.xtce: 6d2d1d775d75a68089fddade8e95c585
-
-Each file gets its own digest, computed afresh, so a file gives the same
-digest wherever it appears in the list. A file that can't be read, isn't
-well-formed XML or isn't valid XTCE is reported on standard error and
-ends the command with status 1; the files before it have been printed,
-and the ones after it are not read. Status 0 means every file was
-digested.
-
-A mission split across several documents (see `Missions in several
-documents`_) has one digest for the whole set, which ``--set`` prints,
-alone on a line. It is the MD5 digest of the documents' canonical
-encodings (described below), sorted by their bytes and joined. So the
-order the files are given in doesn't matter, a set of one document has
-that document's digest, and changing any document of the set changes it.
-Two programs built from the same set of documents get the same digest
-for it, though the digests of the individual documents would not tell
-them that a document is missing from one of the sets.
-
-Every runtime computes the same digest, so that a program in any
-language can compute its document's digest, send it, and compare it with
-the digest it receives. Each has functions that give the digest of a
-document in memory or in a file, as 16 bytes (to send) or as 32 lowercase
-hex digits (to print):
-
-.. list-table::
-   :header-rows: 1
+.. list-table:: Python's parse functions
    :widths: auto
 
-   * - Language
-     - Functions
-     - Errors
-   * - Rust (``tcsxtce_parse::digest``)
-     - ``digest_bytes(&[u8]) -> [u8; 16]``, ``digest(&[u8])``,
-       ``digest_string(&str)``, ``digest_file_bytes(path)``,
-       ``digest_file(path)``, ``hex(&[u8; 16])``; for a set,
-       ``digest_set_bytes(&[D])``, ``digest_set(&[D])`` (each ``D`` bytes),
-       ``digest_files_bytes(&[P])`` and ``digest_files(&[P])`` (each ``P``
-       a path); ``checked_digest(&[u8])``, which checks the document
-       first; ``encoding(&[u8])``, the canonical encoding
-     - ``Err(tcsxtce_parse::Error)``
-   * - C and C++ (``tcsxtce.h``, from ``libtcsxtce-parse``)
-     - ``xtce_digest_bytes(data, len, out, &err)``,
-       ``xtce_digest(data, len, hex, &err)``,
-       ``xtce_digest_string(text, hex, &err)``,
-       ``xtce_digest_file_bytes(path, out, &err)``,
-       ``xtce_digest_file(path, hex, &err)``,
-       ``xtce_digest_hex(out, hex)``; for a set,
-       ``xtce_digest_set_bytes(docs, n, out, &err)``,
-       ``xtce_digest_set(docs, n, hex, &err)`` (``docs`` an array of
-       ``xtce_bytes_ref``, which ``XTCE_REF(p, len)`` makes),
-       ``xtce_digest_files_bytes(paths, n, out, &err)`` and
-       ``xtce_digest_files(paths, n, hex, &err)``; in C++ also
-       ``tcsxtce::digest(std::string_view)``,
-       ``tcsxtce::digest_file(path)``, ``tcsxtce::digest_set(texts)``
-       (a ``std::span<const std::string_view>``) and
-       ``tcsxtce::digest_files(paths)`` (a
-       ``std::span<const std::string>``), each giving a
-       ``std::expected`` of the ``std::string``
-     - ``XTCE_PARSE_FAILED`` (-1) and ``err.message``, an
-       ``xtce_parse_error``; in C++, the ``tcsxtce::Error``
-   * - Python (``tcsxtce_parse.digest``, the Rust through an extension
-       module)
-     - ``digest_bytes(data)``, ``digest(data)``, ``digest_string(text)``,
-       ``digest_file_bytes(path)``, ``digest_file(path)``; for a set,
-       ``digest_set_bytes(documents)``, ``digest_set(documents)``,
-       ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
-       ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
-       in Rust. A document is ``str`` or bytes-like UTF-8, a path ``str``
-       or ``os.PathLike``, and a set any iterable
-     - ``XtceError``, and ``OSError`` for a file that can't be read
+   * - ``parse(data, handler)``, ``parse_file(path, handler)``
+     - Read a document, given as ``str`` or bytes-like UTF-8, or the one
+       in a file, calling the handler's methods, and give its root
+       ``SpaceSystemType``, as ``Document`` reads it
+   * - ``METHODS``
+     - The names of the methods a handler may have, one for each element
+       type, as ``Observer`` names its callbacks: ``parameter_type``,
+       ``space_system_type`` and so on
+
+A handler is any object. Its method for an element type is called with
+each element of the type as it is made, children before their parents,
+as an object of the class the tree uses; a method it lacks is a type it
+ignores, and what a method returns is ignored. An exception a method
+raises stops reading and is raised from ``parse``. The callbacks, like
+the reader, are the Rust: the binding generator writes the glue that
+calls a Python method for each of the Rust ``Observer``'s callbacks.
 
 .. code-block:: python
 
-   from tcsxtce_parse.digest import digest_file, digest_file_bytes
+   from tcsxtce_parse.handler import parse_file
 
-   digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
-   digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
+   class Parameters:
+       def parameter_type(self, p):
+           print(p.name, p.parameter_type_ref)
 
-The document must be well-formed XML 1.0 in UTF-8 whose root element is
-``SpaceSystem``; a document that declares another encoding, or has a
-DOCTYPE, is rejected. The functions but ``checked_digest`` don't check
-the document against the XTCE schema: ``xtce-digest`` does, before it
-digests each file. Computing
-a digest allocates memory, so programs that must not allocate compute it
-at start-up.
+   root = parse_file("sat.xtce", Parameters())
 
-The digest covers every element, attribute and piece of text, but not
-what leaves the document meaning the same:
+C and C++ (``#include <tcsxtce.h>``, link with ``libtcsxtce-parse``):
+a document is read into a tree of C structs, generated from the schema
+(see `Generated data structures`_), which the library owns and frees, or
+by typed callbacks. Both read with the Rust reader, so errors are Rust's.
 
-* comments and processing instructions;
-* whitespace (spaces, tabs, carriage returns and line feeds) between
-  elements, and at the start and end of text;
-* the order of attributes, and the namespace prefixes used;
-* the order of the children of an element that holds an unordered
-  collection: the nested ``SpaceSystem`` elements of a
-  ``SpaceSystem``, the ``…Set`` elements (``ParameterTypeSet``,
-  ``ParameterSet``, ``ContainerSet``, ``MetaCommandSet``,
-  ``ArgumentTypeSet``, ``AncillaryDataSet``, ``ValidRangeSet`` and the
-  others whose members are named or independent), and
-  ``ANDedConditions``, ``ORedConditions``, ``ComparisonList``,
-  ``ArgumentAssignmentList``, ``EnumerationList``,
-  ``EnumerationAlarmList`` and ``PolynomialCalibrator``. Their children
-  are taken in a fixed (sorted) order instead.
+.. list-table:: The C reading functions
+   :widths: auto
 
-The children of every other element keep their order, as it carries
-meaning: the entries of an ``EntryList``, the members of a
-``MemberList``, the dimensions of a ``DimensionList``, the arguments of
-an ``ArgumentList``, spline points, and the cases of a
-``DiscreteLookupList``, ``ContextCalibratorList`` or ``ContextAlarmList``,
-where the first match wins. The full list is ``UNORDERED`` in
-``rust/tcsxtce-parse/src/digest.rs``.
+   * - ``xtce_space_system_type* xtce_read(xml, len, obs, ctx, &err)``
+     - Read a document into a tree; NULL on failure. ``obs``, an
+       ``xtce_observer*`` or NULL, is called with each element as it is
+       made, with ``ctx``
+   * - ``xtce_space_system_type* xtce_read_file(path, obs, ctx, &err)``
+     - Same, from a file
+   * - ``int xtce_observe(xml, len, obs, ctx, &err)``
+     - Read by callbacks alone; ``XTCE_PARSE_OK``, the status a callback
+       stopped reading with, or ``XTCE_PARSE_FAILED``
+   * - ``void xtce_tree_free(tree)``
+     - Free a tree the library made, and every struct and string in it
+   * - ``xtce_xml* xtce_write(tree, indent, &err)``
+     - Write a tree, the library's or the program's own, as XML:
+       ``x->bytes``, ``x->len``; NULL on failure
+   * - ``void xtce_xml_free(xml)``
+     - Free what ``xtce_write`` wrote
+   * - ``int xtce_tree_equal(a, b, &err)``
+     - 1 if two trees hold the same document, 0 if not
+   * - ``char* xtce_string_new(s)``, ``void xtce_string_free(s)``
+     - A string of the library's, for a tree it frees to hold
+   * - ``xtce_schema_version()``, ``xtce_namespace()``,
+       ``xtce_root_element()``
+     - Schema information
 
-The digest errs on the side of changing: anything a document says is
-covered, including descriptions, aliases and ancillary data, even where
-tcs-xtce ignores them. An attribute given its default value explicitly
-also changes the digest, though the meaning is the same.
+A function that fails fills in the ``xtce_parse_error`` it was given, if
+not NULL: ``message``, ``line`` and ``column``, as in Rust.
+
+A tree the library makes is the library's: what a program puts in it must
+be the library's too, a string from ``xtce_string_new`` or a part of a
+tree it frees no longer. A tree a program makes in its own memory, such as
+a zeroed ``xtce_space_system_type`` with ``name`` set, may be written and
+compared, but not freed by the library.
+
+The typed callbacks are a struct, ``xtce_observer``, of one function
+pointer for each element type a document can hold, named for the type:
+
+.. code-block:: c
+
+   static int on_parameter(void* ctx, const xtce_parameter_type* p) {
+           printf("%s\n", p->name);
+           return 0;          /* or a positive status, which stops reading */
+   }
+
+   xtce_observer obs = {0};
+   obs.parameter_type = on_parameter;
+   xtce_observe(xml, len, &obs, NULL, &err);
+
+Each callback not NULL is called with each element of its type as the
+element is made, children before their parents, as Rust's ``Observer``
+is; it may read the element but not keep it.
+
+Threads: any number of threads may read documents at once; a callback is
+called on the thread that reads. A tree is plain data, which any number
+of threads may read, write as XML or compare at once while none changes
+or frees it.
+
+C++23 uses the same functions through the same header, in namespace
+``tcsxtce``; each call that can fail gives a ``std::expected`` whose
+error is a ``tcsxtce::Error``, with ``message()``, ``line()`` and
+``column()`` (``status()`` is ``XTCE_DYN_STATUS_READ``):
+
+.. list-table:: The C++ reading classes
+   :widths: auto
+
+   * - ``tcsxtce::Tree``
+     - A tree the library made, which frees it; ``*t`` and ``t->`` give
+       its root ``xtce_space_system_type``
+   * - ``Tree::read(std::string_view, obs = nullptr, ctx = nullptr)``,
+       ``Tree::read_file(path, ...)``
+     - Read a document into a ``Tree``
+   * - ``tcsxtce::write(const xtce_space_system_type&, indent = true)``
+     - Write a tree as XML, a ``std::string``
+
+Python (``tcsxtce_parse.Document``):
+
+.. list-table:: Python's Document
+   :widths: auto
+
+   * - ``Document(root=None, *, input_capacity=..., output_capacity=..., indent=True)``
+     - Wrap ``root`` (an empty ``SpaceSystemType`` by default) and preallocate both buffers
+   * - ``root``, ``indent``
+     - Attributes
+   * - ``Document.from_bytes(data)``, ``Document.from_file(path)``
+     - Parse a document
+   * - ``load(data)``, ``read_from(stream)``
+     - Replace ``root`` by parsing
+   * - ``serialize() -> memoryview``
+     - View of a copy of the output buffer; use it in a ``with`` block
+   * - ``to_bytes() -> bytes``, ``write_to(stream)``
+     - Serialize to a copy or a stream
+   * - ``input``, ``output``
+     - The managed buffers (properties)
+   * - ``close()``, ``with Document(...) as doc:``
+     - Release the buffers early
+
+``tcsxtce_parse.to_xml`` and ``tcsxtce_parse.from_xml`` work like their
+Rust counterparts. Errors are raised as ``tcsxtce.XtceError`` (a
+``ValueError``), which ``tcsxtce_parse`` gives too, with ``message`` and
+``line`` attributes.
+
+Generated data structures
+-------------------------
+
+Every complex type in ``SpaceSystem.xsd`` becomes a record. Type names
+match the schema (``SpaceSystemType``, ``IntegerParameterType``, ...).
+Field names are the snake_case form of the XML names. Inherited content
+(``complexContent`` extensions) is copied into the derived record.
+
+.. list-table:: XSD types in each language
+   :header-rows: 1
+   :widths: auto
+
+   * - XSD
+     - Rust
+     - C and C++
+     - Python
+   * - complex type
+     - ``struct``
+     - ``struct``, ``xtce_`` and the type's name in snake case
+     - ``@dataclass``
+   * - ``<choice>``
+     - ``enum``
+     - ``struct`` of a ``kind`` and a pointer for each alternative
+     - dataclass with ``name`` and ``value``
+   * - enumeration
+     - ``enum``
+     - ``int32_t`` typedef and ``XTCE_<TYPE>_<VALUE>`` constants
+     - ``str`` ``Enum``
+   * - optional element or attribute
+     - ``Option<T>``
+     - ``T*``, NULL when absent
+     - ``Optional[T]``
+   * - repeated element
+     - ``Vec<T>``
+     - ``T*`` and ``size_t <name>_len``
+     - ``list[T]``
+   * - recursive field
+     - ``Box<T>``
+     - ``T*``
+     - plain reference
+   * - string, dates, durations, hexBinary, unions
+     - ``String``
+     - ``char*``, NUL-terminated UTF-8
+     - ``str``
+   * - boolean
+     - ``bool``
+     - ``bool``
+     - ``bool``
+   * - long, integer / int / unsignedShort
+     - ``i64`` / ``i32`` / ``u16``
+     - ``int64_t`` / ``int32_t`` / ``uint16_t``
+     - ``int``
+   * - double
+     - ``f64``
+     - ``double``
+     - ``float``
+
+Choices:
+
+* **Rust**: an ``enum`` with one variant per alternative, for example
+  ``EntryListChoice::ParameterRefEntry(ParameterRefEntryType)``.
+* **C and C++**: a struct whose ``kind`` is a constant naming the
+  alternative it holds, such as ``XTCE_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY``,
+  and a pointer for each alternative, all NULL but that one's.
+* **Python**: a dataclass with ``name`` (the element name) and ``value``,
+  plus class-method constructors such as
+  ``EntryListChoice.parameter_ref_entry(v)``.
+
+Every record and choice has a default value that is schema-valid where
+the schema allows (in C, a zeroed struct is a start, but a required
+string or choice must still be set). Every language compares trees
+(``xtce_tree_equal`` in C). Each record reads and writes itself as XML
+(``XmlElement`` in Rust, ``to_xml``/``from_xml`` in Python); C reads and
+writes whole documents. Usually you don't call these directly.
+
+Example (Rust):
+
+.. code-block:: rust
+
+   use tcsxtce_parse::{Document, SpaceSystemType};
+
+   let mut doc = Document::from_bytes(&std::fs::read("sat.xtce")?)?;
+   println!("{}", doc.root.name);
+   doc.root.short_description = Some("updated".into());
+   let bytes: &[u8] = doc.serialize()?;   // view of the managed buffer
+
+Behaviour
+---------
+
+* The binding follows XTCE 1.3 strictly. Documents written for older
+  versions are rejected wherever the schema changed, and errors give the
+  line number.
+* Elements are matched by local name; the namespace URI is not checked.
+* Pattern, range and ``xs:key`` constraints are not checked. Use
+  ``xmllint`` with ``references/catalog.xml`` for full validation. (The
+  parser checks the ``xs:key`` constraints: see Name
+  references under `Supported XTCE`_.)
+* Schema defaults are not filled in, so documents round-trip as written.
+* Comments, processing instructions and attributes in other namespaces
+  (such as ``xsi:schemaLocation``) are not preserved.
+* Doubles are written in their shortest round-trip form (Python ``repr``
+  style), identically in every language.
 
 
-Examples
-========
-
-``examples/`` holds self-contained examples. Every example supports all
-four languages ``tcs-xtce`` generates: C, C++, Rust and Python 3, one for
-each ``--lang`` value. ``make examples`` fails if an example is missing
-one. Each has an XTCE file, a program per language that uses the code
-``tcs-xtce`` generates from it, a ``README.rst`` that explains the example
-and how to run each program, and a ``Makefile``. The C and C++ programs share one source
-file, which is compiled once as C11 against the ``--lang c`` header and once
-as C++20 against the ``--lang c++`` header. ``make`` in an example's
-directory, or ``make examples`` at the top level:
-
-* regenerates the code for all four languages if the XTCE file or the
-  generator changed;
-* builds and runs the C, C++, Rust and Python programs;
-* checks that their output is identical.
-
-Every example that sends packets first sends the 16-byte digest of its
-XTCE file, and the side that receives them checks it against the digest
-of its own copy before it reads a packet (see `Exchanging data between
-programs`_).
-
-``make html`` in an example's directory converts its ``README.rst`` into
-``index.html``. ``make`` in ``examples/`` itself does that for every
-example and for ``examples/README.rst``, the `index of examples
-<../examples/index.html>`__.
-
-The examples are:
-
-* `enum-labels <../examples/enum-labels/index.html>`__: a status whose
-  mode is an enumeration that its include conditions, a derived packet
-  and an alarm all compare by label, with a label for a range of values
-  and a value that no label names.
-* `housekeeping <../examples/housekeeping/index.html>`__: status packets
-  with a packet length field that the program sets, calibrated
-  temperatures, voltages and powers, and a field present only when a
-  heater is on, stored one after another in a stream and split apart
-  again by their length fields.
-* `simple-string <../examples/simple-string/index.html>`__: a structure
-  holding one string of up to 8 bytes, serialized into and deserialized
-  from managed buffers.
-* `split-mission <../examples/split-mission/index.html>`__: a rover's
-  PUS telemetry described in three documents (data types, packet headers
-  and the rover's packets), with types derived by ``baseType``, recorded
-  after the digest of the set of documents.
-* `to-from <../examples/to-from/index.html>`__: words of varying
-  length, with a leading size tag, written by the program in one language
-  and read by the program in another, for any pair of C, C++, Rust and
-  Python.
-* `variable-array <../examples/variable-array/index.html>`__: two
-  two-dimensional arrays whose dimensions both vary, the lines and words of
-  a paragraph, sent one after the other over one TCP connection from one
-  thread to another, each after its length.
-
-Each is summarized below; its README has the details.
-
-``housekeeping``
-----------------
-
-``examples/housekeeping/housekeeping.xtce`` describes a container,
-``Status``:
-
-::
-
-   PacketLength    16 bits   bytes after this field; set by the program
-   HeaterOn         4 bits   0 for false, anything else for true
-   Temperature     12 bits   raw / 16 - 50 degrees C
-   BusVoltage       8 bits   raw / 8 volts
-   HeaterPower     16 bits   raw / 64 watts, only when HeaterOn is true
-
-``PacketLength`` is a packet length field, an ordinary field of the
-structure (see `Generated packet types`_): the program sets it before
-encoding and checks it after decoding. ``Temperature``, ``BusVoltage``
-and ``HeaterPower`` have ``PolynomialCalibrator``\ s, so the structure
-holds degrees, volts and watts while the packet holds raw counts.
-``HeaterPower`` has an ``IncludeCondition`` on the boolean ``HeaterOn``,
-so it is optional: ``Option<f64>`` in Rust, ``has_heater_power`` and
-``heater_power`` in C/C++, and ``Optional[float]`` in Python.
-
-Each program starts a stream with the digest of ``housekeeping.xtce`` and
-encodes four readings into it, one packet after another, then walks the
-stream: it checks the digest against that of its own copy, then reads each
-packet's ``PacketLength`` to
-find where the packet ends, decodes it, and checks it against the reading,
-rounded to the nearest step of each calibrator. It then shows the errors
-for a missing heater power, a temperature out of range and a packet cut
-short, and its own check's for a wrong ``PacketLength``:
-
-::
-
-   XTCE digest: c02787921936b4d47d53aff7271812ff, the same on both sides
-   decode at 21: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-12.25, bus_voltage=27.5, heater_power=4.5}
-   decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
-   encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
-
-See the `housekeeping README <../examples/housekeeping/index.html>`__ for
-more.
-
-``simple-string``
------------------
-
-``examples/simple-string/simple_string.xtce`` describes a container,
-``SimpleString``, holding one parameter, ``Text``. ``Text`` is a string
-that always occupies 64 bits and ends at a NUL byte, so it holds up to
-8 bytes:
-
-.. code-block:: xml
-
-   <StringParameterType name="String8Type">
-     <StringDataEncoding encoding="UTF-8">
-       <SizeInBits>
-         <Fixed><FixedValue>64</FixedValue></Fixed>
-         <TerminationChar>00</TerminationChar>
-       </SizeInBits>
-     </StringDataEncoding>
-   </StringParameterType>
-
-``tcs-xtce`` generates a ``SimpleString`` structure in each language:
-
-* Rust: ``struct SimpleString { pub text: String }``
-  (``rust/src/simple_string.rs``)
-* C/C++: ``simple_string_SimpleString``, whose ``text`` is a
-  ``simple_string_str8`` (``c/simple_string.h`` for C,
-  ``cxx/simple_string.h`` for C++)
-* Python: ``@dataclass class SimpleString`` with ``text: str``
-  (``python/simple_string.py``)
-
-Each has the methods described in `Methods`_. The Rust and Python
-programs use a ``Codec``, whose two buffers are preallocated to
-``MAX_BYTES`` (8). The C program (``c/main.c``) uses two arrays of
-``simple_string_SimpleString_MAX_BYTES`` bytes instead. Each program
-serializes several strings into the codec's output buffer and
-deserializes them from its input buffer. It shows that a 9-byte string
-fails with ``TooLong``, and that the buffers were never reallocated:
-
-::
-
-   serialize "Hi" -> 4869000000000000
-   deserialize 4869000000000000 -> SimpleString{text="Hi"}
-   serialize "ABCDEFGHI" -> error:TooLong (Text is too long for its encoding)
-   buffers reused without reallocation: true
-
-See the `simple-string README <../examples/simple-string/index.html>`__
-for more.
-
-``to-from``
------------
-
-``examples/to-from/to_from.xtce`` describes a container, ``Word``,
-holding one parameter, ``Text``. ``Text`` is a string of varying length
-with a 32-bit size tag before it. The tag and the string together occupy
-at most 288 bits, so a word holds up to 32 bytes:
-
-.. code-block:: xml
-
-   <StringParameterType name="WordType">
-     <StringDataEncoding encoding="UTF-8">
-       <Variable maxSizeInBits="288">
-         <LeadingSize sizeInBitsOfSizeTag="32"/>
-       </Variable>
-     </StringDataEncoding>
-   </StringParameterType>
-
-The example shows that code generated for one language reads what code
-generated for another wrote. Each language's program takes one argument.
-With ``write``, it writes the digest of ``to_from.xtce``, then serializes
-each of the 69 words of the lorem ipsum paragraph into a ``Word`` packet
-and writes the packets, to standard output. With ``read``, it checks the
-digest against that of its own ``to_from.xtce``, then reads packets from
-standard input, using each packet's
-size tag to find where it ends, and deserializes them. It prints each word
-as it arrives, with a space before every word but the first, and a newline
-when the input ends. It checks that every word arrives intact and in
-order, and exits with status 1 if one doesn't.
-
-The script ``examples/to-from/to-from`` takes two arguments, each ``c``,
-``c++``, ``rust`` or ``python``: the language that reads (to), then the
-language that writes (from). It prints them back on one line, then pipes
-the writer's output to the reader:
-
-::
-
-   $ ./to-from python c
-   to: python from: c
-   XTCE digest: ad4767eca527cdc6d62f3bf78ad5ff4f, the same on both sides
-   Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do ...
-
-``make`` in the example's directory checks that the four writers write the
-same bytes, and runs all 16 pairs of reader and writer.
-
-See the `to-from README <../examples/to-from/index.html>`__ for more.
-
-``variable-array``
-------------------
-
-``examples/variable-array/variable_array.xtce`` describes a container,
-``Paragraph``, holding two dimensions that both vary: copies of a
-repeated container, ``Line``, each an array of words. A count before each
-gives its number of elements, so every line can have its own number of
-words:
-
-::
-
-   LineCount               8 bits, 0 to 8
-   Line, LineCount times
-     WordCount             8 bits, 0 to 20
-     Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
-
-An array type can have only one dimension whose size varies (see
-"Arrays" under `Supported XTCE`_), and an aggregate member can't be an
-array (see "Aggregates"), so each line is a copy of a container,
-``Line``, holding ``WordCount`` and the array ``Words``, which
-``Paragraph`` repeats ``LineCount`` times:
-
-.. code-block:: xml
-
-   <SequenceContainer name="Line" abstract="true">
-     <EntryList>
-       <ParameterRefEntry parameterRef="WordCount"/>
-       <ArrayParameterRefEntry parameterRef="Words"/>
-     </EntryList>
-   </SequenceContainer>
-   <SequenceContainer name="Paragraph">
-     <EntryList>
-       <ParameterRefEntry parameterRef="LineCount"/>
-       <ContainerRefEntry containerRef="Line">
-         <RepeatEntry>
-           <Count>
-             <DynamicValue>
-               <ParameterInstanceRef parameterRef="LineCount"/>
-             </DynamicValue>
-           </Count>
-         </RepeatEntry>
-       </ContainerRefEntry>
-     </EntryList>
-   </SequenceContainer>
-
-``WordsType`` is sized by ``WordCount``. ``ValidRange``\ s
-on the two counts bound the arrays, and so ``MAX_BYTES`` (3049) and the
-size of the C structures.
-
-Each program builds two ``Paragraph``\ s from the lorem ipsum paragraph
-in five lines, one word per element: the first three lines, then the last
-two. One thread opens a TCP connection on the loopback interface, writes
-the digest of ``variable_array.xtce``, and, for each array, writes its
-length, then the whole ``Paragraph`` in a single write. The length is a second container in the same XTCE file, ``Length``,
-holding a 32-bit ``ByteCount``, so it too is encoded and decoded with the
-generated code. Another thread checks the digest against that of its own
-copy, then reads and decodes each 4-byte ``Length``,
-then reads that many bytes, deserializes the ``Paragraph`` and checks
-every line and word.
-It then prints each line, with spaces between the words,
-or exits with status 1 if anything differs. The lengths let the receiver
-find where each packet ends, since a TCP stream doesn't keep writes apart:
-
-::
-
-   XTCE digest: 7513fa55955144c86c11851957c1cfeb, the same on both sides
-   Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
-   labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
-   laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
-   voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat
-   cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
-
-See the `variable-array README <../examples/variable-array/index.html>`__
-for more.
-
-``enum-labels``
+Managed buffers
 ---------------
 
-``examples/enum-labels/modes.xtce`` describes a probe's ``Status``, whose
-``Mode`` is an enumeration (``SAFE``, ``IDLE``, ``SCIENCE``,
-``DOWNLINK``, and ``TEST`` for the values 16 to 31). Everything that
-depends on the mode names a label: ``Target`` is there only in
-``SCIENCE`` mode and ``Station`` only in ``DOWNLINK`` mode, a
-``SafeStatus`` is a ``Status`` in ``SAFE`` mode (so its structure has no
-mode field), and the mode's alarm is a warning in ``SAFE`` mode and a
-watch in ``TEST`` mode:
+Every buffer the libraries serialize into, or parse from, is a managed
+buffer:
 
-.. code-block:: xml
+* It is preallocated when it is created. The default is 64 KiB for
+  documents; packet codecs use the size of the largest packet.
+* Clearing a buffer resets its length but keeps its allocation, so later
+  operations reuse the same memory.
+* A buffer grows only when its contents exceed the current allocation.
+* It is owned by a ``Document`` or ``Codec`` and is freed with that
+  object.
 
-   <ParameterRefEntry parameterRef="Target">
-     <IncludeCondition>
-       <Comparison parameterRef="Mode" value="SCIENCE"/>
-     </IncludeCondition>
-   </ParameterRefEntry>
+Rust: ``tcsxtce_parse::Buffer``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The programs name labels too, through the generated constants
-(``ModeType::SCIENCE``, ``probe_ModeType_SCIENCE``,
-``ModeType.SCIENCE``), so renumbering the modes changes the bytes on the
-wire and nothing else. They print the labels of a few values, encode a
-status in each mode, decode each as a ``StatusKind`` with its alarm, and
-decode a value in ``TEST``'s range and one that no label names, which
-decoding keeps:
+.. list-table:: Rust's Buffer
+   :widths: auto
 
-::
+   * - ``Buffer::new()``
+     - Preallocate ``DEFAULT_CAPACITY`` (65536) bytes
+   * - ``Buffer::with_capacity(n)``
+     - Preallocate ``n`` bytes
+   * - ``clear()``
+     - Empty the buffer, keep the allocation
+   * - ``reserve(n)``
+     - Ensure room for ``n`` more bytes
+   * - ``load(&[u8])``
+     - Replace the contents
+   * - ``load_from(impl Read) -> io::Result<usize>``
+     - Replace the contents with a reader's data
+   * - ``resize(n)``
+     - Set the length, zero filling new bytes
+   * - ``push(u8)``, ``extend_from_slice``, ``push_str``
+     - Append
+   * - ``as_bytes() -> &[u8]``
+     - View the contents
+   * - ``as_mut_bytes() -> &mut [u8]``
+     - Mutable view of the contents
+   * - ``len()``, ``is_empty()``, ``capacity()``
+     - Sizes
 
-   mode 20 is TEST
-   mode 40 has no label
-   ...
-   decode 000901 -> SafeStatus{battery=9, target=none, station=none, reason=LOW_POWER} | alarms: mode=warning
-   decode 2850 -> Status{mode=40, battery=80, target=none, station=none} | alarms: mode=normal
+Python: ``tcsxtce_parse.ManagedBuffer``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See the `enum-labels README <../examples/enum-labels/index.html>`__ for
-more.
+.. list-table:: Python's ManagedBuffer
+   :widths: auto
 
-``split-mission``
------------------
+   * - ``ManagedBuffer(capacity=DEFAULT_CAPACITY)``
+     - Preallocate the Rust runtime's ``Buffer``, which it holds
+   * - ``clear()``, ``reserve(n)``
+     - As in Rust
+   * - ``load(data)``, ``write(data)``
+     - Replace or append the contents
+   * - ``load_from(stream)``
+     - Replace the contents; fills the existing allocation before growing it
+   * - ``resize(n)``
+     - Set the length, zero filling new bytes
+   * - ``view() -> memoryview``
+     - View of a copy of the contents, which later changes to the buffer
+       leave as it is
+   * - ``getvalue() -> bytes``
+     - Copy of the contents
+   * - ``len(buf)``, ``buf.capacity``
+     - Sizes
 
-``examples/split-mission`` describes a rover's PUS telemetry in three
-documents, as Yamcs's PUS example lays them out: ``dt.xtce`` holds data
-types, ``pus.xtce`` the CCSDS primary header and PUS telemetry secondary
-header, and ``rover.xtce`` the rover's housekeeping and event packets,
-derived from ``/PUS/pus-tm`` and picked by ``/PUS/pus-service`` and
-``/PUS/pus-subservice`` (see `Missions in several documents`_). Its types
-derive from ``dt.xtce``'s with ``baseType``, adding units and a
-``ValidRange``:
 
-.. code-block:: xml
+Building and testing
+====================
 
-   <IntegerParameterType name="turns" baseType="/dt/uint16">
-     <ValidRange minInclusive="0" maxInclusive="1000"/>
-   </IntegerParameterType>
+Building tcs-xtce yourself is for working on it, and for systems the
+packages don't install on. To use it, `Installing`_ is quicker.
 
-The parser reads the three together, the documents others build on
-first, and names the mission ``Rover`` for the last. Each program checks
-that the digest of the set doesn't depend on the order of the
-documents, records three packets after it, and decodes them again as a
-``CcsdsKind``; a wheel turned 1001 times can't be encoded:
+Requirements
+------------
 
-::
+* git, make, ``pkg-config`` and binutils (``strip``, ``ar``);
+* ``curl`` and ``xmllint``;
+* Python 3.11+, with pip and venv (the Python packages themselves run on
+  3.10); setuptools 77 or later, maturin 1.9 or later and twine for
+  ``make python-dist``, ``make wheel`` and installing and packaging, which
+  build the Python without pip's isolated environment -- where the
+  system's are older, ``python3 -m venv --system-site-packages ~/tcs-venv``,
+  ``~/tcs-venv/bin/pip install 'setuptools>=77' 'maturin>=1.9' twine``, and
+  ``PYTHON=~/tcs-venv/bin/python3`` on each make line;
+* a Rust toolchain with ``rustfmt``: the newest stable, which
+  ``rust-toolchain.toml`` asks rustup for and ``make test`` holds it to,
+  through tcs-helpers' ``rust-current`` -- run ``rustup update stable`` where
+  it says a newer one is out. The editor needs 1.92 or later, which
+  ``make install-tools`` checks;
+* a C11 compiler, a C++23 compiler with ``<expected>`` (GCC 12 or later),
+  and fontconfig's headers;
+* clang, only for the examples' link-time optimized builds, which
+  ``make examples`` makes beside the others where clang is installed, and
+  ``make size-report``, which compares their sizes; any clang no newer than the
+  LLVM of rustc (``rustc -vV``), since rustc's own linker joins the two;
+* ``rst2html`` (python3-docutils) and ``pandoc`` for the pages ``make test``
+  checks;
+* a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
+  0.15.0 or later, beside this one: ``make test``'s page and name checks,
+  installing and packaging all use it;
+* the network, the first time: crates.io for every cargo build, omg.org
+  for the references and the schemas the editor's tests use, and GitHub
+  for the public documents ``make samples-check`` reads;
+* podman, only for ``make python-versions`` and ``make portable-packages``,
+  and gh, only for ``make publish-release``.
 
-   set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
-   set digest: the same for rover.xtce, dt.xtce, pus.xtce
-   ...
-   decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range or encoding)
+``make install-tools`` installs all but the checkout, podman and gh with
+apt-get or dnf, and says what it cannot install; ``DRY_RUN=1`` shows the
+commands and runs none, and ``PACKAGING=0`` leaves out the packaging
+tools. It is ``bin/install-tools``, which a container can run as root too,
+and which says only what tcs-xtce needs: how that is installed is the same
+for every TCS project, and is tcs-helpers', so clone tcs-helpers first.
+tcs-xtce needs nothing of TCSpecial's, and is used with it or on its own.
 
-See the `split-mission README <../examples/split-mission/index.html>`__
-for more.
+tcs-helpers holds the packaging scripts and make rules the TCS projects
+share. It is used where it is, never installed; ``TCS_HELPERS=<path>``
+names a checkout somewhere else, and ``make tcs-helpers`` checks that it
+is there and new enough, which the targets that use it do first.
 
+Building
+--------
+
+1. Clone tcs-xtce, and tcs-helpers beside it:
+
+   .. code-block:: sh
+
+      git clone https://github.com/vomlehn/tcs-xtce.git
+      git clone https://github.com/vomlehn/tcs-helpers.git
+      cd tcs-xtce
+
+2. Install what the build needs, or see what that would run first with
+   ``DRY_RUN=1``:
+
+   .. code-block:: sh
+
+      make install-tools
+
+3. Build and test everything:
+
+   .. code-block:: sh
+
+      make
+
+   This fetches the XTCE schemas and specifications into
+   ``references/`` the first time, generates the bindings, which git
+   doesn't keep, builds every language and runs every test. It ends
+   without an error when all is well; the first time takes a while.
+
+``make help`` lists every target. The ones used most:
+
+.. code-block:: sh
+
+   make rust | cpp | python   # build one language's libraries
+   make editor                # build tcs-xtcee, the XTCE editor
+   make test                  # every test and check
+   make examples              # build and run the examples
+   make samples-check         # check against public XTCE documents
+   make fmt                   # format the Rust and Python code
+   make html                  # remake the HTML pages of the documents
+   make clean                 # remove what was built
+
+If the build stops, `Building tcs-xtce from source
+<troubleshooting.html#building-tcs-xtce-from-source>`__ in Troubleshooting
+lists the commonest reasons.
+
+``references/Makefile`` reads the OMG specification page
+(https://www.omg.org/spec/XTCE/) to find the latest version instead of
+using a fixed one. At the time of writing that is XTCE 1.3, schema
+namespace ``http://www.omg.org/spec/XTCE/20250214``.
+
+All Rust code must follow standard ``rustfmt`` formatting. Generated Rust
+is passed through ``rustfmt``. ``make rust`` runs ``cargo fmt --check``.
+
+Installing what you built
+-------------------------
+
+``make install`` builds both packages, described under `From the
+packages`_, as you, and then installs the one this system takes with its own installer: the
+.deb with ``apt-get`` on Debian and Ubuntu, the RPM with ``dnf``, or
+``yum`` where there is no dnf, on Fedora and Red Hat's, and with
+``zypper`` on SUSE's, each of which installs what the package depends
+on too. Only the installer runs as root, under ``sudo``, which asks for
+your password then; ``SUDO=<command>`` names another, and nothing is
+used when make runs as root. ``make uninstall`` removes the package with
+the same installer:
+
+.. code-block:: sh
+
+   make install                # build the packages, install this system's
+   make install DRY_RUN=1      # show what install would do; change nothing
+   make uninstall              # remove the package
+   make uninstall DRY_RUN=1    # show what uninstall would do
+
+``DRY_RUN=1`` runs the installer's own mode for showing what it would
+do -- ``apt-get -s``, ``dnf --assumeno``, ``zypper --dry-run`` -- without
+sudo, so that nothing is installed or removed. Which system this is
+comes from the ``ID`` and ``ID_LIKE`` of ``/etc/os-release``, not from
+which tools are present, since a Debian system may have ``rpm`` too. On
+a system it does not know, ``make install`` stops and says so; there,
+or to install the other kind, ``PACKAGE_FORMAT=deb`` or
+``PACKAGE_FORMAT=rpm`` chooses the kind and ``INSTALLER=<command>`` the
+installer, one of ``apt-get``, ``apt``, ``dpkg``, ``dnf``, ``yum``,
+``zypper`` and ``rpm``. If the kind the system takes was not built,
+because ``dpkg-deb`` or ``rpmbuild`` is missing, it stops, saying which
+to install.
+
+``make install-files`` copies the same files into place from the source
+tree, without a package, for development: under ``PREFIX``
+(``/opt/tcs`` unless given) and ``DESTDIR``, but nothing outside ``PREFIX`` unless ``HOOKS=1`` is given too, which
+needs ``PREFIX=/opt/tcs``. ``make uninstall-files``, with the same
+variables, removes them. ``make install`` takes neither ``PREFIX`` nor
+``DESTDIR``, and stops if given one. The Python packages ``tcsxtce`` and
+``tcsxtce_parse`` are installed from their wheels, which ``make wheel``
+builds into ``build/wheel`` with maturin, their Rust extension modules
+included, so that installing compiles no Rust; as root, as under ``sudo
+make install-files``, the wheels are taken as built, and ``make wheel``, as
+yourself, comes first. The Rust crates, ``tcs-xtce`` and
+``tcsccsds``, come from crates.io and are not installed.
+
+Packages
+--------
+
+``make deb`` and ``make rpm`` build the two packages that `From the
+packages`_ describes, version ``<version>-1``, into
+``build/packages/``. ``make packages`` builds both kinds, the RPMs only
+where ``rpmbuild`` is installed and the .debs only where ``dpkg-deb`` is. Each is made from the
+tree ``make stage`` installs it into, ``build/stage/<package>/``.
+``make portable-packages`` builds them on Ubuntu 22.04, in a container,
+so that they install on systems as old as that, as a release's are.
+
+``install-files``, stage and so the packages strip the libraries:
+each ``.so`` with ``strip --strip-unneeded``, of all only a debugger needs,
+and each ``.a`` with ``strip --strip-debug``, of its debugging
+information, keeping the symbols a link needs. The stage is stripped, so
+the .deb and the .rpm hold the same files, and ``rpmbuild`` is kept from stripping
+again. ``STRIP=0``, as in ``make packages STRIP=0``, keeps everything as
+built. The .deb's version is ``<version>-1`` and the RPM's release 1;
+``DEB_REVISION`` gives another revision, to both.
+
+The .deb also carries what Debian expects of every package, outside
+``/opt/tcs`` as the hooks are: ``/usr/share/doc/tcs-xtce/copyright``, in
+Debian's machine-readable format, and ``changelog.Debian.gz``, both made as
+the package is built, from ``LICENSE-MIT`` and the version; lintian's
+overrides, in ``/usr/share/lintian/overrides/tcs-xtce``; and a trigger that
+has dpkg run ``ldconfig`` once the library is installed or removed. The RPM
+says the same in its own ``License``, ``%changelog``, ``%post`` and
+``%postun``. An example that is a script, starting with ``#!``, is
+installed executable.
+
+``make lint-packages`` checks the packages ``make packages`` built with
+lintian and rpmlint, and the shell scripts they run or install with
+shellcheck: the hook and ``tcs-xtce-links`` as the stage has them, the
+.deb's ``prerm`` and the packaging scripts. It skips, in a line, any of the
+three that is not installed, and fails on any finding that is not
+overridden. What is overridden is intended, and says why: for lintian in
+``packaging/deb/tcs-xtce/lintian-overrides``, which the .deb carries, and
+for rpmlint in ``packaging/rpm/rpmlint.toml``, which is not shipped.
+
+The Python distribution ``tcsxtce-parse``, which reads XTCE, depends on
+``tcsxtce``, the packet runtime generated Python imports. Build them from
+the repository and install the wheels:
+
+.. code-block:: sh
+
+   make python-dist
+   pip install --find-links dist dist/tcsxtce_parse-*.whl
+
+``make python-dist`` writes the wheels and sdists to ``dist/``. It
+generates ``python/tcsxtce_parse/generated.py`` first, which is not in
+git, and then installs the wheels in a fresh virtual environment and
+checks that ``tcsxtce-parse`` installs no commands and cannot be run as a
+module, that it reads the demo mission, into a tree and with typed
+callbacks, and writes it back unchanged, and that the Python
+the parser generates for the demo mission decodes a packet with the
+installed runtime. It downloads nothing. The packages need nothing but
+Python 3.10 or later.
 
 Testing
-=======
+-------
 
 ``make test`` runs:
 
@@ -6331,6 +6362,7 @@ tests/samples_check.py rust/target/release/tcs-xtce --update`` rewrites
 ``make editor-check`` holds the editor to ``xmllint``: see Testing in the
 `tcs-xtcee manual <tcs-xtcee.html#testing>`__.
 
+
 License
 =======
 
@@ -6344,6 +6376,7 @@ Apache-2.0``.
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
+
 
 See Also
 ========

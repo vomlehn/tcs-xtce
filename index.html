@@ -241,21 +241,20 @@ runtime</h1>
 <nav id="TOC" role="doc-toc">
 <h2 id="toc-title">Table of Contents</h2>
 <ul>
-<li><a href="#building" id="toc-building">Building</a></li>
 <li><a href="#installing" id="toc-installing">Installing</a></li>
+<li><a href="#generating-code-packet-codecs"
+id="toc-generating-code-packet-codecs">Generating code: packet
+codecs</a></li>
+<li><a href="#reading-and-writing-xtce-documents"
+id="toc-reading-and-writing-xtce-documents">Reading and writing XTCE
+documents</a></li>
+<li><a href="#building" id="toc-building">Building</a></li>
 <li><a href="#how-it-works" id="toc-how-it-works">How it works</a>
 <ul>
 <li><a href="#type-mapping" id="toc-type-mapping">Type mapping</a></li>
 <li><a href="#managed-buffers" id="toc-managed-buffers">Managed
 buffers</a></li>
 </ul></li>
-<li><a href="#usage" id="toc-usage">Usage</a></li>
-<li><a href="#packet-codecs" id="toc-packet-codecs">Packet
-codecs</a></li>
-<li><a href="#behaviour-and-limitations"
-id="toc-behaviour-and-limitations">Behaviour and limitations</a></li>
-<li><a href="#incompatible-changes"
-id="toc-incompatible-changes">Incompatible changes</a></li>
 <li><a href="#contributing" id="toc-contributing">Contributing</a></li>
 <li><a href="#license" id="toc-license">License</a></li>
 <li><a href="#deliverables" id="toc-deliverables">Deliverables</a></li>
@@ -277,6 +276,12 @@ open an issue at https://github.com/vomlehn/tcs-xtce/issues, and see <a
 href="https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html">CONTRIBUTING.md</a>
 for how to send changes.</p>
 </blockquote>
+<p><strong>Start here:</strong> <a
+href="https://vomlehn.github.io/tcs-xtce/docs/getting-started.html">Getting
+started</a> walks through installing tcs-xtce and a first program, in
+Python, C, C++ and Rust, step by step. When something goes wrong, <a
+href="https://vomlehn.github.io/tcs-xtce/docs/troubleshooting.html">Troubleshooting</a>
+lists what goes wrong most often and what to do about it.</p>
 <p>Includes libraries that serialize and deserialize OMG
 <strong>XTCE</strong> (XML Telemetric and Command Exchange) data into
 managed, preallocated buffers, in two layers:</p>
@@ -322,6 +327,10 @@ directory in its category, as “Code categories” in <a
 href="https://github.com/vomlehn/tcs-helpers#code-categories">tcs-helpers’
 README</a> defines them.</p>
 <p>The full documentation is in <code>docs/</code>: <a
+href="https://vomlehn.github.io/tcs-xtce/docs/getting-started.html"><code>docs/getting-started.rst</code></a>
+and <a
+href="https://vomlehn.github.io/tcs-xtce/docs/troubleshooting.html"><code>docs/troubleshooting.rst</code></a>,
+<a
 href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html"><code>docs/tcs-xtce.rst</code></a>
 (the code generator’s manual, including every data structure and
 method), <a
@@ -335,14 +344,17 @@ href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtcee-design.html"><code>docs/
 which <a
 href="https://vomlehn.github.io/tcs-xtce/docs/design.html"><code>docs/design.rst</code></a>
 lists; each is rendered to HTML beside it: see <a href="#see-also">See
-also</a>. Two records go with them: <a
+also</a>. Three records go with them: <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html"><code>docs/xtce-issues.rst</code></a>,
 where the documents that define XTCE say nothing, can be read more than
 one way or contradict each other, and how tcs-xtce reads each; and <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html"><code>docs/xtce-implementation-issues.rst</code></a>,
 where other tools that read XTCE, such as Yamcs and space_packet_parser,
 depart from those documents, and how tcs-xtce reads a document written
-for one of them.</p>
+for one of them; and <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html"><code>docs/xtce-extensions.rst</code></a>,
+the extensions those tools make to XTCE, and what tcs-xtce does with
+each.</p>
 <p>Work is under way on integrating tcs-xtce with NASA’s core Flight
 System (cFS) and JPL’s F´ (F Prime): generating cFS messages and F´ FPP
 from XTCE, or reading their definitions into it, and dictionaries for
@@ -356,6 +368,7 @@ href="https://vomlehn.github.io/tcspecial/docs/third-party.html"><code>docs/thir
 progress. None of it is built yet, and the plan may change as it is.</p>
 </blockquote>
 <table>
+<caption>The repository’s directories</caption>
 <colgroup>
 <col style="width: 60%" />
 <col style="width: 40%" />
@@ -440,234 +453,198 @@ generated from them (start with <code>simple-string</code>)</td>
 </tr>
 </tbody>
 </table>
-<h1 id="building">Building</h1>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span>              <span class="co"># fetch references if missing, generate, build, run all tests</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> rust         <span class="co"># build the Rust crates alone, from the generated binding</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> cpp          <span class="co"># build the C++ library and its tools alone</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> python       <span class="co"># byte-compile the Python packages alone</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> references   <span class="co"># re-check OMG and pull the latest XTCE documents</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> generate     <span class="co"># regenerate the bindings after the schema or generator changes</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> samples      <span class="co"># regenerate the schema-coverage samples in tests/samples/</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> packets      <span class="co"># regenerate the demo mission&#39;s packet codecs</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> editor       <span class="co"># build tcs-xtcee, the XTCE editor, generating the Rust</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>                  <span class="co"># binding it is built on first</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> test         <span class="co"># per-language tests, the seven cross-language checks</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>                  <span class="co"># (cross, packet, stream, digest, float, bnum, ccsds), the</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>                  <span class="co"># editor&#39;s tests, the examples, the page and name checks,</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>                  <span class="co"># and the 80-column check</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> examples     <span class="co"># build and run the examples in examples/</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> html         <span class="co"># remake the HTML pages from their reStructuredText</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> screenshots  <span class="co"># remake the editor manual&#39;s screenshots</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> fmt-check    <span class="co"># verify Rust and Python formatting (Rust is also checked by</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>                  <span class="co"># every `make rust`)</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> python-dist  <span class="co"># build the Python wheels and sdists into dist/, and try them</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> wheel        <span class="co"># build tcs-xtce&#39;s wheel into build/wheel, for installing</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> ccsds        <span class="co"># build tcsccsds, the CCSDS time codes: see ccsds/README.md</span></span></code></pre></div>
-<p>Plain <code>make</code> also checks the formatting and, in a git
-checkout, sets up the commit hook. The generated bindings are not
-committed, so a fresh clone runs <code>make</code> or
-<code>make generate</code> before anything is built from them;
-<code>make editor</code> and the language targets do it themselves.</p>
-<p>Requirements:</p>
-<ul>
-<li>git, make, <code>pkg-config</code> and binutils (<code>strip</code>,
-<code>ar</code>);</li>
-<li><code>curl</code> and <code>xmllint</code>;</li>
-<li>Python 3.11+, with pip and venv (the Python packages themselves run
-on 3.10); setuptools 77 or later, maturin 1.9 or later and twine for
-<code>make python-dist</code>, <code>make wheel</code> and installing
-and packaging, which build the Python without pip’s isolated environment
-– where the system’s are older,
-<code>python3 -m venv --system-site-packages ~/tcs-venv</code>,
-<code>~/tcs-venv/bin/pip install 'setuptools&gt;=77' 'maturin&gt;=1.9' twine</code>,
-and <code>PYTHON=~/tcs-venv/bin/python3</code> on each make line;</li>
-<li>a Rust toolchain with <code>rustfmt</code>: the newest stable, which
-<code>rust-toolchain.toml</code> asks rustup for and
-<code>make test</code> holds it to, through tcs-helpers’
-<code>rust-current</code> – run <code>rustup update stable</code> where
-it says a newer one is out. The editor needs 1.92 or later, which
-<code>make install-tools</code> checks;</li>
-<li>a C11 compiler, a C++23 compiler with <code>&lt;expected&gt;</code>
-(GCC 12 or later), and fontconfig’s headers;</li>
-<li>clang, only for the examples’ link-time optimized builds, which
-<code>make examples</code> makes beside the others where clang is
-installed, and <code>make size-report</code>, which compares their
-sizes; any clang no newer than the LLVM of rustc
-(<code>rustc -vV</code>), since rustc’s own linker joins the two;</li>
-<li><code>rst2html</code> (python3-docutils) and <code>pandoc</code> for
-the pages <code>make test</code> checks;</li>
-<li>a checkout of <a
-href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>, 0.14.0 or
-later, beside this one: <code>make test</code>’s page and name checks,
-installing and packaging all use it;</li>
-<li>the network, the first time: crates.io for every cargo build,
-omg.org for the references and the schemas the editor’s tests use, and
-GitHub for the public documents <code>make samples-check</code>
-reads;</li>
-<li>podman, only for <code>make python-versions</code> and
-<code>make portable-packages</code>, and gh, only for
-<code>make publish-release</code>.</li>
-</ul>
-<p><code>make install-tools</code> installs all but the checkout, podman
-and gh with apt-get or dnf, and says what it cannot install;
-<code>DRY_RUN=1</code> shows the commands and runs none, and
-<code>PACKAGING=0</code> leaves out the packaging tools. It is
-<code>bin/install-tools</code>, which a container can run as root too.
-tcs-xtce needs nothing of TCSpecial’s, and is used with it or on its
-own.</p>
-<p><code>references/Makefile</code> finds the latest version on the OMG
-specification page (https://www.omg.org/spec/XTCE/) rather than
-hard-coding it. At the time of writing that is XTCE 1.3, schema
-namespace <code>http://www.omg.org/spec/XTCE/20250214</code>.</p>
 <h1 id="installing">Installing</h1>
-<p>Everything below installs under <code>/opt/tcs</code>, the tree the
-TCS packages share: the <code>tcs-xtce</code>, <code>xtce-digest</code>
-and <code>tcs-xtcee</code> commands in <code>bin/</code>, the C/C++
-headers in <code>include/</code>, <code>libtcsxtce.so</code> and
-<code>libtcsxtce.a</code> with <code>tcsxtce.pc</code>,
-<code>libtcsxtce-parse.so</code> and <code>libtcsxtce-parse.a</code>
-with <code>tcsxtce-parse.pc</code> (and <code>tcsccsds.pc</code>, for
-the header-only time codes) in <code>lib/</code>, and the Python
-packages <code>tcsxtce</code>, <code>tcsxtce_parse</code> and
-<code>tcsccsds</code> in <code>lib/python3/site-packages/</code>.</p>
-<p><strong>Packages.</strong> <code>make deb</code> and
-<code>make rpm</code> (or <code>make packages</code>, both) build two
-packages, version <code>&lt;version&gt;-1</code>, into
-<code>build/packages/</code>, since a package with operational code
-holds nothing else: <code>tcsxtce</code>, the operational code –
-<code>libtcsxtce</code>, <code>libtcsxtce-parse</code> and their header
-<code>tcsxtce.h</code>, the <code>tcsxtce</code> and
-<code>tcsxtce_parse</code> Python packages and tcsccsds’s time codes,
-with <code>tcsxtce.pc</code>, <code>tcsxtce-parse.pc</code> and
-<code>tcsccsds.pc</code> – and <code>tcs-xtce</code>, the software tools
-– the commands – with the documents and examples. <code>tcs-xtce</code>
-requires the <code>tcsxtce</code> built with it, and
-<code>python3</code> 3.10 or later. The packages also put
-<code>/opt/tcs/bin</code> on <code>PATH</code> and
-<code>/opt/tcs/lib/pkgconfig</code> on <code>PKG_CONFIG_PATH</code> for
-login shells, tell the loader about <code>/opt/tcs/lib</code>, and put
-the Python packages on <code>python3</code>’s path.</p>
-<p>Installing and packaging use <a
-href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>, the
-packaging scripts and make rules the TCS projects share, from a checkout
-of it beside this one, so clone it there first (<code>make test</code>’s
-checks use it too). It is used where it is, never installed;
-<code>TCS_HELPERS=&lt;path&gt;</code> names a checkout elsewhere, and
-<code>make tcs-helpers</code> checks that it is there and new enough,
-0.11.0 or later, which installing and packaging do first.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/vomlehn/tcs-helpers.git ../tcs-helpers</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install              <span class="co"># build the packages, install this system&#39;s</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1    <span class="co"># show what install would do; change nothing</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall            <span class="co"># remove the package</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall DRY_RUN=1  <span class="co"># show what uninstall would do</span></span></code></pre></div>
-<p><code>make install</code> builds both packages as you, and then
-installs the one this system takes with its usual installer: the .deb
-with <code>apt-get</code> on Debian and Ubuntu, the RPM with
-<code>dnf</code> (or <code>yum</code>) on Fedora and Red Hat’s, or with
-<code>zypper</code> on SUSE’s, each of which installs what the package
-depends on too. Only that step runs as root, under <code>sudo</code>,
-which asks for your password then; <code>SUDO=&lt;command&gt;</code>
-names another, and none is used when make runs as root.
-<code>make uninstall</code> removes the package with the same installer.
-<code>DRY_RUN=1</code> has the installer show what it would do –
-<code>apt-get -s</code>, <code>dnf --assumeno</code>,
-<code>zypper --dry-run</code> – without sudo, changing nothing.</p>
-<p>The system is known by the <code>ID</code> and <code>ID_LIKE</code>
-of <code>/etc/os-release</code>, not by which tools it has. On one it
-does not know, <code>make install</code> says so and stops; there, or to
-install the other kind, <code>PACKAGE_FORMAT=deb</code> or
-<code>PACKAGE_FORMAT=rpm</code> chooses the kind, and
-<code>INSTALLER=&lt;command&gt;</code> the installer
-(<code>apt-get</code>, <code>apt</code>, <code>dpkg</code>,
-<code>dnf</code>, <code>yum</code>, <code>zypper</code> or
-<code>rpm</code>). If the kind it needs was not built, because
-<code>dpkg-deb</code> or <code>rpmbuild</code> is missing, it says which
-to install; <code>make deb</code> and <code>make rpm</code> themselves
-say so and carry on without the tool, so that <code>make packages</code>
-builds what it can.</p>
-<p><code>/etc/profile.d</code> is read only by login shells, so
-<code>sudo</code>, cron and other minimal environments do not see
-<code>/opt/tcs/bin</code>. To make <code>tcs-xtce</code>,
-<code>xtce-digest</code> and <code>tcs-xtcee</code> available
-everywhere, link them into <code>/usr/local/bin</code>:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> /opt/tcs/sbin/tcs-xtce-links             <span class="co"># make the links</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> /opt/tcs/sbin/tcs-xtce-links <span class="at">--remove</span>    <span class="co"># take them away again</span></span></code></pre></div>
-<p><code>--dir DIR</code> links into another directory, such as
-<code>/opt/bin</code>. Only the package’s own programs are linked, and
-anything already there that is not one of its links is left alone and
-named. Removing the package removes the links from
-<code>/usr/local/bin</code> and <code>/opt/bin</code>; installing it
-never makes them. After <code>make install</code>,
-<code>sudo make links</code> and <code>sudo make unlinks</code> do the
-same (<code>LINKDIR</code> gives the directory).</p>
-<p><strong>From the source tree.</strong> Build as yourself first,
-<code>make &amp;&amp; make editor &amp;&amp; make wheel</code>, since
-root’s <code>PATH</code> seldom has cargo and a build as root would
-leave root’s files in the tree; then
-<code>sudo make install-files</code> copies the same files into place
-without a package, taking the editor and the wheel as built, for
-development, which is what <code>make install</code> once did, but
-nothing outside <code>/opt/tcs</code>;
-<code>make install-files PREFIX=$HOME</code> installs under your home
-instead, <code>DESTDIR</code> stages it, and
-<code>make uninstall-files</code>, with the same variables, removes
-them. <code>make install</code> takes neither variable, and stops if
-given one. <code>make stage</code> copies into
-<code>build/stage/&lt;package&gt;/</code>, from which the packages are
-made.</p>
-<p><code>make install-files</code>, <code>make stage</code> and so the
-packages strip the libraries they install: each <code>.so</code> of all
-a debugger needs (<code>strip --strip-unneeded</code>), each
-<code>.a</code> of its debugging information
-(<code>strip --strip-debug</code>). Give <code>STRIP=0</code>, as in
-<code>make packages STRIP=0</code>, to keep everything as built.</p>
-<p>The .deb also carries what Debian expects of every package, outside
-<code>/opt/tcs</code> as the hooks are:
-<code>/usr/share/doc/tcs-xtce/copyright</code>, in Debian’s
-machine-readable format, and <code>changelog.Debian.gz</code>, both made
-as the package is built from <code>LICENSE-MIT</code> and the version;
-lintian’s overrides in
-<code>/usr/share/lintian/overrides/tcs-xtce</code>; and a trigger that
-has dpkg run <code>ldconfig</code> once the library is installed or
-removed. The RPM says the same in its own <code>License</code>,
-<code>%changelog</code>, <code>%post</code> and <code>%postun</code>.
-<code>make lint-packages</code> checks the packages that
-<code>make packages</code> built with lintian and rpmlint, and their
-shell scripts with shellcheck. It skips, in a line, any of the three
-that is not installed, and fails on any finding that is not overridden;
-each override says why it is intended, in
-<code>packaging/deb/tcs-xtce/lintian-overrides</code> and
-<code>packaging/rpm/rpmlint.toml</code>.</p>
-<p><strong>Python.</strong> Three distributions, all libraries, which
-install no commands: <code>tcsxtce-parse</code>, which reads XTCE;
-<code>tcsxtce</code>, the packet runtime it depends on; and
-<code>tcsccsds</code>. The parser is not among them: the
-<code>tcs-xtce</code> command is Rust, from the packages above or the
-crate. <code>make python-dist</code> builds each as a wheel and an sdist
-in <code>dist/</code>, checks them with twine and tries them, and
-<code>make python-versions</code> tries them on each Python from 3.10 to
-3.14, in containers.
-<code>pip install --find-links dist dist/tcsxtce_parse-*.whl</code>
-installs the library that reads XTCE and the runtime;
-<code>pip install ./python</code> and <code>pip install .</code>, in
-that order, install them from the repository. None is on PyPI yet.</p>
-<p><strong>Rust.</strong> <code>cargo add tcs-xtce</code> (and
-<code>cargo add tcsccsds</code>); the crates come from crates.io and
-nothing here installs them. <code>cargo install tcs-xtce</code> installs
-the <code>tcs-xtce</code> and <code>xtce-digest</code> commands.</p>
-<p><strong>C and C++.</strong> With <code>/opt/tcs/lib/pkgconfig</code>
-on <code>PKG_CONFIG_PATH</code>, a program that only runs generated
-codecs, as flight code does, links <code>libtcsxtce</code>; one that
-reads XTCE, computes digests or runs the run-time codec links
-<code>libtcsxtce-parse</code> alone, which carries
-<code>libtcsxtce</code> too:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cc</span>  prog.c   <span class="va">$(</span><span class="ex">pkg-config</span> <span class="at">--cflags</span> <span class="at">--libs</span> tcsxtce<span class="va">)</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cc</span>  prog.c   <span class="va">$(</span><span class="ex">pkg-config</span> <span class="at">--cflags</span> <span class="at">--libs</span> tcsxtce-parse<span class="va">)</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">c++</span> prog.cpp <span class="va">$(</span><span class="ex">pkg-config</span> <span class="at">--cflags</span> <span class="at">--libs</span> tcsxtce-parse<span class="va">)</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="fu">cc</span>  prog.c   <span class="va">$(</span><span class="ex">pkg-config</span> <span class="at">--cflags</span> <span class="at">--libs</span> <span class="at">--static</span> tcsxtce-parse<span class="va">)</span>  <span class="co"># .a</span></span></code></pre></div>
-<p><code>tcsxtce-parse.pc</code> names no other library: naming
-<code>libtcsxtce</code> too would link a second copy of Rust’s standard
-library into a static program.</p>
+<p><a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#installing">Installing</a>
+in the manual says what each way gives and where it puts it, and <a
+href="https://vomlehn.github.io/tcs-xtce/docs/getting-started.html">Getting
+started</a> walks through it. In short:</p>
+<ul>
+<li><p><strong>Every language</strong>, on Ubuntu 22.04 or later, Debian
+12 or later or a current Fedora, on x86-64: download the two packages of
+the latest <a
+href="https://github.com/vomlehn/tcs-xtce/releases">release</a>,
+<code>tcsxtce</code> and <code>tcs-xtce</code>, and install them
+together, then log in again:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt install ./tcsxtce_<span class="op">&lt;</span>version<span class="op">&gt;</span>-1_amd64.deb ./tcs-xtce_<span class="op">&lt;</span>version<span class="op">&gt;</span>-1_amd64.deb</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> dnf install ./tcsxtce-<span class="op">&lt;</span>version<span class="op">&gt;</span>-1.x86_64.rpm ./tcs-xtce-<span class="op">&lt;</span>version<span class="op">&gt;</span>-1.x86_64.rpm</span></code></pre></div></li>
+<li><p><strong>Rust alone</strong>, from crates.io:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install tcs-xtce          <span class="co"># the tcs-xtce and xtce-digest commands</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> add tcsxtce@=<span class="op">&lt;</span>version<span class="op">&gt;</span>    <span class="co"># the runtime, at tcs-xtce&#39;s version</span></span></code></pre></div></li>
+</ul>
+<p>The Python packages come with the <code>tcsxtce</code> package.
+<code>pip install tcsxtce-parse</code> and
+<code>pip install tcsxtce</code> will install them once they are on
+PyPI; PyPI publication is pending.</p>
+<h1 id="generating-code-packet-codecs">Generating code: packet
+codecs</h1>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h  <span class="at">--lang</span> c        <span class="co"># or --lang c++: same file</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span></code></pre></div>
+<p><code>tcs-xtce</code>, the parser, is a Rust program: the packages
+install it (see <a href="#installing">Installing</a>), as does
+<code>cargo install tcs-xtce</code>, and in a checkout <code>make</code>
+builds it as <code>rust/target/release/tcs-xtce</code>, as does
+<code>cargo build --release --bin tcs-xtce</code> in <code>rust/</code>.
+Running the generated Python needs the <code>tcsxtce</code> runtime,
+from the packages or <code>make python-dist</code>.</p>
+<p><code>--lang c</code> and <code>--lang c++</code> write the same
+header, which compiles both as C11 and as C++. It includes only
+<code>tcsxtce.h</code>, whose functions <code>libtcsxtce</code> defines
+(link with <code>-ltcsxtce -lm</code>, or
+<code>pkg-config --libs tcsxtce</code>), allocates nothing, and reports
+errors as return codes.</p>
+<p>For each concrete <code>SequenceContainer</code> and
+<code>MetaCommand</code>, this generates a struct with
+<code>decode</code> and <code>encode</code> functions. Each inheritance
+tree also gets a <code>&lt;Root&gt;Kind</code> type that decodes a
+packet into whichever container or command it matches. Values fixed by
+restriction criteria or argument assignments (such as an APID or opcode)
+are written automatically and are not fields. Packets are encoded into
+managed buffers. A <code>Codec</code> owns an input buffer and an output
+buffer, preallocated to the largest packet size.</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode rust"><code class="sourceCode rust"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> codec <span class="op">=</span> <span class="pp">Codec::for_packet::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">;</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>codec<span class="op">.</span>load(<span class="op">&amp;</span>frame)<span class="op">;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> <span class="pp">demo::CCSDSPacketKind::</span>Housekeeping(hk) <span class="op">=</span> codec<span class="op">.</span><span class="pp">decode::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">?</span> <span class="op">{</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="pp">println!</span>(<span class="st">&quot;{} degC&quot;</span><span class="op">,</span> hk<span class="op">.</span>temperature)<span class="op">;</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> wire <span class="op">=</span> codec<span class="op">.</span>encode(<span class="op">&amp;</span><span class="pp">demo::</span>SetMode <span class="op">{</span> mode<span class="op">:</span> <span class="pp">demo::ModeArgType::</span>SCIENCE<span class="op">,</span> <span class="op">..</span><span class="bu">Default</span><span class="pp">::</span><span class="kw">default</span>() <span class="op">}</span>)<span class="op">?;</span></span></code></pre></div>
+<p>Supported features:</p>
+<ul>
+<li>every XTCE data type: integers (any size, every signed encoding and
+BCD; past 64 bits they are held with the bnum crate in Rust and with the
+<code>xtce_bn_</code> functions of <code>tcsxtce.h</code> in C and C++,
+which mirror it), floats (IEEE 754 16 to 128 bits, MIL-STD-1750A, DEC,
+IBM, TI), strings in every character set, binary, enumerations,
+booleans, times, arrays and aggregates, in any bit and byte order, with
+valid ranges checked when encoding;</li>
+<li>polynomial, spline, math operation and context calibrators, also in
+aggregate members;</li>
+<li>container inheritance with comparisons and boolean expressions,
+included and repeated containers, locations from either end and from the
+next entry, include conditions, container sizes, parameter segments
+(repeated too), indirect entries, messages, and transform algorithms the
+application supplies;</li>
+<li>sizes and counts from other values, and error detection: CRCs,
+checksums, XOR and parity;</li>
+<li>commands, including containers from a
+<code>CommandContainerSet</code> and other meta-commands’ containers,
+even whole commands;</li>
+<li>missions split across several documents, with one digest for the
+set;</li>
+<li>alarms, including the ones that depend on earlier samples, and
+<code>MathAlgorithm</code>s;</li>
+<li>fixed and variable frame streams, with frame synchronization, every
+PCM code including bi-phase, and custom streams that chain into
+them;</li>
+<li>custom algorithms, which the application supplies as functions.</li>
+</ul>
+<p>tcsccsds, in <code>ccsds/</code>, is a separate library of CCSDS
+standards that XTCE doesn’t define, in the same four languages: so far
+the CUC, CDS, CCS and ASCII time codes, and TAI and UTC with their leap
+seconds. See <a
+href="https://vomlehn.github.io/tcs-xtce/ccsds/index.html">its
+README</a>.</p>
+<blockquote>
+<p><strong>Warning:</strong> tcsccsds is an alpha release. It is not
+fully tested, it is not feature complete, and it is subject to rapid
+change. Until 1.0, any change to its API changes the minor version
+number (0.1 to 0.2), so a release that changes only the patch number
+never breaks code built against it. Feedback is welcome, even at this
+stage: open an issue at https://github.com/vomlehn/tcs-xtce/issues.</p>
+</blockquote>
+<p>See the manual for the exact list, and its <a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#not-implemented">Not
+implemented</a> section for every part of XTCE that tcs-xtce doesn’t
+implement. <code>tests/packet_check.sh</code> checks that Rust, C, C++
+and Python produce identical results on hand-built and random
+packets.</p>
+<h1 id="reading-and-writing-xtce-documents">Reading and writing XTCE
+documents</h1>
+<p>The XML binding reads a whole XTCE document into typed data
+structures, and writes it back. Rust:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">use</span> <span class="pp">tcsxtce_parse::</span><span class="op">{</span>Document<span class="op">,</span> SpaceSystemType<span class="op">};</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> doc <span class="op">=</span> <span class="pp">Document::</span>from_bytes(<span class="op">&amp;</span><span class="pp">std::fs::</span>read(<span class="st">&quot;sat.xtce&quot;</span>)<span class="op">?</span>)<span class="op">?;</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="pp">println!</span>(<span class="st">&quot;{}&quot;</span><span class="op">,</span> doc<span class="op">.</span>root<span class="op">.</span>name)<span class="op">;</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>doc<span class="op">.</span>root<span class="op">.</span>short_description <span class="op">=</span> <span class="cn">Some</span>(<span class="st">&quot;updated&quot;</span><span class="op">.</span>into())<span class="op">;</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> bytes<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>] <span class="op">=</span> doc<span class="op">.</span>serialize()<span class="op">?;</span>      <span class="co">// view into the managed buffer</span></span></code></pre></div>
+<p>C, with <code>libtcsxtce-parse</code>, which reads into a tree of C
+structs, one for each element type, that the library frees:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;tcsxtce.h&gt;</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>xtce_parse_error err<span class="op">;</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>xtce_space_system_type<span class="op">*</span> t <span class="op">=</span> xtce_read<span class="op">(</span>data<span class="op">,</span> len<span class="op">,</span> NULL<span class="op">,</span> NULL<span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>t<span class="op">)</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        fprintf<span class="op">(</span>stderr<span class="op">,</span> <span class="st">&quot;line </span><span class="sc">%zu</span><span class="st">: </span><span class="sc">%s\n</span><span class="st">&quot;</span><span class="op">,</span> err<span class="op">.</span>line<span class="op">,</span> err<span class="op">.</span>message<span class="op">);</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>xtce_string_free<span class="op">(</span>t<span class="op">-&gt;</span>name<span class="op">);</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>t<span class="op">-&gt;</span>name <span class="op">=</span> xtce_string_new<span class="op">(</span><span class="st">&quot;Renamed&quot;</span><span class="op">);</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>xtce_xml<span class="op">*</span> x <span class="op">=</span> xtce_write<span class="op">(</span>t<span class="op">,</span> <span class="kw">true</span><span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span>  <span class="co">/* x-&gt;bytes, x-&gt;len */</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>xtce_xml_free<span class="op">(</span>x<span class="op">);</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>xtce_tree_free<span class="op">(</span>t<span class="op">);</span></span></code></pre></div>
+<p>Or by typed callbacks, one for each element type, each called with an
+element’s struct as it is made, children before their parents:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">static</span> <span class="dt">int</span> on_parameter<span class="op">(</span><span class="dt">void</span><span class="op">*</span> ctx<span class="op">,</span> <span class="dt">const</span> xtce_parameter_type<span class="op">*</span> p<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>        printf<span class="op">(</span><span class="st">&quot;</span><span class="sc">%s\n</span><span class="st">&quot;</span><span class="op">,</span> p<span class="op">-&gt;</span>name<span class="op">);</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="dv">0</span><span class="op">;</span>                 <span class="co">/* a positive status stops reading */</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>xtce_observer obs <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>obs<span class="op">.</span>parameter_type <span class="op">=</span> on_parameter<span class="op">;</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> status <span class="op">=</span> xtce_observe<span class="op">(</span>data<span class="op">,</span> len<span class="op">,</span> <span class="op">&amp;</span>obs<span class="op">,</span> NULL<span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span></span></code></pre></div>
+<p>C++23 uses the same functions through the same header, with
+<code>tcsxtce::Tree::read</code> and <code>read_file</code>, which give
+a <code>Tree</code> that frees the tree, and
+<code>tcsxtce::write</code>, each returning a <code>std::expected</code>
+whose error is a <code>tcsxtce::Error</code>, with the message, line and
+column:</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;tcsxtce.h&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> out <span class="op">=</span> tcsxtce<span class="op">::</span>Tree<span class="op">::</span>read<span class="op">(</span>bytes<span class="op">).</span>and_then<span class="op">(</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span><span class="at">const</span> tcsxtce<span class="op">::</span>Tree<span class="op">&amp;</span> t<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> tcsxtce<span class="op">::</span>write<span class="op">(*</span>t<span class="op">);</span> <span class="op">});</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>out<span class="op">)</span> <span class="bu">std::</span>cerr <span class="op">&lt;&lt;</span> out<span class="op">.</span>error<span class="op">().</span>message<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span><span class="op">;</span></span></code></pre></div>
+<p>Python:</p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tcsxtce_parse</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>doc <span class="op">=</span> tcsxtce_parse.Document.from_file(<span class="st">&quot;sat.xtce&quot;</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>doc.root.short_description <span class="op">=</span> <span class="st">&quot;updated&quot;</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> doc.serialize() <span class="im">as</span> view:             <span class="co"># memoryview of the managed buffer</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    sys.stdout.<span class="bu">buffer</span>.write(view)</span></code></pre></div>
+<p>Python, with typed callbacks, as Rust’s
+<code>tcsxtce_parse::handler::Observer</code> reads: a handler’s method
+for an element type, named for the type in snake case, is called with
+each element of the type as it is made, and a method it lacks is a type
+it ignores:</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse.handler <span class="im">import</span> parse_file</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Parameters:</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> parameter_type(<span class="va">self</span>, p):</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(p.name, p.parameter_type_ref)</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> parse_file(<span class="st">&quot;sat.xtce&quot;</span>, Parameters())   <span class="co"># and the tree, too</span></span></code></pre></div>
+<p>The binding follows XTCE 1.3 strictly, and keeps a document as
+written: <a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#behaviour">Behaviour</a>
+in the manual says what it checks and what it doesn’t keep.</p>
+<h1 id="building">Building</h1>
+<p>Building tcs-xtce yourself is for working on it. <a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#building-and-testing">Building
+and testing</a> in the manual lists what it needs and every way of
+building, installing and packaging; <code>make help</code> lists every
+target. In short, with <a
+href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a> beside
+this checkout:</p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/vomlehn/tcs-helpers.git ../tcs-helpers</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install-tools    <span class="co"># what building needs, with apt-get or dnf</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span>                  <span class="co"># generate, build every language, and run every test</span></span></code></pre></div>
 <h1 id="how-it-works">How it works</h1>
 <p>The binding generator, <code>rust/tcs-xtce-binding</code>, run by
 <code>make generate</code>, makes every language’s XML binding from the
@@ -711,6 +688,7 @@ deserialize, then compare);</li>
 </ul>
 <h2 id="type-mapping">Type mapping</h2>
 <table>
+<caption>XSD types in each language</caption>
 <colgroup>
 <col style="width: 39%" />
 <col style="width: 18%" />
@@ -803,447 +781,6 @@ borrowed view of it, without allocating a new buffer;</li>
 destroyed or garbage-collected (Python also has <code>close()</code> and
 <code>with</code>).</li>
 </ul>
-<h1 id="usage">Usage</h1>
-<p>Rust:</p>
-<div class="sourceCode" id="cb5"><pre
-class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">use</span> <span class="pp">tcsxtce_parse::</span><span class="op">{</span>Document<span class="op">,</span> SpaceSystemType<span class="op">};</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> doc <span class="op">=</span> <span class="pp">Document::</span>from_bytes(<span class="op">&amp;</span><span class="pp">std::fs::</span>read(<span class="st">&quot;sat.xtce&quot;</span>)<span class="op">?</span>)<span class="op">?;</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="pp">println!</span>(<span class="st">&quot;{}&quot;</span><span class="op">,</span> doc<span class="op">.</span>root<span class="op">.</span>name)<span class="op">;</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>doc<span class="op">.</span>root<span class="op">.</span>short_description <span class="op">=</span> <span class="cn">Some</span>(<span class="st">&quot;updated&quot;</span><span class="op">.</span>into())<span class="op">;</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> bytes<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>] <span class="op">=</span> doc<span class="op">.</span>serialize()<span class="op">?;</span>      <span class="co">// view into the managed buffer</span></span></code></pre></div>
-<p>C, with <code>libtcsxtce-parse</code>, which reads into a tree of C
-structs, one for each element type, that the library frees:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;tcsxtce.h&gt;</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>xtce_parse_error err<span class="op">;</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>xtce_space_system_type<span class="op">*</span> t <span class="op">=</span> xtce_read<span class="op">(</span>data<span class="op">,</span> len<span class="op">,</span> NULL<span class="op">,</span> NULL<span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>t<span class="op">)</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        fprintf<span class="op">(</span>stderr<span class="op">,</span> <span class="st">&quot;line </span><span class="sc">%zu</span><span class="st">: </span><span class="sc">%s\n</span><span class="st">&quot;</span><span class="op">,</span> err<span class="op">.</span>line<span class="op">,</span> err<span class="op">.</span>message<span class="op">);</span></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>xtce_string_free<span class="op">(</span>t<span class="op">-&gt;</span>name<span class="op">);</span></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>t<span class="op">-&gt;</span>name <span class="op">=</span> xtce_string_new<span class="op">(</span><span class="st">&quot;Renamed&quot;</span><span class="op">);</span></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>xtce_xml<span class="op">*</span> x <span class="op">=</span> xtce_write<span class="op">(</span>t<span class="op">,</span> <span class="kw">true</span><span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span>  <span class="co">/* x-&gt;bytes, x-&gt;len */</span></span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>xtce_xml_free<span class="op">(</span>x<span class="op">);</span></span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>xtce_tree_free<span class="op">(</span>t<span class="op">);</span></span></code></pre></div>
-<p>Or by typed callbacks, one for each element type, each called with an
-element’s struct as it is made, children before their parents:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">static</span> <span class="dt">int</span> on_parameter<span class="op">(</span><span class="dt">void</span><span class="op">*</span> ctx<span class="op">,</span> <span class="dt">const</span> xtce_parameter_type<span class="op">*</span> p<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>        printf<span class="op">(</span><span class="st">&quot;</span><span class="sc">%s\n</span><span class="st">&quot;</span><span class="op">,</span> p<span class="op">-&gt;</span>name<span class="op">);</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="dv">0</span><span class="op">;</span>                 <span class="co">/* a positive status stops reading */</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>xtce_observer obs <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>obs<span class="op">.</span>parameter_type <span class="op">=</span> on_parameter<span class="op">;</span></span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> status <span class="op">=</span> xtce_observe<span class="op">(</span>data<span class="op">,</span> len<span class="op">,</span> <span class="op">&amp;</span>obs<span class="op">,</span> NULL<span class="op">,</span> <span class="op">&amp;</span>err<span class="op">);</span></span></code></pre></div>
-<p>C++23 uses the same functions through the same header, with
-<code>tcsxtce::Tree::read</code> and <code>read_file</code>, which give
-a <code>Tree</code> that frees the tree, and
-<code>tcsxtce::write</code>, each returning a <code>std::expected</code>
-whose error is a <code>tcsxtce::Error</code>, with the message, line and
-column:</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;tcsxtce.h&gt;</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> out <span class="op">=</span> tcsxtce<span class="op">::</span>Tree<span class="op">::</span>read<span class="op">(</span>bytes<span class="op">).</span>and_then<span class="op">(</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span><span class="at">const</span> tcsxtce<span class="op">::</span>Tree<span class="op">&amp;</span> t<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> tcsxtce<span class="op">::</span>write<span class="op">(*</span>t<span class="op">);</span> <span class="op">});</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>out<span class="op">)</span> <span class="bu">std::</span>cerr <span class="op">&lt;&lt;</span> out<span class="op">.</span>error<span class="op">().</span>message<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span><span class="op">;</span></span></code></pre></div>
-<p>Python:</p>
-<div class="sourceCode" id="cb9"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tcsxtce_parse</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>doc <span class="op">=</span> tcsxtce_parse.Document.from_file(<span class="st">&quot;sat.xtce&quot;</span>)</span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>doc.root.short_description <span class="op">=</span> <span class="st">&quot;updated&quot;</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> doc.serialize() <span class="im">as</span> view:             <span class="co"># memoryview of the managed buffer</span></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    sys.stdout.<span class="bu">buffer</span>.write(view)</span></code></pre></div>
-<p>Python, with typed callbacks, as Rust’s
-<code>tcsxtce_parse::handler::Observer</code> reads: a handler’s method
-for an element type, named for the type in snake case, is called with
-each element of the type as it is made, and a method it lacks is a type
-it ignores:</p>
-<div class="sourceCode" id="cb10"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tcsxtce_parse.handler <span class="im">import</span> parse_file</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Parameters:</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> parameter_type(<span class="va">self</span>, p):</span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(p.name, p.parameter_type_ref)</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> parse_file(<span class="st">&quot;sat.xtce&quot;</span>, Parameters())   <span class="co"># and the tree, too</span></span></code></pre></div>
-<h1 id="packet-codecs">Packet codecs</h1>
-<div class="sourceCode" id="cb11"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.rs <span class="at">--lang</span> rust</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.h  <span class="at">--lang</span> c        <span class="co"># or --lang c++: same file</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tcs-xtce</span> mission.xtce mission.py <span class="at">--lang</span> python</span></code></pre></div>
-<p><code>tcs-xtce</code>, the parser, is a Rust program: the packages
-install it (see <a href="#installing">Installing</a>), as does
-<code>cargo install tcs-xtce</code>, and in a checkout <code>make</code>
-builds it as <code>rust/target/release/tcs-xtce</code>, as does
-<code>cargo build --release --bin tcs-xtce</code> in <code>rust/</code>.
-Running the generated Python needs the <code>tcsxtce</code> runtime,
-from the packages or <code>make python-dist</code>.</p>
-<p><code>--lang c</code> and <code>--lang c++</code> write the same
-header, which compiles both as C11 and as C++. It includes only
-<code>tcsxtce.h</code>, whose functions <code>libtcsxtce</code> defines
-(link with <code>-ltcsxtce -lm</code>, or
-<code>pkg-config --libs tcsxtce</code>), allocates nothing, and reports
-errors as return codes.</p>
-<p>For each concrete <code>SequenceContainer</code> and
-<code>MetaCommand</code>, this generates a struct with
-<code>decode</code> and <code>encode</code> functions. Each inheritance
-tree also gets a <code>&lt;Root&gt;Kind</code> type that decodes a
-packet into whichever container or command it matches. Values fixed by
-restriction criteria or argument assignments (such as an APID or opcode)
-are written automatically and are not fields. Packets are encoded into
-managed buffers. A <code>Codec</code> owns an input buffer and an output
-buffer, preallocated to the largest packet size.</p>
-<div class="sourceCode" id="cb12"><pre
-class="sourceCode rust"><code class="sourceCode rust"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> <span class="kw">mut</span> codec <span class="op">=</span> <span class="pp">Codec::for_packet::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">;</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>codec<span class="op">.</span>load(<span class="op">&amp;</span>frame)<span class="op">;</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> <span class="pp">demo::CCSDSPacketKind::</span>Housekeeping(hk) <span class="op">=</span> codec<span class="op">.</span><span class="pp">decode::</span><span class="op">&lt;</span><span class="pp">demo::</span>CCSDSPacketKind<span class="op">&gt;</span>()<span class="op">?</span> <span class="op">{</span></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    <span class="pp">println!</span>(<span class="st">&quot;{} degC&quot;</span><span class="op">,</span> hk<span class="op">.</span>temperature)<span class="op">;</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> wire <span class="op">=</span> codec<span class="op">.</span>encode(<span class="op">&amp;</span><span class="pp">demo::</span>SetMode <span class="op">{</span> mode<span class="op">:</span> <span class="pp">demo::ModeArgType::</span>SCIENCE<span class="op">,</span> <span class="op">..</span><span class="bu">Default</span><span class="pp">::</span><span class="kw">default</span>() <span class="op">}</span>)<span class="op">?;</span></span></code></pre></div>
-<p>Supported features:</p>
-<ul>
-<li>every XTCE data type: integers (any size, every signed encoding and
-BCD; past 64 bits they are held with the bnum crate in Rust and with the
-<code>xtce_bn_</code> functions of <code>tcsxtce.h</code> in C and C++,
-which mirror it), floats (IEEE 754 16 to 128 bits, MIL-STD-1750A, DEC,
-IBM, TI), strings in every character set, binary, enumerations,
-booleans, times, arrays and aggregates, in any bit and byte order, with
-valid ranges checked when encoding;</li>
-<li>polynomial, spline, math operation and context calibrators, also in
-aggregate members;</li>
-<li>container inheritance with comparisons and boolean expressions,
-included and repeated containers, locations from either end and from the
-next entry, include conditions, container sizes, parameter segments
-(repeated too), indirect entries, messages, and transform algorithms the
-application supplies;</li>
-<li>sizes and counts from other values, and error detection: CRCs,
-checksums, XOR and parity;</li>
-<li>commands, including containers from a
-<code>CommandContainerSet</code> and other meta-commands’ containers,
-even whole commands;</li>
-<li>missions split across several documents, with one digest for the
-set;</li>
-<li>alarms, including the ones that depend on earlier samples, and
-<code>MathAlgorithm</code>s;</li>
-<li>fixed and variable frame streams, with frame synchronization, every
-PCM code including bi-phase, and custom streams that chain into
-them;</li>
-<li>custom algorithms, which the application supplies as functions.</li>
-</ul>
-<p>tcsccsds, in <code>ccsds/</code>, is a separate library of CCSDS
-standards that XTCE doesn’t define, in the same four languages: so far
-the CUC, CDS, CCS and ASCII time codes, and TAI and UTC with their leap
-seconds. See <a
-href="https://vomlehn.github.io/tcs-xtce/ccsds/index.html">its
-README</a>.</p>
-<blockquote>
-<p><strong>Warning:</strong> tcsccsds is an alpha release. It is not
-fully tested, it is not feature complete, and it is subject to rapid
-change. Until 1.0, any change to its API changes the minor version
-number (0.1 to 0.2), so a release that changes only the patch number
-never breaks code built against it. Feedback is welcome, even at this
-stage: open an issue at https://github.com/vomlehn/tcs-xtce/issues.</p>
-</blockquote>
-<p>See the manual for the exact list, and its <a
-href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#not-implemented">Not
-implemented</a> section for every part of XTCE that tcs-xtce doesn’t
-implement. <code>tests/packet_check.sh</code> checks that Rust, C, C++
-and Python produce identical results on hand-built and random
-packets.</p>
-<h1 id="behaviour-and-limitations">Behaviour and limitations</h1>
-<ul>
-<li>The bindings follow XTCE 1.3 strictly. Documents written for older
-versions are rejected wherever the schema changed. For example, 1.3 no
-longer allows the <code>rangeAppliesToCalibrated</code> attribute, and
-<code>FixedValueEntry</code> now requires <code>sizeInBits</code>.
-Errors give the line number.</li>
-<li>Elements are matched by local name; the namespace URI is not
-checked.</li>
-<li>Values that the schema constrains only by patterns, ranges or
-<code>xs:key</code> are stored but not validated. Use
-<code>xmllint</code> with <code>references/catalog.xml</code> for full
-validation.</li>
-<li>Schema default values are not filled in: an attribute that was not
-present stays <code>None</code> / empty, so documents round-trip as
-written. The defaults appear in the generated documentation
-comments.</li>
-<li>Comments, processing instructions and attributes in other namespaces
-(such as <code>xsi:schemaLocation</code>) are not preserved. Doubles are
-written in their shortest round-trip form.</li>
-<li><code>xs:integer</code> is stored as a 64-bit integer.</li>
-</ul>
-<h1 id="incompatible-changes">Incompatible changes</h1>
-<p><strong>0.8.1: the elementary functions are libm’s unless asked
-otherwise.</strong> 0.8.0 computed powers, logarithms and the
-trigonometric and hyperbolic functions with CORE-MATH, correctly
-rounded, which is C, and so could not be built for a target with no C
-library, such as <code>wasm32-unknown-unknown</code>. 0.8.1 computes
-them with the <code>libm</code> crate, in Rust, by default, so a value
-calibrated with one may differ from 0.8.0’s in its last bit.
-<code>--resolve-open calibration-precision:correctly-rounded</code> asks
-for CORE-MATH’s again; its code needs the runtime built with the
-<code>coremath-c</code> feature (<code>tcsxtce</code>,
-<code>libtcsxtce</code>, the Python <code>tcsxtce</code> and
-<code>tcsxtce-parse</code>), and fails to build, link or import without
-it. <code>calibration-precision:reject</code> rejects a document that
-uses one. See “Undefined 22” in the manual.</p>
-<p><strong>0.8.0: the Python distribution tcs-xtce is
-tcsxtce-parse.</strong> It reads XTCE for programs that run aboard and
-in the operations center, and is only a bridge to the Rust crate
-<code>tcsxtce-parse</code>, so it takes that crate’s operational name:
-the distribution <code>tcs-xtce</code> is now
-<code>tcsxtce-parse</code>, its package <code>tcs_xtce</code> is
-<code>tcsxtce_parse</code>, and the packages install it with
-<code>tcsxtce</code>, in the <code>tcsxtce</code> package. The digest,
-which was Python’s own in <code>tcsxtce.digest</code>, is the Rust one,
-through <code>tcsxtce_parse.digest</code>, with the same functions and
-<code>checked_digest</code> besides. Reading with typed callbacks is
-new: <code>tcsxtce_parse.handler</code>.</p>
-<table>
-<colgroup>
-<col style="width: 50%" />
-<col style="width: 50%" />
-</colgroup>
-<thead>
-<tr>
-<th>Was</th>
-<th>Now</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>pip install tcs-xtce</code></td>
-<td><code>pip install tcsxtce-parse</code></td>
-</tr>
-<tr>
-<td><code>tcs_xtce</code>, <code>tcs_xtce.dynxtce</code></td>
-<td><code>tcsxtce_parse</code>, <code>tcsxtce_parse.dynxtce</code></td>
-</tr>
-<tr>
-<td><code>tcsxtce.digest</code></td>
-<td><code>tcsxtce_parse.digest</code></td>
-</tr>
-</tbody>
-</table>
-<p><strong>0.8.0: C and C++ read XTCE through
-<code>libtcsxtce-parse</code>.</strong> The C++ XML binding –
-<code>libtcs-xtce</code>, <code>tcs-xtce.h</code>, the
-<code>tcs-xtce-*.hpp</code> headers and <code>tcs-xtce.pc</code> – the
-header-only <code>tcsxtce-digest.h</code>, and the run-time codec’s
-<code>libtcs-dynxtce</code> with <code>tcs-dynxtce.h</code> and
-<code>tcs-dynxtce.hpp</code> are replaced by one library,
-<code>libtcsxtce-parse</code>, built from the Rust crate
-<code>tcsxtce-parse</code> by <code>rust/tcsxtce-parse-c</code> and
-declared by <code>tcsxtce.h</code>, which carries
-<code>libtcsxtce</code> too: link with <code>-ltcsxtce-parse</code>, as
-<code>tcsxtce-parse.pc</code> says. A document is read into a tree of C
-structs generated from the schema (<code>xtce_read</code>,
-<code>xtce_write</code>, <code>xtce_tree_free</code>) or by typed
-callbacks (<code>xtce_observer</code>, <code>xtce_observe</code>), in
-place of <code>xtce_document</code> and the C++ classes. The digest’s
-functions keep their names and how they are called, but for
-<code>xtce_digest_set</code> and <code>xtce_digest_set_bytes</code>,
-which take an array of <code>xtce_bytes_ref</code>; their errors are
-<code>xtce_parse_error</code>, and C++’s a <code>std::expected</code> of
-a <code>tcsxtce::Error</code>. The run-time codec’s
-<code>tcs_dynxtce_</code> names are <code>xtce_dyn_</code>, its C++
-classes are gone. Each of its calls that can fail returns an
-<code>xtce_dyn_result</code> by value, and
-<code>xtce_dyn_describe</code> writes its message, allocating nothing;
-there is no per-thread last error. Lookups take an optional buffer,
-<code>why</code>, for a failure’s whole message, path included, and
-<code>xtce_dyn_algorithm</code> gives the lengths of the name and kind
-it writes. C++ reaches it through <code>tcsxtce.h</code> too, whose C++
-part needs C++23: RAII classes made by <code>make()</code> and calls
-that give <code>std::expected</code>. A C++ compiler older than C++23
-sees only the C declarations. The Python binding generator,
-<code>tcs_xtce.binding</code>, is gone:
-<code>rust/tcs-xtce-binding</code> generates every binding.</p>
-<p><strong>0.8.0: the C and C++ packet runtime is a library,
-<code>libtcsxtce</code>.</strong> The header-only
-<code>tcsxtce-packet.h</code> and <code>tcsxtce-bnum.h</code> are
-replaced by one header, <code>tcsxtce.h</code>, for C and C++ alike,
-which declares the same functions, types, constants and macros; their
-definitions are now Rust’s, the <code>tcsxtce</code> crate’s, which
-<code>rust/tcsxtce-c</code> builds into <code>libtcsxtce.a</code> and
-<code>libtcsxtce.so</code>. Code that <code>tcs-xtce</code> generated
-has to be generated again, to include <code>tcsxtce.h</code>, and is
-linked with <code>-ltcsxtce -lm</code>, as <code>tcsxtce.pc</code> says.
-The library is built without Rust’s standard library and allocates
-nothing, so it needs only the C and maths libraries, statically linked
-or not, and no operating system. A function that takes a buffer and its
-size is a macro of the same name over the library’s function, which
-takes the two as one argument. The reader and the other objects that
-record an error through a pointer they hold are passed as
-<code>xtce_pk_reader *</code> rather than
-<code>const xtce_pk_reader *</code>. The C++ class
-<code>xtce::bnum::Integer</code> of <code>tcsxtce-bnum.hpp</code> is
-gone, since the header holds no code: C++ uses the <code>xtce_bn_</code>
-functions as C does.</p>
-<p><strong>0.8.0: tcsxtce’s frame and string types take a
-lifetime.</strong> In the Rust runtime, <code>ByteOrder</code>,
-<code>StringSpec</code>, <code>FrameSpec</code> and
-<code>FrameSync</code> now borrow what they describe for a lifetime
-rather than for <code>'static</code>, so that the run-time codec,
-tcs-dynxtce, can free a mission’s memory. Code that names one of them
-gives it a lifetime, <code>'static</code> for a constant; code that
-<code>tcs-xtce</code> generated has to be generated again. C, C++ and
-Python are unchanged.</p>
-<p><strong>tcsccsds 0.3.1: tcsccsds holds no unsafe code.</strong> The
-crate forbids <code>unsafe</code>, and it refuses to build unless each
-of its public types is <code>Send</code> and <code>Sync</code>, so that
-values can be handed to other threads and shared between them. Its
-interface is unchanged.</p>
-<p><strong>tcsccsds 0.3.0: tcs-ccsds is renamed tcsccsds.</strong> Its
-time codes run aboard and in the operations center, so it takes an
-operational name, as tcsxtce did: the crate <code>tcs-ccsds</code> is
-now <code>tcsccsds</code>, the Python package <code>tcs_ccsds</code> is
-<code>tcsccsds</code> (Python package version 0.3.0, the crate’s), the
-header <code>ccsds-time.h</code> is <code>tcsccsds-time.h</code>, and
-<code>tcs-ccsds.pc</code> is <code>tcsccsds.pc</code>. The functions,
-types and macros keep their names, <code>ccsds_</code> in C.</p>
-<p><strong>0.7.0: the packet runtime is a library of its own,
-<code>tcsxtce</code>.</strong> What code that <code>tcs-xtce</code>
-generated runs on – the packet runtime – is operational code, while the
-rest of tcs-xtce is software tools, and the two are now named apart: a
-name that starts <code>tcs</code> and a letter is operational code, one
-that starts <code>tcs-</code> or <code>tcs_</code> is not. Code that
-<code>tcs-xtce</code> generated has to be generated again, and depends
-on the runtime rather than on <code>tcs-xtce</code>.</p>
-<table>
-<colgroup>
-<col style="width: 50%" />
-<col style="width: 50%" />
-</colgroup>
-<thead>
-<tr>
-<th>Was</th>
-<th>Now</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Rust <code>tcs_xtce::packet</code>, <code>buffer</code>,
-<code>digest</code>, <code>fixed</code>, <code>value</code></td>
-<td>crate <code>tcsxtce</code>: <code>tcsxtce::packet</code> and the
-rest (still re-exported by <code>tcs-xtce</code>)</td>
-</tr>
-<tr>
-<td>Python <code>tcs_xtce.packet</code>,
-<code>tcs_xtce.digest</code></td>
-<td><code>tcsxtce.packet</code>, <code>tcsxtce.digest</code></td>
-</tr>
-<tr>
-<td><code>xtce-packet.h</code></td>
-<td><code>tcsxtce-packet.h</code></td>
-</tr>
-<tr>
-<td><code>xtce-bnum.h</code>, <code>xtce-bnum.hpp</code></td>
-<td><code>tcsxtce-bnum.h</code>, <code>tcsxtce-bnum.hpp</code></td>
-</tr>
-<tr>
-<td><code>xtce.h</code></td>
-<td><code>tcs-xtce.h</code></td>
-</tr>
-<tr>
-<td><code>xtce-digest.h</code></td>
-<td><code>tcsxtce-digest.h</code></td>
-</tr>
-<tr>
-<td><code>xtce-buffer.hpp</code>, <code>xtce-xml.hpp</code>,
-<code>xtce-document.hpp</code>, <code>xtce-generated.hpp</code></td>
-<td><code>tcs-xtce-buffer.hpp</code> and so on</td>
-</tr>
-<tr>
-<td><code>libxtce.a</code>, <code>libxtce.so</code>,
-<code>xtce.pc</code></td>
-<td><code>libtcs-xtce.a</code>, <code>libtcs-xtce.so</code>,
-<code>tcs-xtce.pc</code></td>
-</tr>
-</tbody>
-</table>
-<p>The C/C++ runtime has a pkg-config file of its own,
-<code>tcsxtce.pc</code>. The functions, types and macros keep their
-names.</p>
-<p><strong>0.6.0: OMG’s documentation is no longer copied.</strong> The
-generated code describes each XTCE declaration in a line of its own,
-where it used to carry the schema’s documentation, which is OMG’s and
-may not be redistributed; versions 0.1.0 to 0.5.0 were withdrawn from
-crates.io for that reason. Nothing the generated code does, and no name
-in it, changed, so code using it needs no change.</p>
-<p><strong>0.5.0: wide enumerations hold wide integers.</strong> An
-enumeration whose integer encoding has more than 64 bits now holds its
-value in the type a wide integer of that encoding has, rather than a
-64-bit one, so that raw values no label lists survive decoding and
-re-encoding: in Rust a <code>u128</code>, an <code>i128</code> or a bnum
-integer instead of <code>i64</code>, and in C and C++ the
-<code>xtce-bnum.h</code> integer instead of <code>int64_t</code>, with
-label macros that are <code>XTCE_BN_LIT</code> constants. Code using
-such an enumeration’s value changes with it; code that
-<code>tcs-xtce</code> generated has to be generated again. The Rust
-runtime’s <code>wide_to_i64</code>, which only that code used, is gone.
-Enumerations on encodings of 64 bits or fewer are unchanged.</p>
-<p><strong>0.4.0: the C and C++ headers were renamed.</strong> They are
-no longer in the directories <code>xtce/</code> and <code>ccsds/</code>
-but straight in the include directory, each with its library’s prefix,
-so that installed in a shared <code>include/</code> none is mistaken for
-another library’s, and <code>ccsds-time.h</code> cannot shadow the
-system’s <code>&lt;time.h&gt;</code>. Change each <code>#include</code>
-as below; code that <code>tcs-xtce</code> generated has to be generated
-again.</p>
-<table>
-<thead>
-<tr>
-<th>Was</th>
-<th>Now</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>xtce/xtce.h</code></td>
-<td><code>xtce.h</code></td>
-</tr>
-<tr>
-<td><code>xtce/packet.h</code></td>
-<td><code>xtce-packet.h</code></td>
-</tr>
-<tr>
-<td><code>xtce/digest.h</code></td>
-<td><code>xtce-digest.h</code></td>
-</tr>
-<tr>
-<td><code>xtce/bnum.h</code></td>
-<td><code>xtce-bnum.h</code></td>
-</tr>
-<tr>
-<td><code>xtce/bnum.hpp</code></td>
-<td><code>xtce-bnum.hpp</code></td>
-</tr>
-<tr>
-<td><code>xtce/buffer.hpp</code></td>
-<td><code>xtce-buffer.hpp</code></td>
-</tr>
-<tr>
-<td><code>xtce/xml.hpp</code></td>
-<td><code>xtce-xml.hpp</code></td>
-</tr>
-<tr>
-<td><code>xtce/document.hpp</code></td>
-<td><code>xtce-document.hpp</code></td>
-</tr>
-<tr>
-<td><code>xtce/generated.hpp</code></td>
-<td><code>xtce-generated.hpp</code></td>
-</tr>
-<tr>
-<td><code>ccsds/time.h</code></td>
-<td><code>ccsds-time.h</code></td>
-</tr>
-</tbody>
-</table>
-<p>The functions, types and macros in them keep their names.</p>
 <h1 id="contributing">Contributing</h1>
 <p>This is an alpha release: it is not fully tested and not feature
 complete. Comments and collaborators are very welcome. See <a
@@ -1425,6 +962,12 @@ UTC, in Python (not yet published). Needs:
 </ul>
 <h1 id="see-also">See also</h1>
 <ul>
+<li><a
+href="https://vomlehn.github.io/tcs-xtce/docs/getting-started.html">Getting
+started</a>: installing tcs-xtce and a first program, step by step.</li>
+<li><a
+href="https://vomlehn.github.io/tcs-xtce/docs/troubleshooting.html">Troubleshooting</a>:
+what goes wrong most often, and what to do about it.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/manual.html">The
 tcs-xtce manuals</a>: what each manual covers.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">The
@@ -1446,12 +989,17 @@ href="https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html">I
 with other XTCE implementations</a>: where other tools that read XTCE
 depart from those documents, and how tcs-xtce reads a document written
 for one of them.</li>
+<li><a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html">Extensions
+to XTCE in other implementations</a>: what other tools that read XTCE
+add to it, and what tcs-xtce does with each.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/design.html">The
 tcs-xtce design</a>: the design and its rationale.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/examples/index.html">The
 examples</a>: what each example shows, and how to build and run it.</li>
-<li><a href="https://crates.io/crates/tcs-xtce">The Rust crate on
-crates.io</a>: <code>cargo add tcs-xtce</code>.</li>
+<li><a href="https://crates.io/crates/tcs-xtce">The tcs-xtce crate on
+crates.io</a>: <code>cargo install tcs-xtce</code> installs the
+commands.</li>
 <li><a href="https://crates.io/crates/tcsxtce">tcsxtce</a>: the packet
 runtime the generated codecs and the tcs-xtce crate use.</li>
 <li>The package pages, as crates.io and PyPI show them: <a
@@ -1462,9 +1010,10 @@ href="https://vomlehn.github.io/tcs-xtce/README-pypi.html">tcsxtce-parse</a>,
 href="https://vomlehn.github.io/tcs-xtce/python/README-pypi.html">tcsxtce</a>
 and <a
 href="https://vomlehn.github.io/tcs-xtce/ccsds/python/README-pypi.html">tcsccsds</a>
-(PyPI), and of the crate not yet on crates.io, <a
-href="https://vomlehn.github.io/tcs-xtce/rust/tcsxtce-parse/index.html">tcsxtce-parse</a>,
-which reads XTCE, and is the run-time codec and the digest.</li>
+(PyPI), and <a
+href="https://vomlehn.github.io/tcs-xtce/rust/tcsxtce-parse/index.html">tcsxtce-parse</a>
+(crate), which reads XTCE, and is the run-time codec and the
+digest.</li>
 <li><a href="https://vomlehn.github.io/tcspecial/">TCSpecial</a>: flight
 software that relays commands and telemetry between an operations center
 and a vehicle’s devices; tcs-xtce is one of the TCS projects around
