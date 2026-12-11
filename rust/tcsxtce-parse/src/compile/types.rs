@@ -1897,6 +1897,22 @@ impl Compiler<'_> {
                     "{where_}: string size {bits} is not whole {cs} code units"
                 ));
             }
+            let refuse = self.resolve.get("string-sizes") == "refuse";
+            if refuse
+                && f.leading_size.is_some()
+                && f.termination_char.is_some()
+            {
+                // The schema lets the size tag win; the Element
+                // Description calls the two together an error
+                // (contradictory 7).
+                return invalid(format!(
+                    "{where_}: a fixed string has both a LeadingSize and a \
+                     TerminationChar, which the XTCE Element Description \
+                     (4.3.2.2.5.5.6) calls an error; give only one, or \
+                     leave out --resolve-open string-sizes:refuse to let \
+                     the size tag win, as the schema says"
+                ));
+            }
             if let Some(ls) = &f.leading_size {
                 let tag = ls
                     .size_in_bits_of_size_tag
@@ -1975,6 +1991,25 @@ impl Compiler<'_> {
             },
             _ => unreachable!("a string encoding"),
         };
+        if dyn_choice.is_some() && self.resolve.get("string-sizes") == "refuse"
+        {
+            // The schema lets a DynamicValue or lookup bound a tagged or
+            // terminated string; the Element Description calls more than
+            // one size an error (contradictory 7).
+            let other = if leading.is_some() {
+                "LeadingSize"
+            } else {
+                "TerminationChar"
+            };
+            return invalid(format!(
+                "{where_}: a Variable string has both a size from a \
+                 DynamicValue or DiscreteLookupList and a {other}, which \
+                 the XTCE Element Description (4.3.2.2.5.5.7) calls an \
+                 error; give only one, or leave out --resolve-open \
+                 string-sizes:refuse to let the {other} give the size \
+                 within that bound, as the schema does"
+            ));
+        }
         let mut dyn_ = match dyn_choice {
             None => None,
             Some(StrSize::Dyn(d)) => {

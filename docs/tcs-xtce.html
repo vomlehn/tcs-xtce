@@ -5094,7 +5094,9 @@ The Element Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
-<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string.</p>
+<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-sizes:refuse</span></tt> refuses either, as the Element Description calls
+them errors.</p>
 </li>
 <li><p id="reading-contradictory-8"><strong>What</strong> <tt class="docutils literal">SizeRangeInCharacters</tt> <strong>restricts</strong> (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).
 tcs-xtce refuses it as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>), as it
@@ -5777,6 +5779,18 @@ the schema says (<a class="reference external" href="xtce-issues.html#contradict
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A fixed string with both a <tt class="docutils literal">LeadingSize</tt> and a
+<tt class="docutils literal">TerminationChar</tt> is sized by its tag, and a <tt class="docutils literal">Variable</tt> string
+with a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> as well as a tag
+or terminator is sized by the tag or terminator, within that bound,
+as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Either is refused as a mistake, as the Element Description says.</td>
 </tr>
 </tbody>
 </table>

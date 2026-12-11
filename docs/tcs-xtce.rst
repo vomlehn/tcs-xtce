@@ -4846,7 +4846,9 @@ Types and encodings
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
    follows the schema: a size tag wins over a terminator, and a
-   ``DynamicValue`` bounds a terminated or tagged string.
+   ``DynamicValue`` bounds a terminated or tagged string; ``--resolve-open
+   string-sizes:refuse`` refuses either, as the Element Description calls
+   them errors.
 8. .. _reading-contradictory-8:
 
    **What** ``SizeRangeInCharacters`` **restricts** (`contradictory 8`_).
@@ -5664,6 +5666,16 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is ``true`` or ``false``, as the Element Description says.
+   * - ``string-sizes``
+     - ``schema``
+     - A fixed string with both a ``LeadingSize`` and a
+       ``TerminationChar`` is sized by its tag, and a ``Variable`` string
+       with a ``DynamicValue`` or ``DiscreteLookupList`` as well as a tag
+       or terminator is sized by the tag or terminator, within that bound,
+       as the schema allows (`contradictory 7`_).
+   * -
+     - ``refuse``
+     - Either is refused as a mistake, as the Element Description says.
 
 Documents written for other implementations
 -------------------------------------------

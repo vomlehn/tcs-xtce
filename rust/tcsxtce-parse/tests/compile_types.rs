@@ -12,7 +12,8 @@ use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::Document;
 use xtce::{
     assert_invalid, assert_loop, command, compile, compile_skipping,
-    compile_with, invalid, mission, node, unsupported, Options, U8_ARG,
+    compile_with, invalid, mission, node, try_compile_with, unsupported,
+    Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -1307,4 +1308,39 @@ fn the_published_list_is_the_built_in_table() {
     let text = std::fs::read_to_string(path).expect("the published list");
     let read = LeapTable::from_list(&text).expect("a good list");
     assert_eq!(read.table(), tcsccsds::utc::LEAP_SECONDS);
+}
+
+#[test]
+fn more_than_one_string_size_is_refused_on_request() {
+    // The schema lets a size tag win over a terminator, and a
+    // DynamicValue bound either; the Element Description calls more
+    // than one an error (contradictory 7). string-sizes:refuse refuses.
+    let fixed = one_param(
+        "<StringParameterType name='T'><StringDataEncoding>\
+         <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
+         <TerminationChar>00</TerminationChar><LeadingSize/>\
+         </SizeInBits></StringDataEncoding></StringParameterType>",
+        "T",
+    );
+    let refuse = Options::resolving("string-sizes:refuse");
+    compile(&fixed);
+    let got = try_compile_with(&[&fixed], &refuse)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        got.contains("both a LeadingSize and a TerminationChar"),
+        "{got}"
+    );
+    let variable = one_param(
+        "<StringParameterType name='T'><StringDataEncoding>\
+         <Variable maxSizeInBits='64'><DynamicValue>\
+         <ParameterInstanceRef parameterRef='X'/></DynamicValue>\
+         <TerminationChar>00</TerminationChar></Variable>\
+         </StringDataEncoding></StringParameterType>",
+        "T",
+    );
+    let got = try_compile_with(&[&variable], &refuse)
+        .unwrap_err()
+        .to_string();
+    assert!(got.contains("and a TerminationChar"), "{got}");
 }
