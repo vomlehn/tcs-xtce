@@ -2913,7 +2913,8 @@ Error detection
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
      ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections).
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
-     together cancel).
+     together cancel, unless ``--resolve-open crc-direction`` says
+     otherwise: see `undefined 51`_).
    * ``Checksum``: ``sum8``, ``sum16``, ``sum24`` and ``sum32``, the sum of
      the bytes modulo 2 to that many bits; ``unix_sum``, the checksum of
      BSD and GNU ``sum``; ``fletcher4``, ``fletcher8``, ``fletcher16`` and
@@ -4623,7 +4624,8 @@ Containers and streams
     **The CRC's** ``direction`` (`undefined 51`_). tcs-xtce:
     ``direction="leastSignificantBitFirst"`` reflects the data too, so
     with ``reflectData`` the two together cancel (see Error detection
-    under `Supported XTCE`_, and `ambiguous 11`_).
+    under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
+    crc-direction`` chooses otherwise.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5729,6 +5731,18 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lsb-first``
      - It holds its least significant bits.
+   * - ``crc-direction``
+     - ``cancel``
+     - A CRC's ``direction="leastSignificantBitFirst"`` reflects the data
+       too, so with ``reflectData`` the two cancel (`undefined 51`_).
+   * -
+     - ``same``
+     - The two are two ways to say the same thing: either reflects the
+       data, and both together reflect it once.
+   * -
+     - ``override``
+     - A ``direction`` given decides alone whether the data is reflected,
+       and ``reflectData`` is used only without one.
 
 Documents written for other implementations
 -------------------------------------------

@@ -3240,7 +3240,8 @@ with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflect
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
 <tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections).
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
-together cancel).</li>
+together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
+otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
 <li><tt class="docutils literal">Checksum</tt>: <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt>, the sum of
 the bytes modulo 2 to that many bits; <tt class="docutils literal">unix_sum</tt>, the checksum of
 BSD and GNU <tt class="docutils literal">sum</tt>; <tt class="docutils literal">fletcher4</tt>, <tt class="docutils literal">fletcher8</tt>, <tt class="docutils literal">fletcher16</tt> and
@@ -4897,7 +4898,8 @@ a whole, non-negative number of its units, or more than its largest
 <li><p id="reading-undefined-51"><strong>The CRC's</strong> <tt class="docutils literal">direction</tt> (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>). tcs-xtce:
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too, so
 with <tt class="docutils literal">reflectData</tt> the two together cancel (see Error detection
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>).</p>
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">crc-direction</span></tt> chooses otherwise.</p>
 </li>
 </ol>
 </div>
@@ -5853,6 +5855,21 @@ first in the document, holds its most significant bits
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
 <td>It holds its least significant bits.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
+<td><tt class="docutils literal">cancel</tt></td>
+<td>A CRC's <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data
+too, so with <tt class="docutils literal">reflectData</tt> the two cancel (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">same</tt></td>
+<td>The two are two ways to say the same thing: either reflects the
+data, and both together reflect it once.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
+and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
 </tbody>
 </table>

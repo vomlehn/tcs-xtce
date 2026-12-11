@@ -178,12 +178,21 @@ impl<'a> Compiler<'a> {
                 };
                 let lsb = c.direction
                     == Some(x::BitOrderType::LeastSignificantBitFirst);
+                // Nothing says how direction and reflectData combine
+                // (undefined 51).
+                let reflect = c.reflect_data.unwrap_or(false);
+                let reflect = match self.resolve.get("crc-direction") {
+                    "same" => reflect || lsb,
+                    "override" if c.direction.is_some() => lsb,
+                    "override" => reflect,
+                    _ => reflect != lsb,
+                };
                 Spec::Crc(
                     width,
                     hexnum(Some(&c.polynomial), m, where_)?,
                     hexnum(c.init_remainder.as_deref(), m, where_)?,
                     hexnum(c.final_xor.as_deref(), m, where_)?,
-                    c.reflect_data.unwrap_or(false) != lsb,
+                    reflect,
                     c.reflect_remainder.unwrap_or(false),
                 )
             }
