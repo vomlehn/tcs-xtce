@@ -1011,7 +1011,8 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 let parts = segs.groups.remove(gi).3;
-                assemble(&parts, where_, &r, &mut self.recs)?;
+                let lsb = self.resolve.get("segment-order") == "lsb-first";
+                assemble(&parts, where_, &r, lsb, &mut self.recs)?;
                 scope.push(local);
                 return Ok(vec![
                     Item::Segment(seg),
@@ -3015,14 +3016,16 @@ fn is_int_text(s: &str) -> bool {
 }
 
 /// Places each Segment of a value in its encoding: by their order
-/// attributes, or in document order without them. Sets each one's shift,
-/// and marks the first in the document.
+/// attributes, or in document order without them, the first the most
+/// significant, or with `lsb` the least (contradictory 20). Sets each
+/// one's shift, and marks the first in the document.
 ///
 /// # Arguments
 ///
 /// * `parts`  - Each of the value's segments, in document order.
 /// * `where_` - What they are in, for error messages.
 /// * `r`      - What they are segments of, for error messages.
+/// * `lsb`    - Whether the first is the least significant.
 /// * `recs`   - The records of the model.
 ///
 /// # Errors
@@ -3033,10 +3036,11 @@ fn assemble(
     parts: &[Part],
     where_: &str,
     r: &str,
+    lsb: bool,
     recs: &mut Records,
 ) -> Result<()> {
     let orders: Vec<Option<i64>> = parts.iter().map(|p| p.1).collect();
-    let ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
+    let mut ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
         parts.iter().map(|p| p.0).collect()
     } else {
         let mut seen = std::collections::HashSet::new();
@@ -3049,6 +3053,9 @@ fn assemble(
         sorted.sort_by_key(|p| p.1);
         sorted.into_iter().map(|p| p.0).collect()
     };
+    if lsb {
+        ranked.reverse();
+    }
     let mut left = parts[0].0.get(recs).total;
     for s in ranked {
         let s = s.get_mut(recs);

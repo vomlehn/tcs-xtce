@@ -5018,7 +5018,8 @@ Containers and streams
 20. .. _reading-contradictory-20:
 
     **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
-    puts the segments of lowest ``order`` in the most significant bits.
+    puts the segments of lowest ``order`` in the most significant bits;
+    ``--resolve-open segment-order:lsb-first`` puts them in the least.
 21. .. _reading-contradictory-21:
 
     ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
@@ -5720,6 +5721,14 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * - ``segment-order``
+     - ``msb-first``
+     - A value's segment of lowest ``order``, or without ``order`` its
+       first in the document, holds its most significant bits
+       (`contradictory 20`_).
+   * -
+     - ``lsb-first``
+     - It holds its least significant bits.
 
 Documents written for other implementations
 -------------------------------------------

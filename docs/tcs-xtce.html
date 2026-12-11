@@ -5243,7 +5243,8 @@ the second reading, an entry whose parameter the value of a
 <tt class="docutils literal">ParameterInstance</tt> names.</p>
 </li>
 <li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce accepts 0, and
-puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits.</p>
+puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:lsb-first</span></tt> puts them in the least.</p>
 </li>
 <li><p id="reading-contradictory-21"><tt class="docutils literal">idlePattern</tt> (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). tcs-xtce follows the Element
 Description, under which the pattern is that of a whole container
@@ -5842,6 +5843,16 @@ as for a parameter, as the schema says (<a class="reference external" href="xtce
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
 Parameters, and an algorithm's inputs, are read as before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">segment-order</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">msb-first</span></tt></td>
+<td>A value's segment of lowest <tt class="docutils literal">order</tt>, or without <tt class="docutils literal">order</tt> its
+first in the document, holds its most significant bits
+(<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
+<td>It holds its least significant bits.</td>
 </tr>
 </tbody>
 </table>
