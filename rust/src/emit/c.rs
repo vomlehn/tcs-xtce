@@ -2567,32 +2567,22 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is read by its entries
+        // instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
         for m in &e.members {
-            let Some(fx) = &m.fixed else {
-                self.in_member(&m.ident, |me| {
-                    me.read_value(
-                        &m.vtype,
-                        &format!("{dst}.{}", m.ident),
-                        f,
-                        depth,
-                        inner,
-                    )
-                });
-                continue;
-            };
-            // A member the copy is fixed at: read into a value of its
-            // own, which must be what it is fixed at.
-            let d = depth + 1;
-            let v = format!("fx{d}");
-            self.line("{", depth);
-            self.line(&format!("{} {v};", self.cx.ctype(&m.vtype)), d);
-            self.read_value(&m.vtype, &v, f, d, inner);
-            self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
-            self.line("}", depth);
-        }
-        for c in &e.checks {
-            // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", depth);
+            self.in_member(&m.ident, |me| {
+                me.read_value(
+                    &m.vtype,
+                    &format!("{dst}.{}", m.ident),
+                    f,
+                    depth,
+                    inner,
+                )
+            });
         }
     }
 
@@ -3142,31 +3132,24 @@ impl<'m> CEmitter<'m> {
                     size: &size,
                     place: r.place,
                 };
-                for c in &e.checks {
-                    self.require(c, &|_| Acc::new(x), "w->err", depth);
-                }
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a member.
-                    match &m.fixed {
-                        Some(fx) => self.write_value(
+                    self.in_member(&m.ident, |me| {
+                        me.write_value(
                             &m.vtype,
-                            &self.cx.literal(&m.vtype, &fx.value),
+                            &format!("{x}.{}", m.ident),
                             f,
                             depth,
                             inner,
-                            Some(&fx.value),
-                        ),
-                        None => self.in_member(&m.ident, |me| {
-                            me.write_value(
-                                &m.vtype,
-                                &format!("{x}.{}", m.ident),
-                                f,
-                                depth,
-                                inner,
-                                None,
-                            )
-                        }),
-                    }
+                            None,
+                        )
+                    });
                 }
                 return;
             }

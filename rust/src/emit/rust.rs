@@ -1521,42 +1521,27 @@ impl<'m> Cx<'m> {
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e
-            .members
-            .iter()
-            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
-        {
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is built from its entries'
+        // values instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
+        if e.members.iter().any(|m| m.vtype.dyn_size().is_some()) {
             // Read members into locals, in order, so later ones can use
-            // them; one a copy is fixed at is checked, and no field.
+            // them.
             let lets: Vec<String> = reads
                 .iter()
-                .zip(&e.members)
-                .map(|((i, x), m)| match &m.fixed {
-                    Some(fx) => format!(
-                        "let {a}{i} = {x}; {}",
-                        self.require(&fx.check, &format!("{a}{i}"))
-                    ),
-                    None => format!("let {a}{i} = {x};"),
-                })
+                .map(|(i, x)| format!("let {a}{i} = {x};"))
                 .collect();
-            let fields: Vec<String> = reads
-                .iter()
-                .zip(&e.members)
-                .filter(|(_, m)| m.fixed.is_none())
-                .map(|((i, _), _)| format!("{i}: {a}{i}"))
-                .collect();
+            let fields: Vec<String> =
+                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
             format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
             let fields: Vec<String> =
                 reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
             format!("{vi} {{ {} }}", fields.join(", "))
-        };
-        if !e.checks.is_empty() {
-            // A repeated container's own criteria, on each copy.
-            let c = format!("c{depth}");
-            agg = format!("{{ let {c} = {agg}; {} {c} }}", self.checks(e, &c));
         }
-        agg
     }
 
     /// Writes the expression reading a value with an integer encoding.
@@ -1753,48 +1738,6 @@ impl<'m> Cx<'m> {
         )
     }
 
-    /// Writes the checks of a repeated container's criteria on one copy of
-    /// it.
-    ///
-    /// # Arguments
-    ///
-    /// * `e` - The aggregate encoding of the copy, which holds the criteria.
-    /// * `x` - The expression for the copy.
-    ///
-    /// # Returns
-    ///
-    /// Statements failing with Mismatch unless the copy meets each
-    /// criterion.
-    fn checks(&self, e: &AggregateEnc, x: &str) -> String {
-        let out: Vec<String> =
-            e.checks.iter().map(|r| self.require(r, x)).collect();
-        out.join(" ")
-    }
-
-    /// Writes the check of a Require on one value.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - The Require, whose criteria are on the value.
-    /// * `x` - The expression for the value.
-    ///
-    /// # Returns
-    ///
-    /// A statement failing with Mismatch unless the value meets each
-    /// criterion.
-    fn require(&self, r: &Require, x: &str) -> String {
-        let place = |_: &Shared<Local>| x.to_string();
-        let t: Vec<String> =
-            r.criteria.iter().map(|t| self.term(t, &place)).collect();
-        format!(
-            "if !({}) {{ return Err(PacketError::Mismatch {{ container: \
-             {}, criterion: {} }}); }}",
-            conjunction(&t),
-            rstr(&r.container),
-            rstr(&r.text)
-        )
-    }
-
     /// Writes the statement writing a value with BitWriter `w`.
     ///
     /// # Arguments
@@ -1939,16 +1882,16 @@ impl<'m> Cx<'m> {
                     size: &size,
                     place: r.place,
                 };
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 let mut parts = Vec::new();
-                if !e.checks.is_empty() {
-                    parts.push(self.checks(e, x));
-                }
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a field.
-                    let v = match &m.fixed {
-                        Some(fx) => fixed_literal(&m.vtype, &fx.value),
-                        None => format!("{x}.{}", m.ident),
-                    };
+                    let v = format!("{x}.{}", m.ident);
                     parts.push(
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),

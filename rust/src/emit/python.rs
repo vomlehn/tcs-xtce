@@ -1013,10 +1013,12 @@ impl<'m> Cx<'m> {
             size: &size,
             place: r.place,
         };
-        // What the members a copy is fixed at read, which are checked and
-        // no arguments: evaluated before the next member's, or after the
-        // last's.
-        let mut pending: Vec<String> = Vec::new();
+        // A copy of a repeated container, the one aggregate with members it
+        // is fixed at or criteria of its own, is built from its entries'
+        // values instead.
+        debug_assert!(
+            e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
+        );
         let mut parts: Vec<String> = Vec::new();
         for m in &e.members {
             let mut x = self.into_member(&m.ident).read_expr(
@@ -1028,45 +1030,9 @@ impl<'m> Cx<'m> {
             if sizes.contains(&m.ident.as_str()) {
                 x = format!("({a}{} := {x})", m.ident);
             }
-            if let Some(fx) = &m.fixed {
-                let this = |_: &Shared<Local>| "_c".to_string();
-                let t: Vec<String> = fx
-                    .check
-                    .criteria
-                    .iter()
-                    .map(|t| self.term(t, &this))
-                    .collect();
-                pending.push(format!(
-                    "pk.checked({x}, lambda _c: {}, {}, {})",
-                    and(&t),
-                    pstr(&fx.check.container),
-                    pstr(&fx.check.text)
-                ));
-                continue;
-            }
-            if !pending.is_empty() {
-                x = format!("({}, {x})[-1]", pending.join(", "));
-                pending.clear();
-            }
             parts.push(format!("{}={x}", m.ident));
         }
-        let mut agg = format!("{}({})", ident(vt), parts.join(", "));
-        if !pending.is_empty() {
-            agg = format!("({agg}, {})[0]", pending.join(", "));
-        }
-        let this = |_: &Shared<Local>| "_c".to_string();
-        for c in &e.checks {
-            // A repeated container's own criteria, on each copy.
-            let t: Vec<String> =
-                c.criteria.iter().map(|t| self.term(t, &this)).collect();
-            agg = format!(
-                "pk.checked({agg}, lambda _c: {}, {}, {})",
-                and(&t),
-                pstr(&c.container),
-                pstr(&c.text)
-            );
-        }
-        agg
+        format!("{}({})", ident(vt), parts.join(", "))
     }
 
     /// Gives the expression reading a value with an integer encoding.
@@ -2282,16 +2248,15 @@ impl<'m> PythonEmitter<'m> {
                     size: &size,
                     place: r.place,
                 };
-                let this = |_: &Shared<Local>| x.to_string();
-                for c in &e.checks {
-                    self.require(c, &this, depth);
-                }
+                // A copy of a repeated container, the one aggregate with
+                // members it is fixed at or criteria of its own, is written
+                // by its entries instead.
+                debug_assert!(
+                    e.checks.is_empty()
+                        && e.members.iter().all(|m| m.fixed.is_none())
+                );
                 for m in &e.members {
-                    // What a copy is fixed at is written, not a field.
-                    let v = match &m.fixed {
-                        Some(fx) => literal(&m.vtype, &fx.value),
-                        None => format!("{x}.{}", m.ident),
-                    };
+                    let v = format!("{x}.{}", m.ident);
                     let cx = self.cx;
                     self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
