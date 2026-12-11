@@ -4679,7 +4679,8 @@ Alarms, algorithms and names
 
     **Comparing floats** (`undefined 49`_). tcs-xtce compares the decoded
     value, as a double, with the value written, as a double, so a 32-bit
-    float never equals ``0.1``.
+    float never equals ``0.1``; ``--resolve-open float-compare:encoded``
+    rounds the value written to the field's precision first.
 50. .. _reading-undefined-50:
 
     **Ordering enumerations** (`undefined 50`_). tcs-xtce orders a label of
@@ -5743,6 +5744,17 @@ The issues, each with its resolutions, the default first:
      - ``override``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * - ``float-compare``
+     - ``double``
+     - A float is compared with the value written as doubles, so a
+       32-bit float never equals ``0.1`` (`undefined 49`_).
+   * -
+     - ``encoded``
+     - The value written is first rounded to what the field's float
+       encoding holds, as the schema's "truncated" to its size may mean,
+       so a 32-bit float that holds ``0.1`` equals it. This is for a value
+       compared as its field holds it: a raw value, or one without a
+       calibrator. A value the encoding can't hold is refused.
 
 Documents written for other implementations
 -------------------------------------------

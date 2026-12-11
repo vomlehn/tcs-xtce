@@ -2272,14 +2272,19 @@ impl Compiler<'_> {
         };
         let text = text.expect("a value to compare with");
         let ctext = format!("{pkey} {op} {text}");
+        // The field's type, when what is compared is what it holds: its
+        // raw value, or a value without a calibrator.
+        let field: Option<&VType> = match &raw {
+            Some(RawForm::Kept(rt)) => Some(rt),
+            Some(_) => Some(&vt),
+            None if vt.calibrator.is_none() => Some(&vt),
+            None => None,
+        };
         // A value too large is refused, as two annotations say, or cut
         // to the field's bits, as a third does (contradictory 11).
-        let cut = match (&raw, self.resolve.get("compare-range")) {
-            (_, "refuse") => None,
-            (Some(RawForm::Kept(rt)), _) => truncated(rt, text),
-            (Some(_), _) => truncated(&vt, text),
-            (None, _) if vt.calibrator.is_none() => truncated(&vt, text),
-            (None, _) => None,
+        let cut = match self.resolve.get("compare-range") {
+            "truncate" => field.and_then(|f| truncated(f, text)),
+            _ => None,
         };
         let text = cut.as_deref().unwrap_or(text);
         let (value, kept) = match &raw {
@@ -2300,6 +2305,28 @@ impl Compiler<'_> {
                 )?,
                 false,
             ),
+        };
+        // A float is compared at double precision, or at its field's, as
+        // the schema's "truncated" to its size may mean (undefined 49).
+        let value = match (&value, field.map(|f| &f.enc)) {
+            (Lit::Float(y), Some(Encoding::Float(e)))
+                if self.resolve.get("float-compare") == "encoded" =>
+            {
+                match crate::dynxtce::interp::float_held(e, *y) {
+                    Some(h) => Lit::Float(h),
+                    None => {
+                        return invalid(format!(
+                            "{where_}: value {} is outside what the float \
+                             encoding of {pkey} holds, so it can't be \
+                             compared at that encoding's precision, as \
+                             --resolve-open float-compare:encoded asks; \
+                             write a value the encoding holds",
+                            repr(text)
+                        ))
+                    }
+                }
+            }
+            _ => value,
         };
         let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels

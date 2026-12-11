@@ -4944,7 +4944,8 @@ tcs-xtce gives every algorithm's output as a double.</p>
 </li>
 <li><p id="reading-undefined-49"><strong>Comparing floats</strong> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>). tcs-xtce compares the decoded
 value, as a double, with the value written, as a double, so a 32-bit
-float never equals <tt class="docutils literal">0.1</tt>.</p>
+float never equals <tt class="docutils literal">0.1</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-compare:encoded</span></tt>
+rounds the value written to the field's precision first.</p>
 </li>
 <li><p id="reading-undefined-50"><strong>Ordering enumerations</strong> (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>). tcs-xtce orders a label of
 one raw value by that value, and refuses <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
@@ -5870,6 +5871,19 @@ data, and both together reflect it once.</td>
 <td><tt class="docutils literal">override</tt></td>
 <td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
 and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-compare</span></tt></td>
+<td><tt class="docutils literal">double</tt></td>
+<td>A float is compared with the value written as doubles, so a
+32-bit float never equals <tt class="docutils literal">0.1</tt> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">encoded</tt></td>
+<td>The value written is first rounded to what the field's float
+encoding holds, as the schema's &quot;truncated&quot; to its size may mean,
+so a 32-bit float that holds <tt class="docutils literal">0.1</tt> equals it. This is for a value
+compared as its field holds it: a raw value, or one without a
+calibrator. A value the encoding can't hold is refused.</td>
 </tr>
 </tbody>
 </table>

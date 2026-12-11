@@ -943,3 +943,42 @@ fn an_argument_compares_raw_by_default_on_request() {
     assert_eq!(sent("argument-calibrated:green-book", 500), [50, 7]);
     assert_eq!(sent("argument-calibrated:green-book", 50), [5]);
 }
+
+#[test]
+fn a_float_is_compared_at_its_fields_precision_on_request() {
+    // Nothing says at what precision a float is compared (undefined 49).
+    // 0.1 as a binary32 is 3DCC CCCD, which isn't 0.1 as a double.
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <FloatParameterType name="F">
+               <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+             <Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"><IncludeCondition>
+               <Comparison parameterRef="X" value="0.1"/></IncludeCondition>
+             </ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#;
+    let y_of = |rule: &str| {
+        let resolve =
+            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        assert_eq!(m.unsupported(), Vec::<String>::new());
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(p, &[0x3D, 0xCC, 0xCC, 0xCD, 7], &mut scratch)
+            .unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let y = store.get(m.parameter(m.top(), "/Sat/Y").unwrap());
+        y == Some(Datum::Int(7))
+    };
+    assert!(!y_of("float-compare:double"));
+    assert!(y_of("float-compare:encoded"));
+}
