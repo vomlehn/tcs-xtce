@@ -698,6 +698,16 @@
         <IntegerDataEncoding sizeInBits="7"/>
       </IntegerParameterType>
       <!-- Times: every unit, a calibrated time, text and raw bytes. -->
+      <!-- Seconds of GPS time, from 1980-01-06T00:00:00 UTC, which
+           counts the leap seconds since. -->
+      <AbsoluteTimeParameterType name="GpsTimeType">
+        <Encoding>
+          <FloatDataEncoding sizeInBits="64"/>
+        </Encoding>
+        <ReferenceTime>
+          <Epoch>GPS</Epoch>
+        </ReferenceTime>
+      </AbsoluteTimeParameterType>
       <AbsoluteTimeParameterType name="MilliTimeType">
         <Encoding units="milliseconds">
           <IntegerDataEncoding sizeInBits="32"/>
@@ -1861,6 +1871,8 @@
       <Parameter name="HkMax" parameterTypeRef="DrDoubleType"/>
       <Parameter name="XorBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="XorLen" parameterTypeRef="U8"/>
+      <Parameter name="GpsTime" parameterTypeRef="GpsTimeType"/>
+      <Parameter name="GpsLate" parameterTypeRef="U8"/>
       <Parameter name="ZipWire" parameterTypeRef="U8"/>
       <Parameter name="ZipN" parameterTypeRef="U8"/>
       <Parameter name="ZipBytes" parameterTypeRef="ZipBytesType"/>
@@ -3336,6 +3348,26 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="586"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- GpsLate is there from 2026 on: the comparison's date and time
+           of UTC is 1451260818 seconds of GPS time, with the 18 leap
+           seconds between. -->
+      <SequenceContainer name="GpsCheck">
+        <EntryList>
+          <ParameterRefEntry parameterRef="GpsTime"/>
+          <ParameterRefEntry parameterRef="GpsLate">
+            <IncludeCondition>
+              <Comparison parameterRef="GpsTime"
+                          comparisonOperator="&gt;="
+                          value="2026-01-01T00:00:00Z"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="587"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

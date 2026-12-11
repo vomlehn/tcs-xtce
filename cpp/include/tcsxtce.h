@@ -12853,6 +12853,9 @@ typedef struct xtce_dyn_result {
 /* An error of a kind this interface doesn't know, from a newer codec
  * library than the interface was built for. */
 #define XTCE_DYN_ERROR_UNKNOWN 35
+/* The leap-seconds.list given to xtce_dyn_mission_read_leap isn't usable:
+ * not in the published form, or its hash doesn't match. */
+#define XTCE_DYN_ERROR_LEAP 36
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -12979,6 +12982,36 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_bytes_refs docs,
         xtce_dyn_mission_read_opts(                                       \
                 XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
                 (resolve), (flags), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, with the
+ * designations its setup makes and the leap seconds that a date and time
+ * written for a time counted from the TAI, GPS or J2000 epochs is
+ * converted with; called as (docs, n, resolve, flags, leap, out, why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
+ *                 IANA publish it, or NULL for the table built in.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution or
+ *                 flag that isn't known or a leap-seconds.list that isn't
+ *                 usable (XTCE_DYN_ERROR_LEAP), or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
+                                           const char* resolve,
+                                           uint32_t flags,
+                                           const char* leap,
+                                           xtce_dyn_mission** out,
+                                           xtce_parse_error* why);
+#define xtce_dyn_mission_read_leap(docs, n, resolve, flags, leap, out,    \
+                                   why)                                   \
+        xtce_dyn_mission_read_leap(                                       \
+                XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
+                (resolve), (flags), (leap), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.

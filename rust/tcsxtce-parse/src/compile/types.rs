@@ -726,6 +726,7 @@ impl Compiler<'_> {
                 &vt,
                 v,
                 &format!("type {}", qname(key)),
+                &self.leap,
             )?);
         }
         let vt = Arc::new(vt);
@@ -1398,6 +1399,7 @@ impl Compiler<'_> {
                     &mt,
                     InitialValue::Text(v),
                     &format!("{where_}: member {}", m.name),
+                    &self.leap,
                 )?),
                 None => mt.initial.clone(),
             };

@@ -2789,8 +2789,10 @@ Times
    parameter) is recorded in the generated documentation and not applied:
    a value is the seconds from its reference, and converting between time
    scales such as TAI and UTC needs leap-second tables, which are outside
-   a codec. An epoch that is none of those forms is reported. The demo's
-   ``Times`` packet has one time of each kind.
+   a codec. Only a date and time written in the document, such as a
+   comparison's value, is converted, when the document is read (see
+   Criteria, below). An epoch that is none of those forms is reported.
+   The demo's ``Times`` packet has one time of each kind.
 
 Containers
    ``SequenceContainer`` entry lists with ``ParameterRefEntry``,
@@ -2976,12 +2978,16 @@ Criteria
    ``zeroStringValue``, the form XTCE's initial values take; a relative
    time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
    year, as for time units); and an absolute time an ``xs:dateTime``,
-   counted from its ``Epoch`` in the calendar, without leap seconds (one
-   without a time zone is UTC). An ``xs:dateTime`` is refused for a time
-   with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
-   ``J2000`` or ``GPS``, which are time scales that leap seconds
-   separate from a date's. A plain number for a time, which is neither
-   form, is refused as a mistake. A value outside what
+   counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
+   it is counted in the calendar, without leap seconds (one without a
+   time zone is UTC). From ``TAI``, ``GPS`` or ``J2000`` it is a time of
+   UTC, counted with the leap seconds between, as the demo's
+   ``GpsCheck`` compares ``GpsTime`` with 2026-01-01T00:00:00Z, 1451260818
+   seconds of GPS time; it must have a time zone, and be from 1972 on and
+   before the leap-second table expires (see `XTCE extensions`_). An
+   ``xs:dateTime`` is refused for a time with no ``Epoch`` or an
+   ``OffsetFrom``. A plain number for a time, which is neither form, is
+   refused as a mistake. A value outside what
    its encoding holds, or outside its type's ``ValidRange`` (or every
    range of an argument type's ``ValidRangeSet``), is refused too: XTCE
    says the value "must be within the ValidRange specified for the
@@ -3892,9 +3898,6 @@ High priority
    None left.
 
 Medium priority
-   * An ``xs:dateTime`` value for a time counted from ``TAI``,
-     ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
-     applies no leap seconds.
    * Locations (``LocationInContainerInBits``): from the container's
      end where other values give the distance; and from the end, for an
      included container, for an entry whose size varies or only decoding
@@ -3971,6 +3974,9 @@ Medium priority
    None yet.
 
 Low priority
+   * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
+     ``OffsetFrom``, whose seconds depend on the other time's value at
+     run time; XTCE doesn't say how the two combine (`undefined 15`_).
    * A string type's ``restrictionPattern`` (`undefined 18`_), and in a
      ``StringAlarmList``'s ``matchPattern``: backreferences, lookarounds
      and other assertions, POSIX and Unicode classes, a class inside a
@@ -4146,6 +4152,44 @@ Known limitations
   through the copies' slots (``Batch[0].BatchValues[1]``).
 
 
+XTCE extensions
+---------------
+
+Where tcs-xtce goes beyond what the XTCE documents state -- requiring
+what they leave optional, or giving a meaning they don't give -- it is
+listed here. Each is also the reading of an open point in `Where XTCE is
+undefined, ambiguous or contradictory`_, where the sources are cited.
+
+A time zone on a date and time counted from ``TAI``, ``GPS`` or ``J2000``
+   XTCE only recommends a time zone on an ``xs:dateTime`` (Element
+   Description, 3.4.3.2.6: "Specifying the time zone is recommended").
+   tcs-xtce requires one where its type's ``Epoch`` is ``TAI``, ``GPS``
+   or ``J2000``, as the leap seconds between it and the epoch depend on
+   the zone, and refuses the value without one (`undefined 17`_). One
+   without a zone for a ``UNIX`` epoch, or an epoch given as a date, is
+   still taken as UTC.
+
+The instants and time scales of the ``GPS`` and ``J2000`` epochs
+   XTCE gives only ``TAI``'s instant, 1 January 1958, and no epoch's time
+   scale (`undefined 15`_). tcs-xtce takes ``TAI`` as
+   1958-01-01T00:00:00 TAI, counting seconds of TAI; ``GPS`` as
+   1980-01-06T00:00:00 UTC, counting seconds of GPS time (TAI less 19
+   seconds); and ``J2000`` as 2000-01-01T12:00:00 TT, counting seconds
+   of TT (TAI plus 32.184 seconds).
+
+Leap seconds (``--leap-seconds FILE``)
+   Turning a date and time of UTC into seconds of one of those epochs
+   takes a table of leap seconds, which XTCE doesn't provide for.
+   tcs-xtce uses the table of the IERS's ``leap-seconds.list`` as of its
+   release, or one a ``leap-seconds.list`` gives with ``--leap-seconds``
+   (``leap_seconds`` in Python, ``xtce_dyn_mission_read_leap`` in C). A
+   list whose ``#h`` hash doesn't match its data is refused; a date and
+   time before 1972-01-01, when UTC took its present form, or from the
+   table's expiry is refused; and converting one with a table past its
+   expiry gives a warning, as a leap second announced since may be
+   missing.
+
+
 Where XTCE is undefined, ambiguous or contradictory
 ===================================================
 
@@ -4292,7 +4336,10 @@ Types and encodings
     (`undefined 15`_). tcs-xtce: the calibrator, then ``scale`` and
     ``offset``; the reference time is recorded in the generated
     documentation and never applied, so a time is the seconds from its
-    reference.
+    reference. The epochs are ``TAI``, 1958-01-01T00:00:00 TAI, counting
+    seconds of TAI; ``GPS``, 1980-01-06T00:00:00 UTC, counting seconds of
+    GPS time; and ``J2000``, 2000-01-01T12:00:00 TT, counting seconds of
+    TT (see `XTCE extensions`_).
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
@@ -4301,12 +4348,14 @@ Types and encodings
 
     **What a time written in a document means** (`undefined 17`_).
     tcs-xtce reads an ``xs:duration`` as its seconds, and an
-    ``xs:dateTime`` as the seconds from its type's ``Epoch`` in the
-    calendar, without leap seconds; it refuses an ``xs:dateTime`` for a
-    time with no ``Epoch``, an ``OffsetFrom`` or an epoch of ``TAI``,
-    ``J2000`` or ``GPS``, whose time scales leap seconds separate from a
-    date's, and refuses a plain number, which is neither form (see
-    Criteria under `Supported XTCE`_).
+    ``xs:dateTime`` as the seconds from its type's ``Epoch``: for
+    ``UNIX`` or an epoch given as a date, in the calendar, without leap
+    seconds, one without a time zone being UTC; for ``TAI``, ``GPS`` or
+    ``J2000``, as a time of UTC with the leap seconds between, and only
+    with a time zone (see `XTCE extensions`_). It refuses an
+    ``xs:dateTime`` for a time with no ``Epoch`` or an ``OffsetFrom``,
+    and a plain number, which is neither form (see Criteria under
+    `Supported XTCE`_).
 18. .. _reading-undefined-18:
 
     **The regular expressions of string types** (`undefined 18`_).

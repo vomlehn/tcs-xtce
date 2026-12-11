@@ -160,6 +160,17 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
 
+    def test_a_leap_seconds_list(self):
+        # The published list reads; one whose hash doesn't match its data
+        # is refused, saying so.
+        doc = (MISSION / "demo.xtce").read_bytes()
+        published = (MISSION.parent / "leap-seconds.list").read_text()
+        Mission([doc], leap_seconds=published)
+        with self.assertRaisesRegex(ValueError, "hash doesn't match"):
+            Mission([doc],
+                    leap_seconds=published.replace("3692217600      37",
+                                                   "3692217600      38"))
+
     def test_a_mistake_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204"'
                b' name="Sat">\n'

@@ -1182,6 +1182,7 @@ impl Compiler<'_> {
                 &vt,
                 super::xtype::InitialValue::Text(v),
                 &format!("parameter {}", qname(pkey)),
+                &self.leap,
             )?),
             None => vt.initial.clone(),
         };

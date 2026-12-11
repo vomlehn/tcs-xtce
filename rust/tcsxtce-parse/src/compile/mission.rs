@@ -937,6 +937,10 @@ impl<'a> Compiler<'a> {
                 }
             })
             .collect();
+        if self.leap.used_expired(today()) {
+            let w = self.leap.expiry_warning();
+            self.warn(w);
+        }
         Ok(Mission {
             name: self.roots.last().unwrap().name.clone(),
             spaces: self.roots.iter().map(|r| r.name.clone()).collect(),
@@ -2218,4 +2222,15 @@ pub(super) fn stream_at(s: &x::StreamSetChoice) -> Pos {
         x::StreamSetChoice::VariableFrameStream(v) => v.at,
         x::StreamSetChoice::CustomStream(c) => c.at,
     }
+}
+
+/// Gives today's date, for whether the leap-second table has expired.
+///
+/// # Returns
+///
+/// Days since 1970-01-01, in UTC; 0 if the clock is before then.
+fn today() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| (d.as_secs() / 86_400) as i64)
 }
