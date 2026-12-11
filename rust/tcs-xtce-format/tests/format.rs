@@ -358,20 +358,39 @@ fn split_rust_strings_keep_their_value() {
     let src = format!("fn f() -> &'static str {{ \"{RUST_TEXT}\" }}\n");
     let out = split_rust_strings(&src);
     assert!(out.contains("\\\n"), "{out}");
+    assert!(joined(&out).contains(RUST_TEXT), "{out}");
+}
+
+/// Joins the lines of Rust that backslash-newlines split inside string
+/// literals, as Rust reads them.
+///
+/// # Arguments
+///
+/// * `out` - The Rust source.
+///
+/// # Returns
+///
+/// The source without its backslash-newlines and the whitespace after
+/// each.
+fn joined(out: &str) -> String {
     // Rust drops a backslash at the end of a line inside a string, with
     // the newline and the whitespace that follows.
     let mut joined = String::new();
-    let mut rest = out.as_str();
+    let mut rest = out;
     while let Some(i) = rest.find("\\\n") {
         joined.push_str(&rest[..i]);
         rest = rest[i + 2..].trim_start();
     }
     joined.push_str(rest);
-    assert!(joined.contains(RUST_TEXT), "{out}");
+    joined
 }
 
-#[test]
-fn rustfmt_keeps_split_strings() {
+/// Says whether rustfmt is on the PATH, saying the test is skipped if not.
+///
+/// # Returns
+///
+/// Whether it is.
+fn rustfmt_found() -> bool {
     let found = Command::new("rustfmt")
         .arg("--version")
         .stdout(Stdio::null())
@@ -380,14 +399,17 @@ fn rustfmt_keeps_split_strings() {
         .is_ok_and(|s| s.success());
     if !found {
         eprintln!("skipped: needs rustfmt");
-        return;
     }
-    let src = format!(
-        "fn f(r: &mut R) -> Result<(), E> {{\n    match r.peek() {{ _ => \
-		 return Err(r.expected(\"{RUST_TEXT}\")), }}\n}}\n"
-    );
-    let out = rustfmt::rustfmt(&src).expect("rustfmt succeeds");
-    assert!(widest(&out) <= WIDTH, "{out}");
+    found
+}
+
+/// Asserts that formatted Rust fits the width and is as rustfmt leaves it.
+///
+/// # Arguments
+///
+/// * `out` - The Rust source.
+fn assert_formatted(out: &str) {
+    assert!(widest(out) <= WIDTH, "{out}");
     let mut check = Command::new("rustfmt")
         .args(["--edition", "2021", "--config", "max_width=80", "--check"])
         .stdin(Stdio::piped())
@@ -405,4 +427,35 @@ fn rustfmt_keeps_split_strings() {
         "{}",
         String::from_utf8_lossy(&res.stdout)
     );
+}
+
+#[test]
+fn rustfmt_keeps_split_strings() {
+    if !rustfmt_found() {
+        return;
+    }
+    let src = format!(
+        "fn f(r: &mut R) -> Result<(), E> {{\n    match r.peek() {{ _ => \
+		 return Err(r.expected(\"{RUST_TEXT}\")), }}\n}}\n"
+    );
+    let out = rustfmt::rustfmt(&src).expect("rustfmt succeeds");
+    assert_formatted(&out);
+}
+
+#[test]
+fn rustfmt_splits_a_deep_path_where_it_overflows() {
+    if !rustfmt_found() {
+        return;
+    }
+    // No `|` or space to split at before rustfmt, but too wide once
+    // nested: it must be split with a backslash, never into two
+    // literals, which Rust doesn't join.
+    let path = "/Payload_Diagnostic_Buffer/Diag_Formats/FMT1_HIST_REC_SNAPSHOT";
+    let src = format!(
+        "fn f(r: &mut R) -> Result<(), E> {{ for i in 0..3 {{ for j in \
+         0..3 {{ if i == j {{ r.skip(2, \"{path}\")?; }} }} }} Ok(()) }}\n"
+    );
+    let out = rustfmt::rustfmt(&src).expect("rustfmt succeeds");
+    assert_formatted(&out);
+    assert!(joined(&out).contains(&format!("\"{path}\"")), "{out}");
 }
