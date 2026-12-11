@@ -218,6 +218,7 @@ impl Compiler<'_> {
                 initial: None,
                 copy: Vec::new(),
                 raw: None,
+                raw_members: Vec::new(),
             },
         )
     }

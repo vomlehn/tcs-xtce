@@ -750,17 +750,17 @@ def main() -> None:
     for _ in range(int(sys.argv[2])):
         keep = False  # whether the packet length is right as it is
         if rng.random() < 0.6:
-            apid = rng.choice([100, 100, 150, 200, 200, 250, 250, 260, 260, 270,
-                               280, 290, 310, 320, 330, 340, 350, 360, 370, 380,
-                               380, 390, 395, 395, 400, 400, 410, 420, 420, 430,
-                               430, 440, 450, 460, 470, 475, 475, 480, 490, 500,
-                               510, 520, 530, 550, 550, 560, 560, 565, 567, 567,
-                               568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
-                               582, 583, 584, 585, 586, 587, 588, 590, 600, 610,
-                               610, 620, 620, 630, 630, 640, 640, 650, 650, 655,
-                               655, 661, 661, 663, 662, 662, 664, 664, 665, 665,
-                               666, 666, 667, 667, 668, 668, 669, 669, 670, 670,
-                               671, 671, 690, 690, rng.randrange(1 << 11)])
+            apid = rng.choice(
+                [100, 100, 150, 200, 200, 250, 250, 260, 260, 270, 280, 290,
+                 310, 320, 330, 340, 350, 360, 370, 380, 380, 390, 395, 395,
+                 400, 400, 410, 420, 420, 430, 430, 440, 450, 460, 470, 475,
+                 475, 480, 490, 500, 510, 520, 530, 550, 550, 560, 560, 565,
+                 567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
+                 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
+                 600, 600, 610, 610, 620, 620, 630, 630, 640, 640, 650, 650,
+                 655, 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666,
+                 666, 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690,
+                 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -897,6 +897,41 @@ def main() -> None:
             elif apid == 580 and rng.random() < 0.9:
                 data += bytes([rng.choice([0, 1, 1, rng.randrange(256)])])
                 data += rng.randbytes(2)
+            elif apid == 593 and rng.random() < 0.9:
+                # RawAlCount, RawAlBlob, RawAlPair, RawAlLevel and
+                # RawAlValid, near the raw values the alarms compare.
+                data += bytes([rng.choice([100, 101, rng.randrange(256)])])
+                data += rng.choice([bytes([1, 2, 3, 4]), rng.randbytes(4)])
+                data += bytes([rng.choice([7, rng.randrange(256)])])
+                data += rng.randbytes(3)
+            elif apid == 592 and rng.random() < 0.9:
+                # RawBlob, XorLen, XorVar and RawStamp, on the wire near
+                # what is compared, then the hits.
+                n = rng.choice([1, 2, 2, 4])
+                data += rng.choice([bytes([1, 2, 3, 4]), rng.randbytes(4)])
+                data += bytes([n])
+                data += rng.choice([bytes([0x5B] * n), rng.randbytes(n)])
+                data += rng.choice([bytes([0, 0, 3, 0xE8]), rng.randbytes(4)])
+                data += rng.randbytes(3)
+            elif apid == 591 and rng.random() < 0.9:
+                # RawPair, RawList, RawVarN mostly at least 2, RawVarList,
+                # RawNest, then the hits, raw values near those compared.
+                near = [3, 5, 7, 9, 99, 100, rng.randrange(256)]
+                k = rng.choice([1, 2, 2, 3])
+                data += bytes(rng.choice(near) for _ in range(5))
+                data += bytes([k])
+                data += bytes(rng.choice(near) for _ in range(k + 4))
+                data += rng.randbytes(5)
+            elif apid == 589 and rng.random() < 0.9:
+                # WideRawCal's 96-bit raw value about 2^64, then WideRawHigh.
+                raw = rng.choice([1 << 64, 1 << 63, (1 << 64) - 1,
+                                  rng.getrandbits(96)])
+                data += raw.to_bytes(12, "big") + bytes([7])
+                # WideRawSigned's signed 136-bit raw value about -2^128,
+                # then WideRawLow.
+                low = rng.choice([-(1 << 128), -(1 << 128) + (1 << 80),
+                                  1 << 128, rng.getrandbits(135) - (1 << 134)])
+                data += low.to_bytes(17, "big", signed=True) + bytes([9])
             elif apid == 588 and rng.random() < 0.9:
                 # GapLen mostly at most 2, GapTray's four bytes, GapLast,
                 # then GapLen bytes, mostly zeros.

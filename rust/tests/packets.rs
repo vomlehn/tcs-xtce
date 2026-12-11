@@ -930,3 +930,48 @@ fn checksum_fields_with_an_include_condition() {
         );
     }
 }
+
+#[test]
+fn alarms_on_raw_values_read_what_decoding_kept() {
+    // RawAlBlob's transforms, as the demo has them.
+    demo::hooks::MASK
+        .set(|b, out| {
+            for (o, &x) in out.iter_mut().zip(b) {
+                *o = x ^ 0x5A;
+            }
+            Some(b.len())
+        })
+        .ok();
+    demo::hooks::UNMASK
+        .set(|b, out| {
+            for (o, &x) in out.iter_mut().zip(b) {
+                *o = x ^ 0x5A;
+            }
+            Some((b.len(), b.len()))
+        })
+        .ok();
+    let (p, _) =
+        RawAlarmed::decode_prefix(&unhex("0a51c02a000865010203040705c832"))
+            .unwrap();
+    let kept = p.raw_values.clone().expect("decoding keeps raw values");
+    assert_eq!(kept.raw_al_count, 0x65);
+    assert_eq!(&kept.raw_al_blob[..], &[1, 2, 3, 4][..]);
+    let level = |p: &RawAlarmed| {
+        let mut out = tcsxtce::packet::Alarms::<{ RawAlarmed::ALARMS }>::new();
+        p.alarms(&mut out);
+        out.as_slice()
+            .iter()
+            .find(|a| a.pattern == "raw_al_level")
+            .and_then(|a| a.level)
+    };
+    assert_eq!(level(&p), Some(tcsxtce::packet::AlarmLevel::Critical));
+    // A packet the application makes has no raw values to compare.
+    let made = RawAlarmed {
+        raw_values: None,
+        ..p.clone()
+    };
+    assert_eq!(level(&made), None);
+    let valid = made.validity();
+    assert_eq!(valid.as_slice()[0].valid, None);
+    assert_eq!(p.validity().as_slice()[0].valid, Some(true));
+}

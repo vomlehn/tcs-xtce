@@ -17,7 +17,7 @@ use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
-    VType,
+    VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
@@ -781,31 +781,28 @@ pub enum RawForm {
 ///
 /// # Errors
 ///
-/// Unsupported, for a raw value tcs-xtce doesn't keep: one from an
-/// integer encoding of more than 64 bits that differs from the value
-/// held, and one a transform algorithm decodes.
+/// Unsupported, for a raw value tcs-xtce doesn't keep: one of an
+/// aggregate or array as a whole.
 pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
-    let kept = || match vt.raw_type() {
-        Some(t) => Ok(RawForm::Kept(Arc::new(t))),
-        None => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
-             value has more than 64 bits"
-        )),
-    };
     match &vt.enc {
         Encoding::Int(_) if plain && matches!(kind, "int" | "enum") => {
             Ok(RawForm::Held)
         }
         Encoding::Float(_) if plain && kind == "float" => Ok(RawForm::Held),
-        Encoding::Int(_) | Encoding::Float(_) => kept(),
+        Encoding::Int(_) | Encoding::Float(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("an integer or float encoding"),
+        ))),
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
         Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),
+        Encoding::Xform(_) => Ok(RawForm::Kept(Arc::new(
+            vt.raw_type().expect("data a transform decodes"),
+        ))),
         _ => unsupported(format!(
-            "{where_}: raw comparison on {kind} parameter {pkey}, which a \
-             transform algorithm decodes"
+            "{where_}: raw comparison on {kind} parameter {pkey}, whose raw \
+             value tcs-xtce doesn't keep"
         )),
     }
 }
@@ -2282,9 +2279,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't decoded before, is an array or
-    /// aggregate, or is a raw value tcs-xtce doesn't keep: one of a member
-    /// or element that differs from the value held, or one [`raw_form`]
-    /// refuses.
+    /// aggregate, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
+    /// refuses, or one past the [`RAW_MEMBERS`] members and elements of
+    /// one value whose raw values it keeps.
     fn side(
         &mut self,
         r: &XRef,
@@ -2301,15 +2298,20 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            if !member.is_empty() {
-                return unsupported(format!(
-                    "{where_}: raw comparison on {name}, a member or \
-                     element, whose raw value tcs-xtce doesn't keep"
-                ));
-            }
             let l = local.get_mut(&mut self.recs);
-            if l.raw.is_none() {
-                l.raw = Some(t.clone());
+            if member.is_empty() {
+                if l.raw.is_none() {
+                    l.raw = Some(t.clone());
+                }
+            } else if l.raw_member(&member).is_none() {
+                if l.raw_members.len() == RAW_MEMBERS {
+                    return unsupported(format!(
+                        "{where_}: raw comparison on {name}, past the \
+                         {RAW_MEMBERS} members and elements of one value \
+                         whose raw values tcs-xtce keeps"
+                    ));
+                }
+                l.raw_members.push((member.clone(), t.clone()));
             }
         }
         Ok(Side {

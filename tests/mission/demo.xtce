@@ -1394,6 +1394,26 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <!-- Half its raw value, from a 96-bit integer encoding. -->
+      <FloatParameterType name="WideRawCalType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="96">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <!-- Half its raw value, from a signed 136-bit integer encoding. -->
+      <FloatParameterType name="WideRawSignedType" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="136" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0.5" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
       <IntegerParameterType name="WideRealCalType" sizeInBits="32"
         signed="true">
         <IntegerDataEncoding sizeInBits="96">
@@ -1562,6 +1582,92 @@
            and as 2 raw from a float one, booleans as text and as an
            integer, and an integer whose calibrator a raw value
            chooses. -->
+      <!-- Raw comparisons on members and elements: a pair of a
+           calibrated integer and float, arrays of calibrated integers of a
+           fixed and a varying count, and an array of pairs. -->
+      <!-- RawAlLevel's alarm: a warning when RawAlCount's raw value is
+           over 100, and critical then when RawAlBlob's bytes on the wire
+           are 01020304. -->
+      <IntegerParameterType name="RawAlLevelType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <AlarmConditions>
+            <WarningAlarm>
+              <Comparison parameterRef="RawAlCount" value="100"
+                          comparisonOperator="&gt;"
+                          useCalibratedValue="false"/>
+            </WarningAlarm>
+          </AlarmConditions>
+        </DefaultAlarm>
+        <ContextAlarmList>
+          <ContextAlarm>
+            <AlarmConditions>
+              <CriticalAlarm>
+                <Comparison parameterRef="RawAlCount" value="100"
+                            comparisonOperator="&gt;"
+                            useCalibratedValue="false"/>
+              </CriticalAlarm>
+            </AlarmConditions>
+            <ContextMatch>
+              <Comparison parameterRef="RawAlBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </IntegerParameterType>
+      <IntegerParameterType name="RawAlValidType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="100"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <AggregateParameterType name="RawPairType">
+        <MemberList>
+          <Member name="First" typeRef="RawCountType"/>
+          <Member name="Second" typeRef="RawLevelType"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="RawListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>2</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawVarListType" arrayTypeRef="RawCountType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="RawVarN"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <ArrayParameterType name="RawNestType" arrayTypeRef="RawPairType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <IntegerParameterType name="RawCountType" sizeInBits="16">
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
@@ -1959,6 +2065,10 @@
       <Parameter name="VaryText" parameterTypeRef="VaryTextType"/>
       <Parameter name="WideRealFloat" parameterTypeRef="WideRealFloatType"/>
       <Parameter name="WideRealCal" parameterTypeRef="WideRealCalType"/>
+      <Parameter name="WideRawCal" parameterTypeRef="WideRawCalType"/>
+      <Parameter name="WideRawHigh" parameterTypeRef="U8"/>
+      <Parameter name="WideRawSigned" parameterTypeRef="WideRawSignedType"/>
+      <Parameter name="WideRawLow" parameterTypeRef="U8"/>
       <Parameter name="WideRealTime" parameterTypeRef="WideRealTimeType"/>
       <Parameter name="WideRealBcd" parameterTypeRef="WideRealBcdType"/>
       <Parameter name="WideRealInt" parameterTypeRef="WideRealIntType"/>
@@ -1992,6 +2102,34 @@
       <Parameter name="WideLess" parameterTypeRef="U8"/>
       <Parameter name="WideAbove" parameterTypeRef="U8"/>
       <Parameter name="RawCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlCount" parameterTypeRef="RawCountType"/>
+      <Parameter name="RawAlBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawAlPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawAlLevel" parameterTypeRef="RawAlLevelType"/>
+      <!-- Valid only when RawAlPair.First's raw value is 7. -->
+      <Parameter name="RawAlValid" parameterTypeRef="RawAlValidType">
+        <ParameterProperties>
+          <ValidityCondition>
+            <Comparison parameterRef="RawAlPair.First" value="7"
+                        useCalibratedValue="false"/>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
+      <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
+      <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
+      <Parameter name="RawXorHit" parameterTypeRef="U8"/>
+      <Parameter name="RawStampHit" parameterTypeRef="U8"/>
+      <Parameter name="RawPair" parameterTypeRef="RawPairType"/>
+      <Parameter name="RawList" parameterTypeRef="RawListType"/>
+      <Parameter name="RawVarN" parameterTypeRef="U8"/>
+      <Parameter name="RawVarList" parameterTypeRef="RawVarListType"/>
+      <Parameter name="RawNest" parameterTypeRef="RawNestType"/>
+      <Parameter name="RawPairHit" parameterTypeRef="U8"/>
+      <Parameter name="RawPairLow" parameterTypeRef="U8"/>
+      <Parameter name="RawListHit" parameterTypeRef="U8"/>
+      <Parameter name="RawVarHit" parameterTypeRef="U8"/>
+      <Parameter name="RawNestHit" parameterTypeRef="U8"/>
       <Parameter name="RawLevel" parameterTypeRef="RawLevelType"/>
       <Parameter name="RawGain" parameterTypeRef="RawGainType"/>
       <Parameter name="RawOn" parameterTypeRef="RawOnType"/>
@@ -3890,6 +4028,37 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <!-- WideRawHigh is there when the 96-bit raw value of WideRawCal is
+           at least 2^64, and WideRawLow when the signed 136-bit raw value
+           of WideRawSigned is at most -2^128: raw comparisons of more
+           than 64 and 128 bits. -->
+      <SequenceContainer name="WideRaw">
+        <EntryList>
+          <ParameterRefEntry parameterRef="WideRawCal"/>
+          <ParameterRefEntry parameterRef="WideRawHigh">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawCal"
+                          comparisonOperator="&gt;="
+                          value="18446744073709551616"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="WideRawSigned"/>
+          <ParameterRefEntry parameterRef="WideRawLow">
+            <IncludeCondition>
+              <Comparison parameterRef="WideRawSigned"
+                          comparisonOperator="&lt;="
+                          value="-340282366920938463463374607431768211456"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="589"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <!-- A 104-bit integer as a calibrator's operand, and as the input
            of WideHalf. -->
       <SequenceContainer name="WideOperand">
@@ -4018,6 +4187,115 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="550"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Alarm and validity conditions on raw values, which a decoded
+           packet's record keeps: see RawAlLevelType and RawAlValid. -->
+      <SequenceContainer name="RawAlarmed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawAlCount"/>
+          <ParameterRefEntry parameterRef="RawAlBlob"/>
+          <ParameterRefEntry parameterRef="RawAlPair"/>
+          <ParameterRefEntry parameterRef="RawAlLevel"/>
+          <ParameterRefEntry parameterRef="RawAlValid"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="593"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of data a transform decodes, the bytes on the wire:
+           RawBlobHit is there when RawBlob's are 01020304, RawXorHit when
+           XorVar's are 5B5B, and RawStampHit when RawStamp's are
+           000003E8. -->
+      <SequenceContainer name="RawWire">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawBlob"/>
+          <ParameterRefEntry parameterRef="XorLen"/>
+          <ParameterRefEntry parameterRef="XorVar"/>
+          <ParameterRefEntry parameterRef="RawStamp"/>
+          <ParameterRefEntry parameterRef="RawBlobHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawBlob" value="01020304"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawXorHit">
+            <IncludeCondition>
+              <Comparison parameterRef="XorVar" value="5B5B"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawStampHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawStamp" value="000003E8"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="592"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- Raw values of members and elements: RawPairHit is there when
+           RawPair.First's raw value is at least 100, RawPairLow when the
+           raw RawPair.Second is below the raw RawList[1], RawListHit when
+           the raw RawList[2] is 7, RawVarHit when the raw RawVarList[1]
+           is 9 (a packet with fewer than two can't be decoded), and
+           RawNestHit when the raw RawNest[1].First is 5. -->
+      <SequenceContainer name="RawParts">
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawPair"/>
+          <ParameterRefEntry parameterRef="RawList"/>
+          <ParameterRefEntry parameterRef="RawVarN"/>
+          <ParameterRefEntry parameterRef="RawVarList"/>
+          <ParameterRefEntry parameterRef="RawNest"/>
+          <ParameterRefEntry parameterRef="RawPairHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawPair.First" value="100"
+                          comparisonOperator="&gt;="
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawPairLow">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="RawPair.Second"
+                                        useCalibratedValue="false"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="RawList[1]"
+                                        useCalibratedValue="false"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawListHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawList[2]" value="7"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawVarHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawVarList[1]" value="9"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="RawNestHit">
+            <IncludeCondition>
+              <Comparison parameterRef="RawNest[1].First" value="5"
+                          useCalibratedValue="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="591"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

@@ -1580,15 +1580,9 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Vec<Term>> {
         let ts = self.match_(mc, path, scope, where_, None)?;
+        // A raw value compared is kept in the packet's record when it is
+        // decoded (see Node::record_raws).
         for t in &ts {
-            if let Some(text) = t.raw_read(&self.recs) {
-                // The packet's record, which these read, holds no raw
-                // values: one the application fills in has none.
-                return unsupported(format!(
-                    "{where_}: {text} compares a raw value, which the \
-                     packet's record doesn't hold"
-                ));
-            }
             for x in t.locals(&self.recs) {
                 if !holds(known, &x) {
                     let what =

@@ -6691,6 +6691,27 @@ pub fn read_binary_from(
     Ok(out)
 }
 
+/// Keeps the bytes on the wire of data a transform decodes or encodes,
+/// for a comparison of its raw value: replaces what `dst` holds with them.
+///
+/// # Arguments
+///
+/// * `dst`   - Where the raw value is kept.
+/// * `src`   - The bytes on the wire.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong`, if `dst` can't hold them.
+pub fn keep_bytes<const N: usize>(
+    dst: &mut FixedBytes<N>,
+    src: &[u8],
+    field: &'static str,
+) -> Result<()> {
+    dst.clear();
+    ByteSink::append(dst, src, field)
+}
+
 /// Reads binary data that the transform `f` decodes into a fixed-capacity
 /// vector.
 pub fn read_fixed_binary_from<const N: usize>(

@@ -421,6 +421,56 @@ fn write_f64_n<const N: usize>(
     Ok(())
 }
 
+/// Gives the raw value that writing a float, rounded, as the raw integer
+/// encoding of more than 64 bits of a float or calibrated integer holds,
+/// working in `N` bytes.
+///
+/// # Arguments
+///
+/// * `e`    - How it is encoded.
+/// * `y`    - The value, after any inverse calibrator.
+/// * `mode` - How it is rounded.
+///
+/// # Returns
+///
+/// The raw value, before any BCD encoding.
+///
+/// # Errors
+///
+/// OutOfRange, if the encoding can't hold the rounded value.
+fn raw_of_f64_n<const N: usize>(
+    e: Wide,
+    y: f64,
+    mode: pk::Rounding,
+) -> pk::Result<WideInt> {
+    let raw = pk::f64_to_wide::<N>(y, e.bits, e.enc, F, mode)?;
+    Ok(if e.signed {
+        WideInt::cast_from(pk::wide_to_signed(raw, e.bits, e.enc))
+    } else {
+        WideInt::cast_from(raw)
+    })
+}
+
+/// Gives the raw value that writing a float, rounded, as the raw integer
+/// encoding of more than 64 bits of a float or calibrated integer holds.
+///
+/// # Arguments
+///
+/// * `e`    - How it is encoded.
+/// * `y`    - The value, after any inverse calibrator.
+/// * `mode` - How it is rounded.
+///
+/// # Returns
+///
+/// The raw value, before any BCD encoding.
+///
+/// # Errors
+///
+/// OutOfRange, if the encoding can't hold the rounded value.
+pub fn raw_of_f64(e: Wide, y: f64, mode: pk::Rounding) -> pk::Result<WideInt> {
+    at_width!(raw_bytes(e.bits), raw_of_f64_n, e, y, mode)
+}
+
 /// Gives the bytes of the integer the runtime reads a raw field of more
 /// than 64 bits into: 16 up to 128 bits, as a `u128` has, and otherwise
 /// the whole bytes the bits fill.

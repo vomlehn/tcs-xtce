@@ -18,9 +18,9 @@ use tcsxtce_parse::model::{
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    guarded, kept_raws, walk_read, walk_write, At, ReadCond, ReadItems,
-    ReadValue, Source, Store, WriteCond, WriteItems, WriteSegment, WriteSource,
-    WriteValue,
+    element_is, guarded, kept_raws, may_be_missing, walk_read, walk_write, At,
+    KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -29,11 +29,12 @@ use super::common::{
     int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
     math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
-    refusal, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, terms_hooks, tf, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawEnc, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    raw_what, raws_field, raws_read, record_raws, refusal, region, rounding,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -669,6 +670,48 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     )
 }
 
+/// Gives the statement keeping the bytes on the wire of data a transform
+/// decodes or encodes, for a comparison of its raw value.
+///
+/// # Arguments
+///
+/// * `k`     - Where the raw value is kept.
+/// * `src`   - The expression for the bytes.
+/// * `f`     - The field's name, as a Rust string literal, for errors.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The statement.
+fn keep_bytes(k: &str, src: &str, f: &str, alloc: bool) -> String {
+    if alloc {
+        format!("{k}.clear(); {k}.extend_from_slice({src});")
+    } else {
+        format!("pk::keep_bytes(&mut {k}, {src}, {f})?;")
+    }
+}
+
+/// Gives the Rust type of a raw value and the expression for its zero.
+///
+/// # Arguments
+///
+/// * `rt`    - The raw value's type.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The type and the zero: a bnum integer, of more than 128 bits, and
+/// bytes have no `as` cast, so their zero is their Default.
+fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
+    let ty = field_type(rt, alloc, false);
+    let zero = if rt.width() > 128 || rt.kind == "binary" {
+        "Default::default()".to_string()
+    } else {
+        format!("0 as {ty}")
+    };
+    (ty, zero)
+}
+
 /// Writes the expression reading an integer of more than 64 bits.
 ///
 /// # Arguments
@@ -695,6 +738,24 @@ fn read_wide(vt: &VType, f: &str) -> String {
             tf(e.packed())
         );
     }
+    wide_value(vt, &x)
+}
+
+/// Converts the bnum integer that an integer of more than 64 bits is read
+/// into to the value its generated field holds.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type, whose encoding is an IntEnc.
+/// * `x`  - The expression for the bnum integer of the bits it holds,
+///          after any BCD decoding.
+///
+/// # Returns
+///
+/// The expression: a `u128` or `i128` for 128 bits, else the bnum integer.
+fn wide_value(vt: &VType, x: &str) -> String {
+    let e = int_encoding(vt);
+    let mut x = x.to_string();
     if vt.signed() {
         x = format!(
             "pk::wide_to_signed({x}, {}, IntEncoding::{})",
@@ -702,7 +763,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
             int_enc(vt)
         );
     }
-    if n == 16 {
+    if vt.width() == 128 {
         let s = if vt.signed() { 'i' } else { 'u' };
         x = format!("{s}128::from_le_bytes({x}.to_le_bytes())");
     }
@@ -907,8 +968,13 @@ struct Cx<'m> {
     /// Whether the code may allocate.
     alloc: bool,
     /// The value whose raw value the expressions being written also put
-    /// in `raw<id>`, for a comparison with `useCalibratedValue` false.
+    /// in `raw<id>`, for a comparison with `useCalibratedValue` false, or
+    /// whose members' and elements' raw values they put in
+    /// `raw<id>_<n>`.
     keep: Option<&'m Local>,
+    /// Where the expressions being written stand among the members and
+    /// elements whose raw values `keep` keeps.
+    keep_at: Option<KeepAt>,
 }
 
 impl<'m> Cx<'m> {
@@ -924,9 +990,76 @@ impl<'m> Cx<'m> {
     /// The Cx.
     fn keeping(self, l: &'m Local) -> Self {
         Cx {
-            keep: l.raw.is_some().then_some(l),
+            keep: (l.raw.is_some() || !l.raw_members.is_empty()).then_some(l),
+            keep_at: KeepAt::all(l),
             ..self
         }
+    }
+
+    /// Gives a Cx for a member of the aggregate being read or written,
+    /// which keeps the raw values of the member's own members and
+    /// elements that the aggregate keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `ident` - The member's field name.
+    ///
+    /// # Returns
+    ///
+    /// The Cx.
+    fn into_member(self, ident: &str) -> Self {
+        let keep_at = match (self.keep, self.keep_at) {
+            (Some(l), Some(k)) => k.member(l, ident),
+            _ => None,
+        };
+        Cx { keep_at, ..self }
+    }
+
+    /// Gives the Cxs for the elements of the array being read or written:
+    /// one for every element that keeps raw values, with the condition on
+    /// `i` (and `n`) that the loop is at it, and one for the rest.
+    ///
+    /// # Returns
+    ///
+    /// The conditions and their Cxs, and the Cx for the other elements.
+    fn elements(self) -> (Vec<(String, Self)>, Self) {
+        let rest = Cx {
+            keep_at: None,
+            ..self
+        };
+        let (Some(l), Some(k)) = (self.keep, self.keep_at) else {
+            return (Vec::new(), rest);
+        };
+        let each = k
+            .elements(l)
+            .into_iter()
+            .map(|(ix, k)| {
+                (
+                    element_is(ix, "i", "n", "/"),
+                    Cx {
+                        keep_at: Some(k),
+                        ..self
+                    },
+                )
+            })
+            .collect();
+        (each, rest)
+    }
+
+    /// Gives where the scalar being read or written keeps its raw value,
+    /// and that raw value's type.
+    ///
+    /// # Returns
+    ///
+    /// `raw<id>` or `raw<id>_<n>`, and the type, or `None` when it keeps
+    /// none.
+    fn kept_at(&self) -> Option<(String, &'m std::sync::Arc<VType>)> {
+        let l = self.keep?;
+        if let Some(rt) = &l.raw {
+            return Some((format!("raw{}", l.id), rt));
+        }
+        let n = self.keep_at?.leaf(l)?;
+        Some((format!("raw{}_{n}", l.id), &l.raw_members[n].1))
     }
 
     /// Gives `raw<id>`, where the value being read or written keeps its
@@ -936,9 +1069,8 @@ impl<'m> Cx<'m> {
     ///
     /// The name and the type, or `None` when it keeps none.
     fn kept(&self) -> Option<(String, String)> {
-        let l = self.keep?;
-        let rt = l.raw.as_ref()?;
-        Some((format!("raw{}", l.id), field_type(rt, self.alloc, false)))
+        let (k, rt) = self.kept_at()?;
+        Some((k, field_type(rt, self.alloc, false)))
     }
 
     /// Wraps the expression for the bits an integer encoding of 64 bits or
@@ -968,6 +1100,26 @@ impl<'m> Cx<'m> {
             "b".into()
         };
         format!("{{ let b = {bits}; {k} = {x} as {ty}; b }}")
+    }
+
+    /// Wraps the expression for the bnum integer of the bits an integer
+    /// encoding of more than 64 bits holds, before any BCD encoding, so
+    /// that it also puts the raw value they hold where the value being read
+    /// or written keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The expression for the bits.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the bits.
+    fn keep_wide(&self, bits: String) -> String {
+        let Some((k, rt)) = self.kept_at() else {
+            return bits;
+        };
+        let x = wide_value(rt, "b");
+        format!("{{ let b = {bits}; {k} = {x}; b }}")
     }
 
     /// Wraps the expression for the raw value of a float encoding so that
@@ -1148,7 +1300,13 @@ impl<'m> Cx<'m> {
                         self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
-                let elem = self.read_expr(&e.elem, f, r, depth + 1);
+                let (each, rest) = self.elements();
+                let mut elem = rest.read_expr(&e.elem, f, r, depth + 1);
+                // The elements that keep raw values, read apart.
+                for (cond, cx) in each.iter().rev() {
+                    let x = cx.read_expr(&e.elem, f, r, depth + 1);
+                    elem = format!("if {cond} {{ {x} }} else {{ {elem} }}");
+                }
                 let n = self.count(e, r, f);
                 if alloc {
                     return format!(
@@ -1174,20 +1332,33 @@ impl<'m> Cx<'m> {
                     Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
                     None => opt_size(Some(e.raw)),
                 };
-                if e.time {
-                    return format!("r.time_from({h}, {raw}, {f})?");
-                }
-                if alloc {
-                    return format!(
+                let x = if e.time {
+                    format!("r.time_from({h}, {raw}, {f})?")
+                } else if alloc {
+                    format!(
                         "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
                         e.cap
-                    );
+                    )
+                } else {
+                    format!(
+                        "pk::read_fixed_binary_from::<{}>(&mut r, {h}, \
+                         {raw}, {f})?",
+                        e.cap
+                    )
+                };
+                match self.kept() {
+                    // The bytes on the wire, for a raw comparison.
+                    Some((k, _)) => format!(
+                        "{{ let p = r.position(); let x = {x}; {} x }}",
+                        keep_bytes(
+                            &k,
+                            "&r.data()[p / 8..r.position() / 8]",
+                            f,
+                            alloc
+                        )
+                    ),
+                    None => x,
                 }
-                format!(
-                    "pk::read_fixed_binary_from::<{}>(&mut r, {h}, {raw}, \
-                     {f})?",
-                    e.cap
-                )
             }
             Encoding::Int(e) => self.read_int(vt, e, f, r),
             Encoding::Float(e) => {
@@ -1299,7 +1470,12 @@ impl<'m> Cx<'m> {
             .members
             .iter()
             .map(|m| {
-                let x = self.read_expr(&m.vtype, f, inner, depth + 1);
+                let x = self.into_member(&m.ident).read_expr(
+                    &m.vtype,
+                    f,
+                    inner,
+                    depth + 1,
+                );
                 let x = if m.skip != 0 {
                     format!("{{ r.pad({}, {f})?; {x} }}", m.skip)
                 } else {
@@ -1510,6 +1686,7 @@ impl<'m> Cx<'m> {
                 e.bits
             );
         }
+        let raw = self.keep_wide(raw);
         format!("pk::wide_int_to_f64({raw}, {}, {enc})", e.bits)
     }
 
@@ -1563,11 +1740,11 @@ impl<'m> Cx<'m> {
             }
             return raw_write(e, &raw, f);
         }
-        let mut raw = format!(
+        let mut raw = self.keep_wide(format!(
             "pk::f64_to_wide::<{}>({y}, {}, {enc}, {f}, {mode})?",
             wide_bytes(e.bits),
             e.bits
-        );
+        ));
         if e.bcd() {
             raw = format!(
                 "pk::wide_bcd_encode({raw}, {}, {packed}, {f})?",
@@ -1786,7 +1963,10 @@ impl<'m> Cx<'m> {
                         Some(fx) => fixed_literal(&m.vtype, &fx.value),
                         None => format!("{x}.{}", m.ident),
                     };
-                    parts.push(self.write_stmt(&m.vtype, &v, f, inner));
+                    parts.push(
+                        self.into_member(&m.ident)
+                            .write_stmt(&m.vtype, &v, f, inner),
+                    );
                 }
                 if e.pad != 0 {
                     parts.push(format!("w.zeros({})?;", e.pad));
@@ -1820,7 +2000,15 @@ impl<'m> Cx<'m> {
                      {x}.iter().enumerate() {{ {gap} {} }} }}",
                     self.count(e, r, f),
                     elem_pattern(&e.elem),
-                    self.write_stmt(&e.elem, "e", f, r)
+                    {
+                        let (each, rest) = self.elements();
+                        let mut w = rest.write_stmt(&e.elem, "e", f, r);
+                        for (cond, cx) in each.iter().rev() {
+                            let x = cx.write_stmt(&e.elem, "e", f, r);
+                            w = format!("if {cond} {{ {x} }} else {{ {w} }}");
+                        }
+                        w
+                    }
                 )
             }
             Encoding::Xform(e) => {
@@ -1830,10 +2018,24 @@ impl<'m> Cx<'m> {
                     None => opt_size(Some(e.raw)),
                 };
                 let cap = e.bits() / 8;
-                if e.time {
-                    return format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;");
+                let s = if e.time {
+                    format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;")
+                } else {
+                    format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
+                };
+                match self.kept() {
+                    // The bytes on the wire, for a raw comparison.
+                    Some((k, _)) => format!(
+                        "{{ let p = w.position(); {s} {} }}",
+                        keep_bytes(
+                            &k,
+                            "&w.buf[p / 8..w.position() / 8]",
+                            f,
+                            self.alloc
+                        )
+                    ),
+                    None => s,
                 }
-                format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");
@@ -2011,10 +2213,19 @@ impl<'m> Cx<'m> {
     ) -> String {
         let vt: &VType = c.vtype(self.recs);
         let op = &c.op;
-        let x = reach(x, &c.path, &rstr(&self.local(&c.local).name));
+        // A raw value compared is already the member's or element's.
+        let x = if c.raw {
+            x.to_string()
+        } else {
+            reach(x, &c.path, &rstr(&self.local(&c.local).name))
+        };
         if let Some(y) = y {
             let other = c.other.expect("a comparison of two values");
-            let y = reach(y, &c.other_path, &rstr(&self.local(&other).name));
+            let y = if c.other_raw {
+                y.to_string()
+            } else {
+                reach(y, &c.other_path, &rstr(&self.local(&other).name))
+            };
             let ovt: &VType =
                 c.other_target.as_deref().unwrap_or_else(|| self.vt(&other));
             if vt.kind == "int" && (vt.wide() || ovt.wide()) {
@@ -2166,10 +2377,25 @@ impl Exprs for Cx<'_> {
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
-        // A raw value is in `raw<id>`, there when its value is.
-        let at = |lc: &Shared<Local>, raw: bool| {
+        // A raw value is in `raw<id>`, there when its value is; a
+        // member's or element's in `raw<id>_<n>`, there when the element
+        // is, which reaching it in the value checks.
+        let raw_at = |lc: &Shared<Local>, path: &[PathStep], base: &str| {
+            let l = self.local(lc);
+            let Some(n) = l.raw_member(path) else {
+                return format!("raw{}", l.id);
+            };
+            let k = format!("raw{}_{n}", l.id);
+            if may_be_missing(path) {
+                let x = reach(base, path, &rstr(&l.name));
+                format!("{{ let _ = &{x}; {k} }}")
+            } else {
+                k
+            }
+        };
+        let at = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
             if raw {
-                format!("raw{}", self.local(lc).id)
+                raw_at(lc, path, &place(lc))
             } else {
                 place(lc)
             }
@@ -2178,7 +2404,7 @@ impl Exprs for Cx<'_> {
             // An absent value compares as std::optional's does: less than
             // any.
             let (o, x) = if c.raw {
-                ("_", at(&c.local, true))
+                ("o", raw_at(&c.local, &c.path, "(*o)"))
             } else {
                 ("o", "(*o)".to_string())
             };
@@ -2189,8 +2415,8 @@ impl Exprs for Cx<'_> {
                 self.condition(c, &x, None)
             );
         }
-        let y = c.other.map(|o| at(&o, c.other_raw));
-        self.condition(c, &at(&c.local, c.raw), y.as_deref())
+        let y = c.other.map(|o| at(&o, c.other_raw, &c.other_path));
+        self.condition(c, &at(&c.local, c.raw, &c.path), y.as_deref())
     }
 }
 
@@ -3014,7 +3240,7 @@ impl<'m> RustEmitter<'m> {
             );
         }
         self.line("}", 0);
-        self.default_impl(ident(vt), &fields);
+        self.default_impl(ident(vt), &fields, &[]);
     }
 
     /// Writes a struct's Default when a field has an initialValue, which
@@ -3025,10 +3251,12 @@ impl<'m> RustEmitter<'m> {
     /// * `id`     - The struct's name.
     /// * `fields` - Each field's name, type, initialValue and whether it is
     ///              optional.
+    /// * `extra`  - The initializers of fields not in `fields`.
     fn default_impl(
         &mut self,
         id: &str,
         fields: &[(String, &VType, Option<&Lit>, bool)],
+        extra: &[String],
     ) {
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
@@ -3062,6 +3290,9 @@ impl<'m> RustEmitter<'m> {
                 _ => "Default::default()".into(),
             };
             self.line(&format!("{name}: {init},"), 3);
+        }
+        for x in extra {
+            self.line(x, 3);
         }
         self.line("}", 2);
         self.line("}", 1);
@@ -3338,18 +3569,81 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n` - The packet.
+    /// * `n`    - The packet.
+    /// * `raws` - The raw values its record keeps.
+    /// * `name` - The name of the record's field holding them.
     ///
     /// # Returns
     ///
     /// The struct expression.
-    fn construct(&self, n: &Node) -> String {
-        let fields: Vec<String> = n
+    fn construct(&self, n: &Node, raws: &[RecordRaw], name: &str) -> String {
+        let mut fields: Vec<String> = n
             .fields
             .iter()
             .map(|(name, lc)| format!("{name}: {}", self.cx.v(lc)))
             .collect();
+        if !raws.is_empty() {
+            let kept: Vec<String> = raws
+                .iter()
+                .map(|r| format!("{}: {}", r.field, r.var))
+                .collect();
+            fields.push(format!(
+                "{name}: Some({}Raws {{ {} }})",
+                n.ident,
+                kept.join(", ")
+            ));
+        }
         format!("{} {{ {} }}", n.ident, fields.join(", "))
+    }
+
+    /// Writes the struct of the raw values a packet's record keeps,
+    /// `<packet>Raws`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`    - The packet.
+    /// * `raws` - The raw values.
+    fn raws_struct(&mut self, n: &Node, raws: &[RecordRaw]) {
+        let cx = self.cx;
+        self.line(
+            &format!(
+                "/// The raw values of a decoded `{}` packet that its alarm",
+                n.key
+            ),
+            0,
+        );
+        self.line("/// and validity conditions compare.", 0);
+        self.line("#[derive(Debug, Clone, PartialEq, Default)]", 0);
+        self.line(&format!("pub struct {}Raws {{", n.ident), 0);
+        for r in raws {
+            let what = raw_what(cx.local(&r.local), &r.path);
+            self.line(&format!("/// The raw value of `{what}`."), 1);
+            let (ty, _) = raw_zero(&r.vt, cx.alloc);
+            self.line(&format!("pub {}: {ty},", r.field), 1);
+        }
+        self.line("}", 0);
+        self.blank();
+    }
+
+    /// Binds the raw values that some criteria of a packet's record read
+    /// to the locals criteria read them from, returning `None` from the
+    /// method when the record has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `raws`  - Those read.
+    /// * `name`  - The name of the record's field holding them.
+    /// * `depth` - The indentation level.
+    fn bind_raws(&mut self, raws: &[&RecordRaw], name: &str, depth: usize) {
+        if raws.is_empty() {
+            return;
+        }
+        self.line(&format!("let raws = self.{name}.as_ref()?;"), depth);
+        for r in raws {
+            // Bytes are compared where they are; numbers are copied.
+            let by = if r.vt.kind == "binary" { "&" } else { "" };
+            self.line(&format!("let {} = {by}raws.{};", r.var, r.field), depth);
+        }
     }
 
     /// Declares `raw<id>`, the local holding the raw value of a value that
@@ -3361,9 +3655,13 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation level.
     fn declare_raw(&mut self, l: &Local, depth: usize) {
         if let Some(rt) = &l.raw {
-            let ty = field_type(rt, self.cx.alloc, false);
+            let (ty, zero) = raw_zero(rt, self.cx.alloc);
+            self.line(&format!("let mut raw{}: {ty} = {zero};", l.id), depth);
+        }
+        for (n, (_, rt)) in l.raw_members.iter().enumerate() {
+            let (ty, zero) = raw_zero(rt, self.cx.alloc);
             self.line(
-                &format!("let mut raw{}: {ty} = 0 as {ty};", l.id),
+                &format!("let mut raw{}_{n}: {ty} = {zero};", l.id),
                 depth,
             );
         }
@@ -3456,6 +3754,11 @@ impl<'m> RustEmitter<'m> {
             .collect();
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
+        let raws = record_raws(n, recs);
+        let raws_name = raws_field(n);
+        if !raws.is_empty() {
+            self.raws_struct(n, &raws);
+        }
         let derived = if has_initial(&init) { "" } else { ", Default" };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", n.ident), 0);
@@ -3478,10 +3781,26 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
+        let mut extra = Vec::new();
+        if !raws.is_empty() {
+            self.line(
+                "/// The raw values its alarm and validity conditions \
+                 compare, kept",
+                1,
+            );
+            self.line(
+                "/// when it is decoded: `None` when the application made \
+                 it, which",
+                1,
+            );
+            self.line("/// leaves those conditions without a result.", 1);
+            self.line(&format!("pub {raws_name}: Option<{}Raws>,", n.ident), 1);
+            extra.push(format!("{raws_name}: None,"));
+        }
         self.line("}", 0);
-        self.default_impl(&n.ident, &fields);
+        self.default_impl(&n.ident, &fields, &extra);
         self.blank();
-        self.alarms(n);
+        self.alarms(n, &raws, &raws_name);
         self.blank();
         self.size_check(&n.key, n.max_bytes);
         self.line(&format!("impl Packet for {} {{", n.ident), 0);
@@ -3515,7 +3834,10 @@ impl<'m> RustEmitter<'m> {
         self.mismatch(&n.own_criteria, &n.key, &v_place, 2);
         self.finish(ns, 2);
         let used = if empty { "0".to_string() } else { self.used(n) };
-        self.line(&format!("Ok(({}, {used}))", self.construct(n)), 2);
+        self.line(
+            &format!("Ok(({}, {used}))", self.construct(n, &raws, &raws_name)),
+            2,
+        );
         self.line("}", 1);
         self.blank();
         self.line(
@@ -3678,8 +4000,10 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n` - The packet.
-    fn alarms(&mut self, n: &'m Node) {
+    /// * `n`         - The packet.
+    /// * `raws`      - The raw values its record keeps.
+    /// * `raws_name` - The name of the record's field holding them.
+    fn alarms(&mut self, n: &'m Node, raws: &[RecordRaw], raws_name: &str) {
         let cx = self.cx;
         let names: HashMap<Shared<Local>, String> = n
             .fields
@@ -3752,13 +4076,17 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("}", 1);
         self.algorithms(n, &place);
-        self.validity(n, &place);
+        self.validity(n, &place, raws, raws_name);
         for a in &n.alarms {
+            let mut paths = Vec::new();
+            a.raw_paths(cx.recs, &mut paths);
+            let read = raws_read(raws, &paths);
+            let kept = (&read[..], raws_name);
             self.site_walk(n, a, &place, false);
-            self.site_level(a, &place, false);
+            self.site_level(a, &place, false, kept);
             if site_state(cx.m, a).is_some() {
                 self.site_walk(n, a, &place, true);
-                self.site_level(a, &place, true);
+                self.site_level(a, &place, true, kept);
             }
         }
         self.line("}", 0);
@@ -3949,7 +4277,15 @@ impl<'m> RustEmitter<'m> {
     /// * `a`     - The value.
     /// * `place` - Gives the expression for a Local, for criteria.
     /// * `live`  - Whether to write `watch_<site>`.
-    fn site_level(&mut self, a: &'m AlarmSite, place: Place<'_>, live: bool) {
+    /// * `raws`  - The record's raw values its criteria read, and the name
+    ///             of the record's field holding them.
+    fn site_level(
+        &mut self,
+        a: &'m AlarmSite,
+        place: Place<'_>,
+        live: bool,
+        raws: (&[&RecordRaw], &str),
+    ) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
         let ty = if vt.kind == "string" {
@@ -3996,6 +4332,7 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
+        self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
         let br = branches(al);
@@ -4038,9 +4375,17 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
-    fn validity(&mut self, n: &Node, place: Place<'_>) {
+    /// * `n`         - The packet.
+    /// * `place`     - Gives the expression for a Local.
+    /// * `raws`      - The raw values its record keeps.
+    /// * `raws_name` - The name of the record's field holding them.
+    fn validity(
+        &mut self,
+        n: &Node,
+        place: Place<'_>,
+        raws: &[RecordRaw],
+        raws_name: &str,
+    ) {
         let cx = self.cx;
         let count = n.validity.len();
         self.blank();
@@ -4096,6 +4441,11 @@ impl<'m> RustEmitter<'m> {
             for x in validity_inputs(lc, terms, cx.recs) {
                 self.line(&format!("{}.as_ref()?;", place(&x)), 2);
             }
+            let mut paths = Vec::new();
+            for t in terms {
+                t.raw_paths(cx.recs, &mut paths);
+            }
+            self.bind_raws(&raws_read(raws, &paths), raws_name, 2);
             let t: Vec<String> =
                 terms.iter().map(|c| cx.term(c, place)).collect();
             self.line(&format!("Some({})", conjunction(&t)), 2);
@@ -4693,7 +5043,7 @@ impl<'m> RustEmitter<'m> {
             &format!(
                 "return Ok((Self::{}({}), {}));",
                 n.ident,
-                self.construct(n),
+                self.construct(n, &record_raws(n, recs), &raws_field(n)),
                 self.used(n)
             ),
             depth,
@@ -4719,6 +5069,7 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             recs: &mission.recs,
             alloc,
             keep: None,
+            keep_at: None,
         },
         source,
         dfas: Vec::new(),

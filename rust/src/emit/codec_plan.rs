@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    walk, Check, Cond, Count, Fill, Fixed, Item, Lit, Local, Node, Records,
-    Require, Seek, Segment, TailSeek, Term, Transform, VType, Value,
+    walk, Check, Cond, Count, Fill, Fixed, Index, Item, Lit, Local, Node,
+    PathStep, Records, Require, Seek, Segment, TailSeek, Term, Transform,
+    VType, Value,
 };
 
 use super::common::written;
@@ -239,7 +240,7 @@ pub fn kept_raws<'m>(n: &Shared<Node>, recs: &'m Records) -> Vec<&'m Local> {
             Item::Value(v) => Some(v.local.get(recs)),
             _ => None,
         })
-        .filter(|l| l.raw.is_some())
+        .filter(|l| l.raw.is_some() || !l.raw_members.is_empty())
         .collect()
 }
 
@@ -768,3 +769,165 @@ impl sealed::Sealed for super::python::PythonEmitter<'_> {}
 impl sealed::Sealed for super::python::PythonWrite<'_, '_> {}
 impl sealed::Sealed for super::c::CEmitter<'_> {}
 impl sealed::Sealed for super::c::CWrite<'_, '_> {}
+
+/// Where reading or writing a value stands among the members and
+/// elements whose raw values it keeps ([`Local::raw_members`]): which of
+/// their paths still lead from here, and how many of their steps have
+/// been taken.
+#[derive(Debug, Clone, Copy)]
+pub struct KeepAt {
+    /// Bit `n` is set while the path of raw member `n` leads from here.
+    pub mask: u64,
+    /// The steps of those paths taken so far.
+    pub at: usize,
+}
+
+impl KeepAt {
+    /// Gives where reading or writing a value starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Every path leading from the value, or `None` if it keeps no
+    /// member's or element's raw value.
+    pub fn all(l: &Local) -> Option<Self> {
+        let n = l.raw_members.len();
+        (n > 0).then(|| KeepAt {
+            mask: if n == 64 { u64::MAX } else { (1 << n) - 1 },
+            at: 0,
+        })
+    }
+
+    /// Gives the paths still leading from here, by number.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Each path's number and its steps.
+    fn paths<'l>(
+        self,
+        l: &'l Local,
+    ) -> impl Iterator<Item = (usize, &'l [PathStep])> {
+        l.raw_members
+            .iter()
+            .enumerate()
+            .filter(move |(n, _)| self.mask & (1 << n) != 0)
+            .map(|(n, (p, _))| (n, p.as_slice()))
+    }
+
+    /// Steps into a member of the aggregate read or written here.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value's Local.
+    /// * `ident` - The member's field name.
+    ///
+    /// # Returns
+    ///
+    /// Where the member's reading or writing stands, or `None` if no path
+    /// leads into it.
+    pub fn member(self, l: &Local, ident: &str) -> Option<Self> {
+        let mut mask = 0;
+        for (n, p) in self.paths(l) {
+            if matches!(p.get(self.at), Some(PathStep::Field(f)) if f == ident)
+            {
+                mask |= 1 << n;
+            }
+        }
+        (mask != 0).then_some(KeepAt {
+            mask,
+            at: self.at + 1,
+        })
+    }
+
+    /// Steps into the elements of the array read or written here.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Each element a path leads into, once, and where its reading or
+    /// writing stands.
+    pub fn elements(self, l: &Local) -> Vec<(&Index, KeepAt)> {
+        let mut out: Vec<(&Index, KeepAt)> = Vec::new();
+        for (n, p) in self.paths(l) {
+            let Some(PathStep::Index(ix)) = p.get(self.at) else {
+                continue;
+            };
+            match out.iter_mut().find(|(i, _)| *i == ix) {
+                Some((_, k)) => k.mask |= 1 << n,
+                None => out.push((
+                    ix,
+                    KeepAt {
+                        mask: 1 << n,
+                        at: self.at + 1,
+                    },
+                )),
+            }
+        }
+        out
+    }
+
+    /// Gives the member or element whose raw value the scalar read or
+    /// written here is.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// Its number in [`Local::raw_members`], if a path ends here.
+    pub fn leaf(self, l: &Local) -> Option<usize> {
+        self.paths(l)
+            .find(|(_, p)| p.len() == self.at)
+            .map(|(n, _)| n)
+    }
+}
+
+/// Gives the condition that the element an array's loop reads or writes
+/// is one a path leads into.
+///
+/// # Arguments
+///
+/// * `ix`  - The element's index.
+/// * `i`   - The expression for the loop's index.
+/// * `n`   - The expression for the array's elements.
+/// * `div` - The language's integer division operator.
+///
+/// # Returns
+///
+/// The condition, in the syntax Rust, C and Python share.
+pub fn element_is(ix: &Index, i: &str, n: &str, div: &str) -> String {
+    if ix.stride != 0 {
+        // An element of an array whose count varies, in a dimension of a
+        // fixed size: at `i + stride * d`, `d` the length over `per`.
+        format!("{i} == {} + {} * ({n} {div} {})", ix.i, ix.stride, ix.per)
+    } else {
+        format!("{i} == {}", ix.i)
+    }
+}
+
+/// Says whether a path into a value may reach an element that isn't
+/// there: one of an array whose count another value gives.
+///
+/// # Arguments
+///
+/// * `path` - The path.
+///
+/// # Returns
+///
+/// Whether it may.
+pub fn may_be_missing(path: &[PathStep]) -> bool {
+    path.iter().any(|p| {
+        matches!(p, PathStep::Index(ix) if ix.count.is_none() || ix.stride != 0)
+    })
+}

@@ -2017,9 +2017,12 @@ pub struct Values {
     /// Whether each Local has a value in this packet.
     here: Vec<bool>,
     /// The raw value each Local keeps beside its value, when a comparison
-    /// reads it, or `None`: an integer or a float, which take no storage
-    /// of their own.
-    kept: Vec<Option<Val>>,
+    /// reads it, or what it last kept: an integer or a float, or an
+    /// integer of more than 64 bits or an aggregate or array of raw values
+    /// keeping the room [`Values::room_for_raws`] made for it.
+    kept: Vec<Val>,
+    /// Whether each Local keeps a raw value in this packet.
+    has_raw: Vec<bool>,
     /// The functions the application has supplied, which criteria,
     /// checksums and transforms call.
     hooks: HookTable,
@@ -2057,6 +2060,42 @@ pub fn fresh(v: &Val) -> Val {
     }
 }
 
+/// Copies a value into storage, keeping the room the storage has, so that
+/// copying into room made beforehand doesn't allocate.
+///
+/// # Arguments
+///
+/// * `dst` - The storage.
+/// * `src` - The value.
+pub fn assign(dst: &mut Val, src: &Val) {
+    match (dst, src) {
+        (Val::Big(d), Val::Big(s)) => **d = **s,
+        (Val::Str(d), Val::Str(s)) => {
+            d.clear();
+            d.push_str(s);
+        }
+        (Val::Bytes(d), Val::Bytes(s)) => {
+            d.clear();
+            d.extend_from_slice(s);
+        }
+        (Val::Agg(d), Val::Agg(s)) if d.len() == s.len() => {
+            for (d, s) in d.iter_mut().zip(s) {
+                assign(d, s);
+            }
+        }
+        (Val::Arr(d, dn), Val::Arr(s, sn)) => {
+            for (i, s) in s[..*sn].iter().enumerate() {
+                match d.get_mut(i) {
+                    Some(d) => assign(d, s),
+                    None => d.push(s.clone()),
+                }
+            }
+            *dn = *sn;
+        }
+        (d, s) => *d = s.clone(),
+    }
+}
+
 impl Values {
     /// Makes storage for values like some others, with the same room.
     ///
@@ -2083,11 +2122,13 @@ impl Values {
     /// The storage, every value absent.
     pub fn new(v: Vec<Val>) -> Self {
         let here = vec![false; v.len()];
-        let kept = vec![None; v.len()];
+        let kept = vec![Val::Int(0); v.len()];
+        let has_raw = here.clone();
         Values {
             v,
             here,
             kept,
+            has_raw,
             hooks: HookTable::default(),
             rules: Rules::default(),
         }
@@ -2141,7 +2182,7 @@ impl Values {
     pub fn restore(&mut self, id: i64, x: Val) {
         self.v[id as usize] = x;
         self.here[id as usize] = false;
-        self.kept[id as usize] = None;
+        self.has_raw[id as usize] = false;
     }
 
     /// Makes a value absent, keeping its storage.
@@ -2151,13 +2192,13 @@ impl Values {
     /// * `id` - The number of its Local.
     pub fn absent(&mut self, id: i64) {
         self.here[id as usize] = false;
-        self.kept[id as usize] = None;
+        self.has_raw[id as usize] = false;
     }
 
     /// Makes every value absent, keeping their storage.
     pub fn clear(&mut self) {
         self.here.fill(false);
-        self.kept.fill(None);
+        self.has_raw.fill(false);
     }
 
     /// Keeps a value's raw value beside it, for a comparison with
@@ -2166,9 +2207,90 @@ impl Values {
     /// # Arguments
     ///
     /// * `id` - The number of its Local.
-    /// * `x`  - The raw value: an integer or a float.
-    pub fn keep(&mut self, id: i64, x: Val) {
-        self.kept[id as usize] = Some(x);
+    /// * `x`  - The raw value: an integer or a float. One of more than 64
+    ///          bits is copied into the room kept for it, which
+    ///          [`Values::room_for_raws`] makes.
+    pub fn keep(&mut self, id: i64, x: &Val) {
+        let i = id as usize;
+        assign(&mut self.kept[i], x);
+        self.has_raw[i] = true;
+    }
+
+    /// Takes the room a value's raw value is kept in out, to fill it in
+    /// place.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    ///
+    /// # Returns
+    ///
+    /// The room, which [`Values::put_kept`] puts back.
+    pub fn take_kept(&mut self, id: i64) -> Val {
+        std::mem::replace(&mut self.kept[id as usize], Val::Bool(false))
+    }
+
+    /// Puts the room a value's raw value is kept in back, holding it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `x`  - The room, holding the raw value.
+    pub fn put_kept(&mut self, id: i64, x: Val) {
+        self.kept[id as usize] = x;
+        self.has_raw[id as usize] = true;
+    }
+
+    /// Keeps the bytes on the wire of data a transform decodes beside it,
+    /// in the room [`Values::room_for_raws`] made for them.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `b`  - The bytes.
+    pub fn keep_bytes(&mut self, id: i64, b: &[u8]) {
+        let i = id as usize;
+        match &mut self.kept[i] {
+            Val::Bytes(room) => {
+                room.clear();
+                room.extend_from_slice(b);
+            }
+            slot => *slot = Val::Bytes(b.to_vec()),
+        }
+        self.has_raw[i] = true;
+    }
+
+    /// Keeps a value's raw value of more than 64 bits beside it, in the
+    /// room [`Values::room_for_raws`] made for it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    /// * `x`  - The raw value.
+    pub fn keep_wide(&mut self, id: i64, x: &crate::dynxtce::wide::WideInt) {
+        let i = id as usize;
+        match &mut self.kept[i] {
+            Val::Big(room) => **room = *x,
+            slot => *slot = Val::Big(Box::new(*x)),
+        }
+        self.has_raw[i] = true;
+    }
+
+    /// Makes room beforehand for the raw values Locals keep, so that
+    /// keeping one of more than 64 bits, or an aggregate's or array's,
+    /// doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - Each Local's raw value as it starts, as [`Plan`]'s raw
+    ///         templates give it.
+    pub fn room_for_raws(&mut self, t: &[Val]) {
+        for (k, x) in self.kept.iter_mut().zip(t) {
+            if let Val::Big(_) | Val::Agg(_) | Val::Arr(..) | Val::Bytes(_) = x
+            {
+                *k = fresh(x);
+            }
+        }
     }
 
     /// Gives a value's storage, whether it is present or not.
@@ -2192,8 +2314,8 @@ impl Look for Values {
 
     fn raw(&self, id: i64) -> Option<&Val> {
         let i = id as usize;
-        if self.here[i] {
-            self.kept[i].as_ref()
+        if self.here[i] && self.has_raw[i] {
+            Some(&self.kept[i])
         } else {
             None
         }
@@ -2459,6 +2581,41 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
     }
 }
 
+/// Finds what one side of a criterion compares: the value, or the raw
+/// value it keeps, at the criterion's path into it.
+///
+/// # Arguments
+///
+/// * `v`    - The value, or the raw value it keeps.
+/// * `nav`  - The value's type, whose shape an aggregate's or array's raw
+///            values have too.
+/// * `vt`   - The type of `v`, or of the raw value compared when `raw`.
+/// * `raw`  - Whether the raw value is compared.
+/// * `path` - The path into the value.
+///
+/// # Returns
+///
+/// What is compared and its type.
+///
+/// # Errors
+///
+/// BadSize, if the path reaches an element that isn't there.
+fn compared<'v, 't>(
+    v: &'v Val,
+    nav: &'t VType,
+    vt: &'t VType,
+    raw: bool,
+    path: &[PathStep],
+) -> pk::Result<(&'v Val, &'t VType)> {
+    if raw && !path.is_empty() {
+        Ok((reach(v, nav, path)?.0, vt))
+    } else if raw {
+        Ok((v, vt))
+    } else {
+        reach(v, vt, path)
+    }
+}
+
 /// Evaluates one criterion.
 ///
 /// # Arguments
@@ -2490,16 +2647,14 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
-    let path: &[PathStep] = if c.raw { &[] } else { &c.path };
-    let (x, xvt) = reach(v, &vt, path)?;
+    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
     if let Some(o) = &c.other {
         let o = o.get(fz);
         let (w, ovt) = side(&o, c.other_raw, &c.other_target);
         let Some(w) = w else {
             return Ok(false);
         };
-        let opath: &[PathStep] = if c.other_raw { &[] } else { &c.other_path };
-        let (y, _) = reach(w, &ovt, opath)?;
+        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
         return Ok(holds(&c.op, cmp_vals(x, y)));
     }
     let lit = c.value.as_ref().expect("a literal");
@@ -3063,7 +3218,10 @@ impl Plan {
                     p.templates[id] = template(&vt);
                     p.register_copy_checks(&vt);
                     // A raw value a comparison reads is read too.
-                    if calibrated(&vt) || l.raw.is_some() {
+                    if calibrated(&vt)
+                        || l.raw.is_some()
+                        || !l.raw_members.is_empty()
+                    {
                         let rt = Arc::new(raw_type(&vt));
                         p.raw_templates[id] = template(&rt);
                         p.raw_types[id] = Some(rt);
@@ -3617,6 +3775,7 @@ impl Workspace {
         Workspace {
             vals: {
                 let mut v = Values::like(&p.templates);
+                v.room_for_raws(&p.raw_templates);
                 v.hooks = p.hooks.clone();
                 v
             },
@@ -3782,7 +3941,13 @@ impl Dec<'_, '_, '_> {
             ws.vals.restore(id, x);
             return Err(at(self.plan, &l.name)(e));
         }
-        if let Some(rt) = &self.plan.raw_types[id as usize] {
+        if let Encoding::Xform(_) = vt.enc {
+            if l.raw.is_some() {
+                // The bytes on the wire, which the transform decoded.
+                let (a, b) = (raw_r.position() / 8, self.r.position() / 8);
+                ws.vals.keep_bytes(id, &self.r.data()[a..b]);
+            }
+        } else if let Some(rt) = &self.plan.raw_types[id as usize] {
             let mut raw = ws.raws.take(id);
             let got = if assembled != 0 {
                 let mut b = [0u8; 8];
@@ -3804,9 +3969,9 @@ impl Dec<'_, '_, '_> {
             };
             match got {
                 Ok(()) => {
-                    if l.raw.is_some() {
+                    if l.raw.is_some() || !l.raw_members.is_empty() {
                         // For a comparison of the raw value.
-                        ws.vals.keep(id, raw.clone());
+                        ws.vals.keep(id, &raw);
                     }
                     ws.raws.put(id, raw)
                 }
@@ -4547,6 +4712,10 @@ pub fn calibrated(vt: &VType) -> bool {
 ///
 /// The raw type.
 pub fn raw_type(vt: &VType) -> VType {
+    if let Encoding::Xform(_) = vt.enc {
+        // The bytes on the wire, which decoding keeps as it reads them.
+        return vt.raw_type().expect("data a transform decodes");
+    }
     let mut r = vt.clone();
     r.calibrator = None;
     r.valid.clear();
@@ -4685,40 +4854,132 @@ fn float_value(e: &crate::model::FloatEnc, raw: u128) -> pk::Result<f64> {
     pk::float_decode(float_format(&e.fmt), e.bits as u32, raw, F)
 }
 
+/// Puts the raw values that encoding an aggregate or array writes, or a
+/// value of one, in the room kept for them: what [`kept_raw`] gives for
+/// each integer or float encoding inside it, and the value itself for
+/// any other.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `v`    - The value.
+/// * `dst`  - The room, which [`Values::room_for_raws`] made.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Errors
+///
+/// As writing the value fails.
+fn raw_into(
+    vt: &VType,
+    v: &Val,
+    dst: &mut Val,
+    vals: &dyn Look,
+) -> pk::Result<()> {
+    match (&vt.enc, v, &mut *dst) {
+        (Encoding::Aggregate(e), Val::Agg(ms), Val::Agg(ds))
+            if ds.len() == ms.len() =>
+        {
+            for ((m, x), d) in e.members.iter().zip(ms).zip(ds.iter_mut()) {
+                raw_into(&m.vtype, x, d, vals)?;
+            }
+            Ok(())
+        }
+        (Encoding::Array(e), Val::Arr(es, n), Val::Arr(ds, dn)) => {
+            for (i, x) in es[..*n].iter().enumerate() {
+                if i == ds.len() {
+                    ds.push(Val::Int(0));
+                }
+                raw_into(&e.elem, x, &mut ds[i], vals)?;
+            }
+            *dn = *n;
+            Ok(())
+        }
+        (Encoding::Int(_) | Encoding::Float(_), _, _) => {
+            match kept_raw(vt, v, vals)? {
+                KeptRaw::Val(x) => assign(dst, &x),
+                KeptRaw::Wide(x) => match dst {
+                    Val::Big(d) => **d = x,
+                    d => *d = Val::Big(Box::new(x)),
+                },
+            }
+            Ok(())
+        }
+        _ => {
+            assign(dst, v);
+            Ok(())
+        }
+    }
+}
+
+/// A raw value that encoding a value writes, as [`kept_raw`] gives it.
+enum KeptRaw {
+    /// An integer of 64 bits or fewer, or a float.
+    Val(Val),
+    /// An integer of more than 64 bits.
+    Wide(crate::dynxtce::wide::WideInt),
+}
+
 /// Gives the raw value that encoding a value writes, which a comparison
 /// with `useCalibratedValue` false reads: what its integer or float
 /// encoding holds, before any calibrator.
 ///
 /// # Arguments
 ///
-/// * `vt`   - The value's type, with an integer encoding of 64 bits or
-///            fewer or a float encoding.
+/// * `vt`   - The value's type, with an integer or a float encoding.
 /// * `v`    - The value, or the raw value the application gave.
 /// * `vals` - The values of the packet so far, which calibrators read.
 ///
 /// # Returns
 ///
-/// The raw value: an integer or a float.
+/// The raw value: an integer or a float, or one of more than 64 bits
+/// unboxed, so that keeping it doesn't allocate.
 ///
 /// # Errors
 ///
 /// As writing the value fails.
-fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<Val> {
+fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
+    let wide = |e: &crate::model::IntEnc, y: f64| {
+        let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
+        let w = crate::dynxtce::wide::Wide {
+            bits: e.bits as u32,
+            lsb: e.lsb,
+            order: byte_order(&e.order, &mut ob),
+            enc: int_enc(vt),
+            bcd: bcd(&e.encoding),
+            signed: int_enc(vt) != IntEncoding::Unsigned,
+        };
+        let x = crate::dynxtce::wide::raw_of_f64(w, y, round_mode(vt, vals))?;
+        Ok(KeptRaw::Wide(x))
+    };
     match (&vt.enc, v) {
-        (_, Val::RawInt(x)) => Ok(Val::Int(*x)),
-        (_, Val::RawFloat(x)) => Ok(Val::Float(*x)),
+        (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
+        (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
+        (Encoding::Int(e), Val::Big(x)) if e.bits > 64 => {
+            Ok(KeptRaw::Wide(**x))
+        }
+        (Encoding::Int(e), Val::Bool(b)) if e.bits > 64 => {
+            Ok(KeptRaw::Val(Val::Int(*b as i128)))
+        }
+        (Encoding::Int(e), Val::Float(x)) if e.bits > 64 => {
+            wide(e, uncalibrate(vt, *x, vals)?)
+        }
+        (Encoding::Int(e), Val::Int(x)) if e.bits > 64 => {
+            wide(e, uncalibrate(vt, *x as f64, vals)?)
+        }
         (Encoding::Int(e), _) => {
             let b = int_bits(vt, e, v, vals)?;
             let x = pk::to_signed(b, e.bits as u32, int_enc(vt));
-            Ok(Val::Int(if int_enc(vt) == IntEncoding::Unsigned {
-                b as i128
-            } else {
-                x as i128
-            }))
+            Ok(KeptRaw::Val(Val::Int(
+                if int_enc(vt) == IntEncoding::Unsigned {
+                    b as i128
+                } else {
+                    x as i128
+                },
+            )))
         }
         (Encoding::Float(e), Val::Float(x)) => {
             let raw = float_bits(e, uncalibrate(vt, *x, vals)?)?;
-            Ok(Val::Float(float_value(e, raw)?))
+            Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
     }
@@ -4936,21 +5197,41 @@ impl Enc<'_, '_> {
     ///
     /// # Arguments
     ///
-    /// * `l` - The value's Local.
+    /// * `l`     - The value's Local.
+    /// * `start` - Where it was written, in bits.
     ///
     /// # Errors
     ///
     /// As writing the value does.
-    fn keep(&mut self, l: &Local) -> CodecResult<()> {
-        if l.raw.is_none() {
+    fn keep(&mut self, l: &Local, start: usize) -> CodecResult<()> {
+        if l.raw.is_none() && l.raw_members.is_empty() {
             return Ok(());
         }
-        let Some(x) = self.ws.vals.val(l.id) else {
+        if self.ws.vals.val(l.id).is_none() {
             return Ok(());
-        };
+        }
+        if let Encoding::Xform(_) = l.vt().enc {
+            // The bytes on the wire, which the transform made.
+            let (a, b) = (start / 8, self.w.position() / 8);
+            self.ws.vals.keep_bytes(l.id, &self.w.buf[a..b]);
+            return Ok(());
+        }
+        if !l.raw_members.is_empty() {
+            // An aggregate's or array's raw values, in the room kept for
+            // them.
+            let mut k = self.ws.vals.take_kept(l.id);
+            let x = self.ws.vals.val(l.id).expect("a value");
+            let got = raw_into(l.vt(), x, &mut k, &self.ws.vals);
+            self.ws.vals.put_kept(l.id, k);
+            return got.map_err(at(self.plan, &l.name));
+        }
+        let x = self.ws.vals.val(l.id).expect("a value");
         let k = kept_raw(l.vt(), x, &self.ws.vals)
             .map_err(at(self.plan, &l.name))?;
-        self.ws.vals.keep(l.id, k);
+        match k {
+            KeptRaw::Val(v) => self.ws.vals.keep(l.id, &v),
+            KeptRaw::Wide(x) => self.ws.vals.keep_wide(l.id, &x),
+        }
         Ok(())
     }
 
@@ -5204,6 +5485,7 @@ impl Enc<'_, '_> {
                             return Err(at(self.plan, &l.name)(unset(&l)));
                         };
                         let t = self.w.stash(g.total as u32);
+                        let start = self.w.position();
                         // As a whole value is: a derived one unchecked.
                         let vt = l.vt();
                         let r = if self.ws.derived[i] {
@@ -5218,7 +5500,7 @@ impl Enc<'_, '_> {
                             write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                         };
                         r.map_err(at(self.plan, &l.name))?;
-                        self.keep(&l)?;
+                        self.keep(&l, start)?;
                         self.ws.segs[i] =
                             self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }
@@ -5249,13 +5531,14 @@ impl Enc<'_, '_> {
                     let Some(x) = self.ws.vals.val(l.id) else {
                         return Err(at(self.plan, &l.name)(unset(&l)));
                     };
+                    let start = self.w.position();
                     let r = if self.ws.derived[i] {
                         write_unchecked(self.w, &vt, x, &self.ws.vals, OUTER)
                     } else {
                         write_val(self.w, &vt, x, &self.ws.vals, OUTER)
                     };
                     r.map_err(at(self.plan, &l.name))?;
-                    self.keep(&l)?;
+                    self.keep(&l, start)?;
                 }
                 _ => unreachable!("a supported item"),
             }

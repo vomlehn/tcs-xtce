@@ -1461,17 +1461,30 @@ impl VType {
     ///
     /// # Returns
     ///
-    /// An `int` type with the integer encoding, or a `float` type with the
-    /// float encoding; `None` for any other encoding, and for an integer
-    /// encoding of more than 64 bits.
+    /// An `int` type with the integer encoding, of any size, or a `float`
+    /// type with the float encoding; for data a transform algorithm
+    /// decodes, a `binary` type of the bytes on the wire, which the
+    /// BinaryDataEncoding holds (its encoding the transform's, with no
+    /// algorithms and room for those bytes); `None` for any other
+    /// encoding.
     pub fn raw_type(&self) -> Option<VType> {
-        let kind = match &self.enc {
-            Encoding::Int(e) if e.bits <= 64 => "int",
-            Encoding::Float(_) => "float",
+        let key = format!("{} (raw)", self.key);
+        let (kind, enc) = match &self.enc {
+            Encoding::Int(_) => ("int", self.enc.clone()),
+            Encoding::Float(_) => ("float", self.enc.clone()),
+            Encoding::Xform(e) => (
+                "binary",
+                Encoding::Xform(XformEnc {
+                    decode: None,
+                    encode: None,
+                    cap: e.raw,
+                    time: false,
+                    ..e.clone()
+                }),
+            ),
             _ => return None,
         };
-        let key = format!("{} (raw)", self.key);
-        Some(VType::new(&key, &self.name, kind, self.enc.clone()))
+        Some(VType::new(&key, &self.name, kind, enc))
     }
 }
 
@@ -1776,6 +1789,39 @@ value_record!(
 );
 
 impl AlarmSite {
+    /// Finds every raw value its alarm's context and alarm conditions
+    /// compare.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, but for those it holds
+    ///            already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let a = &self.alarm;
+        for (c, _) in &a.contexts {
+            if let AlarmContext::Bound(ts) = c {
+                for t in ts {
+                    t.raw_paths(recs, out);
+                }
+            }
+        }
+        for d in a.defs() {
+            for (_, c) in &d.conditions {
+                if let AlarmCriteria::Bound(ts) = c {
+                    for t in ts {
+                        t.raw_paths(recs, out);
+                    }
+                }
+            }
+        }
+    }
+
     /// Says whether the value is in an array, so gives an entry for each
     /// element decoded rather than exactly one.
     ///
@@ -1849,12 +1895,30 @@ pub struct Local {
     /// false reads it (see [`VType::raw_type`]); `None` when nothing
     /// does.
     pub raw: Option<Arc<VType>>,
+    /// For an aggregate or array, the members and elements whose raw
+    /// values decoding and encoding keep, each by its path into the value
+    /// and with the type of its raw value, because a comparison with
+    /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
+    pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
 }
 shared_record!(
     Local,
     "Local",
-    [id, name, key, vtype, optional, checksum, initial, raw]
+    [
+        id,
+        name,
+        key,
+        vtype,
+        optional,
+        checksum,
+        initial,
+        raw,
+        raw_members
+    ]
 );
+
+/// The most members and elements of one value whose raw values are kept.
+pub const RAW_MEMBERS: usize = 64;
 
 /// A literal value of the document, as the Python holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2882,6 +2946,48 @@ impl Term {
         }
     }
 
+    /// Finds every raw value the term compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Given each value with the member and element steps into
+    ///            it whose raw value is compared, in the term's order, but
+    ///            for those it holds already.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        let mut add = |x: (Shared<Local>, Vec<PathStep>)| {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        };
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                if c.raw {
+                    add((c.local, c.path.clone()));
+                }
+                if let (Some(o), true) = (c.other, c.other_raw) {
+                    add((o, c.other_path.clone()));
+                }
+            }
+            Term::Custom(_) => {}
+            Term::AllOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+            Term::AnyOf(t) => {
+                for x in &t.get(recs).terms {
+                    x.raw_paths(recs, out);
+                }
+            }
+        }
+    }
+
     /// Finds the array elements the term reads, so that encoding can check
     /// those arrays' lengths before it indexes them.
     ///
@@ -2929,6 +3035,19 @@ fn input_paths(inputs: &[Input]) -> Vec<(Shared<Local>, Vec<PathStep>)> {
 }
 
 impl Local {
+    /// Finds a member or element whose raw value the value keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Its path into the value.
+    ///
+    /// # Returns
+    ///
+    /// Its place in [`Local::raw_members`], if the value keeps it.
+    pub fn raw_member(&self, path: &[PathStep]) -> Option<usize> {
+        self.raw_members.iter().position(|(p, _)| p == path)
+    }
+
     /// Says whether generated code computes the value: it is not a field
     /// of the generated struct.
     ///
@@ -2951,6 +3070,37 @@ impl Local {
     /// while it is made.
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
+    }
+}
+
+impl Node {
+    /// Lists the raw values that the packet's alarm and validity
+    /// conditions compare, which its record keeps when it is decoded.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Each value with the member and element steps into it whose raw
+    /// value is compared, once each: those of the alarms in order, then
+    /// those of the validity conditions.
+    pub fn record_raws(
+        &self,
+        recs: &Records,
+    ) -> Vec<(Shared<Local>, Vec<PathStep>)> {
+        let n = self;
+        let mut out = Vec::new();
+        for site in &n.alarms {
+            site.raw_paths(recs, &mut out);
+        }
+        for (_, _, ts) in &n.validity {
+            for t in ts {
+                t.raw_paths(recs, &mut out);
+            }
+        }
+        out
     }
 }
 
