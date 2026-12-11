@@ -19,7 +19,7 @@ use x::VariableStringChoice2 as V2;
 
 use super::xtype::InitialValue;
 use super::xtype::{EncRef, XType};
-use super::{qname, Compiler, TypeTable, REMOVED, YAMCS_IGNORE};
+use super::{qname, Compiler, TypeTable, YAMCS_EXTENSION, YAMCS_IGNORE};
 use crate::dump::{Elem, Shared};
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
@@ -1364,7 +1364,7 @@ impl Compiler<'_> {
                 // currently not supported."
                 return unsupported(format!(
                     "{where_}: member {} of array type {}, which XTCE's \
-                     MemberType does not allow, {REMOVED}",
+                     MemberType does not allow, {YAMCS_EXTENSION}",
                     m.name,
                     qname(&mkey)
                 ));
@@ -1970,10 +1970,10 @@ impl Compiler<'_> {
                     && d.key.is_none()
                     && d.table.is_none()
                 {
-                    // The Yamcs dialect read it as no size at all.
+                    // Yamcs reads it as no size at all.
                     return unsupported(format!(
                         "{where_}: a string size from {YAMCS_IGNORE}, which \
-                         names no parameter, {REMOVED}; leave the \
+                         names no parameter, {YAMCS_EXTENSION}; leave the \
                          DynamicValue out"
                     ));
                 }
@@ -2089,7 +2089,7 @@ impl Compiler<'_> {
             }
             IntValue::Int(-1) => unsupported(format!(
                 "{where_}: a binary SizeInBits of -1, the rest of the packet, \
-                 {REMOVED}"
+                 {YAMCS_EXTENSION}"
             )),
             IntValue::Int(n) => {
                 // A size that isn't whole bytes is held right-aligned

@@ -1,0 +1,691 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.22.4: https://docutils.sourceforge.io/" />
+<title>Troubleshooting tcs-xtce</title>
+<style type="text/css">
+
+/*
+:Author: David Goodger (goodger@python.org)
+:Id: $Id: html4css1.css 9511 2024-01-13 09:50:07Z milde $
+:Copyright: This stylesheet has been placed in the public domain.
+
+Default cascading style sheet for the HTML output of Docutils.
+Despite the name, some widely supported CSS2 features are used.
+
+See https://docutils.sourceforge.io/docs/howto/html-stylesheets.html for how to
+customize this style sheet.
+*/
+
+/* used to remove borders from tables and images */
+.borderless, table.borderless td, table.borderless th {
+  border: 0 }
+
+table.borderless td, table.borderless th {
+  /* Override padding for "table.docutils td" with "! important".
+     The right padding separates the table cells. */
+  padding: 0 0.5em 0 0 ! important }
+
+.first {
+  /* Override more specific margin styles with "! important". */
+  margin-top: 0 ! important }
+
+.last, .with-subtitle {
+  margin-bottom: 0 ! important }
+
+.hidden {
+  display: none }
+
+.subscript {
+  vertical-align: sub;
+  font-size: smaller }
+
+.superscript {
+  vertical-align: super;
+  font-size: smaller }
+
+a.toc-backref {
+  text-decoration: none ;
+  color: black }
+
+blockquote.epigraph {
+  margin: 2em 5em ; }
+
+dl.docutils dd {
+  margin-bottom: 0.5em }
+
+object[type="image/svg+xml"], object[type="application/x-shockwave-flash"] {
+  overflow: hidden;
+}
+
+/* Uncomment (and remove this text!) to get bold-faced definition list terms
+dl.docutils dt {
+  font-weight: bold }
+*/
+
+div.abstract {
+  margin: 2em 5em }
+
+div.abstract p.topic-title {
+  font-weight: bold ;
+  text-align: center }
+
+div.admonition, div.attention, div.caution, div.danger, div.error,
+div.hint, div.important, div.note, div.tip, div.warning {
+  margin: 2em ;
+  border: medium outset ;
+  padding: 1em }
+
+div.admonition p.admonition-title, div.hint p.admonition-title,
+div.important p.admonition-title, div.note p.admonition-title,
+div.tip p.admonition-title {
+  font-weight: bold ;
+  font-family: sans-serif }
+
+div.attention p.admonition-title, div.caution p.admonition-title,
+div.danger p.admonition-title, div.error p.admonition-title,
+div.warning p.admonition-title, .code .error {
+  color: red ;
+  font-weight: bold ;
+  font-family: sans-serif }
+
+/* Uncomment (and remove this text!) to get reduced vertical space in
+   compound paragraphs.
+div.compound .compound-first, div.compound .compound-middle {
+  margin-bottom: 0.5em }
+
+div.compound .compound-last, div.compound .compound-middle {
+  margin-top: 0.5em }
+*/
+
+div.dedication {
+  margin: 2em 5em ;
+  text-align: center ;
+  font-style: italic }
+
+div.dedication p.topic-title {
+  font-weight: bold ;
+  font-style: normal }
+
+div.figure {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+div.footer, div.header {
+  clear: both;
+  font-size: smaller }
+
+div.line-block {
+  display: block ;
+  margin-top: 1em ;
+  margin-bottom: 1em }
+
+div.line-block div.line-block {
+  margin-top: 0 ;
+  margin-bottom: 0 ;
+  margin-left: 1.5em }
+
+div.sidebar {
+  margin: 0 0 0.5em 1em ;
+  border: medium outset ;
+  padding: 1em ;
+  background-color: #ffffee ;
+  width: 40% ;
+  float: right ;
+  clear: right }
+
+div.sidebar p.rubric {
+  font-family: sans-serif ;
+  font-size: medium }
+
+div.system-messages {
+  margin: 5em }
+
+div.system-messages h1 {
+  color: red }
+
+div.system-message {
+  border: medium outset ;
+  padding: 1em }
+
+div.system-message p.system-message-title {
+  color: red ;
+  font-weight: bold }
+
+div.topic {
+  margin: 2em }
+
+h1.section-subtitle, h2.section-subtitle, h3.section-subtitle,
+h4.section-subtitle, h5.section-subtitle, h6.section-subtitle {
+  margin-top: 0.4em }
+
+h1.title {
+  text-align: center }
+
+h2.subtitle {
+  text-align: center }
+
+hr.docutils {
+  width: 75% }
+
+img.align-left, .figure.align-left, object.align-left, table.align-left {
+  clear: left ;
+  float: left ;
+  margin-right: 1em }
+
+img.align-right, .figure.align-right, object.align-right, table.align-right {
+  clear: right ;
+  float: right ;
+  margin-left: 1em }
+
+img.align-center, .figure.align-center, object.align-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+table.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.align-left {
+  text-align: left }
+
+.align-center {
+  clear: both ;
+  text-align: center }
+
+.align-right {
+  text-align: right }
+
+/* reset inner alignment in figures */
+div.align-right {
+  text-align: inherit }
+
+/* div.align-center * { */
+/*   text-align: left } */
+
+.align-top    {
+  vertical-align: top }
+
+.align-middle {
+  vertical-align: middle }
+
+.align-bottom {
+  vertical-align: bottom }
+
+ol.simple, ul.simple {
+  margin-bottom: 1em }
+
+ol.arabic {
+  list-style: decimal }
+
+ol.loweralpha {
+  list-style: lower-alpha }
+
+ol.upperalpha {
+  list-style: upper-alpha }
+
+ol.lowerroman {
+  list-style: lower-roman }
+
+ol.upperroman {
+  list-style: upper-roman }
+
+p.attribution {
+  text-align: right ;
+  margin-left: 50% }
+
+p.caption {
+  font-style: italic }
+
+p.credits {
+  font-style: italic ;
+  font-size: smaller }
+
+p.label {
+  white-space: nowrap }
+
+p.rubric {
+  font-weight: bold ;
+  font-size: larger ;
+  color: maroon ;
+  text-align: center }
+
+p.sidebar-title {
+  font-family: sans-serif ;
+  font-weight: bold ;
+  font-size: larger }
+
+p.sidebar-subtitle {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+p.topic-title {
+  font-weight: bold }
+
+pre.address {
+  margin-bottom: 0 ;
+  margin-top: 0 ;
+  font: inherit }
+
+pre.literal-block, pre.doctest-block, pre.math, pre.code {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+pre.code .ln { color: gray; } /* line numbers */
+pre.code, code { background-color: #eeeeee }
+pre.code .comment, code .comment { color: #5C6576 }
+pre.code .keyword, code .keyword { color: #3B0D06; font-weight: bold }
+pre.code .literal.string, code .literal.string { color: #0C5404 }
+pre.code .name.builtin, code .name.builtin { color: #352B84 }
+pre.code .deleted, code .deleted { background-color: #DEB0A1}
+pre.code .inserted, code .inserted { background-color: #A3D289}
+
+span.classifier {
+  font-family: sans-serif ;
+  font-style: oblique }
+
+span.classifier-delimiter {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+span.interpreted {
+  font-family: sans-serif }
+
+span.option {
+  white-space: nowrap }
+
+span.pre {
+  white-space: pre }
+
+span.problematic, pre.problematic {
+  color: red }
+
+span.section-subtitle {
+  /* font-size relative to parent (h1..h6 element) */
+  font-size: 80% }
+
+table.citation {
+  border-left: solid 1px gray;
+  margin-left: 1px }
+
+table.docinfo {
+  margin: 2em 4em }
+
+table.docutils {
+  margin-top: 0.5em ;
+  margin-bottom: 0.5em }
+
+table.footnote {
+  border-left: solid 1px black;
+  margin-left: 1px }
+
+table.docutils td, table.docutils th,
+table.docinfo td, table.docinfo th {
+  padding-left: 0.5em ;
+  padding-right: 0.5em ;
+  vertical-align: top }
+
+table.docutils th.field-name, table.docinfo th.docinfo-name {
+  font-weight: bold ;
+  text-align: left ;
+  white-space: nowrap ;
+  padding-left: 0 }
+
+/* "booktabs" style (no vertical lines) */
+table.docutils.booktabs {
+  border: 0px;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  border-collapse: collapse;
+}
+table.docutils.booktabs * {
+  border: 0px;
+}
+table.docutils.booktabs th {
+  border-bottom: thin solid;
+  text-align: left;
+}
+
+h1 tt.docutils, h2 tt.docutils, h3 tt.docutils,
+h4 tt.docutils, h5 tt.docutils, h6 tt.docutils {
+  font-size: 100% }
+
+ul.auto-toc {
+  list-style-type: none }
+
+</style>
+</head>
+<body>
+<div class="document" id="troubleshooting-tcs-xtce">
+<h1 class="title">Troubleshooting tcs-xtce</h1>
+
+<p>What goes wrong most often, in the order you are likely to meet it:
+installing, generating code, building the code generated, running it,
+exchanging data with other programs, and building tcs-xtce itself. Each
+entry starts with what you see, usually the first words of the message,
+then says what it means and what to do.</p>
+<p>If what you see isn't here, <a class="reference external" href="https://github.com/vomlehn/tcs-xtce/issues">open an issue</a> with the command you ran
+and all it printed.</p>
+<div class="contents local topic" id="contents">
+<p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
+<ul class="simple">
+<li><a class="reference internal" href="#installing" id="toc-entry-1">Installing</a><ul>
+<li><a class="reference internal" href="#unable-to-locate-package-tcsxtce-0-8-1-1-amd64-deb" id="toc-entry-2">&quot;Unable to locate package tcsxtce_0.8.1-1_amd64.deb&quot;</a></li>
+<li><a class="reference internal" href="#depends-libc6-2-35-but-is-to-be-installed" id="toc-entry-3">&quot;Depends: libc6 (&gt;= 2.35) but ... is to be installed&quot;</a></li>
+<li><a class="reference internal" href="#tcs-xtce-depends-on-tcsxtce-0-8-1-1-however-package-tcsxtce-is-not-installed" id="toc-entry-4">&quot;tcs-xtce depends on tcsxtce (= 0.8.1-1); however: Package tcsxtce is not installed&quot;</a></li>
+<li><a class="reference internal" href="#tcs-xtce-command-not-found" id="toc-entry-5">&quot;tcs-xtce: command not found&quot;</a></li>
+<li><a class="reference internal" href="#no-module-named-tcsxtce" id="toc-entry-6">&quot;No module named 'tcsxtce'&quot;</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#generating-code" id="toc-entry-7">Generating code</a><ul>
+<li><a class="reference internal" href="#output-is-required-or-lang-is-required" id="toc-entry-8">&quot;OUTPUT is required&quot; or &quot;--lang is required&quot;</a></li>
+<li><a class="reference internal" href="#expected-the-root-element-or-unexpected-element" id="toc-entry-9">&quot;expected the root element&quot; or &quot;unexpected element&quot;</a></li>
+<li><a class="reference internal" href="#errors-in-the-xtce-documents" id="toc-entry-10">&quot;errors in the XTCE documents&quot;</a></li>
+<li><a class="reference internal" href="#unsupported-xtce-constructs" id="toc-entry-11">&quot;unsupported XTCE constructs&quot;</a></li>
+<li><a class="reference internal" href="#resolve-open-no-issue" id="toc-entry-12">&quot;--resolve-open: no issue ...&quot;</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#building-and-linking-c-and-c" id="toc-entry-13">Building and linking C and C++</a><ul>
+<li><a class="reference internal" href="#fatal-error-tcsxtce-h-no-such-file-or-directory" id="toc-entry-14">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></li>
+<li><a class="reference internal" href="#undefined-reference-to-xtce-pk-reader-init" id="toc-entry-15">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></li>
+<li><a class="reference internal" href="#error-while-loading-shared-libraries-libtcsxtce-so-1" id="toc-entry-16">&quot;error while loading shared libraries: libtcsxtce.so.1&quot;</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#building-rust" id="toc-entry-17">Building Rust</a><ul>
+<li><a class="reference internal" href="#errors-in-the-generated-file-about-tcsxtce" id="toc-entry-18">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#running-the-generated-code" id="toc-entry-19">Running the generated code</a><ul>
+<li><a class="reference internal" href="#outofrange" id="toc-entry-20"><tt class="docutils literal">OutOfRange</tt></a></li>
+<li><a class="reference internal" href="#truncated" id="toc-entry-21"><tt class="docutils literal">Truncated</tt></a></li>
+<li><a class="reference internal" href="#mismatch" id="toc-entry-22"><tt class="docutils literal">Mismatch</tt></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#exchanging-data-with-other-programs" id="toc-entry-23">Exchanging data with other programs</a><ul>
+<li><a class="reference internal" href="#the-other-side-decodes-different-values" id="toc-entry-24">The other side decodes different values</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#building-tcs-xtce-from-source" id="toc-entry-25">Building tcs-xtce from source</a><ul>
+<li><a class="reference internal" href="#no-tcs-helpers-checkout-at" id="toc-entry-26">&quot;No tcs-helpers checkout at ...&quot;</a></li>
+<li><a class="reference internal" href="#a-newer-stable-rust-is-out" id="toc-entry-27">A newer stable Rust is out</a></li>
+<li><a class="reference internal" href="#a-missing-tool-or-a-compiler-too-old" id="toc-entry-28">A missing tool, or a compiler too old</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="section" id="installing">
+<h1><a class="toc-backref" href="#toc-entry-1">Installing</a></h1>
+<div class="section" id="unable-to-locate-package-tcsxtce-0-8-1-1-amd64-deb">
+<h2><a class="toc-backref" href="#toc-entry-2">&quot;Unable to locate package tcsxtce_0.8.1-1_amd64.deb&quot;</a></h2>
+<p><tt class="docutils literal">apt</tt> took the file's name for the name of a package in its
+repositories. Give the file as a path, starting <tt class="docutils literal">./</tt>:</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>apt<span class="whitespace"> </span>install<span class="whitespace"> </span>./tcsxtce_0.8.1-1_amd64.deb<span class="whitespace"> </span>./tcs-xtce_0.8.1-1_amd64.deb
+</pre>
+<p><tt class="docutils literal">dnf</tt> needs the <tt class="docutils literal">./</tt> too.</p>
+</div>
+<div class="section" id="depends-libc6-2-35-but-is-to-be-installed">
+<h2><a class="toc-backref" href="#toc-entry-3">&quot;Depends: libc6 (&gt;= 2.35) but ... is to be installed&quot;</a></h2>
+<p>The system is older than the packages are built for: they need glibc
+2.35, which Ubuntu 22.04, Debian 12 and a current Fedora have, or newer.
+Upgrade the system, or build tcs-xtce on it yourself (see <a class="reference external" href="tcs-xtce.html#building-and-testing">Building and
+testing</a> in the manual).</p>
+</div>
+<div class="section" id="tcs-xtce-depends-on-tcsxtce-0-8-1-1-however-package-tcsxtce-is-not-installed">
+<h2><a class="toc-backref" href="#toc-entry-4">&quot;tcs-xtce depends on tcsxtce (= 0.8.1-1); however: Package tcsxtce is not installed&quot;</a></h2>
+<p><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> was installed without <tt class="docutils literal">tcsxtce</tt>, or with a different
+version of it. Install the two together, of the same version, in one
+command, as above.</p>
+</div>
+<div class="section" id="tcs-xtce-command-not-found">
+<h2><a class="toc-backref" href="#toc-entry-5">&quot;tcs-xtce: command not found&quot;</a></h2>
+<p>The commands are in <tt class="docutils literal">/opt/tcs/bin</tt>, which the packages add to your
+<tt class="docutils literal">PATH</tt> when you log in, so a shell started before installing doesn't
+have it. Log out and in again, or, in the shell you have:</p>
+<pre class="code sh literal-block">
+.<span class="whitespace"> </span>/etc/profile.d/tcs-xtce.sh
+</pre>
+<p><tt class="docutils literal">sudo</tt>, cron and other programs that don't start a login shell never
+see <tt class="docutils literal">/opt/tcs/bin</tt>. For them, link the commands into
+<tt class="docutils literal">/usr/local/bin</tt>, which every one of them searches:</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>/opt/tcs/sbin/tcs-xtce-links
+</pre>
+<p>From crates.io, <tt class="docutils literal">cargo install</tt> puts the commands in <tt class="docutils literal"><span class="pre">~/.cargo/bin</span></tt>,
+which rustup adds to your <tt class="docutils literal">PATH</tt>; if it didn't, add it.</p>
+</div>
+<div class="section" id="no-module-named-tcsxtce">
+<h2><a class="toc-backref" href="#toc-entry-6">&quot;No module named 'tcsxtce'&quot;</a></h2>
+<p>The packages put the Python packages on the path of the system's own
+<tt class="docutils literal">python3</tt>, in <tt class="docutils literal">/usr/bin</tt>. Another Python, such as one in a virtual
+environment, from pyenv or from conda, doesn't look there. Either run the
+system's <tt class="docutils literal">python3</tt>, or tell the other Python where they are:</p>
+<pre class="code sh literal-block">
+<span class="name builtin">export</span><span class="whitespace"> </span><span class="name variable">PYTHONPATH</span><span class="operator">=</span>/opt/tcs/lib/python3/site-packages
+</pre>
+<p>or, in a virtual environment, once:</p>
+<pre class="code sh literal-block">
+<span class="name builtin">echo</span><span class="whitespace"> </span>/opt/tcs/lib/python3/site-packages<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>&gt;<span class="whitespace"> </span><span class="literal string double">&quot;</span><span class="keyword">$(</span>python<span class="whitespace"> </span>-c<span class="whitespace"> </span><span class="literal string single">'import site; print(site.getsitepackages()[0])'</span><span class="keyword">)</span><span class="literal string double">/tcsxtce.pth&quot;</span>
+</pre>
+<p><tt class="docutils literal">pip install tcsxtce</tt> answers <tt class="docutils literal">No matching distribution found</tt>: PyPI
+publication is pending. Until it is done, the Python packages come with
+the packages above.</p>
+</div>
+</div>
+<div class="section" id="generating-code">
+<h1><a class="toc-backref" href="#toc-entry-7">Generating code</a></h1>
+<p><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> writes its file only if it can generate all of it; whatever
+the error, nothing is written. Its messages name the file and the line,
+and the item, by its path of SpaceSystems, such as
+<tt class="docutils literal">/Thermometer/Reading</tt>.</p>
+<div class="section" id="output-is-required-or-lang-is-required">
+<h2><a class="toc-backref" href="#toc-entry-8">&quot;OUTPUT is required&quot; or &quot;--lang is required&quot;</a></h2>
+<p><tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> takes the XTCE files, then the file to write, then the
+language:</p>
+<pre class="code sh literal-block">
+tcs-xtce<span class="whitespace"> </span>mission.xtce<span class="whitespace"> </span>mission.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c
+</pre>
+<p>The last file named is the one written. If it looks like an XTCE
+document, <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> stops, saying so, rather than overwrite it: give
+the file to write after the XTCE files.</p>
+</div>
+<div class="section" id="expected-the-root-element-or-unexpected-element">
+<h2><a class="toc-backref" href="#toc-entry-9">&quot;expected the root element&quot; or &quot;unexpected element&quot;</a></h2>
+<p>The file isn't XTCE as tcs-xtce reads it: it isn't XML at all, or it has
+an element where XTCE's schema allows none, such as:</p>
+<pre class="literal-block">
+tcs-xtce: inv.xtce: 10: unexpected element &lt;Bogus&gt;
+</pre>
+<p>tcs-xtce reads XTCE 1.3, and holds every document to its schema. A
+misspelt element, or one in the wrong place or order, is the usual
+cause; so is a document written for XTCE 1.1 or 1.2, where the schema
+has changed since. The line given is where the element is. A document written for Yamcs may use elements the schema
+doesn't have, which Yamcs accepts: <a class="reference external" href="xtce-extensions.html#outside-the-schema">Extensions to XTCE in other
+implementations</a> lists them.</p>
+</div>
+<div class="section" id="errors-in-the-xtce-documents">
+<h2><a class="toc-backref" href="#toc-entry-10">&quot;errors in the XTCE documents&quot;</a></h2>
+<p>Followed by a list of mistakes in the document, each with its line,
+such as:</p>
+<pre class="literal-block">
+tcs-xtce: ref.xtce: errors in the XTCE documents:
+  ref.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
+</pre>
+<p>The commonest:</p>
+<dl class="docutils">
+<dt>unresolved ... reference</dt>
+<dd>A name that names nothing. Check its spelling and case. A path such
+as <tt class="docutils literal">CCSDS/Header</tt> is taken from the SpaceSystem the reference is
+written in; a document written for Yamcs may expect it to be looked
+for further up too, which XTCE doesn't do. Write the path from the
+top, starting <tt class="docutils literal">/</tt>, or from where the reference is.</dd>
+<dt>a reference into another file</dt>
+<dd><p class="first">A mission split across several files is generated in one run, with
+every file named, those that others build on first:</p>
+<pre class="code sh last literal-block">
+tcs-xtce<span class="whitespace"> </span>common.xtce<span class="whitespace"> </span>instrument.xtce<span class="whitespace"> </span>instrument.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c
+</pre>
+</dd>
+</dl>
+<p><a class="reference external" href="tcs-xtce.html#mistakes-in-the-documents">Mistakes in the documents</a>
+in the manual lists every check.</p>
+</div>
+<div class="section" id="unsupported-xtce-constructs">
+<h2><a class="toc-backref" href="#toc-entry-11">&quot;unsupported XTCE constructs&quot;</a></h2>
+<p>The document is valid XTCE, but uses something tcs-xtce can't do. Each
+line names the packet, what it uses, and why, such as:</p>
+<pre class="literal-block">
+tcs-xtce: uns.xtce: unsupported XTCE constructs:
+  uns.xtce: 19:7: /Thermometer/Reading: type /Thermometer/Blob: a binary SizeInBits of -1, the rest of the packet, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+</pre>
+<p>To generate code for the other packets, leaving these out, add
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>: each packet left out is named in a warning.
+<a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented</a> lists all that
+tcs-xtce can't do, and <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a> what other tools add to XTCE that it refuses.</p>
+</div>
+<div class="section" id="resolve-open-no-issue">
+<h2><a class="toc-backref" href="#toc-entry-12">&quot;--resolve-open: no issue ...&quot;</a></h2>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span></tt> takes <tt class="docutils literal">ISSUE:RESOLUTION</tt> pairs, and the message
+lists the issues there are. Each is a point XTCE leaves open, and its
+resolutions are the readings of it tcs-xtce offers: <a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open
+issues: --resolve-open</a> in the manual lists
+them, with which to choose for documents written for Yamcs or
+space_packet_parser. Without it, each issue takes its first resolution,
+which is right for most documents.</p>
+</div>
+</div>
+<div class="section" id="building-and-linking-c-and-c">
+<h1><a class="toc-backref" href="#toc-entry-13">Building and linking C and C++</a></h1>
+<div class="section" id="fatal-error-tcsxtce-h-no-such-file-or-directory">
+<h2><a class="toc-backref" href="#toc-entry-14">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></h2>
+<p>The compiler wasn't told where the runtime's header is. Build with
+<tt class="docutils literal"><span class="pre">pkg-config</span></tt>, which says:</p>
+<pre class="code sh literal-block">
+cc<span class="whitespace"> </span>-std<span class="operator">=</span>c11<span class="whitespace"> </span>prog.c<span class="whitespace"> </span>-o<span class="whitespace"> </span>prog<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce<span class="keyword">)</span>
+</pre>
+<p>If <tt class="docutils literal"><span class="pre">pkg-config</span></tt> says &quot;Package tcsxtce was not found&quot;, the shell
+doesn't have <tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on <tt class="docutils literal">PKG_CONFIG_PATH</tt>, which
+the packages add when you log in: log out and in, or run <tt class="docutils literal">.
+/etc/profile.d/tcsxtce.sh</tt>.</p>
+</div>
+<div class="section" id="undefined-reference-to-xtce-pk-reader-init">
+<h2><a class="toc-backref" href="#toc-entry-15">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></h2>
+<p>The program wasn't linked with the runtime, <tt class="docutils literal">libtcsxtce</tt>: the
+<tt class="docutils literal"><span class="pre">--libs</span></tt> of the <tt class="docutils literal"><span class="pre">pkg-config</span></tt> line above. A program that also reads
+XTCE or computes digests links <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> instead, which holds
+<tt class="docutils literal">libtcsxtce</tt> too.</p>
+</div>
+<div class="section" id="error-while-loading-shared-libraries-libtcsxtce-so-1">
+<h2><a class="toc-backref" href="#toc-entry-16">&quot;error while loading shared libraries: libtcsxtce.so.1&quot;</a></h2>
+<p>The program was built, but the system can't find the library when it
+runs. The packages tell the loader about <tt class="docutils literal">/opt/tcs/lib</tt>; with tcs-xtce
+installed some other way, such as <tt class="docutils literal">make <span class="pre">install-files</span></tt> under your home,
+either link statically:</p>
+<pre class="code sh literal-block">
+cc<span class="whitespace"> </span>prog.c<span class="whitespace"> </span>-o<span class="whitespace"> </span>prog<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>--static<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span>
+</pre>
+<p>or tell the loader where it is:</p>
+<pre class="code sh literal-block">
+<span class="name builtin">export</span><span class="whitespace"> </span><span class="name variable">LD_LIBRARY_PATH</span><span class="operator">=</span><span class="name variable">$HOME</span>/lib
+</pre>
+</div>
+</div>
+<div class="section" id="building-rust">
+<h1><a class="toc-backref" href="#toc-entry-17">Building Rust</a></h1>
+<div class="section" id="errors-in-the-generated-file-about-tcsxtce">
+<h2><a class="toc-backref" href="#toc-entry-18">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></h2>
+<p>The runtime crate isn't the version of <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> that generated the
+code. Keep them the same, exactly:</p>
+<pre class="code sh literal-block">
+cargo<span class="whitespace"> </span>add<span class="whitespace"> </span>tcsxtce&#64;<span class="operator">=</span><span class="literal number">0</span>.8.1
+</pre>
+<p><tt class="docutils literal">cargo install <span class="pre">--list</span></tt> shows which <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> crates.io gave you;
+<tt class="docutils literal">dpkg <span class="pre">-s</span> <span class="pre">tcs-xtce</span></tt> or <tt class="docutils literal">rpm <span class="pre">-q</span> <span class="pre">tcs-xtce</span></tt>, which the packages did.
+When you update one, update the other and generate the code again.</p>
+</div>
+</div>
+<div class="section" id="running-the-generated-code">
+<h1><a class="toc-backref" href="#toc-entry-19">Running the generated code</a></h1>
+<p>Encoding and decoding return an error rather than write or read a bad
+packet. Every language gives the same kinds; <a class="reference external" href="tcs-xtce.html#errors">Errors</a> in the manual lists them all.</p>
+<div class="section" id="outofrange">
+<h2><a class="toc-backref" href="#toc-entry-20"><tt class="docutils literal">OutOfRange</tt></a></h2>
+<p>A value doesn't fit its encoding or its valid range, such as:</p>
+<pre class="literal-block">
+value of Sequence is outside its valid range or encoding
+</pre>
+<p>for a <tt class="docutils literal">Sequence</tt> of 70000 in 16 bits. Check the value, or widen the
+encoding in the XTCE file and generate again.</p>
+</div>
+<div class="section" id="truncated">
+<h2><a class="toc-backref" href="#toc-entry-21"><tt class="docutils literal">Truncated</tt></a></h2>
+<p>The bytes given to decode end before the packet does:</p>
+<pre class="literal-block">
+packet too short for Temperature
+</pre>
+<p>Give decoding the whole packet. When packets are stored one after
+another, each needs a length, from a length field in it or kept beside
+it, to know where it ends: the <a class="reference external" href="../examples/housekeeping/index.html">housekeeping example</a> shows how.</p>
+</div>
+<div class="section" id="mismatch">
+<h2><a class="toc-backref" href="#toc-entry-22"><tt class="docutils literal">Mismatch</tt></a></h2>
+<p>The bytes are a packet, but not the one asked for: a restriction, such
+as an identifier field's value, doesn't match. Decode them as the
+packet's base container to have the generated code find which it is.</p>
+</div>
+</div>
+<div class="section" id="exchanging-data-with-other-programs">
+<h1><a class="toc-backref" href="#toc-entry-23">Exchanging data with other programs</a></h1>
+<div class="section" id="the-other-side-decodes-different-values">
+<h2><a class="toc-backref" href="#toc-entry-24">The other side decodes different values</a></h2>
+<p>First check that both sides were built from the same XTCE: run
+<tt class="docutils literal"><span class="pre">xtce-digest</span></tt> on each side's file, which prints a digest of what it
+means, and compare. Different digests mean different layouts.</p>
+<p>If both are the same, and the other side is another XTCE tool, such as
+Yamcs, the difference is in how the two read XTCE. The likeliest are
+little-endian fields that aren't whole bytes, and
+<tt class="docutils literal">leastSignificantBitFirst</tt> fields, which Yamcs and
+space_packet_parser lay out differently from XTCE: <a class="reference external" href="xtce-implementation-issues.html">Issues with other
+XTCE implementations</a> says where
+each departs, and <a class="reference external" href="tcs-xtce.html#how-the-implementations-compare">How the implementations compare</a> which
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> choices read as each does where XTCE leaves it open.</p>
+</div>
+</div>
+<div class="section" id="building-tcs-xtce-from-source">
+<h1><a class="toc-backref" href="#toc-entry-25">Building tcs-xtce from source</a></h1>
+<div class="section" id="no-tcs-helpers-checkout-at">
+<h2><a class="toc-backref" href="#toc-entry-26">&quot;No tcs-helpers checkout at ...&quot;</a></h2>
+<p>The build uses tcs-helpers, the make rules the TCS projects share, from
+a checkout of it beside this one. Clone it there:</p>
+<pre class="code sh literal-block">
+git<span class="whitespace"> </span>clone<span class="whitespace"> </span>https://github.com/vomlehn/tcs-helpers.git<span class="whitespace"> </span>../tcs-helpers
+</pre>
+<p>or give <tt class="docutils literal"><span class="pre">TCS_HELPERS=&lt;path&gt;</span></tt> on the make line where it is somewhere
+else.</p>
+</div>
+<div class="section" id="a-newer-stable-rust-is-out">
+<h2><a class="toc-backref" href="#toc-entry-27">A newer stable Rust is out</a></h2>
+<p>The build is held to the newest stable Rust, and stops when a newer one
+is out. Update it:</p>
+<pre class="code sh literal-block">
+rustup<span class="whitespace"> </span>update<span class="whitespace"> </span>stable
+</pre>
+</div>
+<div class="section" id="a-missing-tool-or-a-compiler-too-old">
+<h2><a class="toc-backref" href="#toc-entry-28">A missing tool, or a compiler too old</a></h2>
+<p><tt class="docutils literal">make <span class="pre">install-tools</span></tt> installs what the build needs, with <tt class="docutils literal"><span class="pre">apt-get</span></tt>
+or <tt class="docutils literal">dnf</tt>, and says what it can't install; <tt class="docutils literal">DRY_RUN=1</tt> shows what it
+would run. The C++ compiler must have <tt class="docutils literal">&lt;expected&gt;</tt>, from C++23: GCC 12
+or later. <a class="reference external" href="tcs-xtce.html#building-and-testing">Building and testing</a>
+in the manual lists every requirement.</p>
+</div>
+</div>
+</div>
+</body>
+</html>

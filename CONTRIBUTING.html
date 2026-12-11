@@ -259,12 +259,11 @@ approach first.</li>
 first.</li>
 </ul>
 <h2 id="building-and-testing">Building and testing</h2>
-<p>You need <code>curl</code>, <code>xmllint</code>, Python 3.11 or
-later, a Rust toolchain with <code>rustfmt</code>, a C11 compiler, a
-C++23 compiler, fontconfig’s headers, <code>rst2html</code> (from
-docutils), which <code>make test</code> rebuilds the pages with, and a
-checkout of tcs-helpers beside this one. <code>make install-tools</code>
-installs all but the checkout; see the README’s Building.</p>
+<p><a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#building-and-testing">Building
+and testing</a> in the manual lists what building needs;
+<code>make install-tools</code> installs all of it but the tcs-helpers
+checkout beside this one.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span>          <span class="co"># fetch the XTCE references if missing, generate, build, test</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> test     <span class="co"># run every test again</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> fmt      <span class="co"># format the Rust code</span></span></code></pre></div>

@@ -134,7 +134,7 @@ SpaceSystem, ``Probe``. Each language gets an enumeration type for
 ``ModeType`` with a constant for each label, and a way to find the label
 of any value:
 
-.. list-table::
+.. list-table:: The enumeration type in each language
    :header-rows: 1
    :widths: auto
 
@@ -169,7 +169,7 @@ either: decoding it reads a ``Status`` and returns a ``SafeStatus`` when
 the mode is ``SAFE``. Each has ``alarms()``, which gives the mode's alarm
 level, and ``SafeStatus`` has it too, for the mode it fixes.
 
-.. list-table::
+.. list-table:: The packet types in each language
    :header-rows: 1
    :widths: auto
 
@@ -304,7 +304,7 @@ Files
 
 The generated files aren't kept in git; building generates them.
 
-.. list-table::
+.. list-table:: The example's files
    :widths: auto
 
    * - ``modes.xtce``
