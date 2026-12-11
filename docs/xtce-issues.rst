@@ -724,6 +724,10 @@ number leads to the issue itself.
      - Argument types and command parameter types of one name
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-contradictory-72>`__
+   * - `73 <contradictory 73_>`__
+     - A fixed string with neither a terminator nor a size tag
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-73>`__
 
 Undefined
 =========

@@ -14,7 +14,9 @@
 # RT_LIB, the runtime library it links; and RT_LIBS, that library and the
 # others it needs. Its run target writes what the Rust program prints to
 # LTO_REF, build/rust.txt unless it says otherwise, given LTO_ARGS, none
-# unless it says otherwise.
+# unless it says otherwise. C_EXTRA names other C sources the program is
+# built from, and C_INCLUDES the -I options they need, none unless it says
+# otherwise.
 
 CLANG      ?= clang
 HAVE_CLANG := $(shell command -v $(CLANG) 2>/dev/null)
@@ -30,17 +32,19 @@ LTO_LIB    := $(dir $(RT_LIB))lto/$(notdir $(RT_LIB))
 # clang is given rustc's name for the target, which LLVM checks when it
 # links the two.
 CLANG_C    := $(CLANG) --target=$(RUST_HOST) -std=c11 -O2 -Wall -Wextra \
-              -I$(TOP)/cpp/include -Ic
+              -I$(TOP)/cpp/include -Ic $(C_INCLUDES)
 LTO_REF    ?= $(BUILD)/rust.txt
 LTO_ARGS   ?=
+C_EXTRA    ?=
+C_INCLUDES ?=
 
-$(BUILD)/$(PROG)_clang: c/main.c $(C_DEPS) $(RT_LIB)
+$(BUILD)/$(PROG)_clang: c/main.c $(C_EXTRA) $(C_DEPS) $(RT_LIB)
 	@mkdir -p $(@D)
-	$(CLANG_C) $< $(RT_LIBS) -o $@
+	$(CLANG_C) $< $(C_EXTRA) $(RT_LIBS) -o $@
 
-$(BUILD)/$(PROG)_lto: c/main.c $(C_DEPS) $(LTO_LIB)
+$(BUILD)/$(PROG)_lto: c/main.c $(C_EXTRA) $(C_DEPS) $(LTO_LIB)
 	@mkdir -p $(@D)
-	$(CLANG_C) -flto=thin -fuse-ld=lld -B$(GCC_LD) $< \
+	$(CLANG_C) -flto=thin -fuse-ld=lld -B$(GCC_LD) $< $(C_EXTRA) \
 		$(patsubst $(RT_LIB),$(LTO_LIB),$(RT_LIBS)) -o $@
 
 # Built, when missing, by cpp/Makefile; `make size-report` at the top

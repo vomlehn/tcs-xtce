@@ -97,6 +97,34 @@ pub fn wrap(text: &str, lang: Lang, width: usize) -> String {
     text
 }
 
+/// Indents C with tabs: turns each line's leading spaces into tabs, eight
+/// columns each, with any spaces left over kept after them, as
+/// clang-format's `UseTab: ForContinuationAndIndentation` does. Whitespace
+/// within a line is alignment, and is left as it is; a line of nothing but
+/// spaces is left empty. Run after [`wrap`], which measures a line's
+/// indentation column for column, so that each line ends where it did.
+///
+/// # Arguments
+///
+/// * `text` - The code, indented with spaces.
+///
+/// # Returns
+///
+/// The code, indented with tabs.
+pub fn tabify(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            let body = line.trim_start_matches(' ');
+            if body.is_empty() {
+                return String::new();
+            }
+            let n = line.len() - body.len();
+            format!("{}{}{body}", "\t".repeat(n / 8), " ".repeat(n % 8))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// A string literal a line holds.
 #[derive(Debug, Clone)]
 struct StrLit {

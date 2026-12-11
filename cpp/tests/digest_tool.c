@@ -15,17 +15,17 @@
  *              paths.
  * @return      0; a document that can't be read prints "error". */
 int main(int argc, char** argv) {
-        if (argc > 1 && std::string(argv[1]) == "--set") {
-                std::vector<std::string> paths(argv + 2, argv + argc);
-                auto d = tcsxtce::digest_files(paths);
-                std::cout << (d ? *d : "error") << "\n";
-                return 0;
-        }
-        for (int i = 1; i < argc; ++i) {
-                auto d = tcsxtce::digest_file(argv[i]);
-                std::cout << (d ? *d : "error") << "\n";
-        }
-        return 0;
+	if (argc > 1 && std::string(argv[1]) == "--set") {
+		std::vector<std::string> paths(argv + 2, argv + argc);
+		auto d = tcsxtce::digest_files(paths);
+		std::cout << (d ? *d : "error") << "\n";
+		return 0;
+	}
+	for (int i = 1; i < argc; ++i) {
+		auto d = tcsxtce::digest_file(argv[i]);
+		std::cout << (d ? *d : "error") << "\n";
+	}
+	return 0;
 }
 #else
 /** Prints the digest of each document named, or of the set with --set.
@@ -35,22 +35,22 @@ int main(int argc, char** argv) {
  *              paths.
  * @return      0; a document that can't be read prints "error". */
 int main(int argc, char** argv) {
-        int i;
-        char hex[33];
-        if (argc > 1 && strcmp(argv[1], "--set") == 0) {
-                if (xtce_digest_files((const char* const*)argv + 2,
-                                      (size_t)argc - 2, hex, NULL) == 0)
-                        puts(hex);
-                else
-                        puts("error");
-                return 0;
-        }
-        for (i = 1; i < argc; ++i) {
-                if (xtce_digest_file(argv[i], hex, NULL) == 0)
-                        puts(hex);
-                else
-                        puts("error");
-        }
-        return 0;
+	int i;
+	char hex[33];
+	if (argc > 1 && strcmp(argv[1], "--set") == 0) {
+		if (xtce_digest_files((const char* const*)argv + 2,
+				      (size_t)argc - 2, hex, NULL) == 0)
+			puts(hex);
+		else
+			puts("error");
+		return 0;
+	}
+	for (i = 1; i < argc; ++i) {
+		if (xtce_digest_file(argv[i], hex, NULL) == 0)
+			puts(hex);
+		else
+			puts("error");
+	}
+	return 0;
 }
 #endif

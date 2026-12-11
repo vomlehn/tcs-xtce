@@ -378,7 +378,10 @@ program, and the <tt class="docutils literal">index.html</tt> made from it;</li>
 <li>a <tt class="docutils literal">Makefile</tt> that builds and runs the programs and makes
 <tt class="docutils literal">index.html</tt>.</li>
 </ul>
-<p>The generated code isn't kept in git; building an example generates it.</p>
+<p>The generated code isn't kept in git; building an example generates it.
+The two echo examples generate no code: they read XTCE with the library
+itself, and share their sample and the code that echoes it in
+<tt class="docutils literal"><span class="pre">echo-common</span></tt>.</p>
 <p>Run <tt class="docutils literal">make</tt> in an example's directory, or <tt class="docutils literal">make examples</tt> at the top
 level. This generates the code, or regenerates it if the XTCE file or
 the generator changed, builds and runs the programs (the C one both as C,
@@ -395,6 +398,14 @@ file and every example's.</p>
 </tr>
 </thead>
 <tbody valign="top">
+<tr><td><a class="reference external" href="echo-callbacks/index.html">echo-callbacks</a></td>
+<td>An XTCE document written back as XML from the callbacks the
+reader calls for each element, and checked against the document</td>
+</tr>
+<tr><td><a class="reference external" href="echo-tree/index.html">echo-tree</a></td>
+<td>An XTCE document read into a tree, written back as XML by walking
+the tree, and checked against the document</td>
+</tr>
 <tr><td><a class="reference external" href="enum-labels/index.html">enum-labels</a></td>
 <td>A status whose mode is an enumeration that its include conditions,
 a derived packet and an alarm all compare by label, so that

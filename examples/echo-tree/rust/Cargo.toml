@@ -1,0 +1,16 @@
+[package]
+name = "echo-tree"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = """\
+    Echoes an XTCE document by walking the tree the reader makes of it, \
+    and checks that the echo matches the document\
+"""
+
+[dependencies]
+# The XTCE reader, which makes the tree.
+tcsxtce-parse = { path = "../../../rust/tcsxtce-parse" }
+
+# A stand-alone crate, not part of any enclosing workspace.
+[workspace]

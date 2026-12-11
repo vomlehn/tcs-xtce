@@ -459,3 +459,60 @@ fn rustfmt_splits_a_deep_path_where_it_overflows() {
     assert_formatted(&out);
     assert!(joined(&out).contains(&format!("\"{path}\"")), "{out}");
 }
+
+/// C is indented with tabs, eight columns each, and spaces left over for
+/// alignment, while whitespace within a line, a comment's leading space
+/// and an empty line stay as they are.
+#[test]
+fn tabify_indents_with_tabs_and_aligns_with_spaces() {
+    let src = [
+        "int f(void)",
+        "{",
+        "        if (x) {",
+        "                g(a,",
+        "         b);",
+        "        }",
+        "   ",
+        " /* c */",
+        "        int y;   // z",
+        "}",
+    ]
+    .join("\n");
+    let want = [
+        "int f(void)",
+        "{",
+        "\tif (x) {",
+        "\t\tg(a,",
+        "\t b);",
+        "\t}",
+        "",
+        " /* c */",
+        "\tint y;   // z",
+        "}",
+    ]
+    .join("\n");
+    assert_eq!(wrap::tabify(&src), want);
+}
+
+/// A wrapped line still ends where it did once it is indented with tabs,
+/// each tab counting eight columns, so the width holds.
+#[test]
+fn tabify_keeps_wrapped_c_within_the_width() {
+    let src = format!(
+        "        {}\n",
+        "result = function_with_a_long_name(first_argument, second_argument, \
+         third_argument, fourth_argument);"
+    );
+    let wrapped = wrap::wrap(&src, Lang::C, WIDTH);
+    let tabbed = wrap::tabify(&wrapped);
+    for (w, t) in wrapped.split('\n').zip(tabbed.split('\n')) {
+        let columns: usize =
+            t.chars().map(|c| if c == '\t' { 8 } else { 1 }).sum();
+        assert_eq!(columns, w.chars().count(), "{t:?}");
+        assert!(columns <= WIDTH, "{t:?}");
+    }
+    assert!(
+        tabbed.lines().skip(1).any(|l| l.starts_with('\t')),
+        "{tabbed}"
+    );
+}
