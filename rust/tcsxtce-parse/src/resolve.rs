@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 41] = [
+pub const ISSUES: [Issue; 40] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -141,7 +141,6 @@ pub const ISSUES: [Issue; 41] = [
     issue("enum-overlap", &["reject", "first"], &[]),
     issue("string-escapes", &["reject", "c"], &[]),
     issue("alias-refs", &["reject", "namespace"], &[]),
-    issue("negative-size", &["reject", "rest-of-packet"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -199,12 +198,19 @@ pub fn rejected<T>(tag: &str, where_: &str, what: &str) -> Result<T, Error> {
         .copied()
         .filter(|r| *r != "reject")
         .collect();
+    let instead = match others.len() {
+        0 => String::new(),
+        1 => format!(", or give {tag} its other resolution, {}", others[0]),
+        _ => format!(
+            ", or give {tag} one of its other resolutions, {}",
+            others.join(", ")
+        ),
+    };
     Err(Error::Invalid(
         format!(
             "{where_}: {what}. XTCE leaves how to read this open, and \
-             --resolve-open {tag}:reject rejects it: change the document, \
-             or give {tag} one of its other resolutions, {}",
-            others.join(", ")
+             --resolve-open {tag}:reject rejects it: change the \
+             document{instead}"
         )
         .into(),
     ))
