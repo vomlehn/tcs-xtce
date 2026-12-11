@@ -12,6 +12,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sha1::{Digest, Sha1};
 use tcsccsds::utc::{LeapSecond, LeapSeconds, LEAP_SECONDS};
 
+// Duplicated: days_from_civil and civil_from_days repeat tcsccsds's
+// calendar functions of the same names, which are private in tcsccsds
+// 0.3.1, the release set's. Once a release set publishes them public,
+// use them and remove these two.
+
 /// Counts the days from 1970-01-01 to a date of the proleptic Gregorian
 /// calendar.
 ///

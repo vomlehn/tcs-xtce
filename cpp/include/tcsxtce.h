@@ -4795,7 +4795,7 @@ const char* xtce_digest_unordered(size_t i);
 
 /* The structs of the tree, declared before any holds another. */
 typedef struct xtce_parameter_instance_ref_type
-        xtce_parameter_instance_ref_type;
+	xtce_parameter_instance_ref_type;
 typedef struct xtce_comparison_check_choice xtce_comparison_check_choice;
 typedef struct xtce_comparison_check_type xtce_comparison_check_type;
 typedef struct xtce_an_ded_conditions_choice xtce_an_ded_conditions_choice;
@@ -4809,9 +4809,9 @@ typedef struct xtce_ancillary_data_set_type xtce_ancillary_data_set_type;
 typedef struct xtce_algorithm_text_type xtce_algorithm_text_type;
 typedef struct xtce_external_algorithm_type xtce_external_algorithm_type;
 typedef struct xtce_external_algorithm_set_type
-        xtce_external_algorithm_set_type;
+	xtce_external_algorithm_set_type;
 typedef struct xtce_input_parameter_instance_ref_type
-        xtce_input_parameter_instance_ref_type;
+	xtce_input_parameter_instance_ref_type;
 typedef struct xtce_constant_type xtce_constant_type;
 typedef struct xtce_input_set_choice xtce_input_set_choice;
 typedef struct xtce_input_set_type xtce_input_set_type;
@@ -4821,7 +4821,7 @@ typedef struct xtce_crc_type xtce_crc_type;
 typedef struct xtce_xor_type xtce_xor_type;
 typedef struct xtce_parity_type xtce_parity_type;
 typedef struct xtce_error_detect_correct_choice
-        xtce_error_detect_correct_choice;
+	xtce_error_detect_correct_choice;
 typedef struct xtce_error_detect_correct_type xtce_error_detect_correct_type;
 typedef struct xtce_linear_adjustment_type xtce_linear_adjustment_type;
 typedef struct xtce_dynamic_value_type xtce_dynamic_value_type;
@@ -4840,16 +4840,16 @@ typedef struct xtce_spline_calibrator_type xtce_spline_calibrator_type;
 typedef struct xtce_term_type xtce_term_type;
 typedef struct xtce_polynomial_calibrator_type xtce_polynomial_calibrator_type;
 typedef struct xtce_math_operation_calibrator_choice
-        xtce_math_operation_calibrator_choice;
+	xtce_math_operation_calibrator_choice;
 typedef struct xtce_math_operation_calibrator_type
-        xtce_math_operation_calibrator_type;
+	xtce_math_operation_calibrator_type;
 typedef struct xtce_calibrator_choice xtce_calibrator_choice;
 typedef struct xtce_calibrator_type xtce_calibrator_type;
 typedef struct xtce_context_match_choice xtce_context_match_choice;
 typedef struct xtce_context_match_type xtce_context_match_type;
 typedef struct xtce_context_calibrator_type xtce_context_calibrator_type;
 typedef struct xtce_context_calibrator_list_type
-        xtce_context_calibrator_list_type;
+	xtce_context_calibrator_list_type;
 typedef struct xtce_float_data_encoding_type xtce_float_data_encoding_type;
 typedef struct xtce_integer_data_encoding_type xtce_integer_data_encoding_type;
 typedef struct xtce_size_in_bits_fixed_type xtce_size_in_bits_fixed_type;
@@ -4859,29 +4859,29 @@ typedef struct xtce_variable_string_choice1 xtce_variable_string_choice1;
 typedef struct xtce_variable_string_choice2 xtce_variable_string_choice2;
 typedef struct xtce_variable_string_type xtce_variable_string_type;
 typedef struct xtce_string_data_encoding_choice
-        xtce_string_data_encoding_choice;
+	xtce_string_data_encoding_choice;
 typedef struct xtce_string_data_encoding_type xtce_string_data_encoding_type;
 typedef struct xtce_encoding_choice xtce_encoding_choice;
 typedef struct xtce_encoding_type xtce_encoding_type;
 typedef struct xtce_reference_time_choice xtce_reference_time_choice;
 typedef struct xtce_reference_time_type xtce_reference_time_type;
 typedef struct xtce_absolute_time_argument_type
-        xtce_absolute_time_argument_type;
+	xtce_absolute_time_argument_type;
 typedef struct xtce_absolute_time_parameter_type
-        xtce_absolute_time_parameter_type;
+	xtce_absolute_time_parameter_type;
 typedef struct xtce_container_ref_type xtce_container_ref_type;
 typedef struct xtce_parameter_ref_type xtce_parameter_ref_type;
 typedef struct xtce_change_value_type xtce_change_value_type;
 typedef struct xtce_parameter_value_change_type
-        xtce_parameter_value_change_type;
+	xtce_parameter_value_change_type;
 typedef struct xtce_accepted_verifier_choice1 xtce_accepted_verifier_choice1;
 typedef struct xtce_check_window_type xtce_check_window_type;
 typedef struct xtce_check_window_algorithms_type
-        xtce_check_window_algorithms_type;
+	xtce_check_window_algorithms_type;
 typedef struct xtce_accepted_verifier_choice2 xtce_accepted_verifier_choice2;
 typedef struct xtce_argument_assignment_type xtce_argument_assignment_type;
 typedef struct xtce_argument_assignment_list_type
-        xtce_argument_assignment_list_type;
+	xtce_argument_assignment_list_type;
 typedef struct xtce_accepted_verifier_type xtce_accepted_verifier_type;
 typedef struct xtce_member_type xtce_member_type;
 typedef struct xtce_member_list_type xtce_member_list_type;
@@ -4898,121 +4898,121 @@ typedef struct xtce_custom_alarm_type xtce_custom_alarm_type;
 typedef struct xtce_output_parameter_ref_type xtce_output_parameter_ref_type;
 typedef struct xtce_output_set_type xtce_output_set_type;
 typedef struct xtce_on_parameter_update_trigger_type
-        xtce_on_parameter_update_trigger_type;
+	xtce_on_parameter_update_trigger_type;
 typedef struct xtce_on_container_update_trigger_type
-        xtce_on_container_update_trigger_type;
+	xtce_on_container_update_trigger_type;
 typedef struct xtce_on_periodic_rate_trigger_type
-        xtce_on_periodic_rate_trigger_type;
+	xtce_on_periodic_rate_trigger_type;
 typedef struct xtce_trigger_set_choice xtce_trigger_set_choice;
 typedef struct xtce_trigger_set_type xtce_trigger_set_type;
 typedef struct xtce_input_output_trigger_algorithm_type
-        xtce_input_output_trigger_algorithm_type;
+	xtce_input_output_trigger_algorithm_type;
 typedef struct xtce_triggered_math_operation_choice
-        xtce_triggered_math_operation_choice;
+	xtce_triggered_math_operation_choice;
 typedef struct xtce_triggered_math_operation_type
-        xtce_triggered_math_operation_type;
+	xtce_triggered_math_operation_type;
 typedef struct xtce_math_algorithm_type xtce_math_algorithm_type;
 typedef struct xtce_algorithm_set_choice xtce_algorithm_set_choice;
 typedef struct xtce_algorithm_set_type xtce_algorithm_set_type;
 typedef struct xtce_argument_instance_ref_type xtce_argument_instance_ref_type;
 typedef struct xtce_argument_comparison_check_choice1
-        xtce_argument_comparison_check_choice1;
+	xtce_argument_comparison_check_choice1;
 typedef struct xtce_argument_comparison_check_choice2
-        xtce_argument_comparison_check_choice2;
+	xtce_argument_comparison_check_choice2;
 typedef struct xtce_argument_comparison_check_type
-        xtce_argument_comparison_check_type;
+	xtce_argument_comparison_check_type;
 typedef struct xtce_argument_an_ded_conditions_choice
-        xtce_argument_an_ded_conditions_choice;
+	xtce_argument_an_ded_conditions_choice;
 typedef struct xtce_argument_an_ded_conditions_type
-        xtce_argument_an_ded_conditions_type;
+	xtce_argument_an_ded_conditions_type;
 typedef struct xtce_argument_o_red_conditions_choice
-        xtce_argument_o_red_conditions_choice;
+	xtce_argument_o_red_conditions_choice;
 typedef struct xtce_argument_o_red_conditions_type
-        xtce_argument_o_red_conditions_type;
+	xtce_argument_o_red_conditions_type;
 typedef struct xtce_argument_dynamic_value_choice
-        xtce_argument_dynamic_value_choice;
+	xtce_argument_dynamic_value_choice;
 typedef struct xtce_argument_dynamic_value_type
-        xtce_argument_dynamic_value_type;
+	xtce_argument_dynamic_value_type;
 typedef struct xtce_argument_comparison_choice xtce_argument_comparison_choice;
 typedef struct xtce_argument_comparison_type xtce_argument_comparison_type;
 typedef struct xtce_argument_comparison_list_type
-        xtce_argument_comparison_list_type;
+	xtce_argument_comparison_list_type;
 typedef struct xtce_argument_boolean_expression_choice
-        xtce_argument_boolean_expression_choice;
+	xtce_argument_boolean_expression_choice;
 typedef struct xtce_argument_boolean_expression_type
-        xtce_argument_boolean_expression_type;
+	xtce_argument_boolean_expression_type;
 typedef struct xtce_argument_input_set_choice xtce_argument_input_set_choice;
 typedef struct xtce_argument_input_set_type xtce_argument_input_set_type;
 typedef struct xtce_argument_input_algorithm_type
-        xtce_argument_input_algorithm_type;
+	xtce_argument_input_algorithm_type;
 typedef struct xtce_argument_discrete_lookup_choice
-        xtce_argument_discrete_lookup_choice;
+	xtce_argument_discrete_lookup_choice;
 typedef struct xtce_argument_discrete_lookup_type
-        xtce_argument_discrete_lookup_type;
+	xtce_argument_discrete_lookup_type;
 typedef struct xtce_argument_discrete_lookup_list_type
-        xtce_argument_discrete_lookup_list_type;
+	xtce_argument_discrete_lookup_list_type;
 typedef struct xtce_argument_location_in_container_in_bits_choice
-        xtce_argument_location_in_container_in_bits_choice;
+	xtce_argument_location_in_container_in_bits_choice;
 typedef struct xtce_argument_location_in_container_in_bits_type
-        xtce_argument_location_in_container_in_bits_type;
+	xtce_argument_location_in_container_in_bits_type;
 typedef struct xtce_argument_integer_value_choice
-        xtce_argument_integer_value_choice;
+	xtce_argument_integer_value_choice;
 typedef struct xtce_argument_integer_value_type
-        xtce_argument_integer_value_type;
+	xtce_argument_integer_value_type;
 typedef struct xtce_argument_repeat_type xtce_argument_repeat_type;
 typedef struct xtce_argument_match_criteria_choice
-        xtce_argument_match_criteria_choice;
+	xtce_argument_match_criteria_choice;
 typedef struct xtce_argument_match_criteria_type
-        xtce_argument_match_criteria_type;
+	xtce_argument_match_criteria_type;
 typedef struct xtce_argument_argument_ref_entry_type
-        xtce_argument_argument_ref_entry_type;
+	xtce_argument_argument_ref_entry_type;
 typedef struct xtce_argument_dimension_type xtce_argument_dimension_type;
 typedef struct xtce_argument_dimension_list_type
-        xtce_argument_dimension_list_type;
+	xtce_argument_dimension_list_type;
 typedef struct xtce_argument_array_argument_ref_entry_type
-        xtce_argument_array_argument_ref_entry_type;
+	xtce_argument_array_argument_ref_entry_type;
 typedef struct xtce_dimension_type xtce_dimension_type;
 typedef struct xtce_dimension_list_type xtce_dimension_list_type;
 typedef struct xtce_argument_array_parameter_ref_entry_type
-        xtce_argument_array_parameter_ref_entry_type;
+	xtce_argument_array_parameter_ref_entry_type;
 typedef struct xtce_unit_type xtce_unit_type;
 typedef struct xtce_unit_set_type xtce_unit_set_type;
 typedef struct xtce_argument_binary_data_encoding_type
-        xtce_argument_binary_data_encoding_type;
+	xtce_argument_binary_data_encoding_type;
 typedef struct xtce_argument_variable_string_choice1
-        xtce_argument_variable_string_choice1;
+	xtce_argument_variable_string_choice1;
 typedef struct xtce_argument_variable_string_choice2
-        xtce_argument_variable_string_choice2;
+	xtce_argument_variable_string_choice2;
 typedef struct xtce_argument_variable_string_type
-        xtce_argument_variable_string_type;
+	xtce_argument_variable_string_type;
 typedef struct xtce_argument_string_data_encoding_choice
-        xtce_argument_string_data_encoding_choice;
+	xtce_argument_string_data_encoding_choice;
 typedef struct xtce_argument_string_data_encoding_type
-        xtce_argument_string_data_encoding_type;
+	xtce_argument_string_data_encoding_type;
 typedef struct xtce_argument_container_ref_entry_type
-        xtce_argument_container_ref_entry_type;
+	xtce_argument_container_ref_entry_type;
 typedef struct xtce_argument_container_segment_ref_entry_type
-        xtce_argument_container_segment_ref_entry_type;
+	xtce_argument_container_segment_ref_entry_type;
 typedef struct xtce_value_enumeration_type xtce_value_enumeration_type;
 typedef struct xtce_enumeration_list_type xtce_enumeration_list_type;
 typedef struct xtce_argument_fixed_value_entry_type
-        xtce_argument_fixed_value_entry_type;
+	xtce_argument_fixed_value_entry_type;
 typedef struct xtce_number_format_type xtce_number_format_type;
 typedef struct xtce_to_string_type xtce_to_string_type;
 typedef struct xtce_argument_indirect_parameter_ref_entry_type
-        xtce_argument_indirect_parameter_ref_entry_type;
+	xtce_argument_indirect_parameter_ref_entry_type;
 typedef struct xtce_argument_type xtce_argument_type;
 typedef struct xtce_argument_list_type xtce_argument_list_type;
 typedef struct xtce_argument_math_operation_choice
-        xtce_argument_math_operation_choice;
+	xtce_argument_math_operation_choice;
 typedef struct xtce_argument_math_operation_type
-        xtce_argument_math_operation_type;
+	xtce_argument_math_operation_type;
 typedef struct xtce_argument_parameter_ref_entry_type
-        xtce_argument_parameter_ref_entry_type;
+	xtce_argument_parameter_ref_entry_type;
 typedef struct xtce_argument_parameter_segment_ref_entry_type
-        xtce_argument_parameter_segment_ref_entry_type;
+	xtce_argument_parameter_segment_ref_entry_type;
 typedef struct xtce_argument_stream_segment_entry_type
-        xtce_argument_stream_segment_entry_type;
+	xtce_argument_stream_segment_entry_type;
 typedef struct xtce_integer_range_type xtce_integer_range_type;
 typedef struct xtce_string_argument_choice xtce_string_argument_choice;
 typedef struct xtce_string_argument_type xtce_string_argument_type;
@@ -5020,7 +5020,7 @@ typedef struct xtce_enumerated_argument_choice xtce_enumerated_argument_choice;
 typedef struct xtce_enumerated_argument_type xtce_enumerated_argument_type;
 typedef struct xtce_integer_argument_choice xtce_integer_argument_choice;
 typedef struct xtce_valid_integer_range_set_type
-        xtce_valid_integer_range_set_type;
+	xtce_valid_integer_range_set_type;
 typedef struct xtce_integer_argument_type xtce_integer_argument_type;
 typedef struct xtce_binary_argument_choice xtce_binary_argument_choice;
 typedef struct xtce_binary_argument_type xtce_binary_argument_type;
@@ -5030,68 +5030,68 @@ typedef struct xtce_float_argument_type xtce_float_argument_type;
 typedef struct xtce_boolean_argument_choice xtce_boolean_argument_choice;
 typedef struct xtce_boolean_argument_type xtce_boolean_argument_type;
 typedef struct xtce_relative_time_argument_type
-        xtce_relative_time_argument_type;
+	xtce_relative_time_argument_type;
 typedef struct xtce_array_argument_type xtce_array_argument_type;
 typedef struct xtce_argument_type_set_choice xtce_argument_type_set_choice;
 typedef struct xtce_argument_type_set_type xtce_argument_type_set_type;
 typedef struct xtce_location_in_container_in_bits_choice
-        xtce_location_in_container_in_bits_choice;
+	xtce_location_in_container_in_bits_choice;
 typedef struct xtce_location_in_container_in_bits_type
-        xtce_location_in_container_in_bits_type;
+	xtce_location_in_container_in_bits_type;
 typedef struct xtce_repeat_type xtce_repeat_type;
 typedef struct xtce_time_association_type xtce_time_association_type;
 typedef struct xtce_array_parameter_ref_entry_type
-        xtce_array_parameter_ref_entry_type;
+	xtce_array_parameter_ref_entry_type;
 typedef struct xtce_array_parameter_type xtce_array_parameter_type;
 typedef struct xtce_author_set_type xtce_author_set_type;
 typedef struct xtce_auto_invert_type xtce_auto_invert_type;
 typedef struct xtce_restriction_criteria_choice
-        xtce_restriction_criteria_choice;
+	xtce_restriction_criteria_choice;
 typedef struct xtce_restriction_criteria_type xtce_restriction_criteria_type;
 typedef struct xtce_base_container_type xtce_base_container_type;
 typedef struct xtce_base_meta_command_type xtce_base_meta_command_type;
 typedef struct xtce_binary_alarm_choice xtce_binary_alarm_choice;
 typedef struct xtce_binary_alarm_type xtce_binary_alarm_type;
 typedef struct xtce_binary_context_alarm_choice
-        xtce_binary_context_alarm_choice;
+	xtce_binary_context_alarm_choice;
 typedef struct xtce_binary_context_alarm_type xtce_binary_context_alarm_type;
 typedef struct xtce_binary_context_alarm_list_type
-        xtce_binary_context_alarm_list_type;
+	xtce_binary_context_alarm_list_type;
 typedef struct xtce_binary_parameter_choice xtce_binary_parameter_choice;
 typedef struct xtce_binary_parameter_type xtce_binary_parameter_type;
 typedef struct xtce_meta_command_step_type xtce_meta_command_step_type;
 typedef struct xtce_meta_command_step_list_type
-        xtce_meta_command_step_list_type;
+	xtce_meta_command_step_list_type;
 typedef struct xtce_block_meta_command_type xtce_block_meta_command_type;
 typedef struct xtce_boolean_alarm_choice xtce_boolean_alarm_choice;
 typedef struct xtce_boolean_alarm_type xtce_boolean_alarm_type;
 typedef struct xtce_boolean_context_alarm_choice
-        xtce_boolean_context_alarm_choice;
+	xtce_boolean_context_alarm_choice;
 typedef struct xtce_boolean_context_alarm_type xtce_boolean_context_alarm_type;
 typedef struct xtce_boolean_context_alarm_list_type
-        xtce_boolean_context_alarm_list_type;
+	xtce_boolean_context_alarm_list_type;
 typedef struct xtce_boolean_parameter_choice xtce_boolean_parameter_choice;
 typedef struct xtce_boolean_parameter_type xtce_boolean_parameter_type;
 typedef struct xtce_change_alarm_ranges_type xtce_change_alarm_ranges_type;
 typedef struct xtce_command_container_entry_list_choice
-        xtce_command_container_entry_list_choice;
+	xtce_command_container_entry_list_choice;
 typedef struct xtce_command_container_entry_list_type
-        xtce_command_container_entry_list_type;
+	xtce_command_container_entry_list_type;
 typedef struct xtce_rate_in_stream_type xtce_rate_in_stream_type;
 typedef struct xtce_rate_in_stream_with_stream_name_type
-        xtce_rate_in_stream_with_stream_name_type;
+	xtce_rate_in_stream_with_stream_name_type;
 typedef struct xtce_rate_in_stream_set_type xtce_rate_in_stream_set_type;
 typedef struct xtce_container_binary_data_encoding_type
-        xtce_container_binary_data_encoding_type;
+	xtce_container_binary_data_encoding_type;
 typedef struct xtce_parameter_ref_entry_type xtce_parameter_ref_entry_type;
 typedef struct xtce_parameter_segment_ref_entry_type
-        xtce_parameter_segment_ref_entry_type;
+	xtce_parameter_segment_ref_entry_type;
 typedef struct xtce_container_ref_entry_type xtce_container_ref_entry_type;
 typedef struct xtce_container_segment_ref_entry_type
-        xtce_container_segment_ref_entry_type;
+	xtce_container_segment_ref_entry_type;
 typedef struct xtce_stream_segment_entry_type xtce_stream_segment_entry_type;
 typedef struct xtce_indirect_parameter_ref_entry_type
-        xtce_indirect_parameter_ref_entry_type;
+	xtce_indirect_parameter_ref_entry_type;
 typedef struct xtce_entry_list_choice xtce_entry_list_choice;
 typedef struct xtce_entry_list_type xtce_entry_list_type;
 typedef struct xtce_sequence_container_type xtce_sequence_container_type;
@@ -5103,40 +5103,40 @@ typedef struct xtce_string_alarm_level_type xtce_string_alarm_level_type;
 typedef struct xtce_string_alarm_list_type xtce_string_alarm_list_type;
 typedef struct xtce_string_alarm_type xtce_string_alarm_type;
 typedef struct xtce_string_context_alarm_choice
-        xtce_string_context_alarm_choice;
+	xtce_string_context_alarm_choice;
 typedef struct xtce_string_context_alarm_type xtce_string_context_alarm_type;
 typedef struct xtce_string_context_alarm_list_type
-        xtce_string_context_alarm_list_type;
+	xtce_string_context_alarm_list_type;
 typedef struct xtce_string_parameter_type xtce_string_parameter_type;
 typedef struct xtce_enumerated_parameter_choice
-        xtce_enumerated_parameter_choice;
+	xtce_enumerated_parameter_choice;
 typedef struct xtce_enumeration_alarm_choice xtce_enumeration_alarm_choice;
 typedef struct xtce_enumeration_alarm_level_type
-        xtce_enumeration_alarm_level_type;
+	xtce_enumeration_alarm_level_type;
 typedef struct xtce_enumeration_alarm_list_type
-        xtce_enumeration_alarm_list_type;
+	xtce_enumeration_alarm_list_type;
 typedef struct xtce_enumeration_alarm_type xtce_enumeration_alarm_type;
 typedef struct xtce_enumeration_context_alarm_choice
-        xtce_enumeration_context_alarm_choice;
+	xtce_enumeration_context_alarm_choice;
 typedef struct xtce_enumeration_context_alarm_type
-        xtce_enumeration_context_alarm_type;
+	xtce_enumeration_context_alarm_type;
 typedef struct xtce_enumeration_context_alarm_list_type
-        xtce_enumeration_context_alarm_list_type;
+	xtce_enumeration_context_alarm_list_type;
 typedef struct xtce_enumerated_parameter_type xtce_enumerated_parameter_type;
 typedef struct xtce_integer_parameter_choice xtce_integer_parameter_choice;
 typedef struct xtce_integer_data_valid_range_type
-        xtce_integer_data_valid_range_type;
+	xtce_integer_data_valid_range_type;
 typedef struct xtce_numeric_alarm_choice xtce_numeric_alarm_choice;
 typedef struct xtce_numeric_alarm_type xtce_numeric_alarm_type;
 typedef struct xtce_numeric_context_alarm_choice
-        xtce_numeric_context_alarm_choice;
+	xtce_numeric_context_alarm_choice;
 typedef struct xtce_numeric_context_alarm_type xtce_numeric_context_alarm_type;
 typedef struct xtce_numeric_context_alarm_list_type
-        xtce_numeric_context_alarm_list_type;
+	xtce_numeric_context_alarm_list_type;
 typedef struct xtce_integer_parameter_type xtce_integer_parameter_type;
 typedef struct xtce_float_parameter_choice xtce_float_parameter_choice;
 typedef struct xtce_float_data_valid_range_type
-        xtce_float_data_valid_range_type;
+	xtce_float_data_valid_range_type;
 typedef struct xtce_float_parameter_type xtce_float_parameter_type;
 typedef struct xtce_time_alarm_choice xtce_time_alarm_choice;
 typedef struct xtce_time_alarm_ranges_type xtce_time_alarm_ranges_type;
@@ -5144,9 +5144,9 @@ typedef struct xtce_time_alarm_type xtce_time_alarm_type;
 typedef struct xtce_time_context_alarm_choice xtce_time_context_alarm_choice;
 typedef struct xtce_time_context_alarm_type xtce_time_context_alarm_type;
 typedef struct xtce_time_context_alarm_list_type
-        xtce_time_context_alarm_list_type;
+	xtce_time_context_alarm_list_type;
 typedef struct xtce_relative_time_parameter_type
-        xtce_relative_time_parameter_type;
+	xtce_relative_time_parameter_type;
 typedef struct xtce_parameter_type_set_choice xtce_parameter_type_set_choice;
 typedef struct xtce_parameter_type_set_type xtce_parameter_type_set_type;
 typedef struct xtce_physical_address_type xtce_physical_address_type;
@@ -5156,28 +5156,28 @@ typedef struct xtce_parameter_type xtce_parameter_type;
 typedef struct xtce_parameter_set_choice xtce_parameter_set_choice;
 typedef struct xtce_parameter_set_type xtce_parameter_set_type;
 typedef struct xtce_transmission_constraint_choice
-        xtce_transmission_constraint_choice;
+	xtce_transmission_constraint_choice;
 typedef struct xtce_transmission_constraint_type
-        xtce_transmission_constraint_type;
+	xtce_transmission_constraint_type;
 typedef struct xtce_transmission_constraint_list_type
-        xtce_transmission_constraint_list_type;
+	xtce_transmission_constraint_list_type;
 typedef struct xtce_significance_type xtce_significance_type;
 typedef struct xtce_context_significance_type xtce_context_significance_type;
 typedef struct xtce_context_significance_list_type
-        xtce_context_significance_list_type;
+	xtce_context_significance_list_type;
 typedef struct xtce_interlock_type xtce_interlock_type;
 typedef struct xtce_transferred_to_range_verifier_choice1
-        xtce_transferred_to_range_verifier_choice1;
+	xtce_transferred_to_range_verifier_choice1;
 typedef struct xtce_transferred_to_range_verifier_choice2
-        xtce_transferred_to_range_verifier_choice2;
+	xtce_transferred_to_range_verifier_choice2;
 typedef struct xtce_transferred_to_range_verifier_type
-        xtce_transferred_to_range_verifier_type;
+	xtce_transferred_to_range_verifier_type;
 typedef struct xtce_sent_from_range_verifier_choice1
-        xtce_sent_from_range_verifier_choice1;
+	xtce_sent_from_range_verifier_choice1;
 typedef struct xtce_sent_from_range_verifier_choice2
-        xtce_sent_from_range_verifier_choice2;
+	xtce_sent_from_range_verifier_choice2;
 typedef struct xtce_sent_from_range_verifier_type
-        xtce_sent_from_range_verifier_type;
+	xtce_sent_from_range_verifier_type;
 typedef struct xtce_received_verifier_choice1 xtce_received_verifier_choice1;
 typedef struct xtce_received_verifier_choice2 xtce_received_verifier_choice2;
 typedef struct xtce_received_verifier_type xtce_received_verifier_type;
@@ -5200,9 +5200,9 @@ typedef struct xtce_parameter_to_set_choice xtce_parameter_to_set_choice;
 typedef struct xtce_parameter_to_set_type xtce_parameter_to_set_type;
 typedef struct xtce_parameter_to_set_list_type xtce_parameter_to_set_list_type;
 typedef struct xtce_parameter_to_suspend_alarms_on_type
-        xtce_parameter_to_suspend_alarms_on_type;
+	xtce_parameter_to_suspend_alarms_on_type;
 typedef struct xtce_parameters_to_suspend_alarms_on_set_type
-        xtce_parameters_to_suspend_alarms_on_set_type;
+	xtce_parameters_to_suspend_alarms_on_set_type;
 typedef struct xtce_meta_command_type xtce_meta_command_type;
 typedef struct xtce_meta_command_set_choice xtce_meta_command_set_choice;
 typedef struct xtce_meta_command_set_type xtce_meta_command_set_type;
@@ -5211,16 +5211,16 @@ typedef struct xtce_fixed_frame_stream_choice xtce_fixed_frame_stream_choice;
 typedef struct xtce_stream_ref_type xtce_stream_ref_type;
 typedef struct xtce_sync_pattern_type xtce_sync_pattern_type;
 typedef struct xtce_fixed_frame_sync_strategy_type
-        xtce_fixed_frame_sync_strategy_type;
+	xtce_fixed_frame_sync_strategy_type;
 typedef struct xtce_fixed_frame_stream_type xtce_fixed_frame_stream_type;
 typedef struct xtce_variable_frame_stream_choice
-        xtce_variable_frame_stream_choice;
+	xtce_variable_frame_stream_choice;
 typedef struct xtce_flag_type xtce_flag_type;
 typedef struct xtce_variable_frame_sync_strategy_type
-        xtce_variable_frame_sync_strategy_type;
+	xtce_variable_frame_sync_strategy_type;
 typedef struct xtce_variable_frame_stream_type xtce_variable_frame_stream_type;
 typedef struct xtce_input_output_algorithm_type
-        xtce_input_output_algorithm_type;
+	xtce_input_output_algorithm_type;
 typedef struct xtce_custom_stream_type xtce_custom_stream_type;
 typedef struct xtce_stream_set_choice xtce_stream_set_choice;
 typedef struct xtce_stream_set_type xtce_stream_set_type;
@@ -5245,10 +5245,10 @@ typedef struct xtce_space_system_type xtce_space_system_type;
 typedef int32_t xtce_basis_type;
 /* The values of xtce_basis_type. */
 enum {
-        /* `perSecond`. */
-        XTCE_BASIS_TYPE_PER_SECOND = 0,
-        /* `perContainerUpdate`. */
-        XTCE_BASIS_TYPE_PER_CONTAINER_UPDATE = 1,
+	/* `perSecond`. */
+	XTCE_BASIS_TYPE_PER_SECOND = 0,
+	/* `perContainerUpdate`. */
+	XTCE_BASIS_TYPE_PER_CONTAINER_UPDATE = 1,
 };
 
 /* A value of the XTCE type `BitOrderType`: one of the XTCE_BIT_ORDER_TYPE_
@@ -5256,10 +5256,10 @@ enum {
 typedef int32_t xtce_bit_order_type;
 /* The values of xtce_bit_order_type. */
 enum {
-        /* `leastSignificantBitFirst`. */
-        XTCE_BIT_ORDER_TYPE_LEAST_SIGNIFICANT_BIT_FIRST = 0,
-        /* `mostSignificantBitFirst`. */
-        XTCE_BIT_ORDER_TYPE_MOST_SIGNIFICANT_BIT_FIRST = 1,
+	/* `leastSignificantBitFirst`. */
+	XTCE_BIT_ORDER_TYPE_LEAST_SIGNIFICANT_BIT_FIRST = 0,
+	/* `mostSignificantBitFirst`. */
+	XTCE_BIT_ORDER_TYPE_MOST_SIGNIFICANT_BIT_FIRST = 1,
 };
 
 /* A value of the XTCE type `ChangeBasisType`: one of the
@@ -5267,10 +5267,10 @@ enum {
 typedef int32_t xtce_change_basis_type;
 /* The values of xtce_change_basis_type. */
 enum {
-        /* `absoluteChange`. */
-        XTCE_CHANGE_BASIS_TYPE_ABSOLUTE_CHANGE = 0,
-        /* `percentageChange`. */
-        XTCE_CHANGE_BASIS_TYPE_PERCENTAGE_CHANGE = 1,
+	/* `absoluteChange`. */
+	XTCE_CHANGE_BASIS_TYPE_ABSOLUTE_CHANGE = 0,
+	/* `percentageChange`. */
+	XTCE_CHANGE_BASIS_TYPE_PERCENTAGE_CHANGE = 1,
 };
 
 /* A value of the XTCE type `ChangeSpanType`: one of the
@@ -5278,10 +5278,10 @@ enum {
 typedef int32_t xtce_change_span_type;
 /* The values of xtce_change_span_type. */
 enum {
-        /* `changePerSecond`. */
-        XTCE_CHANGE_SPAN_TYPE_CHANGE_PER_SECOND = 0,
-        /* `changePerSample`. */
-        XTCE_CHANGE_SPAN_TYPE_CHANGE_PER_SAMPLE = 1,
+	/* `changePerSecond`. */
+	XTCE_CHANGE_SPAN_TYPE_CHANGE_PER_SECOND = 0,
+	/* `changePerSample`. */
+	XTCE_CHANGE_SPAN_TYPE_CHANGE_PER_SAMPLE = 1,
 };
 
 /* A value of the XTCE type `CharacterWidthType`: one of the
@@ -5289,12 +5289,12 @@ enum {
 typedef int32_t xtce_character_width_type;
 /* The values of xtce_character_width_type. */
 enum {
-        /* `8`. */
-        XTCE_CHARACTER_WIDTH_TYPE_V8 = 0,
-        /* `16`. */
-        XTCE_CHARACTER_WIDTH_TYPE_V16 = 1,
-        /* `32`. */
-        XTCE_CHARACTER_WIDTH_TYPE_V32 = 2,
+	/* `8`. */
+	XTCE_CHARACTER_WIDTH_TYPE_V8 = 0,
+	/* `16`. */
+	XTCE_CHARACTER_WIDTH_TYPE_V16 = 1,
+	/* `32`. */
+	XTCE_CHARACTER_WIDTH_TYPE_V32 = 2,
 };
 
 /* A value of the XTCE type `ChecksumnameType`: one of the
@@ -5302,34 +5302,34 @@ enum {
 typedef int32_t xtce_checksumname_type;
 /* The values of xtce_checksumname_type. */
 enum {
-        /* `unix_sum`. */
-        XTCE_CHECKSUMNAME_TYPE_UNIX_SUM = 0,
-        /* `sum8`. */
-        XTCE_CHECKSUMNAME_TYPE_SUM8 = 1,
-        /* `sum16`. */
-        XTCE_CHECKSUMNAME_TYPE_SUM16 = 2,
-        /* `sum24`. */
-        XTCE_CHECKSUMNAME_TYPE_SUM24 = 3,
-        /* `sum32`. */
-        XTCE_CHECKSUMNAME_TYPE_SUM32 = 4,
-        /* `fletcher4`. */
-        XTCE_CHECKSUMNAME_TYPE_FLETCHER4 = 5,
-        /* `fletcher8`. */
-        XTCE_CHECKSUMNAME_TYPE_FLETCHER8 = 6,
-        /* `fletcher16`. */
-        XTCE_CHECKSUMNAME_TYPE_FLETCHER16 = 7,
-        /* `fletcher32`. */
-        XTCE_CHECKSUMNAME_TYPE_FLETCHER32 = 8,
-        /* `adler32`. */
-        XTCE_CHECKSUMNAME_TYPE_ADLER32 = 9,
-        /* `luhn`. */
-        XTCE_CHECKSUMNAME_TYPE_LUHN = 10,
-        /* `verhoeff`. */
-        XTCE_CHECKSUMNAME_TYPE_VERHOEFF = 11,
-        /* `damm`. */
-        XTCE_CHECKSUMNAME_TYPE_DAMM = 12,
-        /* `custom`. */
-        XTCE_CHECKSUMNAME_TYPE_CUSTOM = 13,
+	/* `unix_sum`. */
+	XTCE_CHECKSUMNAME_TYPE_UNIX_SUM = 0,
+	/* `sum8`. */
+	XTCE_CHECKSUMNAME_TYPE_SUM8 = 1,
+	/* `sum16`. */
+	XTCE_CHECKSUMNAME_TYPE_SUM16 = 2,
+	/* `sum24`. */
+	XTCE_CHECKSUMNAME_TYPE_SUM24 = 3,
+	/* `sum32`. */
+	XTCE_CHECKSUMNAME_TYPE_SUM32 = 4,
+	/* `fletcher4`. */
+	XTCE_CHECKSUMNAME_TYPE_FLETCHER4 = 5,
+	/* `fletcher8`. */
+	XTCE_CHECKSUMNAME_TYPE_FLETCHER8 = 6,
+	/* `fletcher16`. */
+	XTCE_CHECKSUMNAME_TYPE_FLETCHER16 = 7,
+	/* `fletcher32`. */
+	XTCE_CHECKSUMNAME_TYPE_FLETCHER32 = 8,
+	/* `adler32`. */
+	XTCE_CHECKSUMNAME_TYPE_ADLER32 = 9,
+	/* `luhn`. */
+	XTCE_CHECKSUMNAME_TYPE_LUHN = 10,
+	/* `verhoeff`. */
+	XTCE_CHECKSUMNAME_TYPE_VERHOEFF = 11,
+	/* `damm`. */
+	XTCE_CHECKSUMNAME_TYPE_DAMM = 12,
+	/* `custom`. */
+	XTCE_CHECKSUMNAME_TYPE_CUSTOM = 13,
 };
 
 /* A value of the XTCE type `ComparisonOperatorsType`: one of the
@@ -5337,18 +5337,18 @@ enum {
 typedef int32_t xtce_comparison_operators_type;
 /* The values of xtce_comparison_operators_type. */
 enum {
-        /* `==`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY = 0,
-        /* `!=`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY2 = 1,
-        /* `<`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY3 = 2,
-        /* `<=`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY4 = 3,
-        /* `>`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY5 = 4,
-        /* `>=`. */
-        XTCE_COMPARISON_OPERATORS_TYPE_EMPTY6 = 5,
+	/* `==`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY = 0,
+	/* `!=`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY2 = 1,
+	/* `<`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY3 = 2,
+	/* `<=`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY4 = 3,
+	/* `>`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY5 = 4,
+	/* `>=`. */
+	XTCE_COMPARISON_OPERATORS_TYPE_EMPTY6 = 5,
 };
 
 /* A value of the XTCE type `ConcernLevelsType`: one of the
@@ -5356,18 +5356,18 @@ enum {
 typedef int32_t xtce_concern_levels_type;
 /* The values of xtce_concern_levels_type. */
 enum {
-        /* `normal`. */
-        XTCE_CONCERN_LEVELS_TYPE_NORMAL = 0,
-        /* `watch`. */
-        XTCE_CONCERN_LEVELS_TYPE_WATCH = 1,
-        /* `warning`. */
-        XTCE_CONCERN_LEVELS_TYPE_WARNING = 2,
-        /* `distress`. */
-        XTCE_CONCERN_LEVELS_TYPE_DISTRESS = 3,
-        /* `critical`. */
-        XTCE_CONCERN_LEVELS_TYPE_CRITICAL = 4,
-        /* `severe`. */
-        XTCE_CONCERN_LEVELS_TYPE_SEVERE = 5,
+	/* `normal`. */
+	XTCE_CONCERN_LEVELS_TYPE_NORMAL = 0,
+	/* `watch`. */
+	XTCE_CONCERN_LEVELS_TYPE_WATCH = 1,
+	/* `warning`. */
+	XTCE_CONCERN_LEVELS_TYPE_WARNING = 2,
+	/* `distress`. */
+	XTCE_CONCERN_LEVELS_TYPE_DISTRESS = 3,
+	/* `critical`. */
+	XTCE_CONCERN_LEVELS_TYPE_CRITICAL = 4,
+	/* `severe`. */
+	XTCE_CONCERN_LEVELS_TYPE_SEVERE = 5,
 };
 
 /* A value of the XTCE type `ConsequenceLevelType`: one of the
@@ -5375,18 +5375,18 @@ enum {
 typedef int32_t xtce_consequence_level_type;
 /* The values of xtce_consequence_level_type. */
 enum {
-        /* `normal`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_NORMAL = 0,
-        /* `vital`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_VITAL = 1,
-        /* `critical`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_CRITICAL = 2,
-        /* `forbidden`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_FORBIDDEN = 3,
-        /* `user1`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_USER1 = 4,
-        /* `user2`. */
-        XTCE_CONSEQUENCE_LEVEL_TYPE_USER2 = 5,
+	/* `normal`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_NORMAL = 0,
+	/* `vital`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_VITAL = 1,
+	/* `critical`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_CRITICAL = 2,
+	/* `forbidden`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_FORBIDDEN = 3,
+	/* `user1`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_USER1 = 4,
+	/* `user2`. */
+	XTCE_CONSEQUENCE_LEVEL_TYPE_USER2 = 5,
 };
 
 /* A value of the XTCE type `FlagBitType`: one of the XTCE_FLAG_BIT_TYPE_
@@ -5394,10 +5394,10 @@ enum {
 typedef int32_t xtce_flag_bit_type;
 /* The values of xtce_flag_bit_type. */
 enum {
-        /* `zeros`. */
-        XTCE_FLAG_BIT_TYPE_ZEROS = 0,
-        /* `ones`. */
-        XTCE_FLAG_BIT_TYPE_ONES = 1,
+	/* `zeros`. */
+	XTCE_FLAG_BIT_TYPE_ZEROS = 0,
+	/* `ones`. */
+	XTCE_FLAG_BIT_TYPE_ONES = 1,
 };
 
 /* A value of the XTCE type `FloatEncodingSizeInBitsType`: one of the
@@ -5405,20 +5405,20 @@ enum {
 typedef int32_t xtce_float_encoding_size_in_bits_type;
 /* The values of xtce_float_encoding_size_in_bits_type. */
 enum {
-        /* `16`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V16 = 0,
-        /* `32`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V32 = 1,
-        /* `40`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V40 = 2,
-        /* `48`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V48 = 3,
-        /* `64`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V64 = 4,
-        /* `80`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V80 = 5,
-        /* `128`. */
-        XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V128 = 6,
+	/* `16`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V16 = 0,
+	/* `32`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V32 = 1,
+	/* `40`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V40 = 2,
+	/* `48`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V48 = 3,
+	/* `64`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V64 = 4,
+	/* `80`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V80 = 5,
+	/* `128`. */
+	XTCE_FLOAT_ENCODING_SIZE_IN_BITS_TYPE_V128 = 6,
 };
 
 /* A value of the XTCE type `FloatEncodingType`: one of the
@@ -5426,18 +5426,18 @@ enum {
 typedef int32_t xtce_float_encoding_type;
 /* The values of xtce_float_encoding_type. */
 enum {
-        /* `IEEE754_1985`. */
-        XTCE_FLOAT_ENCODING_TYPE_IEEE754_1985 = 0,
-        /* `IEEE754`. */
-        XTCE_FLOAT_ENCODING_TYPE_IEEE754 = 1,
-        /* `MILSTD_1750A`. */
-        XTCE_FLOAT_ENCODING_TYPE_MILSTD_1750_A = 2,
-        /* `DEC`. */
-        XTCE_FLOAT_ENCODING_TYPE_DEC = 3,
-        /* `IBM`. */
-        XTCE_FLOAT_ENCODING_TYPE_IBM = 4,
-        /* `TI`. */
-        XTCE_FLOAT_ENCODING_TYPE_TI = 5,
+	/* `IEEE754_1985`. */
+	XTCE_FLOAT_ENCODING_TYPE_IEEE754_1985 = 0,
+	/* `IEEE754`. */
+	XTCE_FLOAT_ENCODING_TYPE_IEEE754 = 1,
+	/* `MILSTD_1750A`. */
+	XTCE_FLOAT_ENCODING_TYPE_MILSTD_1750_A = 2,
+	/* `DEC`. */
+	XTCE_FLOAT_ENCODING_TYPE_DEC = 3,
+	/* `IBM`. */
+	XTCE_FLOAT_ENCODING_TYPE_IBM = 4,
+	/* `TI`. */
+	XTCE_FLOAT_ENCODING_TYPE_TI = 5,
 };
 
 /* A value of the XTCE type `FloatSizeInBitsType`: one of the
@@ -5445,12 +5445,12 @@ enum {
 typedef int32_t xtce_float_size_in_bits_type;
 /* The values of xtce_float_size_in_bits_type. */
 enum {
-        /* `32`. */
-        XTCE_FLOAT_SIZE_IN_BITS_TYPE_V32 = 0,
-        /* `64`. */
-        XTCE_FLOAT_SIZE_IN_BITS_TYPE_V64 = 1,
-        /* `128`. */
-        XTCE_FLOAT_SIZE_IN_BITS_TYPE_V128 = 2,
+	/* `32`. */
+	XTCE_FLOAT_SIZE_IN_BITS_TYPE_V32 = 0,
+	/* `64`. */
+	XTCE_FLOAT_SIZE_IN_BITS_TYPE_V64 = 1,
+	/* `128`. */
+	XTCE_FLOAT_SIZE_IN_BITS_TYPE_V128 = 2,
 };
 
 /* A value of the XTCE type `FloatingPointNotationType`: one of the
@@ -5458,12 +5458,12 @@ enum {
 typedef int32_t xtce_floating_point_notation_type;
 /* The values of xtce_floating_point_notation_type. */
 enum {
-        /* `normal`. */
-        XTCE_FLOATING_POINT_NOTATION_TYPE_NORMAL = 0,
-        /* `scientific`. */
-        XTCE_FLOATING_POINT_NOTATION_TYPE_SCIENTIFIC = 1,
-        /* `engineering`. */
-        XTCE_FLOATING_POINT_NOTATION_TYPE_ENGINEERING = 2,
+	/* `normal`. */
+	XTCE_FLOATING_POINT_NOTATION_TYPE_NORMAL = 0,
+	/* `scientific`. */
+	XTCE_FLOATING_POINT_NOTATION_TYPE_SCIENTIFIC = 1,
+	/* `engineering`. */
+	XTCE_FLOATING_POINT_NOTATION_TYPE_ENGINEERING = 2,
 };
 
 /* A value of the XTCE type `IntegerEncodingType`: one of the
@@ -5471,18 +5471,18 @@ enum {
 typedef int32_t xtce_integer_encoding_type;
 /* The values of xtce_integer_encoding_type. */
 enum {
-        /* `unsigned`. */
-        XTCE_INTEGER_ENCODING_TYPE_UNSIGNED = 0,
-        /* `signMagnitude`. */
-        XTCE_INTEGER_ENCODING_TYPE_SIGN_MAGNITUDE = 1,
-        /* `twosComplement`. */
-        XTCE_INTEGER_ENCODING_TYPE_TWOS_COMPLEMENT = 2,
-        /* `onesComplement`. */
-        XTCE_INTEGER_ENCODING_TYPE_ONES_COMPLEMENT = 3,
-        /* `BCD`. */
-        XTCE_INTEGER_ENCODING_TYPE_BCD = 4,
-        /* `packedBCD`. */
-        XTCE_INTEGER_ENCODING_TYPE_PACKED_BCD = 5,
+	/* `unsigned`. */
+	XTCE_INTEGER_ENCODING_TYPE_UNSIGNED = 0,
+	/* `signMagnitude`. */
+	XTCE_INTEGER_ENCODING_TYPE_SIGN_MAGNITUDE = 1,
+	/* `twosComplement`. */
+	XTCE_INTEGER_ENCODING_TYPE_TWOS_COMPLEMENT = 2,
+	/* `onesComplement`. */
+	XTCE_INTEGER_ENCODING_TYPE_ONES_COMPLEMENT = 3,
+	/* `BCD`. */
+	XTCE_INTEGER_ENCODING_TYPE_BCD = 4,
+	/* `packedBCD`. */
+	XTCE_INTEGER_ENCODING_TYPE_PACKED_BCD = 5,
 };
 
 /* A value of the XTCE type `MathOperatorsType`: one of the
@@ -5490,122 +5490,122 @@ enum {
 typedef int32_t xtce_math_operators_type;
 /* The values of xtce_math_operators_type. */
 enum {
-        /* `+`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY = 0,
-        /* `-`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY2 = 1,
-        /* `*`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY3 = 2,
-        /* `/`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY4 = 3,
-        /* `%`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY5 = 4,
-        /* `^`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY6 = 5,
-        /* `y^x`. */
-        XTCE_MATH_OPERATORS_TYPE_YX = 6,
-        /* `ln`. */
-        XTCE_MATH_OPERATORS_TYPE_LN = 7,
-        /* `log`. */
-        XTCE_MATH_OPERATORS_TYPE_LOG = 8,
-        /* `e^x`. */
-        XTCE_MATH_OPERATORS_TYPE_EX = 9,
-        /* `1/x`. */
-        XTCE_MATH_OPERATORS_TYPE_V1_X = 10,
-        /* `x!`. */
-        XTCE_MATH_OPERATORS_TYPE_X = 11,
-        /* `tan`. */
-        XTCE_MATH_OPERATORS_TYPE_TAN = 12,
-        /* `cos`. */
-        XTCE_MATH_OPERATORS_TYPE_COS = 13,
-        /* `sin`. */
-        XTCE_MATH_OPERATORS_TYPE_SIN = 14,
-        /* `atan`. */
-        XTCE_MATH_OPERATORS_TYPE_ATAN = 15,
-        /* `atan2`. */
-        XTCE_MATH_OPERATORS_TYPE_ATAN2 = 16,
-        /* `acos`. */
-        XTCE_MATH_OPERATORS_TYPE_ACOS = 17,
-        /* `asin`. */
-        XTCE_MATH_OPERATORS_TYPE_ASIN = 18,
-        /* `tanh`. */
-        XTCE_MATH_OPERATORS_TYPE_TANH = 19,
-        /* `cosh`. */
-        XTCE_MATH_OPERATORS_TYPE_COSH = 20,
-        /* `sinh`. */
-        XTCE_MATH_OPERATORS_TYPE_SINH = 21,
-        /* `atanh`. */
-        XTCE_MATH_OPERATORS_TYPE_ATANH = 22,
-        /* `acosh`. */
-        XTCE_MATH_OPERATORS_TYPE_ACOSH = 23,
-        /* `asinh`. */
-        XTCE_MATH_OPERATORS_TYPE_ASINH = 24,
-        /* `swap`. */
-        XTCE_MATH_OPERATORS_TYPE_SWAP = 25,
-        /* `drop`. */
-        XTCE_MATH_OPERATORS_TYPE_DROP = 26,
-        /* `dup`. */
-        XTCE_MATH_OPERATORS_TYPE_DUP = 27,
-        /* `over`. */
-        XTCE_MATH_OPERATORS_TYPE_OVER = 28,
-        /* `<<`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY7 = 29,
-        /* `>>`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY8 = 30,
-        /* `&`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY9 = 31,
-        /* `|`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY10 = 32,
-        /* `&&`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY11 = 33,
-        /* `||`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY12 = 34,
-        /* `!`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY13 = 35,
-        /* `abs`. */
-        XTCE_MATH_OPERATORS_TYPE_ABS = 36,
-        /* `div`. */
-        XTCE_MATH_OPERATORS_TYPE_DIV = 37,
-        /* `int`. */
-        XTCE_MATH_OPERATORS_TYPE_INT = 38,
-        /* `>`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY14 = 39,
-        /* `>=`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY15 = 40,
-        /* `<`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY16 = 41,
-        /* `<=`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY17 = 42,
-        /* `==`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY18 = 43,
-        /* `!=`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY19 = 44,
-        /* `min`. */
-        XTCE_MATH_OPERATORS_TYPE_MIN = 45,
-        /* `max`. */
-        XTCE_MATH_OPERATORS_TYPE_MAX = 46,
-        /* `xor`. */
-        XTCE_MATH_OPERATORS_TYPE_XOR = 47,
-        /* `~`. */
-        XTCE_MATH_OPERATORS_TYPE_EMPTY20 = 48,
+	/* `+`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY = 0,
+	/* `-`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY2 = 1,
+	/* `*`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY3 = 2,
+	/* `/`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY4 = 3,
+	/* `%`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY5 = 4,
+	/* `^`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY6 = 5,
+	/* `y^x`. */
+	XTCE_MATH_OPERATORS_TYPE_YX = 6,
+	/* `ln`. */
+	XTCE_MATH_OPERATORS_TYPE_LN = 7,
+	/* `log`. */
+	XTCE_MATH_OPERATORS_TYPE_LOG = 8,
+	/* `e^x`. */
+	XTCE_MATH_OPERATORS_TYPE_EX = 9,
+	/* `1/x`. */
+	XTCE_MATH_OPERATORS_TYPE_V1_X = 10,
+	/* `x!`. */
+	XTCE_MATH_OPERATORS_TYPE_X = 11,
+	/* `tan`. */
+	XTCE_MATH_OPERATORS_TYPE_TAN = 12,
+	/* `cos`. */
+	XTCE_MATH_OPERATORS_TYPE_COS = 13,
+	/* `sin`. */
+	XTCE_MATH_OPERATORS_TYPE_SIN = 14,
+	/* `atan`. */
+	XTCE_MATH_OPERATORS_TYPE_ATAN = 15,
+	/* `atan2`. */
+	XTCE_MATH_OPERATORS_TYPE_ATAN2 = 16,
+	/* `acos`. */
+	XTCE_MATH_OPERATORS_TYPE_ACOS = 17,
+	/* `asin`. */
+	XTCE_MATH_OPERATORS_TYPE_ASIN = 18,
+	/* `tanh`. */
+	XTCE_MATH_OPERATORS_TYPE_TANH = 19,
+	/* `cosh`. */
+	XTCE_MATH_OPERATORS_TYPE_COSH = 20,
+	/* `sinh`. */
+	XTCE_MATH_OPERATORS_TYPE_SINH = 21,
+	/* `atanh`. */
+	XTCE_MATH_OPERATORS_TYPE_ATANH = 22,
+	/* `acosh`. */
+	XTCE_MATH_OPERATORS_TYPE_ACOSH = 23,
+	/* `asinh`. */
+	XTCE_MATH_OPERATORS_TYPE_ASINH = 24,
+	/* `swap`. */
+	XTCE_MATH_OPERATORS_TYPE_SWAP = 25,
+	/* `drop`. */
+	XTCE_MATH_OPERATORS_TYPE_DROP = 26,
+	/* `dup`. */
+	XTCE_MATH_OPERATORS_TYPE_DUP = 27,
+	/* `over`. */
+	XTCE_MATH_OPERATORS_TYPE_OVER = 28,
+	/* `<<`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY7 = 29,
+	/* `>>`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY8 = 30,
+	/* `&`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY9 = 31,
+	/* `|`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY10 = 32,
+	/* `&&`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY11 = 33,
+	/* `||`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY12 = 34,
+	/* `!`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY13 = 35,
+	/* `abs`. */
+	XTCE_MATH_OPERATORS_TYPE_ABS = 36,
+	/* `div`. */
+	XTCE_MATH_OPERATORS_TYPE_DIV = 37,
+	/* `int`. */
+	XTCE_MATH_OPERATORS_TYPE_INT = 38,
+	/* `>`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY14 = 39,
+	/* `>=`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY15 = 40,
+	/* `<`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY16 = 41,
+	/* `<=`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY17 = 42,
+	/* `==`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY18 = 43,
+	/* `!=`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY19 = 44,
+	/* `min`. */
+	XTCE_MATH_OPERATORS_TYPE_MIN = 45,
+	/* `max`. */
+	XTCE_MATH_OPERATORS_TYPE_MAX = 46,
+	/* `xor`. */
+	XTCE_MATH_OPERATORS_TYPE_XOR = 47,
+	/* `~`. */
+	XTCE_MATH_OPERATORS_TYPE_EMPTY20 = 48,
 };
 
 /* A value of the XTCE type `PCMType`: one of the XTCE_PCM_TYPE_ constants. */
 typedef int32_t xtce_pcm_type;
 /* The values of xtce_pcm_type. */
 enum {
-        /* `NRZL`. */
-        XTCE_PCM_TYPE_NRZL = 0,
-        /* `NRZM`. */
-        XTCE_PCM_TYPE_NRZM = 1,
-        /* `NRZS`. */
-        XTCE_PCM_TYPE_NRZS = 2,
-        /* `BiPhaseL`. */
-        XTCE_PCM_TYPE_BI_PHASE_L = 3,
-        /* `BiPhaseM`. */
-        XTCE_PCM_TYPE_BI_PHASE_M = 4,
-        /* `BiPhaseS`. */
-        XTCE_PCM_TYPE_BI_PHASE_S = 5,
+	/* `NRZL`. */
+	XTCE_PCM_TYPE_NRZL = 0,
+	/* `NRZM`. */
+	XTCE_PCM_TYPE_NRZM = 1,
+	/* `NRZS`. */
+	XTCE_PCM_TYPE_NRZS = 2,
+	/* `BiPhaseL`. */
+	XTCE_PCM_TYPE_BI_PHASE_L = 3,
+	/* `BiPhaseM`. */
+	XTCE_PCM_TYPE_BI_PHASE_M = 4,
+	/* `BiPhaseS`. */
+	XTCE_PCM_TYPE_BI_PHASE_S = 5,
 };
 
 /* A value of the XTCE type `ParityFormType`: one of the
@@ -5613,10 +5613,10 @@ enum {
 typedef int32_t xtce_parity_form_type;
 /* The values of xtce_parity_form_type. */
 enum {
-        /* `Even`. */
-        XTCE_PARITY_FORM_TYPE_EVEN = 0,
-        /* `Odd`. */
-        XTCE_PARITY_FORM_TYPE_ODD = 1,
+	/* `Even`. */
+	XTCE_PARITY_FORM_TYPE_EVEN = 0,
+	/* `Odd`. */
+	XTCE_PARITY_FORM_TYPE_ODD = 1,
 };
 
 /* A value of the XTCE type `RadixType`: one of the XTCE_RADIX_TYPE_
@@ -5624,14 +5624,14 @@ enum {
 typedef int32_t xtce_radix_type;
 /* The values of xtce_radix_type. */
 enum {
-        /* `Decimal`. */
-        XTCE_RADIX_TYPE_DECIMAL = 0,
-        /* `Hexadecimal`. */
-        XTCE_RADIX_TYPE_HEXADECIMAL = 1,
-        /* `Octal`. */
-        XTCE_RADIX_TYPE_OCTAL = 2,
-        /* `Binary`. */
-        XTCE_RADIX_TYPE_BINARY = 3,
+	/* `Decimal`. */
+	XTCE_RADIX_TYPE_DECIMAL = 0,
+	/* `Hexadecimal`. */
+	XTCE_RADIX_TYPE_HEXADECIMAL = 1,
+	/* `Octal`. */
+	XTCE_RADIX_TYPE_OCTAL = 2,
+	/* `Binary`. */
+	XTCE_RADIX_TYPE_BINARY = 3,
 };
 
 /* A value of the XTCE type `RangeFormType`: one of the XTCE_RANGE_FORM_TYPE_
@@ -5639,10 +5639,10 @@ enum {
 typedef int32_t xtce_range_form_type;
 /* The values of xtce_range_form_type. */
 enum {
-        /* `outside`. */
-        XTCE_RANGE_FORM_TYPE_OUTSIDE = 0,
-        /* `inside`. */
-        XTCE_RANGE_FORM_TYPE_INSIDE = 1,
+	/* `outside`. */
+	XTCE_RANGE_FORM_TYPE_OUTSIDE = 0,
+	/* `inside`. */
+	XTCE_RANGE_FORM_TYPE_INSIDE = 1,
 };
 
 /* A value of the XTCE type `ReferenceLocationType`: one of the
@@ -5650,14 +5650,14 @@ enum {
 typedef int32_t xtce_reference_location_type;
 /* The values of xtce_reference_location_type. */
 enum {
-        /* `containerStart`. */
-        XTCE_REFERENCE_LOCATION_TYPE_CONTAINER_START = 0,
-        /* `containerEnd`. */
-        XTCE_REFERENCE_LOCATION_TYPE_CONTAINER_END = 1,
-        /* `previousEntry`. */
-        XTCE_REFERENCE_LOCATION_TYPE_PREVIOUS_ENTRY = 2,
-        /* `nextEntry`. */
-        XTCE_REFERENCE_LOCATION_TYPE_NEXT_ENTRY = 3,
+	/* `containerStart`. */
+	XTCE_REFERENCE_LOCATION_TYPE_CONTAINER_START = 0,
+	/* `containerEnd`. */
+	XTCE_REFERENCE_LOCATION_TYPE_CONTAINER_END = 1,
+	/* `previousEntry`. */
+	XTCE_REFERENCE_LOCATION_TYPE_PREVIOUS_ENTRY = 2,
+	/* `nextEntry`. */
+	XTCE_REFERENCE_LOCATION_TYPE_NEXT_ENTRY = 3,
 };
 
 /* A value of the XTCE type `ReferencePointType`: one of the
@@ -5665,10 +5665,10 @@ enum {
 typedef int32_t xtce_reference_point_type;
 /* The values of xtce_reference_point_type. */
 enum {
-        /* `start`. */
-        XTCE_REFERENCE_POINT_TYPE_START = 0,
-        /* `end`. */
-        XTCE_REFERENCE_POINT_TYPE_END = 1,
+	/* `start`. */
+	XTCE_REFERENCE_POINT_TYPE_START = 0,
+	/* `end`. */
+	XTCE_REFERENCE_POINT_TYPE_END = 1,
 };
 
 /* A value of the XTCE type `StringEncodingType`: one of the
@@ -5676,26 +5676,26 @@ enum {
 typedef int32_t xtce_string_encoding_type;
 /* The values of xtce_string_encoding_type. */
 enum {
-        /* `US-ASCII`. */
-        XTCE_STRING_ENCODING_TYPE_USASCII = 0,
-        /* `ISO-8859-1`. */
-        XTCE_STRING_ENCODING_TYPE_ISO_8859_1 = 1,
-        /* `Windows-1252`. */
-        XTCE_STRING_ENCODING_TYPE_WINDOWS_1252 = 2,
-        /* `UTF-8`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_8 = 3,
-        /* `UTF-16`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_16 = 4,
-        /* `UTF-16LE`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_16_LE = 5,
-        /* `UTF-16BE`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_16_BE = 6,
-        /* `UTF-32`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_32 = 7,
-        /* `UTF-32LE`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_32_LE = 8,
-        /* `UTF-32BE`. */
-        XTCE_STRING_ENCODING_TYPE_UTF_32_BE = 9,
+	/* `US-ASCII`. */
+	XTCE_STRING_ENCODING_TYPE_USASCII = 0,
+	/* `ISO-8859-1`. */
+	XTCE_STRING_ENCODING_TYPE_ISO_8859_1 = 1,
+	/* `Windows-1252`. */
+	XTCE_STRING_ENCODING_TYPE_WINDOWS_1252 = 2,
+	/* `UTF-8`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_8 = 3,
+	/* `UTF-16`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_16 = 4,
+	/* `UTF-16LE`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_16_LE = 5,
+	/* `UTF-16BE`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_16_BE = 6,
+	/* `UTF-32`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_32 = 7,
+	/* `UTF-32LE`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_32_LE = 8,
+	/* `UTF-32BE`. */
+	XTCE_STRING_ENCODING_TYPE_UTF_32_BE = 9,
 };
 
 /* A value of the XTCE type `SystemTypeType`: one of the
@@ -5703,14 +5703,14 @@ enum {
 typedef int32_t xtce_system_type_type;
 /* The values of xtce_system_type_type. */
 enum {
-        /* `asset`. */
-        XTCE_SYSTEM_TYPE_TYPE_ASSET = 0,
-        /* `assetGroup`. */
-        XTCE_SYSTEM_TYPE_TYPE_ASSET_GROUP = 1,
-        /* `assetComponent`. */
-        XTCE_SYSTEM_TYPE_TYPE_ASSET_COMPONENT = 2,
-        /* `unknown`. */
-        XTCE_SYSTEM_TYPE_TYPE_UNKNOWN = 3,
+	/* `asset`. */
+	XTCE_SYSTEM_TYPE_TYPE_ASSET = 0,
+	/* `assetGroup`. */
+	XTCE_SYSTEM_TYPE_TYPE_ASSET_GROUP = 1,
+	/* `assetComponent`. */
+	XTCE_SYSTEM_TYPE_TYPE_ASSET_COMPONENT = 2,
+	/* `unknown`. */
+	XTCE_SYSTEM_TYPE_TYPE_UNKNOWN = 3,
 };
 
 /* A value of the XTCE type `TelemetryDataSourceType`: one of the
@@ -5718,16 +5718,16 @@ enum {
 typedef int32_t xtce_telemetry_data_source_type;
 /* The values of xtce_telemetry_data_source_type. */
 enum {
-        /* `telemetered`. */
-        XTCE_TELEMETRY_DATA_SOURCE_TYPE_TELEMETERED = 0,
-        /* `derived`. */
-        XTCE_TELEMETRY_DATA_SOURCE_TYPE_DERIVED = 1,
-        /* `constant`. */
-        XTCE_TELEMETRY_DATA_SOURCE_TYPE_CONSTANT = 2,
-        /* `local`. */
-        XTCE_TELEMETRY_DATA_SOURCE_TYPE_LOCAL = 3,
-        /* `ground`. */
-        XTCE_TELEMETRY_DATA_SOURCE_TYPE_GROUND = 4,
+	/* `telemetered`. */
+	XTCE_TELEMETRY_DATA_SOURCE_TYPE_TELEMETERED = 0,
+	/* `derived`. */
+	XTCE_TELEMETRY_DATA_SOURCE_TYPE_DERIVED = 1,
+	/* `constant`. */
+	XTCE_TELEMETRY_DATA_SOURCE_TYPE_CONSTANT = 2,
+	/* `local`. */
+	XTCE_TELEMETRY_DATA_SOURCE_TYPE_LOCAL = 3,
+	/* `ground`. */
+	XTCE_TELEMETRY_DATA_SOURCE_TYPE_GROUND = 4,
 };
 
 /* A value of the XTCE type `TimeAssociationUnitType`: one of the
@@ -5735,26 +5735,26 @@ enum {
 typedef int32_t xtce_time_association_unit_type;
 /* The values of xtce_time_association_unit_type. */
 enum {
-        /* `seconds`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_SECONDS = 0,
-        /* `milliseconds`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_MILLISECONDS = 1,
-        /* `microseconds`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_MICROSECONDS = 2,
-        /* `nanoseconds`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_NANOSECONDS = 3,
-        /* `picoseconds`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_PICOSECONDS = 4,
-        /* `minutes`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_MINUTES = 5,
-        /* `hours`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_HOURS = 6,
-        /* `days`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_DAYS = 7,
-        /* `months`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_MONTHS = 8,
-        /* `years`. */
-        XTCE_TIME_ASSOCIATION_UNIT_TYPE_YEARS = 9,
+	/* `seconds`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_SECONDS = 0,
+	/* `milliseconds`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_MILLISECONDS = 1,
+	/* `microseconds`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_MICROSECONDS = 2,
+	/* `nanoseconds`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_NANOSECONDS = 3,
+	/* `picoseconds`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_PICOSECONDS = 4,
+	/* `minutes`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_MINUTES = 5,
+	/* `hours`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_HOURS = 6,
+	/* `days`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_DAYS = 7,
+	/* `months`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_MONTHS = 8,
+	/* `years`. */
+	XTCE_TIME_ASSOCIATION_UNIT_TYPE_YEARS = 9,
 };
 
 /* A value of the XTCE type `TimeUnitsType`: one of the XTCE_TIME_UNITS_TYPE_
@@ -5762,26 +5762,26 @@ enum {
 typedef int32_t xtce_time_units_type;
 /* The values of xtce_time_units_type. */
 enum {
-        /* `seconds`. */
-        XTCE_TIME_UNITS_TYPE_SECONDS = 0,
-        /* `milliseconds`. */
-        XTCE_TIME_UNITS_TYPE_MILLISECONDS = 1,
-        /* `microseconds`. */
-        XTCE_TIME_UNITS_TYPE_MICROSECONDS = 2,
-        /* `nanoseconds`. */
-        XTCE_TIME_UNITS_TYPE_NANOSECONDS = 3,
-        /* `picoseconds`. */
-        XTCE_TIME_UNITS_TYPE_PICOSECONDS = 4,
-        /* `minutes`. */
-        XTCE_TIME_UNITS_TYPE_MINUTES = 5,
-        /* `hours`. */
-        XTCE_TIME_UNITS_TYPE_HOURS = 6,
-        /* `days`. */
-        XTCE_TIME_UNITS_TYPE_DAYS = 7,
-        /* `months`. */
-        XTCE_TIME_UNITS_TYPE_MONTHS = 8,
-        /* `years`. */
-        XTCE_TIME_UNITS_TYPE_YEARS = 9,
+	/* `seconds`. */
+	XTCE_TIME_UNITS_TYPE_SECONDS = 0,
+	/* `milliseconds`. */
+	XTCE_TIME_UNITS_TYPE_MILLISECONDS = 1,
+	/* `microseconds`. */
+	XTCE_TIME_UNITS_TYPE_MICROSECONDS = 2,
+	/* `nanoseconds`. */
+	XTCE_TIME_UNITS_TYPE_NANOSECONDS = 3,
+	/* `picoseconds`. */
+	XTCE_TIME_UNITS_TYPE_PICOSECONDS = 4,
+	/* `minutes`. */
+	XTCE_TIME_UNITS_TYPE_MINUTES = 5,
+	/* `hours`. */
+	XTCE_TIME_UNITS_TYPE_HOURS = 6,
+	/* `days`. */
+	XTCE_TIME_UNITS_TYPE_DAYS = 7,
+	/* `months`. */
+	XTCE_TIME_UNITS_TYPE_MONTHS = 8,
+	/* `years`. */
+	XTCE_TIME_UNITS_TYPE_YEARS = 9,
 };
 
 /* A value of the XTCE type `TimeWindowIsRelativeToType`: one of the
@@ -5789,10 +5789,10 @@ enum {
 typedef int32_t xtce_time_window_is_relative_to_type;
 /* The values of xtce_time_window_is_relative_to_type. */
 enum {
-        /* `commandRelease`. */
-        XTCE_TIME_WINDOW_IS_RELATIVE_TO_TYPE_COMMAND_RELEASE = 0,
-        /* `timeLastVerifierPassed`. */
-        XTCE_TIME_WINDOW_IS_RELATIVE_TO_TYPE_TIME_LAST_VERIFIER_PASSED = 1,
+	/* `commandRelease`. */
+	XTCE_TIME_WINDOW_IS_RELATIVE_TO_TYPE_COMMAND_RELEASE = 0,
+	/* `timeLastVerifierPassed`. */
+	XTCE_TIME_WINDOW_IS_RELATIVE_TO_TYPE_TIME_LAST_VERIFIER_PASSED = 1,
 };
 
 /* A value of the XTCE type `UnitFormType`: one of the XTCE_UNIT_FORM_TYPE_
@@ -5800,12 +5800,12 @@ enum {
 typedef int32_t xtce_unit_form_type;
 /* The values of xtce_unit_form_type. */
 enum {
-        /* `calibrated`. */
-        XTCE_UNIT_FORM_TYPE_CALIBRATED = 0,
-        /* `uncalibrated`. */
-        XTCE_UNIT_FORM_TYPE_UNCALIBRATED = 1,
-        /* `raw`. */
-        XTCE_UNIT_FORM_TYPE_RAW = 2,
+	/* `calibrated`. */
+	XTCE_UNIT_FORM_TYPE_CALIBRATED = 0,
+	/* `uncalibrated`. */
+	XTCE_UNIT_FORM_TYPE_UNCALIBRATED = 1,
+	/* `raw`. */
+	XTCE_UNIT_FORM_TYPE_RAW = 2,
 };
 
 /* A value of the XTCE type `ValidationStatusType`: one of the
@@ -5813,20 +5813,20 @@ enum {
 typedef int32_t xtce_validation_status_type;
 /* The values of xtce_validation_status_type. */
 enum {
-        /* `Unknown`. */
-        XTCE_VALIDATION_STATUS_TYPE_UNKNOWN = 0,
-        /* `Working`. */
-        XTCE_VALIDATION_STATUS_TYPE_WORKING = 1,
-        /* `Draft`. */
-        XTCE_VALIDATION_STATUS_TYPE_DRAFT = 2,
-        /* `Test`. */
-        XTCE_VALIDATION_STATUS_TYPE_TEST = 3,
-        /* `Validated`. */
-        XTCE_VALIDATION_STATUS_TYPE_VALIDATED = 4,
-        /* `Released`. */
-        XTCE_VALIDATION_STATUS_TYPE_RELEASED = 5,
-        /* `Withdrawn`. */
-        XTCE_VALIDATION_STATUS_TYPE_WITHDRAWN = 6,
+	/* `Unknown`. */
+	XTCE_VALIDATION_STATUS_TYPE_UNKNOWN = 0,
+	/* `Working`. */
+	XTCE_VALIDATION_STATUS_TYPE_WORKING = 1,
+	/* `Draft`. */
+	XTCE_VALIDATION_STATUS_TYPE_DRAFT = 2,
+	/* `Test`. */
+	XTCE_VALIDATION_STATUS_TYPE_TEST = 3,
+	/* `Validated`. */
+	XTCE_VALIDATION_STATUS_TYPE_VALIDATED = 4,
+	/* `Released`. */
+	XTCE_VALIDATION_STATUS_TYPE_RELEASED = 5,
+	/* `Withdrawn`. */
+	XTCE_VALIDATION_STATUS_TYPE_WITHDRAWN = 6,
 };
 
 /* A value of the XTCE type `VerifierEnumerationType`: one of the
@@ -5834,5858 +5834,5858 @@ enum {
 typedef int32_t xtce_verifier_enumeration_type;
 /* The values of xtce_verifier_enumeration_type. */
 enum {
-        /* `release`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_RELEASE = 0,
-        /* `transferredToRange`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_TRANSFERRED_TO_RANGE = 1,
-        /* `sentFromRange`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_SENT_FROM_RANGE = 2,
-        /* `received`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_RECEIVED = 3,
-        /* `accepted`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_ACCEPTED = 4,
-        /* `queued`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_QUEUED = 5,
-        /* `executing`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_EXECUTING = 6,
-        /* `complete`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_COMPLETE = 7,
-        /* `failed`. */
-        XTCE_VERIFIER_ENUMERATION_TYPE_FAILED = 8,
+	/* `release`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_RELEASE = 0,
+	/* `transferredToRange`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_TRANSFERRED_TO_RANGE = 1,
+	/* `sentFromRange`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_SENT_FROM_RANGE = 2,
+	/* `received`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_RECEIVED = 3,
+	/* `accepted`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_ACCEPTED = 4,
+	/* `queued`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_QUEUED = 5,
+	/* `executing`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_EXECUTING = 6,
+	/* `complete`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_COMPLETE = 7,
+	/* `failed`. */
+	XTCE_VERIFIER_ENUMERATION_TYPE_FAILED = 8,
 };
 
 /* An element of the XTCE type `ParameterInstanceRefType`. */
 typedef struct xtce_parameter_instance_ref_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `instance` attribute. NULL if it isn't given. */
-        int64_t* instance;
-        /* The `useCalibratedValue` attribute. NULL if it isn't given. */
-        bool* use_calibrated_value;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `instance` attribute. NULL if it isn't given. */
+	int64_t* instance;
+	/* The `useCalibratedValue` attribute. NULL if it isn't given. */
+	bool* use_calibrated_value;
 } xtce_parameter_instance_ref_type;
 
 /* The kinds of a xtce_comparison_check_choice: which alternative it holds. */
 enum {
-        /* It holds a `ParameterInstanceRef` element. */
-        XTCE_COMPARISON_CHECK_CHOICE_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `Value` element. */
-        XTCE_COMPARISON_CHECK_CHOICE_VALUE = 1,
+	/* It holds a `ParameterInstanceRef` element. */
+	XTCE_COMPARISON_CHECK_CHOICE_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `Value` element. */
+	XTCE_COMPARISON_CHECK_CHOICE_VALUE = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ComparisonCheckType`. */
 typedef struct xtce_comparison_check_choice {
-        /* Which alternative it holds: a XTCE_COMPARISON_CHECK_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ParameterInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref;
-        /* The `Value` element, if it is the one held; else NULL. */
-        char* value;
+	/* Which alternative it holds: a XTCE_COMPARISON_CHECK_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ParameterInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref;
+	/* The `Value` element, if it is the one held; else NULL. */
+	char* value;
 } xtce_comparison_check_choice;
 
 /* An element of the XTCE type `ComparisonCheckType`. */
 typedef struct xtce_comparison_check_type {
-        /* The `ParameterInstanceRef` element. */
-        xtce_parameter_instance_ref_type parameter_instance_ref;
-        /* The `ComparisonOperator` element. */
-        xtce_comparison_operators_type comparison_operator;
-        /* One of: `ParameterInstanceRef` or `Value`. */
-        xtce_comparison_check_choice choice;
+	/* The `ParameterInstanceRef` element. */
+	xtce_parameter_instance_ref_type parameter_instance_ref;
+	/* The `ComparisonOperator` element. */
+	xtce_comparison_operators_type comparison_operator;
+	/* One of: `ParameterInstanceRef` or `Value`. */
+	xtce_comparison_check_choice choice;
 } xtce_comparison_check_type;
 
 /* The kinds of a xtce_an_ded_conditions_choice: which alternative it holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_AN_DED_CONDITIONS_CHOICE_CONDITION = 0,
-        /* It holds a `ORedConditions` element. */
-        XTCE_AN_DED_CONDITIONS_CHOICE_O_RED_CONDITIONS = 1,
+	/* It holds a `Condition` element. */
+	XTCE_AN_DED_CONDITIONS_CHOICE_CONDITION = 0,
+	/* It holds a `ORedConditions` element. */
+	XTCE_AN_DED_CONDITIONS_CHOICE_O_RED_CONDITIONS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ANDedConditionsType`. */
 typedef struct xtce_an_ded_conditions_choice {
-        /* Which alternative it holds: a XTCE_AN_DED_CONDITIONS_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_comparison_check_type* condition;
-        /* The `ORedConditions` element, if it is the one held; else NULL. */
-        xtce_o_red_conditions_type* o_red_conditions;
+	/* Which alternative it holds: a XTCE_AN_DED_CONDITIONS_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_comparison_check_type* condition;
+	/* The `ORedConditions` element, if it is the one held; else NULL. */
+	xtce_o_red_conditions_type* o_red_conditions;
 } xtce_an_ded_conditions_choice;
 
 /* An element of the XTCE type `ANDedConditionsType`. */
 typedef struct xtce_an_ded_conditions_type {
-        /* One of: `Condition` or `ORedConditions`. At least 2, `items_len`
-         * of them. */
-        xtce_an_ded_conditions_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Condition` or `ORedConditions`. At least 2, `items_len`
+	 * of them. */
+	xtce_an_ded_conditions_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_an_ded_conditions_type;
 
 /* The kinds of a xtce_o_red_conditions_choice: which alternative it holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_O_RED_CONDITIONS_CHOICE_CONDITION = 0,
-        /* It holds a `ANDedConditions` element. */
-        XTCE_O_RED_CONDITIONS_CHOICE_AN_DED_CONDITIONS = 1,
+	/* It holds a `Condition` element. */
+	XTCE_O_RED_CONDITIONS_CHOICE_CONDITION = 0,
+	/* It holds a `ANDedConditions` element. */
+	XTCE_O_RED_CONDITIONS_CHOICE_AN_DED_CONDITIONS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ORedConditionsType`. */
 typedef struct xtce_o_red_conditions_choice {
-        /* Which alternative it holds: a XTCE_O_RED_CONDITIONS_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_comparison_check_type* condition;
-        /* The `ANDedConditions` element, if it is the one held; else NULL. */
-        xtce_an_ded_conditions_type* an_ded_conditions;
+	/* Which alternative it holds: a XTCE_O_RED_CONDITIONS_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_comparison_check_type* condition;
+	/* The `ANDedConditions` element, if it is the one held; else NULL. */
+	xtce_an_ded_conditions_type* an_ded_conditions;
 } xtce_o_red_conditions_choice;
 
 /* An element of the XTCE type `ORedConditionsType`. */
 typedef struct xtce_o_red_conditions_type {
-        /* One of: `Condition` or `ANDedConditions`. At least 2, `items_len`
-         * of them. */
-        xtce_o_red_conditions_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Condition` or `ANDedConditions`. At least 2, `items_len`
+	 * of them. */
+	xtce_o_red_conditions_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_o_red_conditions_type;
 
 /* An element of the XTCE type `AliasType`. */
 typedef struct xtce_alias_type {
-        /* The `nameSpace` attribute. */
-        char* name_space;
-        /* The `alias` attribute. */
-        char* alias;
+	/* The `nameSpace` attribute. */
+	char* name_space;
+	/* The `alias` attribute. */
+	char* alias;
 } xtce_alias_type;
 
 /* An element of the XTCE type `AliasSetType`. */
 typedef struct xtce_alias_set_type {
-        /* The `Alias` element. At least 1, `alias_len` of them. */
-        xtce_alias_type* alias;
-        /* How many `alias` there are. */
-        size_t alias_len;
+	/* The `Alias` element. At least 1, `alias_len` of them. */
+	xtce_alias_type* alias;
+	/* How many `alias` there are. */
+	size_t alias_len;
 } xtce_alias_set_type;
 
 /* An element of the XTCE type `AncillaryDataType`. */
 typedef struct xtce_ancillary_data_type {
-        /* The `name` attribute. */
-        char* name;
-        /* The `mimeType` attribute. NULL if it isn't given. */
-        char* mime_type;
-        /* The `href` attribute. NULL if it isn't given. */
-        char* href;
-        /* The element's text. */
-        char* value;
+	/* The `name` attribute. */
+	char* name;
+	/* The `mimeType` attribute. NULL if it isn't given. */
+	char* mime_type;
+	/* The `href` attribute. NULL if it isn't given. */
+	char* href;
+	/* The element's text. */
+	char* value;
 } xtce_ancillary_data_type;
 
 /* An element of the XTCE type `AncillaryDataSetType`. */
 typedef struct xtce_ancillary_data_set_type {
-        /* The `AncillaryData` element. At least 1, `ancillary_data_len` of
-         * them. */
-        xtce_ancillary_data_type* ancillary_data;
-        /* How many `ancillary_data` there are. */
-        size_t ancillary_data_len;
+	/* The `AncillaryData` element. At least 1, `ancillary_data_len` of
+	 * them. */
+	xtce_ancillary_data_type* ancillary_data;
+	/* How many `ancillary_data` there are. */
+	size_t ancillary_data_len;
 } xtce_ancillary_data_set_type;
 
 /* An element of the XTCE type `AlgorithmTextType`. */
 typedef struct xtce_algorithm_text_type {
-        /* The `language` attribute. NULL if it isn't given. */
-        char* language;
-        /* The element's text. */
-        char* value;
+	/* The `language` attribute. NULL if it isn't given. */
+	char* language;
+	/* The element's text. */
+	char* value;
 } xtce_algorithm_text_type;
 
 /* An element of the XTCE type `ExternalAlgorithmType`. */
 typedef struct xtce_external_algorithm_type {
-        /* The `implementationName` attribute. */
-        char* implementation_name;
-        /* The `algorithmLocation` attribute. */
-        char* algorithm_location;
+	/* The `implementationName` attribute. */
+	char* implementation_name;
+	/* The `algorithmLocation` attribute. */
+	char* algorithm_location;
 } xtce_external_algorithm_type;
 
 /* An element of the XTCE type `ExternalAlgorithmSetType`. */
 typedef struct xtce_external_algorithm_set_type {
-        /* The `ExternalAlgorithm` element. At least 1,
-         * `external_algorithm_len` of them. */
-        xtce_external_algorithm_type* external_algorithm;
-        /* How many `external_algorithm` there are. */
-        size_t external_algorithm_len;
+	/* The `ExternalAlgorithm` element. At least 1,
+	 * `external_algorithm_len` of them. */
+	xtce_external_algorithm_type* external_algorithm;
+	/* How many `external_algorithm` there are. */
+	size_t external_algorithm_len;
 } xtce_external_algorithm_set_type;
 
 /* An element of the XTCE type `InputParameterInstanceRefType`. */
 typedef struct xtce_input_parameter_instance_ref_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `instance` attribute. NULL if it isn't given. */
-        int64_t* instance;
-        /* The `useCalibratedValue` attribute. NULL if it isn't given. */
-        bool* use_calibrated_value;
-        /* The `inputName` attribute. NULL if it isn't given. */
-        char* input_name;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `instance` attribute. NULL if it isn't given. */
+	int64_t* instance;
+	/* The `useCalibratedValue` attribute. NULL if it isn't given. */
+	bool* use_calibrated_value;
+	/* The `inputName` attribute. NULL if it isn't given. */
+	char* input_name;
 } xtce_input_parameter_instance_ref_type;
 
 /* An element of the XTCE type `ConstantType`. */
 typedef struct xtce_constant_type {
-        /* The `constantName` attribute. */
-        char* constant_name;
-        /* The `value` attribute. */
-        char* value;
+	/* The `constantName` attribute. */
+	char* constant_name;
+	/* The `value` attribute. */
+	char* value;
 } xtce_constant_type;
 
 /* The kinds of a xtce_input_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `InputParameterInstanceRef` element. */
-        XTCE_INPUT_SET_CHOICE_INPUT_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `Constant` element. */
-        XTCE_INPUT_SET_CHOICE_CONSTANT = 1,
+	/* It holds a `InputParameterInstanceRef` element. */
+	XTCE_INPUT_SET_CHOICE_INPUT_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `Constant` element. */
+	XTCE_INPUT_SET_CHOICE_CONSTANT = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `InputSetType`. */
 typedef struct xtce_input_set_choice {
-        /* Which alternative it holds: a XTCE_INPUT_SET_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `InputParameterInstanceRef` element, if it is the one held;
-         * else NULL. */
-        xtce_input_parameter_instance_ref_type* input_parameter_instance_ref;
-        /* The `Constant` element, if it is the one held; else NULL. */
-        xtce_constant_type* constant;
+	/* Which alternative it holds: a XTCE_INPUT_SET_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `InputParameterInstanceRef` element, if it is the one held;
+	 * else NULL. */
+	xtce_input_parameter_instance_ref_type* input_parameter_instance_ref;
+	/* The `Constant` element, if it is the one held; else NULL. */
+	xtce_constant_type* constant;
 } xtce_input_set_choice;
 
 /* An element of the XTCE type `InputSetType`. */
 typedef struct xtce_input_set_type {
-        /* One of: `InputParameterInstanceRef` or `Constant`. At least 1,
-         * `items_len` of them. */
-        xtce_input_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `InputParameterInstanceRef` or `Constant`. At least 1,
+	 * `items_len` of them. */
+	xtce_input_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_input_set_type;
 
 /* An element of the XTCE type `InputAlgorithmType`. */
 typedef struct xtce_input_algorithm_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `AlgorithmText` element. NULL if there is none. */
-        xtce_algorithm_text_type* algorithm_text;
-        /* The `ExternalAlgorithmSet` element. NULL if there is none. */
-        xtce_external_algorithm_set_type* external_algorithm_set;
-        /* The `InputSet` element. NULL if there is none. */
-        xtce_input_set_type* input_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `AlgorithmText` element. NULL if there is none. */
+	xtce_algorithm_text_type* algorithm_text;
+	/* The `ExternalAlgorithmSet` element. NULL if there is none. */
+	xtce_external_algorithm_set_type* external_algorithm_set;
+	/* The `InputSet` element. NULL if there is none. */
+	xtce_input_set_type* input_set;
 } xtce_input_algorithm_type;
 
 /* An element of the XTCE type `ChecksumType`. */
 typedef struct xtce_checksum_type {
-        /* The `bitsFromReference` attribute. NULL if it isn't given. */
-        int64_t* bits_from_reference;
-        /* The `reference` attribute. NULL if it isn't given. */
-        xtce_reference_point_type* reference;
-        /* The `name` attribute. */
-        xtce_checksumname_type name;
-        /* The `hashSizeInBits` attribute. NULL if it isn't given. */
-        int64_t* hash_size_in_bits;
-        /* The `parameterRef` attribute. NULL if it isn't given. */
-        char* parameter_ref;
-        /* The `InputAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* input_algorithm;
+	/* The `bitsFromReference` attribute. NULL if it isn't given. */
+	int64_t* bits_from_reference;
+	/* The `reference` attribute. NULL if it isn't given. */
+	xtce_reference_point_type* reference;
+	/* The `name` attribute. */
+	xtce_checksumname_type name;
+	/* The `hashSizeInBits` attribute. NULL if it isn't given. */
+	int64_t* hash_size_in_bits;
+	/* The `parameterRef` attribute. NULL if it isn't given. */
+	char* parameter_ref;
+	/* The `InputAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* input_algorithm;
 } xtce_checksum_type;
 
 /* An element of the XTCE type `CRCType`. */
 typedef struct xtce_crc_type {
-        /* The `width` attribute. */
-        int64_t width;
-        /* The `reflectData` attribute. NULL if it isn't given. */
-        bool* reflect_data;
-        /* The `reflectRemainder` attribute. NULL if it isn't given. */
-        bool* reflect_remainder;
-        /* The `direction` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* direction;
-        /* The `bitsFromReference` attribute. NULL if it isn't given. */
-        int64_t* bits_from_reference;
-        /* The `reference` attribute. NULL if it isn't given. */
-        xtce_reference_point_type* reference;
-        /* The `parameterRef` attribute. NULL if it isn't given. */
-        char* parameter_ref;
-        /* The `Polynomial` element. */
-        char* polynomial;
-        /* The `InitRemainder` element. NULL if there is none. */
-        char* init_remainder;
-        /* The `FinalXOR` element. NULL if there is none. */
-        char* final_xor;
+	/* The `width` attribute. */
+	int64_t width;
+	/* The `reflectData` attribute. NULL if it isn't given. */
+	bool* reflect_data;
+	/* The `reflectRemainder` attribute. NULL if it isn't given. */
+	bool* reflect_remainder;
+	/* The `direction` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* direction;
+	/* The `bitsFromReference` attribute. NULL if it isn't given. */
+	int64_t* bits_from_reference;
+	/* The `reference` attribute. NULL if it isn't given. */
+	xtce_reference_point_type* reference;
+	/* The `parameterRef` attribute. NULL if it isn't given. */
+	char* parameter_ref;
+	/* The `Polynomial` element. */
+	char* polynomial;
+	/* The `InitRemainder` element. NULL if there is none. */
+	char* init_remainder;
+	/* The `FinalXOR` element. NULL if there is none. */
+	char* final_xor;
 } xtce_crc_type;
 
 /* An element of the XTCE type `XORType`. */
 typedef struct xtce_xor_type {
-        /* The `bitsFromReference` attribute. NULL if it isn't given. */
-        int64_t* bits_from_reference;
-        /* The `reference` attribute. NULL if it isn't given. */
-        xtce_reference_point_type* reference;
-        /* The `parameterRef` attribute. NULL if it isn't given. */
-        char* parameter_ref;
+	/* The `bitsFromReference` attribute. NULL if it isn't given. */
+	int64_t* bits_from_reference;
+	/* The `reference` attribute. NULL if it isn't given. */
+	xtce_reference_point_type* reference;
+	/* The `parameterRef` attribute. NULL if it isn't given. */
+	char* parameter_ref;
 } xtce_xor_type;
 
 /* An element of the XTCE type `ParityType`. */
 typedef struct xtce_parity_type {
-        /* The `type` attribute. */
-        xtce_parity_form_type type_;
-        /* The `bitsFromReference` attribute. NULL if it isn't given. */
-        int64_t* bits_from_reference;
-        /* The `reference` attribute. NULL if it isn't given. */
-        xtce_reference_point_type* reference;
-        /* The `parameterRef` attribute. NULL if it isn't given. */
-        char* parameter_ref;
+	/* The `type` attribute. */
+	xtce_parity_form_type type_;
+	/* The `bitsFromReference` attribute. NULL if it isn't given. */
+	int64_t* bits_from_reference;
+	/* The `reference` attribute. NULL if it isn't given. */
+	xtce_reference_point_type* reference;
+	/* The `parameterRef` attribute. NULL if it isn't given. */
+	char* parameter_ref;
 } xtce_parity_type;
 
 /* The kinds of a xtce_error_detect_correct_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Checksum` element. */
-        XTCE_ERROR_DETECT_CORRECT_CHOICE_CHECKSUM = 0,
-        /* It holds a `CRC` element. */
-        XTCE_ERROR_DETECT_CORRECT_CHOICE_CRC = 1,
-        /* It holds a `XOR` element. */
-        XTCE_ERROR_DETECT_CORRECT_CHOICE_XOR = 2,
-        /* It holds a `Parity` element. */
-        XTCE_ERROR_DETECT_CORRECT_CHOICE_PARITY = 3,
+	/* It holds a `Checksum` element. */
+	XTCE_ERROR_DETECT_CORRECT_CHOICE_CHECKSUM = 0,
+	/* It holds a `CRC` element. */
+	XTCE_ERROR_DETECT_CORRECT_CHOICE_CRC = 1,
+	/* It holds a `XOR` element. */
+	XTCE_ERROR_DETECT_CORRECT_CHOICE_XOR = 2,
+	/* It holds a `Parity` element. */
+	XTCE_ERROR_DETECT_CORRECT_CHOICE_PARITY = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `ErrorDetectCorrectType`. */
 typedef struct xtce_error_detect_correct_choice {
-        /* Which alternative it holds: a XTCE_ERROR_DETECT_CORRECT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Checksum` element, if it is the one held; else NULL. */
-        xtce_checksum_type* checksum;
-        /* The `CRC` element, if it is the one held; else NULL. */
-        xtce_crc_type* crc;
-        /* The `XOR` element, if it is the one held; else NULL. */
-        xtce_xor_type* xor_;
-        /* The `Parity` element, if it is the one held; else NULL. */
-        xtce_parity_type* parity;
+	/* Which alternative it holds: a XTCE_ERROR_DETECT_CORRECT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Checksum` element, if it is the one held; else NULL. */
+	xtce_checksum_type* checksum;
+	/* The `CRC` element, if it is the one held; else NULL. */
+	xtce_crc_type* crc;
+	/* The `XOR` element, if it is the one held; else NULL. */
+	xtce_xor_type* xor_;
+	/* The `Parity` element, if it is the one held; else NULL. */
+	xtce_parity_type* parity;
 } xtce_error_detect_correct_choice;
 
 /* An element of the XTCE type `ErrorDetectCorrectType`. */
 typedef struct xtce_error_detect_correct_type {
-        /* One of: `Checksum`, `CRC`, `XOR` or `Parity`. At least 1,
-         * `items_len` of them. */
-        xtce_error_detect_correct_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Checksum`, `CRC`, `XOR` or `Parity`. At least 1,
+	 * `items_len` of them. */
+	xtce_error_detect_correct_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_error_detect_correct_type;
 
 /* An element of the XTCE type `LinearAdjustmentType`. */
 typedef struct xtce_linear_adjustment_type {
-        /* The `slope` attribute. NULL if it isn't given. */
-        double* slope;
-        /* The `intercept` attribute. NULL if it isn't given. */
-        double* intercept;
+	/* The `slope` attribute. NULL if it isn't given. */
+	double* slope;
+	/* The `intercept` attribute. NULL if it isn't given. */
+	double* intercept;
 } xtce_linear_adjustment_type;
 
 /* An element of the XTCE type `DynamicValueType`. */
 typedef struct xtce_dynamic_value_type {
-        /* The `ParameterInstanceRef` element. */
-        xtce_parameter_instance_ref_type parameter_instance_ref;
-        /* The `LinearAdjustment` element. NULL if there is none. */
-        xtce_linear_adjustment_type* linear_adjustment;
+	/* The `ParameterInstanceRef` element. */
+	xtce_parameter_instance_ref_type parameter_instance_ref;
+	/* The `LinearAdjustment` element. NULL if there is none. */
+	xtce_linear_adjustment_type* linear_adjustment;
 } xtce_dynamic_value_type;
 
 /* An element of the XTCE type `ComparisonType`. */
 typedef struct xtce_comparison_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `instance` attribute. NULL if it isn't given. */
-        int64_t* instance;
-        /* The `useCalibratedValue` attribute. NULL if it isn't given. */
-        bool* use_calibrated_value;
-        /* The `comparisonOperator` attribute. NULL if it isn't given. */
-        xtce_comparison_operators_type* comparison_operator;
-        /* The `value` attribute. */
-        char* value;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `instance` attribute. NULL if it isn't given. */
+	int64_t* instance;
+	/* The `useCalibratedValue` attribute. NULL if it isn't given. */
+	bool* use_calibrated_value;
+	/* The `comparisonOperator` attribute. NULL if it isn't given. */
+	xtce_comparison_operators_type* comparison_operator;
+	/* The `value` attribute. */
+	char* value;
 } xtce_comparison_type;
 
 /* An element of the XTCE type `ComparisonListType`. */
 typedef struct xtce_comparison_list_type {
-        /* The `Comparison` element. At least 1, `comparison_len` of them. */
-        xtce_comparison_type* comparison;
-        /* How many `comparison` there are. */
-        size_t comparison_len;
+	/* The `Comparison` element. At least 1, `comparison_len` of them. */
+	xtce_comparison_type* comparison;
+	/* How many `comparison` there are. */
+	size_t comparison_len;
 } xtce_comparison_list_type;
 
 /* The kinds of a xtce_boolean_expression_choice: which alternative it holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_BOOLEAN_EXPRESSION_CHOICE_CONDITION = 0,
-        /* It holds a `ANDedConditions` element. */
-        XTCE_BOOLEAN_EXPRESSION_CHOICE_AN_DED_CONDITIONS = 1,
-        /* It holds a `ORedConditions` element. */
-        XTCE_BOOLEAN_EXPRESSION_CHOICE_O_RED_CONDITIONS = 2,
+	/* It holds a `Condition` element. */
+	XTCE_BOOLEAN_EXPRESSION_CHOICE_CONDITION = 0,
+	/* It holds a `ANDedConditions` element. */
+	XTCE_BOOLEAN_EXPRESSION_CHOICE_AN_DED_CONDITIONS = 1,
+	/* It holds a `ORedConditions` element. */
+	XTCE_BOOLEAN_EXPRESSION_CHOICE_O_RED_CONDITIONS = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `BooleanExpressionType`. */
 typedef struct xtce_boolean_expression_choice {
-        /* Which alternative it holds: a XTCE_BOOLEAN_EXPRESSION_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_comparison_check_type* condition;
-        /* The `ANDedConditions` element, if it is the one held; else NULL. */
-        xtce_an_ded_conditions_type* an_ded_conditions;
-        /* The `ORedConditions` element, if it is the one held; else NULL. */
-        xtce_o_red_conditions_type* o_red_conditions;
+	/* Which alternative it holds: a XTCE_BOOLEAN_EXPRESSION_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_comparison_check_type* condition;
+	/* The `ANDedConditions` element, if it is the one held; else NULL. */
+	xtce_an_ded_conditions_type* an_ded_conditions;
+	/* The `ORedConditions` element, if it is the one held; else NULL. */
+	xtce_o_red_conditions_type* o_red_conditions;
 } xtce_boolean_expression_choice;
 
 /* An element of the XTCE type `BooleanExpressionType`. */
 typedef struct xtce_boolean_expression_type {
-        /* One of: `Condition`, `ANDedConditions` or `ORedConditions`. */
-        xtce_boolean_expression_choice choice;
+	/* One of: `Condition`, `ANDedConditions` or `ORedConditions`. */
+	xtce_boolean_expression_choice choice;
 } xtce_boolean_expression_type;
 
 /* The kinds of a xtce_discrete_lookup_choice: which alternative it holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_DISCRETE_LOOKUP_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_DISCRETE_LOOKUP_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_DISCRETE_LOOKUP_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_DISCRETE_LOOKUP_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_DISCRETE_LOOKUP_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_DISCRETE_LOOKUP_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_DISCRETE_LOOKUP_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_DISCRETE_LOOKUP_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `DiscreteLookupType`. */
 typedef struct xtce_discrete_lookup_choice {
-        /* Which alternative it holds: a XTCE_DISCRETE_LOOKUP_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_DISCRETE_LOOKUP_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
 } xtce_discrete_lookup_choice;
 
 /* An element of the XTCE type `DiscreteLookupType`. */
 typedef struct xtce_discrete_lookup_type {
-        /* The `value` attribute. */
-        int64_t value;
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_discrete_lookup_choice choice;
+	/* The `value` attribute. */
+	int64_t value;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_discrete_lookup_choice choice;
 } xtce_discrete_lookup_type;
 
 /* An element of the XTCE type `DiscreteLookupListType`. */
 typedef struct xtce_discrete_lookup_list_type {
-        /* The `defaultValue` attribute. */
-        int64_t default_value;
-        /* The `DiscreteLookup` element. At least 1, `discrete_lookup_len` of
-         * them. */
-        xtce_discrete_lookup_type* discrete_lookup;
-        /* How many `discrete_lookup` there are. */
-        size_t discrete_lookup_len;
+	/* The `defaultValue` attribute. */
+	int64_t default_value;
+	/* The `DiscreteLookup` element. At least 1, `discrete_lookup_len` of
+	 * them. */
+	xtce_discrete_lookup_type* discrete_lookup;
+	/* How many `discrete_lookup` there are. */
+	size_t discrete_lookup_len;
 } xtce_discrete_lookup_list_type;
 
 /* The kinds of a xtce_integer_value_choice: which alternative it holds. */
 enum {
-        /* It holds a `FixedValue` element. */
-        XTCE_INTEGER_VALUE_CHOICE_FIXED_VALUE = 0,
-        /* It holds a `DynamicValue` element. */
-        XTCE_INTEGER_VALUE_CHOICE_DYNAMIC_VALUE = 1,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_INTEGER_VALUE_CHOICE_DISCRETE_LOOKUP_LIST = 2,
+	/* It holds a `FixedValue` element. */
+	XTCE_INTEGER_VALUE_CHOICE_FIXED_VALUE = 0,
+	/* It holds a `DynamicValue` element. */
+	XTCE_INTEGER_VALUE_CHOICE_DYNAMIC_VALUE = 1,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_INTEGER_VALUE_CHOICE_DISCRETE_LOOKUP_LIST = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `IntegerValueType`. */
 typedef struct xtce_integer_value_choice {
-        /* Which alternative it holds: a XTCE_INTEGER_VALUE_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `FixedValue` element, if it is the one held; else NULL. */
-        int64_t* fixed_value;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a XTCE_INTEGER_VALUE_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `FixedValue` element, if it is the one held; else NULL. */
+	int64_t* fixed_value;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_integer_value_choice;
 
 /* An element of the XTCE type `IntegerValueType`. */
 typedef struct xtce_integer_value_type {
-        /* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
-        xtce_integer_value_choice choice;
+	/* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
+	xtce_integer_value_choice choice;
 } xtce_integer_value_type;
 
 /* An element of the XTCE type `BinaryDataEncodingType`. */
 typedef struct xtce_binary_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* The `SizeInBits` element. */
-        xtce_integer_value_type size_in_bits;
-        /* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* from_binary_transform_algorithm;
-        /* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* to_binary_transform_algorithm;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* The `SizeInBits` element. */
+	xtce_integer_value_type size_in_bits;
+	/* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* from_binary_transform_algorithm;
+	/* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* to_binary_transform_algorithm;
 } xtce_binary_data_encoding_type;
 
 /* An element of the XTCE type `SplinePointType`. */
 typedef struct xtce_spline_point_type {
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `raw` attribute. */
-        double raw;
-        /* The `calibrated` attribute. */
-        double calibrated;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `raw` attribute. */
+	double raw;
+	/* The `calibrated` attribute. */
+	double calibrated;
 } xtce_spline_point_type;
 
 /* An element of the XTCE type `SplineCalibratorType`. */
 typedef struct xtce_spline_calibrator_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `extrapolate` attribute. NULL if it isn't given. */
-        bool* extrapolate;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `SplinePoint` element. At least 2, `spline_point_len` of them. */
-        xtce_spline_point_type* spline_point;
-        /* How many `spline_point` there are. */
-        size_t spline_point_len;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `extrapolate` attribute. NULL if it isn't given. */
+	bool* extrapolate;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `SplinePoint` element. At least 2, `spline_point_len` of them. */
+	xtce_spline_point_type* spline_point;
+	/* How many `spline_point` there are. */
+	size_t spline_point_len;
 } xtce_spline_calibrator_type;
 
 /* An element of the XTCE type `TermType`. */
 typedef struct xtce_term_type {
-        /* The `coefficient` attribute. */
-        double coefficient;
-        /* The `exponent` attribute. */
-        int64_t exponent;
+	/* The `coefficient` attribute. */
+	double coefficient;
+	/* The `exponent` attribute. */
+	int64_t exponent;
 } xtce_term_type;
 
 /* An element of the XTCE type `PolynomialCalibratorType`. */
 typedef struct xtce_polynomial_calibrator_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Term` element. At least 1, `term_len` of them. */
-        xtce_term_type* term;
-        /* How many `term` there are. */
-        size_t term_len;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Term` element. At least 1, `term_len` of them. */
+	xtce_term_type* term;
+	/* How many `term` there are. */
+	size_t term_len;
 } xtce_polynomial_calibrator_type;
 
 /* The kinds of a xtce_math_operation_calibrator_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ValueOperand` element. */
-        XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_VALUE_OPERAND = 0,
-        /* It holds a `ThisParameterOperand` element. */
-        XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_THIS_PARAMETER_OPERAND = 1,
-        /* It holds a `Operator` element. */
-        XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_OPERATOR = 2,
-        /* It holds a `ParameterInstanceRefOperand` element. */
-        XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_PARAMETER_INSTANCE_REF_OPERAND =
-                3,
+	/* It holds a `ValueOperand` element. */
+	XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_VALUE_OPERAND = 0,
+	/* It holds a `ThisParameterOperand` element. */
+	XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_THIS_PARAMETER_OPERAND = 1,
+	/* It holds a `Operator` element. */
+	XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_OPERATOR = 2,
+	/* It holds a `ParameterInstanceRefOperand` element. */
+	XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_PARAMETER_INSTANCE_REF_OPERAND =
+		3,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `MathOperationCalibratorType`. */
 typedef struct xtce_math_operation_calibrator_choice {
-        /* Which alternative it holds: a
-         * XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `ValueOperand` element, if it is the one held; else NULL. */
-        char* value_operand;
-        /* The `ThisParameterOperand` element, if it is the one held; else
-         * NULL. */
-        char* this_parameter_operand;
-        /* The `Operator` element, if it is the one held; else NULL. */
-        xtce_math_operators_type* operator_;
-        /* The `ParameterInstanceRefOperand` element, if it is the one held;
-         * else NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
+	/* Which alternative it holds: a
+	 * XTCE_MATH_OPERATION_CALIBRATOR_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `ValueOperand` element, if it is the one held; else NULL. */
+	char* value_operand;
+	/* The `ThisParameterOperand` element, if it is the one held; else
+	 * NULL. */
+	char* this_parameter_operand;
+	/* The `Operator` element, if it is the one held; else NULL. */
+	xtce_math_operators_type* operator_;
+	/* The `ParameterInstanceRefOperand` element, if it is the one held;
+	 * else NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
 } xtce_math_operation_calibrator_choice;
 
 /* An element of the XTCE type `MathOperationCalibratorType`. */
 typedef struct xtce_math_operation_calibrator_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ValueOperand`, `ThisParameterOperand`, `Operator` or
-         * `ParameterInstanceRefOperand`. At least 1, `items_len` of them. */
-        xtce_math_operation_calibrator_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ValueOperand`, `ThisParameterOperand`, `Operator` or
+	 * `ParameterInstanceRefOperand`. At least 1, `items_len` of them. */
+	xtce_math_operation_calibrator_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_math_operation_calibrator_type;
 
 /* The kinds of a xtce_calibrator_choice: which alternative it holds. */
 enum {
-        /* It holds a `SplineCalibrator` element. */
-        XTCE_CALIBRATOR_CHOICE_SPLINE_CALIBRATOR = 0,
-        /* It holds a `PolynomialCalibrator` element. */
-        XTCE_CALIBRATOR_CHOICE_POLYNOMIAL_CALIBRATOR = 1,
-        /* It holds a `MathOperationCalibrator` element. */
-        XTCE_CALIBRATOR_CHOICE_MATH_OPERATION_CALIBRATOR = 2,
+	/* It holds a `SplineCalibrator` element. */
+	XTCE_CALIBRATOR_CHOICE_SPLINE_CALIBRATOR = 0,
+	/* It holds a `PolynomialCalibrator` element. */
+	XTCE_CALIBRATOR_CHOICE_POLYNOMIAL_CALIBRATOR = 1,
+	/* It holds a `MathOperationCalibrator` element. */
+	XTCE_CALIBRATOR_CHOICE_MATH_OPERATION_CALIBRATOR = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `CalibratorType`. */
 typedef struct xtce_calibrator_choice {
-        /* Which alternative it holds: a XTCE_CALIBRATOR_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `SplineCalibrator` element, if it is the one held; else NULL. */
-        xtce_spline_calibrator_type* spline_calibrator;
-        /* The `PolynomialCalibrator` element, if it is the one held; else
-         * NULL. */
-        xtce_polynomial_calibrator_type* polynomial_calibrator;
-        /* The `MathOperationCalibrator` element, if it is the one held; else
-         * NULL. */
-        xtce_math_operation_calibrator_type* math_operation_calibrator;
+	/* Which alternative it holds: a XTCE_CALIBRATOR_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `SplineCalibrator` element, if it is the one held; else NULL. */
+	xtce_spline_calibrator_type* spline_calibrator;
+	/* The `PolynomialCalibrator` element, if it is the one held; else
+	 * NULL. */
+	xtce_polynomial_calibrator_type* polynomial_calibrator;
+	/* The `MathOperationCalibrator` element, if it is the one held; else
+	 * NULL. */
+	xtce_math_operation_calibrator_type* math_operation_calibrator;
 } xtce_calibrator_choice;
 
 /* An element of the XTCE type `CalibratorType`. */
 typedef struct xtce_calibrator_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `SplineCalibrator`, `PolynomialCalibrator` or
-         * `MathOperationCalibrator`. */
-        xtce_calibrator_choice choice;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `SplineCalibrator`, `PolynomialCalibrator` or
+	 * `MathOperationCalibrator`. */
+	xtce_calibrator_choice choice;
 } xtce_calibrator_type;
 
 /* The kinds of a xtce_context_match_choice: which alternative it holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_CONTEXT_MATCH_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_CONTEXT_MATCH_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_CONTEXT_MATCH_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_CONTEXT_MATCH_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_CONTEXT_MATCH_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_CONTEXT_MATCH_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_CONTEXT_MATCH_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_CONTEXT_MATCH_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `ContextMatchType`. */
 typedef struct xtce_context_match_choice {
-        /* Which alternative it holds: a XTCE_CONTEXT_MATCH_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_CONTEXT_MATCH_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
 } xtce_context_match_choice;
 
 /* An element of the XTCE type `ContextMatchType`. */
 typedef struct xtce_context_match_type {
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_context_match_choice choice;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_context_match_choice choice;
 } xtce_context_match_type;
 
 /* An element of the XTCE type `ContextCalibratorType`. */
 typedef struct xtce_context_calibrator_type {
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
-        /* The `Calibrator` element. */
-        xtce_calibrator_type calibrator;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
+	/* The `Calibrator` element. */
+	xtce_calibrator_type calibrator;
 } xtce_context_calibrator_type;
 
 /* An element of the XTCE type `ContextCalibratorListType`. */
 typedef struct xtce_context_calibrator_list_type {
-        /* The `ContextCalibrator` element. At least 1,
-         * `context_calibrator_len` of them. */
-        xtce_context_calibrator_type* context_calibrator;
-        /* How many `context_calibrator` there are. */
-        size_t context_calibrator_len;
+	/* The `ContextCalibrator` element. At least 1,
+	 * `context_calibrator_len` of them. */
+	xtce_context_calibrator_type* context_calibrator;
+	/* How many `context_calibrator` there are. */
+	size_t context_calibrator_len;
 } xtce_context_calibrator_list_type;
 
 /* An element of the XTCE type `FloatDataEncodingType`. */
 typedef struct xtce_float_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `encoding` attribute. NULL if it isn't given. */
-        xtce_float_encoding_type* encoding;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        xtce_float_encoding_size_in_bits_type* size_in_bits;
-        /* The `changeThreshold` attribute. NULL if it isn't given. */
-        double* change_threshold;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* The `DefaultCalibrator` element. NULL if there is none. */
-        xtce_calibrator_type* default_calibrator;
-        /* The `ContextCalibratorList` element. NULL if there is none. */
-        xtce_context_calibrator_list_type* context_calibrator_list;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `encoding` attribute. NULL if it isn't given. */
+	xtce_float_encoding_type* encoding;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	xtce_float_encoding_size_in_bits_type* size_in_bits;
+	/* The `changeThreshold` attribute. NULL if it isn't given. */
+	double* change_threshold;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* The `DefaultCalibrator` element. NULL if there is none. */
+	xtce_calibrator_type* default_calibrator;
+	/* The `ContextCalibratorList` element. NULL if there is none. */
+	xtce_context_calibrator_list_type* context_calibrator_list;
 } xtce_float_data_encoding_type;
 
 /* An element of the XTCE type `IntegerDataEncodingType`. */
 typedef struct xtce_integer_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `encoding` attribute. NULL if it isn't given. */
-        xtce_integer_encoding_type* encoding;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        int64_t* size_in_bits;
-        /* The `changeThreshold` attribute. NULL if it isn't given. */
-        int64_t* change_threshold;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* The `DefaultCalibrator` element. NULL if there is none. */
-        xtce_calibrator_type* default_calibrator;
-        /* The `ContextCalibratorList` element. NULL if there is none. */
-        xtce_context_calibrator_list_type* context_calibrator_list;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `encoding` attribute. NULL if it isn't given. */
+	xtce_integer_encoding_type* encoding;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	int64_t* size_in_bits;
+	/* The `changeThreshold` attribute. NULL if it isn't given. */
+	int64_t* change_threshold;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* The `DefaultCalibrator` element. NULL if there is none. */
+	xtce_calibrator_type* default_calibrator;
+	/* The `ContextCalibratorList` element. NULL if there is none. */
+	xtce_context_calibrator_list_type* context_calibrator_list;
 } xtce_integer_data_encoding_type;
 
 /* An element of the XTCE type `SizeInBitsFixedType`. */
 typedef struct xtce_size_in_bits_fixed_type {
-        /* The `FixedValue` element. */
-        int64_t fixed_value;
+	/* The `FixedValue` element. */
+	int64_t fixed_value;
 } xtce_size_in_bits_fixed_type;
 
 /* An element of the XTCE type `LeadingSizeType`. */
 typedef struct xtce_leading_size_type {
-        /* The `sizeInBitsOfSizeTag` attribute. NULL if it isn't given. */
-        int64_t* size_in_bits_of_size_tag;
+	/* The `sizeInBitsOfSizeTag` attribute. NULL if it isn't given. */
+	int64_t* size_in_bits_of_size_tag;
 } xtce_leading_size_type;
 
 /* An element of the XTCE type `SizeInBitsType`. */
 typedef struct xtce_size_in_bits_type {
-        /* The `Fixed` element. */
-        xtce_size_in_bits_fixed_type fixed;
-        /* The `TerminationChar` element. NULL if there is none. */
-        char* termination_char;
-        /* The `LeadingSize` element. NULL if there is none. */
-        xtce_leading_size_type* leading_size;
+	/* The `Fixed` element. */
+	xtce_size_in_bits_fixed_type fixed;
+	/* The `TerminationChar` element. NULL if there is none. */
+	char* termination_char;
+	/* The `LeadingSize` element. NULL if there is none. */
+	xtce_leading_size_type* leading_size;
 } xtce_size_in_bits_type;
 
 /* The kinds of a xtce_variable_string_choice1: which alternative it holds. */
 enum {
-        /* It holds a `DynamicValue` element. */
-        XTCE_VARIABLE_STRING_CHOICE1_DYNAMIC_VALUE = 0,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_VARIABLE_STRING_CHOICE1_DISCRETE_LOOKUP_LIST = 1,
+	/* It holds a `DynamicValue` element. */
+	XTCE_VARIABLE_STRING_CHOICE1_DYNAMIC_VALUE = 0,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_VARIABLE_STRING_CHOICE1_DISCRETE_LOOKUP_LIST = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `VariableStringType`. */
 typedef struct xtce_variable_string_choice1 {
-        /* Which alternative it holds: a XTCE_VARIABLE_STRING_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a XTCE_VARIABLE_STRING_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_variable_string_choice1;
 
 /* The kinds of a xtce_variable_string_choice2: which alternative it holds. */
 enum {
-        /* It holds a `LeadingSize` element. */
-        XTCE_VARIABLE_STRING_CHOICE2_LEADING_SIZE = 0,
-        /* It holds a `TerminationChar` element. */
-        XTCE_VARIABLE_STRING_CHOICE2_TERMINATION_CHAR = 1,
+	/* It holds a `LeadingSize` element. */
+	XTCE_VARIABLE_STRING_CHOICE2_LEADING_SIZE = 0,
+	/* It holds a `TerminationChar` element. */
+	XTCE_VARIABLE_STRING_CHOICE2_TERMINATION_CHAR = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `VariableStringType`. */
 typedef struct xtce_variable_string_choice2 {
-        /* Which alternative it holds: a XTCE_VARIABLE_STRING_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `LeadingSize` element, if it is the one held; else NULL. */
-        xtce_leading_size_type* leading_size;
-        /* The `TerminationChar` element, if it is the one held; else NULL. */
-        char* termination_char;
+	/* Which alternative it holds: a XTCE_VARIABLE_STRING_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `LeadingSize` element, if it is the one held; else NULL. */
+	xtce_leading_size_type* leading_size;
+	/* The `TerminationChar` element, if it is the one held; else NULL. */
+	char* termination_char;
 } xtce_variable_string_choice2;
 
 /* An element of the XTCE type `VariableStringType`. */
 typedef struct xtce_variable_string_type {
-        /* The `maxSizeInBits` attribute. */
-        int64_t max_size_in_bits;
-        /* One of: `DynamicValue` or `DiscreteLookupList`. NULL if there is
-         * none. */
-        xtce_variable_string_choice1* choice1;
-        /* One of: `LeadingSize` or `TerminationChar`. */
-        xtce_variable_string_choice2 choice2;
+	/* The `maxSizeInBits` attribute. */
+	int64_t max_size_in_bits;
+	/* One of: `DynamicValue` or `DiscreteLookupList`. NULL if there is
+	 * none. */
+	xtce_variable_string_choice1* choice1;
+	/* One of: `LeadingSize` or `TerminationChar`. */
+	xtce_variable_string_choice2 choice2;
 } xtce_variable_string_type;
 
 /* The kinds of a xtce_string_data_encoding_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `SizeInBits` element. */
-        XTCE_STRING_DATA_ENCODING_CHOICE_SIZE_IN_BITS = 0,
-        /* It holds a `Variable` element. */
-        XTCE_STRING_DATA_ENCODING_CHOICE_VARIABLE = 1,
+	/* It holds a `SizeInBits` element. */
+	XTCE_STRING_DATA_ENCODING_CHOICE_SIZE_IN_BITS = 0,
+	/* It holds a `Variable` element. */
+	XTCE_STRING_DATA_ENCODING_CHOICE_VARIABLE = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `StringDataEncodingType`. */
 typedef struct xtce_string_data_encoding_choice {
-        /* Which alternative it holds: a XTCE_STRING_DATA_ENCODING_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `SizeInBits` element, if it is the one held; else NULL. */
-        xtce_size_in_bits_type* size_in_bits;
-        /* The `Variable` element, if it is the one held; else NULL. */
-        xtce_variable_string_type* variable;
+	/* Which alternative it holds: a XTCE_STRING_DATA_ENCODING_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `SizeInBits` element, if it is the one held; else NULL. */
+	xtce_size_in_bits_type* size_in_bits;
+	/* The `Variable` element, if it is the one held; else NULL. */
+	xtce_variable_string_type* variable;
 } xtce_string_data_encoding_choice;
 
 /* An element of the XTCE type `StringDataEncodingType`. */
 typedef struct xtce_string_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `encoding` attribute. NULL if it isn't given. */
-        xtce_string_encoding_type* encoding;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* One of: `SizeInBits` or `Variable`. */
-        xtce_string_data_encoding_choice choice;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `encoding` attribute. NULL if it isn't given. */
+	xtce_string_encoding_type* encoding;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* One of: `SizeInBits` or `Variable`. */
+	xtce_string_data_encoding_choice choice;
 } xtce_string_data_encoding_type;
 
 /* The kinds of a xtce_encoding_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_ENCODING_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_ENCODING_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_ENCODING_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_ENCODING_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_ENCODING_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_ENCODING_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_ENCODING_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_ENCODING_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `EncodingType`. */
 typedef struct xtce_encoding_choice {
-        /* Which alternative it holds: a XTCE_ENCODING_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_ENCODING_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_encoding_choice;
 
 /* An element of the XTCE type `EncodingType`. */
 typedef struct xtce_encoding_type {
-        /* The `units` attribute. NULL if it isn't given. */
-        xtce_time_units_type* units;
-        /* The `scale` attribute. NULL if it isn't given. */
-        double* scale;
-        /* The `offset` attribute. NULL if it isn't given. */
-        double* offset;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. */
-        xtce_encoding_choice choice;
+	/* The `units` attribute. NULL if it isn't given. */
+	xtce_time_units_type* units;
+	/* The `scale` attribute. NULL if it isn't given. */
+	double* scale;
+	/* The `offset` attribute. NULL if it isn't given. */
+	double* offset;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. */
+	xtce_encoding_choice choice;
 } xtce_encoding_type;
 
 /* The kinds of a xtce_reference_time_choice: which alternative it holds. */
 enum {
-        /* It holds a `OffsetFrom` element. */
-        XTCE_REFERENCE_TIME_CHOICE_OFFSET_FROM = 0,
-        /* It holds a `Epoch` element. */
-        XTCE_REFERENCE_TIME_CHOICE_EPOCH = 1,
+	/* It holds a `OffsetFrom` element. */
+	XTCE_REFERENCE_TIME_CHOICE_OFFSET_FROM = 0,
+	/* It holds a `Epoch` element. */
+	XTCE_REFERENCE_TIME_CHOICE_EPOCH = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ReferenceTimeType`. */
 typedef struct xtce_reference_time_choice {
-        /* Which alternative it holds: a XTCE_REFERENCE_TIME_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `OffsetFrom` element, if it is the one held; else NULL. */
-        xtce_parameter_instance_ref_type* offset_from;
-        /* The `Epoch` element, if it is the one held; else NULL. */
-        char* epoch;
+	/* Which alternative it holds: a XTCE_REFERENCE_TIME_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `OffsetFrom` element, if it is the one held; else NULL. */
+	xtce_parameter_instance_ref_type* offset_from;
+	/* The `Epoch` element, if it is the one held; else NULL. */
+	char* epoch;
 } xtce_reference_time_choice;
 
 /* An element of the XTCE type `ReferenceTimeType`. */
 typedef struct xtce_reference_time_type {
-        /* One of: `OffsetFrom` or `Epoch`. */
-        xtce_reference_time_choice choice;
+	/* One of: `OffsetFrom` or `Epoch`. */
+	xtce_reference_time_choice choice;
 } xtce_reference_time_type;
 
 /* An element of the XTCE type `AbsoluteTimeArgumentType`. */
 typedef struct xtce_absolute_time_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Encoding` element. NULL if there is none. */
-        xtce_encoding_type* encoding;
-        /* The `ReferenceTime` element. NULL if there is none. */
-        xtce_reference_time_type* reference_time;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Encoding` element. NULL if there is none. */
+	xtce_encoding_type* encoding;
+	/* The `ReferenceTime` element. NULL if there is none. */
+	xtce_reference_time_type* reference_time;
 } xtce_absolute_time_argument_type;
 
 /* An element of the XTCE type `AbsoluteTimeParameterType`. */
 typedef struct xtce_absolute_time_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Encoding` element. NULL if there is none. */
-        xtce_encoding_type* encoding;
-        /* The `ReferenceTime` element. NULL if there is none. */
-        xtce_reference_time_type* reference_time;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Encoding` element. NULL if there is none. */
+	xtce_encoding_type* encoding;
+	/* The `ReferenceTime` element. NULL if there is none. */
+	xtce_reference_time_type* reference_time;
 } xtce_absolute_time_parameter_type;
 
 /* An element of the XTCE type `ContainerRefType`. */
 typedef struct xtce_container_ref_type {
-        /* The `containerRef` attribute. */
-        char* container_ref;
+	/* The `containerRef` attribute. */
+	char* container_ref;
 } xtce_container_ref_type;
 
 /* An element of the XTCE type `ParameterRefType`. */
 typedef struct xtce_parameter_ref_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
 } xtce_parameter_ref_type;
 
 /* An element of the XTCE type `ChangeValueType`. */
 typedef struct xtce_change_value_type {
-        /* The `value` attribute. */
-        double value;
+	/* The `value` attribute. */
+	double value;
 } xtce_change_value_type;
 
 /* An element of the XTCE type `ParameterValueChangeType`. */
 typedef struct xtce_parameter_value_change_type {
-        /* The `ParameterRef` element. */
-        xtce_parameter_ref_type parameter_ref;
-        /* The `Change` element. */
-        xtce_change_value_type change;
+	/* The `ParameterRef` element. */
+	xtce_parameter_ref_type parameter_ref;
+	/* The `Change` element. */
+	xtce_change_value_type change;
 } xtce_parameter_value_change_type;
 
 /* The kinds of a xtce_accepted_verifier_choice1: which alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `AcceptedVerifierType`. */
 typedef struct xtce_accepted_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_ACCEPTED_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_ACCEPTED_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_accepted_verifier_choice1;
 
 /* An element of the XTCE type `CheckWindowType`. */
 typedef struct xtce_check_window_type {
-        /* The `timeToStartChecking` attribute. NULL if it isn't given. */
-        char* time_to_start_checking;
-        /* The `timeToStopChecking` attribute. */
-        char* time_to_stop_checking;
-        /* The `timeWindowIsRelativeTo` attribute. NULL if it isn't given. */
-        xtce_time_window_is_relative_to_type* time_window_is_relative_to;
+	/* The `timeToStartChecking` attribute. NULL if it isn't given. */
+	char* time_to_start_checking;
+	/* The `timeToStopChecking` attribute. */
+	char* time_to_stop_checking;
+	/* The `timeWindowIsRelativeTo` attribute. NULL if it isn't given. */
+	xtce_time_window_is_relative_to_type* time_window_is_relative_to;
 } xtce_check_window_type;
 
 /* An element of the XTCE type `CheckWindowAlgorithmsType`. */
 typedef struct xtce_check_window_algorithms_type {
-        /* The `StartCheck` element. */
-        xtce_input_algorithm_type start_check;
-        /* The `StopTime` element. */
-        xtce_input_algorithm_type stop_time;
+	/* The `StartCheck` element. */
+	xtce_input_algorithm_type start_check;
+	/* The `StopTime` element. */
+	xtce_input_algorithm_type stop_time;
 } xtce_check_window_algorithms_type;
 
 /* The kinds of a xtce_accepted_verifier_choice2: which alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_ACCEPTED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_ACCEPTED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `AcceptedVerifierType`. */
 typedef struct xtce_accepted_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_ACCEPTED_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_ACCEPTED_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_accepted_verifier_choice2;
 
 /* An element of the XTCE type `ArgumentAssignmentType`. */
 typedef struct xtce_argument_assignment_type {
-        /* The `argumentName` attribute. */
-        char* argument_name;
-        /* The `argumentValue` attribute. */
-        char* argument_value;
+	/* The `argumentName` attribute. */
+	char* argument_name;
+	/* The `argumentValue` attribute. */
+	char* argument_value;
 } xtce_argument_assignment_type;
 
 /* An element of the XTCE type `ArgumentAssignmentListType`. */
 typedef struct xtce_argument_assignment_list_type {
-        /* The `ArgumentAssignment` element. At least 1,
-         * `argument_assignment_len` of them. */
-        xtce_argument_assignment_type* argument_assignment;
-        /* How many `argument_assignment` there are. */
-        size_t argument_assignment_len;
+	/* The `ArgumentAssignment` element. At least 1,
+	 * `argument_assignment_len` of them. */
+	xtce_argument_assignment_type* argument_assignment;
+	/* How many `argument_assignment` there are. */
+	size_t argument_assignment_len;
 } xtce_argument_assignment_list_type;
 
 /* An element of the XTCE type `AcceptedVerifierType`. */
 typedef struct xtce_accepted_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_accepted_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_accepted_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_accepted_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_accepted_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_accepted_verifier_type;
 
 /* An element of the XTCE type `MemberType`. */
 typedef struct xtce_member_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `typeRef` attribute. */
-        char* type_ref;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `typeRef` attribute. */
+	char* type_ref;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_member_type;
 
 /* An element of the XTCE type `MemberListType`. */
 typedef struct xtce_member_list_type {
-        /* The `Member` element. At least 1, `member_len` of them. */
-        xtce_member_type* member;
-        /* How many `member` there are. */
-        size_t member_len;
+	/* The `Member` element. At least 1, `member_len` of them. */
+	xtce_member_type* member;
+	/* How many `member` there are. */
+	size_t member_len;
 } xtce_member_list_type;
 
 /* An element of the XTCE type `AggregateArgumentType`. */
 typedef struct xtce_aggregate_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `MemberList` element. */
-        xtce_member_list_type member_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `MemberList` element. */
+	xtce_member_list_type member_list;
 } xtce_aggregate_argument_type;
 
 /* An element of the XTCE type `AggregateParameterType`. */
 typedef struct xtce_aggregate_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `MemberList` element. */
-        xtce_member_list_type member_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `MemberList` element. */
+	xtce_member_list_type member_list;
 } xtce_aggregate_parameter_type;
 
 /* The kinds of a xtce_match_criteria_choice: which alternative it holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_MATCH_CRITERIA_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_MATCH_CRITERIA_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_MATCH_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_MATCH_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_MATCH_CRITERIA_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_MATCH_CRITERIA_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_MATCH_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_MATCH_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `MatchCriteriaType`. */
 typedef struct xtce_match_criteria_choice {
-        /* Which alternative it holds: a XTCE_MATCH_CRITERIA_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_MATCH_CRITERIA_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
 } xtce_match_criteria_choice;
 
 /* An element of the XTCE type `MatchCriteriaType`. */
 typedef struct xtce_match_criteria_type {
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_match_criteria_choice choice;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_match_criteria_choice choice;
 } xtce_match_criteria_type;
 
 /* An element of the XTCE type `AlarmConditionsType`. */
 typedef struct xtce_alarm_conditions_type {
-        /* The `WatchAlarm` element. NULL if there is none. */
-        xtce_match_criteria_type* watch_alarm;
-        /* The `WarningAlarm` element. NULL if there is none. */
-        xtce_match_criteria_type* warning_alarm;
-        /* The `DistressAlarm` element. NULL if there is none. */
-        xtce_match_criteria_type* distress_alarm;
-        /* The `CriticalAlarm` element. NULL if there is none. */
-        xtce_match_criteria_type* critical_alarm;
-        /* The `SevereAlarm` element. NULL if there is none. */
-        xtce_match_criteria_type* severe_alarm;
+	/* The `WatchAlarm` element. NULL if there is none. */
+	xtce_match_criteria_type* watch_alarm;
+	/* The `WarningAlarm` element. NULL if there is none. */
+	xtce_match_criteria_type* warning_alarm;
+	/* The `DistressAlarm` element. NULL if there is none. */
+	xtce_match_criteria_type* distress_alarm;
+	/* The `CriticalAlarm` element. NULL if there is none. */
+	xtce_match_criteria_type* critical_alarm;
+	/* The `SevereAlarm` element. NULL if there is none. */
+	xtce_match_criteria_type* severe_alarm;
 } xtce_alarm_conditions_type;
 
 /* An element of the XTCE type `MultiRangeType`. */
 typedef struct xtce_multi_range_type {
-        /* The `minInclusive` attribute. NULL if it isn't given. */
-        double* min_inclusive;
-        /* The `minExclusive` attribute. NULL if it isn't given. */
-        double* min_exclusive;
-        /* The `maxInclusive` attribute. NULL if it isn't given. */
-        double* max_inclusive;
-        /* The `maxExclusive` attribute. NULL if it isn't given. */
-        double* max_exclusive;
-        /* The `rangeForm` attribute. NULL if it isn't given. */
-        xtce_range_form_type* range_form;
-        /* The `level` attribute. NULL if it isn't given. */
-        xtce_concern_levels_type* level;
+	/* The `minInclusive` attribute. NULL if it isn't given. */
+	double* min_inclusive;
+	/* The `minExclusive` attribute. NULL if it isn't given. */
+	double* min_exclusive;
+	/* The `maxInclusive` attribute. NULL if it isn't given. */
+	double* max_inclusive;
+	/* The `maxExclusive` attribute. NULL if it isn't given. */
+	double* max_exclusive;
+	/* The `rangeForm` attribute. NULL if it isn't given. */
+	xtce_range_form_type* range_form;
+	/* The `level` attribute. NULL if it isn't given. */
+	xtce_concern_levels_type* level;
 } xtce_multi_range_type;
 
 /* An element of the XTCE type `AlarmMultiRangesType`. */
 typedef struct xtce_alarm_multi_ranges_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Range` element. At least 1, `range_len` of them. */
-        xtce_multi_range_type* range;
-        /* How many `range` there are. */
-        size_t range_len;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Range` element. At least 1, `range_len` of them. */
+	xtce_multi_range_type* range;
+	/* How many `range` there are. */
+	size_t range_len;
 } xtce_alarm_multi_ranges_type;
 
 /* An element of the XTCE type `FloatRangeType`. */
 typedef struct xtce_float_range_type {
-        /* The `minInclusive` attribute. NULL if it isn't given. */
-        double* min_inclusive;
-        /* The `minExclusive` attribute. NULL if it isn't given. */
-        double* min_exclusive;
-        /* The `maxInclusive` attribute. NULL if it isn't given. */
-        double* max_inclusive;
-        /* The `maxExclusive` attribute. NULL if it isn't given. */
-        double* max_exclusive;
+	/* The `minInclusive` attribute. NULL if it isn't given. */
+	double* min_inclusive;
+	/* The `minExclusive` attribute. NULL if it isn't given. */
+	double* min_exclusive;
+	/* The `maxInclusive` attribute. NULL if it isn't given. */
+	double* max_inclusive;
+	/* The `maxExclusive` attribute. NULL if it isn't given. */
+	double* max_exclusive;
 } xtce_float_range_type;
 
 /* An element of the XTCE type `AlarmRangesType`. */
 typedef struct xtce_alarm_ranges_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `rangeForm` attribute. NULL if it isn't given. */
-        xtce_range_form_type* range_form;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `WatchRange` element. NULL if there is none. */
-        xtce_float_range_type* watch_range;
-        /* The `WarningRange` element. NULL if there is none. */
-        xtce_float_range_type* warning_range;
-        /* The `DistressRange` element. NULL if there is none. */
-        xtce_float_range_type* distress_range;
-        /* The `CriticalRange` element. NULL if there is none. */
-        xtce_float_range_type* critical_range;
-        /* The `SevereRange` element. NULL if there is none. */
-        xtce_float_range_type* severe_range;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `rangeForm` attribute. NULL if it isn't given. */
+	xtce_range_form_type* range_form;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `WatchRange` element. NULL if there is none. */
+	xtce_float_range_type* watch_range;
+	/* The `WarningRange` element. NULL if there is none. */
+	xtce_float_range_type* warning_range;
+	/* The `DistressRange` element. NULL if there is none. */
+	xtce_float_range_type* distress_range;
+	/* The `CriticalRange` element. NULL if there is none. */
+	xtce_float_range_type* critical_range;
+	/* The `SevereRange` element. NULL if there is none. */
+	xtce_float_range_type* severe_range;
 } xtce_alarm_ranges_type;
 
 /* An element of the XTCE type `CustomAlarmType`. */
 typedef struct xtce_custom_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `InputAlgorithm` element. */
-        xtce_input_algorithm_type input_algorithm;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `InputAlgorithm` element. */
+	xtce_input_algorithm_type input_algorithm;
 } xtce_custom_alarm_type;
 
 /* An element of the XTCE type `OutputParameterRefType`. */
 typedef struct xtce_output_parameter_ref_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `outputName` attribute. NULL if it isn't given. */
-        char* output_name;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `outputName` attribute. NULL if it isn't given. */
+	char* output_name;
 } xtce_output_parameter_ref_type;
 
 /* An element of the XTCE type `OutputSetType`. */
 typedef struct xtce_output_set_type {
-        /* The `OutputParameterRef` element. At least 1,
-         * `output_parameter_ref_len` of them. */
-        xtce_output_parameter_ref_type* output_parameter_ref;
-        /* How many `output_parameter_ref` there are. */
-        size_t output_parameter_ref_len;
+	/* The `OutputParameterRef` element. At least 1,
+	 * `output_parameter_ref_len` of them. */
+	xtce_output_parameter_ref_type* output_parameter_ref;
+	/* How many `output_parameter_ref` there are. */
+	size_t output_parameter_ref_len;
 } xtce_output_set_type;
 
 /* An element of the XTCE type `OnParameterUpdateTriggerType`. */
 typedef struct xtce_on_parameter_update_trigger_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
 } xtce_on_parameter_update_trigger_type;
 
 /* An element of the XTCE type `OnContainerUpdateTriggerType`. */
 typedef struct xtce_on_container_update_trigger_type {
-        /* The `containerRef` attribute. */
-        char* container_ref;
+	/* The `containerRef` attribute. */
+	char* container_ref;
 } xtce_on_container_update_trigger_type;
 
 /* An element of the XTCE type `OnPeriodicRateTriggerType`. */
 typedef struct xtce_on_periodic_rate_trigger_type {
-        /* The `fireRateInSeconds` attribute. */
-        double fire_rate_in_seconds;
+	/* The `fireRateInSeconds` attribute. */
+	double fire_rate_in_seconds;
 } xtce_on_periodic_rate_trigger_type;
 
 /* The kinds of a xtce_trigger_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `OnParameterUpdateTrigger` element. */
-        XTCE_TRIGGER_SET_CHOICE_ON_PARAMETER_UPDATE_TRIGGER = 0,
-        /* It holds a `OnContainerUpdateTrigger` element. */
-        XTCE_TRIGGER_SET_CHOICE_ON_CONTAINER_UPDATE_TRIGGER = 1,
-        /* It holds a `OnPeriodicRateTrigger` element. */
-        XTCE_TRIGGER_SET_CHOICE_ON_PERIODIC_RATE_TRIGGER = 2,
+	/* It holds a `OnParameterUpdateTrigger` element. */
+	XTCE_TRIGGER_SET_CHOICE_ON_PARAMETER_UPDATE_TRIGGER = 0,
+	/* It holds a `OnContainerUpdateTrigger` element. */
+	XTCE_TRIGGER_SET_CHOICE_ON_CONTAINER_UPDATE_TRIGGER = 1,
+	/* It holds a `OnPeriodicRateTrigger` element. */
+	XTCE_TRIGGER_SET_CHOICE_ON_PERIODIC_RATE_TRIGGER = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `TriggerSetType`. */
 typedef struct xtce_trigger_set_choice {
-        /* Which alternative it holds: a XTCE_TRIGGER_SET_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `OnParameterUpdateTrigger` element, if it is the one held;
-         * else NULL. */
-        xtce_on_parameter_update_trigger_type* on_parameter_update_trigger;
-        /* The `OnContainerUpdateTrigger` element, if it is the one held;
-         * else NULL. */
-        xtce_on_container_update_trigger_type* on_container_update_trigger;
-        /* The `OnPeriodicRateTrigger` element, if it is the one held; else
-         * NULL. */
-        xtce_on_periodic_rate_trigger_type* on_periodic_rate_trigger;
+	/* Which alternative it holds: a XTCE_TRIGGER_SET_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `OnParameterUpdateTrigger` element, if it is the one held;
+	 * else NULL. */
+	xtce_on_parameter_update_trigger_type* on_parameter_update_trigger;
+	/* The `OnContainerUpdateTrigger` element, if it is the one held;
+	 * else NULL. */
+	xtce_on_container_update_trigger_type* on_container_update_trigger;
+	/* The `OnPeriodicRateTrigger` element, if it is the one held; else
+	 * NULL. */
+	xtce_on_periodic_rate_trigger_type* on_periodic_rate_trigger;
 } xtce_trigger_set_choice;
 
 /* An element of the XTCE type `TriggerSetType`. */
 typedef struct xtce_trigger_set_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `triggerRate` attribute. NULL if it isn't given. */
-        int64_t* trigger_rate;
-        /* One of: `OnParameterUpdateTrigger`, `OnContainerUpdateTrigger` or
-         * `OnPeriodicRateTrigger`. At least 1, `items_len` of them. */
-        xtce_trigger_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `triggerRate` attribute. NULL if it isn't given. */
+	int64_t* trigger_rate;
+	/* One of: `OnParameterUpdateTrigger`, `OnContainerUpdateTrigger` or
+	 * `OnPeriodicRateTrigger`. At least 1, `items_len` of them. */
+	xtce_trigger_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_trigger_set_type;
 
 /* An element of the XTCE type `InputOutputTriggerAlgorithmType`. */
 typedef struct xtce_input_output_trigger_algorithm_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `thread` attribute. NULL if it isn't given. */
-        bool* thread;
-        /* The `triggerContainer` attribute. NULL if it isn't given. */
-        char* trigger_container;
-        /* The `priority` attribute. NULL if it isn't given. */
-        int32_t* priority;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `AlgorithmText` element. NULL if there is none. */
-        xtce_algorithm_text_type* algorithm_text;
-        /* The `ExternalAlgorithmSet` element. NULL if there is none. */
-        xtce_external_algorithm_set_type* external_algorithm_set;
-        /* The `InputSet` element. NULL if there is none. */
-        xtce_input_set_type* input_set;
-        /* The `OutputSet` element. NULL if there is none. */
-        xtce_output_set_type* output_set;
-        /* The `TriggerSet` element. NULL if there is none. */
-        xtce_trigger_set_type* trigger_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `thread` attribute. NULL if it isn't given. */
+	bool* thread;
+	/* The `triggerContainer` attribute. NULL if it isn't given. */
+	char* trigger_container;
+	/* The `priority` attribute. NULL if it isn't given. */
+	int32_t* priority;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `AlgorithmText` element. NULL if there is none. */
+	xtce_algorithm_text_type* algorithm_text;
+	/* The `ExternalAlgorithmSet` element. NULL if there is none. */
+	xtce_external_algorithm_set_type* external_algorithm_set;
+	/* The `InputSet` element. NULL if there is none. */
+	xtce_input_set_type* input_set;
+	/* The `OutputSet` element. NULL if there is none. */
+	xtce_output_set_type* output_set;
+	/* The `TriggerSet` element. NULL if there is none. */
+	xtce_trigger_set_type* trigger_set;
 } xtce_input_output_trigger_algorithm_type;
 
 /* The kinds of a xtce_triggered_math_operation_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ValueOperand` element. */
-        XTCE_TRIGGERED_MATH_OPERATION_CHOICE_VALUE_OPERAND = 0,
-        /* It holds a `ThisParameterOperand` element. */
-        XTCE_TRIGGERED_MATH_OPERATION_CHOICE_THIS_PARAMETER_OPERAND = 1,
-        /* It holds a `Operator` element. */
-        XTCE_TRIGGERED_MATH_OPERATION_CHOICE_OPERATOR = 2,
-        /* It holds a `ParameterInstanceRefOperand` element. */
-        XTCE_TRIGGERED_MATH_OPERATION_CHOICE_PARAMETER_INSTANCE_REF_OPERAND = 3,
+	/* It holds a `ValueOperand` element. */
+	XTCE_TRIGGERED_MATH_OPERATION_CHOICE_VALUE_OPERAND = 0,
+	/* It holds a `ThisParameterOperand` element. */
+	XTCE_TRIGGERED_MATH_OPERATION_CHOICE_THIS_PARAMETER_OPERAND = 1,
+	/* It holds a `Operator` element. */
+	XTCE_TRIGGERED_MATH_OPERATION_CHOICE_OPERATOR = 2,
+	/* It holds a `ParameterInstanceRefOperand` element. */
+	XTCE_TRIGGERED_MATH_OPERATION_CHOICE_PARAMETER_INSTANCE_REF_OPERAND = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `TriggeredMathOperationType`. */
 typedef struct xtce_triggered_math_operation_choice {
-        /* Which alternative it holds: a
-         * XTCE_TRIGGERED_MATH_OPERATION_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `ValueOperand` element, if it is the one held; else NULL. */
-        char* value_operand;
-        /* The `ThisParameterOperand` element, if it is the one held; else
-         * NULL. */
-        char* this_parameter_operand;
-        /* The `Operator` element, if it is the one held; else NULL. */
-        xtce_math_operators_type* operator_;
-        /* The `ParameterInstanceRefOperand` element, if it is the one held;
-         * else NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
+	/* Which alternative it holds: a
+	 * XTCE_TRIGGERED_MATH_OPERATION_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `ValueOperand` element, if it is the one held; else NULL. */
+	char* value_operand;
+	/* The `ThisParameterOperand` element, if it is the one held; else
+	 * NULL. */
+	char* this_parameter_operand;
+	/* The `Operator` element, if it is the one held; else NULL. */
+	xtce_math_operators_type* operator_;
+	/* The `ParameterInstanceRefOperand` element, if it is the one held;
+	 * else NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
 } xtce_triggered_math_operation_choice;
 
 /* An element of the XTCE type `TriggeredMathOperationType`. */
 typedef struct xtce_triggered_math_operation_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `outputParameterRef` attribute. */
-        char* output_parameter_ref;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ValueOperand`, `ThisParameterOperand`, `Operator` or
-         * `ParameterInstanceRefOperand`. At least 1, `items_len` of them. */
-        xtce_triggered_math_operation_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
-        /* The `TriggerSet` element. */
-        xtce_trigger_set_type trigger_set;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `outputParameterRef` attribute. */
+	char* output_parameter_ref;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ValueOperand`, `ThisParameterOperand`, `Operator` or
+	 * `ParameterInstanceRefOperand`. At least 1, `items_len` of them. */
+	xtce_triggered_math_operation_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
+	/* The `TriggerSet` element. */
+	xtce_trigger_set_type trigger_set;
 } xtce_triggered_math_operation_type;
 
 /* An element of the XTCE type `MathAlgorithmType`. */
 typedef struct xtce_math_algorithm_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `MathOperation` element. */
-        xtce_triggered_math_operation_type math_operation;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `MathOperation` element. */
+	xtce_triggered_math_operation_type math_operation;
 } xtce_math_algorithm_type;
 
 /* The kinds of a xtce_algorithm_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_ALGORITHM_SET_CHOICE_CUSTOM_ALGORITHM = 0,
-        /* It holds a `MathAlgorithm` element. */
-        XTCE_ALGORITHM_SET_CHOICE_MATH_ALGORITHM = 1,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_ALGORITHM_SET_CHOICE_CUSTOM_ALGORITHM = 0,
+	/* It holds a `MathAlgorithm` element. */
+	XTCE_ALGORITHM_SET_CHOICE_MATH_ALGORITHM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `AlgorithmSetType`. */
 typedef struct xtce_algorithm_set_choice {
-        /* Which alternative it holds: a XTCE_ALGORITHM_SET_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_output_trigger_algorithm_type* custom_algorithm;
-        /* The `MathAlgorithm` element, if it is the one held; else NULL. */
-        xtce_math_algorithm_type* math_algorithm;
+	/* Which alternative it holds: a XTCE_ALGORITHM_SET_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_output_trigger_algorithm_type* custom_algorithm;
+	/* The `MathAlgorithm` element, if it is the one held; else NULL. */
+	xtce_math_algorithm_type* math_algorithm;
 } xtce_algorithm_set_choice;
 
 /* An element of the XTCE type `AlgorithmSetType`. */
 typedef struct xtce_algorithm_set_type {
-        /* One of: `CustomAlgorithm` or `MathAlgorithm`. At least 1,
-         * `items_len` of them. */
-        xtce_algorithm_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `CustomAlgorithm` or `MathAlgorithm`. At least 1,
+	 * `items_len` of them. */
+	xtce_algorithm_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_algorithm_set_type;
 
 /* An element of the XTCE type `ArgumentInstanceRefType`. */
 typedef struct xtce_argument_instance_ref_type {
-        /* The `argumentRef` attribute. */
-        char* argument_ref;
-        /* The `useCalibratedValue` attribute. NULL if it isn't given. */
-        bool* use_calibrated_value;
+	/* The `argumentRef` attribute. */
+	char* argument_ref;
+	/* The `useCalibratedValue` attribute. NULL if it isn't given. */
+	bool* use_calibrated_value;
 } xtce_argument_instance_ref_type;
 
 /* The kinds of a xtce_argument_comparison_check_choice1: which alternative
  * it holds. */
 enum {
-        /* It holds a `ParameterInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `ArgumentInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_ARGUMENT_INSTANCE_REF = 1,
+	/* It holds a `ParameterInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `ArgumentInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_ARGUMENT_INSTANCE_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentComparisonCheckType`. */
 typedef struct xtce_argument_comparison_check_choice1 {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_ constant. */
-        uint32_t kind;
-        /* The `ParameterInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref;
-        /* The `ArgumentInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_instance_ref_type* argument_instance_ref;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE1_ constant. */
+	uint32_t kind;
+	/* The `ParameterInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref;
+	/* The `ArgumentInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_instance_ref_type* argument_instance_ref;
 } xtce_argument_comparison_check_choice1;
 
 /* The kinds of a xtce_argument_comparison_check_choice2: which alternative
  * it holds. */
 enum {
-        /* It holds a `ParameterInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `ArgumentInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_ARGUMENT_INSTANCE_REF = 1,
-        /* It holds a `Value` element. */
-        XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_VALUE = 2,
+	/* It holds a `ParameterInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `ArgumentInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_ARGUMENT_INSTANCE_REF = 1,
+	/* It holds a `Value` element. */
+	XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_VALUE = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentComparisonCheckType`. */
 typedef struct xtce_argument_comparison_check_choice2 {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_ constant. */
-        uint32_t kind;
-        /* The `ParameterInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref;
-        /* The `ArgumentInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_instance_ref_type* argument_instance_ref;
-        /* The `Value` element, if it is the one held; else NULL. */
-        char* value;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_COMPARISON_CHECK_CHOICE2_ constant. */
+	uint32_t kind;
+	/* The `ParameterInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref;
+	/* The `ArgumentInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_instance_ref_type* argument_instance_ref;
+	/* The `Value` element, if it is the one held; else NULL. */
+	char* value;
 } xtce_argument_comparison_check_choice2;
 
 /* An element of the XTCE type `ArgumentComparisonCheckType`. */
 typedef struct xtce_argument_comparison_check_type {
-        /* One of: `ParameterInstanceRef` or `ArgumentInstanceRef`. */
-        xtce_argument_comparison_check_choice1 choice1;
-        /* The `ComparisonOperator` element. */
-        xtce_comparison_operators_type comparison_operator;
-        /* One of: `ParameterInstanceRef`, `ArgumentInstanceRef` or `Value`. */
-        xtce_argument_comparison_check_choice2 choice2;
+	/* One of: `ParameterInstanceRef` or `ArgumentInstanceRef`. */
+	xtce_argument_comparison_check_choice1 choice1;
+	/* The `ComparisonOperator` element. */
+	xtce_comparison_operators_type comparison_operator;
+	/* One of: `ParameterInstanceRef`, `ArgumentInstanceRef` or `Value`. */
+	xtce_argument_comparison_check_choice2 choice2;
 } xtce_argument_comparison_check_type;
 
 /* The kinds of a xtce_argument_an_ded_conditions_choice: which alternative
  * it holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_CONDITION = 0,
-        /* It holds a `ORedConditions` element. */
-        XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_O_RED_CONDITIONS = 1,
+	/* It holds a `Condition` element. */
+	XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_CONDITION = 0,
+	/* It holds a `ORedConditions` element. */
+	XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_O_RED_CONDITIONS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentANDedConditionsType`. */
 typedef struct xtce_argument_an_ded_conditions_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_check_type* condition;
-        /* The `ORedConditions` element, if it is the one held; else NULL. */
-        xtce_argument_o_red_conditions_type* o_red_conditions;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_AN_DED_CONDITIONS_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_check_type* condition;
+	/* The `ORedConditions` element, if it is the one held; else NULL. */
+	xtce_argument_o_red_conditions_type* o_red_conditions;
 } xtce_argument_an_ded_conditions_choice;
 
 /* An element of the XTCE type `ArgumentANDedConditionsType`. */
 typedef struct xtce_argument_an_ded_conditions_type {
-        /* One of: `Condition` or `ORedConditions`. At least 2, `items_len`
-         * of them. */
-        xtce_argument_an_ded_conditions_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Condition` or `ORedConditions`. At least 2, `items_len`
+	 * of them. */
+	xtce_argument_an_ded_conditions_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_argument_an_ded_conditions_type;
 
 /* The kinds of a xtce_argument_o_red_conditions_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_CONDITION = 0,
-        /* It holds a `ANDedConditions` element. */
-        XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_AN_DED_CONDITIONS = 1,
+	/* It holds a `Condition` element. */
+	XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_CONDITION = 0,
+	/* It holds a `ANDedConditions` element. */
+	XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_AN_DED_CONDITIONS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentORedConditionsType`. */
 typedef struct xtce_argument_o_red_conditions_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_check_type* condition;
-        /* The `ANDedConditions` element, if it is the one held; else NULL. */
-        xtce_argument_an_ded_conditions_type* an_ded_conditions;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_O_RED_CONDITIONS_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_check_type* condition;
+	/* The `ANDedConditions` element, if it is the one held; else NULL. */
+	xtce_argument_an_ded_conditions_type* an_ded_conditions;
 } xtce_argument_o_red_conditions_choice;
 
 /* An element of the XTCE type `ArgumentORedConditionsType`. */
 typedef struct xtce_argument_o_red_conditions_type {
-        /* One of: `Condition` or `ANDedConditions`. At least 2, `items_len`
-         * of them. */
-        xtce_argument_o_red_conditions_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Condition` or `ANDedConditions`. At least 2, `items_len`
+	 * of them. */
+	xtce_argument_o_red_conditions_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_argument_o_red_conditions_type;
 
 /* The kinds of a xtce_argument_dynamic_value_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ArgumentInstanceRef` element. */
-        XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_ARGUMENT_INSTANCE_REF = 0,
-        /* It holds a `ParameterInstanceRef` element. */
-        XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_PARAMETER_INSTANCE_REF = 1,
+	/* It holds a `ArgumentInstanceRef` element. */
+	XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_ARGUMENT_INSTANCE_REF = 0,
+	/* It holds a `ParameterInstanceRef` element. */
+	XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_PARAMETER_INSTANCE_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentDynamicValueType`. */
 typedef struct xtce_argument_dynamic_value_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ArgumentInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_instance_ref_type* argument_instance_ref;
-        /* The `ParameterInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref;
+	/* Which alternative it holds: a XTCE_ARGUMENT_DYNAMIC_VALUE_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ArgumentInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_instance_ref_type* argument_instance_ref;
+	/* The `ParameterInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref;
 } xtce_argument_dynamic_value_choice;
 
 /* An element of the XTCE type `ArgumentDynamicValueType`. */
 typedef struct xtce_argument_dynamic_value_type {
-        /* One of: `ArgumentInstanceRef` or `ParameterInstanceRef`. */
-        xtce_argument_dynamic_value_choice choice;
-        /* The `LinearAdjustment` element. NULL if there is none. */
-        xtce_linear_adjustment_type* linear_adjustment;
+	/* One of: `ArgumentInstanceRef` or `ParameterInstanceRef`. */
+	xtce_argument_dynamic_value_choice choice;
+	/* The `LinearAdjustment` element. NULL if there is none. */
+	xtce_linear_adjustment_type* linear_adjustment;
 } xtce_argument_dynamic_value_type;
 
 /* The kinds of a xtce_argument_comparison_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ParameterInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHOICE_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `ArgumentInstanceRef` element. */
-        XTCE_ARGUMENT_COMPARISON_CHOICE_ARGUMENT_INSTANCE_REF = 1,
+	/* It holds a `ParameterInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHOICE_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `ArgumentInstanceRef` element. */
+	XTCE_ARGUMENT_COMPARISON_CHOICE_ARGUMENT_INSTANCE_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ArgumentComparisonType`. */
 typedef struct xtce_argument_comparison_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_COMPARISON_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ParameterInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref;
-        /* The `ArgumentInstanceRef` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_instance_ref_type* argument_instance_ref;
+	/* Which alternative it holds: a XTCE_ARGUMENT_COMPARISON_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ParameterInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref;
+	/* The `ArgumentInstanceRef` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_instance_ref_type* argument_instance_ref;
 } xtce_argument_comparison_choice;
 
 /* An element of the XTCE type `ArgumentComparisonType`. */
 typedef struct xtce_argument_comparison_type {
-        /* The `comparisonOperator` attribute. NULL if it isn't given. */
-        xtce_comparison_operators_type* comparison_operator;
-        /* The `value` attribute. */
-        char* value;
-        /* One of: `ParameterInstanceRef` or `ArgumentInstanceRef`. */
-        xtce_argument_comparison_choice choice;
+	/* The `comparisonOperator` attribute. NULL if it isn't given. */
+	xtce_comparison_operators_type* comparison_operator;
+	/* The `value` attribute. */
+	char* value;
+	/* One of: `ParameterInstanceRef` or `ArgumentInstanceRef`. */
+	xtce_argument_comparison_choice choice;
 } xtce_argument_comparison_type;
 
 /* An element of the XTCE type `ArgumentComparisonListType`. */
 typedef struct xtce_argument_comparison_list_type {
-        /* The `Comparison` element. At least 1, `comparison_len` of them. */
-        xtce_argument_comparison_type* comparison;
-        /* How many `comparison` there are. */
-        size_t comparison_len;
+	/* The `Comparison` element. At least 1, `comparison_len` of them. */
+	xtce_argument_comparison_type* comparison;
+	/* How many `comparison` there are. */
+	size_t comparison_len;
 } xtce_argument_comparison_list_type;
 
 /* The kinds of a xtce_argument_boolean_expression_choice: which alternative
  * it holds. */
 enum {
-        /* It holds a `Condition` element. */
-        XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_CONDITION = 0,
-        /* It holds a `ANDedConditions` element. */
-        XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_AN_DED_CONDITIONS = 1,
-        /* It holds a `ORedConditions` element. */
-        XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_O_RED_CONDITIONS = 2,
+	/* It holds a `Condition` element. */
+	XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_CONDITION = 0,
+	/* It holds a `ANDedConditions` element. */
+	XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_AN_DED_CONDITIONS = 1,
+	/* It holds a `ORedConditions` element. */
+	XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_O_RED_CONDITIONS = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentBooleanExpressionType`. */
 typedef struct xtce_argument_boolean_expression_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Condition` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_check_type* condition;
-        /* The `ANDedConditions` element, if it is the one held; else NULL. */
-        xtce_argument_an_ded_conditions_type* an_ded_conditions;
-        /* The `ORedConditions` element, if it is the one held; else NULL. */
-        xtce_argument_o_red_conditions_type* o_red_conditions;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_BOOLEAN_EXPRESSION_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Condition` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_check_type* condition;
+	/* The `ANDedConditions` element, if it is the one held; else NULL. */
+	xtce_argument_an_ded_conditions_type* an_ded_conditions;
+	/* The `ORedConditions` element, if it is the one held; else NULL. */
+	xtce_argument_o_red_conditions_type* o_red_conditions;
 } xtce_argument_boolean_expression_choice;
 
 /* An element of the XTCE type `ArgumentBooleanExpressionType`. */
 typedef struct xtce_argument_boolean_expression_type {
-        /* One of: `Condition`, `ANDedConditions` or `ORedConditions`. */
-        xtce_argument_boolean_expression_choice choice;
+	/* One of: `Condition`, `ANDedConditions` or `ORedConditions`. */
+	xtce_argument_boolean_expression_choice choice;
 } xtce_argument_boolean_expression_type;
 
 /* The kinds of a xtce_argument_input_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `InputParameterInstanceRef` element. */
-        XTCE_ARGUMENT_INPUT_SET_CHOICE_INPUT_PARAMETER_INSTANCE_REF = 0,
-        /* It holds a `InputArgumentInstanceRef` element. */
-        XTCE_ARGUMENT_INPUT_SET_CHOICE_INPUT_ARGUMENT_INSTANCE_REF = 1,
-        /* It holds a `Constant` element. */
-        XTCE_ARGUMENT_INPUT_SET_CHOICE_CONSTANT = 2,
+	/* It holds a `InputParameterInstanceRef` element. */
+	XTCE_ARGUMENT_INPUT_SET_CHOICE_INPUT_PARAMETER_INSTANCE_REF = 0,
+	/* It holds a `InputArgumentInstanceRef` element. */
+	XTCE_ARGUMENT_INPUT_SET_CHOICE_INPUT_ARGUMENT_INSTANCE_REF = 1,
+	/* It holds a `Constant` element. */
+	XTCE_ARGUMENT_INPUT_SET_CHOICE_CONSTANT = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `ArgumentInputSetType`. */
 typedef struct xtce_argument_input_set_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_INPUT_SET_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `InputParameterInstanceRef` element, if it is the one held;
-         * else NULL. */
-        xtce_input_parameter_instance_ref_type* input_parameter_instance_ref;
-        /* The `InputArgumentInstanceRef` element, if it is the one held;
-         * else NULL. */
-        xtce_argument_instance_ref_type* input_argument_instance_ref;
-        /* The `Constant` element, if it is the one held; else NULL. */
-        xtce_constant_type* constant;
+	/* Which alternative it holds: a XTCE_ARGUMENT_INPUT_SET_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `InputParameterInstanceRef` element, if it is the one held;
+	 * else NULL. */
+	xtce_input_parameter_instance_ref_type* input_parameter_instance_ref;
+	/* The `InputArgumentInstanceRef` element, if it is the one held;
+	 * else NULL. */
+	xtce_argument_instance_ref_type* input_argument_instance_ref;
+	/* The `Constant` element, if it is the one held; else NULL. */
+	xtce_constant_type* constant;
 } xtce_argument_input_set_choice;
 
 /* An element of the XTCE type `ArgumentInputSetType`. */
 typedef struct xtce_argument_input_set_type {
-        /* One of: `InputParameterInstanceRef`, `InputArgumentInstanceRef` or
-         * `Constant`. At least 1, `items_len` of them. */
-        xtce_argument_input_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `InputParameterInstanceRef`, `InputArgumentInstanceRef` or
+	 * `Constant`. At least 1, `items_len` of them. */
+	xtce_argument_input_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_argument_input_set_type;
 
 /* An element of the XTCE type `ArgumentInputAlgorithmType`. */
 typedef struct xtce_argument_input_algorithm_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `AlgorithmText` element. NULL if there is none. */
-        xtce_algorithm_text_type* algorithm_text;
-        /* The `ExternalAlgorithmSet` element. NULL if there is none. */
-        xtce_external_algorithm_set_type* external_algorithm_set;
-        /* The `InputSet` element. NULL if there is none. */
-        xtce_argument_input_set_type* input_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `AlgorithmText` element. NULL if there is none. */
+	xtce_algorithm_text_type* algorithm_text;
+	/* The `ExternalAlgorithmSet` element. NULL if there is none. */
+	xtce_external_algorithm_set_type* external_algorithm_set;
+	/* The `InputSet` element. NULL if there is none. */
+	xtce_argument_input_set_type* input_set;
 } xtce_argument_input_algorithm_type;
 
 /* The kinds of a xtce_argument_discrete_lookup_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentDiscreteLookupType`. */
 typedef struct xtce_argument_discrete_lookup_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_argument_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_argument_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_DISCRETE_LOOKUP_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_argument_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_argument_input_algorithm_type* custom_algorithm;
 } xtce_argument_discrete_lookup_choice;
 
 /* An element of the XTCE type `ArgumentDiscreteLookupType`. */
 typedef struct xtce_argument_discrete_lookup_type {
-        /* The `value` attribute. */
-        int64_t value;
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_argument_discrete_lookup_choice choice;
+	/* The `value` attribute. */
+	int64_t value;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_argument_discrete_lookup_choice choice;
 } xtce_argument_discrete_lookup_type;
 
 /* An element of the XTCE type `ArgumentDiscreteLookupListType`. */
 typedef struct xtce_argument_discrete_lookup_list_type {
-        /* The `defaultValue` attribute. */
-        int64_t default_value;
-        /* The `DiscreteLookup` element. At least 1, `discrete_lookup_len` of
-         * them. */
-        xtce_argument_discrete_lookup_type* discrete_lookup;
-        /* How many `discrete_lookup` there are. */
-        size_t discrete_lookup_len;
+	/* The `defaultValue` attribute. */
+	int64_t default_value;
+	/* The `DiscreteLookup` element. At least 1, `discrete_lookup_len` of
+	 * them. */
+	xtce_argument_discrete_lookup_type* discrete_lookup;
+	/* How many `discrete_lookup` there are. */
+	size_t discrete_lookup_len;
 } xtce_argument_discrete_lookup_list_type;
 
 /* The kinds of a xtce_argument_location_in_container_in_bits_choice: which
  * alternative it holds. */
 enum {
-        /* It holds a `FixedValue` element. */
-        XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_FIXED_VALUE = 0,
-        /* It holds a `DynamicValue` element. */
-        XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DYNAMIC_VALUE = 1,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DISCRETE_LOOKUP_LIST
-                = 2,
+	/* It holds a `FixedValue` element. */
+	XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_FIXED_VALUE = 0,
+	/* It holds a `DynamicValue` element. */
+	XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DYNAMIC_VALUE = 1,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DISCRETE_LOOKUP_LIST
+		= 2,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentLocationInContainerInBitsType`. */
 typedef struct xtce_argument_location_in_container_in_bits_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `FixedValue` element, if it is the one held; else NULL. */
-        int64_t* fixed_value;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_argument_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `FixedValue` element, if it is the one held; else NULL. */
+	int64_t* fixed_value;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_argument_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_argument_location_in_container_in_bits_choice;
 
 /* An element of the XTCE type `ArgumentLocationInContainerInBitsType`. */
 typedef struct xtce_argument_location_in_container_in_bits_type {
-        /* The `referenceLocation` attribute. NULL if it isn't given. */
-        xtce_reference_location_type* reference_location;
-        /* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
-        xtce_argument_location_in_container_in_bits_choice choice;
+	/* The `referenceLocation` attribute. NULL if it isn't given. */
+	xtce_reference_location_type* reference_location;
+	/* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
+	xtce_argument_location_in_container_in_bits_choice choice;
 } xtce_argument_location_in_container_in_bits_type;
 
 /* The kinds of a xtce_argument_integer_value_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `FixedValue` element. */
-        XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_FIXED_VALUE = 0,
-        /* It holds a `DynamicValue` element. */
-        XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_DYNAMIC_VALUE = 1,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_DISCRETE_LOOKUP_LIST = 2,
+	/* It holds a `FixedValue` element. */
+	XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_FIXED_VALUE = 0,
+	/* It holds a `DynamicValue` element. */
+	XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_DYNAMIC_VALUE = 1,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_DISCRETE_LOOKUP_LIST = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentIntegerValueType`. */
 typedef struct xtce_argument_integer_value_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `FixedValue` element, if it is the one held; else NULL. */
-        int64_t* fixed_value;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_argument_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a XTCE_ARGUMENT_INTEGER_VALUE_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `FixedValue` element, if it is the one held; else NULL. */
+	int64_t* fixed_value;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_argument_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_argument_integer_value_choice;
 
 /* An element of the XTCE type `ArgumentIntegerValueType`. */
 typedef struct xtce_argument_integer_value_type {
-        /* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
-        xtce_argument_integer_value_choice choice;
+	/* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
+	xtce_argument_integer_value_choice choice;
 } xtce_argument_integer_value_type;
 
 /* An element of the XTCE type `ArgumentRepeatType`. */
 typedef struct xtce_argument_repeat_type {
-        /* The `Count` element. */
-        xtce_argument_integer_value_type count;
-        /* The `Offset` element. NULL if there is none. */
-        xtce_argument_integer_value_type* offset;
+	/* The `Count` element. */
+	xtce_argument_integer_value_type count;
+	/* The `Offset` element. NULL if there is none. */
+	xtce_argument_integer_value_type* offset;
 } xtce_argument_repeat_type;
 
 /* The kinds of a xtce_argument_match_criteria_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentMatchCriteriaType`. */
 typedef struct xtce_argument_match_criteria_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_argument_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_argument_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_argument_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_ARGUMENT_MATCH_CRITERIA_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_argument_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_argument_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_argument_input_algorithm_type* custom_algorithm;
 } xtce_argument_match_criteria_choice;
 
 /* An element of the XTCE type `ArgumentMatchCriteriaType`. */
 typedef struct xtce_argument_match_criteria_type {
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_argument_match_criteria_choice choice;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_argument_match_criteria_choice choice;
 } xtce_argument_match_criteria_type;
 
 /* An element of the XTCE type `ArgumentArgumentRefEntryType`. */
 typedef struct xtce_argument_argument_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `argumentRef` attribute. */
-        char* argument_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `argumentRef` attribute. */
+	char* argument_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_argument_ref_entry_type;
 
 /* An element of the XTCE type `ArgumentDimensionType`. */
 typedef struct xtce_argument_dimension_type {
-        /* The `StartingIndex` element. */
-        xtce_argument_integer_value_type starting_index;
-        /* The `EndingIndex` element. */
-        xtce_argument_integer_value_type ending_index;
+	/* The `StartingIndex` element. */
+	xtce_argument_integer_value_type starting_index;
+	/* The `EndingIndex` element. */
+	xtce_argument_integer_value_type ending_index;
 } xtce_argument_dimension_type;
 
 /* An element of the XTCE type `ArgumentDimensionListType`. */
 typedef struct xtce_argument_dimension_list_type {
-        /* The `Dimension` element. At least 1, `dimension_len` of them. */
-        xtce_argument_dimension_type* dimension;
-        /* How many `dimension` there are. */
-        size_t dimension_len;
+	/* The `Dimension` element. At least 1, `dimension_len` of them. */
+	xtce_argument_dimension_type* dimension;
+	/* How many `dimension` there are. */
+	size_t dimension_len;
 } xtce_argument_dimension_list_type;
 
 /* An element of the XTCE type `ArgumentArrayArgumentRefEntryType`. */
 typedef struct xtce_argument_array_argument_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `argumentRef` attribute. */
-        char* argument_ref;
-        /* The `lastEntryForThisArrayInstance` attribute. NULL if it isn't
-         * given. */
-        bool* last_entry_for_this_array_instance;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DimensionList` element. NULL if there is none. */
-        xtce_argument_dimension_list_type* dimension_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `argumentRef` attribute. */
+	char* argument_ref;
+	/* The `lastEntryForThisArrayInstance` attribute. NULL if it isn't
+	 * given. */
+	bool* last_entry_for_this_array_instance;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DimensionList` element. NULL if there is none. */
+	xtce_argument_dimension_list_type* dimension_list;
 } xtce_argument_array_argument_ref_entry_type;
 
 /* An element of the XTCE type `DimensionType`. */
 typedef struct xtce_dimension_type {
-        /* The `StartingIndex` element. */
-        xtce_integer_value_type starting_index;
-        /* The `EndingIndex` element. */
-        xtce_integer_value_type ending_index;
+	/* The `StartingIndex` element. */
+	xtce_integer_value_type starting_index;
+	/* The `EndingIndex` element. */
+	xtce_integer_value_type ending_index;
 } xtce_dimension_type;
 
 /* An element of the XTCE type `DimensionListType`. */
 typedef struct xtce_dimension_list_type {
-        /* The `Dimension` element. At least 1, `dimension_len` of them. */
-        xtce_dimension_type* dimension;
-        /* How many `dimension` there are. */
-        size_t dimension_len;
+	/* The `Dimension` element. At least 1, `dimension_len` of them. */
+	xtce_dimension_type* dimension;
+	/* How many `dimension` there are. */
+	size_t dimension_len;
 } xtce_dimension_list_type;
 
 /* An element of the XTCE type `ArgumentArrayParameterRefEntryType`. */
 typedef struct xtce_argument_array_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `lastEntryForThisArrayInstance` attribute. NULL if it isn't
-         * given. */
-        bool* last_entry_for_this_array_instance;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DimensionList` element. NULL if there is none. */
-        xtce_dimension_list_type* dimension_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `lastEntryForThisArrayInstance` attribute. NULL if it isn't
+	 * given. */
+	bool* last_entry_for_this_array_instance;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DimensionList` element. NULL if there is none. */
+	xtce_dimension_list_type* dimension_list;
 } xtce_argument_array_parameter_ref_entry_type;
 
 /* An element of the XTCE type `UnitType`. */
 typedef struct xtce_unit_type {
-        /* The `power` attribute. NULL if it isn't given. */
-        double* power;
-        /* The `factor` attribute. NULL if it isn't given. */
-        char* factor;
-        /* The `description` attribute. NULL if it isn't given. */
-        char* description;
-        /* The `form` attribute. NULL if it isn't given. */
-        xtce_unit_form_type* form;
-        /* The element's text. */
-        char* value;
+	/* The `power` attribute. NULL if it isn't given. */
+	double* power;
+	/* The `factor` attribute. NULL if it isn't given. */
+	char* factor;
+	/* The `description` attribute. NULL if it isn't given. */
+	char* description;
+	/* The `form` attribute. NULL if it isn't given. */
+	xtce_unit_form_type* form;
+	/* The element's text. */
+	char* value;
 } xtce_unit_type;
 
 /* An element of the XTCE type `UnitSetType`. */
 typedef struct xtce_unit_set_type {
-        /* The `Unit` element. Any number, `unit_len` of them. */
-        xtce_unit_type* unit;
-        /* How many `unit` there are. */
-        size_t unit_len;
+	/* The `Unit` element. Any number, `unit_len` of them. */
+	xtce_unit_type* unit;
+	/* How many `unit` there are. */
+	size_t unit_len;
 } xtce_unit_set_type;
 
 /* An element of the XTCE type `ArgumentBinaryDataEncodingType`. */
 typedef struct xtce_argument_binary_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* The `SizeInBits` element. */
-        xtce_argument_integer_value_type size_in_bits;
-        /* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_argument_input_algorithm_type* from_binary_transform_algorithm;
-        /* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_argument_input_algorithm_type* to_binary_transform_algorithm;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* The `SizeInBits` element. */
+	xtce_argument_integer_value_type size_in_bits;
+	/* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_argument_input_algorithm_type* from_binary_transform_algorithm;
+	/* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_argument_input_algorithm_type* to_binary_transform_algorithm;
 } xtce_argument_binary_data_encoding_type;
 
 /* The kinds of a xtce_argument_variable_string_choice1: which alternative it
  * holds. */
 enum {
-        /* It holds a `DynamicValue` element. */
-        XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_DYNAMIC_VALUE = 0,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_DISCRETE_LOOKUP_LIST = 1,
+	/* It holds a `DynamicValue` element. */
+	XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_DYNAMIC_VALUE = 0,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_DISCRETE_LOOKUP_LIST = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentVariableStringType`. */
 typedef struct xtce_argument_variable_string_choice1 {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_ constant. */
-        uint32_t kind;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_argument_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_VARIABLE_STRING_CHOICE1_ constant. */
+	uint32_t kind;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_argument_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_argument_variable_string_choice1;
 
 /* The kinds of a xtce_argument_variable_string_choice2: which alternative it
  * holds. */
 enum {
-        /* It holds a `LeadingSize` element. */
-        XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_LEADING_SIZE = 0,
-        /* It holds a `TerminationChar` element. */
-        XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_TERMINATION_CHAR = 1,
+	/* It holds a `LeadingSize` element. */
+	XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_LEADING_SIZE = 0,
+	/* It holds a `TerminationChar` element. */
+	XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_TERMINATION_CHAR = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentVariableStringType`. */
 typedef struct xtce_argument_variable_string_choice2 {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_ constant. */
-        uint32_t kind;
-        /* The `LeadingSize` element, if it is the one held; else NULL. */
-        xtce_leading_size_type* leading_size;
-        /* The `TerminationChar` element, if it is the one held; else NULL. */
-        char* termination_char;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_VARIABLE_STRING_CHOICE2_ constant. */
+	uint32_t kind;
+	/* The `LeadingSize` element, if it is the one held; else NULL. */
+	xtce_leading_size_type* leading_size;
+	/* The `TerminationChar` element, if it is the one held; else NULL. */
+	char* termination_char;
 } xtce_argument_variable_string_choice2;
 
 /* An element of the XTCE type `ArgumentVariableStringType`. */
 typedef struct xtce_argument_variable_string_type {
-        /* The `maxSizeInBits` attribute. */
-        int64_t max_size_in_bits;
-        /* One of: `DynamicValue` or `DiscreteLookupList`. NULL if there is
-         * none. */
-        xtce_argument_variable_string_choice1* choice1;
-        /* One of: `LeadingSize` or `TerminationChar`. */
-        xtce_argument_variable_string_choice2 choice2;
+	/* The `maxSizeInBits` attribute. */
+	int64_t max_size_in_bits;
+	/* One of: `DynamicValue` or `DiscreteLookupList`. NULL if there is
+	 * none. */
+	xtce_argument_variable_string_choice1* choice1;
+	/* One of: `LeadingSize` or `TerminationChar`. */
+	xtce_argument_variable_string_choice2 choice2;
 } xtce_argument_variable_string_type;
 
 /* The kinds of a xtce_argument_string_data_encoding_choice: which
  * alternative it holds. */
 enum {
-        /* It holds a `SizeInBits` element. */
-        XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_SIZE_IN_BITS = 0,
-        /* It holds a `Variable` element. */
-        XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_VARIABLE = 1,
+	/* It holds a `SizeInBits` element. */
+	XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_SIZE_IN_BITS = 0,
+	/* It holds a `Variable` element. */
+	XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_VARIABLE = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentStringDataEncodingType`. */
 typedef struct xtce_argument_string_data_encoding_choice {
-        /* Which alternative it holds: a
-         * XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `SizeInBits` element, if it is the one held; else NULL. */
-        xtce_size_in_bits_type* size_in_bits;
-        /* The `Variable` element, if it is the one held; else NULL. */
-        xtce_argument_variable_string_type* variable;
+	/* Which alternative it holds: a
+	 * XTCE_ARGUMENT_STRING_DATA_ENCODING_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `SizeInBits` element, if it is the one held; else NULL. */
+	xtce_size_in_bits_type* size_in_bits;
+	/* The `Variable` element, if it is the one held; else NULL. */
+	xtce_argument_variable_string_type* variable;
 } xtce_argument_string_data_encoding_choice;
 
 /* An element of the XTCE type `ArgumentStringDataEncodingType`. */
 typedef struct xtce_argument_string_data_encoding_type {
-        /* The `bitOrder` attribute. NULL if it isn't given. */
-        xtce_bit_order_type* bit_order;
-        /* The `byteOrder` attribute. NULL if it isn't given. */
-        char* byte_order;
-        /* The `encoding` attribute. NULL if it isn't given. */
-        xtce_string_encoding_type* encoding;
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* One of: `SizeInBits` or `Variable`. */
-        xtce_argument_string_data_encoding_choice choice;
+	/* The `bitOrder` attribute. NULL if it isn't given. */
+	xtce_bit_order_type* bit_order;
+	/* The `byteOrder` attribute. NULL if it isn't given. */
+	char* byte_order;
+	/* The `encoding` attribute. NULL if it isn't given. */
+	xtce_string_encoding_type* encoding;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* One of: `SizeInBits` or `Variable`. */
+	xtce_argument_string_data_encoding_choice choice;
 } xtce_argument_string_data_encoding_type;
 
 /* An element of the XTCE type `ArgumentContainerRefEntryType`. */
 typedef struct xtce_argument_container_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `containerRef` attribute. */
-        char* container_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `containerRef` attribute. */
+	char* container_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_container_ref_entry_type;
 
 /* An element of the XTCE type `ArgumentContainerSegmentRefEntryType`. */
 typedef struct xtce_argument_container_segment_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `containerRef` attribute. */
-        char* container_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `containerRef` attribute. */
+	char* container_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_container_segment_ref_entry_type;
 
 /* An element of the XTCE type `ValueEnumerationType`. */
 typedef struct xtce_value_enumeration_type {
-        /* The `value` attribute. */
-        int64_t value;
-        /* The `maxValue` attribute. NULL if it isn't given. */
-        int64_t* max_value;
-        /* The `label` attribute. */
-        char* label;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
+	/* The `value` attribute. */
+	int64_t value;
+	/* The `maxValue` attribute. NULL if it isn't given. */
+	int64_t* max_value;
+	/* The `label` attribute. */
+	char* label;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
 } xtce_value_enumeration_type;
 
 /* An element of the XTCE type `EnumerationListType`. */
 typedef struct xtce_enumeration_list_type {
-        /* The `Enumeration` element. At least 1, `enumeration_len` of them. */
-        xtce_value_enumeration_type* enumeration;
-        /* How many `enumeration` there are. */
-        size_t enumeration_len;
+	/* The `Enumeration` element. At least 1, `enumeration_len` of them. */
+	xtce_value_enumeration_type* enumeration;
+	/* How many `enumeration` there are. */
+	size_t enumeration_len;
 } xtce_enumeration_list_type;
 
 /* An element of the XTCE type `ArgumentFixedValueEntryType`. */
 typedef struct xtce_argument_fixed_value_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `binaryValue` attribute. */
-        char* binary_value;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `binaryValue` attribute. */
+	char* binary_value;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_fixed_value_entry_type;
 
 /* An element of the XTCE type `NumberFormatType`. */
 typedef struct xtce_number_format_type {
-        /* The `numberBase` attribute. NULL if it isn't given. */
-        xtce_radix_type* number_base;
-        /* The `minimumFractionDigits` attribute. NULL if it isn't given. */
-        int64_t* minimum_fraction_digits;
-        /* The `maximumFractionDigits` attribute. NULL if it isn't given. */
-        int64_t* maximum_fraction_digits;
-        /* The `minimumIntegerDigits` attribute. NULL if it isn't given. */
-        int64_t* minimum_integer_digits;
-        /* The `maximumIntegerDigits` attribute. NULL if it isn't given. */
-        int64_t* maximum_integer_digits;
-        /* The `negativeSuffix` attribute. NULL if it isn't given. */
-        char* negative_suffix;
-        /* The `positiveSuffix` attribute. NULL if it isn't given. */
-        char* positive_suffix;
-        /* The `negativePrefix` attribute. NULL if it isn't given. */
-        char* negative_prefix;
-        /* The `positivePrefix` attribute. NULL if it isn't given. */
-        char* positive_prefix;
-        /* The `showThousandsGrouping` attribute. NULL if it isn't given. */
-        bool* show_thousands_grouping;
-        /* The `notation` attribute. NULL if it isn't given. */
-        xtce_floating_point_notation_type* notation;
+	/* The `numberBase` attribute. NULL if it isn't given. */
+	xtce_radix_type* number_base;
+	/* The `minimumFractionDigits` attribute. NULL if it isn't given. */
+	int64_t* minimum_fraction_digits;
+	/* The `maximumFractionDigits` attribute. NULL if it isn't given. */
+	int64_t* maximum_fraction_digits;
+	/* The `minimumIntegerDigits` attribute. NULL if it isn't given. */
+	int64_t* minimum_integer_digits;
+	/* The `maximumIntegerDigits` attribute. NULL if it isn't given. */
+	int64_t* maximum_integer_digits;
+	/* The `negativeSuffix` attribute. NULL if it isn't given. */
+	char* negative_suffix;
+	/* The `positiveSuffix` attribute. NULL if it isn't given. */
+	char* positive_suffix;
+	/* The `negativePrefix` attribute. NULL if it isn't given. */
+	char* negative_prefix;
+	/* The `positivePrefix` attribute. NULL if it isn't given. */
+	char* positive_prefix;
+	/* The `showThousandsGrouping` attribute. NULL if it isn't given. */
+	bool* show_thousands_grouping;
+	/* The `notation` attribute. NULL if it isn't given. */
+	xtce_floating_point_notation_type* notation;
 } xtce_number_format_type;
 
 /* An element of the XTCE type `ToStringType`. */
 typedef struct xtce_to_string_type {
-        /* The `NumberFormat` element. */
-        xtce_number_format_type number_format;
+	/* The `NumberFormat` element. */
+	xtce_number_format_type number_format;
 } xtce_to_string_type;
 
 /* An element of the XTCE type `ArgumentIndirectParameterRefEntryType`. */
 typedef struct xtce_argument_indirect_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `aliasNameSpace` attribute. NULL if it isn't given. */
-        char* alias_name_space;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `ParameterInstance` element. */
-        xtce_parameter_instance_ref_type parameter_instance;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `aliasNameSpace` attribute. NULL if it isn't given. */
+	char* alias_name_space;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `ParameterInstance` element. */
+	xtce_parameter_instance_ref_type parameter_instance;
 } xtce_argument_indirect_parameter_ref_entry_type;
 
 /* An element of the XTCE type `ArgumentType`. */
 typedef struct xtce_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `argumentTypeRef` attribute. */
-        char* argument_type_ref;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `argumentTypeRef` attribute. */
+	char* argument_type_ref;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_type;
 
 /* An element of the XTCE type `ArgumentListType`. */
 typedef struct xtce_argument_list_type {
-        /* The `Argument` element. At least 1, `argument_len` of them. */
-        xtce_argument_type* argument;
-        /* How many `argument` there are. */
-        size_t argument_len;
+	/* The `Argument` element. At least 1, `argument_len` of them. */
+	xtce_argument_type* argument;
+	/* How many `argument` there are. */
+	size_t argument_len;
 } xtce_argument_list_type;
 
 /* The kinds of a xtce_argument_math_operation_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ValueOperand` element. */
-        XTCE_ARGUMENT_MATH_OPERATION_CHOICE_VALUE_OPERAND = 0,
-        /* It holds a `ThisParameterOperand` element. */
-        XTCE_ARGUMENT_MATH_OPERATION_CHOICE_THIS_PARAMETER_OPERAND = 1,
-        /* It holds a `Operator` element. */
-        XTCE_ARGUMENT_MATH_OPERATION_CHOICE_OPERATOR = 2,
-        /* It holds a `ParameterInstanceRefOperand` element. */
-        XTCE_ARGUMENT_MATH_OPERATION_CHOICE_PARAMETER_INSTANCE_REF_OPERAND = 3,
-        /* It holds a `ArgumentInstanceRefOperand` element. */
-        XTCE_ARGUMENT_MATH_OPERATION_CHOICE_ARGUMENT_INSTANCE_REF_OPERAND = 4,
+	/* It holds a `ValueOperand` element. */
+	XTCE_ARGUMENT_MATH_OPERATION_CHOICE_VALUE_OPERAND = 0,
+	/* It holds a `ThisParameterOperand` element. */
+	XTCE_ARGUMENT_MATH_OPERATION_CHOICE_THIS_PARAMETER_OPERAND = 1,
+	/* It holds a `Operator` element. */
+	XTCE_ARGUMENT_MATH_OPERATION_CHOICE_OPERATOR = 2,
+	/* It holds a `ParameterInstanceRefOperand` element. */
+	XTCE_ARGUMENT_MATH_OPERATION_CHOICE_PARAMETER_INSTANCE_REF_OPERAND = 3,
+	/* It holds a `ArgumentInstanceRefOperand` element. */
+	XTCE_ARGUMENT_MATH_OPERATION_CHOICE_ARGUMENT_INSTANCE_REF_OPERAND = 4,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `ArgumentMathOperationType`. */
 typedef struct xtce_argument_math_operation_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_MATH_OPERATION_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ValueOperand` element, if it is the one held; else NULL. */
-        char* value_operand;
-        /* The `ThisParameterOperand` element, if it is the one held; else
-         * NULL. */
-        char* this_parameter_operand;
-        /* The `Operator` element, if it is the one held; else NULL. */
-        xtce_math_operators_type* operator_;
-        /* The `ParameterInstanceRefOperand` element, if it is the one held;
-         * else NULL. */
-        xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
-        /* The `ArgumentInstanceRefOperand` element, if it is the one held;
-         * else NULL. */
-        xtce_argument_instance_ref_type* argument_instance_ref_operand;
+	/* Which alternative it holds: a XTCE_ARGUMENT_MATH_OPERATION_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ValueOperand` element, if it is the one held; else NULL. */
+	char* value_operand;
+	/* The `ThisParameterOperand` element, if it is the one held; else
+	 * NULL. */
+	char* this_parameter_operand;
+	/* The `Operator` element, if it is the one held; else NULL. */
+	xtce_math_operators_type* operator_;
+	/* The `ParameterInstanceRefOperand` element, if it is the one held;
+	 * else NULL. */
+	xtce_parameter_instance_ref_type* parameter_instance_ref_operand;
+	/* The `ArgumentInstanceRefOperand` element, if it is the one held;
+	 * else NULL. */
+	xtce_argument_instance_ref_type* argument_instance_ref_operand;
 } xtce_argument_math_operation_choice;
 
 /* An element of the XTCE type `ArgumentMathOperationType`. */
 typedef struct xtce_argument_math_operation_type {
-        /* One of: `ValueOperand`, `ThisParameterOperand`, `Operator`,
-         * `ParameterInstanceRefOperand` or `ArgumentInstanceRefOperand`. At
-         * least 1, `items_len` of them. */
-        xtce_argument_math_operation_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `ValueOperand`, `ThisParameterOperand`, `Operator`,
+	 * `ParameterInstanceRefOperand` or `ArgumentInstanceRefOperand`. At
+	 * least 1, `items_len` of them. */
+	xtce_argument_math_operation_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_argument_math_operation_type;
 
 /* An element of the XTCE type `ArgumentParameterRefEntryType`. */
 typedef struct xtce_argument_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_parameter_ref_entry_type;
 
 /* An element of the XTCE type `ArgumentParameterSegmentRefEntryType`. */
 typedef struct xtce_argument_parameter_segment_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_parameter_segment_ref_entry_type;
 
 /* An element of the XTCE type `ArgumentStreamSegmentEntryType`. */
 typedef struct xtce_argument_stream_segment_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `streamRef` attribute. */
-        char* stream_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_argument_location_in_container_in_bits_type*
-                location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_argument_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_argument_match_criteria_type* include_condition;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `streamRef` attribute. */
+	char* stream_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_argument_location_in_container_in_bits_type*
+		location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_argument_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_argument_match_criteria_type* include_condition;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_argument_stream_segment_entry_type;
 
 /* An element of the XTCE type `IntegerRangeType`. */
 typedef struct xtce_integer_range_type {
-        /* The `minInclusive` attribute. NULL if it isn't given. */
-        int64_t* min_inclusive;
-        /* The `maxInclusive` attribute. NULL if it isn't given. */
-        int64_t* max_inclusive;
+	/* The `minInclusive` attribute. NULL if it isn't given. */
+	int64_t* min_inclusive;
+	/* The `maxInclusive` attribute. NULL if it isn't given. */
+	int64_t* max_inclusive;
 } xtce_integer_range_type;
 
 /* The kinds of a xtce_string_argument_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_STRING_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_STRING_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_STRING_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_STRING_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_STRING_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_STRING_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_STRING_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_STRING_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `StringArgumentType`. */
 typedef struct xtce_string_argument_choice {
-        /* Which alternative it holds: a XTCE_STRING_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_STRING_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_string_argument_choice;
 
 /* An element of the XTCE type `StringArgumentType`. */
 typedef struct xtce_string_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `restrictionPattern` attribute. NULL if it isn't given. */
-        char* restriction_pattern;
-        /* The `characterWidth` attribute. NULL if it isn't given. */
-        xtce_character_width_type* character_width;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_string_argument_choice* choice;
-        /* The `SizeRangeInCharacters` element. NULL if there is none. */
-        xtce_integer_range_type* size_range_in_characters;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `restrictionPattern` attribute. NULL if it isn't given. */
+	char* restriction_pattern;
+	/* The `characterWidth` attribute. NULL if it isn't given. */
+	xtce_character_width_type* character_width;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_string_argument_choice* choice;
+	/* The `SizeRangeInCharacters` element. NULL if there is none. */
+	xtce_integer_range_type* size_range_in_characters;
 } xtce_string_argument_type;
 
 /* The kinds of a xtce_enumerated_argument_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_ENUMERATED_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_ENUMERATED_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_ENUMERATED_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_ENUMERATED_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_ENUMERATED_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_ENUMERATED_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_ENUMERATED_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_ENUMERATED_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `EnumeratedArgumentType`. */
 typedef struct xtce_enumerated_argument_choice {
-        /* Which alternative it holds: a XTCE_ENUMERATED_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_ENUMERATED_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_enumerated_argument_choice;
 
 /* An element of the XTCE type `EnumeratedArgumentType`. */
 typedef struct xtce_enumerated_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_enumerated_argument_choice* choice;
-        /* The `EnumerationList` element. */
-        xtce_enumeration_list_type enumeration_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_enumerated_argument_choice* choice;
+	/* The `EnumerationList` element. */
+	xtce_enumeration_list_type enumeration_list;
 } xtce_enumerated_argument_type;
 
 /* The kinds of a xtce_integer_argument_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_INTEGER_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_INTEGER_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_INTEGER_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_INTEGER_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_INTEGER_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_INTEGER_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_INTEGER_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_INTEGER_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `IntegerArgumentType`. */
 typedef struct xtce_integer_argument_choice {
-        /* Which alternative it holds: a XTCE_INTEGER_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_INTEGER_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_integer_argument_choice;
 
 /* An element of the XTCE type `ValidIntegerRangeSetType`. */
 typedef struct xtce_valid_integer_range_set_type {
-        /* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
-         * given. */
-        bool* valid_range_applies_to_calibrated;
-        /* The `ValidRange` element. At least 1, `valid_range_len` of them. */
-        xtce_integer_range_type* valid_range;
-        /* How many `valid_range` there are. */
-        size_t valid_range_len;
+	/* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
+	 * given. */
+	bool* valid_range_applies_to_calibrated;
+	/* The `ValidRange` element. At least 1, `valid_range_len` of them. */
+	xtce_integer_range_type* valid_range;
+	/* How many `valid_range` there are. */
+	size_t valid_range_len;
 } xtce_valid_integer_range_set_type;
 
 /* An element of the XTCE type `IntegerArgumentType`. */
 typedef struct xtce_integer_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        int64_t* initial_value;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        int64_t* size_in_bits;
-        /* The `signed` attribute. NULL if it isn't given. */
-        bool* signed_;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_integer_argument_choice* choice;
-        /* The `ToString` element. NULL if there is none. */
-        xtce_to_string_type* to_string;
-        /* The `ValidRangeSet` element. NULL if there is none. */
-        xtce_valid_integer_range_set_type* valid_range_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	int64_t* initial_value;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	int64_t* size_in_bits;
+	/* The `signed` attribute. NULL if it isn't given. */
+	bool* signed_;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_integer_argument_choice* choice;
+	/* The `ToString` element. NULL if there is none. */
+	xtce_to_string_type* to_string;
+	/* The `ValidRangeSet` element. NULL if there is none. */
+	xtce_valid_integer_range_set_type* valid_range_set;
 } xtce_integer_argument_type;
 
 /* The kinds of a xtce_binary_argument_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_BINARY_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_BINARY_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_BINARY_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_BINARY_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_BINARY_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_BINARY_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_BINARY_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_BINARY_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `BinaryArgumentType`. */
 typedef struct xtce_binary_argument_choice {
-        /* Which alternative it holds: a XTCE_BINARY_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_BINARY_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_binary_argument_choice;
 
 /* An element of the XTCE type `BinaryArgumentType`. */
 typedef struct xtce_binary_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_binary_argument_choice* choice;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_binary_argument_choice* choice;
 } xtce_binary_argument_type;
 
 /* The kinds of a xtce_float_argument_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_FLOAT_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_FLOAT_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_FLOAT_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_FLOAT_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_FLOAT_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_FLOAT_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_FLOAT_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_FLOAT_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `FloatArgumentType`. */
 typedef struct xtce_float_argument_choice {
-        /* Which alternative it holds: a XTCE_FLOAT_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_FLOAT_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_float_argument_choice;
 
 /* An element of the XTCE type `ValidFloatRangeSetType`. */
 typedef struct xtce_valid_float_range_set_type {
-        /* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
-         * given. */
-        bool* valid_range_applies_to_calibrated;
-        /* The `ValidRange` element. At least 1, `valid_range_len` of them. */
-        xtce_float_range_type* valid_range;
-        /* How many `valid_range` there are. */
-        size_t valid_range_len;
+	/* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
+	 * given. */
+	bool* valid_range_applies_to_calibrated;
+	/* The `ValidRange` element. At least 1, `valid_range_len` of them. */
+	xtce_float_range_type* valid_range;
+	/* How many `valid_range` there are. */
+	size_t valid_range_len;
 } xtce_valid_float_range_set_type;
 
 /* An element of the XTCE type `FloatArgumentType`. */
 typedef struct xtce_float_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        double* initial_value;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        xtce_float_size_in_bits_type* size_in_bits;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_float_argument_choice* choice;
-        /* The `ToString` element. NULL if there is none. */
-        xtce_to_string_type* to_string;
-        /* The `ValidRangeSet` element. NULL if there is none. */
-        xtce_valid_float_range_set_type* valid_range_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	double* initial_value;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	xtce_float_size_in_bits_type* size_in_bits;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_float_argument_choice* choice;
+	/* The `ToString` element. NULL if there is none. */
+	xtce_to_string_type* to_string;
+	/* The `ValidRangeSet` element. NULL if there is none. */
+	xtce_valid_float_range_set_type* valid_range_set;
 } xtce_float_argument_type;
 
 /* The kinds of a xtce_boolean_argument_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_BOOLEAN_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_BOOLEAN_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_BOOLEAN_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_BOOLEAN_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_BOOLEAN_ARGUMENT_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_BOOLEAN_ARGUMENT_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_BOOLEAN_ARGUMENT_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_BOOLEAN_ARGUMENT_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `BooleanArgumentType`. */
 typedef struct xtce_boolean_argument_choice {
-        /* Which alternative it holds: a XTCE_BOOLEAN_ARGUMENT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_BOOLEAN_ARGUMENT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_string_data_encoding_type* string_data_encoding;
 } xtce_boolean_argument_choice;
 
 /* An element of the XTCE type `BooleanArgumentType`. */
 typedef struct xtce_boolean_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `oneStringValue` attribute. NULL if it isn't given. */
-        char* one_string_value;
-        /* The `zeroStringValue` attribute. NULL if it isn't given. */
-        char* zero_string_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_boolean_argument_choice* choice;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `oneStringValue` attribute. NULL if it isn't given. */
+	char* one_string_value;
+	/* The `zeroStringValue` attribute. NULL if it isn't given. */
+	char* zero_string_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_boolean_argument_choice* choice;
 } xtce_boolean_argument_type;
 
 /* An element of the XTCE type `RelativeTimeArgumentType`. */
 typedef struct xtce_relative_time_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Encoding` element. NULL if there is none. */
-        xtce_encoding_type* encoding;
-        /* The `ReferenceTime` element. NULL if there is none. */
-        xtce_reference_time_type* reference_time;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Encoding` element. NULL if there is none. */
+	xtce_encoding_type* encoding;
+	/* The `ReferenceTime` element. NULL if there is none. */
+	xtce_reference_time_type* reference_time;
 } xtce_relative_time_argument_type;
 
 /* An element of the XTCE type `ArrayArgumentType`. */
 typedef struct xtce_array_argument_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `arrayTypeRef` attribute. */
-        char* array_type_ref;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DimensionList` element. */
-        xtce_argument_dimension_list_type dimension_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `arrayTypeRef` attribute. */
+	char* array_type_ref;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DimensionList` element. */
+	xtce_argument_dimension_list_type dimension_list;
 } xtce_array_argument_type;
 
 /* The kinds of a xtce_argument_type_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `StringArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_STRING_ARGUMENT_TYPE = 0,
-        /* It holds a `EnumeratedArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_ENUMERATED_ARGUMENT_TYPE = 1,
-        /* It holds a `IntegerArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_INTEGER_ARGUMENT_TYPE = 2,
-        /* It holds a `BinaryArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_BINARY_ARGUMENT_TYPE = 3,
-        /* It holds a `FloatArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_FLOAT_ARGUMENT_TYPE = 4,
-        /* It holds a `BooleanArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_BOOLEAN_ARGUMENT_TYPE = 5,
-        /* It holds a `RelativeTimeArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_RELATIVE_TIME_ARGUMENT_TYPE = 6,
-        /* It holds a `AbsoluteTimeArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_ABSOLUTE_TIME_ARGUMENT_TYPE = 7,
-        /* It holds a `ArrayArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_ARRAY_ARGUMENT_TYPE = 8,
-        /* It holds a `AggregateArgumentType` element. */
-        XTCE_ARGUMENT_TYPE_SET_CHOICE_AGGREGATE_ARGUMENT_TYPE = 9,
+	/* It holds a `StringArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_STRING_ARGUMENT_TYPE = 0,
+	/* It holds a `EnumeratedArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_ENUMERATED_ARGUMENT_TYPE = 1,
+	/* It holds a `IntegerArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_INTEGER_ARGUMENT_TYPE = 2,
+	/* It holds a `BinaryArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_BINARY_ARGUMENT_TYPE = 3,
+	/* It holds a `FloatArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_FLOAT_ARGUMENT_TYPE = 4,
+	/* It holds a `BooleanArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_BOOLEAN_ARGUMENT_TYPE = 5,
+	/* It holds a `RelativeTimeArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_RELATIVE_TIME_ARGUMENT_TYPE = 6,
+	/* It holds a `AbsoluteTimeArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_ABSOLUTE_TIME_ARGUMENT_TYPE = 7,
+	/* It holds a `ArrayArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_ARRAY_ARGUMENT_TYPE = 8,
+	/* It holds a `AggregateArgumentType` element. */
+	XTCE_ARGUMENT_TYPE_SET_CHOICE_AGGREGATE_ARGUMENT_TYPE = 9,
 };
 /* An alternative of a `<choice>` in the XTCE type `ArgumentTypeSetType`. */
 typedef struct xtce_argument_type_set_choice {
-        /* Which alternative it holds: a XTCE_ARGUMENT_TYPE_SET_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `StringArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_string_argument_type* string_argument_type;
-        /* The `EnumeratedArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_enumerated_argument_type* enumerated_argument_type;
-        /* The `IntegerArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_argument_type* integer_argument_type;
-        /* The `BinaryArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_argument_type* binary_argument_type;
-        /* The `FloatArgumentType` element, if it is the one held; else NULL. */
-        xtce_float_argument_type* float_argument_type;
-        /* The `BooleanArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_boolean_argument_type* boolean_argument_type;
-        /* The `RelativeTimeArgumentType` element, if it is the one held;
-         * else NULL. */
-        xtce_relative_time_argument_type* relative_time_argument_type;
-        /* The `AbsoluteTimeArgumentType` element, if it is the one held;
-         * else NULL. */
-        xtce_absolute_time_argument_type* absolute_time_argument_type;
-        /* The `ArrayArgumentType` element, if it is the one held; else NULL. */
-        xtce_array_argument_type* array_argument_type;
-        /* The `AggregateArgumentType` element, if it is the one held; else
-         * NULL. */
-        xtce_aggregate_argument_type* aggregate_argument_type;
+	/* Which alternative it holds: a XTCE_ARGUMENT_TYPE_SET_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `StringArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_argument_type* string_argument_type;
+	/* The `EnumeratedArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_enumerated_argument_type* enumerated_argument_type;
+	/* The `IntegerArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_argument_type* integer_argument_type;
+	/* The `BinaryArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_argument_type* binary_argument_type;
+	/* The `FloatArgumentType` element, if it is the one held; else NULL. */
+	xtce_float_argument_type* float_argument_type;
+	/* The `BooleanArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_boolean_argument_type* boolean_argument_type;
+	/* The `RelativeTimeArgumentType` element, if it is the one held;
+	 * else NULL. */
+	xtce_relative_time_argument_type* relative_time_argument_type;
+	/* The `AbsoluteTimeArgumentType` element, if it is the one held;
+	 * else NULL. */
+	xtce_absolute_time_argument_type* absolute_time_argument_type;
+	/* The `ArrayArgumentType` element, if it is the one held; else NULL. */
+	xtce_array_argument_type* array_argument_type;
+	/* The `AggregateArgumentType` element, if it is the one held; else
+	 * NULL. */
+	xtce_aggregate_argument_type* aggregate_argument_type;
 } xtce_argument_type_set_choice;
 
 /* An element of the XTCE type `ArgumentTypeSetType`. */
 typedef struct xtce_argument_type_set_type {
-        /* One of: `StringArgumentType`, `EnumeratedArgumentType`,
-         * `IntegerArgumentType`, `BinaryArgumentType`, `FloatArgumentType`,
-         * `BooleanArgumentType`, `RelativeTimeArgumentType`,
-         * `AbsoluteTimeArgumentType`, `ArrayArgumentType` or
-         * `AggregateArgumentType`. At least 1, `items_len` of them. */
-        xtce_argument_type_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `StringArgumentType`, `EnumeratedArgumentType`,
+	 * `IntegerArgumentType`, `BinaryArgumentType`, `FloatArgumentType`,
+	 * `BooleanArgumentType`, `RelativeTimeArgumentType`,
+	 * `AbsoluteTimeArgumentType`, `ArrayArgumentType` or
+	 * `AggregateArgumentType`. At least 1, `items_len` of them. */
+	xtce_argument_type_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_argument_type_set_type;
 
 /* The kinds of a xtce_location_in_container_in_bits_choice: which
  * alternative it holds. */
 enum {
-        /* It holds a `FixedValue` element. */
-        XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_FIXED_VALUE = 0,
-        /* It holds a `DynamicValue` element. */
-        XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DYNAMIC_VALUE = 1,
-        /* It holds a `DiscreteLookupList` element. */
-        XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DISCRETE_LOOKUP_LIST = 2,
+	/* It holds a `FixedValue` element. */
+	XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_FIXED_VALUE = 0,
+	/* It holds a `DynamicValue` element. */
+	XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DYNAMIC_VALUE = 1,
+	/* It holds a `DiscreteLookupList` element. */
+	XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_DISCRETE_LOOKUP_LIST = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `LocationInContainerInBitsType`. */
 typedef struct xtce_location_in_container_in_bits_choice {
-        /* Which alternative it holds: a
-         * XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `FixedValue` element, if it is the one held; else NULL. */
-        int64_t* fixed_value;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_dynamic_value_type* dynamic_value;
-        /* The `DiscreteLookupList` element, if it is the one held; else
-         * NULL. */
-        xtce_discrete_lookup_list_type* discrete_lookup_list;
+	/* Which alternative it holds: a
+	 * XTCE_LOCATION_IN_CONTAINER_IN_BITS_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `FixedValue` element, if it is the one held; else NULL. */
+	int64_t* fixed_value;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_dynamic_value_type* dynamic_value;
+	/* The `DiscreteLookupList` element, if it is the one held; else
+	 * NULL. */
+	xtce_discrete_lookup_list_type* discrete_lookup_list;
 } xtce_location_in_container_in_bits_choice;
 
 /* An element of the XTCE type `LocationInContainerInBitsType`. */
 typedef struct xtce_location_in_container_in_bits_type {
-        /* The `referenceLocation` attribute. NULL if it isn't given. */
-        xtce_reference_location_type* reference_location;
-        /* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
-        xtce_location_in_container_in_bits_choice choice;
+	/* The `referenceLocation` attribute. NULL if it isn't given. */
+	xtce_reference_location_type* reference_location;
+	/* One of: `FixedValue`, `DynamicValue` or `DiscreteLookupList`. */
+	xtce_location_in_container_in_bits_choice choice;
 } xtce_location_in_container_in_bits_type;
 
 /* An element of the XTCE type `RepeatType`. */
 typedef struct xtce_repeat_type {
-        /* The `Count` element. */
-        xtce_integer_value_type count;
-        /* The `Offset` element. NULL if there is none. */
-        xtce_integer_value_type* offset;
+	/* The `Count` element. */
+	xtce_integer_value_type count;
+	/* The `Offset` element. NULL if there is none. */
+	xtce_integer_value_type* offset;
 } xtce_repeat_type;
 
 /* An element of the XTCE type `TimeAssociationType`. */
 typedef struct xtce_time_association_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `instance` attribute. NULL if it isn't given. */
-        int64_t* instance;
-        /* The `useCalibratedValue` attribute. NULL if it isn't given. */
-        bool* use_calibrated_value;
-        /* The `interpolateTime` attribute. NULL if it isn't given. */
-        bool* interpolate_time;
-        /* The `offset` attribute. NULL if it isn't given. */
-        double* offset;
-        /* The `unit` attribute. NULL if it isn't given. */
-        xtce_time_association_unit_type* unit;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `instance` attribute. NULL if it isn't given. */
+	int64_t* instance;
+	/* The `useCalibratedValue` attribute. NULL if it isn't given. */
+	bool* use_calibrated_value;
+	/* The `interpolateTime` attribute. NULL if it isn't given. */
+	bool* interpolate_time;
+	/* The `offset` attribute. NULL if it isn't given. */
+	double* offset;
+	/* The `unit` attribute. NULL if it isn't given. */
+	xtce_time_association_unit_type* unit;
 } xtce_time_association_type;
 
 /* An element of the XTCE type `ArrayParameterRefEntryType`. */
 typedef struct xtce_array_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DimensionList` element. NULL if there is none. */
-        xtce_dimension_list_type* dimension_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DimensionList` element. NULL if there is none. */
+	xtce_dimension_list_type* dimension_list;
 } xtce_array_parameter_ref_entry_type;
 
 /* An element of the XTCE type `ArrayParameterType`. */
 typedef struct xtce_array_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `arrayTypeRef` attribute. */
-        char* array_type_ref;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DimensionList` element. */
-        xtce_dimension_list_type dimension_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `arrayTypeRef` attribute. */
+	char* array_type_ref;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DimensionList` element. */
+	xtce_dimension_list_type dimension_list;
 } xtce_array_parameter_type;
 
 /* An element of the XTCE type `AuthorSetType`. */
 typedef struct xtce_author_set_type {
-        /* The `Author` element. Any number, `author_len` of them. */
-        char** author;
-        /* How many `author` there are. */
-        size_t author_len;
+	/* The `Author` element. Any number, `author_len` of them. */
+	char** author;
+	/* How many `author` there are. */
+	size_t author_len;
 } xtce_author_set_type;
 
 /* An element of the XTCE type `AutoInvertType`. */
 typedef struct xtce_auto_invert_type {
-        /* The `badFramesToAutoInvert` attribute. NULL if it isn't given. */
-        int64_t* bad_frames_to_auto_invert;
-        /* The `InvertAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* invert_algorithm;
+	/* The `badFramesToAutoInvert` attribute. NULL if it isn't given. */
+	int64_t* bad_frames_to_auto_invert;
+	/* The `InvertAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* invert_algorithm;
 } xtce_auto_invert_type;
 
 /* The kinds of a xtce_restriction_criteria_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_RESTRICTION_CRITERIA_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_RESTRICTION_CRITERIA_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_RESTRICTION_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_RESTRICTION_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_RESTRICTION_CRITERIA_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_RESTRICTION_CRITERIA_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_RESTRICTION_CRITERIA_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_RESTRICTION_CRITERIA_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `RestrictionCriteriaType`. */
 typedef struct xtce_restriction_criteria_choice {
-        /* Which alternative it holds: a XTCE_RESTRICTION_CRITERIA_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_RESTRICTION_CRITERIA_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
 } xtce_restriction_criteria_choice;
 
 /* An element of the XTCE type `RestrictionCriteriaType`. */
 typedef struct xtce_restriction_criteria_type {
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_restriction_criteria_choice choice;
-        /* The `NextContainer` element. NULL if there is none. */
-        xtce_container_ref_type* next_container;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_restriction_criteria_choice choice;
+	/* The `NextContainer` element. NULL if there is none. */
+	xtce_container_ref_type* next_container;
 } xtce_restriction_criteria_type;
 
 /* An element of the XTCE type `BaseContainerType`. */
 typedef struct xtce_base_container_type {
-        /* The `containerRef` attribute. */
-        char* container_ref;
-        /* The `RestrictionCriteria` element. NULL if there is none. */
-        xtce_restriction_criteria_type* restriction_criteria;
+	/* The `containerRef` attribute. */
+	char* container_ref;
+	/* The `RestrictionCriteria` element. NULL if there is none. */
+	xtce_restriction_criteria_type* restriction_criteria;
 } xtce_base_container_type;
 
 /* An element of the XTCE type `BaseMetaCommandType`. */
 typedef struct xtce_base_meta_command_type {
-        /* The `metaCommandRef` attribute. */
-        char* meta_command_ref;
-        /* The `ArgumentAssignmentList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_assignment_list;
+	/* The `metaCommandRef` attribute. */
+	char* meta_command_ref;
+	/* The `ArgumentAssignmentList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_assignment_list;
 } xtce_base_meta_command_type;
 
 /* The kinds of a xtce_binary_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_BINARY_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_BINARY_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_BINARY_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_BINARY_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `BinaryAlarmType`. */
 typedef struct xtce_binary_alarm_choice {
-        /* Which alternative it holds: a XTCE_BINARY_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_BINARY_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_binary_alarm_choice;
 
 /* An element of the XTCE type `BinaryAlarmType`. */
 typedef struct xtce_binary_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_binary_alarm_choice* choice;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_binary_alarm_choice* choice;
 } xtce_binary_alarm_type;
 
 /* The kinds of a xtce_binary_context_alarm_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_BINARY_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_BINARY_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_BINARY_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_BINARY_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `BinaryContextAlarmType`. */
 typedef struct xtce_binary_context_alarm_choice {
-        /* Which alternative it holds: a XTCE_BINARY_CONTEXT_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_BINARY_CONTEXT_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_binary_context_alarm_choice;
 
 /* An element of the XTCE type `BinaryContextAlarmType`. */
 typedef struct xtce_binary_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_binary_context_alarm_choice* choice;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_binary_context_alarm_choice* choice;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_binary_context_alarm_type;
 
 /* An element of the XTCE type `BinaryContextAlarmListType`. */
 typedef struct xtce_binary_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_binary_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_binary_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_binary_context_alarm_list_type;
 
 /* The kinds of a xtce_binary_parameter_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_BINARY_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_BINARY_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_BINARY_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_BINARY_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_BINARY_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_BINARY_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_BINARY_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_BINARY_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `BinaryParameterType`. */
 typedef struct xtce_binary_parameter_choice {
-        /* Which alternative it holds: a XTCE_BINARY_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_BINARY_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_binary_parameter_choice;
 
 /* An element of the XTCE type `BinaryParameterType`. */
 typedef struct xtce_binary_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_binary_parameter_choice* choice;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_binary_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_binary_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_binary_parameter_choice* choice;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_binary_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_binary_context_alarm_list_type* context_alarm_list;
 } xtce_binary_parameter_type;
 
 /* An element of the XTCE type `MetaCommandStepType`. */
 typedef struct xtce_meta_command_step_type {
-        /* The `metaCommandRef` attribute. */
-        char* meta_command_ref;
-        /* The `ArgumentAssignmentList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_assignment_list;
+	/* The `metaCommandRef` attribute. */
+	char* meta_command_ref;
+	/* The `ArgumentAssignmentList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_assignment_list;
 } xtce_meta_command_step_type;
 
 /* An element of the XTCE type `MetaCommandStepListType`. */
 typedef struct xtce_meta_command_step_list_type {
-        /* The `MetaCommandStep` element. At least 1, `meta_command_step_len`
-         * of them. */
-        xtce_meta_command_step_type* meta_command_step;
-        /* How many `meta_command_step` there are. */
-        size_t meta_command_step_len;
+	/* The `MetaCommandStep` element. At least 1, `meta_command_step_len`
+	 * of them. */
+	xtce_meta_command_step_type* meta_command_step;
+	/* How many `meta_command_step` there are. */
+	size_t meta_command_step_len;
 } xtce_meta_command_step_list_type;
 
 /* An element of the XTCE type `BlockMetaCommandType`. */
 typedef struct xtce_block_meta_command_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `MetaCommandStepList` element. */
-        xtce_meta_command_step_list_type meta_command_step_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `MetaCommandStepList` element. */
+	xtce_meta_command_step_list_type meta_command_step_list;
 } xtce_block_meta_command_type;
 
 /* The kinds of a xtce_boolean_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_BOOLEAN_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_BOOLEAN_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_BOOLEAN_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_BOOLEAN_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `BooleanAlarmType`. */
 typedef struct xtce_boolean_alarm_choice {
-        /* Which alternative it holds: a XTCE_BOOLEAN_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_BOOLEAN_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_boolean_alarm_choice;
 
 /* An element of the XTCE type `BooleanAlarmType`. */
 typedef struct xtce_boolean_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_boolean_alarm_choice* choice;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_boolean_alarm_choice* choice;
 } xtce_boolean_alarm_type;
 
 /* The kinds of a xtce_boolean_context_alarm_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `BooleanContextAlarmType`. */
 typedef struct xtce_boolean_context_alarm_choice {
-        /* Which alternative it holds: a XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_BOOLEAN_CONTEXT_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_boolean_context_alarm_choice;
 
 /* An element of the XTCE type `BooleanContextAlarmType`. */
 typedef struct xtce_boolean_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_boolean_context_alarm_choice* choice;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_boolean_context_alarm_choice* choice;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_boolean_context_alarm_type;
 
 /* An element of the XTCE type `BooleanContextAlarmListType`. */
 typedef struct xtce_boolean_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_boolean_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_boolean_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_boolean_context_alarm_list_type;
 
 /* The kinds of a xtce_boolean_parameter_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_BOOLEAN_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_BOOLEAN_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_BOOLEAN_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_BOOLEAN_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_BOOLEAN_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_BOOLEAN_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_BOOLEAN_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_BOOLEAN_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `BooleanParameterType`. */
 typedef struct xtce_boolean_parameter_choice {
-        /* Which alternative it holds: a XTCE_BOOLEAN_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_BOOLEAN_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_boolean_parameter_choice;
 
 /* An element of the XTCE type `BooleanParameterType`. */
 typedef struct xtce_boolean_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `oneStringValue` attribute. NULL if it isn't given. */
-        char* one_string_value;
-        /* The `zeroStringValue` attribute. NULL if it isn't given. */
-        char* zero_string_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_boolean_parameter_choice* choice;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_boolean_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_boolean_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `oneStringValue` attribute. NULL if it isn't given. */
+	char* one_string_value;
+	/* The `zeroStringValue` attribute. NULL if it isn't given. */
+	char* zero_string_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_boolean_parameter_choice* choice;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_boolean_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_boolean_context_alarm_list_type* context_alarm_list;
 } xtce_boolean_parameter_type;
 
 /* An element of the XTCE type `ChangeAlarmRangesType`. */
 typedef struct xtce_change_alarm_ranges_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `rangeForm` attribute. NULL if it isn't given. */
-        xtce_range_form_type* range_form;
-        /* The `changeType` attribute. NULL if it isn't given. */
-        xtce_change_span_type* change_type;
-        /* The `changeBasis` attribute. NULL if it isn't given. */
-        xtce_change_basis_type* change_basis;
-        /* The `spanOfInterestInSamples` attribute. NULL if it isn't given. */
-        int64_t* span_of_interest_in_samples;
-        /* The `spanOfInterestInSeconds` attribute. NULL if it isn't given. */
-        double* span_of_interest_in_seconds;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `WatchRange` element. NULL if there is none. */
-        xtce_float_range_type* watch_range;
-        /* The `WarningRange` element. NULL if there is none. */
-        xtce_float_range_type* warning_range;
-        /* The `DistressRange` element. NULL if there is none. */
-        xtce_float_range_type* distress_range;
-        /* The `CriticalRange` element. NULL if there is none. */
-        xtce_float_range_type* critical_range;
-        /* The `SevereRange` element. NULL if there is none. */
-        xtce_float_range_type* severe_range;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `rangeForm` attribute. NULL if it isn't given. */
+	xtce_range_form_type* range_form;
+	/* The `changeType` attribute. NULL if it isn't given. */
+	xtce_change_span_type* change_type;
+	/* The `changeBasis` attribute. NULL if it isn't given. */
+	xtce_change_basis_type* change_basis;
+	/* The `spanOfInterestInSamples` attribute. NULL if it isn't given. */
+	int64_t* span_of_interest_in_samples;
+	/* The `spanOfInterestInSeconds` attribute. NULL if it isn't given. */
+	double* span_of_interest_in_seconds;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `WatchRange` element. NULL if there is none. */
+	xtce_float_range_type* watch_range;
+	/* The `WarningRange` element. NULL if there is none. */
+	xtce_float_range_type* warning_range;
+	/* The `DistressRange` element. NULL if there is none. */
+	xtce_float_range_type* distress_range;
+	/* The `CriticalRange` element. NULL if there is none. */
+	xtce_float_range_type* critical_range;
+	/* The `SevereRange` element. NULL if there is none. */
+	xtce_float_range_type* severe_range;
 } xtce_change_alarm_ranges_type;
 
 /* The kinds of a xtce_command_container_entry_list_choice: which alternative
  * it holds. */
 enum {
-        /* It holds a `ParameterRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY = 0,
-        /* It holds a `ParameterSegmentRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_PARAMETER_SEGMENT_REF_ENTRY =
-                1,
-        /* It holds a `ContainerRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_CONTAINER_REF_ENTRY = 2,
-        /* It holds a `ContainerSegmentRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_CONTAINER_SEGMENT_REF_ENTRY =
-                3,
-        /* It holds a `StreamSegmentEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_STREAM_SEGMENT_ENTRY = 4,
-        /* It holds a `IndirectParameterRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_INDIRECT_PARAMETER_REF_ENTRY =
-                5,
-        /* It holds a `ArrayParameterRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARRAY_PARAMETER_REF_ENTRY = 6,
-        /* It holds a `ArgumentRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARGUMENT_REF_ENTRY = 7,
-        /* It holds a `ArrayArgumentRefEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARRAY_ARGUMENT_REF_ENTRY = 8,
-        /* It holds a `FixedValueEntry` element. */
-        XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_FIXED_VALUE_ENTRY = 9,
+	/* It holds a `ParameterRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY = 0,
+	/* It holds a `ParameterSegmentRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_PARAMETER_SEGMENT_REF_ENTRY =
+		1,
+	/* It holds a `ContainerRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_CONTAINER_REF_ENTRY = 2,
+	/* It holds a `ContainerSegmentRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_CONTAINER_SEGMENT_REF_ENTRY =
+		3,
+	/* It holds a `StreamSegmentEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_STREAM_SEGMENT_ENTRY = 4,
+	/* It holds a `IndirectParameterRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_INDIRECT_PARAMETER_REF_ENTRY =
+		5,
+	/* It holds a `ArrayParameterRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARRAY_PARAMETER_REF_ENTRY = 6,
+	/* It holds a `ArgumentRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARGUMENT_REF_ENTRY = 7,
+	/* It holds a `ArrayArgumentRefEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ARRAY_ARGUMENT_REF_ENTRY = 8,
+	/* It holds a `FixedValueEntry` element. */
+	XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_FIXED_VALUE_ENTRY = 9,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `CommandContainerEntryListType`. */
 typedef struct xtce_command_container_entry_list_choice {
-        /* Which alternative it holds: a
-         * XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `ParameterRefEntry` element, if it is the one held; else NULL. */
-        xtce_argument_parameter_ref_entry_type* parameter_ref_entry;
-        /* The `ParameterSegmentRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_argument_parameter_segment_ref_entry_type*
-                parameter_segment_ref_entry;
-        /* The `ContainerRefEntry` element, if it is the one held; else NULL. */
-        xtce_argument_container_ref_entry_type* container_ref_entry;
-        /* The `ContainerSegmentRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_argument_container_segment_ref_entry_type*
-                container_segment_ref_entry;
-        /* The `StreamSegmentEntry` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_stream_segment_entry_type* stream_segment_entry;
-        /* The `IndirectParameterRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_argument_indirect_parameter_ref_entry_type*
-                indirect_parameter_ref_entry;
-        /* The `ArrayParameterRefEntry` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_array_parameter_ref_entry_type* array_parameter_ref_entry;
-        /* The `ArgumentRefEntry` element, if it is the one held; else NULL. */
-        xtce_argument_argument_ref_entry_type* argument_ref_entry;
-        /* The `ArrayArgumentRefEntry` element, if it is the one held; else
-         * NULL. */
-        xtce_argument_array_argument_ref_entry_type* array_argument_ref_entry;
-        /* The `FixedValueEntry` element, if it is the one held; else NULL. */
-        xtce_argument_fixed_value_entry_type* fixed_value_entry;
+	/* Which alternative it holds: a
+	 * XTCE_COMMAND_CONTAINER_ENTRY_LIST_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `ParameterRefEntry` element, if it is the one held; else NULL. */
+	xtce_argument_parameter_ref_entry_type* parameter_ref_entry;
+	/* The `ParameterSegmentRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_argument_parameter_segment_ref_entry_type*
+		parameter_segment_ref_entry;
+	/* The `ContainerRefEntry` element, if it is the one held; else NULL. */
+	xtce_argument_container_ref_entry_type* container_ref_entry;
+	/* The `ContainerSegmentRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_argument_container_segment_ref_entry_type*
+		container_segment_ref_entry;
+	/* The `StreamSegmentEntry` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_stream_segment_entry_type* stream_segment_entry;
+	/* The `IndirectParameterRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_argument_indirect_parameter_ref_entry_type*
+		indirect_parameter_ref_entry;
+	/* The `ArrayParameterRefEntry` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_array_parameter_ref_entry_type* array_parameter_ref_entry;
+	/* The `ArgumentRefEntry` element, if it is the one held; else NULL. */
+	xtce_argument_argument_ref_entry_type* argument_ref_entry;
+	/* The `ArrayArgumentRefEntry` element, if it is the one held; else
+	 * NULL. */
+	xtce_argument_array_argument_ref_entry_type* array_argument_ref_entry;
+	/* The `FixedValueEntry` element, if it is the one held; else NULL. */
+	xtce_argument_fixed_value_entry_type* fixed_value_entry;
 } xtce_command_container_entry_list_choice;
 
 /* An element of the XTCE type `CommandContainerEntryListType`. */
 typedef struct xtce_command_container_entry_list_type {
-        /* One of: `ParameterRefEntry`, `ParameterSegmentRefEntry`,
-         * `ContainerRefEntry`, `ContainerSegmentRefEntry`,
-         * `StreamSegmentEntry`, `IndirectParameterRefEntry`,
-         * `ArrayParameterRefEntry`, `ArgumentRefEntry`,
-         * `ArrayArgumentRefEntry` or `FixedValueEntry`. Any number,
-         * `items_len` of them. */
-        xtce_command_container_entry_list_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `ParameterRefEntry`, `ParameterSegmentRefEntry`,
+	 * `ContainerRefEntry`, `ContainerSegmentRefEntry`,
+	 * `StreamSegmentEntry`, `IndirectParameterRefEntry`,
+	 * `ArrayParameterRefEntry`, `ArgumentRefEntry`,
+	 * `ArrayArgumentRefEntry` or `FixedValueEntry`. Any number,
+	 * `items_len` of them. */
+	xtce_command_container_entry_list_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_command_container_entry_list_type;
 
 /* An element of the XTCE type `RateInStreamType`. */
 typedef struct xtce_rate_in_stream_type {
-        /* The `basis` attribute. NULL if it isn't given. */
-        xtce_basis_type* basis;
-        /* The `minimumValue` attribute. NULL if it isn't given. */
-        double* minimum_value;
-        /* The `maximumValue` attribute. NULL if it isn't given. */
-        double* maximum_value;
+	/* The `basis` attribute. NULL if it isn't given. */
+	xtce_basis_type* basis;
+	/* The `minimumValue` attribute. NULL if it isn't given. */
+	double* minimum_value;
+	/* The `maximumValue` attribute. NULL if it isn't given. */
+	double* maximum_value;
 } xtce_rate_in_stream_type;
 
 /* An element of the XTCE type `RateInStreamWithStreamNameType`. */
 typedef struct xtce_rate_in_stream_with_stream_name_type {
-        /* The `basis` attribute. NULL if it isn't given. */
-        xtce_basis_type* basis;
-        /* The `minimumValue` attribute. NULL if it isn't given. */
-        double* minimum_value;
-        /* The `maximumValue` attribute. NULL if it isn't given. */
-        double* maximum_value;
-        /* The `streamRef` attribute. */
-        char* stream_ref;
+	/* The `basis` attribute. NULL if it isn't given. */
+	xtce_basis_type* basis;
+	/* The `minimumValue` attribute. NULL if it isn't given. */
+	double* minimum_value;
+	/* The `maximumValue` attribute. NULL if it isn't given. */
+	double* maximum_value;
+	/* The `streamRef` attribute. */
+	char* stream_ref;
 } xtce_rate_in_stream_with_stream_name_type;
 
 /* An element of the XTCE type `RateInStreamSetType`. */
 typedef struct xtce_rate_in_stream_set_type {
-        /* The `RateInStream` element. At least 1, `rate_in_stream_len` of
-         * them. */
-        xtce_rate_in_stream_with_stream_name_type* rate_in_stream;
-        /* How many `rate_in_stream` there are. */
-        size_t rate_in_stream_len;
+	/* The `RateInStream` element. At least 1, `rate_in_stream_len` of
+	 * them. */
+	xtce_rate_in_stream_with_stream_name_type* rate_in_stream;
+	/* How many `rate_in_stream` there are. */
+	size_t rate_in_stream_len;
 } xtce_rate_in_stream_set_type;
 
 /* An element of the XTCE type `ContainerBinaryDataEncodingType`. */
 typedef struct xtce_container_binary_data_encoding_type {
-        /* The `ErrorDetectCorrect` element. NULL if there is none. */
-        xtce_error_detect_correct_type* error_detect_correct;
-        /* The `SizeInBits` element. NULL if there is none. */
-        xtce_integer_value_type* size_in_bits;
-        /* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* from_binary_transform_algorithm;
-        /* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
-        xtce_input_algorithm_type* to_binary_transform_algorithm;
+	/* The `ErrorDetectCorrect` element. NULL if there is none. */
+	xtce_error_detect_correct_type* error_detect_correct;
+	/* The `SizeInBits` element. NULL if there is none. */
+	xtce_integer_value_type* size_in_bits;
+	/* The `FromBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* from_binary_transform_algorithm;
+	/* The `ToBinaryTransformAlgorithm` element. NULL if there is none. */
+	xtce_input_algorithm_type* to_binary_transform_algorithm;
 } xtce_container_binary_data_encoding_type;
 
 /* An element of the XTCE type `ParameterRefEntryType`. */
 typedef struct xtce_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_parameter_ref_entry_type;
 
 /* An element of the XTCE type `ParameterSegmentRefEntryType`. */
 typedef struct xtce_parameter_segment_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_parameter_segment_ref_entry_type;
 
 /* An element of the XTCE type `ContainerRefEntryType`. */
 typedef struct xtce_container_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `containerRef` attribute. */
-        char* container_ref;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `containerRef` attribute. */
+	char* container_ref;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_container_ref_entry_type;
 
 /* An element of the XTCE type `ContainerSegmentRefEntryType`. */
 typedef struct xtce_container_segment_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `containerRef` attribute. */
-        char* container_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `containerRef` attribute. */
+	char* container_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_container_segment_ref_entry_type;
 
 /* An element of the XTCE type `StreamSegmentEntryType`. */
 typedef struct xtce_stream_segment_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `streamRef` attribute. */
-        char* stream_ref;
-        /* The `order` attribute. NULL if it isn't given. */
-        int64_t* order;
-        /* The `sizeInBits` attribute. */
-        int64_t size_in_bits;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `streamRef` attribute. */
+	char* stream_ref;
+	/* The `order` attribute. NULL if it isn't given. */
+	int64_t* order;
+	/* The `sizeInBits` attribute. */
+	int64_t size_in_bits;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
 } xtce_stream_segment_entry_type;
 
 /* An element of the XTCE type `IndirectParameterRefEntryType`. */
 typedef struct xtce_indirect_parameter_ref_entry_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `aliasNameSpace` attribute. NULL if it isn't given. */
-        char* alias_name_space;
-        /* The `LocationInContainerInBits` element. NULL if there is none. */
-        xtce_location_in_container_in_bits_type* location_in_container_in_bits;
-        /* The `RepeatEntry` element. NULL if there is none. */
-        xtce_repeat_type* repeat_entry;
-        /* The `IncludeCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* include_condition;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `ParameterInstance` element. */
-        xtce_parameter_instance_ref_type parameter_instance;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `aliasNameSpace` attribute. NULL if it isn't given. */
+	char* alias_name_space;
+	/* The `LocationInContainerInBits` element. NULL if there is none. */
+	xtce_location_in_container_in_bits_type* location_in_container_in_bits;
+	/* The `RepeatEntry` element. NULL if there is none. */
+	xtce_repeat_type* repeat_entry;
+	/* The `IncludeCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* include_condition;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `ParameterInstance` element. */
+	xtce_parameter_instance_ref_type parameter_instance;
 } xtce_indirect_parameter_ref_entry_type;
 
 /* The kinds of a xtce_entry_list_choice: which alternative it holds. */
 enum {
-        /* It holds a `ParameterRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY = 0,
-        /* It holds a `ParameterSegmentRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_PARAMETER_SEGMENT_REF_ENTRY = 1,
-        /* It holds a `ContainerRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_CONTAINER_REF_ENTRY = 2,
-        /* It holds a `ContainerSegmentRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_CONTAINER_SEGMENT_REF_ENTRY = 3,
-        /* It holds a `StreamSegmentEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_STREAM_SEGMENT_ENTRY = 4,
-        /* It holds a `IndirectParameterRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_INDIRECT_PARAMETER_REF_ENTRY = 5,
-        /* It holds a `ArrayParameterRefEntry` element. */
-        XTCE_ENTRY_LIST_CHOICE_ARRAY_PARAMETER_REF_ENTRY = 6,
+	/* It holds a `ParameterRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_PARAMETER_REF_ENTRY = 0,
+	/* It holds a `ParameterSegmentRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_PARAMETER_SEGMENT_REF_ENTRY = 1,
+	/* It holds a `ContainerRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_CONTAINER_REF_ENTRY = 2,
+	/* It holds a `ContainerSegmentRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_CONTAINER_SEGMENT_REF_ENTRY = 3,
+	/* It holds a `StreamSegmentEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_STREAM_SEGMENT_ENTRY = 4,
+	/* It holds a `IndirectParameterRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_INDIRECT_PARAMETER_REF_ENTRY = 5,
+	/* It holds a `ArrayParameterRefEntry` element. */
+	XTCE_ENTRY_LIST_CHOICE_ARRAY_PARAMETER_REF_ENTRY = 6,
 };
 /* An alternative of a `<choice>` in the XTCE type `EntryListType`. */
 typedef struct xtce_entry_list_choice {
-        /* Which alternative it holds: a XTCE_ENTRY_LIST_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `ParameterRefEntry` element, if it is the one held; else NULL. */
-        xtce_parameter_ref_entry_type* parameter_ref_entry;
-        /* The `ParameterSegmentRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_parameter_segment_ref_entry_type* parameter_segment_ref_entry;
-        /* The `ContainerRefEntry` element, if it is the one held; else NULL. */
-        xtce_container_ref_entry_type* container_ref_entry;
-        /* The `ContainerSegmentRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_container_segment_ref_entry_type* container_segment_ref_entry;
-        /* The `StreamSegmentEntry` element, if it is the one held; else
-         * NULL. */
-        xtce_stream_segment_entry_type* stream_segment_entry;
-        /* The `IndirectParameterRefEntry` element, if it is the one held;
-         * else NULL. */
-        xtce_indirect_parameter_ref_entry_type* indirect_parameter_ref_entry;
-        /* The `ArrayParameterRefEntry` element, if it is the one held; else
-         * NULL. */
-        xtce_array_parameter_ref_entry_type* array_parameter_ref_entry;
+	/* Which alternative it holds: a XTCE_ENTRY_LIST_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `ParameterRefEntry` element, if it is the one held; else NULL. */
+	xtce_parameter_ref_entry_type* parameter_ref_entry;
+	/* The `ParameterSegmentRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_parameter_segment_ref_entry_type* parameter_segment_ref_entry;
+	/* The `ContainerRefEntry` element, if it is the one held; else NULL. */
+	xtce_container_ref_entry_type* container_ref_entry;
+	/* The `ContainerSegmentRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_container_segment_ref_entry_type* container_segment_ref_entry;
+	/* The `StreamSegmentEntry` element, if it is the one held; else
+	 * NULL. */
+	xtce_stream_segment_entry_type* stream_segment_entry;
+	/* The `IndirectParameterRefEntry` element, if it is the one held;
+	 * else NULL. */
+	xtce_indirect_parameter_ref_entry_type* indirect_parameter_ref_entry;
+	/* The `ArrayParameterRefEntry` element, if it is the one held; else
+	 * NULL. */
+	xtce_array_parameter_ref_entry_type* array_parameter_ref_entry;
 } xtce_entry_list_choice;
 
 /* An element of the XTCE type `EntryListType`. */
 typedef struct xtce_entry_list_type {
-        /* One of: `ParameterRefEntry`, `ParameterSegmentRefEntry`,
-         * `ContainerRefEntry`, `ContainerSegmentRefEntry`,
-         * `StreamSegmentEntry`, `IndirectParameterRefEntry` or
-         * `ArrayParameterRefEntry`. Any number, `items_len` of them. */
-        xtce_entry_list_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `ParameterRefEntry`, `ParameterSegmentRefEntry`,
+	 * `ContainerRefEntry`, `ContainerSegmentRefEntry`,
+	 * `StreamSegmentEntry`, `IndirectParameterRefEntry` or
+	 * `ArrayParameterRefEntry`. Any number, `items_len` of them. */
+	xtce_entry_list_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_entry_list_type;
 
 /* An element of the XTCE type `SequenceContainerType`. */
 typedef struct xtce_sequence_container_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `abstract` attribute. NULL if it isn't given. */
-        bool* abstract_;
-        /* The `idlePattern` attribute. NULL if it isn't given. */
-        char* idle_pattern;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DefaultRateInStream` element. NULL if there is none. */
-        xtce_rate_in_stream_type* default_rate_in_stream;
-        /* The `RateInStreamSet` element. NULL if there is none. */
-        xtce_rate_in_stream_set_type* rate_in_stream_set;
-        /* The `BinaryEncoding` element. NULL if there is none. */
-        xtce_container_binary_data_encoding_type* binary_encoding;
-        /* The `EntryList` element. */
-        xtce_entry_list_type entry_list;
-        /* The `BaseContainer` element. NULL if there is none. */
-        xtce_base_container_type* base_container;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `abstract` attribute. NULL if it isn't given. */
+	bool* abstract_;
+	/* The `idlePattern` attribute. NULL if it isn't given. */
+	char* idle_pattern;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DefaultRateInStream` element. NULL if there is none. */
+	xtce_rate_in_stream_type* default_rate_in_stream;
+	/* The `RateInStreamSet` element. NULL if there is none. */
+	xtce_rate_in_stream_set_type* rate_in_stream_set;
+	/* The `BinaryEncoding` element. NULL if there is none. */
+	xtce_container_binary_data_encoding_type* binary_encoding;
+	/* The `EntryList` element. */
+	xtce_entry_list_type entry_list;
+	/* The `BaseContainer` element. NULL if there is none. */
+	xtce_base_container_type* base_container;
 } xtce_sequence_container_type;
 
 /* An element of the XTCE type `CommandContainerSetType`. */
 typedef struct xtce_command_container_set_type {
-        /* The `CommandContainer` element. At least 1,
-         * `command_container_len` of them. */
-        xtce_sequence_container_type* command_container;
-        /* How many `command_container` there are. */
-        size_t command_container_len;
+	/* The `CommandContainer` element. At least 1,
+	 * `command_container_len` of them. */
+	xtce_sequence_container_type* command_container;
+	/* How many `command_container` there are. */
+	size_t command_container_len;
 } xtce_command_container_set_type;
 
 /* An element of the XTCE type `CommandContainerType`. */
 typedef struct xtce_command_container_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `DefaultRateInStream` element. NULL if there is none. */
-        xtce_rate_in_stream_type* default_rate_in_stream;
-        /* The `RateInStreamSet` element. NULL if there is none. */
-        xtce_rate_in_stream_set_type* rate_in_stream_set;
-        /* The `BinaryEncoding` element. NULL if there is none. */
-        xtce_container_binary_data_encoding_type* binary_encoding;
-        /* The `EntryList` element. */
-        xtce_command_container_entry_list_type entry_list;
-        /* The `BaseContainer` element. NULL if there is none. */
-        xtce_base_container_type* base_container;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `DefaultRateInStream` element. NULL if there is none. */
+	xtce_rate_in_stream_type* default_rate_in_stream;
+	/* The `RateInStreamSet` element. NULL if there is none. */
+	xtce_rate_in_stream_set_type* rate_in_stream_set;
+	/* The `BinaryEncoding` element. NULL if there is none. */
+	xtce_container_binary_data_encoding_type* binary_encoding;
+	/* The `EntryList` element. */
+	xtce_command_container_entry_list_type entry_list;
+	/* The `BaseContainer` element. NULL if there is none. */
+	xtce_base_container_type* base_container;
 } xtce_command_container_type;
 
 /* The kinds of a xtce_string_parameter_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_STRING_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_STRING_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_STRING_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_STRING_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_STRING_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_STRING_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_STRING_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_STRING_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `StringParameterType`. */
 typedef struct xtce_string_parameter_choice {
-        /* Which alternative it holds: a XTCE_STRING_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_STRING_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_string_parameter_choice;
 
 /* The kinds of a xtce_string_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_STRING_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_STRING_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_STRING_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_STRING_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `StringAlarmType`. */
 typedef struct xtce_string_alarm_choice {
-        /* Which alternative it holds: a XTCE_STRING_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_STRING_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_string_alarm_choice;
 
 /* An element of the XTCE type `StringAlarmLevelType`. */
 typedef struct xtce_string_alarm_level_type {
-        /* The `alarmLevel` attribute. */
-        xtce_concern_levels_type alarm_level;
-        /* The `matchPattern` attribute. */
-        char* match_pattern;
+	/* The `alarmLevel` attribute. */
+	xtce_concern_levels_type alarm_level;
+	/* The `matchPattern` attribute. */
+	char* match_pattern;
 } xtce_string_alarm_level_type;
 
 /* An element of the XTCE type `StringAlarmListType`. */
 typedef struct xtce_string_alarm_list_type {
-        /* The `StringAlarm` element. At least 1, `string_alarm_len` of them. */
-        xtce_string_alarm_level_type* string_alarm;
-        /* How many `string_alarm` there are. */
-        size_t string_alarm_len;
+	/* The `StringAlarm` element. At least 1, `string_alarm_len` of them. */
+	xtce_string_alarm_level_type* string_alarm;
+	/* How many `string_alarm` there are. */
+	size_t string_alarm_len;
 } xtce_string_alarm_list_type;
 
 /* An element of the XTCE type `StringAlarmType`. */
 typedef struct xtce_string_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
-        xtce_concern_levels_type* default_alarm_level;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_string_alarm_choice* choice;
-        /* The `StringAlarmList` element. NULL if there is none. */
-        xtce_string_alarm_list_type* string_alarm_list;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
+	xtce_concern_levels_type* default_alarm_level;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_string_alarm_choice* choice;
+	/* The `StringAlarmList` element. NULL if there is none. */
+	xtce_string_alarm_list_type* string_alarm_list;
 } xtce_string_alarm_type;
 
 /* The kinds of a xtce_string_context_alarm_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_STRING_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_STRING_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_STRING_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_STRING_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `StringContextAlarmType`. */
 typedef struct xtce_string_context_alarm_choice {
-        /* Which alternative it holds: a XTCE_STRING_CONTEXT_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_STRING_CONTEXT_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_string_context_alarm_choice;
 
 /* An element of the XTCE type `StringContextAlarmType`. */
 typedef struct xtce_string_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
-        xtce_concern_levels_type* default_alarm_level;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_string_context_alarm_choice* choice;
-        /* The `StringAlarmList` element. NULL if there is none. */
-        xtce_string_alarm_list_type* string_alarm_list;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
+	xtce_concern_levels_type* default_alarm_level;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_string_context_alarm_choice* choice;
+	/* The `StringAlarmList` element. NULL if there is none. */
+	xtce_string_alarm_list_type* string_alarm_list;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_string_context_alarm_type;
 
 /* An element of the XTCE type `StringContextAlarmListType`. */
 typedef struct xtce_string_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_string_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_string_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_string_context_alarm_list_type;
 
 /* An element of the XTCE type `StringParameterType`. */
 typedef struct xtce_string_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `restrictionPattern` attribute. NULL if it isn't given. */
-        char* restriction_pattern;
-        /* The `characterWidth` attribute. NULL if it isn't given. */
-        xtce_character_width_type* character_width;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_string_parameter_choice* choice;
-        /* The `SizeRangeInCharacters` element. NULL if there is none. */
-        xtce_integer_range_type* size_range_in_characters;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_string_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_string_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `restrictionPattern` attribute. NULL if it isn't given. */
+	char* restriction_pattern;
+	/* The `characterWidth` attribute. NULL if it isn't given. */
+	xtce_character_width_type* character_width;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_string_parameter_choice* choice;
+	/* The `SizeRangeInCharacters` element. NULL if there is none. */
+	xtce_integer_range_type* size_range_in_characters;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_string_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_string_context_alarm_list_type* context_alarm_list;
 } xtce_string_parameter_type;
 
 /* The kinds of a xtce_enumerated_parameter_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_ENUMERATED_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_ENUMERATED_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_ENUMERATED_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_ENUMERATED_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_ENUMERATED_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_ENUMERATED_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_ENUMERATED_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_ENUMERATED_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `EnumeratedParameterType`. */
 typedef struct xtce_enumerated_parameter_choice {
-        /* Which alternative it holds: a XTCE_ENUMERATED_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_ENUMERATED_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_enumerated_parameter_choice;
 
 /* The kinds of a xtce_enumeration_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_ENUMERATION_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_ENUMERATION_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_ENUMERATION_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_ENUMERATION_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `EnumerationAlarmType`. */
 typedef struct xtce_enumeration_alarm_choice {
-        /* Which alternative it holds: a XTCE_ENUMERATION_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_ENUMERATION_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_enumeration_alarm_choice;
 
 /* An element of the XTCE type `EnumerationAlarmLevelType`. */
 typedef struct xtce_enumeration_alarm_level_type {
-        /* The `alarmLevel` attribute. */
-        xtce_concern_levels_type alarm_level;
-        /* The `enumerationLabel` attribute. */
-        char* enumeration_label;
+	/* The `alarmLevel` attribute. */
+	xtce_concern_levels_type alarm_level;
+	/* The `enumerationLabel` attribute. */
+	char* enumeration_label;
 } xtce_enumeration_alarm_level_type;
 
 /* An element of the XTCE type `EnumerationAlarmListType`. */
 typedef struct xtce_enumeration_alarm_list_type {
-        /* The `EnumerationAlarm` element. At least 1,
-         * `enumeration_alarm_len` of them. */
-        xtce_enumeration_alarm_level_type* enumeration_alarm;
-        /* How many `enumeration_alarm` there are. */
-        size_t enumeration_alarm_len;
+	/* The `EnumerationAlarm` element. At least 1,
+	 * `enumeration_alarm_len` of them. */
+	xtce_enumeration_alarm_level_type* enumeration_alarm;
+	/* How many `enumeration_alarm` there are. */
+	size_t enumeration_alarm_len;
 } xtce_enumeration_alarm_list_type;
 
 /* An element of the XTCE type `EnumerationAlarmType`. */
 typedef struct xtce_enumeration_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
-        xtce_concern_levels_type* default_alarm_level;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_enumeration_alarm_choice* choice;
-        /* The `EnumerationAlarmList` element. NULL if there is none. */
-        xtce_enumeration_alarm_list_type* enumeration_alarm_list;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
+	xtce_concern_levels_type* default_alarm_level;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_enumeration_alarm_choice* choice;
+	/* The `EnumerationAlarmList` element. NULL if there is none. */
+	xtce_enumeration_alarm_list_type* enumeration_alarm_list;
 } xtce_enumeration_alarm_type;
 
 /* The kinds of a xtce_enumeration_context_alarm_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `EnumerationContextAlarmType`. */
 typedef struct xtce_enumeration_context_alarm_choice {
-        /* Which alternative it holds: a
-         * XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a
+	 * XTCE_ENUMERATION_CONTEXT_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_enumeration_context_alarm_choice;
 
 /* An element of the XTCE type `EnumerationContextAlarmType`. */
 typedef struct xtce_enumeration_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
-        xtce_concern_levels_type* default_alarm_level;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_enumeration_context_alarm_choice* choice;
-        /* The `EnumerationAlarmList` element. NULL if there is none. */
-        xtce_enumeration_alarm_list_type* enumeration_alarm_list;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `defaultAlarmLevel` attribute. NULL if it isn't given. */
+	xtce_concern_levels_type* default_alarm_level;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_enumeration_context_alarm_choice* choice;
+	/* The `EnumerationAlarmList` element. NULL if there is none. */
+	xtce_enumeration_alarm_list_type* enumeration_alarm_list;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_enumeration_context_alarm_type;
 
 /* An element of the XTCE type `EnumerationContextAlarmListType`. */
 typedef struct xtce_enumeration_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_enumeration_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_enumeration_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_enumeration_context_alarm_list_type;
 
 /* An element of the XTCE type `EnumeratedParameterType`. */
 typedef struct xtce_enumerated_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_enumerated_parameter_choice* choice;
-        /* The `EnumerationList` element. */
-        xtce_enumeration_list_type enumeration_list;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_enumeration_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_enumeration_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_enumerated_parameter_choice* choice;
+	/* The `EnumerationList` element. */
+	xtce_enumeration_list_type enumeration_list;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_enumeration_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_enumeration_context_alarm_list_type* context_alarm_list;
 } xtce_enumerated_parameter_type;
 
 /* The kinds of a xtce_integer_parameter_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_INTEGER_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_INTEGER_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_INTEGER_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_INTEGER_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_INTEGER_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_INTEGER_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_INTEGER_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_INTEGER_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `IntegerParameterType`. */
 typedef struct xtce_integer_parameter_choice {
-        /* Which alternative it holds: a XTCE_INTEGER_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_INTEGER_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_integer_parameter_choice;
 
 /* An element of the XTCE type `IntegerDataValidRangeType`. */
 typedef struct xtce_integer_data_valid_range_type {
-        /* The `minInclusive` attribute. NULL if it isn't given. */
-        int64_t* min_inclusive;
-        /* The `maxInclusive` attribute. NULL if it isn't given. */
-        int64_t* max_inclusive;
-        /* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
-         * given. */
-        bool* valid_range_applies_to_calibrated;
+	/* The `minInclusive` attribute. NULL if it isn't given. */
+	int64_t* min_inclusive;
+	/* The `maxInclusive` attribute. NULL if it isn't given. */
+	int64_t* max_inclusive;
+	/* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
+	 * given. */
+	bool* valid_range_applies_to_calibrated;
 } xtce_integer_data_valid_range_type;
 
 /* The kinds of a xtce_numeric_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_NUMERIC_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_NUMERIC_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_NUMERIC_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_NUMERIC_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `NumericAlarmType`. */
 typedef struct xtce_numeric_alarm_choice {
-        /* Which alternative it holds: a XTCE_NUMERIC_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_NUMERIC_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_numeric_alarm_choice;
 
 /* An element of the XTCE type `NumericAlarmType`. */
 typedef struct xtce_numeric_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_numeric_alarm_choice* choice;
-        /* The `StaticAlarmRanges` element. NULL if there is none. */
-        xtce_alarm_ranges_type* static_alarm_ranges;
-        /* The `ChangeAlarmRanges` element. NULL if there is none. */
-        xtce_change_alarm_ranges_type* change_alarm_ranges;
-        /* The `AlarmMultiRanges` element. NULL if there is none. */
-        xtce_alarm_multi_ranges_type* alarm_multi_ranges;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_numeric_alarm_choice* choice;
+	/* The `StaticAlarmRanges` element. NULL if there is none. */
+	xtce_alarm_ranges_type* static_alarm_ranges;
+	/* The `ChangeAlarmRanges` element. NULL if there is none. */
+	xtce_change_alarm_ranges_type* change_alarm_ranges;
+	/* The `AlarmMultiRanges` element. NULL if there is none. */
+	xtce_alarm_multi_ranges_type* alarm_multi_ranges;
 } xtce_numeric_alarm_type;
 
 /* The kinds of a xtce_numeric_context_alarm_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `NumericContextAlarmType`. */
 typedef struct xtce_numeric_context_alarm_choice {
-        /* Which alternative it holds: a XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_NUMERIC_CONTEXT_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_numeric_context_alarm_choice;
 
 /* An element of the XTCE type `NumericContextAlarmType`. */
 typedef struct xtce_numeric_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_numeric_context_alarm_choice* choice;
-        /* The `StaticAlarmRanges` element. NULL if there is none. */
-        xtce_alarm_ranges_type* static_alarm_ranges;
-        /* The `ChangeAlarmRanges` element. NULL if there is none. */
-        xtce_change_alarm_ranges_type* change_alarm_ranges;
-        /* The `AlarmMultiRanges` element. NULL if there is none. */
-        xtce_alarm_multi_ranges_type* alarm_multi_ranges;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_numeric_context_alarm_choice* choice;
+	/* The `StaticAlarmRanges` element. NULL if there is none. */
+	xtce_alarm_ranges_type* static_alarm_ranges;
+	/* The `ChangeAlarmRanges` element. NULL if there is none. */
+	xtce_change_alarm_ranges_type* change_alarm_ranges;
+	/* The `AlarmMultiRanges` element. NULL if there is none. */
+	xtce_alarm_multi_ranges_type* alarm_multi_ranges;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_numeric_context_alarm_type;
 
 /* An element of the XTCE type `NumericContextAlarmListType`. */
 typedef struct xtce_numeric_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_numeric_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_numeric_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_numeric_context_alarm_list_type;
 
 /* An element of the XTCE type `IntegerParameterType`. */
 typedef struct xtce_integer_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        int64_t* initial_value;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        int64_t* size_in_bits;
-        /* The `signed` attribute. NULL if it isn't given. */
-        bool* signed_;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_integer_parameter_choice* choice;
-        /* The `ToString` element. NULL if there is none. */
-        xtce_to_string_type* to_string;
-        /* The `ValidRange` element. NULL if there is none. */
-        xtce_integer_data_valid_range_type* valid_range;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_numeric_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_numeric_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	int64_t* initial_value;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	int64_t* size_in_bits;
+	/* The `signed` attribute. NULL if it isn't given. */
+	bool* signed_;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_integer_parameter_choice* choice;
+	/* The `ToString` element. NULL if there is none. */
+	xtce_to_string_type* to_string;
+	/* The `ValidRange` element. NULL if there is none. */
+	xtce_integer_data_valid_range_type* valid_range;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_numeric_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_numeric_context_alarm_list_type* context_alarm_list;
 } xtce_integer_parameter_type;
 
 /* The kinds of a xtce_float_parameter_choice: which alternative it holds. */
 enum {
-        /* It holds a `BinaryDataEncoding` element. */
-        XTCE_FLOAT_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
-        /* It holds a `FloatDataEncoding` element. */
-        XTCE_FLOAT_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
-        /* It holds a `IntegerDataEncoding` element. */
-        XTCE_FLOAT_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
-        /* It holds a `StringDataEncoding` element. */
-        XTCE_FLOAT_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
+	/* It holds a `BinaryDataEncoding` element. */
+	XTCE_FLOAT_PARAMETER_CHOICE_BINARY_DATA_ENCODING = 0,
+	/* It holds a `FloatDataEncoding` element. */
+	XTCE_FLOAT_PARAMETER_CHOICE_FLOAT_DATA_ENCODING = 1,
+	/* It holds a `IntegerDataEncoding` element. */
+	XTCE_FLOAT_PARAMETER_CHOICE_INTEGER_DATA_ENCODING = 2,
+	/* It holds a `StringDataEncoding` element. */
+	XTCE_FLOAT_PARAMETER_CHOICE_STRING_DATA_ENCODING = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type `FloatParameterType`. */
 typedef struct xtce_float_parameter_choice {
-        /* Which alternative it holds: a XTCE_FLOAT_PARAMETER_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `BinaryDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_data_encoding_type* binary_data_encoding;
-        /* The `FloatDataEncoding` element, if it is the one held; else NULL. */
-        xtce_float_data_encoding_type* float_data_encoding;
-        /* The `IntegerDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_data_encoding_type* integer_data_encoding;
-        /* The `StringDataEncoding` element, if it is the one held; else
-         * NULL. */
-        xtce_string_data_encoding_type* string_data_encoding;
+	/* Which alternative it holds: a XTCE_FLOAT_PARAMETER_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `BinaryDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_data_encoding_type* binary_data_encoding;
+	/* The `FloatDataEncoding` element, if it is the one held; else NULL. */
+	xtce_float_data_encoding_type* float_data_encoding;
+	/* The `IntegerDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_data_encoding_type* integer_data_encoding;
+	/* The `StringDataEncoding` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_data_encoding_type* string_data_encoding;
 } xtce_float_parameter_choice;
 
 /* An element of the XTCE type `FloatDataValidRangeType`. */
 typedef struct xtce_float_data_valid_range_type {
-        /* The `minInclusive` attribute. NULL if it isn't given. */
-        double* min_inclusive;
-        /* The `minExclusive` attribute. NULL if it isn't given. */
-        double* min_exclusive;
-        /* The `maxInclusive` attribute. NULL if it isn't given. */
-        double* max_inclusive;
-        /* The `maxExclusive` attribute. NULL if it isn't given. */
-        double* max_exclusive;
-        /* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
-         * given. */
-        bool* valid_range_applies_to_calibrated;
+	/* The `minInclusive` attribute. NULL if it isn't given. */
+	double* min_inclusive;
+	/* The `minExclusive` attribute. NULL if it isn't given. */
+	double* min_exclusive;
+	/* The `maxInclusive` attribute. NULL if it isn't given. */
+	double* max_inclusive;
+	/* The `maxExclusive` attribute. NULL if it isn't given. */
+	double* max_exclusive;
+	/* The `validRangeAppliesToCalibrated` attribute. NULL if it isn't
+	 * given. */
+	bool* valid_range_applies_to_calibrated;
 } xtce_float_data_valid_range_type;
 
 /* An element of the XTCE type `FloatParameterType`. */
 typedef struct xtce_float_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        double* initial_value;
-        /* The `sizeInBits` attribute. NULL if it isn't given. */
-        xtce_float_size_in_bits_type* size_in_bits;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `UnitSet` element. NULL if there is none. */
-        xtce_unit_set_type* unit_set;
-        /* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
-         * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
-         * none. */
-        xtce_float_parameter_choice* choice;
-        /* The `ToString` element. NULL if there is none. */
-        xtce_to_string_type* to_string;
-        /* The `ValidRange` element. NULL if there is none. */
-        xtce_float_data_valid_range_type* valid_range;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_numeric_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_numeric_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	double* initial_value;
+	/* The `sizeInBits` attribute. NULL if it isn't given. */
+	xtce_float_size_in_bits_type* size_in_bits;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `UnitSet` element. NULL if there is none. */
+	xtce_unit_set_type* unit_set;
+	/* One of: `BinaryDataEncoding`, `FloatDataEncoding`,
+	 * `IntegerDataEncoding` or `StringDataEncoding`. NULL if there is
+	 * none. */
+	xtce_float_parameter_choice* choice;
+	/* The `ToString` element. NULL if there is none. */
+	xtce_to_string_type* to_string;
+	/* The `ValidRange` element. NULL if there is none. */
+	xtce_float_data_valid_range_type* valid_range;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_numeric_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_numeric_context_alarm_list_type* context_alarm_list;
 } xtce_float_parameter_type;
 
 /* The kinds of a xtce_time_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_TIME_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_TIME_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_TIME_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_TIME_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `TimeAlarmType`. */
 typedef struct xtce_time_alarm_choice {
-        /* Which alternative it holds: a XTCE_TIME_ALARM_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_TIME_ALARM_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_time_alarm_choice;
 
 /* An element of the XTCE type `TimeAlarmRangesType`. */
 typedef struct xtce_time_alarm_ranges_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `rangeForm` attribute. NULL if it isn't given. */
-        xtce_range_form_type* range_form;
-        /* The `timeUnits` attribute. NULL if it isn't given. */
-        xtce_time_units_type* time_units;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `WatchRange` element. NULL if there is none. */
-        xtce_float_range_type* watch_range;
-        /* The `WarningRange` element. NULL if there is none. */
-        xtce_float_range_type* warning_range;
-        /* The `DistressRange` element. NULL if there is none. */
-        xtce_float_range_type* distress_range;
-        /* The `CriticalRange` element. NULL if there is none. */
-        xtce_float_range_type* critical_range;
-        /* The `SevereRange` element. NULL if there is none. */
-        xtce_float_range_type* severe_range;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `rangeForm` attribute. NULL if it isn't given. */
+	xtce_range_form_type* range_form;
+	/* The `timeUnits` attribute. NULL if it isn't given. */
+	xtce_time_units_type* time_units;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `WatchRange` element. NULL if there is none. */
+	xtce_float_range_type* watch_range;
+	/* The `WarningRange` element. NULL if there is none. */
+	xtce_float_range_type* warning_range;
+	/* The `DistressRange` element. NULL if there is none. */
+	xtce_float_range_type* distress_range;
+	/* The `CriticalRange` element. NULL if there is none. */
+	xtce_float_range_type* critical_range;
+	/* The `SevereRange` element. NULL if there is none. */
+	xtce_float_range_type* severe_range;
 } xtce_time_alarm_ranges_type;
 
 /* An element of the XTCE type `TimeAlarmType`. */
 typedef struct xtce_time_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_time_alarm_choice* choice;
-        /* The `StaticAlarmRanges` element. NULL if there is none. */
-        xtce_time_alarm_ranges_type* static_alarm_ranges;
-        /* The `ChangePerSecondAlarmRanges` element. NULL if there is none. */
-        xtce_time_alarm_ranges_type* change_per_second_alarm_ranges;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_time_alarm_choice* choice;
+	/* The `StaticAlarmRanges` element. NULL if there is none. */
+	xtce_time_alarm_ranges_type* static_alarm_ranges;
+	/* The `ChangePerSecondAlarmRanges` element. NULL if there is none. */
+	xtce_time_alarm_ranges_type* change_per_second_alarm_ranges;
 } xtce_time_alarm_type;
 
 /* The kinds of a xtce_time_context_alarm_choice: which alternative it holds. */
 enum {
-        /* It holds a `AlarmConditions` element. */
-        XTCE_TIME_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
-        /* It holds a `CustomAlarm` element. */
-        XTCE_TIME_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
+	/* It holds a `AlarmConditions` element. */
+	XTCE_TIME_CONTEXT_ALARM_CHOICE_ALARM_CONDITIONS = 0,
+	/* It holds a `CustomAlarm` element. */
+	XTCE_TIME_CONTEXT_ALARM_CHOICE_CUSTOM_ALARM = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `TimeContextAlarmType`. */
 typedef struct xtce_time_context_alarm_choice {
-        /* Which alternative it holds: a XTCE_TIME_CONTEXT_ALARM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `AlarmConditions` element, if it is the one held; else NULL. */
-        xtce_alarm_conditions_type* alarm_conditions;
-        /* The `CustomAlarm` element, if it is the one held; else NULL. */
-        xtce_custom_alarm_type* custom_alarm;
+	/* Which alternative it holds: a XTCE_TIME_CONTEXT_ALARM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `AlarmConditions` element, if it is the one held; else NULL. */
+	xtce_alarm_conditions_type* alarm_conditions;
+	/* The `CustomAlarm` element, if it is the one held; else NULL. */
+	xtce_custom_alarm_type* custom_alarm;
 } xtce_time_context_alarm_choice;
 
 /* An element of the XTCE type `TimeContextAlarmType`. */
 typedef struct xtce_time_context_alarm_type {
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `minViolations` attribute. NULL if it isn't given. */
-        int64_t* min_violations;
-        /* The `minConformance` attribute. NULL if it isn't given. */
-        int64_t* min_conformance;
-        /* The `disabled` attribute. NULL if it isn't given. */
-        bool* disabled;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
-        xtce_time_context_alarm_choice* choice;
-        /* The `StaticAlarmRanges` element. NULL if there is none. */
-        xtce_time_alarm_ranges_type* static_alarm_ranges;
-        /* The `ChangePerSecondAlarmRanges` element. NULL if there is none. */
-        xtce_time_alarm_ranges_type* change_per_second_alarm_ranges;
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `minViolations` attribute. NULL if it isn't given. */
+	int64_t* min_violations;
+	/* The `minConformance` attribute. NULL if it isn't given. */
+	int64_t* min_conformance;
+	/* The `disabled` attribute. NULL if it isn't given. */
+	bool* disabled;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `AlarmConditions` or `CustomAlarm`. NULL if there is none. */
+	xtce_time_context_alarm_choice* choice;
+	/* The `StaticAlarmRanges` element. NULL if there is none. */
+	xtce_time_alarm_ranges_type* static_alarm_ranges;
+	/* The `ChangePerSecondAlarmRanges` element. NULL if there is none. */
+	xtce_time_alarm_ranges_type* change_per_second_alarm_ranges;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
 } xtce_time_context_alarm_type;
 
 /* An element of the XTCE type `TimeContextAlarmListType`. */
 typedef struct xtce_time_context_alarm_list_type {
-        /* The `ContextAlarm` element. At least 1, `context_alarm_len` of
-         * them. */
-        xtce_time_context_alarm_type* context_alarm;
-        /* How many `context_alarm` there are. */
-        size_t context_alarm_len;
+	/* The `ContextAlarm` element. At least 1, `context_alarm_len` of
+	 * them. */
+	xtce_time_context_alarm_type* context_alarm;
+	/* How many `context_alarm` there are. */
+	size_t context_alarm_len;
 } xtce_time_context_alarm_list_type;
 
 /* An element of the XTCE type `RelativeTimeParameterType`. */
 typedef struct xtce_relative_time_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `baseType` attribute. NULL if it isn't given. */
-        char* base_type;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Encoding` element. NULL if there is none. */
-        xtce_encoding_type* encoding;
-        /* The `ReferenceTime` element. NULL if there is none. */
-        xtce_reference_time_type* reference_time;
-        /* The `DefaultAlarm` element. NULL if there is none. */
-        xtce_time_alarm_type* default_alarm;
-        /* The `ContextAlarmList` element. NULL if there is none. */
-        xtce_time_context_alarm_list_type* context_alarm_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `baseType` attribute. NULL if it isn't given. */
+	char* base_type;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Encoding` element. NULL if there is none. */
+	xtce_encoding_type* encoding;
+	/* The `ReferenceTime` element. NULL if there is none. */
+	xtce_reference_time_type* reference_time;
+	/* The `DefaultAlarm` element. NULL if there is none. */
+	xtce_time_alarm_type* default_alarm;
+	/* The `ContextAlarmList` element. NULL if there is none. */
+	xtce_time_context_alarm_list_type* context_alarm_list;
 } xtce_relative_time_parameter_type;
 
 /* The kinds of a xtce_parameter_type_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `StringParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_STRING_PARAMETER_TYPE = 0,
-        /* It holds a `EnumeratedParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_ENUMERATED_PARAMETER_TYPE = 1,
-        /* It holds a `IntegerParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_INTEGER_PARAMETER_TYPE = 2,
-        /* It holds a `BinaryParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_BINARY_PARAMETER_TYPE = 3,
-        /* It holds a `FloatParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_FLOAT_PARAMETER_TYPE = 4,
-        /* It holds a `BooleanParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_BOOLEAN_PARAMETER_TYPE = 5,
-        /* It holds a `RelativeTimeParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_RELATIVE_TIME_PARAMETER_TYPE = 6,
-        /* It holds a `AbsoluteTimeParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_ABSOLUTE_TIME_PARAMETER_TYPE = 7,
-        /* It holds a `ArrayParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_ARRAY_PARAMETER_TYPE = 8,
-        /* It holds a `AggregateParameterType` element. */
-        XTCE_PARAMETER_TYPE_SET_CHOICE_AGGREGATE_PARAMETER_TYPE = 9,
+	/* It holds a `StringParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_STRING_PARAMETER_TYPE = 0,
+	/* It holds a `EnumeratedParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_ENUMERATED_PARAMETER_TYPE = 1,
+	/* It holds a `IntegerParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_INTEGER_PARAMETER_TYPE = 2,
+	/* It holds a `BinaryParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_BINARY_PARAMETER_TYPE = 3,
+	/* It holds a `FloatParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_FLOAT_PARAMETER_TYPE = 4,
+	/* It holds a `BooleanParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_BOOLEAN_PARAMETER_TYPE = 5,
+	/* It holds a `RelativeTimeParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_RELATIVE_TIME_PARAMETER_TYPE = 6,
+	/* It holds a `AbsoluteTimeParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_ABSOLUTE_TIME_PARAMETER_TYPE = 7,
+	/* It holds a `ArrayParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_ARRAY_PARAMETER_TYPE = 8,
+	/* It holds a `AggregateParameterType` element. */
+	XTCE_PARAMETER_TYPE_SET_CHOICE_AGGREGATE_PARAMETER_TYPE = 9,
 };
 /* An alternative of a `<choice>` in the XTCE type `ParameterTypeSetType`. */
 typedef struct xtce_parameter_type_set_choice {
-        /* Which alternative it holds: a XTCE_PARAMETER_TYPE_SET_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `StringParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_string_parameter_type* string_parameter_type;
-        /* The `EnumeratedParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_enumerated_parameter_type* enumerated_parameter_type;
-        /* The `IntegerParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_integer_parameter_type* integer_parameter_type;
-        /* The `BinaryParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_binary_parameter_type* binary_parameter_type;
-        /* The `FloatParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_float_parameter_type* float_parameter_type;
-        /* The `BooleanParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_boolean_parameter_type* boolean_parameter_type;
-        /* The `RelativeTimeParameterType` element, if it is the one held;
-         * else NULL. */
-        xtce_relative_time_parameter_type* relative_time_parameter_type;
-        /* The `AbsoluteTimeParameterType` element, if it is the one held;
-         * else NULL. */
-        xtce_absolute_time_parameter_type* absolute_time_parameter_type;
-        /* The `ArrayParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_array_parameter_type* array_parameter_type;
-        /* The `AggregateParameterType` element, if it is the one held; else
-         * NULL. */
-        xtce_aggregate_parameter_type* aggregate_parameter_type;
+	/* Which alternative it holds: a XTCE_PARAMETER_TYPE_SET_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `StringParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_string_parameter_type* string_parameter_type;
+	/* The `EnumeratedParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_enumerated_parameter_type* enumerated_parameter_type;
+	/* The `IntegerParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_integer_parameter_type* integer_parameter_type;
+	/* The `BinaryParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_binary_parameter_type* binary_parameter_type;
+	/* The `FloatParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_float_parameter_type* float_parameter_type;
+	/* The `BooleanParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_boolean_parameter_type* boolean_parameter_type;
+	/* The `RelativeTimeParameterType` element, if it is the one held;
+	 * else NULL. */
+	xtce_relative_time_parameter_type* relative_time_parameter_type;
+	/* The `AbsoluteTimeParameterType` element, if it is the one held;
+	 * else NULL. */
+	xtce_absolute_time_parameter_type* absolute_time_parameter_type;
+	/* The `ArrayParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_array_parameter_type* array_parameter_type;
+	/* The `AggregateParameterType` element, if it is the one held; else
+	 * NULL. */
+	xtce_aggregate_parameter_type* aggregate_parameter_type;
 } xtce_parameter_type_set_choice;
 
 /* An element of the XTCE type `ParameterTypeSetType`. */
 typedef struct xtce_parameter_type_set_type {
-        /* One of: `StringParameterType`, `EnumeratedParameterType`,
-         * `IntegerParameterType`, `BinaryParameterType`,
-         * `FloatParameterType`, `BooleanParameterType`,
-         * `RelativeTimeParameterType`, `AbsoluteTimeParameterType`,
-         * `ArrayParameterType` or `AggregateParameterType`. At least 1,
-         * `items_len` of them. */
-        xtce_parameter_type_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `StringParameterType`, `EnumeratedParameterType`,
+	 * `IntegerParameterType`, `BinaryParameterType`,
+	 * `FloatParameterType`, `BooleanParameterType`,
+	 * `RelativeTimeParameterType`, `AbsoluteTimeParameterType`,
+	 * `ArrayParameterType` or `AggregateParameterType`. At least 1,
+	 * `items_len` of them. */
+	xtce_parameter_type_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_parameter_type_set_type;
 
 /* An element of the XTCE type `PhysicalAddressType`. */
 typedef struct xtce_physical_address_type {
-        /* The `sourceName` attribute. NULL if it isn't given. */
-        char* source_name;
-        /* The `sourceAddress` attribute. NULL if it isn't given. */
-        char* source_address;
-        /* The `SubAddress` element. NULL if there is none. */
-        xtce_physical_address_type* sub_address;
+	/* The `sourceName` attribute. NULL if it isn't given. */
+	char* source_name;
+	/* The `sourceAddress` attribute. NULL if it isn't given. */
+	char* source_address;
+	/* The `SubAddress` element. NULL if there is none. */
+	xtce_physical_address_type* sub_address;
 } xtce_physical_address_type;
 
 /* An element of the XTCE type `PhysicalAddressSetType`. */
 typedef struct xtce_physical_address_set_type {
-        /* The `PhysicalAddress` element. Any number, `physical_address_len`
-         * of them. */
-        xtce_physical_address_type* physical_address;
-        /* How many `physical_address` there are. */
-        size_t physical_address_len;
+	/* The `PhysicalAddress` element. Any number, `physical_address_len`
+	 * of them. */
+	xtce_physical_address_type* physical_address;
+	/* How many `physical_address` there are. */
+	size_t physical_address_len;
 } xtce_physical_address_set_type;
 
 /* An element of the XTCE type `ParameterPropertiesType`. */
 typedef struct xtce_parameter_properties_type {
-        /* The `dataSource` attribute. NULL if it isn't given. */
-        xtce_telemetry_data_source_type* data_source;
-        /* The `readOnly` attribute. NULL if it isn't given. */
-        bool* read_only;
-        /* The `persistence` attribute. NULL if it isn't given. */
-        bool* persistence;
-        /* The `SystemName` element. NULL if there is none. */
-        char* system_name;
-        /* The `ValidityCondition` element. NULL if there is none. */
-        xtce_match_criteria_type* validity_condition;
-        /* The `PhysicalAddressSet` element. NULL if there is none. */
-        xtce_physical_address_set_type* physical_address_set;
-        /* The `TimeAssociation` element. NULL if there is none. */
-        xtce_time_association_type* time_association;
+	/* The `dataSource` attribute. NULL if it isn't given. */
+	xtce_telemetry_data_source_type* data_source;
+	/* The `readOnly` attribute. NULL if it isn't given. */
+	bool* read_only;
+	/* The `persistence` attribute. NULL if it isn't given. */
+	bool* persistence;
+	/* The `SystemName` element. NULL if there is none. */
+	char* system_name;
+	/* The `ValidityCondition` element. NULL if there is none. */
+	xtce_match_criteria_type* validity_condition;
+	/* The `PhysicalAddressSet` element. NULL if there is none. */
+	xtce_physical_address_set_type* physical_address_set;
+	/* The `TimeAssociation` element. NULL if there is none. */
+	xtce_time_association_type* time_association;
 } xtce_parameter_properties_type;
 
 /* An element of the XTCE type `ParameterType`. */
 typedef struct xtce_parameter_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `parameterTypeRef` attribute. */
-        char* parameter_type_ref;
-        /* The `initialValue` attribute. NULL if it isn't given. */
-        char* initial_value;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `ParameterProperties` element. NULL if there is none. */
-        xtce_parameter_properties_type* parameter_properties;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `parameterTypeRef` attribute. */
+	char* parameter_type_ref;
+	/* The `initialValue` attribute. NULL if it isn't given. */
+	char* initial_value;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `ParameterProperties` element. NULL if there is none. */
+	xtce_parameter_properties_type* parameter_properties;
 } xtce_parameter_type;
 
 /* The kinds of a xtce_parameter_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `Parameter` element. */
-        XTCE_PARAMETER_SET_CHOICE_PARAMETER = 0,
-        /* It holds a `ParameterRef` element. */
-        XTCE_PARAMETER_SET_CHOICE_PARAMETER_REF = 1,
+	/* It holds a `Parameter` element. */
+	XTCE_PARAMETER_SET_CHOICE_PARAMETER = 0,
+	/* It holds a `ParameterRef` element. */
+	XTCE_PARAMETER_SET_CHOICE_PARAMETER_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ParameterSetType`. */
 typedef struct xtce_parameter_set_choice {
-        /* Which alternative it holds: a XTCE_PARAMETER_SET_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `Parameter` element, if it is the one held; else NULL. */
-        xtce_parameter_type* parameter;
-        /* The `ParameterRef` element, if it is the one held; else NULL. */
-        xtce_parameter_ref_type* parameter_ref;
+	/* Which alternative it holds: a XTCE_PARAMETER_SET_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `Parameter` element, if it is the one held; else NULL. */
+	xtce_parameter_type* parameter;
+	/* The `ParameterRef` element, if it is the one held; else NULL. */
+	xtce_parameter_ref_type* parameter_ref;
 } xtce_parameter_set_choice;
 
 /* An element of the XTCE type `ParameterSetType`. */
 typedef struct xtce_parameter_set_type {
-        /* One of: `Parameter` or `ParameterRef`. At least 1, `items_len` of
-         * them. */
-        xtce_parameter_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `Parameter` or `ParameterRef`. At least 1, `items_len` of
+	 * them. */
+	xtce_parameter_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_parameter_set_type;
 
 /* The kinds of a xtce_transmission_constraint_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `Comparison` element. */
-        XTCE_TRANSMISSION_CONSTRAINT_CHOICE_COMPARISON = 0,
-        /* It holds a `ComparisonList` element. */
-        XTCE_TRANSMISSION_CONSTRAINT_CHOICE_COMPARISON_LIST = 1,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_TRANSMISSION_CONSTRAINT_CHOICE_BOOLEAN_EXPRESSION = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_TRANSMISSION_CONSTRAINT_CHOICE_CUSTOM_ALGORITHM = 3,
+	/* It holds a `Comparison` element. */
+	XTCE_TRANSMISSION_CONSTRAINT_CHOICE_COMPARISON = 0,
+	/* It holds a `ComparisonList` element. */
+	XTCE_TRANSMISSION_CONSTRAINT_CHOICE_COMPARISON_LIST = 1,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_TRANSMISSION_CONSTRAINT_CHOICE_BOOLEAN_EXPRESSION = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_TRANSMISSION_CONSTRAINT_CHOICE_CUSTOM_ALGORITHM = 3,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `TransmissionConstraintType`. */
 typedef struct xtce_transmission_constraint_choice {
-        /* Which alternative it holds: a XTCE_TRANSMISSION_CONSTRAINT_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
+	/* Which alternative it holds: a XTCE_TRANSMISSION_CONSTRAINT_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
 } xtce_transmission_constraint_choice;
 
 /* An element of the XTCE type `TransmissionConstraintType`. */
 typedef struct xtce_transmission_constraint_type {
-        /* The `timeOut` attribute. NULL if it isn't given. */
-        char* time_out;
-        /* The `suspendable` attribute. NULL if it isn't given. */
-        bool* suspendable;
-        /* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
-         * `CustomAlgorithm`. */
-        xtce_transmission_constraint_choice choice;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `timeOut` attribute. NULL if it isn't given. */
+	char* time_out;
+	/* The `suspendable` attribute. NULL if it isn't given. */
+	bool* suspendable;
+	/* One of: `Comparison`, `ComparisonList`, `BooleanExpression` or
+	 * `CustomAlgorithm`. */
+	xtce_transmission_constraint_choice choice;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_transmission_constraint_type;
 
 /* An element of the XTCE type `TransmissionConstraintListType`. */
 typedef struct xtce_transmission_constraint_list_type {
-        /* The `TransmissionConstraint` element. At least 1,
-         * `transmission_constraint_len` of them. */
-        xtce_transmission_constraint_type* transmission_constraint;
-        /* How many `transmission_constraint` there are. */
-        size_t transmission_constraint_len;
+	/* The `TransmissionConstraint` element. At least 1,
+	 * `transmission_constraint_len` of them. */
+	xtce_transmission_constraint_type* transmission_constraint;
+	/* How many `transmission_constraint` there are. */
+	size_t transmission_constraint_len;
 } xtce_transmission_constraint_list_type;
 
 /* An element of the XTCE type `SignificanceType`. */
 typedef struct xtce_significance_type {
-        /* The `spaceSystemAtRisk` attribute. NULL if it isn't given. */
-        char* space_system_at_risk;
-        /* The `reasonForWarning` attribute. NULL if it isn't given. */
-        char* reason_for_warning;
-        /* The `consequenceLevel` attribute. NULL if it isn't given. */
-        xtce_consequence_level_type* consequence_level;
+	/* The `spaceSystemAtRisk` attribute. NULL if it isn't given. */
+	char* space_system_at_risk;
+	/* The `reasonForWarning` attribute. NULL if it isn't given. */
+	char* reason_for_warning;
+	/* The `consequenceLevel` attribute. NULL if it isn't given. */
+	xtce_consequence_level_type* consequence_level;
 } xtce_significance_type;
 
 /* An element of the XTCE type `ContextSignificanceType`. */
 typedef struct xtce_context_significance_type {
-        /* The `ContextMatch` element. */
-        xtce_context_match_type context_match;
-        /* The `Significance` element. */
-        xtce_significance_type significance;
+	/* The `ContextMatch` element. */
+	xtce_context_match_type context_match;
+	/* The `Significance` element. */
+	xtce_significance_type significance;
 } xtce_context_significance_type;
 
 /* An element of the XTCE type `ContextSignificanceListType`. */
 typedef struct xtce_context_significance_list_type {
-        /* The `ContextSignificance` element. At least 1,
-         * `context_significance_len` of them. */
-        xtce_context_significance_type* context_significance;
-        /* How many `context_significance` there are. */
-        size_t context_significance_len;
+	/* The `ContextSignificance` element. At least 1,
+	 * `context_significance_len` of them. */
+	xtce_context_significance_type* context_significance;
+	/* How many `context_significance` there are. */
+	size_t context_significance_len;
 } xtce_context_significance_list_type;
 
 /* An element of the XTCE type `InterlockType`. */
 typedef struct xtce_interlock_type {
-        /* The `scopeToSpaceSystem` attribute. NULL if it isn't given. */
-        char* scope_to_space_system;
-        /* The `verificationToWaitFor` attribute. NULL if it isn't given. */
-        xtce_verifier_enumeration_type* verification_to_wait_for;
-        /* The `verificationProgressPercentage` attribute. NULL if it isn't
-         * given. */
-        double* verification_progress_percentage;
-        /* The `suspendable` attribute. NULL if it isn't given. */
-        bool* suspendable;
+	/* The `scopeToSpaceSystem` attribute. NULL if it isn't given. */
+	char* scope_to_space_system;
+	/* The `verificationToWaitFor` attribute. NULL if it isn't given. */
+	xtce_verifier_enumeration_type* verification_to_wait_for;
+	/* The `verificationProgressPercentage` attribute. NULL if it isn't
+	 * given. */
+	double* verification_progress_percentage;
+	/* The `suspendable` attribute. NULL if it isn't given. */
+	bool* suspendable;
 } xtce_interlock_type;
 
 /* The kinds of a xtce_transferred_to_range_verifier_choice1: which
  * alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `TransferredToRangeVerifierType`. */
 typedef struct xtce_transferred_to_range_verifier_choice1 {
-        /* Which alternative it holds: a
-         * XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_ constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a
+	 * XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE1_ constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_transferred_to_range_verifier_choice1;
 
 /* The kinds of a xtce_transferred_to_range_verifier_choice2: which
  * alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `TransferredToRangeVerifierType`. */
 typedef struct xtce_transferred_to_range_verifier_choice2 {
-        /* Which alternative it holds: a
-         * XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_ constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a
+	 * XTCE_TRANSFERRED_TO_RANGE_VERIFIER_CHOICE2_ constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_transferred_to_range_verifier_choice2;
 
 /* An element of the XTCE type `TransferredToRangeVerifierType`. */
 typedef struct xtce_transferred_to_range_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_transferred_to_range_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_transferred_to_range_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_transferred_to_range_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_transferred_to_range_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_transferred_to_range_verifier_type;
 
 /* The kinds of a xtce_sent_from_range_verifier_choice1: which alternative it
  * holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `SentFromRangeVerifierType`. */
 typedef struct xtce_sent_from_range_verifier_choice1 {
-        /* Which alternative it holds: a
-         * XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_ constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a
+	 * XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE1_ constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_sent_from_range_verifier_choice1;
 
 /* The kinds of a xtce_sent_from_range_verifier_choice2: which alternative it
  * holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type
  * `SentFromRangeVerifierType`. */
 typedef struct xtce_sent_from_range_verifier_choice2 {
-        /* Which alternative it holds: a
-         * XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_ constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a
+	 * XTCE_SENT_FROM_RANGE_VERIFIER_CHOICE2_ constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_sent_from_range_verifier_choice2;
 
 /* An element of the XTCE type `SentFromRangeVerifierType`. */
 typedef struct xtce_sent_from_range_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_sent_from_range_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_sent_from_range_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_sent_from_range_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_sent_from_range_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_sent_from_range_verifier_type;
 
 /* The kinds of a xtce_received_verifier_choice1: which alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `ReceivedVerifierType`. */
 typedef struct xtce_received_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_RECEIVED_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_RECEIVED_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_received_verifier_choice1;
 
 /* The kinds of a xtce_received_verifier_choice2: which alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_RECEIVED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_RECEIVED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ReceivedVerifierType`. */
 typedef struct xtce_received_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_RECEIVED_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_RECEIVED_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_received_verifier_choice2;
 
 /* An element of the XTCE type `ReceivedVerifierType`. */
 typedef struct xtce_received_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_received_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_received_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_received_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_received_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_received_verifier_type;
 
 /* The kinds of a xtce_queued_verifier_choice1: which alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `QueuedVerifierType`. */
 typedef struct xtce_queued_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_QUEUED_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_QUEUED_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_queued_verifier_choice1;
 
 /* The kinds of a xtce_queued_verifier_choice2: which alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_QUEUED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_QUEUED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `QueuedVerifierType`. */
 typedef struct xtce_queued_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_QUEUED_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_QUEUED_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_queued_verifier_choice2;
 
 /* An element of the XTCE type `QueuedVerifierType`. */
 typedef struct xtce_queued_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_queued_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_queued_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_queued_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_queued_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
 } xtce_queued_verifier_type;
 
 /* The kinds of a xtce_execution_verifier_choice1: which alternative it
  * holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `ExecutionVerifierType`. */
 typedef struct xtce_execution_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_EXECUTION_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_EXECUTION_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_execution_verifier_choice1;
 
 /* The kinds of a xtce_execution_verifier_choice2: which alternative it
  * holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_EXECUTION_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_EXECUTION_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ExecutionVerifierType`. */
 typedef struct xtce_execution_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_EXECUTION_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_EXECUTION_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_execution_verifier_choice2;
 
 /* The kinds of a xtce_percent_complete_choice: which alternative it holds. */
 enum {
-        /* It holds a `FixedValue` element. */
-        XTCE_PERCENT_COMPLETE_CHOICE_FIXED_VALUE = 0,
-        /* It holds a `DynamicValue` element. */
-        XTCE_PERCENT_COMPLETE_CHOICE_DYNAMIC_VALUE = 1,
+	/* It holds a `FixedValue` element. */
+	XTCE_PERCENT_COMPLETE_CHOICE_FIXED_VALUE = 0,
+	/* It holds a `DynamicValue` element. */
+	XTCE_PERCENT_COMPLETE_CHOICE_DYNAMIC_VALUE = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `PercentCompleteType`. */
 typedef struct xtce_percent_complete_choice {
-        /* Which alternative it holds: a XTCE_PERCENT_COMPLETE_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `FixedValue` element, if it is the one held; else NULL. */
-        double* fixed_value;
-        /* The `DynamicValue` element, if it is the one held; else NULL. */
-        xtce_dynamic_value_type* dynamic_value;
+	/* Which alternative it holds: a XTCE_PERCENT_COMPLETE_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `FixedValue` element, if it is the one held; else NULL. */
+	double* fixed_value;
+	/* The `DynamicValue` element, if it is the one held; else NULL. */
+	xtce_dynamic_value_type* dynamic_value;
 } xtce_percent_complete_choice;
 
 /* An element of the XTCE type `PercentCompleteType`. */
 typedef struct xtce_percent_complete_type {
-        /* One of: `FixedValue` or `DynamicValue`. */
-        xtce_percent_complete_choice choice;
+	/* One of: `FixedValue` or `DynamicValue`. */
+	xtce_percent_complete_choice choice;
 } xtce_percent_complete_type;
 
 /* An element of the XTCE type `ExecutionVerifierType`. */
 typedef struct xtce_execution_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_execution_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_execution_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
-        /* The `PercentComplete` element. NULL if there is none. */
-        xtce_percent_complete_type* percent_complete;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_execution_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_execution_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `PercentComplete` element. NULL if there is none. */
+	xtce_percent_complete_type* percent_complete;
 } xtce_execution_verifier_type;
 
 /* The kinds of a xtce_complete_verifier_choice1: which alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `CompleteVerifierType`. */
 typedef struct xtce_complete_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_COMPLETE_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_COMPLETE_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_complete_verifier_choice1;
 
 /* The kinds of a xtce_complete_verifier_choice2: which alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_COMPLETE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_COMPLETE_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `CompleteVerifierType`. */
 typedef struct xtce_complete_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_COMPLETE_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_COMPLETE_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_complete_verifier_choice2;
 
 /* An element of the XTCE type `CompleteVerifierType`. */
 typedef struct xtce_complete_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_complete_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_complete_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
-        /* The `ReturnParmRef` element. NULL if there is none. */
-        xtce_parameter_ref_type* return_parm_ref;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_complete_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_complete_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `ReturnParmRef` element. NULL if there is none. */
+	xtce_parameter_ref_type* return_parm_ref;
 } xtce_complete_verifier_type;
 
 /* The kinds of a xtce_failed_verifier_choice1: which alternative it holds. */
 enum {
-        /* It holds a `ComparisonList` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
-        /* It holds a `ContainerRef` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
-        /* It holds a `ParameterValueChange` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
-        /* It holds a `CustomAlgorithm` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
-        /* It holds a `BooleanExpression` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
-        /* It holds a `Comparison` element. */
-        XTCE_FAILED_VERIFIER_CHOICE1_COMPARISON = 5,
+	/* It holds a `ComparisonList` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_COMPARISON_LIST = 0,
+	/* It holds a `ContainerRef` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_CONTAINER_REF = 1,
+	/* It holds a `ParameterValueChange` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_PARAMETER_VALUE_CHANGE = 2,
+	/* It holds a `CustomAlgorithm` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_CUSTOM_ALGORITHM = 3,
+	/* It holds a `BooleanExpression` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_BOOLEAN_EXPRESSION = 4,
+	/* It holds a `Comparison` element. */
+	XTCE_FAILED_VERIFIER_CHOICE1_COMPARISON = 5,
 };
 /* An alternative of a `<choice>` in the XTCE type `FailedVerifierType`. */
 typedef struct xtce_failed_verifier_choice1 {
-        /* Which alternative it holds: a XTCE_FAILED_VERIFIER_CHOICE1_
-         * constant. */
-        uint32_t kind;
-        /* The `ComparisonList` element, if it is the one held; else NULL. */
-        xtce_comparison_list_type* comparison_list;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ParameterValueChange` element, if it is the one held; else
-         * NULL. */
-        xtce_parameter_value_change_type* parameter_value_change;
-        /* The `CustomAlgorithm` element, if it is the one held; else NULL. */
-        xtce_input_algorithm_type* custom_algorithm;
-        /* The `BooleanExpression` element, if it is the one held; else NULL. */
-        xtce_boolean_expression_type* boolean_expression;
-        /* The `Comparison` element, if it is the one held; else NULL. */
-        xtce_comparison_type* comparison;
+	/* Which alternative it holds: a XTCE_FAILED_VERIFIER_CHOICE1_
+	 * constant. */
+	uint32_t kind;
+	/* The `ComparisonList` element, if it is the one held; else NULL. */
+	xtce_comparison_list_type* comparison_list;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ParameterValueChange` element, if it is the one held; else
+	 * NULL. */
+	xtce_parameter_value_change_type* parameter_value_change;
+	/* The `CustomAlgorithm` element, if it is the one held; else NULL. */
+	xtce_input_algorithm_type* custom_algorithm;
+	/* The `BooleanExpression` element, if it is the one held; else NULL. */
+	xtce_boolean_expression_type* boolean_expression;
+	/* The `Comparison` element, if it is the one held; else NULL. */
+	xtce_comparison_type* comparison;
 } xtce_failed_verifier_choice1;
 
 /* The kinds of a xtce_failed_verifier_choice2: which alternative it holds. */
 enum {
-        /* It holds a `CheckWindow` element. */
-        XTCE_FAILED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
-        /* It holds a `CheckWindowAlgorithms` element. */
-        XTCE_FAILED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
+	/* It holds a `CheckWindow` element. */
+	XTCE_FAILED_VERIFIER_CHOICE2_CHECK_WINDOW = 0,
+	/* It holds a `CheckWindowAlgorithms` element. */
+	XTCE_FAILED_VERIFIER_CHOICE2_CHECK_WINDOW_ALGORITHMS = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `FailedVerifierType`. */
 typedef struct xtce_failed_verifier_choice2 {
-        /* Which alternative it holds: a XTCE_FAILED_VERIFIER_CHOICE2_
-         * constant. */
-        uint32_t kind;
-        /* The `CheckWindow` element, if it is the one held; else NULL. */
-        xtce_check_window_type* check_window;
-        /* The `CheckWindowAlgorithms` element, if it is the one held; else
-         * NULL. */
-        xtce_check_window_algorithms_type* check_window_algorithms;
+	/* Which alternative it holds: a XTCE_FAILED_VERIFIER_CHOICE2_
+	 * constant. */
+	uint32_t kind;
+	/* The `CheckWindow` element, if it is the one held; else NULL. */
+	xtce_check_window_type* check_window;
+	/* The `CheckWindowAlgorithms` element, if it is the one held; else
+	 * NULL. */
+	xtce_check_window_algorithms_type* check_window_algorithms;
 } xtce_failed_verifier_choice2;
 
 /* An element of the XTCE type `FailedVerifierType`. */
 typedef struct xtce_failed_verifier_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
-         * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
-        xtce_failed_verifier_choice1 choice1;
-        /* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
-        xtce_failed_verifier_choice2 choice2;
-        /* The `ArgumentRestrictionList` element. NULL if there is none. */
-        xtce_argument_assignment_list_type* argument_restriction_list;
-        /* The `ReturnParmRef` element. NULL if there is none. */
-        xtce_parameter_ref_type* return_parm_ref;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ComparisonList`, `ContainerRef`, `ParameterValueChange`,
+	 * `CustomAlgorithm`, `BooleanExpression` or `Comparison`. */
+	xtce_failed_verifier_choice1 choice1;
+	/* One of: `CheckWindow` or `CheckWindowAlgorithms`. */
+	xtce_failed_verifier_choice2 choice2;
+	/* The `ArgumentRestrictionList` element. NULL if there is none. */
+	xtce_argument_assignment_list_type* argument_restriction_list;
+	/* The `ReturnParmRef` element. NULL if there is none. */
+	xtce_parameter_ref_type* return_parm_ref;
 } xtce_failed_verifier_type;
 
 /* An element of the XTCE type `VerifierSetType`. */
 typedef struct xtce_verifier_set_type {
-        /* The `TransferredToRangeVerifier` element. NULL if there is none. */
-        xtce_transferred_to_range_verifier_type* transferred_to_range_verifier;
-        /* The `SentFromRangeVerifier` element. NULL if there is none. */
-        xtce_sent_from_range_verifier_type* sent_from_range_verifier;
-        /* The `ReceivedVerifier` element. NULL if there is none. */
-        xtce_received_verifier_type* received_verifier;
-        /* The `AcceptedVerifier` element. NULL if there is none. */
-        xtce_accepted_verifier_type* accepted_verifier;
-        /* The `QueuedVerifier` element. NULL if there is none. */
-        xtce_queued_verifier_type* queued_verifier;
-        /* The `ExecutionVerifier` element. Any number,
-         * `execution_verifier_len` of them. */
-        xtce_execution_verifier_type* execution_verifier;
-        /* How many `execution_verifier` there are. */
-        size_t execution_verifier_len;
-        /* The `CompleteVerifier` element. Any number,
-         * `complete_verifier_len` of them. */
-        xtce_complete_verifier_type* complete_verifier;
-        /* How many `complete_verifier` there are. */
-        size_t complete_verifier_len;
-        /* The `FailedVerifier` element. NULL if there is none. */
-        xtce_failed_verifier_type* failed_verifier;
+	/* The `TransferredToRangeVerifier` element. NULL if there is none. */
+	xtce_transferred_to_range_verifier_type* transferred_to_range_verifier;
+	/* The `SentFromRangeVerifier` element. NULL if there is none. */
+	xtce_sent_from_range_verifier_type* sent_from_range_verifier;
+	/* The `ReceivedVerifier` element. NULL if there is none. */
+	xtce_received_verifier_type* received_verifier;
+	/* The `AcceptedVerifier` element. NULL if there is none. */
+	xtce_accepted_verifier_type* accepted_verifier;
+	/* The `QueuedVerifier` element. NULL if there is none. */
+	xtce_queued_verifier_type* queued_verifier;
+	/* The `ExecutionVerifier` element. Any number,
+	 * `execution_verifier_len` of them. */
+	xtce_execution_verifier_type* execution_verifier;
+	/* How many `execution_verifier` there are. */
+	size_t execution_verifier_len;
+	/* The `CompleteVerifier` element. Any number,
+	 * `complete_verifier_len` of them. */
+	xtce_complete_verifier_type* complete_verifier;
+	/* How many `complete_verifier` there are. */
+	size_t complete_verifier_len;
+	/* The `FailedVerifier` element. NULL if there is none. */
+	xtce_failed_verifier_type* failed_verifier;
 } xtce_verifier_set_type;
 
 /* The kinds of a xtce_parameter_to_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `Derivation` element. */
-        XTCE_PARAMETER_TO_SET_CHOICE_DERIVATION = 0,
-        /* It holds a `NewValue` element. */
-        XTCE_PARAMETER_TO_SET_CHOICE_NEW_VALUE = 1,
+	/* It holds a `Derivation` element. */
+	XTCE_PARAMETER_TO_SET_CHOICE_DERIVATION = 0,
+	/* It holds a `NewValue` element. */
+	XTCE_PARAMETER_TO_SET_CHOICE_NEW_VALUE = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ParameterToSetType`. */
 typedef struct xtce_parameter_to_set_choice {
-        /* Which alternative it holds: a XTCE_PARAMETER_TO_SET_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `Derivation` element, if it is the one held; else NULL. */
-        xtce_argument_math_operation_type* derivation;
-        /* The `NewValue` element, if it is the one held; else NULL. */
-        char* new_value;
+	/* Which alternative it holds: a XTCE_PARAMETER_TO_SET_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `Derivation` element, if it is the one held; else NULL. */
+	xtce_argument_math_operation_type* derivation;
+	/* The `NewValue` element, if it is the one held; else NULL. */
+	char* new_value;
 } xtce_parameter_to_set_choice;
 
 /* An element of the XTCE type `ParameterToSetType`. */
 typedef struct xtce_parameter_to_set_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `setOnVerification` attribute. NULL if it isn't given. */
-        xtce_verifier_enumeration_type* set_on_verification;
-        /* One of: `Derivation` or `NewValue`. */
-        xtce_parameter_to_set_choice choice;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `setOnVerification` attribute. NULL if it isn't given. */
+	xtce_verifier_enumeration_type* set_on_verification;
+	/* One of: `Derivation` or `NewValue`. */
+	xtce_parameter_to_set_choice choice;
 } xtce_parameter_to_set_type;
 
 /* An element of the XTCE type `ParameterToSetListType`. */
 typedef struct xtce_parameter_to_set_list_type {
-        /* The `ParameterToSet` element. At least 1, `parameter_to_set_len`
-         * of them. */
-        xtce_parameter_to_set_type* parameter_to_set;
-        /* How many `parameter_to_set` there are. */
-        size_t parameter_to_set_len;
+	/* The `ParameterToSet` element. At least 1, `parameter_to_set_len`
+	 * of them. */
+	xtce_parameter_to_set_type* parameter_to_set;
+	/* How many `parameter_to_set` there are. */
+	size_t parameter_to_set_len;
 } xtce_parameter_to_set_list_type;
 
 /* An element of the XTCE type `ParameterToSuspendAlarmsOnType`. */
 typedef struct xtce_parameter_to_suspend_alarms_on_type {
-        /* The `parameterRef` attribute. */
-        char* parameter_ref;
-        /* The `suspenseTime` attribute. */
-        char* suspense_time;
-        /* The `verifierToTriggerOn` attribute. NULL if it isn't given. */
-        xtce_verifier_enumeration_type* verifier_to_trigger_on;
+	/* The `parameterRef` attribute. */
+	char* parameter_ref;
+	/* The `suspenseTime` attribute. */
+	char* suspense_time;
+	/* The `verifierToTriggerOn` attribute. NULL if it isn't given. */
+	xtce_verifier_enumeration_type* verifier_to_trigger_on;
 } xtce_parameter_to_suspend_alarms_on_type;
 
 /* An element of the XTCE type `ParametersToSuspendAlarmsOnSetType`. */
 typedef struct xtce_parameters_to_suspend_alarms_on_set_type {
-        /* The `ParameterToSuspendAlarmsOn` element. At least 1,
-         * `parameter_to_suspend_alarms_on_len` of them. */
-        xtce_parameter_to_suspend_alarms_on_type*
-                parameter_to_suspend_alarms_on;
-        /* How many `parameter_to_suspend_alarms_on` there are. */
-        size_t parameter_to_suspend_alarms_on_len;
+	/* The `ParameterToSuspendAlarmsOn` element. At least 1,
+	 * `parameter_to_suspend_alarms_on_len` of them. */
+	xtce_parameter_to_suspend_alarms_on_type*
+		parameter_to_suspend_alarms_on;
+	/* How many `parameter_to_suspend_alarms_on` there are. */
+	size_t parameter_to_suspend_alarms_on_len;
 } xtce_parameters_to_suspend_alarms_on_set_type;
 
 /* An element of the XTCE type `MetaCommandType`. */
 typedef struct xtce_meta_command_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `abstract` attribute. NULL if it isn't given. */
-        bool* abstract_;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `BaseMetaCommand` element. NULL if there is none. */
-        xtce_base_meta_command_type* base_meta_command;
-        /* The `SystemName` element. NULL if there is none. */
-        char* system_name;
-        /* The `ArgumentList` element. NULL if there is none. */
-        xtce_argument_list_type* argument_list;
-        /* The `CommandContainer` element. NULL if there is none. */
-        xtce_command_container_type* command_container;
-        /* The `TransmissionConstraintList` element. NULL if there is none. */
-        xtce_transmission_constraint_list_type* transmission_constraint_list;
-        /* The `DefaultSignificance` element. NULL if there is none. */
-        xtce_significance_type* default_significance;
-        /* The `ContextSignificanceList` element. NULL if there is none. */
-        xtce_context_significance_list_type* context_significance_list;
-        /* The `Interlock` element. NULL if there is none. */
-        xtce_interlock_type* interlock;
-        /* The `VerifierSet` element. NULL if there is none. */
-        xtce_verifier_set_type* verifier_set;
-        /* The `ParameterToSetList` element. NULL if there is none. */
-        xtce_parameter_to_set_list_type* parameter_to_set_list;
-        /* The `ParametersToSuspendAlarmsOnSet` element. NULL if there is
-         * none. */
-        xtce_parameters_to_suspend_alarms_on_set_type*
-                parameters_to_suspend_alarms_on_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `abstract` attribute. NULL if it isn't given. */
+	bool* abstract_;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `BaseMetaCommand` element. NULL if there is none. */
+	xtce_base_meta_command_type* base_meta_command;
+	/* The `SystemName` element. NULL if there is none. */
+	char* system_name;
+	/* The `ArgumentList` element. NULL if there is none. */
+	xtce_argument_list_type* argument_list;
+	/* The `CommandContainer` element. NULL if there is none. */
+	xtce_command_container_type* command_container;
+	/* The `TransmissionConstraintList` element. NULL if there is none. */
+	xtce_transmission_constraint_list_type* transmission_constraint_list;
+	/* The `DefaultSignificance` element. NULL if there is none. */
+	xtce_significance_type* default_significance;
+	/* The `ContextSignificanceList` element. NULL if there is none. */
+	xtce_context_significance_list_type* context_significance_list;
+	/* The `Interlock` element. NULL if there is none. */
+	xtce_interlock_type* interlock;
+	/* The `VerifierSet` element. NULL if there is none. */
+	xtce_verifier_set_type* verifier_set;
+	/* The `ParameterToSetList` element. NULL if there is none. */
+	xtce_parameter_to_set_list_type* parameter_to_set_list;
+	/* The `ParametersToSuspendAlarmsOnSet` element. NULL if there is
+	 * none. */
+	xtce_parameters_to_suspend_alarms_on_set_type*
+		parameters_to_suspend_alarms_on_set;
 } xtce_meta_command_type;
 
 /* The kinds of a xtce_meta_command_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `MetaCommand` element. */
-        XTCE_META_COMMAND_SET_CHOICE_META_COMMAND = 0,
-        /* It holds a `MetaCommandRef` element. */
-        XTCE_META_COMMAND_SET_CHOICE_META_COMMAND_REF = 1,
-        /* It holds a `BlockMetaCommand` element. */
-        XTCE_META_COMMAND_SET_CHOICE_BLOCK_META_COMMAND = 2,
+	/* It holds a `MetaCommand` element. */
+	XTCE_META_COMMAND_SET_CHOICE_META_COMMAND = 0,
+	/* It holds a `MetaCommandRef` element. */
+	XTCE_META_COMMAND_SET_CHOICE_META_COMMAND_REF = 1,
+	/* It holds a `BlockMetaCommand` element. */
+	XTCE_META_COMMAND_SET_CHOICE_BLOCK_META_COMMAND = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `MetaCommandSetType`. */
 typedef struct xtce_meta_command_set_choice {
-        /* Which alternative it holds: a XTCE_META_COMMAND_SET_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `MetaCommand` element, if it is the one held; else NULL. */
-        xtce_meta_command_type* meta_command;
-        /* The `MetaCommandRef` element, if it is the one held; else NULL. */
-        char* meta_command_ref;
-        /* The `BlockMetaCommand` element, if it is the one held; else NULL. */
-        xtce_block_meta_command_type* block_meta_command;
+	/* Which alternative it holds: a XTCE_META_COMMAND_SET_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `MetaCommand` element, if it is the one held; else NULL. */
+	xtce_meta_command_type* meta_command;
+	/* The `MetaCommandRef` element, if it is the one held; else NULL. */
+	char* meta_command_ref;
+	/* The `BlockMetaCommand` element, if it is the one held; else NULL. */
+	xtce_block_meta_command_type* block_meta_command;
 } xtce_meta_command_set_choice;
 
 /* An element of the XTCE type `MetaCommandSetType`. */
 typedef struct xtce_meta_command_set_type {
-        /* One of: `MetaCommand`, `MetaCommandRef` or `BlockMetaCommand`. At
-         * least 1, `items_len` of them. */
-        xtce_meta_command_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `MetaCommand`, `MetaCommandRef` or `BlockMetaCommand`. At
+	 * least 1, `items_len` of them. */
+	xtce_meta_command_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_meta_command_set_type;
 
 /* An element of the XTCE type `ServiceRefType`. */
 typedef struct xtce_service_ref_type {
-        /* The `serviceRef` attribute. */
-        char* service_ref;
+	/* The `serviceRef` attribute. */
+	char* service_ref;
 } xtce_service_ref_type;
 
 /* The kinds of a xtce_fixed_frame_stream_choice: which alternative it holds. */
 enum {
-        /* It holds a `ContainerRef` element. */
-        XTCE_FIXED_FRAME_STREAM_CHOICE_CONTAINER_REF = 0,
-        /* It holds a `ServiceRef` element. */
-        XTCE_FIXED_FRAME_STREAM_CHOICE_SERVICE_REF = 1,
+	/* It holds a `ContainerRef` element. */
+	XTCE_FIXED_FRAME_STREAM_CHOICE_CONTAINER_REF = 0,
+	/* It holds a `ServiceRef` element. */
+	XTCE_FIXED_FRAME_STREAM_CHOICE_SERVICE_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `FixedFrameStreamType`. */
 typedef struct xtce_fixed_frame_stream_choice {
-        /* Which alternative it holds: a XTCE_FIXED_FRAME_STREAM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ServiceRef` element, if it is the one held; else NULL. */
-        xtce_service_ref_type* service_ref;
+	/* Which alternative it holds: a XTCE_FIXED_FRAME_STREAM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ServiceRef` element, if it is the one held; else NULL. */
+	xtce_service_ref_type* service_ref;
 } xtce_fixed_frame_stream_choice;
 
 /* An element of the XTCE type `StreamRefType`. */
 typedef struct xtce_stream_ref_type {
-        /* The `streamRef` attribute. */
-        char* stream_ref;
+	/* The `streamRef` attribute. */
+	char* stream_ref;
 } xtce_stream_ref_type;
 
 /* An element of the XTCE type `SyncPatternType`. */
 typedef struct xtce_sync_pattern_type {
-        /* The `pattern` attribute. */
-        char* pattern;
-        /* The `bitLocationFromStartOfContainer` attribute. NULL if it isn't
-         * given. */
-        int64_t* bit_location_from_start_of_container;
-        /* The `mask` attribute. NULL if it isn't given. */
-        char* mask;
-        /* The `maskLengthInBits` attribute. NULL if it isn't given. */
-        int64_t* mask_length_in_bits;
-        /* The `patternLengthInBits` attribute. */
-        int64_t pattern_length_in_bits;
+	/* The `pattern` attribute. */
+	char* pattern;
+	/* The `bitLocationFromStartOfContainer` attribute. NULL if it isn't
+	 * given. */
+	int64_t* bit_location_from_start_of_container;
+	/* The `mask` attribute. NULL if it isn't given. */
+	char* mask;
+	/* The `maskLengthInBits` attribute. NULL if it isn't given. */
+	int64_t* mask_length_in_bits;
+	/* The `patternLengthInBits` attribute. */
+	int64_t pattern_length_in_bits;
 } xtce_sync_pattern_type;
 
 /* An element of the XTCE type `FixedFrameSyncStrategyType`. */
 typedef struct xtce_fixed_frame_sync_strategy_type {
-        /* The `verifyToLockGoodFrames` attribute. NULL if it isn't given. */
-        int64_t* verify_to_lock_good_frames;
-        /* The `checkToLockGoodFrames` attribute. NULL if it isn't given. */
-        int64_t* check_to_lock_good_frames;
-        /* The `maxBitErrorsInSyncPattern` attribute. NULL if it isn't given. */
-        int64_t* max_bit_errors_in_sync_pattern;
-        /* The `AutoInvert` element. NULL if there is none. */
-        xtce_auto_invert_type* auto_invert;
-        /* The `SyncPattern` element. */
-        xtce_sync_pattern_type sync_pattern;
+	/* The `verifyToLockGoodFrames` attribute. NULL if it isn't given. */
+	int64_t* verify_to_lock_good_frames;
+	/* The `checkToLockGoodFrames` attribute. NULL if it isn't given. */
+	int64_t* check_to_lock_good_frames;
+	/* The `maxBitErrorsInSyncPattern` attribute. NULL if it isn't given. */
+	int64_t* max_bit_errors_in_sync_pattern;
+	/* The `AutoInvert` element. NULL if there is none. */
+	xtce_auto_invert_type* auto_invert;
+	/* The `SyncPattern` element. */
+	xtce_sync_pattern_type sync_pattern;
 } xtce_fixed_frame_sync_strategy_type;
 
 /* An element of the XTCE type `FixedFrameStreamType`. */
 typedef struct xtce_fixed_frame_stream_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `bitRateInBPS` attribute. NULL if it isn't given. */
-        double* bit_rate_in_bps;
-        /* The `pcmType` attribute. NULL if it isn't given. */
-        xtce_pcm_type* pcm_type;
-        /* The `inverted` attribute. NULL if it isn't given. */
-        bool* inverted;
-        /* The `syncApertureInBits` attribute. NULL if it isn't given. */
-        int64_t* sync_aperture_in_bits;
-        /* The `frameLengthInBits` attribute. */
-        int64_t frame_length_in_bits;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ContainerRef` or `ServiceRef`. */
-        xtce_fixed_frame_stream_choice choice;
-        /* The `StreamRef` element. NULL if there is none. */
-        xtce_stream_ref_type* stream_ref;
-        /* The `SyncStrategy` element. */
-        xtce_fixed_frame_sync_strategy_type sync_strategy;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `bitRateInBPS` attribute. NULL if it isn't given. */
+	double* bit_rate_in_bps;
+	/* The `pcmType` attribute. NULL if it isn't given. */
+	xtce_pcm_type* pcm_type;
+	/* The `inverted` attribute. NULL if it isn't given. */
+	bool* inverted;
+	/* The `syncApertureInBits` attribute. NULL if it isn't given. */
+	int64_t* sync_aperture_in_bits;
+	/* The `frameLengthInBits` attribute. */
+	int64_t frame_length_in_bits;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ContainerRef` or `ServiceRef`. */
+	xtce_fixed_frame_stream_choice choice;
+	/* The `StreamRef` element. NULL if there is none. */
+	xtce_stream_ref_type* stream_ref;
+	/* The `SyncStrategy` element. */
+	xtce_fixed_frame_sync_strategy_type sync_strategy;
 } xtce_fixed_frame_stream_type;
 
 /* The kinds of a xtce_variable_frame_stream_choice: which alternative it
  * holds. */
 enum {
-        /* It holds a `ContainerRef` element. */
-        XTCE_VARIABLE_FRAME_STREAM_CHOICE_CONTAINER_REF = 0,
-        /* It holds a `ServiceRef` element. */
-        XTCE_VARIABLE_FRAME_STREAM_CHOICE_SERVICE_REF = 1,
+	/* It holds a `ContainerRef` element. */
+	XTCE_VARIABLE_FRAME_STREAM_CHOICE_CONTAINER_REF = 0,
+	/* It holds a `ServiceRef` element. */
+	XTCE_VARIABLE_FRAME_STREAM_CHOICE_SERVICE_REF = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `VariableFrameStreamType`. */
 typedef struct xtce_variable_frame_stream_choice {
-        /* Which alternative it holds: a XTCE_VARIABLE_FRAME_STREAM_CHOICE_
-         * constant. */
-        uint32_t kind;
-        /* The `ContainerRef` element, if it is the one held; else NULL. */
-        xtce_container_ref_type* container_ref;
-        /* The `ServiceRef` element, if it is the one held; else NULL. */
-        xtce_service_ref_type* service_ref;
+	/* Which alternative it holds: a XTCE_VARIABLE_FRAME_STREAM_CHOICE_
+	 * constant. */
+	uint32_t kind;
+	/* The `ContainerRef` element, if it is the one held; else NULL. */
+	xtce_container_ref_type* container_ref;
+	/* The `ServiceRef` element, if it is the one held; else NULL. */
+	xtce_service_ref_type* service_ref;
 } xtce_variable_frame_stream_choice;
 
 /* An element of the XTCE type `FlagType`. */
 typedef struct xtce_flag_type {
-        /* The `flagSizeInBits` attribute. NULL if it isn't given. */
-        int64_t* flag_size_in_bits;
-        /* The `flagBitType` attribute. NULL if it isn't given. */
-        xtce_flag_bit_type* flag_bit_type;
+	/* The `flagSizeInBits` attribute. NULL if it isn't given. */
+	int64_t* flag_size_in_bits;
+	/* The `flagBitType` attribute. NULL if it isn't given. */
+	xtce_flag_bit_type* flag_bit_type;
 } xtce_flag_type;
 
 /* An element of the XTCE type `VariableFrameSyncStrategyType`. */
 typedef struct xtce_variable_frame_sync_strategy_type {
-        /* The `verifyToLockGoodFrames` attribute. NULL if it isn't given. */
-        int64_t* verify_to_lock_good_frames;
-        /* The `checkToLockGoodFrames` attribute. NULL if it isn't given. */
-        int64_t* check_to_lock_good_frames;
-        /* The `maxBitErrorsInSyncPattern` attribute. NULL if it isn't given. */
-        int64_t* max_bit_errors_in_sync_pattern;
-        /* The `AutoInvert` element. NULL if there is none. */
-        xtce_auto_invert_type* auto_invert;
-        /* The `Flag` element. */
-        xtce_flag_type flag;
+	/* The `verifyToLockGoodFrames` attribute. NULL if it isn't given. */
+	int64_t* verify_to_lock_good_frames;
+	/* The `checkToLockGoodFrames` attribute. NULL if it isn't given. */
+	int64_t* check_to_lock_good_frames;
+	/* The `maxBitErrorsInSyncPattern` attribute. NULL if it isn't given. */
+	int64_t* max_bit_errors_in_sync_pattern;
+	/* The `AutoInvert` element. NULL if there is none. */
+	xtce_auto_invert_type* auto_invert;
+	/* The `Flag` element. */
+	xtce_flag_type flag;
 } xtce_variable_frame_sync_strategy_type;
 
 /* An element of the XTCE type `VariableFrameStreamType`. */
 typedef struct xtce_variable_frame_stream_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `bitRateInBPS` attribute. NULL if it isn't given. */
-        double* bit_rate_in_bps;
-        /* The `pcmType` attribute. NULL if it isn't given. */
-        xtce_pcm_type* pcm_type;
-        /* The `inverted` attribute. NULL if it isn't given. */
-        bool* inverted;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `ContainerRef` or `ServiceRef`. */
-        xtce_variable_frame_stream_choice choice;
-        /* The `StreamRef` element. NULL if there is none. */
-        xtce_stream_ref_type* stream_ref;
-        /* The `SyncStrategy` element. */
-        xtce_variable_frame_sync_strategy_type sync_strategy;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `bitRateInBPS` attribute. NULL if it isn't given. */
+	double* bit_rate_in_bps;
+	/* The `pcmType` attribute. NULL if it isn't given. */
+	xtce_pcm_type* pcm_type;
+	/* The `inverted` attribute. NULL if it isn't given. */
+	bool* inverted;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `ContainerRef` or `ServiceRef`. */
+	xtce_variable_frame_stream_choice choice;
+	/* The `StreamRef` element. NULL if there is none. */
+	xtce_stream_ref_type* stream_ref;
+	/* The `SyncStrategy` element. */
+	xtce_variable_frame_sync_strategy_type sync_strategy;
 } xtce_variable_frame_stream_type;
 
 /* An element of the XTCE type `InputOutputAlgorithmType`. */
 typedef struct xtce_input_output_algorithm_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `thread` attribute. NULL if it isn't given. */
-        bool* thread;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `AlgorithmText` element. NULL if there is none. */
-        xtce_algorithm_text_type* algorithm_text;
-        /* The `ExternalAlgorithmSet` element. NULL if there is none. */
-        xtce_external_algorithm_set_type* external_algorithm_set;
-        /* The `InputSet` element. NULL if there is none. */
-        xtce_input_set_type* input_set;
-        /* The `OutputSet` element. NULL if there is none. */
-        xtce_output_set_type* output_set;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `thread` attribute. NULL if it isn't given. */
+	bool* thread;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `AlgorithmText` element. NULL if there is none. */
+	xtce_algorithm_text_type* algorithm_text;
+	/* The `ExternalAlgorithmSet` element. NULL if there is none. */
+	xtce_external_algorithm_set_type* external_algorithm_set;
+	/* The `InputSet` element. NULL if there is none. */
+	xtce_input_set_type* input_set;
+	/* The `OutputSet` element. NULL if there is none. */
+	xtce_output_set_type* output_set;
 } xtce_input_output_algorithm_type;
 
 /* An element of the XTCE type `CustomStreamType`. */
 typedef struct xtce_custom_stream_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `bitRateInBPS` attribute. NULL if it isn't given. */
-        double* bit_rate_in_bps;
-        /* The `pcmType` attribute. NULL if it isn't given. */
-        xtce_pcm_type* pcm_type;
-        /* The `inverted` attribute. NULL if it isn't given. */
-        bool* inverted;
-        /* The `encodedStreamRef` attribute. */
-        char* encoded_stream_ref;
-        /* The `decodedStreamRef` attribute. */
-        char* decoded_stream_ref;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `EncodingAlgorithm` element. */
-        xtce_input_algorithm_type encoding_algorithm;
-        /* The `DecodingAlgorithm` element. */
-        xtce_input_output_algorithm_type decoding_algorithm;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `bitRateInBPS` attribute. NULL if it isn't given. */
+	double* bit_rate_in_bps;
+	/* The `pcmType` attribute. NULL if it isn't given. */
+	xtce_pcm_type* pcm_type;
+	/* The `inverted` attribute. NULL if it isn't given. */
+	bool* inverted;
+	/* The `encodedStreamRef` attribute. */
+	char* encoded_stream_ref;
+	/* The `decodedStreamRef` attribute. */
+	char* decoded_stream_ref;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `EncodingAlgorithm` element. */
+	xtce_input_algorithm_type encoding_algorithm;
+	/* The `DecodingAlgorithm` element. */
+	xtce_input_output_algorithm_type decoding_algorithm;
 } xtce_custom_stream_type;
 
 /* The kinds of a xtce_stream_set_choice: which alternative it holds. */
 enum {
-        /* It holds a `FixedFrameStream` element. */
-        XTCE_STREAM_SET_CHOICE_FIXED_FRAME_STREAM = 0,
-        /* It holds a `VariableFrameStream` element. */
-        XTCE_STREAM_SET_CHOICE_VARIABLE_FRAME_STREAM = 1,
-        /* It holds a `CustomStream` element. */
-        XTCE_STREAM_SET_CHOICE_CUSTOM_STREAM = 2,
+	/* It holds a `FixedFrameStream` element. */
+	XTCE_STREAM_SET_CHOICE_FIXED_FRAME_STREAM = 0,
+	/* It holds a `VariableFrameStream` element. */
+	XTCE_STREAM_SET_CHOICE_VARIABLE_FRAME_STREAM = 1,
+	/* It holds a `CustomStream` element. */
+	XTCE_STREAM_SET_CHOICE_CUSTOM_STREAM = 2,
 };
 /* An alternative of a `<choice>` in the XTCE type `StreamSetType`. */
 typedef struct xtce_stream_set_choice {
-        /* Which alternative it holds: a XTCE_STREAM_SET_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `FixedFrameStream` element, if it is the one held; else NULL. */
-        xtce_fixed_frame_stream_type* fixed_frame_stream;
-        /* The `VariableFrameStream` element, if it is the one held; else
-         * NULL. */
-        xtce_variable_frame_stream_type* variable_frame_stream;
-        /* The `CustomStream` element, if it is the one held; else NULL. */
-        xtce_custom_stream_type* custom_stream;
+	/* Which alternative it holds: a XTCE_STREAM_SET_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `FixedFrameStream` element, if it is the one held; else NULL. */
+	xtce_fixed_frame_stream_type* fixed_frame_stream;
+	/* The `VariableFrameStream` element, if it is the one held; else
+	 * NULL. */
+	xtce_variable_frame_stream_type* variable_frame_stream;
+	/* The `CustomStream` element, if it is the one held; else NULL. */
+	xtce_custom_stream_type* custom_stream;
 } xtce_stream_set_choice;
 
 /* An element of the XTCE type `StreamSetType`. */
 typedef struct xtce_stream_set_type {
-        /* One of: `FixedFrameStream`, `VariableFrameStream` or
-         * `CustomStream`. At least 1, `items_len` of them. */
-        xtce_stream_set_choice* items;
-        /* How many `items` there are. */
-        size_t items_len;
+	/* One of: `FixedFrameStream`, `VariableFrameStream` or
+	 * `CustomStream`. At least 1, `items_len` of them. */
+	xtce_stream_set_choice* items;
+	/* How many `items` there are. */
+	size_t items_len;
 } xtce_stream_set_type;
 
 /* An element of the XTCE type `CommandMetaDataType`. */
 typedef struct xtce_command_meta_data_type {
-        /* The `ParameterTypeSet` element. NULL if there is none. */
-        xtce_parameter_type_set_type* parameter_type_set;
-        /* The `ParameterSet` element. NULL if there is none. */
-        xtce_parameter_set_type* parameter_set;
-        /* The `ArgumentTypeSet` element. NULL if there is none. */
-        xtce_argument_type_set_type* argument_type_set;
-        /* The `MetaCommandSet` element. NULL if there is none. */
-        xtce_meta_command_set_type* meta_command_set;
-        /* The `CommandContainerSet` element. NULL if there is none. */
-        xtce_command_container_set_type* command_container_set;
-        /* The `StreamSet` element. NULL if there is none. */
-        xtce_stream_set_type* stream_set;
-        /* The `AlgorithmSet` element. NULL if there is none. */
-        xtce_algorithm_set_type* algorithm_set;
+	/* The `ParameterTypeSet` element. NULL if there is none. */
+	xtce_parameter_type_set_type* parameter_type_set;
+	/* The `ParameterSet` element. NULL if there is none. */
+	xtce_parameter_set_type* parameter_set;
+	/* The `ArgumentTypeSet` element. NULL if there is none. */
+	xtce_argument_type_set_type* argument_type_set;
+	/* The `MetaCommandSet` element. NULL if there is none. */
+	xtce_meta_command_set_type* meta_command_set;
+	/* The `CommandContainerSet` element. NULL if there is none. */
+	xtce_command_container_set_type* command_container_set;
+	/* The `StreamSet` element. NULL if there is none. */
+	xtce_stream_set_type* stream_set;
+	/* The `AlgorithmSet` element. NULL if there is none. */
+	xtce_algorithm_set_type* algorithm_set;
 } xtce_command_meta_data_type;
 
 /* An element of the XTCE type `ContainerRefSetType`. */
 typedef struct xtce_container_ref_set_type {
-        /* The `ContainerRef` element. At least 1, `container_ref_len` of
-         * them. */
-        xtce_container_ref_type* container_ref;
-        /* How many `container_ref` there are. */
-        size_t container_ref_len;
+	/* The `ContainerRef` element. At least 1, `container_ref_len` of
+	 * them. */
+	xtce_container_ref_type* container_ref;
+	/* How many `container_ref` there are. */
+	size_t container_ref_len;
 } xtce_container_ref_set_type;
 
 /* An element of the XTCE type `ContainerSetType`. */
 typedef struct xtce_container_set_type {
-        /* The `SequenceContainer` element. At least 1,
-         * `sequence_container_len` of them. */
-        xtce_sequence_container_type* sequence_container;
-        /* How many `sequence_container` there are. */
-        size_t sequence_container_len;
+	/* The `SequenceContainer` element. At least 1,
+	 * `sequence_container_len` of them. */
+	xtce_sequence_container_type* sequence_container;
+	/* How many `sequence_container` there are. */
+	size_t sequence_container_len;
 } xtce_container_set_type;
 
 /* An element of the XTCE type `NoteSetType`. */
 typedef struct xtce_note_set_type {
-        /* The `Note` element. Any number, `note_len` of them. */
-        char** note;
-        /* How many `note` there are. */
-        size_t note_len;
+	/* The `Note` element. Any number, `note_len` of them. */
+	char** note;
+	/* How many `note` there are. */
+	size_t note_len;
 } xtce_note_set_type;
 
 /* An element of the XTCE type `HistorySetType`. */
 typedef struct xtce_history_set_type {
-        /* The `History` element. Any number, `history_len` of them. */
-        char** history;
-        /* How many `history` there are. */
-        size_t history_len;
+	/* The `History` element. Any number, `history_len` of them. */
+	char** history;
+	/* How many `history` there are. */
+	size_t history_len;
 } xtce_history_set_type;
 
 /* An element of the XTCE type `HeaderType`. */
 typedef struct xtce_header_type {
-        /* The `version` attribute. NULL if it isn't given. */
-        char* version;
-        /* The `date` attribute. NULL if it isn't given. */
-        char* date;
-        /* The `classification` attribute. NULL if it isn't given. */
-        char* classification;
-        /* The `classificationInstructions` attribute. NULL if it isn't
-         * given. */
-        char* classification_instructions;
-        /* The `validationStatus` attribute. */
-        xtce_validation_status_type validation_status;
-        /* The `AuthorSet` element. NULL if there is none. */
-        xtce_author_set_type* author_set;
-        /* The `NoteSet` element. NULL if there is none. */
-        xtce_note_set_type* note_set;
-        /* The `HistorySet` element. NULL if there is none. */
-        xtce_history_set_type* history_set;
+	/* The `version` attribute. NULL if it isn't given. */
+	char* version;
+	/* The `date` attribute. NULL if it isn't given. */
+	char* date;
+	/* The `classification` attribute. NULL if it isn't given. */
+	char* classification;
+	/* The `classificationInstructions` attribute. NULL if it isn't
+	 * given. */
+	char* classification_instructions;
+	/* The `validationStatus` attribute. */
+	xtce_validation_status_type validation_status;
+	/* The `AuthorSet` element. NULL if there is none. */
+	xtce_author_set_type* author_set;
+	/* The `NoteSet` element. NULL if there is none. */
+	xtce_note_set_type* note_set;
+	/* The `HistorySet` element. NULL if there is none. */
+	xtce_history_set_type* history_set;
 } xtce_header_type;
 
 /* An element of the XTCE type `MessageRefType`. */
 typedef struct xtce_message_ref_type {
-        /* The `messageRef` attribute. */
-        char* message_ref;
+	/* The `messageRef` attribute. */
+	char* message_ref;
 } xtce_message_ref_type;
 
 /* An element of the XTCE type `MessageRefSetType`. */
 typedef struct xtce_message_ref_set_type {
-        /* The `MessageRef` element. At least 1, `message_ref_len` of them. */
-        xtce_message_ref_type* message_ref;
-        /* How many `message_ref` there are. */
-        size_t message_ref_len;
+	/* The `MessageRef` element. At least 1, `message_ref_len` of them. */
+	xtce_message_ref_type* message_ref;
+	/* How many `message_ref` there are. */
+	size_t message_ref_len;
 } xtce_message_ref_set_type;
 
 /* An element of the XTCE type `MessageType`. */
 typedef struct xtce_message_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `MatchCriteria` element. */
-        xtce_match_criteria_type match_criteria;
-        /* The `ContainerRef` element. */
-        xtce_container_ref_type container_ref;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `MatchCriteria` element. */
+	xtce_match_criteria_type match_criteria;
+	/* The `ContainerRef` element. */
+	xtce_container_ref_type container_ref;
 } xtce_message_type;
 
 /* An element of the XTCE type `MessageSetType`. */
 typedef struct xtce_message_set_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. NULL if it isn't given. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Message` element. At least 1, `message_len` of them. */
-        xtce_message_type* message;
-        /* How many `message` there are. */
-        size_t message_len;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. NULL if it isn't given. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Message` element. At least 1, `message_len` of them. */
+	xtce_message_type* message;
+	/* How many `message` there are. */
+	size_t message_len;
 } xtce_message_set_type;
 
 /* The kinds of a xtce_service_choice: which alternative it holds. */
 enum {
-        /* It holds a `MessageRefSet` element. */
-        XTCE_SERVICE_CHOICE_MESSAGE_REF_SET = 0,
-        /* It holds a `ContainerRefSet` element. */
-        XTCE_SERVICE_CHOICE_CONTAINER_REF_SET = 1,
+	/* It holds a `MessageRefSet` element. */
+	XTCE_SERVICE_CHOICE_MESSAGE_REF_SET = 0,
+	/* It holds a `ContainerRefSet` element. */
+	XTCE_SERVICE_CHOICE_CONTAINER_REF_SET = 1,
 };
 /* An alternative of a `<choice>` in the XTCE type `ServiceType`. */
 typedef struct xtce_service_choice {
-        /* Which alternative it holds: a XTCE_SERVICE_CHOICE_ constant. */
-        uint32_t kind;
-        /* The `MessageRefSet` element, if it is the one held; else NULL. */
-        xtce_message_ref_set_type* message_ref_set;
-        /* The `ContainerRefSet` element, if it is the one held; else NULL. */
-        xtce_container_ref_set_type* container_ref_set;
+	/* Which alternative it holds: a XTCE_SERVICE_CHOICE_ constant. */
+	uint32_t kind;
+	/* The `MessageRefSet` element, if it is the one held; else NULL. */
+	xtce_message_ref_set_type* message_ref_set;
+	/* The `ContainerRefSet` element, if it is the one held; else NULL. */
+	xtce_container_ref_set_type* container_ref_set;
 } xtce_service_choice;
 
 /* An element of the XTCE type `ServiceType`. */
 typedef struct xtce_service_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* One of: `MessageRefSet` or `ContainerRefSet`. */
-        xtce_service_choice choice;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* One of: `MessageRefSet` or `ContainerRefSet`. */
+	xtce_service_choice choice;
 } xtce_service_type;
 
 /* An element of the XTCE type `ServiceSetType`. */
 typedef struct xtce_service_set_type {
-        /* The `Service` element. At least 1, `service_len` of them. */
-        xtce_service_type* service;
-        /* How many `service` there are. */
-        size_t service_len;
+	/* The `Service` element. At least 1, `service_len` of them. */
+	xtce_service_type* service;
+	/* How many `service` there are. */
+	size_t service_len;
 } xtce_service_set_type;
 
 /* An element of the XTCE type `TelemetryMetaDataType`. */
 typedef struct xtce_telemetry_meta_data_type {
-        /* The `ParameterTypeSet` element. NULL if there is none. */
-        xtce_parameter_type_set_type* parameter_type_set;
-        /* The `ParameterSet` element. NULL if there is none. */
-        xtce_parameter_set_type* parameter_set;
-        /* The `ContainerSet` element. NULL if there is none. */
-        xtce_container_set_type* container_set;
-        /* The `MessageSet` element. NULL if there is none. */
-        xtce_message_set_type* message_set;
-        /* The `StreamSet` element. NULL if there is none. */
-        xtce_stream_set_type* stream_set;
-        /* The `AlgorithmSet` element. NULL if there is none. */
-        xtce_algorithm_set_type* algorithm_set;
+	/* The `ParameterTypeSet` element. NULL if there is none. */
+	xtce_parameter_type_set_type* parameter_type_set;
+	/* The `ParameterSet` element. NULL if there is none. */
+	xtce_parameter_set_type* parameter_set;
+	/* The `ContainerSet` element. NULL if there is none. */
+	xtce_container_set_type* container_set;
+	/* The `MessageSet` element. NULL if there is none. */
+	xtce_message_set_type* message_set;
+	/* The `StreamSet` element. NULL if there is none. */
+	xtce_stream_set_type* stream_set;
+	/* The `AlgorithmSet` element. NULL if there is none. */
+	xtce_algorithm_set_type* algorithm_set;
 } xtce_telemetry_meta_data_type;
 
 /* An element of the XTCE type `SpaceSystemType`. */
 typedef struct xtce_space_system_type {
-        /* The `shortDescription` attribute. NULL if it isn't given. */
-        char* short_description;
-        /* The `name` attribute. */
-        char* name;
-        /* The `systemType` attribute. NULL if it isn't given. */
-        xtce_system_type_type* system_type;
-        /* The `assetType` attribute. NULL if it isn't given. */
-        char* asset_type;
-        /* The `operationalStatus` attribute. NULL if it isn't given. */
-        char* operational_status;
-        /* The `xml:base` attribute. NULL if it isn't given. */
-        char* xml_base;
-        /* The `LongDescription` element. NULL if there is none. */
-        char* long_description;
-        /* The `AliasSet` element. NULL if there is none. */
-        xtce_alias_set_type* alias_set;
-        /* The `AncillaryDataSet` element. NULL if there is none. */
-        xtce_ancillary_data_set_type* ancillary_data_set;
-        /* The `Header` element. NULL if there is none. */
-        xtce_header_type* header;
-        /* The `TelemetryMetaData` element. NULL if there is none. */
-        xtce_telemetry_meta_data_type* telemetry_meta_data;
-        /* The `CommandMetaData` element. NULL if there is none. */
-        xtce_command_meta_data_type* command_meta_data;
-        /* The `ServiceSet` element. NULL if there is none. */
-        xtce_service_set_type* service_set;
-        /* The `SpaceSystem` element. Any number, `space_system_len` of them. */
-        xtce_space_system_type* space_system;
-        /* How many `space_system` there are. */
-        size_t space_system_len;
+	/* The `shortDescription` attribute. NULL if it isn't given. */
+	char* short_description;
+	/* The `name` attribute. */
+	char* name;
+	/* The `systemType` attribute. NULL if it isn't given. */
+	xtce_system_type_type* system_type;
+	/* The `assetType` attribute. NULL if it isn't given. */
+	char* asset_type;
+	/* The `operationalStatus` attribute. NULL if it isn't given. */
+	char* operational_status;
+	/* The `xml:base` attribute. NULL if it isn't given. */
+	char* xml_base;
+	/* The `LongDescription` element. NULL if there is none. */
+	char* long_description;
+	/* The `AliasSet` element. NULL if there is none. */
+	xtce_alias_set_type* alias_set;
+	/* The `AncillaryDataSet` element. NULL if there is none. */
+	xtce_ancillary_data_set_type* ancillary_data_set;
+	/* The `Header` element. NULL if there is none. */
+	xtce_header_type* header;
+	/* The `TelemetryMetaData` element. NULL if there is none. */
+	xtce_telemetry_meta_data_type* telemetry_meta_data;
+	/* The `CommandMetaData` element. NULL if there is none. */
+	xtce_command_meta_data_type* command_meta_data;
+	/* The `ServiceSet` element. NULL if there is none. */
+	xtce_service_set_type* service_set;
+	/* The `SpaceSystem` element. Any number, `space_system_len` of them. */
+	xtce_space_system_type* space_system;
+	/* How many `space_system` there are. */
+	size_t space_system_len;
 } xtce_space_system_type;
 
 /* The callbacks that reading a document calls, one for each element type,
@@ -11695,674 +11695,674 @@ typedef struct xtce_space_system_type {
  * the tree being made. It returns 0 to go on reading, or a positive status,
  * which stops it. */
 typedef struct xtce_observer {
-        /* Sees each `ANDedConditionsType` element. */
-        int (*an_ded_conditions_type)(void* ctx,
-                                      const xtce_an_ded_conditions_type* v);
-        /* Sees each `AbsoluteTimeArgumentType` element. */
-        int (*absolute_time_argument_type)(void* ctx,
-                const xtce_absolute_time_argument_type* v);
-        /* Sees each `AbsoluteTimeParameterType` element. */
-        int (*absolute_time_parameter_type)(void* ctx,
-                const xtce_absolute_time_parameter_type* v);
-        /* Sees each `AcceptedVerifierType` element. */
-        int (*accepted_verifier_type)(void* ctx,
-                                      const xtce_accepted_verifier_type* v);
-        /* Sees each `AggregateArgumentType` element. */
-        int (*aggregate_argument_type)(void* ctx,
-                                       const xtce_aggregate_argument_type* v);
-        /* Sees each `AggregateParameterType` element. */
-        int (*aggregate_parameter_type)(void* ctx,
-                                        const xtce_aggregate_parameter_type* v);
-        /* Sees each `AlarmConditionsType` element. */
-        int (*alarm_conditions_type)(void* ctx,
-                                     const xtce_alarm_conditions_type* v);
-        /* Sees each `AlarmMultiRangesType` element. */
-        int (*alarm_multi_ranges_type)(void* ctx,
-                                       const xtce_alarm_multi_ranges_type* v);
-        /* Sees each `AlarmRangesType` element. */
-        int (*alarm_ranges_type)(void* ctx, const xtce_alarm_ranges_type* v);
-        /* Sees each `AlgorithmSetType` element. */
-        int (*algorithm_set_type)(void* ctx, const xtce_algorithm_set_type* v);
-        /* Sees each `AlgorithmTextType` element. */
-        int (*algorithm_text_type)(void* ctx,
-                                   const xtce_algorithm_text_type* v);
-        /* Sees each `AliasSetType` element. */
-        int (*alias_set_type)(void* ctx, const xtce_alias_set_type* v);
-        /* Sees each `AliasType` element. */
-        int (*alias_type)(void* ctx, const xtce_alias_type* v);
-        /* Sees each `AncillaryDataSetType` element. */
-        int (*ancillary_data_set_type)(void* ctx,
-                                       const xtce_ancillary_data_set_type* v);
-        /* Sees each `AncillaryDataType` element. */
-        int (*ancillary_data_type)(void* ctx,
-                                   const xtce_ancillary_data_type* v);
-        /* Sees each `ArgumentANDedConditionsType` element. */
-        int (*argument_an_ded_conditions_type)(void* ctx,
-                const xtce_argument_an_ded_conditions_type* v);
-        /* Sees each `ArgumentArgumentRefEntryType` element. */
-        int (*argument_argument_ref_entry_type)(void* ctx,
-                const xtce_argument_argument_ref_entry_type* v);
-        /* Sees each `ArgumentArrayArgumentRefEntryType` element. */
-        int (*argument_array_argument_ref_entry_type)(void* ctx,
-                const xtce_argument_array_argument_ref_entry_type* v);
-        /* Sees each `ArgumentArrayParameterRefEntryType` element. */
-        int (*argument_array_parameter_ref_entry_type)(void* ctx,
-                const xtce_argument_array_parameter_ref_entry_type* v);
-        /* Sees each `ArgumentAssignmentListType` element. */
-        int (*argument_assignment_list_type)(void* ctx,
-                const xtce_argument_assignment_list_type* v);
-        /* Sees each `ArgumentAssignmentType` element. */
-        int (*argument_assignment_type)(void* ctx,
-                                        const xtce_argument_assignment_type* v);
-        /* Sees each `ArgumentBinaryDataEncodingType` element. */
-        int (*argument_binary_data_encoding_type)(void* ctx,
-                const xtce_argument_binary_data_encoding_type* v);
-        /* Sees each `ArgumentBooleanExpressionType` element. */
-        int (*argument_boolean_expression_type)(void* ctx,
-                const xtce_argument_boolean_expression_type* v);
-        /* Sees each `ArgumentComparisonCheckType` element. */
-        int (*argument_comparison_check_type)(void* ctx,
-                const xtce_argument_comparison_check_type* v);
-        /* Sees each `ArgumentComparisonListType` element. */
-        int (*argument_comparison_list_type)(void* ctx,
-                const xtce_argument_comparison_list_type* v);
-        /* Sees each `ArgumentComparisonType` element. */
-        int (*argument_comparison_type)(void* ctx,
-                                        const xtce_argument_comparison_type* v);
-        /* Sees each `ArgumentContainerRefEntryType` element. */
-        int (*argument_container_ref_entry_type)(void* ctx,
-                const xtce_argument_container_ref_entry_type* v);
-        /* Sees each `ArgumentContainerSegmentRefEntryType` element. */
-        int (*argument_container_segment_ref_entry_type)(void* ctx,
-                const xtce_argument_container_segment_ref_entry_type* v);
-        /* Sees each `ArgumentDimensionListType` element. */
-        int (*argument_dimension_list_type)(void* ctx,
-                const xtce_argument_dimension_list_type* v);
-        /* Sees each `ArgumentDimensionType` element. */
-        int (*argument_dimension_type)(void* ctx,
-                                       const xtce_argument_dimension_type* v);
-        /* Sees each `ArgumentDiscreteLookupListType` element. */
-        int (*argument_discrete_lookup_list_type)(void* ctx,
-                const xtce_argument_discrete_lookup_list_type* v);
-        /* Sees each `ArgumentDiscreteLookupType` element. */
-        int (*argument_discrete_lookup_type)(void* ctx,
-                const xtce_argument_discrete_lookup_type* v);
-        /* Sees each `ArgumentDynamicValueType` element. */
-        int (*argument_dynamic_value_type)(void* ctx,
-                const xtce_argument_dynamic_value_type* v);
-        /* Sees each `ArgumentFixedValueEntryType` element. */
-        int (*argument_fixed_value_entry_type)(void* ctx,
-                const xtce_argument_fixed_value_entry_type* v);
-        /* Sees each `ArgumentIndirectParameterRefEntryType` element. */
-        int (*argument_indirect_parameter_ref_entry_type)(void* ctx,
-                const xtce_argument_indirect_parameter_ref_entry_type* v);
-        /* Sees each `ArgumentInputAlgorithmType` element. */
-        int (*argument_input_algorithm_type)(void* ctx,
-                const xtce_argument_input_algorithm_type* v);
-        /* Sees each `ArgumentInputSetType` element. */
-        int (*argument_input_set_type)(void* ctx,
-                                       const xtce_argument_input_set_type* v);
-        /* Sees each `ArgumentInstanceRefType` element. */
-        int (*argument_instance_ref_type)(void* ctx,
-                const xtce_argument_instance_ref_type* v);
-        /* Sees each `ArgumentIntegerValueType` element. */
-        int (*argument_integer_value_type)(void* ctx,
-                const xtce_argument_integer_value_type* v);
-        /* Sees each `ArgumentListType` element. */
-        int (*argument_list_type)(void* ctx, const xtce_argument_list_type* v);
-        /* Sees each `ArgumentLocationInContainerInBitsType` element. */
-        int (*argument_location_in_container_in_bits_type)(void* ctx,
-                const xtce_argument_location_in_container_in_bits_type* v);
-        /* Sees each `ArgumentMatchCriteriaType` element. */
-        int (*argument_match_criteria_type)(void* ctx,
-                const xtce_argument_match_criteria_type* v);
-        /* Sees each `ArgumentMathOperationType` element. */
-        int (*argument_math_operation_type)(void* ctx,
-                const xtce_argument_math_operation_type* v);
-        /* Sees each `ArgumentORedConditionsType` element. */
-        int (*argument_o_red_conditions_type)(void* ctx,
-                const xtce_argument_o_red_conditions_type* v);
-        /* Sees each `ArgumentParameterRefEntryType` element. */
-        int (*argument_parameter_ref_entry_type)(void* ctx,
-                const xtce_argument_parameter_ref_entry_type* v);
-        /* Sees each `ArgumentParameterSegmentRefEntryType` element. */
-        int (*argument_parameter_segment_ref_entry_type)(void* ctx,
-                const xtce_argument_parameter_segment_ref_entry_type* v);
-        /* Sees each `ArgumentRepeatType` element. */
-        int (*argument_repeat_type)(void* ctx,
-                                    const xtce_argument_repeat_type* v);
-        /* Sees each `ArgumentStreamSegmentEntryType` element. */
-        int (*argument_stream_segment_entry_type)(void* ctx,
-                const xtce_argument_stream_segment_entry_type* v);
-        /* Sees each `ArgumentStringDataEncodingType` element. */
-        int (*argument_string_data_encoding_type)(void* ctx,
-                const xtce_argument_string_data_encoding_type* v);
-        /* Sees each `ArgumentType` element. */
-        int (*argument_type)(void* ctx, const xtce_argument_type* v);
-        /* Sees each `ArgumentTypeSetType` element. */
-        int (*argument_type_set_type)(void* ctx,
-                                      const xtce_argument_type_set_type* v);
-        /* Sees each `ArgumentVariableStringType` element. */
-        int (*argument_variable_string_type)(void* ctx,
-                const xtce_argument_variable_string_type* v);
-        /* Sees each `ArrayArgumentType` element. */
-        int (*array_argument_type)(void* ctx,
-                                   const xtce_array_argument_type* v);
-        /* Sees each `ArrayParameterRefEntryType` element. */
-        int (*array_parameter_ref_entry_type)(void* ctx,
-                const xtce_array_parameter_ref_entry_type* v);
-        /* Sees each `ArrayParameterType` element. */
-        int (*array_parameter_type)(void* ctx,
-                                    const xtce_array_parameter_type* v);
-        /* Sees each `AuthorSetType` element. */
-        int (*author_set_type)(void* ctx, const xtce_author_set_type* v);
-        /* Sees each `AutoInvertType` element. */
-        int (*auto_invert_type)(void* ctx, const xtce_auto_invert_type* v);
-        /* Sees each `BaseContainerType` element. */
-        int (*base_container_type)(void* ctx,
-                                   const xtce_base_container_type* v);
-        /* Sees each `BaseMetaCommandType` element. */
-        int (*base_meta_command_type)(void* ctx,
-                                      const xtce_base_meta_command_type* v);
-        /* Sees each `BinaryAlarmType` element. */
-        int (*binary_alarm_type)(void* ctx, const xtce_binary_alarm_type* v);
-        /* Sees each `BinaryArgumentType` element. */
-        int (*binary_argument_type)(void* ctx,
-                                    const xtce_binary_argument_type* v);
-        /* Sees each `BinaryContextAlarmListType` element. */
-        int (*binary_context_alarm_list_type)(void* ctx,
-                const xtce_binary_context_alarm_list_type* v);
-        /* Sees each `BinaryContextAlarmType` element. */
-        int (*binary_context_alarm_type)(void* ctx,
-                const xtce_binary_context_alarm_type* v);
-        /* Sees each `BinaryDataEncodingType` element. */
-        int (*binary_data_encoding_type)(void* ctx,
-                const xtce_binary_data_encoding_type* v);
-        /* Sees each `BinaryParameterType` element. */
-        int (*binary_parameter_type)(void* ctx,
-                                     const xtce_binary_parameter_type* v);
-        /* Sees each `BlockMetaCommandType` element. */
-        int (*block_meta_command_type)(void* ctx,
-                                       const xtce_block_meta_command_type* v);
-        /* Sees each `BooleanAlarmType` element. */
-        int (*boolean_alarm_type)(void* ctx, const xtce_boolean_alarm_type* v);
-        /* Sees each `BooleanArgumentType` element. */
-        int (*boolean_argument_type)(void* ctx,
-                                     const xtce_boolean_argument_type* v);
-        /* Sees each `BooleanContextAlarmListType` element. */
-        int (*boolean_context_alarm_list_type)(void* ctx,
-                const xtce_boolean_context_alarm_list_type* v);
-        /* Sees each `BooleanContextAlarmType` element. */
-        int (*boolean_context_alarm_type)(void* ctx,
-                const xtce_boolean_context_alarm_type* v);
-        /* Sees each `BooleanExpressionType` element. */
-        int (*boolean_expression_type)(void* ctx,
-                                       const xtce_boolean_expression_type* v);
-        /* Sees each `BooleanParameterType` element. */
-        int (*boolean_parameter_type)(void* ctx,
-                                      const xtce_boolean_parameter_type* v);
-        /* Sees each `CRCType` element. */
-        int (*crc_type)(void* ctx, const xtce_crc_type* v);
-        /* Sees each `CalibratorType` element. */
-        int (*calibrator_type)(void* ctx, const xtce_calibrator_type* v);
-        /* Sees each `ChangeAlarmRangesType` element. */
-        int (*change_alarm_ranges_type)(void* ctx,
-                                        const xtce_change_alarm_ranges_type* v);
-        /* Sees each `ChangeValueType` element. */
-        int (*change_value_type)(void* ctx, const xtce_change_value_type* v);
-        /* Sees each `CheckWindowAlgorithmsType` element. */
-        int (*check_window_algorithms_type)(void* ctx,
-                const xtce_check_window_algorithms_type* v);
-        /* Sees each `CheckWindowType` element. */
-        int (*check_window_type)(void* ctx, const xtce_check_window_type* v);
-        /* Sees each `ChecksumType` element. */
-        int (*checksum_type)(void* ctx, const xtce_checksum_type* v);
-        /* Sees each `CommandContainerEntryListType` element. */
-        int (*command_container_entry_list_type)(void* ctx,
-                const xtce_command_container_entry_list_type* v);
-        /* Sees each `CommandContainerSetType` element. */
-        int (*command_container_set_type)(void* ctx,
-                const xtce_command_container_set_type* v);
-        /* Sees each `CommandContainerType` element. */
-        int (*command_container_type)(void* ctx,
-                                      const xtce_command_container_type* v);
-        /* Sees each `CommandMetaDataType` element. */
-        int (*command_meta_data_type)(void* ctx,
-                                      const xtce_command_meta_data_type* v);
-        /* Sees each `ComparisonCheckType` element. */
-        int (*comparison_check_type)(void* ctx,
-                                     const xtce_comparison_check_type* v);
-        /* Sees each `ComparisonListType` element. */
-        int (*comparison_list_type)(void* ctx,
-                                    const xtce_comparison_list_type* v);
-        /* Sees each `ComparisonType` element. */
-        int (*comparison_type)(void* ctx, const xtce_comparison_type* v);
-        /* Sees each `CompleteVerifierType` element. */
-        int (*complete_verifier_type)(void* ctx,
-                                      const xtce_complete_verifier_type* v);
-        /* Sees each `ConstantType` element. */
-        int (*constant_type)(void* ctx, const xtce_constant_type* v);
-        /* Sees each `ContainerBinaryDataEncodingType` element. */
-        int (*container_binary_data_encoding_type)(void* ctx,
-                const xtce_container_binary_data_encoding_type* v);
-        /* Sees each `ContainerRefEntryType` element. */
-        int (*container_ref_entry_type)(void* ctx,
-                                        const xtce_container_ref_entry_type* v);
-        /* Sees each `ContainerRefSetType` element. */
-        int (*container_ref_set_type)(void* ctx,
-                                      const xtce_container_ref_set_type* v);
-        /* Sees each `ContainerRefType` element. */
-        int (*container_ref_type)(void* ctx, const xtce_container_ref_type* v);
-        /* Sees each `ContainerSegmentRefEntryType` element. */
-        int (*container_segment_ref_entry_type)(void* ctx,
-                const xtce_container_segment_ref_entry_type* v);
-        /* Sees each `ContainerSetType` element. */
-        int (*container_set_type)(void* ctx, const xtce_container_set_type* v);
-        /* Sees each `ContextCalibratorListType` element. */
-        int (*context_calibrator_list_type)(void* ctx,
-                const xtce_context_calibrator_list_type* v);
-        /* Sees each `ContextCalibratorType` element. */
-        int (*context_calibrator_type)(void* ctx,
-                                       const xtce_context_calibrator_type* v);
-        /* Sees each `ContextMatchType` element. */
-        int (*context_match_type)(void* ctx, const xtce_context_match_type* v);
-        /* Sees each `ContextSignificanceListType` element. */
-        int (*context_significance_list_type)(void* ctx,
-                const xtce_context_significance_list_type* v);
-        /* Sees each `ContextSignificanceType` element. */
-        int (*context_significance_type)(void* ctx,
-                const xtce_context_significance_type* v);
-        /* Sees each `CustomAlarmType` element. */
-        int (*custom_alarm_type)(void* ctx, const xtce_custom_alarm_type* v);
-        /* Sees each `CustomStreamType` element. */
-        int (*custom_stream_type)(void* ctx, const xtce_custom_stream_type* v);
-        /* Sees each `DimensionListType` element. */
-        int (*dimension_list_type)(void* ctx,
-                                   const xtce_dimension_list_type* v);
-        /* Sees each `DimensionType` element. */
-        int (*dimension_type)(void* ctx, const xtce_dimension_type* v);
-        /* Sees each `DiscreteLookupListType` element. */
-        int (*discrete_lookup_list_type)(void* ctx,
-                const xtce_discrete_lookup_list_type* v);
-        /* Sees each `DiscreteLookupType` element. */
-        int (*discrete_lookup_type)(void* ctx,
-                                    const xtce_discrete_lookup_type* v);
-        /* Sees each `DynamicValueType` element. */
-        int (*dynamic_value_type)(void* ctx, const xtce_dynamic_value_type* v);
-        /* Sees each `EncodingType` element. */
-        int (*encoding_type)(void* ctx, const xtce_encoding_type* v);
-        /* Sees each `EntryListType` element. */
-        int (*entry_list_type)(void* ctx, const xtce_entry_list_type* v);
-        /* Sees each `EnumeratedArgumentType` element. */
-        int (*enumerated_argument_type)(void* ctx,
-                                        const xtce_enumerated_argument_type* v);
-        /* Sees each `EnumeratedParameterType` element. */
-        int (*enumerated_parameter_type)(void* ctx,
-                const xtce_enumerated_parameter_type* v);
-        /* Sees each `EnumerationAlarmLevelType` element. */
-        int (*enumeration_alarm_level_type)(void* ctx,
-                const xtce_enumeration_alarm_level_type* v);
-        /* Sees each `EnumerationAlarmListType` element. */
-        int (*enumeration_alarm_list_type)(void* ctx,
-                const xtce_enumeration_alarm_list_type* v);
-        /* Sees each `EnumerationAlarmType` element. */
-        int (*enumeration_alarm_type)(void* ctx,
-                                      const xtce_enumeration_alarm_type* v);
-        /* Sees each `EnumerationContextAlarmListType` element. */
-        int (*enumeration_context_alarm_list_type)(void* ctx,
-                const xtce_enumeration_context_alarm_list_type* v);
-        /* Sees each `EnumerationContextAlarmType` element. */
-        int (*enumeration_context_alarm_type)(void* ctx,
-                const xtce_enumeration_context_alarm_type* v);
-        /* Sees each `EnumerationListType` element. */
-        int (*enumeration_list_type)(void* ctx,
-                                     const xtce_enumeration_list_type* v);
-        /* Sees each `ErrorDetectCorrectType` element. */
-        int (*error_detect_correct_type)(void* ctx,
-                const xtce_error_detect_correct_type* v);
-        /* Sees each `ExecutionVerifierType` element. */
-        int (*execution_verifier_type)(void* ctx,
-                                       const xtce_execution_verifier_type* v);
-        /* Sees each `ExternalAlgorithmSetType` element. */
-        int (*external_algorithm_set_type)(void* ctx,
-                const xtce_external_algorithm_set_type* v);
-        /* Sees each `ExternalAlgorithmType` element. */
-        int (*external_algorithm_type)(void* ctx,
-                                       const xtce_external_algorithm_type* v);
-        /* Sees each `FailedVerifierType` element. */
-        int (*failed_verifier_type)(void* ctx,
-                                    const xtce_failed_verifier_type* v);
-        /* Sees each `FixedFrameStreamType` element. */
-        int (*fixed_frame_stream_type)(void* ctx,
-                                       const xtce_fixed_frame_stream_type* v);
-        /* Sees each `FixedFrameSyncStrategyType` element. */
-        int (*fixed_frame_sync_strategy_type)(void* ctx,
-                const xtce_fixed_frame_sync_strategy_type* v);
-        /* Sees each `FlagType` element. */
-        int (*flag_type)(void* ctx, const xtce_flag_type* v);
-        /* Sees each `FloatArgumentType` element. */
-        int (*float_argument_type)(void* ctx,
-                                   const xtce_float_argument_type* v);
-        /* Sees each `FloatDataEncodingType` element. */
-        int (*float_data_encoding_type)(void* ctx,
-                                        const xtce_float_data_encoding_type* v);
-        /* Sees each `FloatDataValidRangeType` element. */
-        int (*float_data_valid_range_type)(void* ctx,
-                const xtce_float_data_valid_range_type* v);
-        /* Sees each `FloatParameterType` element. */
-        int (*float_parameter_type)(void* ctx,
-                                    const xtce_float_parameter_type* v);
-        /* Sees each `FloatRangeType` element. */
-        int (*float_range_type)(void* ctx, const xtce_float_range_type* v);
-        /* Sees each `HeaderType` element. */
-        int (*header_type)(void* ctx, const xtce_header_type* v);
-        /* Sees each `HistorySetType` element. */
-        int (*history_set_type)(void* ctx, const xtce_history_set_type* v);
-        /* Sees each `IndirectParameterRefEntryType` element. */
-        int (*indirect_parameter_ref_entry_type)(void* ctx,
-                const xtce_indirect_parameter_ref_entry_type* v);
-        /* Sees each `InputAlgorithmType` element. */
-        int (*input_algorithm_type)(void* ctx,
-                                    const xtce_input_algorithm_type* v);
-        /* Sees each `InputOutputAlgorithmType` element. */
-        int (*input_output_algorithm_type)(void* ctx,
-                const xtce_input_output_algorithm_type* v);
-        /* Sees each `InputOutputTriggerAlgorithmType` element. */
-        int (*input_output_trigger_algorithm_type)(void* ctx,
-                const xtce_input_output_trigger_algorithm_type* v);
-        /* Sees each `InputParameterInstanceRefType` element. */
-        int (*input_parameter_instance_ref_type)(void* ctx,
-                const xtce_input_parameter_instance_ref_type* v);
-        /* Sees each `InputSetType` element. */
-        int (*input_set_type)(void* ctx, const xtce_input_set_type* v);
-        /* Sees each `IntegerArgumentType` element. */
-        int (*integer_argument_type)(void* ctx,
-                                     const xtce_integer_argument_type* v);
-        /* Sees each `IntegerDataEncodingType` element. */
-        int (*integer_data_encoding_type)(void* ctx,
-                const xtce_integer_data_encoding_type* v);
-        /* Sees each `IntegerDataValidRangeType` element. */
-        int (*integer_data_valid_range_type)(void* ctx,
-                const xtce_integer_data_valid_range_type* v);
-        /* Sees each `IntegerParameterType` element. */
-        int (*integer_parameter_type)(void* ctx,
-                                      const xtce_integer_parameter_type* v);
-        /* Sees each `IntegerRangeType` element. */
-        int (*integer_range_type)(void* ctx, const xtce_integer_range_type* v);
-        /* Sees each `IntegerValueType` element. */
-        int (*integer_value_type)(void* ctx, const xtce_integer_value_type* v);
-        /* Sees each `InterlockType` element. */
-        int (*interlock_type)(void* ctx, const xtce_interlock_type* v);
-        /* Sees each `LeadingSizeType` element. */
-        int (*leading_size_type)(void* ctx, const xtce_leading_size_type* v);
-        /* Sees each `LinearAdjustmentType` element. */
-        int (*linear_adjustment_type)(void* ctx,
-                                      const xtce_linear_adjustment_type* v);
-        /* Sees each `LocationInContainerInBitsType` element. */
-        int (*location_in_container_in_bits_type)(void* ctx,
-                const xtce_location_in_container_in_bits_type* v);
-        /* Sees each `MatchCriteriaType` element. */
-        int (*match_criteria_type)(void* ctx,
-                                   const xtce_match_criteria_type* v);
-        /* Sees each `MathAlgorithmType` element. */
-        int (*math_algorithm_type)(void* ctx,
-                                   const xtce_math_algorithm_type* v);
-        /* Sees each `MathOperationCalibratorType` element. */
-        int (*math_operation_calibrator_type)(void* ctx,
-                const xtce_math_operation_calibrator_type* v);
-        /* Sees each `MemberListType` element. */
-        int (*member_list_type)(void* ctx, const xtce_member_list_type* v);
-        /* Sees each `MemberType` element. */
-        int (*member_type)(void* ctx, const xtce_member_type* v);
-        /* Sees each `MessageRefSetType` element. */
-        int (*message_ref_set_type)(void* ctx,
-                                    const xtce_message_ref_set_type* v);
-        /* Sees each `MessageRefType` element. */
-        int (*message_ref_type)(void* ctx, const xtce_message_ref_type* v);
-        /* Sees each `MessageSetType` element. */
-        int (*message_set_type)(void* ctx, const xtce_message_set_type* v);
-        /* Sees each `MessageType` element. */
-        int (*message_type)(void* ctx, const xtce_message_type* v);
-        /* Sees each `MetaCommandSetType` element. */
-        int (*meta_command_set_type)(void* ctx,
-                                     const xtce_meta_command_set_type* v);
-        /* Sees each `MetaCommandStepListType` element. */
-        int (*meta_command_step_list_type)(void* ctx,
-                const xtce_meta_command_step_list_type* v);
-        /* Sees each `MetaCommandStepType` element. */
-        int (*meta_command_step_type)(void* ctx,
-                                      const xtce_meta_command_step_type* v);
-        /* Sees each `MetaCommandType` element. */
-        int (*meta_command_type)(void* ctx, const xtce_meta_command_type* v);
-        /* Sees each `MultiRangeType` element. */
-        int (*multi_range_type)(void* ctx, const xtce_multi_range_type* v);
-        /* Sees each `NoteSetType` element. */
-        int (*note_set_type)(void* ctx, const xtce_note_set_type* v);
-        /* Sees each `NumberFormatType` element. */
-        int (*number_format_type)(void* ctx, const xtce_number_format_type* v);
-        /* Sees each `NumericAlarmType` element. */
-        int (*numeric_alarm_type)(void* ctx, const xtce_numeric_alarm_type* v);
-        /* Sees each `NumericContextAlarmListType` element. */
-        int (*numeric_context_alarm_list_type)(void* ctx,
-                const xtce_numeric_context_alarm_list_type* v);
-        /* Sees each `NumericContextAlarmType` element. */
-        int (*numeric_context_alarm_type)(void* ctx,
-                const xtce_numeric_context_alarm_type* v);
-        /* Sees each `ORedConditionsType` element. */
-        int (*o_red_conditions_type)(void* ctx,
-                                     const xtce_o_red_conditions_type* v);
-        /* Sees each `OnContainerUpdateTriggerType` element. */
-        int (*on_container_update_trigger_type)(void* ctx,
-                const xtce_on_container_update_trigger_type* v);
-        /* Sees each `OnParameterUpdateTriggerType` element. */
-        int (*on_parameter_update_trigger_type)(void* ctx,
-                const xtce_on_parameter_update_trigger_type* v);
-        /* Sees each `OnPeriodicRateTriggerType` element. */
-        int (*on_periodic_rate_trigger_type)(void* ctx,
-                const xtce_on_periodic_rate_trigger_type* v);
-        /* Sees each `OutputParameterRefType` element. */
-        int (*output_parameter_ref_type)(void* ctx,
-                const xtce_output_parameter_ref_type* v);
-        /* Sees each `OutputSetType` element. */
-        int (*output_set_type)(void* ctx, const xtce_output_set_type* v);
-        /* Sees each `ParameterInstanceRefType` element. */
-        int (*parameter_instance_ref_type)(void* ctx,
-                const xtce_parameter_instance_ref_type* v);
-        /* Sees each `ParameterPropertiesType` element. */
-        int (*parameter_properties_type)(void* ctx,
-                const xtce_parameter_properties_type* v);
-        /* Sees each `ParameterRefEntryType` element. */
-        int (*parameter_ref_entry_type)(void* ctx,
-                                        const xtce_parameter_ref_entry_type* v);
-        /* Sees each `ParameterRefType` element. */
-        int (*parameter_ref_type)(void* ctx, const xtce_parameter_ref_type* v);
-        /* Sees each `ParameterSegmentRefEntryType` element. */
-        int (*parameter_segment_ref_entry_type)(void* ctx,
-                const xtce_parameter_segment_ref_entry_type* v);
-        /* Sees each `ParameterSetType` element. */
-        int (*parameter_set_type)(void* ctx, const xtce_parameter_set_type* v);
-        /* Sees each `ParameterToSetListType` element. */
-        int (*parameter_to_set_list_type)(void* ctx,
-                const xtce_parameter_to_set_list_type* v);
-        /* Sees each `ParameterToSetType` element. */
-        int (*parameter_to_set_type)(void* ctx,
-                                     const xtce_parameter_to_set_type* v);
-        /* Sees each `ParameterToSuspendAlarmsOnType` element. */
-        int (*parameter_to_suspend_alarms_on_type)(void* ctx,
-                const xtce_parameter_to_suspend_alarms_on_type* v);
-        /* Sees each `ParameterType` element. */
-        int (*parameter_type)(void* ctx, const xtce_parameter_type* v);
-        /* Sees each `ParameterTypeSetType` element. */
-        int (*parameter_type_set_type)(void* ctx,
-                                       const xtce_parameter_type_set_type* v);
-        /* Sees each `ParameterValueChangeType` element. */
-        int (*parameter_value_change_type)(void* ctx,
-                const xtce_parameter_value_change_type* v);
-        /* Sees each `ParametersToSuspendAlarmsOnSetType` element. */
-        int (*parameters_to_suspend_alarms_on_set_type)(void* ctx,
-                const xtce_parameters_to_suspend_alarms_on_set_type* v);
-        /* Sees each `ParityType` element. */
-        int (*parity_type)(void* ctx, const xtce_parity_type* v);
-        /* Sees each `PercentCompleteType` element. */
-        int (*percent_complete_type)(void* ctx,
-                                     const xtce_percent_complete_type* v);
-        /* Sees each `PhysicalAddressSetType` element. */
-        int (*physical_address_set_type)(void* ctx,
-                const xtce_physical_address_set_type* v);
-        /* Sees each `PhysicalAddressType` element. */
-        int (*physical_address_type)(void* ctx,
-                                     const xtce_physical_address_type* v);
-        /* Sees each `PolynomialCalibratorType` element. */
-        int (*polynomial_calibrator_type)(void* ctx,
-                const xtce_polynomial_calibrator_type* v);
-        /* Sees each `QueuedVerifierType` element. */
-        int (*queued_verifier_type)(void* ctx,
-                                    const xtce_queued_verifier_type* v);
-        /* Sees each `RateInStreamSetType` element. */
-        int (*rate_in_stream_set_type)(void* ctx,
-                                       const xtce_rate_in_stream_set_type* v);
-        /* Sees each `RateInStreamType` element. */
-        int (*rate_in_stream_type)(void* ctx,
-                                   const xtce_rate_in_stream_type* v);
-        /* Sees each `RateInStreamWithStreamNameType` element. */
-        int (*rate_in_stream_with_stream_name_type)(void* ctx,
-                const xtce_rate_in_stream_with_stream_name_type* v);
-        /* Sees each `ReceivedVerifierType` element. */
-        int (*received_verifier_type)(void* ctx,
-                                      const xtce_received_verifier_type* v);
-        /* Sees each `ReferenceTimeType` element. */
-        int (*reference_time_type)(void* ctx,
-                                   const xtce_reference_time_type* v);
-        /* Sees each `RelativeTimeArgumentType` element. */
-        int (*relative_time_argument_type)(void* ctx,
-                const xtce_relative_time_argument_type* v);
-        /* Sees each `RelativeTimeParameterType` element. */
-        int (*relative_time_parameter_type)(void* ctx,
-                const xtce_relative_time_parameter_type* v);
-        /* Sees each `RepeatType` element. */
-        int (*repeat_type)(void* ctx, const xtce_repeat_type* v);
-        /* Sees each `RestrictionCriteriaType` element. */
-        int (*restriction_criteria_type)(void* ctx,
-                const xtce_restriction_criteria_type* v);
-        /* Sees each `SentFromRangeVerifierType` element. */
-        int (*sent_from_range_verifier_type)(void* ctx,
-                const xtce_sent_from_range_verifier_type* v);
-        /* Sees each `SequenceContainerType` element. */
-        int (*sequence_container_type)(void* ctx,
-                                       const xtce_sequence_container_type* v);
-        /* Sees each `ServiceRefType` element. */
-        int (*service_ref_type)(void* ctx, const xtce_service_ref_type* v);
-        /* Sees each `ServiceSetType` element. */
-        int (*service_set_type)(void* ctx, const xtce_service_set_type* v);
-        /* Sees each `ServiceType` element. */
-        int (*service_type)(void* ctx, const xtce_service_type* v);
-        /* Sees each `SignificanceType` element. */
-        int (*significance_type)(void* ctx, const xtce_significance_type* v);
-        /* Sees each `SizeInBitsFixedType` element. */
-        int (*size_in_bits_fixed_type)(void* ctx,
-                                       const xtce_size_in_bits_fixed_type* v);
-        /* Sees each `SizeInBitsType` element. */
-        int (*size_in_bits_type)(void* ctx, const xtce_size_in_bits_type* v);
-        /* Sees each `SpaceSystemType` element. */
-        int (*space_system_type)(void* ctx, const xtce_space_system_type* v);
-        /* Sees each `SplineCalibratorType` element. */
-        int (*spline_calibrator_type)(void* ctx,
-                                      const xtce_spline_calibrator_type* v);
-        /* Sees each `SplinePointType` element. */
-        int (*spline_point_type)(void* ctx, const xtce_spline_point_type* v);
-        /* Sees each `StreamRefType` element. */
-        int (*stream_ref_type)(void* ctx, const xtce_stream_ref_type* v);
-        /* Sees each `StreamSegmentEntryType` element. */
-        int (*stream_segment_entry_type)(void* ctx,
-                const xtce_stream_segment_entry_type* v);
-        /* Sees each `StreamSetType` element. */
-        int (*stream_set_type)(void* ctx, const xtce_stream_set_type* v);
-        /* Sees each `StringAlarmLevelType` element. */
-        int (*string_alarm_level_type)(void* ctx,
-                                       const xtce_string_alarm_level_type* v);
-        /* Sees each `StringAlarmListType` element. */
-        int (*string_alarm_list_type)(void* ctx,
-                                      const xtce_string_alarm_list_type* v);
-        /* Sees each `StringAlarmType` element. */
-        int (*string_alarm_type)(void* ctx, const xtce_string_alarm_type* v);
-        /* Sees each `StringArgumentType` element. */
-        int (*string_argument_type)(void* ctx,
-                                    const xtce_string_argument_type* v);
-        /* Sees each `StringContextAlarmListType` element. */
-        int (*string_context_alarm_list_type)(void* ctx,
-                const xtce_string_context_alarm_list_type* v);
-        /* Sees each `StringContextAlarmType` element. */
-        int (*string_context_alarm_type)(void* ctx,
-                const xtce_string_context_alarm_type* v);
-        /* Sees each `StringDataEncodingType` element. */
-        int (*string_data_encoding_type)(void* ctx,
-                const xtce_string_data_encoding_type* v);
-        /* Sees each `StringParameterType` element. */
-        int (*string_parameter_type)(void* ctx,
-                                     const xtce_string_parameter_type* v);
-        /* Sees each `SyncPatternType` element. */
-        int (*sync_pattern_type)(void* ctx, const xtce_sync_pattern_type* v);
-        /* Sees each `TelemetryMetaDataType` element. */
-        int (*telemetry_meta_data_type)(void* ctx,
-                                        const xtce_telemetry_meta_data_type* v);
-        /* Sees each `TermType` element. */
-        int (*term_type)(void* ctx, const xtce_term_type* v);
-        /* Sees each `TimeAlarmRangesType` element. */
-        int (*time_alarm_ranges_type)(void* ctx,
-                                      const xtce_time_alarm_ranges_type* v);
-        /* Sees each `TimeAlarmType` element. */
-        int (*time_alarm_type)(void* ctx, const xtce_time_alarm_type* v);
-        /* Sees each `TimeAssociationType` element. */
-        int (*time_association_type)(void* ctx,
-                                     const xtce_time_association_type* v);
-        /* Sees each `TimeContextAlarmListType` element. */
-        int (*time_context_alarm_list_type)(void* ctx,
-                const xtce_time_context_alarm_list_type* v);
-        /* Sees each `TimeContextAlarmType` element. */
-        int (*time_context_alarm_type)(void* ctx,
-                                       const xtce_time_context_alarm_type* v);
-        /* Sees each `ToStringType` element. */
-        int (*to_string_type)(void* ctx, const xtce_to_string_type* v);
-        /* Sees each `TransferredToRangeVerifierType` element. */
-        int (*transferred_to_range_verifier_type)(void* ctx,
-                const xtce_transferred_to_range_verifier_type* v);
-        /* Sees each `TransmissionConstraintListType` element. */
-        int (*transmission_constraint_list_type)(void* ctx,
-                const xtce_transmission_constraint_list_type* v);
-        /* Sees each `TransmissionConstraintType` element. */
-        int (*transmission_constraint_type)(void* ctx,
-                const xtce_transmission_constraint_type* v);
-        /* Sees each `TriggerSetType` element. */
-        int (*trigger_set_type)(void* ctx, const xtce_trigger_set_type* v);
-        /* Sees each `TriggeredMathOperationType` element. */
-        int (*triggered_math_operation_type)(void* ctx,
-                const xtce_triggered_math_operation_type* v);
-        /* Sees each `UnitSetType` element. */
-        int (*unit_set_type)(void* ctx, const xtce_unit_set_type* v);
-        /* Sees each `UnitType` element. */
-        int (*unit_type)(void* ctx, const xtce_unit_type* v);
-        /* Sees each `ValidFloatRangeSetType` element. */
-        int (*valid_float_range_set_type)(void* ctx,
-                const xtce_valid_float_range_set_type* v);
-        /* Sees each `ValidIntegerRangeSetType` element. */
-        int (*valid_integer_range_set_type)(void* ctx,
-                const xtce_valid_integer_range_set_type* v);
-        /* Sees each `ValueEnumerationType` element. */
-        int (*value_enumeration_type)(void* ctx,
-                                      const xtce_value_enumeration_type* v);
-        /* Sees each `VariableFrameStreamType` element. */
-        int (*variable_frame_stream_type)(void* ctx,
-                const xtce_variable_frame_stream_type* v);
-        /* Sees each `VariableFrameSyncStrategyType` element. */
-        int (*variable_frame_sync_strategy_type)(void* ctx,
-                const xtce_variable_frame_sync_strategy_type* v);
-        /* Sees each `VariableStringType` element. */
-        int (*variable_string_type)(void* ctx,
-                                    const xtce_variable_string_type* v);
-        /* Sees each `VerifierSetType` element. */
-        int (*verifier_set_type)(void* ctx, const xtce_verifier_set_type* v);
-        /* Sees each `XORType` element. */
-        int (*xor_type)(void* ctx, const xtce_xor_type* v);
+	/* Sees each `ANDedConditionsType` element. */
+	int (*an_ded_conditions_type)(void* ctx,
+				      const xtce_an_ded_conditions_type* v);
+	/* Sees each `AbsoluteTimeArgumentType` element. */
+	int (*absolute_time_argument_type)(void* ctx,
+		const xtce_absolute_time_argument_type* v);
+	/* Sees each `AbsoluteTimeParameterType` element. */
+	int (*absolute_time_parameter_type)(void* ctx,
+		const xtce_absolute_time_parameter_type* v);
+	/* Sees each `AcceptedVerifierType` element. */
+	int (*accepted_verifier_type)(void* ctx,
+				      const xtce_accepted_verifier_type* v);
+	/* Sees each `AggregateArgumentType` element. */
+	int (*aggregate_argument_type)(void* ctx,
+				       const xtce_aggregate_argument_type* v);
+	/* Sees each `AggregateParameterType` element. */
+	int (*aggregate_parameter_type)(void* ctx,
+					const xtce_aggregate_parameter_type* v);
+	/* Sees each `AlarmConditionsType` element. */
+	int (*alarm_conditions_type)(void* ctx,
+				     const xtce_alarm_conditions_type* v);
+	/* Sees each `AlarmMultiRangesType` element. */
+	int (*alarm_multi_ranges_type)(void* ctx,
+				       const xtce_alarm_multi_ranges_type* v);
+	/* Sees each `AlarmRangesType` element. */
+	int (*alarm_ranges_type)(void* ctx, const xtce_alarm_ranges_type* v);
+	/* Sees each `AlgorithmSetType` element. */
+	int (*algorithm_set_type)(void* ctx, const xtce_algorithm_set_type* v);
+	/* Sees each `AlgorithmTextType` element. */
+	int (*algorithm_text_type)(void* ctx,
+				   const xtce_algorithm_text_type* v);
+	/* Sees each `AliasSetType` element. */
+	int (*alias_set_type)(void* ctx, const xtce_alias_set_type* v);
+	/* Sees each `AliasType` element. */
+	int (*alias_type)(void* ctx, const xtce_alias_type* v);
+	/* Sees each `AncillaryDataSetType` element. */
+	int (*ancillary_data_set_type)(void* ctx,
+				       const xtce_ancillary_data_set_type* v);
+	/* Sees each `AncillaryDataType` element. */
+	int (*ancillary_data_type)(void* ctx,
+				   const xtce_ancillary_data_type* v);
+	/* Sees each `ArgumentANDedConditionsType` element. */
+	int (*argument_an_ded_conditions_type)(void* ctx,
+		const xtce_argument_an_ded_conditions_type* v);
+	/* Sees each `ArgumentArgumentRefEntryType` element. */
+	int (*argument_argument_ref_entry_type)(void* ctx,
+		const xtce_argument_argument_ref_entry_type* v);
+	/* Sees each `ArgumentArrayArgumentRefEntryType` element. */
+	int (*argument_array_argument_ref_entry_type)(void* ctx,
+		const xtce_argument_array_argument_ref_entry_type* v);
+	/* Sees each `ArgumentArrayParameterRefEntryType` element. */
+	int (*argument_array_parameter_ref_entry_type)(void* ctx,
+		const xtce_argument_array_parameter_ref_entry_type* v);
+	/* Sees each `ArgumentAssignmentListType` element. */
+	int (*argument_assignment_list_type)(void* ctx,
+		const xtce_argument_assignment_list_type* v);
+	/* Sees each `ArgumentAssignmentType` element. */
+	int (*argument_assignment_type)(void* ctx,
+					const xtce_argument_assignment_type* v);
+	/* Sees each `ArgumentBinaryDataEncodingType` element. */
+	int (*argument_binary_data_encoding_type)(void* ctx,
+		const xtce_argument_binary_data_encoding_type* v);
+	/* Sees each `ArgumentBooleanExpressionType` element. */
+	int (*argument_boolean_expression_type)(void* ctx,
+		const xtce_argument_boolean_expression_type* v);
+	/* Sees each `ArgumentComparisonCheckType` element. */
+	int (*argument_comparison_check_type)(void* ctx,
+		const xtce_argument_comparison_check_type* v);
+	/* Sees each `ArgumentComparisonListType` element. */
+	int (*argument_comparison_list_type)(void* ctx,
+		const xtce_argument_comparison_list_type* v);
+	/* Sees each `ArgumentComparisonType` element. */
+	int (*argument_comparison_type)(void* ctx,
+					const xtce_argument_comparison_type* v);
+	/* Sees each `ArgumentContainerRefEntryType` element. */
+	int (*argument_container_ref_entry_type)(void* ctx,
+		const xtce_argument_container_ref_entry_type* v);
+	/* Sees each `ArgumentContainerSegmentRefEntryType` element. */
+	int (*argument_container_segment_ref_entry_type)(void* ctx,
+		const xtce_argument_container_segment_ref_entry_type* v);
+	/* Sees each `ArgumentDimensionListType` element. */
+	int (*argument_dimension_list_type)(void* ctx,
+		const xtce_argument_dimension_list_type* v);
+	/* Sees each `ArgumentDimensionType` element. */
+	int (*argument_dimension_type)(void* ctx,
+				       const xtce_argument_dimension_type* v);
+	/* Sees each `ArgumentDiscreteLookupListType` element. */
+	int (*argument_discrete_lookup_list_type)(void* ctx,
+		const xtce_argument_discrete_lookup_list_type* v);
+	/* Sees each `ArgumentDiscreteLookupType` element. */
+	int (*argument_discrete_lookup_type)(void* ctx,
+		const xtce_argument_discrete_lookup_type* v);
+	/* Sees each `ArgumentDynamicValueType` element. */
+	int (*argument_dynamic_value_type)(void* ctx,
+		const xtce_argument_dynamic_value_type* v);
+	/* Sees each `ArgumentFixedValueEntryType` element. */
+	int (*argument_fixed_value_entry_type)(void* ctx,
+		const xtce_argument_fixed_value_entry_type* v);
+	/* Sees each `ArgumentIndirectParameterRefEntryType` element. */
+	int (*argument_indirect_parameter_ref_entry_type)(void* ctx,
+		const xtce_argument_indirect_parameter_ref_entry_type* v);
+	/* Sees each `ArgumentInputAlgorithmType` element. */
+	int (*argument_input_algorithm_type)(void* ctx,
+		const xtce_argument_input_algorithm_type* v);
+	/* Sees each `ArgumentInputSetType` element. */
+	int (*argument_input_set_type)(void* ctx,
+				       const xtce_argument_input_set_type* v);
+	/* Sees each `ArgumentInstanceRefType` element. */
+	int (*argument_instance_ref_type)(void* ctx,
+		const xtce_argument_instance_ref_type* v);
+	/* Sees each `ArgumentIntegerValueType` element. */
+	int (*argument_integer_value_type)(void* ctx,
+		const xtce_argument_integer_value_type* v);
+	/* Sees each `ArgumentListType` element. */
+	int (*argument_list_type)(void* ctx, const xtce_argument_list_type* v);
+	/* Sees each `ArgumentLocationInContainerInBitsType` element. */
+	int (*argument_location_in_container_in_bits_type)(void* ctx,
+		const xtce_argument_location_in_container_in_bits_type* v);
+	/* Sees each `ArgumentMatchCriteriaType` element. */
+	int (*argument_match_criteria_type)(void* ctx,
+		const xtce_argument_match_criteria_type* v);
+	/* Sees each `ArgumentMathOperationType` element. */
+	int (*argument_math_operation_type)(void* ctx,
+		const xtce_argument_math_operation_type* v);
+	/* Sees each `ArgumentORedConditionsType` element. */
+	int (*argument_o_red_conditions_type)(void* ctx,
+		const xtce_argument_o_red_conditions_type* v);
+	/* Sees each `ArgumentParameterRefEntryType` element. */
+	int (*argument_parameter_ref_entry_type)(void* ctx,
+		const xtce_argument_parameter_ref_entry_type* v);
+	/* Sees each `ArgumentParameterSegmentRefEntryType` element. */
+	int (*argument_parameter_segment_ref_entry_type)(void* ctx,
+		const xtce_argument_parameter_segment_ref_entry_type* v);
+	/* Sees each `ArgumentRepeatType` element. */
+	int (*argument_repeat_type)(void* ctx,
+				    const xtce_argument_repeat_type* v);
+	/* Sees each `ArgumentStreamSegmentEntryType` element. */
+	int (*argument_stream_segment_entry_type)(void* ctx,
+		const xtce_argument_stream_segment_entry_type* v);
+	/* Sees each `ArgumentStringDataEncodingType` element. */
+	int (*argument_string_data_encoding_type)(void* ctx,
+		const xtce_argument_string_data_encoding_type* v);
+	/* Sees each `ArgumentType` element. */
+	int (*argument_type)(void* ctx, const xtce_argument_type* v);
+	/* Sees each `ArgumentTypeSetType` element. */
+	int (*argument_type_set_type)(void* ctx,
+				      const xtce_argument_type_set_type* v);
+	/* Sees each `ArgumentVariableStringType` element. */
+	int (*argument_variable_string_type)(void* ctx,
+		const xtce_argument_variable_string_type* v);
+	/* Sees each `ArrayArgumentType` element. */
+	int (*array_argument_type)(void* ctx,
+				   const xtce_array_argument_type* v);
+	/* Sees each `ArrayParameterRefEntryType` element. */
+	int (*array_parameter_ref_entry_type)(void* ctx,
+		const xtce_array_parameter_ref_entry_type* v);
+	/* Sees each `ArrayParameterType` element. */
+	int (*array_parameter_type)(void* ctx,
+				    const xtce_array_parameter_type* v);
+	/* Sees each `AuthorSetType` element. */
+	int (*author_set_type)(void* ctx, const xtce_author_set_type* v);
+	/* Sees each `AutoInvertType` element. */
+	int (*auto_invert_type)(void* ctx, const xtce_auto_invert_type* v);
+	/* Sees each `BaseContainerType` element. */
+	int (*base_container_type)(void* ctx,
+				   const xtce_base_container_type* v);
+	/* Sees each `BaseMetaCommandType` element. */
+	int (*base_meta_command_type)(void* ctx,
+				      const xtce_base_meta_command_type* v);
+	/* Sees each `BinaryAlarmType` element. */
+	int (*binary_alarm_type)(void* ctx, const xtce_binary_alarm_type* v);
+	/* Sees each `BinaryArgumentType` element. */
+	int (*binary_argument_type)(void* ctx,
+				    const xtce_binary_argument_type* v);
+	/* Sees each `BinaryContextAlarmListType` element. */
+	int (*binary_context_alarm_list_type)(void* ctx,
+		const xtce_binary_context_alarm_list_type* v);
+	/* Sees each `BinaryContextAlarmType` element. */
+	int (*binary_context_alarm_type)(void* ctx,
+		const xtce_binary_context_alarm_type* v);
+	/* Sees each `BinaryDataEncodingType` element. */
+	int (*binary_data_encoding_type)(void* ctx,
+		const xtce_binary_data_encoding_type* v);
+	/* Sees each `BinaryParameterType` element. */
+	int (*binary_parameter_type)(void* ctx,
+				     const xtce_binary_parameter_type* v);
+	/* Sees each `BlockMetaCommandType` element. */
+	int (*block_meta_command_type)(void* ctx,
+				       const xtce_block_meta_command_type* v);
+	/* Sees each `BooleanAlarmType` element. */
+	int (*boolean_alarm_type)(void* ctx, const xtce_boolean_alarm_type* v);
+	/* Sees each `BooleanArgumentType` element. */
+	int (*boolean_argument_type)(void* ctx,
+				     const xtce_boolean_argument_type* v);
+	/* Sees each `BooleanContextAlarmListType` element. */
+	int (*boolean_context_alarm_list_type)(void* ctx,
+		const xtce_boolean_context_alarm_list_type* v);
+	/* Sees each `BooleanContextAlarmType` element. */
+	int (*boolean_context_alarm_type)(void* ctx,
+		const xtce_boolean_context_alarm_type* v);
+	/* Sees each `BooleanExpressionType` element. */
+	int (*boolean_expression_type)(void* ctx,
+				       const xtce_boolean_expression_type* v);
+	/* Sees each `BooleanParameterType` element. */
+	int (*boolean_parameter_type)(void* ctx,
+				      const xtce_boolean_parameter_type* v);
+	/* Sees each `CRCType` element. */
+	int (*crc_type)(void* ctx, const xtce_crc_type* v);
+	/* Sees each `CalibratorType` element. */
+	int (*calibrator_type)(void* ctx, const xtce_calibrator_type* v);
+	/* Sees each `ChangeAlarmRangesType` element. */
+	int (*change_alarm_ranges_type)(void* ctx,
+					const xtce_change_alarm_ranges_type* v);
+	/* Sees each `ChangeValueType` element. */
+	int (*change_value_type)(void* ctx, const xtce_change_value_type* v);
+	/* Sees each `CheckWindowAlgorithmsType` element. */
+	int (*check_window_algorithms_type)(void* ctx,
+		const xtce_check_window_algorithms_type* v);
+	/* Sees each `CheckWindowType` element. */
+	int (*check_window_type)(void* ctx, const xtce_check_window_type* v);
+	/* Sees each `ChecksumType` element. */
+	int (*checksum_type)(void* ctx, const xtce_checksum_type* v);
+	/* Sees each `CommandContainerEntryListType` element. */
+	int (*command_container_entry_list_type)(void* ctx,
+		const xtce_command_container_entry_list_type* v);
+	/* Sees each `CommandContainerSetType` element. */
+	int (*command_container_set_type)(void* ctx,
+		const xtce_command_container_set_type* v);
+	/* Sees each `CommandContainerType` element. */
+	int (*command_container_type)(void* ctx,
+				      const xtce_command_container_type* v);
+	/* Sees each `CommandMetaDataType` element. */
+	int (*command_meta_data_type)(void* ctx,
+				      const xtce_command_meta_data_type* v);
+	/* Sees each `ComparisonCheckType` element. */
+	int (*comparison_check_type)(void* ctx,
+				     const xtce_comparison_check_type* v);
+	/* Sees each `ComparisonListType` element. */
+	int (*comparison_list_type)(void* ctx,
+				    const xtce_comparison_list_type* v);
+	/* Sees each `ComparisonType` element. */
+	int (*comparison_type)(void* ctx, const xtce_comparison_type* v);
+	/* Sees each `CompleteVerifierType` element. */
+	int (*complete_verifier_type)(void* ctx,
+				      const xtce_complete_verifier_type* v);
+	/* Sees each `ConstantType` element. */
+	int (*constant_type)(void* ctx, const xtce_constant_type* v);
+	/* Sees each `ContainerBinaryDataEncodingType` element. */
+	int (*container_binary_data_encoding_type)(void* ctx,
+		const xtce_container_binary_data_encoding_type* v);
+	/* Sees each `ContainerRefEntryType` element. */
+	int (*container_ref_entry_type)(void* ctx,
+					const xtce_container_ref_entry_type* v);
+	/* Sees each `ContainerRefSetType` element. */
+	int (*container_ref_set_type)(void* ctx,
+				      const xtce_container_ref_set_type* v);
+	/* Sees each `ContainerRefType` element. */
+	int (*container_ref_type)(void* ctx, const xtce_container_ref_type* v);
+	/* Sees each `ContainerSegmentRefEntryType` element. */
+	int (*container_segment_ref_entry_type)(void* ctx,
+		const xtce_container_segment_ref_entry_type* v);
+	/* Sees each `ContainerSetType` element. */
+	int (*container_set_type)(void* ctx, const xtce_container_set_type* v);
+	/* Sees each `ContextCalibratorListType` element. */
+	int (*context_calibrator_list_type)(void* ctx,
+		const xtce_context_calibrator_list_type* v);
+	/* Sees each `ContextCalibratorType` element. */
+	int (*context_calibrator_type)(void* ctx,
+				       const xtce_context_calibrator_type* v);
+	/* Sees each `ContextMatchType` element. */
+	int (*context_match_type)(void* ctx, const xtce_context_match_type* v);
+	/* Sees each `ContextSignificanceListType` element. */
+	int (*context_significance_list_type)(void* ctx,
+		const xtce_context_significance_list_type* v);
+	/* Sees each `ContextSignificanceType` element. */
+	int (*context_significance_type)(void* ctx,
+		const xtce_context_significance_type* v);
+	/* Sees each `CustomAlarmType` element. */
+	int (*custom_alarm_type)(void* ctx, const xtce_custom_alarm_type* v);
+	/* Sees each `CustomStreamType` element. */
+	int (*custom_stream_type)(void* ctx, const xtce_custom_stream_type* v);
+	/* Sees each `DimensionListType` element. */
+	int (*dimension_list_type)(void* ctx,
+				   const xtce_dimension_list_type* v);
+	/* Sees each `DimensionType` element. */
+	int (*dimension_type)(void* ctx, const xtce_dimension_type* v);
+	/* Sees each `DiscreteLookupListType` element. */
+	int (*discrete_lookup_list_type)(void* ctx,
+		const xtce_discrete_lookup_list_type* v);
+	/* Sees each `DiscreteLookupType` element. */
+	int (*discrete_lookup_type)(void* ctx,
+				    const xtce_discrete_lookup_type* v);
+	/* Sees each `DynamicValueType` element. */
+	int (*dynamic_value_type)(void* ctx, const xtce_dynamic_value_type* v);
+	/* Sees each `EncodingType` element. */
+	int (*encoding_type)(void* ctx, const xtce_encoding_type* v);
+	/* Sees each `EntryListType` element. */
+	int (*entry_list_type)(void* ctx, const xtce_entry_list_type* v);
+	/* Sees each `EnumeratedArgumentType` element. */
+	int (*enumerated_argument_type)(void* ctx,
+					const xtce_enumerated_argument_type* v);
+	/* Sees each `EnumeratedParameterType` element. */
+	int (*enumerated_parameter_type)(void* ctx,
+		const xtce_enumerated_parameter_type* v);
+	/* Sees each `EnumerationAlarmLevelType` element. */
+	int (*enumeration_alarm_level_type)(void* ctx,
+		const xtce_enumeration_alarm_level_type* v);
+	/* Sees each `EnumerationAlarmListType` element. */
+	int (*enumeration_alarm_list_type)(void* ctx,
+		const xtce_enumeration_alarm_list_type* v);
+	/* Sees each `EnumerationAlarmType` element. */
+	int (*enumeration_alarm_type)(void* ctx,
+				      const xtce_enumeration_alarm_type* v);
+	/* Sees each `EnumerationContextAlarmListType` element. */
+	int (*enumeration_context_alarm_list_type)(void* ctx,
+		const xtce_enumeration_context_alarm_list_type* v);
+	/* Sees each `EnumerationContextAlarmType` element. */
+	int (*enumeration_context_alarm_type)(void* ctx,
+		const xtce_enumeration_context_alarm_type* v);
+	/* Sees each `EnumerationListType` element. */
+	int (*enumeration_list_type)(void* ctx,
+				     const xtce_enumeration_list_type* v);
+	/* Sees each `ErrorDetectCorrectType` element. */
+	int (*error_detect_correct_type)(void* ctx,
+		const xtce_error_detect_correct_type* v);
+	/* Sees each `ExecutionVerifierType` element. */
+	int (*execution_verifier_type)(void* ctx,
+				       const xtce_execution_verifier_type* v);
+	/* Sees each `ExternalAlgorithmSetType` element. */
+	int (*external_algorithm_set_type)(void* ctx,
+		const xtce_external_algorithm_set_type* v);
+	/* Sees each `ExternalAlgorithmType` element. */
+	int (*external_algorithm_type)(void* ctx,
+				       const xtce_external_algorithm_type* v);
+	/* Sees each `FailedVerifierType` element. */
+	int (*failed_verifier_type)(void* ctx,
+				    const xtce_failed_verifier_type* v);
+	/* Sees each `FixedFrameStreamType` element. */
+	int (*fixed_frame_stream_type)(void* ctx,
+				       const xtce_fixed_frame_stream_type* v);
+	/* Sees each `FixedFrameSyncStrategyType` element. */
+	int (*fixed_frame_sync_strategy_type)(void* ctx,
+		const xtce_fixed_frame_sync_strategy_type* v);
+	/* Sees each `FlagType` element. */
+	int (*flag_type)(void* ctx, const xtce_flag_type* v);
+	/* Sees each `FloatArgumentType` element. */
+	int (*float_argument_type)(void* ctx,
+				   const xtce_float_argument_type* v);
+	/* Sees each `FloatDataEncodingType` element. */
+	int (*float_data_encoding_type)(void* ctx,
+					const xtce_float_data_encoding_type* v);
+	/* Sees each `FloatDataValidRangeType` element. */
+	int (*float_data_valid_range_type)(void* ctx,
+		const xtce_float_data_valid_range_type* v);
+	/* Sees each `FloatParameterType` element. */
+	int (*float_parameter_type)(void* ctx,
+				    const xtce_float_parameter_type* v);
+	/* Sees each `FloatRangeType` element. */
+	int (*float_range_type)(void* ctx, const xtce_float_range_type* v);
+	/* Sees each `HeaderType` element. */
+	int (*header_type)(void* ctx, const xtce_header_type* v);
+	/* Sees each `HistorySetType` element. */
+	int (*history_set_type)(void* ctx, const xtce_history_set_type* v);
+	/* Sees each `IndirectParameterRefEntryType` element. */
+	int (*indirect_parameter_ref_entry_type)(void* ctx,
+		const xtce_indirect_parameter_ref_entry_type* v);
+	/* Sees each `InputAlgorithmType` element. */
+	int (*input_algorithm_type)(void* ctx,
+				    const xtce_input_algorithm_type* v);
+	/* Sees each `InputOutputAlgorithmType` element. */
+	int (*input_output_algorithm_type)(void* ctx,
+		const xtce_input_output_algorithm_type* v);
+	/* Sees each `InputOutputTriggerAlgorithmType` element. */
+	int (*input_output_trigger_algorithm_type)(void* ctx,
+		const xtce_input_output_trigger_algorithm_type* v);
+	/* Sees each `InputParameterInstanceRefType` element. */
+	int (*input_parameter_instance_ref_type)(void* ctx,
+		const xtce_input_parameter_instance_ref_type* v);
+	/* Sees each `InputSetType` element. */
+	int (*input_set_type)(void* ctx, const xtce_input_set_type* v);
+	/* Sees each `IntegerArgumentType` element. */
+	int (*integer_argument_type)(void* ctx,
+				     const xtce_integer_argument_type* v);
+	/* Sees each `IntegerDataEncodingType` element. */
+	int (*integer_data_encoding_type)(void* ctx,
+		const xtce_integer_data_encoding_type* v);
+	/* Sees each `IntegerDataValidRangeType` element. */
+	int (*integer_data_valid_range_type)(void* ctx,
+		const xtce_integer_data_valid_range_type* v);
+	/* Sees each `IntegerParameterType` element. */
+	int (*integer_parameter_type)(void* ctx,
+				      const xtce_integer_parameter_type* v);
+	/* Sees each `IntegerRangeType` element. */
+	int (*integer_range_type)(void* ctx, const xtce_integer_range_type* v);
+	/* Sees each `IntegerValueType` element. */
+	int (*integer_value_type)(void* ctx, const xtce_integer_value_type* v);
+	/* Sees each `InterlockType` element. */
+	int (*interlock_type)(void* ctx, const xtce_interlock_type* v);
+	/* Sees each `LeadingSizeType` element. */
+	int (*leading_size_type)(void* ctx, const xtce_leading_size_type* v);
+	/* Sees each `LinearAdjustmentType` element. */
+	int (*linear_adjustment_type)(void* ctx,
+				      const xtce_linear_adjustment_type* v);
+	/* Sees each `LocationInContainerInBitsType` element. */
+	int (*location_in_container_in_bits_type)(void* ctx,
+		const xtce_location_in_container_in_bits_type* v);
+	/* Sees each `MatchCriteriaType` element. */
+	int (*match_criteria_type)(void* ctx,
+				   const xtce_match_criteria_type* v);
+	/* Sees each `MathAlgorithmType` element. */
+	int (*math_algorithm_type)(void* ctx,
+				   const xtce_math_algorithm_type* v);
+	/* Sees each `MathOperationCalibratorType` element. */
+	int (*math_operation_calibrator_type)(void* ctx,
+		const xtce_math_operation_calibrator_type* v);
+	/* Sees each `MemberListType` element. */
+	int (*member_list_type)(void* ctx, const xtce_member_list_type* v);
+	/* Sees each `MemberType` element. */
+	int (*member_type)(void* ctx, const xtce_member_type* v);
+	/* Sees each `MessageRefSetType` element. */
+	int (*message_ref_set_type)(void* ctx,
+				    const xtce_message_ref_set_type* v);
+	/* Sees each `MessageRefType` element. */
+	int (*message_ref_type)(void* ctx, const xtce_message_ref_type* v);
+	/* Sees each `MessageSetType` element. */
+	int (*message_set_type)(void* ctx, const xtce_message_set_type* v);
+	/* Sees each `MessageType` element. */
+	int (*message_type)(void* ctx, const xtce_message_type* v);
+	/* Sees each `MetaCommandSetType` element. */
+	int (*meta_command_set_type)(void* ctx,
+				     const xtce_meta_command_set_type* v);
+	/* Sees each `MetaCommandStepListType` element. */
+	int (*meta_command_step_list_type)(void* ctx,
+		const xtce_meta_command_step_list_type* v);
+	/* Sees each `MetaCommandStepType` element. */
+	int (*meta_command_step_type)(void* ctx,
+				      const xtce_meta_command_step_type* v);
+	/* Sees each `MetaCommandType` element. */
+	int (*meta_command_type)(void* ctx, const xtce_meta_command_type* v);
+	/* Sees each `MultiRangeType` element. */
+	int (*multi_range_type)(void* ctx, const xtce_multi_range_type* v);
+	/* Sees each `NoteSetType` element. */
+	int (*note_set_type)(void* ctx, const xtce_note_set_type* v);
+	/* Sees each `NumberFormatType` element. */
+	int (*number_format_type)(void* ctx, const xtce_number_format_type* v);
+	/* Sees each `NumericAlarmType` element. */
+	int (*numeric_alarm_type)(void* ctx, const xtce_numeric_alarm_type* v);
+	/* Sees each `NumericContextAlarmListType` element. */
+	int (*numeric_context_alarm_list_type)(void* ctx,
+		const xtce_numeric_context_alarm_list_type* v);
+	/* Sees each `NumericContextAlarmType` element. */
+	int (*numeric_context_alarm_type)(void* ctx,
+		const xtce_numeric_context_alarm_type* v);
+	/* Sees each `ORedConditionsType` element. */
+	int (*o_red_conditions_type)(void* ctx,
+				     const xtce_o_red_conditions_type* v);
+	/* Sees each `OnContainerUpdateTriggerType` element. */
+	int (*on_container_update_trigger_type)(void* ctx,
+		const xtce_on_container_update_trigger_type* v);
+	/* Sees each `OnParameterUpdateTriggerType` element. */
+	int (*on_parameter_update_trigger_type)(void* ctx,
+		const xtce_on_parameter_update_trigger_type* v);
+	/* Sees each `OnPeriodicRateTriggerType` element. */
+	int (*on_periodic_rate_trigger_type)(void* ctx,
+		const xtce_on_periodic_rate_trigger_type* v);
+	/* Sees each `OutputParameterRefType` element. */
+	int (*output_parameter_ref_type)(void* ctx,
+		const xtce_output_parameter_ref_type* v);
+	/* Sees each `OutputSetType` element. */
+	int (*output_set_type)(void* ctx, const xtce_output_set_type* v);
+	/* Sees each `ParameterInstanceRefType` element. */
+	int (*parameter_instance_ref_type)(void* ctx,
+		const xtce_parameter_instance_ref_type* v);
+	/* Sees each `ParameterPropertiesType` element. */
+	int (*parameter_properties_type)(void* ctx,
+		const xtce_parameter_properties_type* v);
+	/* Sees each `ParameterRefEntryType` element. */
+	int (*parameter_ref_entry_type)(void* ctx,
+					const xtce_parameter_ref_entry_type* v);
+	/* Sees each `ParameterRefType` element. */
+	int (*parameter_ref_type)(void* ctx, const xtce_parameter_ref_type* v);
+	/* Sees each `ParameterSegmentRefEntryType` element. */
+	int (*parameter_segment_ref_entry_type)(void* ctx,
+		const xtce_parameter_segment_ref_entry_type* v);
+	/* Sees each `ParameterSetType` element. */
+	int (*parameter_set_type)(void* ctx, const xtce_parameter_set_type* v);
+	/* Sees each `ParameterToSetListType` element. */
+	int (*parameter_to_set_list_type)(void* ctx,
+		const xtce_parameter_to_set_list_type* v);
+	/* Sees each `ParameterToSetType` element. */
+	int (*parameter_to_set_type)(void* ctx,
+				     const xtce_parameter_to_set_type* v);
+	/* Sees each `ParameterToSuspendAlarmsOnType` element. */
+	int (*parameter_to_suspend_alarms_on_type)(void* ctx,
+		const xtce_parameter_to_suspend_alarms_on_type* v);
+	/* Sees each `ParameterType` element. */
+	int (*parameter_type)(void* ctx, const xtce_parameter_type* v);
+	/* Sees each `ParameterTypeSetType` element. */
+	int (*parameter_type_set_type)(void* ctx,
+				       const xtce_parameter_type_set_type* v);
+	/* Sees each `ParameterValueChangeType` element. */
+	int (*parameter_value_change_type)(void* ctx,
+		const xtce_parameter_value_change_type* v);
+	/* Sees each `ParametersToSuspendAlarmsOnSetType` element. */
+	int (*parameters_to_suspend_alarms_on_set_type)(void* ctx,
+		const xtce_parameters_to_suspend_alarms_on_set_type* v);
+	/* Sees each `ParityType` element. */
+	int (*parity_type)(void* ctx, const xtce_parity_type* v);
+	/* Sees each `PercentCompleteType` element. */
+	int (*percent_complete_type)(void* ctx,
+				     const xtce_percent_complete_type* v);
+	/* Sees each `PhysicalAddressSetType` element. */
+	int (*physical_address_set_type)(void* ctx,
+		const xtce_physical_address_set_type* v);
+	/* Sees each `PhysicalAddressType` element. */
+	int (*physical_address_type)(void* ctx,
+				     const xtce_physical_address_type* v);
+	/* Sees each `PolynomialCalibratorType` element. */
+	int (*polynomial_calibrator_type)(void* ctx,
+		const xtce_polynomial_calibrator_type* v);
+	/* Sees each `QueuedVerifierType` element. */
+	int (*queued_verifier_type)(void* ctx,
+				    const xtce_queued_verifier_type* v);
+	/* Sees each `RateInStreamSetType` element. */
+	int (*rate_in_stream_set_type)(void* ctx,
+				       const xtce_rate_in_stream_set_type* v);
+	/* Sees each `RateInStreamType` element. */
+	int (*rate_in_stream_type)(void* ctx,
+				   const xtce_rate_in_stream_type* v);
+	/* Sees each `RateInStreamWithStreamNameType` element. */
+	int (*rate_in_stream_with_stream_name_type)(void* ctx,
+		const xtce_rate_in_stream_with_stream_name_type* v);
+	/* Sees each `ReceivedVerifierType` element. */
+	int (*received_verifier_type)(void* ctx,
+				      const xtce_received_verifier_type* v);
+	/* Sees each `ReferenceTimeType` element. */
+	int (*reference_time_type)(void* ctx,
+				   const xtce_reference_time_type* v);
+	/* Sees each `RelativeTimeArgumentType` element. */
+	int (*relative_time_argument_type)(void* ctx,
+		const xtce_relative_time_argument_type* v);
+	/* Sees each `RelativeTimeParameterType` element. */
+	int (*relative_time_parameter_type)(void* ctx,
+		const xtce_relative_time_parameter_type* v);
+	/* Sees each `RepeatType` element. */
+	int (*repeat_type)(void* ctx, const xtce_repeat_type* v);
+	/* Sees each `RestrictionCriteriaType` element. */
+	int (*restriction_criteria_type)(void* ctx,
+		const xtce_restriction_criteria_type* v);
+	/* Sees each `SentFromRangeVerifierType` element. */
+	int (*sent_from_range_verifier_type)(void* ctx,
+		const xtce_sent_from_range_verifier_type* v);
+	/* Sees each `SequenceContainerType` element. */
+	int (*sequence_container_type)(void* ctx,
+				       const xtce_sequence_container_type* v);
+	/* Sees each `ServiceRefType` element. */
+	int (*service_ref_type)(void* ctx, const xtce_service_ref_type* v);
+	/* Sees each `ServiceSetType` element. */
+	int (*service_set_type)(void* ctx, const xtce_service_set_type* v);
+	/* Sees each `ServiceType` element. */
+	int (*service_type)(void* ctx, const xtce_service_type* v);
+	/* Sees each `SignificanceType` element. */
+	int (*significance_type)(void* ctx, const xtce_significance_type* v);
+	/* Sees each `SizeInBitsFixedType` element. */
+	int (*size_in_bits_fixed_type)(void* ctx,
+				       const xtce_size_in_bits_fixed_type* v);
+	/* Sees each `SizeInBitsType` element. */
+	int (*size_in_bits_type)(void* ctx, const xtce_size_in_bits_type* v);
+	/* Sees each `SpaceSystemType` element. */
+	int (*space_system_type)(void* ctx, const xtce_space_system_type* v);
+	/* Sees each `SplineCalibratorType` element. */
+	int (*spline_calibrator_type)(void* ctx,
+				      const xtce_spline_calibrator_type* v);
+	/* Sees each `SplinePointType` element. */
+	int (*spline_point_type)(void* ctx, const xtce_spline_point_type* v);
+	/* Sees each `StreamRefType` element. */
+	int (*stream_ref_type)(void* ctx, const xtce_stream_ref_type* v);
+	/* Sees each `StreamSegmentEntryType` element. */
+	int (*stream_segment_entry_type)(void* ctx,
+		const xtce_stream_segment_entry_type* v);
+	/* Sees each `StreamSetType` element. */
+	int (*stream_set_type)(void* ctx, const xtce_stream_set_type* v);
+	/* Sees each `StringAlarmLevelType` element. */
+	int (*string_alarm_level_type)(void* ctx,
+				       const xtce_string_alarm_level_type* v);
+	/* Sees each `StringAlarmListType` element. */
+	int (*string_alarm_list_type)(void* ctx,
+				      const xtce_string_alarm_list_type* v);
+	/* Sees each `StringAlarmType` element. */
+	int (*string_alarm_type)(void* ctx, const xtce_string_alarm_type* v);
+	/* Sees each `StringArgumentType` element. */
+	int (*string_argument_type)(void* ctx,
+				    const xtce_string_argument_type* v);
+	/* Sees each `StringContextAlarmListType` element. */
+	int (*string_context_alarm_list_type)(void* ctx,
+		const xtce_string_context_alarm_list_type* v);
+	/* Sees each `StringContextAlarmType` element. */
+	int (*string_context_alarm_type)(void* ctx,
+		const xtce_string_context_alarm_type* v);
+	/* Sees each `StringDataEncodingType` element. */
+	int (*string_data_encoding_type)(void* ctx,
+		const xtce_string_data_encoding_type* v);
+	/* Sees each `StringParameterType` element. */
+	int (*string_parameter_type)(void* ctx,
+				     const xtce_string_parameter_type* v);
+	/* Sees each `SyncPatternType` element. */
+	int (*sync_pattern_type)(void* ctx, const xtce_sync_pattern_type* v);
+	/* Sees each `TelemetryMetaDataType` element. */
+	int (*telemetry_meta_data_type)(void* ctx,
+					const xtce_telemetry_meta_data_type* v);
+	/* Sees each `TermType` element. */
+	int (*term_type)(void* ctx, const xtce_term_type* v);
+	/* Sees each `TimeAlarmRangesType` element. */
+	int (*time_alarm_ranges_type)(void* ctx,
+				      const xtce_time_alarm_ranges_type* v);
+	/* Sees each `TimeAlarmType` element. */
+	int (*time_alarm_type)(void* ctx, const xtce_time_alarm_type* v);
+	/* Sees each `TimeAssociationType` element. */
+	int (*time_association_type)(void* ctx,
+				     const xtce_time_association_type* v);
+	/* Sees each `TimeContextAlarmListType` element. */
+	int (*time_context_alarm_list_type)(void* ctx,
+		const xtce_time_context_alarm_list_type* v);
+	/* Sees each `TimeContextAlarmType` element. */
+	int (*time_context_alarm_type)(void* ctx,
+				       const xtce_time_context_alarm_type* v);
+	/* Sees each `ToStringType` element. */
+	int (*to_string_type)(void* ctx, const xtce_to_string_type* v);
+	/* Sees each `TransferredToRangeVerifierType` element. */
+	int (*transferred_to_range_verifier_type)(void* ctx,
+		const xtce_transferred_to_range_verifier_type* v);
+	/* Sees each `TransmissionConstraintListType` element. */
+	int (*transmission_constraint_list_type)(void* ctx,
+		const xtce_transmission_constraint_list_type* v);
+	/* Sees each `TransmissionConstraintType` element. */
+	int (*transmission_constraint_type)(void* ctx,
+		const xtce_transmission_constraint_type* v);
+	/* Sees each `TriggerSetType` element. */
+	int (*trigger_set_type)(void* ctx, const xtce_trigger_set_type* v);
+	/* Sees each `TriggeredMathOperationType` element. */
+	int (*triggered_math_operation_type)(void* ctx,
+		const xtce_triggered_math_operation_type* v);
+	/* Sees each `UnitSetType` element. */
+	int (*unit_set_type)(void* ctx, const xtce_unit_set_type* v);
+	/* Sees each `UnitType` element. */
+	int (*unit_type)(void* ctx, const xtce_unit_type* v);
+	/* Sees each `ValidFloatRangeSetType` element. */
+	int (*valid_float_range_set_type)(void* ctx,
+		const xtce_valid_float_range_set_type* v);
+	/* Sees each `ValidIntegerRangeSetType` element. */
+	int (*valid_integer_range_set_type)(void* ctx,
+		const xtce_valid_integer_range_set_type* v);
+	/* Sees each `ValueEnumerationType` element. */
+	int (*value_enumeration_type)(void* ctx,
+				      const xtce_value_enumeration_type* v);
+	/* Sees each `VariableFrameStreamType` element. */
+	int (*variable_frame_stream_type)(void* ctx,
+		const xtce_variable_frame_stream_type* v);
+	/* Sees each `VariableFrameSyncStrategyType` element. */
+	int (*variable_frame_sync_strategy_type)(void* ctx,
+		const xtce_variable_frame_sync_strategy_type* v);
+	/* Sees each `VariableStringType` element. */
+	int (*variable_string_type)(void* ctx,
+				    const xtce_variable_string_type* v);
+	/* Sees each `VerifierSetType` element. */
+	int (*verifier_set_type)(void* ctx, const xtce_verifier_set_type* v);
+	/* Sees each `XORType` element. */
+	int (*xor_type)(void* ctx, const xtce_xor_type* v);
 } xtce_observer;
 /* @generated-end: the XTCE tree */
 

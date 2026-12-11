@@ -26,7 +26,9 @@ use crate::packet::PacketError;
 use num_traits::ToPrimitive;
 use tcsxtce::flat::text::Text;
 
-use crate::dynxtce::interp::{self, CodecError, Look, Val, Values, Workspace};
+use crate::dynxtce::interp::{
+    self, assign, CodecError, Look, Val, Values, Workspace,
+};
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
 };
@@ -1232,48 +1234,6 @@ fn shape(v: &Val) -> String {
         Val::Big(_) => "w".into(),
         Val::Maybe(b, _) => format!("?{}", shape(b)),
         x => format!("{:?}", std::mem::discriminant(x)),
-    }
-}
-
-/// Copies a value into storage that has the room for it, keeping the
-/// storage's buffers.
-///
-/// # Arguments
-///
-/// * `dst` - The storage.
-/// * `src` - The value.
-fn assign(dst: &mut Val, src: &Val) {
-    match (dst, src) {
-        (Val::Str(a), Val::Str(b)) => {
-            a.clear();
-            a.push_str(b);
-        }
-        (Val::Bytes(a), Val::Bytes(b)) => {
-            a.clear();
-            a.extend_from_slice(b);
-        }
-        (Val::Big(a), Val::Big(b)) => **a = **b,
-        (Val::Agg(a), Val::Agg(b)) => {
-            for (x, y) in a.iter_mut().zip(b) {
-                assign(x, y);
-            }
-        }
-        (Val::Maybe(a, ap), Val::Maybe(b, bp)) => {
-            *ap = *bp;
-            if *bp {
-                assign(a, b);
-            }
-        }
-        (Val::Arr(a, n), Val::Arr(b, m)) => {
-            while a.len() < *m {
-                a.push(b[a.len()].clone());
-            }
-            for (x, y) in a.iter_mut().zip(&b[..*m]) {
-                assign(x, y);
-            }
-            *n = *m;
-        }
-        (d, s) => *d = s.clone(),
     }
 }
 
