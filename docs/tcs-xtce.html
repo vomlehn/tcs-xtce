@@ -3103,7 +3103,8 @@ UTF-8. In the demo, <tt class="docutils literal">Reply</tt> has <tt class="docut
 <dd>An <tt class="docutils literal">IntegerDataEncoding</tt> (zero is false, anything else true), or a
 <tt class="docutils literal">StringDataEncoding</tt> in any of the layouts above, which holds
 <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt> (<tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt> by
-default). Encoding writes the string for the value. Decoding fails
+default, or <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">boolean-strings:green-book</span></tt>: see <a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). Encoding writes the string for the value. Decoding fails
 with <tt class="docutils literal">OutOfRange</tt> for any other string; a fixed field's content ends
 at its terminator, so bytes after it don't matter. The two strings
 must differ and fit the encoding. In the demo, <tt class="docutils literal">Reply</tt> has
@@ -5141,7 +5142,9 @@ argument types under <a class="reference internal" href="#supported-xtce">Suppor
 <ol class="arabic simple" start="39">
 <li><p id="reading-contradictory-39"><strong>The default</strong> <tt class="docutils literal">oneStringValue</tt> <strong>and</strong> <tt class="docutils literal">zeroStringValue</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). tcs-xtce follows the schema: <tt class="docutils literal">True</tt> and
-<tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:green-book</span></tt> takes the Element
+Description's <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt>.</p>
 </li>
 <li><p id="reading-contradictory-40"><strong>What an</strong> <tt class="docutils literal">Epoch</tt> <strong>may be</strong> (<a class="reference external" href="xtce-issues.html#contradictory-40">contradictory 40</a>). tcs-xtce
 follows the schema: an <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt>, <tt class="docutils literal">UNIX</tt>,
@@ -5764,6 +5767,16 @@ such a value isn't normal.</td>
 <td>It leaves it after as many as its <tt class="docutils literal">minViolations</tt>, as the
 schema's annotation says, and as XTCE 1.2, which has no default,
 has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">boolean-strings</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt> is <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, as every version of
+the schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
 </tr>
 </tbody>
 </table>

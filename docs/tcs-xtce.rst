@@ -2766,7 +2766,8 @@ Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
    ``StringDataEncoding`` in any of the layouts above, which holds
    ``oneStringValue`` or ``zeroStringValue`` (``True`` and ``False`` by
-   default). Encoding writes the string for the value. Decoding fails
+   default, or ``true`` and ``false`` with ``--resolve-open
+   boolean-strings:green-book``: see `contradictory 39`_). Encoding writes the string for the value. Decoding fails
    with ``OutOfRange`` for any other string; a fixed field's content ends
    at its terminator, so bytes after it don't matter. The two strings
    must differ and fit the encoding. In the demo, ``Reply`` has
@@ -4901,7 +4902,9 @@ Types and encodings
 
     **The default** ``oneStringValue`` **and** ``zeroStringValue``
     (`contradictory 39`_). tcs-xtce follows the schema: ``True`` and
-    ``False`` by default (see Booleans under `Supported XTCE`_).
+    ``False`` by default (see Booleans under `Supported XTCE`_);
+    ``--resolve-open boolean-strings:green-book`` takes the Element
+    Description's ``true`` and ``false``.
 40. .. _reading-contradictory-40:
 
     **What an** ``Epoch`` **may be** (`contradictory 40`_). tcs-xtce
@@ -5653,6 +5656,14 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * - ``boolean-strings``
+     - ``schema``
+     - A boolean held as a string without ``oneStringValue`` or
+       ``zeroStringValue`` is ``True`` or ``False``, as every version of
+       the schema says (`contradictory 39`_).
+   * -
+     - ``green-book``
+     - It is ``true`` or ``false``, as the Element Description says.
 
 Documents written for other implementations
 -------------------------------------------

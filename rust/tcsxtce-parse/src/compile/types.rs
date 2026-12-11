@@ -903,8 +903,14 @@ impl Compiler<'_> {
         }
         if vt.kind == "bool" {
             let (one, zero) = t.bool_strings();
-            vt.one_string = one.unwrap_or("True").into();
-            vt.zero_string = zero.unwrap_or("False").into();
+            // The schema's defaults are True and False; the Element
+            // Description's true and false (contradictory 39).
+            let (d1, d0) = match self.resolve.get("boolean-strings") {
+                "green-book" => ("true", "false"),
+                _ => ("True", "False"),
+            };
+            vt.one_string = one.unwrap_or(d1).into();
+            vt.zero_string = zero.unwrap_or(d0).into();
             if matches!(vt.enc, Encoding::String(_)) {
                 check_bool_strings(&vt, &where_)?;
             }
