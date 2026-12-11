@@ -542,8 +542,7 @@ fn poly_min(p: &Polynomial, a: f64, b: f64) -> Option<f64> {
 /// of undefined 14 round differently: a float held as an integer without
 /// a calibrator, rounded towards zero by one and half away from zero by
 /// the other; a calibrated integer whose calibrated value can be
-/// negative, worked out exactly for a polynomial calibrator; and a
-/// calibrated value whose raw integer encoding can be negative.
+/// negative, worked out exactly for a polynomial calibrator.
 ///
 /// # Arguments
 ///
@@ -562,10 +561,6 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
         ("float", None) => Some(
             "a float held as an integer is rounded towards zero by one \
              reading and half away from zero by another",
-        ),
-        ("float" | "int", Some(_)) if lo < BigInt::zero() => Some(
-            "its raw integer encoding can be negative, which one reading \
-             rounds half up and another half away from zero",
         ),
         ("int", Some(Calibrator::Poly(p))) => {
             let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);

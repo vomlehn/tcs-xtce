@@ -221,6 +221,13 @@ fn rounding_rejects_only_values_the_readings_round_apart() {
     let float = r#"<FloatParameterType name="T"><IntegerDataEncoding
         sizeInBits="8"/></FloatParameterType>"#;
     assert_rejected(&one_param(float, ""), reject);
+    // A raw value that can be negative is rounded alike if the
+    // calibrated value can't be.
+    let signed = calibrated(&[(1000.0, 0), (1.0, 1)]).replace(
+        r#"<IntegerDataEncoding sizeInBits="8">"#,
+        r#"<IntegerDataEncoding sizeInBits="8" encoding="twosComplement">"#,
+    );
+    assert_eq!(resolved(&one_param(&signed, ""), reject), Ok(()));
 }
 
 /// Builds a mission whose container P holds entries.

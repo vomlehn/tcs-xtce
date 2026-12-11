@@ -5649,8 +5649,7 @@ The issues, each with its resolutions, the default first:
    * -
      - ``reject``
      - A float held as an integer without a calibrator is rejected; so
-       is a calibrated value whose raw integer encoding can be negative,
-       and a calibrated integer whose value can be negative, worked out
+       is a calibrated integer whose value can be negative, worked out
        exactly for a polynomial calibrator over the raw values, and
        assumed of any other calibrator.
    * - ``valid-range``
