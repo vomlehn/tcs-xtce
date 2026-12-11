@@ -79,8 +79,7 @@ define XTCE say nothing, can be read more than one way or contradict each
 other, and how tcs-xtce reads each; and
 [`docs/xtce-implementation-issues.rst`](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html),
 where other tools that read XTCE, such as Yamcs and space_packet_parser,
-depart from those documents, and how tcs-xtce reads a document written for
-one of them; and
+depart from those documents; and
 [`docs/xtce-extensions.rst`](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html),
 the extensions those tools make to XTCE, and what tcs-xtce does with each.
 
@@ -94,19 +93,97 @@ The plan, shared with [tcspecial](https://github.com/vomlehn/tcspecial) and
 > **Note:** integration with cFS and F´ is a work in progress. None of it is
 > built yet, and the plan may change as it is.
 
-| Directory     | Contents |
-|---------------|----------|
-| `references/` | Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus `xml.xsd` and `catalog.xml` for offline validation |
-| `rust/`       | `tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a mission's XTCE into packet codecs (`rust/src`, on the reader and model in `rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate, the packet runtime that generated Rust uses |
-| `cpp/`        | `tcsxtce.h`, the one header of the two C/C++ libraries, built from Rust: `libtcsxtce`, the packet runtime (`rust/tcsxtce-c`), and `libtcsxtce-parse` (`rust/tcsxtce-parse-c`), which reads XTCE into a tree of C structs or by typed callbacks, computes digests and is the run-time codec; and their C and C++ tests |
-| `python/`     | Two Python distributions (3.10+), each only a bridge to a Rust crate through its extension module, with a `README-pypi.md` for its PyPI page: `tcsxtce`, the packet runtime that generated Python uses (`python/pyproject.toml`; the `tcsxtce` crate, through `tcsxtce._native`, from `rust/tcsxtce-python`), and `tcsxtce-parse` (the root `pyproject.toml`; the `tcsxtce-parse` crate, through `tcsxtce_parse._native`, from `rust/tcsxtce-parse-python`), whose `tcsxtce_parse` package reads XTCE into a tree or with typed callbacks, writes it, runs the run-time codec and computes the digest; its XML binding is generated from the XSD by `rust/tcs-xtce-binding` |
-| `tests/`      | The demo mission, packet vectors and the cross-language checks; `make` generates the schema-coverage samples into `tests/samples/` |
-| `editor/`     | `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as written, and converts between versions |
-| `docs/`       | The manuals, `manual.rst`, `tcs-xtce.rst` and `tcs-xtcee.rst`, and the designs, `design.rst`, `tcs-xtce-design.rst` and `tcs-xtcee-design.rst` |
-| `bin/`        | `install-tools`, which `make install-tools` runs: it installs what building, testing and packaging need, with apt-get or dnf |
-| `examples/`   | Example XTCE files and a program per language that uses the code generated from them (start with `simple-string`) |
+**The repository's directories**
 
-Table: The repository's directories
+<dl id="directories">
+
+<dt><code>references/</code></dt>
+<dd>
+
+Downloaded XTCE documents: `SpaceSystem.xsd`, `XTCE.pdf`, `VERSION`, plus
+`xml.xsd` and `catalog.xml` for offline validation
+
+</dd>
+
+<dt><code>rust/</code></dt>
+<dd>
+
+`tcs-xtce` Rust crate, with the `tcs-xtce` command, the parser that compiles a
+mission's XTCE into packet codecs (`rust/src`, on the reader and model in
+`rust/tcsxtce-parse`), and `xtce-digest` (an MD5 digest of what an XTCE
+document means, to spot changes); and in `rust/tcsxtce/` the `tcsxtce` crate,
+the packet runtime that generated Rust uses
+
+</dd>
+
+<dt><code>cpp/</code></dt>
+<dd>
+
+`tcsxtce.h`, the one header of the two C/C++ libraries, built from Rust:
+`libtcsxtce`, the packet runtime (`rust/tcsxtce-c`), and `libtcsxtce-parse`
+(`rust/tcsxtce-parse-c`), which reads XTCE into a tree of C structs or by
+typed callbacks, computes digests and is the run-time codec; and their C and
+C++ tests
+
+</dd>
+
+<dt><code>python/</code></dt>
+<dd>
+
+Two Python distributions (3.10+), each only a bridge to a Rust crate through
+its extension module, with a `README-pypi.md` for its PyPI page: `tcsxtce`,
+the packet runtime that generated Python uses (`python/pyproject.toml`; the
+`tcsxtce` crate, through `tcsxtce._native`, from `rust/tcsxtce-python`), and
+`tcsxtce-parse` (the root `pyproject.toml`; the `tcsxtce-parse` crate, through
+`tcsxtce_parse._native`, from `rust/tcsxtce-parse-python`), whose
+`tcsxtce_parse` package reads XTCE into a tree or with typed callbacks, writes
+it, runs the run-time codec and computes the digest; its XML binding is
+generated from the XSD by `rust/tcs-xtce-binding`
+
+</dd>
+
+<dt><code>tests/</code></dt>
+<dd>
+
+The demo mission, packet vectors and the cross-language checks; `make`
+generates the schema-coverage samples into `tests/samples/`
+
+</dd>
+
+<dt><code>editor/</code></dt>
+<dd>
+
+`tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE
+version (1.1, 1.2 or 1.3), its comments and layout as written, and converts
+between versions
+
+</dd>
+
+<dt><code>docs/</code></dt>
+<dd>
+
+The manuals, `manual.rst`, `tcs-xtce.rst` and `tcs-xtcee.rst`, and the
+designs, `design.rst`, `tcs-xtce-design.rst` and `tcs-xtcee-design.rst`
+
+</dd>
+
+<dt><code>bin/</code></dt>
+<dd>
+
+`install-tools`, which `make install-tools` runs: it installs what building,
+testing and packaging need, with apt-get or dnf
+
+</dd>
+
+<dt><code>examples/</code></dt>
+<dd>
+
+Example XTCE files and a program per language that uses the code generated
+from them (start with `simple-string`)
+
+</dd>
+
+</dl>
 
 ## Installing
 
@@ -538,8 +615,7 @@ dual licensed as above, without any additional terms or conditions.
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
-  where other tools that read XTCE depart from those documents, and how
-  tcs-xtce reads a document written for one of them.
+  where other tools that read XTCE depart from those documents.
 * [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
   what other tools that read XTCE add to it, and what tcs-xtce does with
   each.

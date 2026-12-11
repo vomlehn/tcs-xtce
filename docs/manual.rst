@@ -60,8 +60,7 @@ manual of its own:
 
 `Issues with other XTCE implementations <xtce-implementation-issues.html>`__
     Where other tools that read XTCE, Yamcs, space_packet_parser and the
-    documents written for them, depart from XTCE's documents, and how
-    tcs-xtce reads documents written for each.
+    documents written for them, depart from XTCE's documents.
 
 `Extensions to XTCE in other implementations <xtce-extensions.html>`__
     The constructs other tools that read XTCE add to it, through

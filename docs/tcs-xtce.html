@@ -4608,8 +4608,7 @@ these points, numbered through each kind (as in &quot;undefined 33&quot; or
 the documents say and every place in the OMG specifications, their
 schemas and the CCSDS documents where the point appears. This section
 says what tcs-xtce does about each. Where another implementation of XTCE
-departs from these documents, <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says how, and how tcs-xtce reads
-documents written for it.</p>
+departs from these documents, <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says how.</p>
 <p>The tools that read XTCE differ in all three. tcs-xtce follows, in order:</p>
 <ol class="arabic simple">
 <li>the XTCE specification (OMG XTCE 1.3 and its schema) and the CCSDS
@@ -5759,8 +5758,8 @@ such a value isn't normal.</td>
 <h2><a class="toc-backref" href="#toc-entry-47">Documents written for other implementations</a></h2>
 <p>Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
 the Element Description say, and documents written for them rely on it.
-<a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, the XTCE
-statement or issue it bears on, and how tcs-xtce reads such a document.
+<a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, and the XTCE
+statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
 --resolve-open=fixed-value-short:refuse,base-type:yamcs
@@ -5776,6 +5775,165 @@ refuse that tcs-xtce supports, such as integers of more than 64 bits,
 <tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte boundary. XTCE Tools
 (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't been
 compared with them.</p>
+<p>The tables below give, for each departure that page lists, how tcs-xtce
+reads a document written for that tool. Each departure is named as the
+page names it.</p>
+<table border="1" class="docutils">
+<caption>How tcs-xtce reads Yamcs's departures</caption>
+<colgroup>
+<col width="35%" />
+<col width="65%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Departure (<a class="reference external" href="xtce-implementation-issues.html#yamcs">Yamcs</a>)</th>
+<th class="head">What tcs-xtce does</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><tt class="docutils literal">bitOrder</tt> is never read</td>
+<td>Follows the Element Description, and doesn't copy this, as it
+departs from XTCE.</td>
+</tr>
+<tr><td><tt class="docutils literal">byteOrder</tt> only on integers and floats, and no byte order list</td>
+<td>Reads byte order lists.</td>
+</tr>
+<tr><td>Little-endian fields laid out as C bit fields</td>
+<td>Offers no part of this layout, as it departs from XTCE.</td>
+</tr>
+<tr><td>Fields of both byte orders in one byte overwrite each other</td>
+<td>Doesn't copy this.</td>
+</tr>
+<tr><td>Strings and binary on byte boundaries; a size tag's byte order</td>
+<td>Places strings and binary anywhere, and doesn't copy the size
+tag's order.</td>
+</tr>
+<tr><td>Character sets and byte order marks</td>
+<td>Takes Yamcs's reading of the open point, which of the mark and
+<tt class="docutils literal">byteOrder</tt> wins (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>), with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">byte-order-mark:big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt> big endian
+too, with its mark. Always writes the mark and refuses a string
+without one, and refuses a character set the schema doesn't list.
+Doesn't copy Java's marks, as they depart from XTCE.</td>
+</tr>
+<tr><td>A container's <tt class="docutils literal">BinaryEncoding</tt></td>
+<td>Pads the command to its container's <tt class="docutils literal">SizeInBits</tt>, and doesn't
+copy this, as it departs from XTCE.</td>
+</tr>
+<tr><td><tt class="docutils literal">FixedValueEntry</tt></td>
+<td>Takes Yamcs's refusal of a value with fewer bits than its size, a
+reading of <a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">fixed-value-short:refuse</span></tt>.</td>
+</tr>
+<tr><td>Sizes and formats</td>
+<td>Supports integers of more than 64 bits, <tt class="docutils literal">BCD</tt> and
+<tt class="docutils literal">packedBCD</tt>, and doesn't copy the 48-bit MIL-STD-1750A read.</td>
+</tr>
+<tr><td><tt class="docutils literal">RelativeTimeParameterType</tt> is skipped</td>
+<td>Supports relative times.</td>
+</tr>
+<tr><td>Booleans held as strings</td>
+<td>Refuses any string but the two the schema gives (<a class="reference external" href="#reading-undefined-13">its reading</a> of <a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>).</td>
+</tr>
+<tr><td>Rounding to an integer</td>
+<td>Does the same by default (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>).</td>
+</tr>
+<tr><td>The size of a string</td>
+<td>Reads it the same way: the size tag and terminator are inside
+<tt class="docutils literal">maxSizeInBits</tt> (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>).</td>
+</tr>
+<tr><td>Inheriting through <tt class="docutils literal">baseType</tt></td>
+<td>Takes Yamcs's reading, the schema's side of <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>,
+with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type:yamcs</span></tt>.</td>
+</tr>
+<tr><td>Instance 0</td>
+<td>Neither of the <tt class="docutils literal"><span class="pre">instance-zero</span></tt> resolutions copies both of
+Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).</td>
+</tr>
+<tr><td>Relative paths searched upward</td>
+<td>Follows the Element Description, so a document written for Yamcs
+needs an absolute path or one from the SpaceSystem the reference
+is in. Doesn't copy this, as it departs from XTCE.</td>
+</tr>
+<tr><td>A meta-command always extends its base's container</td>
+<td>Takes Yamcs's reading of the first of the points of
+<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>, a <tt class="docutils literal">CommandContainer</tt> without a
+<tt class="docutils literal">BaseContainer</tt> extending its base's, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-base:yamcs</span></tt>.</td>
+</tr>
+<tr><td>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></td>
+<td>Takes Yamcs's reading of the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>) with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt>.</td>
+</tr>
+<tr><td>Extensions</td>
+<td><a class="reference external" href="xtce-extensions.html#yamcs">Extensions to XTCE in other implementations</a> says what tcs-xtce does with
+each.</td>
+</tr>
+</tbody>
+</table>
+<table border="1" class="docutils">
+<caption>How tcs-xtce reads space_packet_parser's departures</caption>
+<colgroup>
+<col width="35%" />
+<col width="65%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Departure (<a class="reference external" href="xtce-implementation-issues.html#space-packet-parser">space_packet_parser</a>)</th>
+<th class="head">What tcs-xtce does</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><tt class="docutils literal">bitOrder</tt> is ignored</td>
+<td>As for Yamcs: doesn't copy this, as it departs from XTCE.</td>
+</tr>
+<tr><td>Little-endian values reversed as bit strings</td>
+<td>Takes this reading of <a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">little-endian:spp</span></tt>, for most significant bit first values only,
+since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>. With it and
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:byte-order</span></tt>
+(<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>), tcs-xtce gives the values
+space_packet_parser gave for every most significant bit first
+packet of <tt class="docutils literal">tests/interop</tt>.</td>
+</tr>
+<tr><td>No byte order mark</td>
+<td>Doesn't copy this, as it departs from XTCE.</td>
+</tr>
+</tbody>
+</table>
+<p><tt class="docutils literal">make <span class="pre">samples-check</span></tt> reads the public documents that page lists, and
+<tt class="docutils literal">tests/external/expected.txt</tt> records what tcs-xtce makes of each, with
+the default resolutions.</p>
+<table border="1" class="docutils">
+<caption>What tcs-xtce makes of the public documents' departures</caption>
+<colgroup>
+<col width="35%" />
+<col width="65%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Departure (<a class="reference external" href="xtce-implementation-issues.html#public-documents">Public documents</a>)</th>
+<th class="head">What tcs-xtce does</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></td>
+<td>Refuses the packets that use it as unsupported.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">yamcs/strings-cmd.xml</span></tt></td>
+<td>Refuses both commands as unsupported.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">yamcs-examples/pus20.xml</span></tt></td>
+<td>Doesn't compile the document alone, and
+<tt class="docutils literal">tests/external/missions.txt</tt> leaves it out of the PUS mission,
+which it would otherwise leave uncompiled.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">yamcs-examples/packet-viewer.xml</span></tt>, <tt class="docutils literal"><span class="pre">yamcs-quickstart/xtce.xml</span></tt></td>
+<td>Compiles neither document.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">yamcs-cfs/CFE_EVS.xml</span></tt></td>
+<td>Compiles neither the document nor the <tt class="docutils literal"><span class="pre">cfs-evs</span></tt> mission of
+<tt class="docutils literal">missions.txt</tt>.</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div class="section" id="how-the-implementations-compare">
 <h2><a class="toc-backref" href="#toc-entry-48">How the implementations compare</a></h2>
