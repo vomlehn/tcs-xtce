@@ -4949,7 +4949,8 @@ rounds the value written to the field's precision first.</p>
 </li>
 <li><p id="reading-undefined-50"><strong>Ordering enumerations</strong> (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>). tcs-xtce orders a label of
 one raw value by that value, and refuses <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
-<tt class="docutils literal">&gt;=</tt> with a label of several.</p>
+<tt class="docutils literal">&gt;=</tt> with a label of several; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">enum-order:first-value</span></tt> orders that one by its first value.</p>
 </li>
 </ol>
 </div>
@@ -5884,6 +5885,16 @@ encoding holds, as the schema's &quot;truncated&quot; to its size may mean,
 so a 32-bit float that holds <tt class="docutils literal">0.1</tt> equals it. This is for a value
 compared as its field holds it: a raw value, or one without a
 calibrator. A value the encoding can't hold is refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-order</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> with a label that stands for more
+than one raw value are refused (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-value</span></tt></td>
+<td>Such a label orders as the <tt class="docutils literal">value</tt> of its first <tt class="docutils literal">Enumeration</tt>
+in the list.</td>
 </tr>
 </tbody>
 </table>

@@ -982,3 +982,31 @@ fn a_float_is_compared_at_its_fields_precision_on_request() {
     assert!(!y_of("float-compare:double"));
     assert!(y_of("float-compare:encoded"));
 }
+
+#[test]
+fn a_label_of_several_values_orders_by_its_first_on_request() {
+    // Nothing says how such a label orders (undefined 50). OFF is raw 0
+    // and 9, its first Enumeration 0, so M > OFF is M > 0.
+    let text = LABELLED.replace(
+        r#"<Comparison parameterRef="M" value="ON"/>"#,
+        r#"<Comparison parameterRef="M" comparisonOperator="&gt;"
+          value="OFF"/>"#,
+    );
+    let why = refusal(&text);
+    assert!(why.contains("enum-order:first-value"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-order:first-value"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    for (raw, want) in [(0, None), (3, Some(Datum::Int(7)))] {
+        let mut scratch = m.scratch();
+        let data: &[u8] = if raw == 0 { &[0] } else { &[3, 7] };
+        m.unpack(p, data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), want, "raw {raw}");
+    }
+}

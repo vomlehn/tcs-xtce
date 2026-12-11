@@ -2337,11 +2337,23 @@ impl Compiler<'_> {
         } else {
             Vec::new()
         };
-        if spans.len() > 1 || spans.first().is_some_and(|(lo, hi)| lo != hi) {
+        // Nothing says how a label of several raw values orders
+        // (undefined 50): refused, or by its first Enumeration's value,
+        // which the value read from it is.
+        let by_first = self.resolve.get("enum-order") == "first-value"
+            && op != "=="
+            && op != "!=";
+        if !by_first
+            && (spans.len() > 1
+                || spans.first().is_some_and(|(lo, hi)| lo != hi))
+        {
             if op != "==" && op != "!=" {
                 return unsupported(format!(
                     "{where_}: {op} with label {} of {pkey}, which stands \
-                     for more than one raw value",
+                     for more than one raw value, so it has no one place \
+                     in their order; compare with == or !=, or give \
+                     --resolve-open enum-order:first-value to order it by \
+                     the value of its first Enumeration",
                     repr(text)
                 ));
             }

@@ -4685,7 +4685,8 @@ Alarms, algorithms and names
 
     **Ordering enumerations** (`undefined 50`_). tcs-xtce orders a label of
     one raw value by that value, and refuses ``<``, ``<=``, ``>`` and
-    ``>=`` with a label of several.
+    ``>=`` with a label of several; ``--resolve-open
+    enum-order:first-value`` orders that one by its first value.
 
 Ambiguous
 ---------
@@ -5755,6 +5756,14 @@ The issues, each with its resolutions, the default first:
        so a 32-bit float that holds ``0.1`` equals it. This is for a value
        compared as its field holds it: a raw value, or one without a
        calibrator. A value the encoding can't hold is refused.
+   * - ``enum-order``
+     - ``refuse``
+     - ``<``, ``<=``, ``>`` and ``>=`` with a label that stands for more
+       than one raw value are refused (`undefined 50`_).
+   * -
+     - ``first-value``
+     - Such a label orders as the ``value`` of its first ``Enumeration``
+       in the list.
 
 Documents written for other implementations
 -------------------------------------------
