@@ -454,6 +454,9 @@ pub struct Compiler<'a> {
     pub streams: Table<(Key, &'a x::StreamSetChoice)>,
     /// The services.
     pub services: Table<(Key, &'a x::ServiceType)>,
+    /// Each SpaceSystem's aliases: (its key, a nameSpace, an alias) -> the
+    /// keys of what has that alias there.
+    pub aliases: HashMap<(Key, String, String), Vec<Key>>,
     /// The hooks for the custom algorithms used, by (kind, name).
     pub hooks: HashMap<(String, String), Shared<Hook>>,
     /// The order the hooks were made in.
@@ -626,6 +629,7 @@ impl<'a> Compiler<'a> {
             algorithms: Table::default(),
             streams: Table::default(),
             services: Table::default(),
+            aliases: HashMap::new(),
             hooks: HashMap::new(),
             hook_order: Vec::new(),
             mcs: Table::default(),
@@ -938,6 +942,7 @@ impl<'a> Compiler<'a> {
             for sv in &sset.service {
                 let key =
                     names.unique(self, &path, "services", &sv.name, sv.at)?;
+                self.alias(&key, sv.alias_set.as_ref());
                 self.services.insert(key, (path.clone(), sv));
             }
         }
@@ -985,6 +990,17 @@ impl<'a> Compiler<'a> {
                     let at = mission::algorithm_at(ch);
                     let key =
                         names.unique(self, &path, "algorithms", name, at)?;
+                    self.alias(
+                        &key,
+                        match ch {
+                            x::AlgorithmSetChoice::CustomAlgorithm(a) => {
+                                a.alias_set.as_ref()
+                            }
+                            x::AlgorithmSetChoice::MathAlgorithm(a) => {
+                                a.alias_set.as_ref()
+                            }
+                        },
+                    );
                     self.algorithms.insert(key, (path.clone(), ch));
                 }
             }
@@ -998,6 +1014,7 @@ impl<'a> Compiler<'a> {
                         t.name(),
                         t.at(),
                     )?;
+                    self.alias(&key, t.aliases());
                     self.ptypes.insert(key, (path.clone(), t));
                 }
             }
@@ -1011,6 +1028,7 @@ impl<'a> Compiler<'a> {
                             &p.name,
                             p.at,
                         )?;
+                        self.alias(&key, p.alias_set.as_ref());
                         self.params.insert(key, (path.clone(), p));
                     }
                 }
@@ -1024,6 +1042,20 @@ impl<'a> Compiler<'a> {
                     };
                     let at = mission::stream_at(ch);
                     let key = names.unique(self, &path, "streams", name, at)?;
+                    self.alias(
+                        &key,
+                        match ch {
+                            x::StreamSetChoice::FixedFrameStream(s) => {
+                                s.alias_set.as_ref()
+                            }
+                            x::StreamSetChoice::VariableFrameStream(s) => {
+                                s.alias_set.as_ref()
+                            }
+                            x::StreamSetChoice::CustomStream(s) => {
+                                s.alias_set.as_ref()
+                            }
+                        },
+                    );
                     if is_tm {
                         self.streams.insert(key, (path.clone(), ch));
                     }
@@ -1035,6 +1067,7 @@ impl<'a> Compiler<'a> {
                 for m in &ms.message {
                     let key =
                         names.unique(self, &path, "messages", &m.name, m.at)?;
+                    self.alias(&key, m.alias_set.as_ref());
                     self.messages.insert(key, (path.clone(), m));
                 }
             }
@@ -1047,6 +1080,7 @@ impl<'a> Compiler<'a> {
                         &sc.name,
                         sc.at,
                     )?;
+                    self.alias(&key, sc.alias_set.as_ref());
                     self.containers.insert(key, (path.clone(), sc));
                 }
             }
@@ -1062,6 +1096,7 @@ impl<'a> Compiler<'a> {
                         t.name(),
                         t.at(),
                     )?;
+                    self.alias(&key, t.aliases());
                     self.atypes.insert(key, (path.clone(), t));
                 }
             }
@@ -1074,6 +1109,7 @@ impl<'a> Compiler<'a> {
                         &c.name,
                         c.at,
                     )?;
+                    self.alias(&key, c.alias_set.as_ref());
                     self.tc_containers.insert(key, (path.clone(), c));
                 }
             }
@@ -1166,6 +1202,7 @@ impl<'a> Compiler<'a> {
                         }
                         seen.insert(&a.name, a.at);
                     }
+                    self.alias(&key, mc.alias_set.as_ref());
                     self.mcs.insert(key.clone(), (path.clone(), mc));
                     // The Element Description (3.3.2) puts it in the
                     // namespace of the ContainerSet and the
@@ -1178,6 +1215,7 @@ impl<'a> Compiler<'a> {
                             &cc.name,
                             cc.at,
                         )?;
+                        self.alias(&ckey, cc.alias_set.as_ref());
                         self.mc_containers.insert(ckey, key);
                     }
                 }
@@ -1187,6 +1225,22 @@ impl<'a> Compiler<'a> {
             self.index(sub, &path)?;
         }
         Ok(())
+    }
+
+    /// Records the aliases an item has, under the SpaceSystem it is in.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The item's key.
+    /// * `set` - Its AliasSet, if it has one.
+    fn alias(&mut self, key: &Key, set: Option<&x::AliasSetType>) {
+        let parent = key[..key.len() - 1].to_vec();
+        for a in set.iter().flat_map(|s| s.alias.iter()) {
+            self.aliases
+                .entry((parent.clone(), a.name_space.clone(), a.alias.clone()))
+                .or_default()
+                .push(key.clone());
+        }
     }
 
     /// Resolves an XTCE name reference relative to a SpaceSystem.
@@ -1219,13 +1273,57 @@ impl<'a> Compiler<'a> {
     ) -> Result<Key> {
         let r = ref_.trim();
         let upward_names = self.resolve.get("name-scope") == "upward";
+        // XTCE 1.3 reserves ':' for separating names from aliases by
+        // their namespaces; the Element Description says no reference
+        // names an alias (contradictory 70).
+        let aliased = self.resolve.get("alias-refs") == "namespace";
         for key in candidates_with(r, cur, upward_names) {
             if has(&key) {
                 return Ok(key);
             }
+            let Some((last, parent)) = key.split_last() else {
+                continue;
+            };
+            let Some((ns, alias)) = last.rsplit_once(':').filter(|_| aliased)
+            else {
+                continue;
+            };
+            let found: Vec<&Key> = self
+                .aliases
+                .get(&(parent.to_vec(), ns.to_string(), alias.to_string()))
+                .into_iter()
+                .flatten()
+                .filter(|k| has(k))
+                .collect();
+            match found[..] {
+                [] => {}
+                [k] => return Ok(k.clone()),
+                _ => {
+                    return invalid(format!(
+                        "{what} reference {} in {} names {} through alias \
+                         {} of namespace {}: name one of them",
+                        repr(r),
+                        qname(cur),
+                        found
+                            .iter()
+                            .map(|k| qname(k))
+                            .collect::<Vec<_>>()
+                            .join(" and "),
+                        repr(alias),
+                        repr(ns)
+                    ))
+                }
+            }
         }
+        let hint = if r.contains(':') && !aliased {
+            "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
+             through an alias's namespace: give --resolve-open \
+             alias-refs:namespace to read it as namespace:alias"
+        } else {
+            ""
+        };
         invalid(format!(
-            "unresolved {what} reference {} in {}",
+            "unresolved {what} reference {} in {}{hint}",
             repr(r),
             qname(cur)
         ))

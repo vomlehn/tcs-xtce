@@ -5235,7 +5235,9 @@ Alarms, algorithms and names
 
     **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
     Element Description: no reference names an item through an alias, and a
-    reference with ``:`` names nothing, which is a mistake.
+    reference with ``:`` names nothing, which is a mistake;
+    ``--resolve-open alias-refs:namespace`` reads it as
+    ``namespace:alias``.
 71. .. _reading-contradictory-71:
 
     ``spanOfInterestInSamples`` **for a change per second** (`contradictory
@@ -5831,6 +5833,22 @@ The issues, each with its resolutions, the default first:
        ``\xC3\xA9`` is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
        row must be text in that set; ``\u`` with four hexadecimal digits
        and ``\U`` with eight give a character.
+   * - ``alias-refs``
+     - ``refuse``
+     - No reference names an item through an alias, as the Element
+       Description says; a name with ``:`` names nothing, a mistake
+       (`contradictory 70`_).
+   * -
+     - ``namespace``
+     - A reference's last name with ``:``, which XTCE 1.3 reserves for
+       alias namespaces, is ``namespace:alias``, split at the last ``:``,
+       and names the item in that SpaceSystem that has that alias in that
+       namespace, as an ``AliasSet`` gives it: ``ops:v2:T1`` is alias
+       ``T1`` of namespace ``ops:v2``. A path before it, and the upward
+       search for a name alone, work as for names. An alias with ``/``
+       or ``:`` can't be named this way. Two items of the kind referred
+       to with the same alias are refused as ambiguous. Arguments, named
+       within their meta-command, aren't named through aliases.
 
 Documents written for other implementations
 -------------------------------------------
