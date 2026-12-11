@@ -13,6 +13,17 @@ use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::leap::{civil_from_days, days_from_civil, LeapTable};
+use crate::resolve::Resolutions;
+
+/// What reading a value written in a document needs besides its type.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueRules<'a> {
+    /// The leap seconds, for a time counted from the TAI, GPS or J2000
+    /// epochs.
+    pub leap: &'a LeapTable,
+    /// How each issue XTCE leaves open is resolved.
+    pub resolve: &'a Resolutions,
+}
 use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
@@ -622,8 +633,7 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// * `text`   - The value as written.
 /// * `raw`    - Whether it is a raw value, which is an integer.
 /// * `where_` - Where it is written, for error messages.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -640,7 +650,7 @@ pub fn literal(
     text: &str,
     raw: bool,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Lit> {
     let s = text.trim();
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -679,7 +689,7 @@ pub fn literal(
             // xs:dateTime, never as a number.
             let time = vt.doc.starts_with("relative time, seconds ")
                 || vt.doc.starts_with("absolute time, seconds ");
-            let v = match time_literal(vt, s, text, where_, leap)? {
+            let v = match time_literal(vt, s, text, where_, vx.leap)? {
                 Some(v) => v,
                 None if time => return bad(),
                 None => match crate::pyparse::float(s) {
@@ -691,12 +701,30 @@ pub fn literal(
             Ok(Lit::Float(v))
         }
         "enum" => {
-            if let Some(l) = vt.labels.iter().find(|l| l.label == s) {
+            // The schema and the Element Description give a label; one
+            // of the Element Description's examples a value
+            // (contradictory 10).
+            let rule = vx.resolve.get("enum-number");
+            let label = vt.labels.iter().find(|l| l.label == s);
+            let number = xs_integer(s);
+            if let (Some(l), false) =
+                (label, rule == "value-first" && number.is_some())
+            {
                 return Ok(Lit::Int(l.value.into()));
             }
-            let Some(v) = xs_integer(s) else {
+            let Some(v) = number else {
                 return bad();
             };
+            if rule == "label" {
+                return invalid(format!(
+                    "{where_}: value {} is not a label of type {}, and XTCE \
+                     gives an enumeration's value as one of its labels; \
+                     write the label, or give --resolve-open \
+                     enum-number:label-first to take a number as a value",
+                    repr(text),
+                    vt.key
+                ));
+            }
             if !vt.labels.iter().any(|l| {
                 BigInt::from(l.value) <= v
                     && v <= BigInt::from(l.value.max(l.max_value))
@@ -722,6 +750,48 @@ pub fn literal(
         "string" => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
+}
+
+/// Cuts an integer outside what its field holds to the field's least
+/// significant bits, read as the field's encoding reads them, as the
+/// schema's ComparisonType annotation says (contradictory 11).
+///
+/// # Arguments
+///
+/// * `vt`   - The field's type.
+/// * `text` - The value as written.
+///
+/// # Returns
+///
+/// The cut value, written in base 10; None if the type isn't an integer
+/// of binary encoding, the value isn't an integer, or it fits.
+fn truncated(vt: &VType, text: &str) -> Option<String> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    if e.bcd() {
+        return None;
+    }
+    let v = xs_integer(text.trim())?;
+    let (lo, hi) = int_range(e);
+    if lo <= v && v <= hi {
+        return None;
+    }
+    let one = BigInt::from(1);
+    let size: BigInt = &one << (e.bits as u32);
+    let half: BigInt = &one << (e.bits as u32 - 1);
+    // The bits the field holds, as an unsigned number.
+    let m = ((v % &size) + &size) % &size;
+    let cut = if !e.signed() || m < half {
+        m
+    } else {
+        match e.encoding.as_str() {
+            "twosComplement" => m - size,
+            "onesComplement" => m - (size - one),
+            _ => -(m - half),
+        }
+    };
+    Some(cut.to_string())
 }
 
 /// Refuses a value outside what a type's encoding holds.
@@ -957,8 +1027,7 @@ fn c_unescape(text: &str, where_: &str) -> Result<String> {
 /// * `vt`     - The type of the value.
 /// * `value`  - The initialValue.
 /// * `where_` - What has it, for error messages.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -972,7 +1041,7 @@ pub fn initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Lit> {
     let here = format!("{where_}'s initialValue");
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -1016,7 +1085,7 @@ pub fn initial(
                 ))
             }
         };
-        let Lit::Bytes(v) = literal(vt, &text, false, &here, leap)? else {
+        let Lit::Bytes(v) = literal(vt, &text, false, &here, vx)? else {
             unreachable!("binary data's literal is bytes")
         };
         // Extra bits are truncated from the most significant end, as the
@@ -1035,7 +1104,7 @@ pub fn initial(
         }
         return Ok(Lit::Bytes(out));
     }
-    literal(vt, &text, false, &here, leap)
+    literal(vt, &text, false, &here, vx)
 }
 
 /// Reads an integer as a document writes one: an xs:integer, base 10
@@ -2203,12 +2272,61 @@ impl Compiler<'_> {
         };
         let text = text.expect("a value to compare with");
         let ctext = format!("{pkey} {op} {text}");
+        // The field's type, when what is compared is what it holds: its
+        // raw value, or a value without a calibrator.
+        let field: Option<&VType> = match &raw {
+            Some(RawForm::Kept(rt)) => Some(rt),
+            Some(_) => Some(&vt),
+            None if vt.calibrator.is_none() => Some(&vt),
+            None => None,
+        };
+        // A value too large is refused, as two annotations say, or cut
+        // to the field's bits, as a third does (contradictory 11).
+        let cut = match self.resolve.get("compare-range") {
+            "truncate" => field.and_then(|f| truncated(f, text)),
+            _ => None,
+        };
+        let text = cut.as_deref().unwrap_or(text);
         let (value, kept) = match &raw {
             Some(form) => (
                 raw_literal(&vt, form, text, where_)?,
                 matches!(form, RawForm::Kept(_)),
             ),
-            None => (literal(&vt, text, false, where_, &self.leap)?, false),
+            None => (
+                literal(
+                    &vt,
+                    text,
+                    false,
+                    where_,
+                    ValueRules {
+                        leap: &self.leap,
+                        resolve: &self.resolve,
+                    },
+                )?,
+                false,
+            ),
+        };
+        // A float is compared at double precision, or at its field's, as
+        // the schema's "truncated" to its size may mean (undefined 49).
+        let value = match (&value, field.map(|f| &f.enc)) {
+            (Lit::Float(y), Some(Encoding::Float(e)))
+                if self.resolve.get("float-compare") == "encoded" =>
+            {
+                match crate::dynxtce::interp::float_held(e, *y) {
+                    Some(h) => Lit::Float(h),
+                    None => {
+                        return invalid(format!(
+                            "{where_}: value {} is outside what the float \
+                             encoding of {pkey} holds, so it can't be \
+                             compared at that encoding's precision, as \
+                             --resolve-open float-compare:encoded asks; \
+                             write a value the encoding holds",
+                            repr(text)
+                        ))
+                    }
+                }
+            }
+            _ => value,
         };
         let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels
@@ -2219,11 +2337,23 @@ impl Compiler<'_> {
         } else {
             Vec::new()
         };
-        if spans.len() > 1 || spans.first().is_some_and(|(lo, hi)| lo != hi) {
+        // Nothing says how a label of several raw values orders
+        // (undefined 50): refused, or by its first Enumeration's value,
+        // which the value read from it is.
+        let by_first = self.resolve.get("enum-order") == "first-value"
+            && op != "=="
+            && op != "!=";
+        if !by_first
+            && (spans.len() > 1
+                || spans.first().is_some_and(|(lo, hi)| lo != hi))
+        {
             if op != "==" && op != "!=" {
                 return unsupported(format!(
                     "{where_}: {op} with label {} of {pkey}, which stands \
-                     for more than one raw value",
+                     for more than one raw value, so it has no one place \
+                     in their order; compare with == or !=, or give \
+                     --resolve-open enum-order:first-value to order it by \
+                     the value of its first Enumeration",
                     repr(text)
                 ));
             }
@@ -2292,7 +2422,12 @@ impl Compiler<'_> {
     ) -> Result<Side> {
         let (local, member, vt, name) =
             self.value_ref(r, path, scope, where_, arg_key)?;
-        let raw = if r.calibrated == Some(false) {
+        // The schema reads useCalibratedValue alike for parameters and
+        // arguments; the Element Description reverses it for command
+        // arguments, raw unless it is false (contradictory 38).
+        let reversed =
+            r.arg && self.resolve.get("argument-calibrated") == "green-book";
+        let raw = if (r.calibrated == Some(false)) != reversed {
             Some(raw_form(&vt, &name, where_)?)
         } else {
             None

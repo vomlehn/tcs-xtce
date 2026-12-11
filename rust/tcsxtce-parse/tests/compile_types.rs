@@ -5,14 +5,16 @@
 
 mod xtce;
 
-use tcsxtce_parse::compile::criteria::literal;
+use tcsxtce_parse::compile::criteria::{literal, ValueRules};
 use tcsxtce_parse::compile::{Compiler, TypeTable};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
+use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_invalid, assert_loop, command, compile, compile_skipping,
-    compile_with, invalid, mission, node, unsupported, Options, U8_ARG,
+    compile_with, invalid, mission, node, try_compile_with, unsupported,
+    Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -692,7 +694,11 @@ fn values_in_xtces_forms() {
     let mut value = |t: &str, v: &str, raw: bool| {
         let key = vec!["Sat".to_string(), t.to_string()];
         let vt = c.vtype(&key, TypeTable::Param).unwrap();
-        literal(&vt, v, raw, "here", &c.leap)
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &c.resolve,
+        };
+        literal(&vt, v, raw, "here", vx)
     };
     let int = |i: i64| Lit::Int(Int::from(i));
     let fine = [
@@ -1307,4 +1313,73 @@ fn the_published_list_is_the_built_in_table() {
     let text = std::fs::read_to_string(path).expect("the published list");
     let read = LeapTable::from_list(&text).expect("a good list");
     assert_eq!(read.table(), tcsccsds::utc::LEAP_SECONDS);
+}
+
+#[test]
+fn more_than_one_string_size_is_refused_on_request() {
+    // The schema lets a size tag win over a terminator, and a
+    // DynamicValue bound either; the Element Description calls more
+    // than one an error (contradictory 7). string-sizes:refuse refuses.
+    let fixed = one_param(
+        "<StringParameterType name='T'><StringDataEncoding>\
+         <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
+         <TerminationChar>00</TerminationChar><LeadingSize/>\
+         </SizeInBits></StringDataEncoding></StringParameterType>",
+        "T",
+    );
+    let refuse = Options::resolving("string-sizes:refuse");
+    compile(&fixed);
+    let got = try_compile_with(&[&fixed], &refuse)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        got.contains("both a LeadingSize and a TerminationChar"),
+        "{got}"
+    );
+    let variable = one_param(
+        "<StringParameterType name='T'><StringDataEncoding>\
+         <Variable maxSizeInBits='64'><DynamicValue>\
+         <ParameterInstanceRef parameterRef='X'/></DynamicValue>\
+         <TerminationChar>00</TerminationChar></Variable>\
+         </StringDataEncoding></StringParameterType>",
+        "T",
+    );
+    let got = try_compile_with(&[&variable], &refuse)
+        .unwrap_err()
+        .to_string();
+    assert!(got.contains("and a TerminationChar"), "{got}");
+}
+
+#[test]
+fn an_enumerations_number_is_read_as_enum_number_says() {
+    // The schema gives a label; one of the Element Description's
+    // examples a value (contradictory 10). Label "1" has value 5.
+    let text = mission(
+        r#"<ParameterTypeSet><EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/><EnumerationList>
+        <Enumeration value="5" label="1"/>
+        <Enumeration value="1" label="ON"/></EnumerationList>
+        </EnumeratedParameterType></ParameterTypeSet>"#,
+        "",
+    );
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    let key = vec!["Sat".to_string(), "E".to_string()];
+    let vt = c.vtype(&key, TypeTable::Param).unwrap();
+    let read = |rule: &str, v: &str| {
+        let resolve = Resolutions::parse([rule]).unwrap();
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &resolve,
+        };
+        literal(&vt, v, false, "here", vx).map_err(|e| e.to_string())
+    };
+    let int = |i: i64| Ok(Lit::Int(Int::from(i)));
+    assert_eq!(read("enum-number:label-first", "1"), int(5));
+    assert_eq!(read("enum-number:label-first", "5"), int(5));
+    assert_eq!(read("enum-number:value-first", "1"), int(1));
+    assert_eq!(read("enum-number:value-first", "ON"), int(1));
+    assert_eq!(read("enum-number:label", "1"), int(5));
+    let got = read("enum-number:label", "5").unwrap_err();
+    assert!(got.contains("is not a label of type"), "{got}");
 }

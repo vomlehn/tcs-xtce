@@ -178,12 +178,21 @@ impl<'a> Compiler<'a> {
                 };
                 let lsb = c.direction
                     == Some(x::BitOrderType::LeastSignificantBitFirst);
+                // Nothing says how direction and reflectData combine
+                // (undefined 51).
+                let reflect = c.reflect_data.unwrap_or(false);
+                let reflect = match self.resolve.get("crc-direction") {
+                    "same" => reflect || lsb,
+                    "override" if c.direction.is_some() => lsb,
+                    "override" => reflect,
+                    _ => reflect != lsb,
+                };
                 Spec::Crc(
                     width,
                     hexnum(Some(&c.polynomial), m, where_)?,
                     hexnum(c.init_remainder.as_deref(), m, where_)?,
                     hexnum(c.final_xor.as_deref(), m, where_)?,
-                    c.reflect_data.unwrap_or(false) != lsb,
+                    reflect,
                     c.reflect_remainder.unwrap_or(false),
                 )
             }
@@ -224,13 +233,27 @@ impl<'a> Compiler<'a> {
             E::Parity(p) => Spec::Parity(p.type_.as_str() == "Odd"),
         };
         if let Some(bits) = check_bits(&spec) {
+            let what = match v {
+                E::CRC(_) => "CRC",
+                E::Checksum(_) => "Checksum",
+                E::XOR(_) => "XOR",
+                E::Parity(_) => "Parity",
+            };
+            // Nothing says how a smaller value fills its field
+            // (undefined 26): its low bits, or refused.
+            if bits < vt.enc.bits()
+                && self.resolve.get("check-size") == "refuse"
+            {
+                return invalid(format!(
+                    "{where_}: the {bits}-bit value of its {what} is smaller \
+                     than its {}-bit field {lname}, and XTCE doesn't say how \
+                     it fills the field; make the field {bits} bits, or \
+                     leave out --resolve-open check-size:refuse to put the \
+                     value in its low bits, with zeros above",
+                    vt.enc.bits()
+                ));
+            }
             if bits > vt.enc.bits() {
-                let what = match v {
-                    E::CRC(_) => "CRC",
-                    E::Checksum(_) => "Checksum",
-                    E::XOR(_) => "XOR",
-                    E::Parity(_) => "Parity",
-                };
                 return unsupported(format!(
                     "{where_}: the {bits}-bit value of its {what} doesn't fit \
                      its {}-bit field {lname}",

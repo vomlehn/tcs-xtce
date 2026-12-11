@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
-use crate::leap::LeapTable;
 use crate::pyfmt::repr;
 use num_bigint::BigInt;
 
@@ -16,7 +15,7 @@ use super::checks::edc_items;
 use super::containers::{
     check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
 };
-use super::criteria::{literal, ArgKey, CritRef};
+use super::criteria::{literal, ArgKey, CritRef, ValueRules};
 use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
@@ -417,8 +416,7 @@ pub(super) fn and_text(terms: &[Term], recs: &Records) -> String {
 /// * `text`   - The value assigned, as written.
 /// * `where_` - What assigns it, for error messages.
 /// * `recs`   - The records of the model.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -433,10 +431,10 @@ fn assignment(
     text: &str,
     where_: &str,
     recs: &mut Records,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Term> {
     let vt = local.get(recs).vt().clone();
-    let value = literal(&vt, text, false, where_, leap)?;
+    let value = literal(&vt, text, false, where_, vx)?;
     Ok(Term::Criterion(Shared::new(
         recs,
         Criterion {
@@ -466,8 +464,7 @@ fn assignment(
 /// * `key`      - The meta-command's key.
 /// * `where_`   - What includes it, for error messages.
 /// * `recs`     - The records of the model.
-/// * `leap`     - The leap seconds, for a time counted from the TAI, GPS
-///                or J2000 epochs.
+/// * `vx`       - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -482,7 +479,7 @@ fn assignment_require(
     key: &Key,
     where_: &str,
     recs: &mut Records,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Vec<Item>> {
     let mut crit = Vec::new();
     let mut left = Vec::new();
@@ -494,7 +491,7 @@ fn assignment_require(
             .cloned()
         {
             Some(lc) => {
-                crit.push(assignment(lc, &name, &value, where_, recs, leap)?)
+                crit.push(assignment(lc, &name, &value, where_, recs, vx)?)
             }
             None => left.push((akey, name, value)),
         }
@@ -675,7 +672,10 @@ impl<'a> Compiler<'a> {
                 &lvt,
                 super::xtype::InitialValue::Text(v),
                 &format!("argument {key}"),
-                &self.leap,
+                ValueRules {
+                    leap: &self.leap,
+                    resolve: &self.resolve,
+                },
             )?),
             None => lvt.initial.clone(),
         };
@@ -1098,7 +1098,10 @@ impl<'a> Compiler<'a> {
                     value,
                     where_,
                     &mut self.recs,
-                    &self.leap,
+                    ValueRules {
+                        leap: &self.leap,
+                        resolve: &self.resolve,
+                    },
                 )?;
                 let out = if gate { &mut a.gate } else { &mut a.own };
                 out.insert(akey.clone(), c);
@@ -1681,7 +1684,10 @@ impl<'a> Compiler<'a> {
             key,
             where_,
             &mut self.recs,
-            &self.leap,
+            ValueRules {
+                leap: &self.leap,
+                resolve: &self.resolve,
+            },
         )?);
         if let Some(rc) = cc_criteria(cc) {
             let terms = self.match_(
@@ -1708,7 +1714,10 @@ impl<'a> Compiler<'a> {
             key,
             where_,
             &mut self.recs,
-            &self.leap,
+            ValueRules {
+                leap: &self.leap,
+                resolve: &self.resolve,
+            },
         )?);
         let pad = self.size_pad(be, &inner, m, where_, Some(values), &path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];

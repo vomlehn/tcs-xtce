@@ -2766,7 +2766,8 @@ Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
    ``StringDataEncoding`` in any of the layouts above, which holds
    ``oneStringValue`` or ``zeroStringValue`` (``True`` and ``False`` by
-   default). Encoding writes the string for the value. Decoding fails
+   default, or ``true`` and ``false`` with ``--resolve-open
+   boolean-strings:green-book``: see `contradictory 39`_). Encoding writes the string for the value. Decoding fails
    with ``OutOfRange`` for any other string; a fixed field's content ends
    at its terminator, so bytes after it don't matter. The two strings
    must differ and fit the encoding. In the demo, ``Reply`` has
@@ -2912,7 +2913,8 @@ Error detection
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
      ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections).
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
-     together cancel).
+     together cancel, unless ``--resolve-open crc-direction`` says
+     otherwise: see `undefined 51`_).
    * ``Checksum``: ``sum8``, ``sum16``, ``sum24`` and ``sum32``, the sum of
      the bytes modulo 2 to that many bits; ``unix_sum``, the checksum of
      BSD and GNU ``sum``; ``fletcher4``, ``fletcher8``, ``fletcher16`` and
@@ -4450,10 +4452,13 @@ Types and encodings
 20. .. _reading-undefined-20:
 
     **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
-    refuses ranges that overlap.
+    refuses ranges that overlap; ``--resolve-open enum-overlap:first``
+    gives a value in two the label listed first.
 21. .. _reading-undefined-21:
 
-    **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it.
+    **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it;
+    ``--resolve-open signed-one-bit:twos`` takes a two's complement one
+    as 0 or -1.
 22. .. _reading-undefined-22:
 
     **The precision of calibration** (`undefined 22`_). tcs-xtce
@@ -4503,7 +4508,8 @@ Containers and streams
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
-    tcs-xtce: the field holds the value's low bits, with zeros above them.
+    tcs-xtce: the field holds the value's low bits, with zeros above them;
+    ``--resolve-open check-size:refuse`` refuses such a field.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -4622,7 +4628,8 @@ Containers and streams
     **The CRC's** ``direction`` (`undefined 51`_). tcs-xtce:
     ``direction="leastSignificantBitFirst"`` reflects the data too, so
     with ``reflectData`` the two together cancel (see Error detection
-    under `Supported XTCE`_, and `ambiguous 11`_).
+    under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
+    crc-direction`` chooses otherwise.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -4656,7 +4663,9 @@ Alarms, algorithms and names
 45. .. _reading-undefined-45:
 
     **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
-    doesn't check, and takes the most severe range the value violates.
+    doesn't check, and takes the most severe range the value violates;
+    ``--resolve-open alarm-nesting:refuse`` refuses ranges that don't
+    nest.
 46. .. _reading-undefined-46:
 
     **Raw values no label lists, in an alarm** (`undefined 46`_).
@@ -4676,12 +4685,14 @@ Alarms, algorithms and names
 
     **Comparing floats** (`undefined 49`_). tcs-xtce compares the decoded
     value, as a double, with the value written, as a double, so a 32-bit
-    float never equals ``0.1``.
+    float never equals ``0.1``; ``--resolve-open float-compare:encoded``
+    rounds the value written to the field's precision first.
 50. .. _reading-undefined-50:
 
     **Ordering enumerations** (`undefined 50`_). tcs-xtce orders a label of
     one raw value by that value, and refuses ``<``, ``<=``, ``>`` and
-    ``>=`` with a label of several.
+    ``>=`` with a label of several; ``--resolve-open
+    enum-order:first-value`` orders that one by its first value.
 
 Ambiguous
 ---------
@@ -4787,7 +4798,8 @@ Alarms, algorithms and names
 
     **What** ``disabled`` **cuts short** (`ambiguous 14`_). tcs-xtce: a
     disabled context alarm disables the parameter's alarm only when it is
-    the one chosen, as an empty definition.
+    the one chosen, as an empty definition; ``--resolve-open
+    alarm-disabled:reached`` disables it whenever it is reached.
 
 Contradictory
 -------------
@@ -4845,7 +4857,9 @@ Types and encodings
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
    follows the schema: a size tag wins over a terminator, and a
-   ``DynamicValue`` bounds a terminated or tagged string.
+   ``DynamicValue`` bounds a terminated or tagged string; ``--resolve-open
+   string-sizes:refuse`` refuses either, as the Element Description calls
+   them errors.
 8. .. _reading-contradictory-8:
 
    **What** ``SizeRangeInCharacters`` **restricts** (`contradictory 8`_).
@@ -4863,14 +4877,17 @@ Types and encodings
 
     **An enumeration's value written as a number** (`contradictory 10`_).
     tcs-xtce takes a label, and otherwise reads the value as an integer,
-    so a label that is itself a number wins over the value.
+    so a label that is itself a number wins over the value;
+    ``--resolve-open enum-number`` chooses otherwise.
 11. .. _reading-contradictory-11:
 
     **A value too large for what it is compared with**
     (`contradictory 11`_). tcs-xtce follows the annotations of the value
     itself: a value outside what the type's encoding holds, or outside
     its ``ValidRange``, is a mistake, so ``300`` compared with an 8-bit
-    unsigned value is refused (see Criteria under `Supported XTCE`_).
+    unsigned value is refused (see Criteria under `Supported XTCE`_);
+    ``--resolve-open compare-range:truncate`` cuts it to the field's bits,
+    as the ``ComparisonType`` annotation says.
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
@@ -4901,7 +4918,9 @@ Types and encodings
 
     **The default** ``oneStringValue`` **and** ``zeroStringValue``
     (`contradictory 39`_). tcs-xtce follows the schema: ``True`` and
-    ``False`` by default (see Booleans under `Supported XTCE`_).
+    ``False`` by default (see Booleans under `Supported XTCE`_);
+    ``--resolve-open boolean-strings:green-book`` takes the Element
+    Description's ``true`` and ``false``.
 40. .. _reading-contradictory-40:
 
     **What an** ``Epoch`` **may be** (`contradictory 40`_). tcs-xtce
@@ -5010,7 +5029,8 @@ Containers and streams
 20. .. _reading-contradictory-20:
 
     **Segment** ``order`` (`contradictory 20`_). tcs-xtce accepts 0, and
-    puts the segments of lowest ``order`` in the most significant bits.
+    puts the segments of lowest ``order`` in the most significant bits;
+    ``--resolve-open segment-order:lsb-first`` puts them in the least.
 21. .. _reading-contradictory-21:
 
     ``idlePattern`` (`contradictory 21`_). tcs-xtce follows the Element
@@ -5131,7 +5151,9 @@ Alarms, algorithms and names
 26. .. _reading-contradictory-26:
 
     **The default of** ``minConformance`` (`contradictory 26`_). tcs-xtce:
-    1.
+    1, the XTCE 1.3 schema's default; ``--resolve-open
+    min-conformance:min-violations`` takes ``minViolations``, as the
+    annotation says and XTCE 1.2 alone does.
 27. .. _reading-contradictory-27:
 
     **Change alarms: absolute or signed** (`contradictory 27`_). tcs-xtce
@@ -5189,7 +5211,9 @@ Alarms, algorithms and names
     ``useCalibratedValue="false"`` **for parameters and commands**
     (`contradictory 38`_). tcs-xtce takes command arguments as it takes
     parameters: with ``useCalibratedValue="false"``, a comparison reads
-    the raw value (see Criteria under `Supported XTCE`_).
+    the raw value (see Criteria under `Supported XTCE`_);
+    ``--resolve-open argument-calibrated:green-book`` reverses it for
+    arguments, as the Element Description does.
 
 46. .. _reading-contradictory-46:
 
@@ -5641,6 +5665,158 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * - ``min-conformance``
+     - ``one``
+     - An alarm without a ``minConformance`` leaves its alarm state after
+       1 sample out of alarm, the XTCE 1.3 schema's default
+       (`contradictory 26`_).
+   * -
+     - ``min-violations``
+     - It leaves it after as many as its ``minViolations``, as the
+       schema's annotation says, and as XTCE 1.2, which has no default,
+       has it.
+   * - ``boolean-strings``
+     - ``schema``
+     - A boolean held as a string without ``oneStringValue`` or
+       ``zeroStringValue`` is ``True`` or ``False``, as every version of
+       the schema says (`contradictory 39`_).
+   * -
+     - ``green-book``
+     - It is ``true`` or ``false``, as the Element Description says.
+   * - ``string-sizes``
+     - ``schema``
+     - A fixed string with both a ``LeadingSize`` and a
+       ``TerminationChar`` is sized by its tag, and a ``Variable`` string
+       with a ``DynamicValue`` or ``DiscreteLookupList`` as well as a tag
+       or terminator is sized by the tag or terminator, within that bound,
+       as the schema allows (`contradictory 7`_).
+   * -
+     - ``refuse``
+     - Either is refused as a mistake, as the Element Description says.
+   * - ``enum-number``
+     - ``label-first``
+     - A value of an enumerated type, written in a comparison, an
+       assignment or an ``initialValue``, is one of its labels, or else an
+       integer, one of its values (`contradictory 10`_). A label that is
+       itself a number wins over a value.
+   * -
+     - ``label``
+     - It must be a label, as the schema and the Element Description's
+       text say; a number that is no label is refused.
+   * -
+     - ``value-first``
+     - A number is a value, even where a label is that number, as an
+       example in the Element Description (5.6.2) has it; anything else
+       is a label.
+   * - ``compare-range``
+     - ``refuse``
+     - A comparison's integer value outside what its field's encoding
+       holds is refused as a mistake, as the annotations of the value
+       itself say (`contradictory 11`_).
+   * -
+     - ``truncate``
+     - It is cut to the field's least significant bits, read as the
+       field's encoding reads them, as the ``ComparisonType`` annotation
+       says: ``300`` against an 8-bit unsigned field is ``44``, ``200``
+       against an 8-bit two's complement one ``-56``. The cut value must
+       still be in the ``ValidRange``. Values of BCD fields, and
+       calibrated values compared as calibrated, aren't cut.
+   * - ``argument-calibrated``
+     - ``schema``
+     - A comparison reads an argument's raw value with
+       ``useCalibratedValue="false"`` and its calibrated value otherwise,
+       as for a parameter, as the schema says (`contradictory 38`_).
+   * -
+     - ``green-book``
+     - A comparison reads an argument's calibrated value with
+       ``useCalibratedValue="false"`` and its raw value otherwise, as the
+       Element Description (3.4.3.2.6) says of command parameters.
+       Parameters, and an algorithm's inputs, are read as before.
+   * - ``segment-order``
+     - ``msb-first``
+     - A value's segment of lowest ``order``, or without ``order`` its
+       first in the document, holds its most significant bits
+       (`contradictory 20`_).
+   * -
+     - ``lsb-first``
+     - It holds its least significant bits.
+   * - ``crc-direction``
+     - ``cancel``
+     - A CRC's ``direction="leastSignificantBitFirst"`` reflects the data
+       too, so with ``reflectData`` the two cancel (`undefined 51`_).
+   * -
+     - ``same``
+     - The two are two ways to say the same thing: either reflects the
+       data, and both together reflect it once.
+   * -
+     - ``override``
+     - A ``direction`` given decides alone whether the data is reflected,
+       and ``reflectData`` is used only without one.
+   * - ``float-compare``
+     - ``double``
+     - A float is compared with the value written as doubles, so a
+       32-bit float never equals ``0.1`` (`undefined 49`_).
+   * -
+     - ``encoded``
+     - The value written is first rounded to what the field's float
+       encoding holds, as the schema's "truncated" to its size may mean,
+       so a 32-bit float that holds ``0.1`` equals it. This is for a value
+       compared as its field holds it: a raw value, or one without a
+       calibrator. A value the encoding can't hold is refused.
+   * - ``enum-order``
+     - ``refuse``
+     - ``<``, ``<=``, ``>`` and ``>=`` with a label that stands for more
+       than one raw value are refused (`undefined 50`_).
+   * -
+     - ``first-value``
+     - Such a label orders as the ``value`` of its first ``Enumeration``
+       in the list.
+   * - ``alarm-nesting``
+     - ``most-severe``
+     - Static alarm ranges aren't checked, and a value is at the most
+       severe level whose range it violates, as XTCE 1.1 says
+       (`undefined 45`_).
+   * -
+     - ``refuse``
+     - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
+       with ``rangeForm="outside"`` each less severe range within each
+       more severe one, with ``inside`` each more severe range within each
+       less severe one. Ranges that don't are refused as a mistake.
+   * - ``check-size``
+     - ``low-bits``
+     - A CRC's or checksum's value smaller than its field is held in the
+       field's low bits, with zeros above them (`undefined 26`_).
+   * -
+     - ``refuse``
+     - Such a field is refused as a mistake.
+   * - ``signed-one-bit``
+     - ``refuse``
+     - A 1-bit signed integer is refused as unsupported (`undefined 21`_).
+   * -
+     - ``twos``
+     - A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
+       bit would give; 1-bit sign-magnitude and ones' complement integers
+       are still refused, as each would hold only 0.
+   * - ``alarm-disabled``
+     - ``chosen``
+     - A disabled context alarm disables the parameter's alarm when its
+       match is the one that holds, as an empty definition
+       (`ambiguous 14`_).
+   * -
+     - ``reached``
+     - It disables it whenever no earlier context's match holds, whether
+       or not its own does: no later context, nor the default, applies.
+   * - ``enum-overlap``
+     - ``refuse``
+     - ``Enumeration`` ranges that overlap are refused as a mistake, as
+       the schema's "cannot be duplicated" may mean (`undefined 20`_).
+   * -
+     - ``first``
+     - A raw value in more than one range has the label listed first: each
+       range keeps only the values no earlier one has, so a label's value,
+       which encoding it writes, is its lowest value of its own. A
+       ``value`` given twice is still refused, and so is a label left
+       with no values.
 
 Documents written for other implementations
 -------------------------------------------

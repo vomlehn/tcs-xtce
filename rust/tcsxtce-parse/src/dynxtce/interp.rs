@@ -5030,6 +5030,21 @@ fn float_bits(e: &crate::model::FloatEnc, y: f64) -> pk::Result<u128> {
     Ok(if e.bits > 64 { r } else { r as u64 as u128 })
 }
 
+/// Gives the value a float encoding holds for a raw value: the raw value
+/// rounded to the encoding's precision.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+/// * `y` - The raw value.
+///
+/// # Returns
+///
+/// The value held, or None if the encoding's format can't hold it.
+pub(crate) fn float_held(e: &crate::model::FloatEnc, y: f64) -> Option<f64> {
+    float_bits(e, y).and_then(|b| float_value(e, b)).ok()
+}
+
 /// Gives the raw value a float encoding's bits hold.
 ///
 /// # Arguments

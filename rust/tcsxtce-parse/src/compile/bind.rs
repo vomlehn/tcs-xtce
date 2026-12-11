@@ -8,7 +8,9 @@ use std::sync::Arc;
 use crate::generated as x;
 use num_bigint::BigInt;
 
-use super::criteria::{instance_of, walk_members, ArgKey, CritRef, XRef};
+use super::criteria::{
+    instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
+};
 use super::layout::static_end;
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
@@ -1184,7 +1186,10 @@ impl Compiler<'_> {
                 &vt,
                 super::xtype::InitialValue::Text(v),
                 &format!("parameter {}", qname(pkey)),
-                &self.leap,
+                ValueRules {
+                    leap: &self.leap,
+                    resolve: &self.resolve,
+                },
             )?),
             None => vt.initial.clone(),
         };

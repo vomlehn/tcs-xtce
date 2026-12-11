@@ -3103,7 +3103,8 @@ UTF-8. In the demo, <tt class="docutils literal">Reply</tt> has <tt class="docut
 <dd>An <tt class="docutils literal">IntegerDataEncoding</tt> (zero is false, anything else true), or a
 <tt class="docutils literal">StringDataEncoding</tt> in any of the layouts above, which holds
 <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt> (<tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt> by
-default). Encoding writes the string for the value. Decoding fails
+default, or <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">boolean-strings:green-book</span></tt>: see <a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). Encoding writes the string for the value. Decoding fails
 with <tt class="docutils literal">OutOfRange</tt> for any other string; a fixed field's content ends
 at its terminator, so bytes after it don't matter. The two strings
 must differ and fit the encoding. In the demo, <tt class="docutils literal">Reply</tt> has
@@ -3239,7 +3240,8 @@ with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflect
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
 <tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections).
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
-together cancel).</li>
+together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
+otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
 <li><tt class="docutils literal">Checksum</tt>: <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt>, the sum of
 the bytes modulo 2 to that many bits; <tt class="docutils literal">unix_sum</tt>, the checksum of
 BSD and GNU <tt class="docutils literal">sum</tt>; <tt class="docutils literal">fletcher4</tt>, <tt class="docutils literal">fletcher8</tt>, <tt class="docutils literal">fletcher16</tt> and
@@ -4742,9 +4744,12 @@ refuses a number held as text, keeps a time held as text as its text,
 unconverted, and refuses such a time with units, a scale or an offset.</p>
 </li>
 <li><p id="reading-undefined-20"><strong>Enumeration ranges that overlap</strong> (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>). tcs-xtce
-refuses ranges that overlap.</p>
+refuses ranges that overlap; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-overlap:first</span></tt>
+gives a value in two the label listed first.</p>
 </li>
-<li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it.</p>
+<li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> takes a two's complement one
+as 0 or -1.</p>
 </li>
 <li><p id="reading-undefined-22"><strong>The precision of calibration</strong> (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>). tcs-xtce
 calibrates in 64-bit floating point, and refuses a calibrated integer
@@ -4790,7 +4795,8 @@ container's start to <tt class="docutils literal">bitsFromReference</tt> bits be
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
-tcs-xtce: the field holds the value's low bits, with zeros above them.</p>
+tcs-xtce: the field holds the value's low bits, with zeros above them;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:refuse</span></tt> refuses such a field.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries.</p>
@@ -4896,7 +4902,8 @@ a whole, non-negative number of its units, or more than its largest
 <li><p id="reading-undefined-51"><strong>The CRC's</strong> <tt class="docutils literal">direction</tt> (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>). tcs-xtce:
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too, so
 with <tt class="docutils literal">reflectData</tt> the two together cancel (see Error detection
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>).</p>
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, and <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">crc-direction</span></tt> chooses otherwise.</p>
 </li>
 </ol>
 </div>
@@ -4925,7 +4932,9 @@ alarm sets its level at once, higher or lower; each parameter has one
 state, which all its contexts share, each with its own counts.</p>
 </li>
 <li><p id="reading-undefined-45"><strong>Static alarm ranges that don't nest</strong> (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>). tcs-xtce
-doesn't check, and takes the most severe range the value violates.</p>
+doesn't check, and takes the most severe range the value violates;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-nesting:refuse</span></tt> refuses ranges that don't
+nest.</p>
 </li>
 <li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>).
 tcs-xtce gives them the <tt class="docutils literal">defaultAlarmLevel</tt>, normal unless the
@@ -4941,11 +4950,13 @@ tcs-xtce gives every algorithm's output as a double.</p>
 </li>
 <li><p id="reading-undefined-49"><strong>Comparing floats</strong> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>). tcs-xtce compares the decoded
 value, as a double, with the value written, as a double, so a 32-bit
-float never equals <tt class="docutils literal">0.1</tt>.</p>
+float never equals <tt class="docutils literal">0.1</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-compare:encoded</span></tt>
+rounds the value written to the field's precision first.</p>
 </li>
 <li><p id="reading-undefined-50"><strong>Ordering enumerations</strong> (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>). tcs-xtce orders a label of
 one raw value by that value, and refuses <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
-<tt class="docutils literal">&gt;=</tt> with a label of several.</p>
+<tt class="docutils literal">&gt;=</tt> with a label of several; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">enum-order:first-value</span></tt> orders that one by its first value.</p>
 </li>
 </ol>
 </div>
@@ -5041,7 +5052,8 @@ max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
 </li>
 <li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). tcs-xtce: a
 disabled context alarm disables the parameter's alarm only when it is
-the one chosen, as an empty definition.</p>
+the one chosen, as an empty definition; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
 </li>
 </ol>
 </div>
@@ -5093,7 +5105,9 @@ The Element Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
-<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string.</p>
+<tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">string-sizes:refuse</span></tt> refuses either, as the Element Description calls
+them errors.</p>
 </li>
 <li><p id="reading-contradictory-8"><strong>What</strong> <tt class="docutils literal">SizeRangeInCharacters</tt> <strong>restricts</strong> (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).
 tcs-xtce refuses it as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>), as it
@@ -5108,13 +5122,16 @@ the schema's &quot;any of which may be redefined&quot; has it for attributes.</p
 </li>
 <li><p id="reading-contradictory-10"><strong>An enumeration's value written as a number</strong> (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>).
 tcs-xtce takes a label, and otherwise reads the value as an integer,
-so a label that is itself a number wins over the value.</p>
+so a label that is itself a number wins over the value;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-number</span></tt> chooses otherwise.</p>
 </li>
 <li><p id="reading-contradictory-11"><strong>A value too large for what it is compared with</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>). tcs-xtce follows the annotations of the value
 itself: a value outside what the type's encoding holds, or outside
 its <tt class="docutils literal">ValidRange</tt>, is a mistake, so <tt class="docutils literal">300</tt> compared with an 8-bit
-unsigned value is refused (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+unsigned value is refused (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-range:truncate</span></tt> cuts it to the field's bits,
+as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
 </li>
 <li><p id="reading-contradictory-12"><strong>Whether a time type needs an encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>).
 tcs-xtce refuses a time type without an <tt class="docutils literal">Encoding</tt>, and supports
@@ -5141,7 +5158,9 @@ argument types under <a class="reference internal" href="#supported-xtce">Suppor
 <ol class="arabic simple" start="39">
 <li><p id="reading-contradictory-39"><strong>The default</strong> <tt class="docutils literal">oneStringValue</tt> <strong>and</strong> <tt class="docutils literal">zeroStringValue</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). tcs-xtce follows the schema: <tt class="docutils literal">True</tt> and
-<tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:green-book</span></tt> takes the Element
+Description's <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt>.</p>
 </li>
 <li><p id="reading-contradictory-40"><strong>What an</strong> <tt class="docutils literal">Epoch</tt> <strong>may be</strong> (<a class="reference external" href="xtce-issues.html#contradictory-40">contradictory 40</a>). tcs-xtce
 follows the schema: an <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt>, <tt class="docutils literal">UNIX</tt>,
@@ -5235,7 +5254,8 @@ the second reading, an entry whose parameter the value of a
 <tt class="docutils literal">ParameterInstance</tt> names.</p>
 </li>
 <li><p id="reading-contradictory-20"><strong>Segment</strong> <tt class="docutils literal">order</tt> (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). tcs-xtce accepts 0, and
-puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits.</p>
+puts the segments of lowest <tt class="docutils literal">order</tt> in the most significant bits;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:lsb-first</span></tt> puts them in the least.</p>
 </li>
 <li><p id="reading-contradictory-21"><tt class="docutils literal">idlePattern</tt> (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). tcs-xtce follows the Element
 Description, under which the pattern is that of a whole container
@@ -5341,7 +5361,9 @@ implemented</a>).</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="26">
 <li><p id="reading-contradictory-26"><strong>The default of</strong> <tt class="docutils literal">minConformance</tt> (<a class="reference external" href="xtce-issues.html#contradictory-26">contradictory 26</a>). tcs-xtce:
-1.</p>
+1, the XTCE 1.3 schema's default; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">min-conformance:min-violations</span></tt> takes <tt class="docutils literal">minViolations</tt>, as the
+annotation says and XTCE 1.2 alone does.</p>
 </li>
 <li><p id="reading-contradictory-27"><strong>Change alarms: absolute or signed</strong> (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>). tcs-xtce
 compares the signed change with the ranges as given, as the Element
@@ -5390,7 +5412,9 @@ checked (for a type with no calibrator, the two are the same).</p>
 <li><p id="reading-contradictory-38"><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> <strong>for parameters and commands</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
-the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:green-book</span></tt> reverses it for
+arguments, as the Element Description does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="46">
@@ -5750,6 +5774,190 @@ says is &quot;non-normal&quot;, is at watch (<a class="reference external" href=
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
 <td>It is at that level. Normal isn't offered, as the schema says
 such a value isn't normal.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">min-conformance</span></tt></td>
+<td><tt class="docutils literal">one</tt></td>
+<td>An alarm without a <tt class="docutils literal">minConformance</tt> leaves its alarm state after
+1 sample out of alarm, the XTCE 1.3 schema's default
+(<a class="reference external" href="xtce-issues.html#contradictory-26">contradictory 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">min-violations</span></tt></td>
+<td>It leaves it after as many as its <tt class="docutils literal">minViolations</tt>, as the
+schema's annotation says, and as XTCE 1.2, which has no default,
+has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">boolean-strings</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt> is <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, as every version of
+the schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A fixed string with both a <tt class="docutils literal">LeadingSize</tt> and a
+<tt class="docutils literal">TerminationChar</tt> is sized by its tag, and a <tt class="docutils literal">Variable</tt> string
+with a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> as well as a tag
+or terminator is sized by the tag or terminator, within that bound,
+as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Either is refused as a mistake, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-number</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">label-first</span></tt></td>
+<td>A value of an enumerated type, written in a comparison, an
+assignment or an <tt class="docutils literal">initialValue</tt>, is one of its labels, or else an
+integer, one of its values (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>). A label that is
+itself a number wins over a value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">label</tt></td>
+<td>It must be a label, as the schema and the Element Description's
+text say; a number that is no label is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">value-first</span></tt></td>
+<td>A number is a value, even where a label is that number, as an
+example in the Element Description (5.6.2) has it; anything else
+is a label.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>A comparison's integer value outside what its field's encoding
+holds is refused as a mistake, as the annotations of the value
+itself say (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">truncate</tt></td>
+<td>It is cut to the field's least significant bits, read as the
+field's encoding reads them, as the <tt class="docutils literal">ComparisonType</tt> annotation
+says: <tt class="docutils literal">300</tt> against an 8-bit unsigned field is <tt class="docutils literal">44</tt>, <tt class="docutils literal">200</tt>
+against an 8-bit two's complement one <tt class="docutils literal"><span class="pre">-56</span></tt>. The cut value must
+still be in the <tt class="docutils literal">ValidRange</tt>. Values of BCD fields, and
+calibrated values compared as calibrated, aren't cut.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">argument-calibrated</span></tt></td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>A comparison reads an argument's raw value with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise,
+as for a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>A comparison reads an argument's calibrated value with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
+Element Description (3.4.3.2.6) says of command parameters.
+Parameters, and an algorithm's inputs, are read as before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">segment-order</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">msb-first</span></tt></td>
+<td>A value's segment of lowest <tt class="docutils literal">order</tt>, or without <tt class="docutils literal">order</tt> its
+first in the document, holds its most significant bits
+(<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
+<td>It holds its least significant bits.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
+<td><tt class="docutils literal">cancel</tt></td>
+<td>A CRC's <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data
+too, so with <tt class="docutils literal">reflectData</tt> the two cancel (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">same</tt></td>
+<td>The two are two ways to say the same thing: either reflects the
+data, and both together reflect it once.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
+and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-compare</span></tt></td>
+<td><tt class="docutils literal">double</tt></td>
+<td>A float is compared with the value written as doubles, so a
+32-bit float never equals <tt class="docutils literal">0.1</tt> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">encoded</tt></td>
+<td>The value written is first rounded to what the field's float
+encoding holds, as the schema's &quot;truncated&quot; to its size may mean,
+so a 32-bit float that holds <tt class="docutils literal">0.1</tt> equals it. This is for a value
+compared as its field holds it: a raw value, or one without a
+calibrator. A value the encoding can't hold is refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-order</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> with a label that stands for more
+than one raw value are refused (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-value</span></tt></td>
+<td>Such a label orders as the <tt class="docutils literal">value</tt> of its first <tt class="docutils literal">Enumeration</tt>
+in the list.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
+<td>Static alarm ranges aren't checked, and a value is at the most
+severe level whose range it violates, as XTCE 1.1 says
+(<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
+with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> each less severe range within each
+more severe one, with <tt class="docutils literal">inside</tt> each more severe range within each
+less severe one. Ranges that don't are refused as a mistake.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
+<td>A CRC's or checksum's value smaller than its field is held in the
+field's low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>Such a field is refused as a mistake.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>A 1-bit signed integer is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">twos</tt></td>
+<td>A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
+bit would give; 1-bit sign-magnitude and ones' complement integers
+are still refused, as each would hold only 0.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-disabled</span></tt></td>
+<td><tt class="docutils literal">chosen</tt></td>
+<td>A disabled context alarm disables the parameter's alarm when its
+match is the one that holds, as an empty definition
+(<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reached</tt></td>
+<td>It disables it whenever no earlier context's match holds, whether
+or not its own does: no later context, nor the default, applies.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as a mistake, as
+the schema's &quot;cannot be duplicated&quot; may mean (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>A raw value in more than one range has the label listed first: each
+range keeps only the values no earlier one has, so a label's value,
+which encoding it writes, is its lowest value of its own. A
+<tt class="docutils literal">value</tt> given twice is still refused, and so is a label left
+with no values.</td>
 </tr>
 </tbody>
 </table>

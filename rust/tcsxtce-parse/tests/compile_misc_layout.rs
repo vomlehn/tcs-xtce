@@ -13,8 +13,9 @@ use tcsxtce_parse::model::{
     Term, Value,
 };
 use xtce::{
-    assert_refused_as, compile, dynamic, field_names, first, fixed, invalid,
-    local_names, mission, param_refs, texts, unsupported,
+    assert_refused_as, compile, compile_with, dynamic, field_names, first,
+    fixed, invalid, local_names, mission, param_refs, texts, unsupported,
+    Options,
 };
 
 /// Gives the name of a value.
@@ -296,6 +297,25 @@ fn segment_order() {
     let (a, b) = (segment(&items[0], &m), segment(&items[1], &m));
     assert_eq!((a.shift, b.shift), (0, 4));
     assert!(a.first);
+}
+
+#[test]
+fn segment_order_least_significant_first() {
+    // Nothing says whether the first is the most significant
+    // (contradictory 20); segment-order:lsb-first makes it the least.
+    let opts = Options::resolving("segment-order:lsb-first");
+    for (orders, shifts) in [(("2", "1"), (12, 0)), (("", ""), (0, 4))] {
+        let m = compile_with(
+            &[&segment_mission(
+                &(seg("W", 4, orders.0, "", "")
+                    + &seg("W", 12, orders.1, "", "")),
+            )],
+            &opts,
+        );
+        let items = &first(&m).items;
+        let (a, b) = (segment(&items[0], &m), segment(&items[1], &m));
+        assert_eq!((a.shift, b.shift), shifts, "orders {orders:?}");
+    }
 }
 
 #[test]

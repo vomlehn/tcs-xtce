@@ -2,6 +2,7 @@
 //! arrays and aggregates, as the Python parser's `vtype` and what it
 //! calls make them.
 
+use super::criteria::ValueRules;
 use std::sync::Arc;
 
 use crate::generated as x;
@@ -718,7 +719,10 @@ impl Compiler<'_> {
                 &vt,
                 v,
                 &format!("type {}", qname(key)),
-                &self.leap,
+                ValueRules {
+                    leap: &self.leap,
+                    resolve: &self.resolve,
+                },
             )?);
         }
         let vt = Arc::new(vt);
@@ -888,23 +892,68 @@ impl Compiler<'_> {
         }
         if vt.kind == "enum" {
             let mut names = Namer::default();
+            // Nothing says which label a raw value in two ranges has
+            // (undefined 20): refused, or the first listed, each later
+            // range keeping only what no earlier one has.
+            let first = self.resolve.get("enum-overlap") == "first";
+            let mut taken: Vec<(i64, i64)> = Vec::new();
+            // Each value attribute so far, and its label.
+            let mut values: Vec<(i64, &str)> = Vec::new();
             for ev in &t.enumeration_list().expect("an enumeration").enumeration
             {
                 let hi = ev.max_value.unwrap_or(ev.value);
-                vt.labels.push(EnumLabel {
-                    label: ev.label.clone(),
-                    ident: names.take(&[&upper(&ev.label)]),
-                    value: ev.value,
-                    max_value: hi,
-                });
+                let pieces = if first {
+                    if let Some((_, l)) =
+                        values.iter().find(|(v, _)| *v == ev.value)
+                    {
+                        return invalid(format!(
+                            "{where_}: labels {} and {} both have value {}, \
+                             but XTCE says that values cannot be duplicated",
+                            repr(l),
+                            repr(&ev.label),
+                            ev.value
+                        ));
+                    }
+                    let pieces = uncovered((ev.value, hi), &taken);
+                    if pieces.is_empty() {
+                        return invalid(format!(
+                            "{where_}: every value of label {}, {} to {}, is \
+                             an earlier label's, so with --resolve-open \
+                             enum-overlap:first it has none; remove it or \
+                             change its range",
+                            repr(&ev.label),
+                            ev.value,
+                            hi
+                        ));
+                    }
+                    taken.push((ev.value.min(hi), ev.value.max(hi)));
+                    values.push((ev.value, &ev.label));
+                    pieces
+                } else {
+                    vec![(ev.value, hi)]
+                };
+                for (lo, hi) in pieces {
+                    vt.labels.push(EnumLabel {
+                        label: ev.label.clone(),
+                        ident: names.take(&[&upper(&ev.label)]),
+                        value: lo,
+                        max_value: hi,
+                    });
+                }
             }
             check_enum_values(&vt, &where_)?;
             super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
             let (one, zero) = t.bool_strings();
-            vt.one_string = one.unwrap_or("True").into();
-            vt.zero_string = zero.unwrap_or("False").into();
+            // The schema's defaults are True and False; the Element
+            // Description's true and false (contradictory 39).
+            let (d1, d0) = match self.resolve.get("boolean-strings") {
+                "green-book" => ("true", "false"),
+                _ => ("True", "False"),
+            };
+            vt.one_string = one.unwrap_or(d1).into();
+            vt.zero_string = zero.unwrap_or(d0).into();
             if matches!(vt.enc, Encoding::String(_)) {
                 check_bool_strings(&vt, &where_)?;
             }
@@ -1389,7 +1438,10 @@ impl Compiler<'_> {
                     &mt,
                     InitialValue::Text(v),
                     &format!("{where_}: member {}", m.name),
-                    &self.leap,
+                    ValueRules {
+                        leap: &self.leap,
+                        resolve: &self.resolve,
+                    },
                 )?),
                 None => mt.initial.clone(),
             };
@@ -1676,13 +1728,21 @@ impl Compiler<'_> {
                          (two 4-bit digits to a byte)"
                     ));
                 }
+                // Nothing says what a 1-bit signed value is (undefined
+                // 21); in two's complement it is 0 or -1.
+                let twos = kind == "twosComplement"
+                    && self.resolve.get("signed-one-bit") == "twos";
                 if matches!(
                     kind,
                     "twosComplement" | "signMagnitude" | "onesComplement"
                 ) && bits < 2
+                    && !twos
                 {
                     return unsupported(format!(
-                        "{where_}: 1-bit signed integer"
+                        "{where_}: 1-bit signed integer, which XTCE doesn't \
+                         define; make it 2 bits or more, or for two's \
+                         complement give --resolve-open signed-one-bit:twos \
+                         to hold 0 and -1"
                     ));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
@@ -1891,6 +1951,22 @@ impl Compiler<'_> {
                     "{where_}: string size {bits} is not whole {cs} code units"
                 ));
             }
+            let refuse = self.resolve.get("string-sizes") == "refuse";
+            if refuse
+                && f.leading_size.is_some()
+                && f.termination_char.is_some()
+            {
+                // The schema lets the size tag win; the Element
+                // Description calls the two together an error
+                // (contradictory 7).
+                return invalid(format!(
+                    "{where_}: a fixed string has both a LeadingSize and a \
+                     TerminationChar, which the XTCE Element Description \
+                     (4.3.2.2.5.5.6) calls an error; give only one, or \
+                     leave out --resolve-open string-sizes:refuse to let \
+                     the size tag win, as the schema says"
+                ));
+            }
             if let Some(ls) = &f.leading_size {
                 let tag = ls
                     .size_in_bits_of_size_tag
@@ -1969,6 +2045,25 @@ impl Compiler<'_> {
             },
             _ => unreachable!("a string encoding"),
         };
+        if dyn_choice.is_some() && self.resolve.get("string-sizes") == "refuse"
+        {
+            // The schema lets a DynamicValue or lookup bound a tagged or
+            // terminated string; the Element Description calls more than
+            // one size an error (contradictory 7).
+            let other = if leading.is_some() {
+                "LeadingSize"
+            } else {
+                "TerminationChar"
+            };
+            return invalid(format!(
+                "{where_}: a Variable string has both a size from a \
+                 DynamicValue or DiscreteLookupList and a {other}, which \
+                 the XTCE Element Description (4.3.2.2.5.5.7) calls an \
+                 error; give only one, or leave out --resolve-open \
+                 string-sizes:refuse to let the {other} give the size \
+                 within that bound, as the schema does"
+            ));
+        }
         let mut dyn_ = match dyn_choice {
             None => None,
             Some(StrSize::Dyn(d)) => {
@@ -2805,6 +2900,38 @@ fn is_date(s: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Gives what of a range of raw values no earlier range covers.
+///
+/// # Arguments
+///
+/// * `range` - The range, from its lowest value to its highest; a
+///             highest below the lowest is the lowest alone.
+/// * `taken` - The earlier ranges, each lowest to highest.
+///
+/// # Returns
+///
+/// The ranges left, in order.
+fn uncovered(range: (i64, i64), taken: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut left = vec![(range.0, range.1.max(range.0))];
+    for &(a, b) in taken {
+        let mut next = Vec::new();
+        for (lo, hi) in left {
+            if b < lo || a > hi {
+                next.push((lo, hi));
+                continue;
+            }
+            if a > lo {
+                next.push((lo, a - 1));
+            }
+            if b < hi {
+                next.push((b + 1, hi));
+            }
+        }
+        left = next;
+    }
+    left
 }
 
 /// Checks an enumeration's labels' values: XTCE says that "values cannot

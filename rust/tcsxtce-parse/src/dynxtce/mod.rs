@@ -1361,8 +1361,7 @@ fn expand(
 /// * `vt`     - Its type.
 /// * `own`    - Its own initialValue, if it has one.
 /// * `where_` - Names it, for the message.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -1375,14 +1374,14 @@ fn starting(
     vt: &VType,
     own: Option<&str>,
     where_: impl Fn() -> String,
-    leap: &crate::leap::LeapTable,
+    vx: crate::compile::criteria::ValueRules<'_>,
 ) -> crate::model::Result<Option<Lit>> {
     match own {
         Some(v) => Ok(Some(crate::compile::criteria::initial(
             vt,
             crate::compile::xtype::InitialValue::Text(v),
             &where_(),
-            leap,
+            vx,
         )?)),
         None => Ok(vt.initial.clone()),
     }
@@ -1593,7 +1592,10 @@ impl Mission {
                         &vt,
                         p.initial_value.as_deref(),
                         || format!("parameter {pkey}"),
-                        &c.leap,
+                        crate::compile::criteria::ValueRules {
+                            leap: &c.leap,
+                            resolve: &c.resolve,
+                        },
                     )?;
                     Ok((vt, init))
                 })
@@ -1689,7 +1691,10 @@ impl Mission {
                                 &vt,
                                 a.initial_value.as_deref(),
                                 || format!("argument {akey}"),
-                                &c.leap,
+                                crate::compile::criteria::ValueRules {
+                                    leap: &c.leap,
+                                    resolve: &c.resolve,
+                                },
                             )?;
                             Ok((vt, init))
                         })

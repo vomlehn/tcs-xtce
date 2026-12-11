@@ -864,3 +864,256 @@ fn containers_share_one_namespace() {
         "{msg}"
     );
 }
+
+#[test]
+fn a_value_too_large_is_cut_on_request() {
+    // Two annotations refuse a value outside the field; a third cuts it
+    // to the field's bits (contradictory 11): 300 in 8 bits is 44.
+    let text = compared(r#"parameterRef="X" value="300""#);
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["compare-range:truncate"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    for (x, want) in [(44, Some(Datum::Int(7))), (45, None)] {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[0, 0, 0, 0, x, 7], &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(y), want, "X = {x}");
+    }
+}
+
+#[test]
+fn an_argument_compares_raw_by_default_on_request() {
+    // The schema reads useCalibratedValue alike for parameters and
+    // arguments; the Element Description reverses it for command
+    // arguments (contradictory 38). X is engineering 10 * raw; Y is
+    // sent when X equals 50.
+    let text = mission(
+        "",
+        r#"<ArgumentTypeSet>
+             <IntegerArgumentType name="T" signed="false">
+               <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                 <PolynomialCalibrator>
+                   <Term coefficient="10" exponent="1"/>
+                 </PolynomialCalibrator>
+               </DefaultCalibrator></IntegerDataEncoding>
+             </IntegerArgumentType>
+             <IntegerArgumentType name="U" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/>
+             </IntegerArgumentType>
+           </ArgumentTypeSet>
+           <MetaCommandSet><MetaCommand name="Go">
+             <ArgumentList>
+               <Argument name="X" argumentTypeRef="T"/>
+               <Argument name="Y" argumentTypeRef="U"/>
+             </ArgumentList>
+             <CommandContainer name="GoC"><EntryList>
+               <ArgumentRefEntry argumentRef="X"/>
+               <ArgumentRefEntry argumentRef="Y"><IncludeCondition>
+                 <Comparison value="50">
+                   <ArgumentInstanceRef argumentRef="X"/>
+                 </Comparison></IncludeCondition></ArgumentRefEntry>
+             </EntryList></CommandContainer>
+           </MetaCommand></MetaCommandSet>"#,
+    );
+    let sent = |rule: &str, x: i128| {
+        let resolve =
+            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        assert_eq!(m.unsupported(), Vec::<String>::new());
+        let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
+        let mut store = m.store();
+        store
+            .set(m.argument(go, "X").unwrap(), Datum::Int(x))
+            .unwrap();
+        store
+            .set(m.argument(go, "Y").unwrap(), Datum::Int(7))
+            .unwrap();
+        let mut out = Buffer::with_capacity(4);
+        m.pack(go, &store, &mut out).unwrap().to_vec()
+    };
+    // Calibrated by default: engineering 50 is raw 5.
+    assert_eq!(sent("argument-calibrated:schema", 50), [5, 7]);
+    assert_eq!(sent("argument-calibrated:schema", 500), [50]);
+    // Raw by default: raw 50 is engineering 500.
+    assert_eq!(sent("argument-calibrated:green-book", 500), [50, 7]);
+    assert_eq!(sent("argument-calibrated:green-book", 50), [5]);
+}
+
+#[test]
+fn a_float_is_compared_at_its_fields_precision_on_request() {
+    // Nothing says at what precision a float is compared (undefined 49).
+    // 0.1 as a binary32 is 3DCC CCCD, which isn't 0.1 as a double.
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet>
+             <FloatParameterType name="F">
+               <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="F"/>
+             <Parameter name="Y" parameterTypeRef="U8"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"><IncludeCondition>
+               <Comparison parameterRef="X" value="0.1"/></IncludeCondition>
+             </ParameterRefEntry>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#;
+    let y_of = |rule: &str| {
+        let resolve =
+            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+        let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+        assert_eq!(m.unsupported(), Vec::<String>::new());
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(p, &[0x3D, 0xCC, 0xCC, 0xCD, 7], &mut scratch)
+            .unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let y = store.get(m.parameter(m.top(), "/Sat/Y").unwrap());
+        y == Some(Datum::Int(7))
+    };
+    assert!(!y_of("float-compare:double"));
+    assert!(y_of("float-compare:encoded"));
+}
+
+#[test]
+fn a_label_of_several_values_orders_by_its_first_on_request() {
+    // Nothing says how such a label orders (undefined 50). OFF is raw 0
+    // and 9, its first Enumeration 0, so M > OFF is M > 0.
+    let text = LABELLED.replace(
+        r#"<Comparison parameterRef="M" value="ON"/>"#,
+        r#"<Comparison parameterRef="M" comparisonOperator="&gt;"
+          value="OFF"/>"#,
+    );
+    let why = refusal(&text);
+    assert!(why.contains("enum-order:first-value"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-order:first-value"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    for (raw, want) in [(0, None), (3, Some(Datum::Int(7)))] {
+        let mut scratch = m.scratch();
+        let data: &[u8] = if raw == 0 { &[0] } else { &[3, 7] };
+        m.unpack(p, data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), want, "raw {raw}");
+    }
+}
+
+#[test]
+fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
+    // Nothing says what a 1-bit signed integer is (undefined 21).
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="S1">
+             <IntegerDataEncoding sizeInBits="1" encoding="twosComplement"/>
+           </IntegerParameterType>
+           <IntegerParameterType name="U7" signed="false">
+             <IntegerDataEncoding sizeInBits="7"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="S1"/>
+             <Parameter name="Y" parameterTypeRef="U7"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#;
+    let why = refusal(text);
+    assert!(why.contains("signed-one-bit:twos"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["signed-one-bit:twos"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    for (byte, want) in [(0x85u8, -1), (0x05, 0)] {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[byte], &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), Some(Datum::Int(want)), "{byte:#x}");
+        let mut out = Buffer::with_capacity(1);
+        assert_eq!(m.pack(p, &store, &mut out).unwrap(), &[byte]);
+    }
+    // 1 is outside what the field holds.
+    let mut store = m.store();
+    store.set(x, Datum::Int(1)).unwrap();
+    store
+        .set(m.parameter(m.top(), "/Sat/Y").unwrap(), Datum::Int(5))
+        .unwrap();
+    let mut out = Buffer::with_capacity(1);
+    assert!(m.pack(p, &store, &mut out).is_err());
+}
+
+/// A container P holding an enumeration M whose labels' ranges overlap,
+/// LOW 0 to 10 and HIGH 5 to 20; then X when M is HIGH.
+const OVERLAPPING: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="E">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" maxValue="10" label="LOW"/>
+          <Enumeration value="5" maxValue="20" label="HIGH"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="E"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P"><EntryList>
+      <ParameterRefEntry parameterRef="M"/>
+      <ParameterRefEntry parameterRef="X"><IncludeCondition>
+        <Comparison parameterRef="M" value="HIGH"/>
+      </IncludeCondition></ParameterRefEntry>
+    </EntryList></SequenceContainer></ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn overlapping_labels_take_the_first_on_request() {
+    // Nothing says which label a raw value in two ranges has
+    // (undefined 20).
+    let why = refusal(OVERLAPPING);
+    assert!(why.contains("cannot be duplicated"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-overlap:first"])
+            .unwrap();
+    let m =
+        Mission::read_from_with([OVERLAPPING.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    // 7 is in both, so LOW; 15 is HIGH alone.
+    for (data, want) in [(&[7u8][..], None), (&[15, 3], Some(Datum::Int(3)))] {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), want, "{data:?}");
+    }
+    // A value attribute given twice is still refused.
+    let twice =
+        OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
+    let why = Mission::read_from_with([twice.as_bytes()], &resolve)
+        .map(|m| m.unsupported().join("\n"))
+        .unwrap_or_else(|e| e.to_string());
+    assert!(why.contains("cannot be duplicated"), "{why}");
+}
