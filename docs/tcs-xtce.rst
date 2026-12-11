@@ -5666,6 +5666,123 @@ refuse that tcs-xtce supports, such as integers of more than 64 bits,
 (xtcetools) and OpenC3 COSMOS also read XTCE; tcs-xtce hasn't been
 compared with them.
 
+The tables below give, for each departure that page lists, how tcs-xtce
+reads a document written for that tool. Each departure is named as the
+page names it.
+
+.. list-table:: How tcs-xtce reads Yamcs's departures
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Departure (`Yamcs <xtce-implementation-issues.html#yamcs>`__)
+     - What tcs-xtce does
+   * - ``bitOrder`` is never read
+     - Follows the Element Description, and doesn't copy this, as it
+       departs from XTCE.
+   * - ``byteOrder`` only on integers and floats, and no byte order list
+     - Reads byte order lists.
+   * - Little-endian fields laid out as C bit fields
+     - Offers no part of this layout, as it departs from XTCE.
+   * - Fields of both byte orders in one byte overwrite each other
+     - Doesn't copy this.
+   * - Strings and binary on byte boundaries; a size tag's byte order
+     - Places strings and binary anywhere, and doesn't copy the size
+       tag's order.
+   * - Character sets and byte order marks
+     - Takes Yamcs's reading of the open point, which of the mark and
+       ``byteOrder`` wins (`contradictory 1`_), with ``--resolve-open
+       byte-order-mark:big-endian``, which writes ``UTF-32`` big endian
+       too, with its mark. Always writes the mark and refuses a string
+       without one, and refuses a character set the schema doesn't list.
+       Doesn't copy Java's marks, as they depart from XTCE.
+   * - A container's ``BinaryEncoding``
+     - Pads the command to its container's ``SizeInBits``, and doesn't
+       copy this, as it departs from XTCE.
+   * - ``FixedValueEntry``
+     - Takes Yamcs's refusal of a value with fewer bits than its size, a
+       reading of `ambiguous 3`_, with ``--resolve-open
+       fixed-value-short:refuse``.
+   * - Sizes and formats
+     - Supports integers of more than 64 bits, ``BCD`` and
+       ``packedBCD``, and doesn't copy the 48-bit MIL-STD-1750A read.
+   * - ``RelativeTimeParameterType`` is skipped
+     - Supports relative times.
+   * - Booleans held as strings
+     - Refuses any string but the two the schema gives (`its reading
+       <#reading-undefined-13>`__ of `undefined 13`_).
+   * - Rounding to an integer
+     - Does the same by default (`undefined 14`_).
+   * - The size of a string
+     - Reads it the same way: the size tag and terminator are inside
+       ``maxSizeInBits`` (`undefined 12`_).
+   * - Inheriting through ``baseType``
+     - Takes Yamcs's reading, the schema's side of `contradictory 9`_,
+       with ``--resolve-open base-type:yamcs``.
+   * - Instance 0
+     - Neither of the ``instance-zero`` resolutions copies both of
+       Yamcs's readings (`contradictory 28`_).
+   * - Relative paths searched upward
+     - Follows the Element Description, so a document written for Yamcs
+       needs an absolute path or one from the SpaceSystem the reference
+       is in. Doesn't copy this, as it departs from XTCE.
+   * - A meta-command always extends its base's container
+     - Takes Yamcs's reading of the first of the points of
+       `contradictory 25`_, a ``CommandContainer`` without a
+       ``BaseContainer`` extending its base's, with ``--resolve-open
+       command-base:yamcs``.
+   * - Alarm range bounds and ``rangeForm``
+     - Takes Yamcs's reading of the bounds (`ambiguous 13`_) with
+       ``--resolve-open alarm-bounds:yamcs``.
+   * - Extensions
+     - `Extensions to XTCE in other implementations
+       <xtce-extensions.html#yamcs>`__ says what tcs-xtce does with
+       each.
+
+.. list-table:: How tcs-xtce reads space_packet_parser's departures
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Departure (`space_packet_parser
+       <xtce-implementation-issues.html#space-packet-parser>`__)
+     - What tcs-xtce does
+   * - ``bitOrder`` is ignored
+     - As for Yamcs: doesn't copy this, as it departs from XTCE.
+   * - Little-endian values reversed as bit strings
+     - Takes this reading of `undefined 3`_ with ``--resolve-open
+       little-endian:spp``, for most significant bit first values only,
+       since space_packet_parser ignores ``bitOrder``. With it and
+       ``--resolve-open charset-byte-order:byte-order``
+       (`contradictory 1`_), tcs-xtce gives the values
+       space_packet_parser gave for every most significant bit first
+       packet of ``tests/interop``.
+   * - No byte order mark
+     - Doesn't copy this, as it departs from XTCE.
+
+``make samples-check`` reads the public documents that page lists, and
+``tests/external/expected.txt`` records what tcs-xtce makes of each, with
+the default resolutions.
+
+.. list-table:: What tcs-xtce makes of the public documents' departures
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Departure (`Public documents
+       <xtce-implementation-issues.html#public-documents>`__)
+     - What tcs-xtce does
+   * - Binary data of size ``-1``
+     - Refuses the packets that use it as unsupported.
+   * - ``yamcs/strings-cmd.xml``
+     - Refuses both commands as unsupported.
+   * - ``yamcs-examples/pus20.xml``
+     - Doesn't compile the document alone, and
+       ``tests/external/missions.txt`` leaves it out of the PUS mission,
+       which it would otherwise leave uncompiled.
+   * - ``yamcs-examples/packet-viewer.xml``, ``yamcs-quickstart/xtce.xml``
+     - Compiles neither document.
+   * - ``yamcs-cfs/CFE_EVS.xml``
+     - Compiles neither the document nor the ``cfs-evs`` mission of
+       ``missions.txt``.
+
 How the implementations compare
 -------------------------------
 
