@@ -806,13 +806,15 @@ pub fn xtce_pk_read_set_lsb<'a>(r: &'a mut xtce_pk_reader<'a>, lsb: bool) {
 /// # Arguments
 ///
 /// * `r`    - The reader.
-/// * `bits` - The tag's size in bits, 1 to 64.
+/// * `bits` - The tag's size in bits, at least 1; bits above the 64
+///            that hold the value must be zero.
 /// * `f`    - The string, for the error.
 /// * `out`  - Filled in with the tag's value.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or
+/// `XTCE_PK_TOO_LONG` if the bits above 64 aren't zero.
 #[ffi_export]
 pub fn xtce_pk_read_tag<'a>(
     r: &'a mut xtce_pk_reader<'a>,

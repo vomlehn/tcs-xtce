@@ -509,17 +509,21 @@ impl<S: Sink> Writer<S> {
         Ok(&mut self.buf[start..start + n])
     }
 
-    /// Writes a string's size tag in the writer's bit order.
+    /// Writes a string's size tag in the writer's bit order.  A tag of
+    /// more than 64 bits starts with zeros above the 64 that hold its
+    /// value.
     ///
     /// # Arguments
     ///
-    /// * `bits` - The tag's size in bits, 1 to 64.
+    /// * `bits` - The tag's size in bits, at least 1.
     /// * `v`    - The tag's value.
     ///
     /// # Errors
     ///
     /// `NoSpace` if the buffer can't hold it.
     pub fn tag(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.zeros(bits.saturating_sub(64) as usize)?;
+        let bits = bits.min(64);
         if self.lsb {
             self.ordered(bits, true, ByteOrder::Big, u128::from(v))
         } else {

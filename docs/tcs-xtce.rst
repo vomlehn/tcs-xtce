@@ -208,6 +208,14 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
+
+Requirements: the README's "Building" lists them all, and ``make
+install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
+3.11 or later (the packages themselves run on 3.10), a Rust toolchain
+1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
+headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
+and clang, only for the examples' link-time optimized builds.
+=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -681,8 +689,8 @@ A field's need comes only from the document:
 * an enumeration needs the bits for its smallest and largest listed
   values;
 * a boolean needs one bit;
-* a BCD field needs 8 bits (4 if packed) per decimal digit of its
-  largest value;
+* a BCD field needs 8 bits per decimal digit of its largest value, and
+  a packed BCD field 4, rounded up to whole bytes;
 * a field with a byte order list is rounded up to whole bytes, which its
   encoding requires.
 
@@ -2431,7 +2439,7 @@ Integer encoding
    bit and byte order (see "Bit and byte order" below). Packed BCD has a
    decimal digit in every 4 bits; BCD has one in the low 4 bits of every
    byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole digits, and decoding fails with ``InvalidValue`` for any other
+   whole bytes, and decoding fails with ``InvalidValue`` for any other
    bits.
 
    An integer of more than 64 bits is a field of the type the field types
@@ -3831,7 +3839,7 @@ Features XTCE defines
 ~~~~~~~~~~~~~~~~~~~~~
 
 High priority
-   * A string size tag of more than 32 bits.
+   None left.
 
 Medium priority
    * A fixed binary size that isn't whole bytes.
@@ -3932,8 +3940,7 @@ Low priority
    * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
      (`contradictory 14`_); give it in the container's
      ``BinaryEncoding``.
-   * BCD that isn't whole bytes, and packed BCD that isn't whole digits
-     (`undefined 11`_).
+   * BCD and packed BCD that aren't whole bytes (`undefined 11`_).
    * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
      21`_), and a calibrated integer type wider than 64 bits, which the
      run-time codec doesn't run either (`undefined 22`_).
@@ -4204,9 +4211,10 @@ Types and encodings
 11. .. _reading-undefined-11:
 
     **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
-    every 4 bits, ``BCD`` one in the low 4 bits of every byte, whose high
-    4 bits are zero, and so a size in whole bytes; both are unsigned, and
-    decoding fails with ``InvalidValue`` for any other bits.
+    every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
+    every byte, whose high 4 bits are zero. Both have a size in whole
+    bytes and are unsigned, and decoding fails with ``InvalidValue`` for
+    any other bits.
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**

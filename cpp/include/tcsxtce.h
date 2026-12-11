@@ -1795,10 +1795,12 @@ void xtce_pk_read_set_lsb(xtce_pk_reader* r, bool lsb);
  * xtce_pk_read_set_lsb).
  *
  * @param r     The reader.
- * @param bits  The tag's size in bits, 1 to 64.
+ * @param bits  The tag's size in bits, at least 1; bits above the 64
+ *              that hold the value must be zero.
  * @param f     The string, for the error.
  * @param out   Filled in with the tag's value.
- * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+ * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *              XTCE_PK_TOO_LONG if the bits above 64 aren't zero. */
 int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
                      uint64_t* out);
 
@@ -1991,7 +1993,8 @@ void xtce_pk_write_set_lsb(xtce_pk_writer* w, bool lsb);
  * xtce_pk_write_set_lsb).
  *
  * @param w     The writer.
- * @param bits  The tag's size in bits, 1 to 64.
+ * @param bits  The tag's size in bits, at least 1; bits above 64 are
+ *              written as zeros.
  * @param v     The tag's value.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_tag(xtce_pk_writer* w, unsigned bits, uint64_t v);
