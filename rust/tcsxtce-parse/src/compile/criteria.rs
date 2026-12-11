@@ -584,7 +584,7 @@ pub fn instance_of(
             if n > 1 { "s" } else { "" }
         ));
     }
-    if instance == 0 && res.get("instance-zero") == "first" {
+    if instance == 0 && res.is("instance-zero", "first") {
         return Ok(Some(*found[found.len() - 1]));
     }
     Ok(Some(*found[(-instance) as usize]))

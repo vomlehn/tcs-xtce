@@ -14,7 +14,7 @@ use crate::model::{
 use crate::packet::in_band;
 use crate::pyfmt::repr;
 use crate::regex::compile_pattern;
-use crate::resolve::Resolutions;
+use crate::resolve::{rejected, Resolutions};
 
 /// Gives the index of a concern level.
 ///
@@ -70,7 +70,7 @@ fn band(
     let lo = r.min_inclusive.or(r.min_exclusive);
     let hi = r.max_inclusive.or(r.max_exclusive);
     // The band's bounds are the normal values'.
-    let alarm_side = !inside && res.get("alarm-bounds") == "green-book";
+    let alarm_side = !inside && res.is("alarm-bounds", "green-book");
     Band {
         level,
         lo: lo.map(|v| Num::Float(v * unit)),
@@ -278,8 +278,84 @@ pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
 fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
     match form {
         Some(f) => f == x::RangeFormType::Inside,
-        None => res.get("range-form") == "inside",
+        None => res.is("range-form", "inside"),
     }
+}
+
+/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, an
+/// alarm range whose reading those issues leave open: one without a
+/// `rangeForm` (contradictory 33), and one of the outside form with a
+/// bound, which side of which is in alarm the documents disagree on
+/// (ambiguous 13). An inside range's bounds are read alike.
+///
+/// # Arguments
+///
+/// * `form`   - The range's rangeForm, if it has one.
+/// * `bounds` - Whether it gives any bound.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `what`   - The ranges, for the message.
+/// * `where_` - What has them, for the message.
+///
+/// # Errors
+///
+/// Invalid, if either issue's `reject` rejects it.
+fn reject_open_range(
+    form: Option<x::RangeFormType>,
+    bounds: bool,
+    res: &Resolutions,
+    what: &str,
+    where_: &str,
+) -> Result<()> {
+    if form.is_none() && res.is("range-form", "reject") {
+        return rejected(
+            "range-form",
+            where_,
+            &format!(
+                "{what} has no rangeForm, which the schema makes outside \
+                 and the Element Description inside (contradictory 33)"
+            ),
+        );
+    }
+    if bounds && !inside_form(form, res) && res.is("alarm-bounds", "reject") {
+        return rejected(
+            "alarm-bounds",
+            where_,
+            &format!(
+                "{what} is of the outside form and has a bound, and \
+                 whether a value at an inclusive or exclusive bound is in \
+                 alarm is read both ways (ambiguous 13)"
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, the
+/// ranges of an AlarmRanges whose reading those issues leave open.
+///
+/// # Arguments
+///
+/// * `ranges` - The ranges.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `what`   - The ranges, for the message.
+/// * `where_` - What has them, for the message.
+///
+/// # Errors
+///
+/// Invalid, if either issue's `reject` rejects them.
+fn reject_open_ranges(
+    ranges: RangesRef<'_>,
+    res: &Resolutions,
+    what: &str,
+    where_: &str,
+) -> Result<()> {
+    let bounds = ranges.levels().iter().flatten().any(|r| {
+        r.min_inclusive.is_some()
+            || r.min_exclusive.is_some()
+            || r.max_inclusive.is_some()
+            || r.max_exclusive.is_some()
+    });
+    reject_open_range(ranges.range_form(), bounds, res, what, where_)
 }
 
 /// Converts an AlarmRanges to bands.
@@ -445,6 +521,22 @@ impl Compiler<'_> {
             // no context after it, nor the default, applies, as if the
             // default were it.
             let reached = self.resolve.is("alarm-disabled", "reached");
+            let all: Vec<_> = cl.iter().flatten().collect();
+            let followed = |i: usize| i + 1 < all.len() || da.is_some();
+            let disables = all
+                .iter()
+                .enumerate()
+                .any(|(i, ca)| ca.disabled == Some(true) && followed(i));
+            if disables && self.resolve.is("alarm-disabled", "reject") {
+                return rejected(
+                    "alarm-disabled",
+                    where_,
+                    "a disabled ContextAlarm is followed by another context \
+                     alarm or a DefaultAlarm, and whether it disables them \
+                     when its own match doesn't hold is read both ways \
+                     (ambiguous 14)",
+                );
+            }
             let mut contexts = Vec::new();
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
@@ -523,6 +615,22 @@ impl Compiler<'_> {
             "min-violations" => min_violations,
             _ => 1,
         };
+        let no_conformance = a.min_conformance.is_none_or(|n| n == 0);
+        if no_conformance
+            && min_violations > 1
+            && a.disabled != Some(true)
+            && self.resolve.is("min-conformance", "reject")
+        {
+            return rejected(
+                "min-conformance",
+                where_,
+                &format!(
+                    "an alarm with minViolations {min_violations} has no \
+                     minConformance, which the XTCE 1.3 schema makes 1 and \
+                     its annotation minViolations (contradictory 26)"
+                ),
+            );
+        }
         let mut d = AlarmDef {
             bands: Vec::new(),
             labels: Vec::new(),
@@ -571,6 +679,12 @@ impl Compiler<'_> {
             }
         }
         if let Some(cr) = a.change {
+            reject_open_ranges(
+                RangesRef::Change(cr),
+                &self.resolve,
+                "a ChangeAlarmRanges",
+                where_,
+            )?;
             if vt.kind != "int" && vt.kind != "float" {
                 return invalid(format!(
                     "{where_}: ChangeAlarmRanges on a {} value",
@@ -603,6 +717,12 @@ impl Compiler<'_> {
                      text or bytes"
                 ));
             }
+            reject_open_ranges(
+                RangesRef::Time(cr),
+                &self.resolve,
+                "a ChangePerSecondAlarmRanges",
+                where_,
+            )?;
             let tu = cr.time_units.map(|u| u.as_str()).unwrap_or("seconds");
             d.change = Some(Change {
                 bands: range_bands(
@@ -616,6 +736,12 @@ impl Compiler<'_> {
             });
         }
         if let Some(ranges) = a.static_ranges {
+            reject_open_ranges(
+                ranges,
+                &self.resolve,
+                "an alarm's StaticAlarmRanges",
+                where_,
+            )?;
             if self.resolve.is("alarm-nesting", "reject") {
                 check_nesting(ranges, &self.resolve, where_)?;
             }
@@ -627,6 +753,17 @@ impl Compiler<'_> {
         let mut multi = Vec::new();
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
+            let bounds = r.min_inclusive.is_some()
+                || r.min_exclusive.is_some()
+                || r.max_inclusive.is_some()
+                || r.max_exclusive.is_some();
+            reject_open_range(
+                r.range_form,
+                bounds,
+                &self.resolve,
+                "a range of an AlarmMultiRanges",
+                where_,
+            )?;
             let inside = inside_form(r.range_form, &self.resolve);
             multi.push(band(
                 &Bounds {
@@ -644,8 +781,32 @@ impl Compiler<'_> {
         if a.multi.is_some() {
             // Values in no range are non-normal, as the schema says; the
             // level is the one multi-range-outside chooses (undefined 43).
-            let lv = level_index(self.resolve.get("multi-range-outside"));
+            let reject = self.resolve.is("multi-range-outside", "reject");
+            // Under reject no value reaches the gaps' level.
+            let lv = if reject {
+                1
+            } else {
+                level_index(self.resolve.get("multi-range-outside"))
+            };
             let gaps = uncovered(&multi, lv);
+            let reachable = |g: &Band| {
+                vt.kind != "int" || {
+                    let b = int_band(g, vt);
+                    match (&b.lo, &b.hi) {
+                        (Some(l), Some(h)) => l.as_f64() <= h.as_f64(),
+                        _ => true,
+                    }
+                }
+            };
+            if reject && gaps.iter().any(reachable) {
+                return rejected(
+                    "multi-range-outside",
+                    where_,
+                    "a value may lie in no range of an AlarmMultiRanges, \
+                     which the schema calls non-normal without saying at \
+                     which level (undefined 43)",
+                );
+            }
             d.bands.extend(multi);
             d.bands.extend(gaps);
         }

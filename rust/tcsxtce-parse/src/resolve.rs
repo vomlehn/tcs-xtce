@@ -171,6 +171,45 @@ fn invalid(text: String) -> Error {
     Error::Invalid(format!("--resolve-open: {text}").into())
 }
 
+/// Rejects a document, as an issue's `reject` resolution does, where
+/// the issue's readings would give it different results.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why the readings differ on it.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Invalid, naming the issue and its other resolutions.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected<T>(tag: &str, where_: &str, what: &str) -> Result<T, Error> {
+    let is = &ISSUES[Resolutions::index(tag)];
+    let others: Vec<&str> = is
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject")
+        .collect();
+    Err(Error::Invalid(
+        format!(
+            "{where_}: {what}. XTCE leaves how to read this open, and \
+             --resolve-open {tag}:reject rejects it: change the document, \
+             or give {tag} one of its other resolutions, {}",
+            others.join(", ")
+        )
+        .into(),
+    ))
+}
+
 /// How each issue XTCE leaves open is resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolutions {
