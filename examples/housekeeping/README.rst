@@ -61,7 +61,7 @@ order of unordered collections such as a ``ParameterSet`` don't change it,
 while any change to a type, a field or the order of entries does. Every
 runtime computes it the same way:
 
-.. list-table::
+.. list-table:: The digest function in each language
    :header-rows: 1
    :widths: auto
 
@@ -202,7 +202,7 @@ Each language gets a ``Status`` structure, ``PacketLength`` one of its
 fields. In C/C++ every name starts with ``housekeeping_``, the mission's
 prefix.
 
-.. list-table::
+.. list-table:: The generated code in each language
    :header-rows: 1
    :widths: auto
 
@@ -360,7 +360,7 @@ Files
 
 The generated files aren't kept in git; building generates them.
 
-.. list-table::
+.. list-table:: The example's files
    :widths: auto
 
    * - ``housekeeping.xtce``

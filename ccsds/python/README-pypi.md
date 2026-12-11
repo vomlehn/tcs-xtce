@@ -31,7 +31,11 @@ C++ give the same octets and the same seconds, bit for bit.
 pip install tcsccsds
 ```
 
-It needs Python 3.10 or later.
+It needs Python 3.10 or later. **PyPI publication is pending:** until
+tcsccsds is on PyPI, pip answers `No matching distribution found`, and
+the package is built from the
+[tcs-xtce repository](https://github.com/vomlehn/tcs-xtce)'s
+`ccsds/python` with maturin.
 
 ## Using it
 
