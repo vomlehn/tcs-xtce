@@ -17,11 +17,14 @@
 #
 #   xtce-<version>.xsd, XTCE-<version>.pdf   for 1.1, 1.2 and 1.3
 #
-# `make ccsds`, which `make` also does, fetches once the CCSDS books on
-# XTCE that docs/xtce-issues.rst cites, by fixed address:
+# `make ccsds`, which `make` also does, fetches once, by fixed address,
+# the CCSDS books on XTCE that docs/xtce-issues.rst cites, and the Space
+# Packet Protocol, which defines the packets most XTCE documents describe:
 #
-#   CCSDS-660x0b2.pdf   660.0-B-2, CCSDS's adoption of XTCE 1.2
-#   CCSDS-660x1g2.pdf   660.1-G-2, the XTCE Green Book
+#   CCSDS-660x0b2.pdf     660.0-B-2, CCSDS's adoption of XTCE 1.2
+#   CCSDS-660x1g2.pdf     660.1-G-2, the XTCE Green Book
+#   CCSDS-133x0b2e2.pdf   133.0-B-2 with Editorial Change 2, the Space
+#                         Packet Protocol
 
 XTCE_SPEC_URL ?= https://www.omg.org/spec/XTCE/
 CURL          ?= curl -fsSL --retry 3 --retry-delay 2 \
@@ -62,8 +65,8 @@ XTCE-%.pdf:
 		{ echo "error: $@ is not a PDF" >&2; rm -f $@.tmp; exit 1; }
 	@mv $@.tmp $@
 
-# The CCSDS books on XTCE, and where CCSDS publishes them.
-CCSDS_BOOKS   := 660x0b2 660x1g2
+# The CCSDS books, and where CCSDS publishes them.
+CCSDS_BOOKS   := 660x0b2 660x1g2 133x0b2e2
 CCSDS_URL     := https://public.ccsds.org/Pubs/
 CCSDS_FILES   := $(foreach b,$(CCSDS_BOOKS),CCSDS-$(b).pdf)
 
