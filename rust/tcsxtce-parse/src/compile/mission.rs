@@ -662,6 +662,7 @@ impl<'a> Compiler<'a> {
     /// set to if a SpaceSystem has AncillaryData of a removed tcs-xtce
     /// extension; Cycle, for a loop in the documents.
     pub fn compile(&mut self) -> Result<Mission> {
+        self.check_namespaces()?;
         self.refuse_space_systems()?;
         self.check_all()?;
         for key in self.containers.keys().to_vec() {
@@ -977,6 +978,7 @@ impl<'a> Compiler<'a> {
             // header names them.
             resolve_open: self.resolve.changed(),
             resolve_named: self.resolve.named(),
+            match_named: self.resolve.matched(),
         })
     }
 

@@ -94,20 +94,22 @@ pub fn refuse_own_ancillary(
 ///
 /// The keys, the first to try first.
 pub fn candidates(r: &str, cur: &[String]) -> Vec<Key> {
-    candidates_with(r, cur, true)
+    candidates_with(r, cur, true, false)
 }
 
 /// Lists the keys a reference may name, in the order they are tried:
 /// an absolute path names one; an unqualified name is looked for in the
 /// SpaceSystem it is written in, then, if `upward_names`, in each one that
-/// encloses it; a relative path names exactly what it points to from that
-/// SpaceSystem, as the Element Description (3.3.1 b) says.
+/// encloses it; a relative path is taken from that SpaceSystem, then, if
+/// `upward_paths` and it doesn't start with `.` or `..`, from each one
+/// that encloses it, up to the top.
 ///
 /// # Arguments
 ///
 /// * `r`            - The reference, trimmed.
 /// * `cur`          - The key of the SpaceSystem it is written in.
 /// * `upward_names` - Whether unqualified names are looked for upward.
+/// * `upward_paths` - Whether relative paths are looked for upward.
 ///
 /// # Returns
 ///
@@ -116,6 +118,7 @@ pub fn candidates_with(
     r: &str,
     cur: &[String],
     upward_names: bool,
+    upward_paths: bool,
 ) -> Vec<Key> {
     let parts: Vec<&str> = r.split('/').collect();
     let mut out = Vec::new();
@@ -133,16 +136,24 @@ pub fn candidates_with(
             out.push(child(&cur[..i], r));
         }
     } else {
-        let mut base: Vec<String> = cur.to_vec();
-        for p in &parts[..parts.len() - 1] {
-            if *p == ".." {
-                base.pop();
-            } else if !p.is_empty() && *p != "." {
-                base.push(p.to_string());
+        let starts: Vec<&[String]> =
+            if matches!(parts[0], "." | "..") || !upward_paths {
+                vec![cur]
+            } else {
+                (0..=cur.len()).rev().map(|i| &cur[..i]).collect()
+            };
+        for start in starts {
+            let mut base: Vec<String> = start.to_vec();
+            for p in &parts[..parts.len() - 1] {
+                if *p == ".." {
+                    base.pop();
+                } else if !p.is_empty() && *p != "." {
+                    base.push(p.to_string());
+                }
             }
+            base.push(parts[parts.len() - 1].to_string());
+            out.push(base);
         }
-        base.push(parts[parts.len() - 1].to_string());
-        out.push(base);
     }
     out
 }
@@ -732,6 +743,33 @@ impl<'a> Compiler<'a> {
             .position(|r| key.first().is_some_and(|k| *k == r.name))
     }
 
+    /// Refuses documents with elements outside XTCE 1.3's namespace,
+    /// unless `--match-implementation element-namespace:yamcs` reads them
+    /// by their names alone.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, naming the first such element of each document.
+    pub fn check_namespaces(&self) -> Result<()> {
+        if self.resolve.departs("element-namespace").is_some() {
+            return Ok(());
+        }
+        let found: Vec<String> = self
+            .sources
+            .iter()
+            .filter_map(|s| {
+                let f = s.foreign.as_ref()?;
+                let (line, column) = s.lines.at(f.offset);
+                Some(format!("{}: {line}:{column}: {}", s.name, f.message()))
+            })
+            .collect();
+        if found.is_empty() {
+            Ok(())
+        } else {
+            Err(mistakes(&found))
+        }
+    }
+
     /// Says where an element is, as `file: LINE:COLUMN`, the line and
     /// column of its start tag, as the XML reader's errors give them.
     ///
@@ -1278,11 +1316,16 @@ impl<'a> Compiler<'a> {
         // names an alias (contradictory 70).
         let aliased = self.resolve.is("alias-refs", "namespace");
         let reject = self.resolve.is("name-scope", "reject");
-        for (i, key) in candidates_with(r, cur, upward_names || reject)
-            .into_iter()
-            .enumerate()
+        // `--match-implementation name-path:yamcs` looks for a relative
+        // path from each enclosing SpaceSystem too, as Yamcs does.
+        let upward_paths = self.resolve.departs("name-path").is_some();
+        let unqualified = !r.contains('/');
+        for (i, key) in
+            candidates_with(r, cur, upward_names || reject, upward_paths)
+                .into_iter()
+                .enumerate()
         {
-            if has(&key) && i > 0 && reject {
+            if has(&key) && i > 0 && reject && unqualified {
                 return crate::resolve::rejected(
                     "name-scope",
                     &format!("{what} reference {} in {}", repr(r), qname(cur)),
@@ -1560,6 +1603,8 @@ pub struct SourceDocument {
     pub name: String,
     /// Where each of its lines starts.
     pub lines: Lines,
+    /// Its first element outside XTCE 1.3's namespace, if any.
+    pub foreign: Option<crate::namespace::Foreign>,
 }
 
 impl SourceDocument {
@@ -1577,6 +1622,7 @@ impl SourceDocument {
         SourceDocument {
             name: name.to_string(),
             lines: Lines::new(&String::from_utf8_lossy(text)),
+            foreign: crate::namespace::first_foreign(text),
         }
     }
 }

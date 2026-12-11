@@ -449,6 +449,11 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        ``--resolve-open=overlap:runtime-error,unused-bits:check``; it may be
        given more than once, and a later resolution of an issue wins (see
        `Resolving open issues: --resolve-open`_)
+   * - ``--match-implementation DEPARTURE:IMPLEMENTATION[,...]``
+     - Copy another implementation's departure from XTCE, such as
+       ``--match-implementation=element-namespace:yamcs``, which reads
+       elements in any namespace or none; it may be given more than once
+       (see `Matching other implementations: --match-implementation`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -5477,6 +5482,14 @@ the documents contradict each other. Those named for another
 implementation (``yamcs``) are its reading of such a point. No
 resolution copies another implementation's departure from a clear
 statement of XTCE: each reads a point XTCE leaves open.
+``--match-implementation`` copies those, on request (`Matching other
+implementations: --match-implementation`_), and the resolutions of
+tcs-xtce 0.8 that did so are errors that say which of its values does
+so now: ``bit-order:ignore`` is ``bit-order:yamcs`` or
+``bit-order:spp``; ``byte-order-mark:none`` is ``byte-order-mark:spp``;
+``container-size:none`` is ``container-size:yamcs``; and
+``little-endian:yamcs``, ``byte-order-mark:yamcs`` and
+``name-path:yamcs`` keep their names.
 
 The issues, each with its resolutions, the default first:
 
@@ -6010,6 +6023,78 @@ The issues, each with its resolutions, the default first:
        to with the same alias are refused as ambiguous. Arguments, named
        within their meta-command, aren't named through aliases.
 
+Matching other implementations: --match-implementation
+------------------------------------------------------
+
+Yamcs and space_packet_parser depart from some clear statements of XTCE
+and the Element Description, and documents written for them rely on it
+(`Documents written for other implementations`_).
+``--match-implementation DEPARTURE:IMPLEMENTATION[,...]`` copies such a
+departure, as that implementation makes it. It may be given more than
+once, and with several items; an implementation's departures are
+listed, and so copied, one by one, as a document written for it may
+rely on only some. Without it, tcs-xtce follows XTCE.
+
+It is apart from ``--resolve-open``, which reads what XTCE leaves open:
+a departure goes against what XTCE says. A tag given to both, as
+``little-endian`` may be (``--resolve-open little-endian:spp`` reads
+`undefined 3`_ as space_packet_parser does, and
+``--match-implementation little-endian:yamcs`` copies Yamcs's departure
+from XTCE for every little-endian value), is an error, as is a
+departure given two implementations that depart differently.
+
+.. list-table:: The departures --match-implementation copies
+   :header-rows: 1
+   :widths: 20 16 64
+
+   * - Departure
+     - Implementation
+     - What tcs-xtce does
+   * - ``element-namespace``
+     - ``yamcs``
+     - Reads every element by its name alone, whatever namespace it is
+       in. Without it, an element outside XTCE 1.3's namespace,
+       ``http://www.omg.org/spec/XTCE/20250214``, is an error that names
+       it, where it is, and the namespace it is in; for XTCE 1.1's or
+       1.2's, it says that ``tcs-xtcee`` converts the document to XTCE
+       1.3.
+   * - ``bit-order``
+     - ``yamcs``, ``spp``
+     - Ignores ``bitOrder``: every value is read most significant bit
+       first. Both implementations do the same.
+   * - ``little-endian``
+     - ``yamcs``
+     - Lays out a ``leastSignificantByteFirst`` value as a C bit field on
+       a little-endian machine: its bit ``i`` is bit ``p + i`` of the
+       packet, counted from the least significant end of each byte,
+       ignoring ``bitOrder``. Values of at most 64 bits.
+   * - ``byte-order-mark``
+     - ``yamcs``
+     - Reads and writes ``UTF-16`` and ``UTF-32`` as Java does: ``UTF-16``
+       written big endian after a byte order mark, ``UTF-32`` big endian
+       without one, and either read in the order a mark gives, or big
+       endian without one.
+   * -
+     - ``spp``
+     - Writes ``UTF-16`` and ``UTF-32`` without a byte order mark, in
+       ``byteOrder``'s order, and reads them so.
+   * - ``container-size``
+     - ``yamcs``
+     - Leaves a command container's ``SizeInBits`` out: the command is as
+       long as its entries.
+   * - ``name-path``
+     - ``yamcs``
+     - Looks for a relative path that doesn't start with ``.`` or ``..``
+       from the SpaceSystem the reference is in, then from each one that
+       encloses it, up to the top, at run time too.
+
+The generated code's header names the departures copied. The run-time
+codec takes the same values: in Rust, ``Resolutions::match_implementations``
+on the ``Resolutions`` it is read with; in C,
+``xtce_dyn_mission_read_match``; in C++, ``tcsxtce::Mission::make(docs,
+resolve, dynamic, matched)``; in Python, ``Mission(docs,
+match_implementation=[...])``.
+
 Documents written for other implementations
 -------------------------------------------
 
@@ -6026,8 +6111,15 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 and space_packet_parser's with
 ``little-endian:spp,charset-byte-order:byte-order``. Where either
 departs from a clear statement of XTCE, as both do in ignoring
-``bitOrder``, tcs-xtce doesn't copy it, so their values differ from
-tcs-xtce's for such fields. Nor does
+``bitOrder``, tcs-xtce copies it only with ``--match-implementation``:
+for Yamcs, every departure it copies::
+
+   --match-implementation=element-namespace:yamcs,bit-order:yamcs
+   --match-implementation=little-endian:yamcs,byte-order-mark:yamcs
+   --match-implementation=container-size:yamcs,name-path:yamcs
+
+and for space_packet_parser,
+``bit-order:spp,byte-order-mark:spp``. Nor does
 it copy what that page lists as their errors, or refuse what they
 refuse that tcs-xtce supports, such as integers of more than 64 bits,
 ``BCD``, byte order lists and strings off a byte boundary. XTCE Tools
@@ -6044,13 +6136,16 @@ page names it.
 
    * - Departure (`Yamcs <xtce-implementation-issues.html#yamcs>`__)
      - What tcs-xtce does
+   * - Elements are matched by their names alone
+     - Requires XTCE 1.3's namespace; copies this with
+       ``--match-implementation element-namespace:yamcs``.
    * - ``bitOrder`` is never read
-     - Follows the Element Description, and doesn't copy this, as it
-       departs from XTCE.
+     - Follows the Element Description; copies this with
+       ``--match-implementation bit-order:yamcs``.
    * - ``byteOrder`` only on integers and floats, and no byte order list
      - Reads byte order lists.
    * - Little-endian fields laid out as C bit fields
-     - Offers no part of this layout, as it departs from XTCE.
+     - Copies this with ``--match-implementation little-endian:yamcs``.
    * - Fields of both byte orders in one byte overwrite each other
      - Doesn't copy this.
    * - Strings and binary on byte boundaries; a size tag's byte order
@@ -6062,10 +6157,11 @@ page names it.
        byte-order-mark:big-endian``, which writes ``UTF-32`` big endian
        too, with its mark. Always writes the mark and refuses a string
        without one, and refuses a character set the schema doesn't list.
-       Doesn't copy Java's marks, as they depart from XTCE.
+       Copies Java's marks with ``--match-implementation
+       byte-order-mark:yamcs``.
    * - A container's ``BinaryEncoding``
-     - Pads the command to its container's ``SizeInBits``, and doesn't
-       copy this, as it departs from XTCE.
+     - Pads the command to its container's ``SizeInBits``; copies this
+       with ``--match-implementation container-size:yamcs``.
    * - ``FixedValueEntry``
      - Takes Yamcs's refusal of a value with fewer bits than its size, a
        reading of `ambiguous 3`_, with ``--resolve-open
@@ -6092,7 +6188,8 @@ page names it.
    * - Relative paths searched upward
      - Follows the Element Description, so a document written for Yamcs
        needs an absolute path or one from the SpaceSystem the reference
-       is in. Doesn't copy this, as it departs from XTCE.
+       is in; copies this with ``--match-implementation
+       name-path:yamcs``.
    * - A meta-command always extends its base's container
      - Takes Yamcs's reading of the first of the points of
        `contradictory 25`_, a ``CommandContainer`` without a
@@ -6114,17 +6211,18 @@ page names it.
        <xtce-implementation-issues.html#space-packet-parser>`__)
      - What tcs-xtce does
    * - ``bitOrder`` is ignored
-     - As for Yamcs: doesn't copy this, as it departs from XTCE.
+     - Follows the Element Description; copies this with
+       ``--match-implementation bit-order:spp``.
    * - Little-endian values reversed as bit strings
      - Takes this reading of `undefined 3`_ with ``--resolve-open
-       little-endian:spp``, for most significant bit first values only,
-       since space_packet_parser ignores ``bitOrder``. With it and
+       little-endian:spp``, for most significant bit first values,
+       since space_packet_parser ignores ``bitOrder``, or for every value
+       with ``--match-implementation bit-order:spp`` too. With them and
        ``--resolve-open charset-byte-order:byte-order``
        (`contradictory 1`_), tcs-xtce gives the values
-       space_packet_parser gave for every most significant bit first
-       packet of ``tests/interop``.
+       space_packet_parser gave for every packet of ``tests/interop``.
    * - No byte order mark
-     - Doesn't copy this, as it departs from XTCE.
+     - Copies this with ``--match-implementation byte-order-mark:spp``.
 
 ``make samples-check`` reads the public documents that page lists, and
 ``tests/external/expected.txt`` records what tcs-xtce makes of each, with
@@ -6172,7 +6270,9 @@ The documents, packets and the values each implementation gave are in
 ``tests/interop``, and ``tests/interop/tools`` has the programs that ran
 Yamcs and space_packet_parser on them. With ``--resolve-open
 little-endian:spp``, tcs-xtce gives the values space_packet_parser gave
-for every most significant bit first packet.
+for every most significant bit first packet, and for every packet with
+``--match-implementation bit-order:spp`` too; with Yamcs's departures
+copied, as above, it gives the values Yamcs gave for every packet.
 
 
 The XML binding
@@ -6498,6 +6598,9 @@ Behaviour
   versions are rejected wherever the schema changed, and errors give the
   line number.
 * Elements are matched by local name; the namespace URI is not checked.
+  The parser checks it: an element outside XTCE 1.3's namespace is an
+  error unless ``--match-implementation element-namespace:yamcs``
+  (`Matching other implementations: --match-implementation`_).
 * Pattern, range and ``xs:key`` constraints are not checked. Use
   ``xmllint`` with ``references/catalog.xml`` for full validation. (The
   parser checks the ``xs:key`` constraints: see Name

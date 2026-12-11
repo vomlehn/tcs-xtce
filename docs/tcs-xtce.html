@@ -425,27 +425,28 @@ ul.auto-toc {
 <li><a class="reference internal" href="#ambiguous" id="toc-entry-44">Ambiguous</a></li>
 <li><a class="reference internal" href="#contradictory" id="toc-entry-45">Contradictory</a></li>
 <li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-46">Resolving open issues: --resolve-open</a></li>
-<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-47">Documents written for other implementations</a></li>
-<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-48">How the implementations compare</a></li>
+<li><a class="reference internal" href="#matching-other-implementations-match-implementation" id="toc-entry-47">Matching other implementations: --match-implementation</a></li>
+<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-48">Documents written for other implementations</a></li>
+<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-49">How the implementations compare</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-49">The XML binding</a><ul>
-<li><a class="reference internal" href="#documents" id="toc-entry-50">Documents</a></li>
-<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-51">Generated data structures</a></li>
-<li><a class="reference internal" href="#behaviour" id="toc-entry-52">Behaviour</a></li>
-<li><a class="reference internal" href="#managed-buffers" id="toc-entry-53">Managed buffers</a></li>
+<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-50">The XML binding</a><ul>
+<li><a class="reference internal" href="#documents" id="toc-entry-51">Documents</a></li>
+<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-52">Generated data structures</a></li>
+<li><a class="reference internal" href="#behaviour" id="toc-entry-53">Behaviour</a></li>
+<li><a class="reference internal" href="#managed-buffers" id="toc-entry-54">Managed buffers</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#building-and-testing" id="toc-entry-54">Building and testing</a><ul>
-<li><a class="reference internal" href="#requirements" id="toc-entry-55">Requirements</a></li>
-<li><a class="reference internal" href="#building" id="toc-entry-56">Building</a></li>
-<li><a class="reference internal" href="#installing-what-you-built" id="toc-entry-57">Installing what you built</a></li>
-<li><a class="reference internal" href="#packages" id="toc-entry-58">Packages</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-59">Testing</a></li>
+<li><a class="reference internal" href="#building-and-testing" id="toc-entry-55">Building and testing</a><ul>
+<li><a class="reference internal" href="#requirements" id="toc-entry-56">Requirements</a></li>
+<li><a class="reference internal" href="#building" id="toc-entry-57">Building</a></li>
+<li><a class="reference internal" href="#installing-what-you-built" id="toc-entry-58">Installing what you built</a></li>
+<li><a class="reference internal" href="#packages" id="toc-entry-59">Packages</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-60">Testing</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#license" id="toc-entry-60">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-61">See Also</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-61">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-62">See Also</a></li>
 </ul>
 </div>
 <div class="section" id="summary">
@@ -873,6 +874,12 @@ another way than the default, such as
 <tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:check</span></tt>; it may be
 given more than once, and a later resolution of an issue wins (see
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt></td>
+<td>Copy another implementation's departure from XTCE, such as
+<tt class="docutils literal"><span class="pre">--match-implementation=element-namespace:yamcs</span></tt>, which reads
+elements in any namespace or none; it may be given more than once
+(see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--size-report</span></tt></td>
 <td>Write a size report instead of code (see <a class="reference internal" href="#size-report">Size report</a>), to
@@ -5526,7 +5533,15 @@ contradict: each reads a point that is undefined or ambiguous, or where
 the documents contradict each other. Those named for another
 implementation (<tt class="docutils literal">yamcs</tt>) are its reading of such a point. No
 resolution copies another implementation's departure from a clear
-statement of XTCE: each reads a point XTCE leaves open.</p>
+statement of XTCE: each reads a point XTCE leaves open.
+<tt class="docutils literal"><span class="pre">--match-implementation</span></tt> copies those, on request (<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other
+implementations: --match-implementation</a>), and the resolutions of
+tcs-xtce 0.8 that did so are errors that say which of its values does
+so now: <tt class="docutils literal"><span class="pre">bit-order:ignore</span></tt> is <tt class="docutils literal"><span class="pre">bit-order:yamcs</span></tt> or
+<tt class="docutils literal"><span class="pre">bit-order:spp</span></tt>; <tt class="docutils literal"><span class="pre">byte-order-mark:none</span></tt> is <tt class="docutils literal"><span class="pre">byte-order-mark:spp</span></tt>;
+<tt class="docutils literal"><span class="pre">container-size:none</span></tt> is <tt class="docutils literal"><span class="pre">container-size:yamcs</span></tt>; and
+<tt class="docutils literal"><span class="pre">little-endian:yamcs</span></tt>, <tt class="docutils literal"><span class="pre">byte-order-mark:yamcs</span></tt> and
+<tt class="docutils literal"><span class="pre">name-path:yamcs</span></tt> keep their names.</p>
 <p>The issues, each with its resolutions, the default first:</p>
 <table border="1" class="docutils">
 <caption>The open issues and their resolutions</caption>
@@ -6177,8 +6192,92 @@ within their meta-command, aren't named through aliases.</td>
 </tbody>
 </table>
 </div>
+<div class="section" id="matching-other-implementations-match-implementation">
+<h2><a class="toc-backref" href="#toc-entry-47">Matching other implementations: --match-implementation</a></h2>
+<p>Yamcs and space_packet_parser depart from some clear statements of XTCE
+and the Element Description, and documents written for them rely on it
+(<a class="reference internal" href="#documents-written-for-other-implementations">Documents written for other implementations</a>).
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt> copies such a
+departure, as that implementation makes it. It may be given more than
+once, and with several items; an implementation's departures are
+listed, and so copied, one by one, as a document written for it may
+rely on only some. Without it, tcs-xtce follows XTCE.</p>
+<p>It is apart from <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, which reads what XTCE leaves open:
+a departure goes against what XTCE says. A tag given to both, as
+<tt class="docutils literal"><span class="pre">little-endian</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt> reads
+<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> as space_packet_parser does, and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">little-endian:yamcs</span></tt> copies Yamcs's departure
+from XTCE for every little-endian value), is an error, as is a
+departure given two implementations that depart differently.</p>
+<table border="1" class="docutils">
+<caption>The departures --match-implementation copies</caption>
+<colgroup>
+<col width="20%" />
+<col width="16%" />
+<col width="64%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Departure</th>
+<th class="head">Implementation</th>
+<th class="head">What tcs-xtce does</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td><tt class="docutils literal"><span class="pre">element-namespace</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads every element by its name alone, whatever namespace it is
+in. Without it, an element outside XTCE 1.3's namespace,
+<tt class="docutils literal"><span class="pre">http://www.omg.org/spec/XTCE/20250214</span></tt>, is an error that names
+it, where it is, and the namespace it is in; for XTCE 1.1's or
+1.2's, it says that <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> converts the document to XTCE
+1.3.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">bit-order</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt>, <tt class="docutils literal">spp</tt></td>
+<td>Ignores <tt class="docutils literal">bitOrder</tt>: every value is read most significant bit
+first. Both implementations do the same.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Lays out a <tt class="docutils literal">leastSignificantByteFirst</tt> value as a C bit field on
+a little-endian machine: its bit <tt class="docutils literal">i</tt> is bit <tt class="docutils literal">p + i</tt> of the
+packet, counted from the least significant end of each byte,
+ignoring <tt class="docutils literal">bitOrder</tt>. Values of at most 64 bits.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">byte-order-mark</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads and writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> as Java does: <tt class="docutils literal"><span class="pre">UTF-16</span></tt>
+written big endian after a byte order mark, <tt class="docutils literal"><span class="pre">UTF-32</span></tt> big endian
+without one, and either read in the order a mark gives, or big
+endian without one.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">spp</tt></td>
+<td>Writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> without a byte order mark, in
+<tt class="docutils literal">byteOrder</tt>'s order, and reads them so.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">container-size</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Leaves a command container's <tt class="docutils literal">SizeInBits</tt> out: the command is as
+long as its entries.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">name-path</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Looks for a relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>
+from the SpaceSystem the reference is in, then from each one that
+encloses it, up to the top, at run time too.</td>
+</tr>
+</tbody>
+</table>
+<p>The generated code's header names the departures copied. The run-time
+codec takes the same values: in Rust, <tt class="docutils literal"><span class="pre">Resolutions::match_implementations</span></tt>
+on the <tt class="docutils literal">Resolutions</tt> it is read with; in C,
+<tt class="docutils literal">xtce_dyn_mission_read_match</tt>; in C++, <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span>
+resolve, dynamic, matched)</tt>; in Python, <tt class="docutils literal">Mission(docs,
+<span class="pre">match_implementation=[...])</span></tt>.</p>
+</div>
 <div class="section" id="documents-written-for-other-implementations">
-<h2><a class="toc-backref" href="#toc-entry-47">Documents written for other implementations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-48">Documents written for other implementations</a></h2>
 <p>Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
 the Element Description say, and documents written for them rely on it.
 <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, and the XTCE
@@ -6191,8 +6290,15 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">little-endian:spp,charset-byte-order:byte-order</span></tt>. Where either
 departs from a clear statement of XTCE, as both do in ignoring
-<tt class="docutils literal">bitOrder</tt>, tcs-xtce doesn't copy it, so their values differ from
-tcs-xtce's for such fields. Nor does
+<tt class="docutils literal">bitOrder</tt>, tcs-xtce copies it only with <tt class="docutils literal"><span class="pre">--match-implementation</span></tt>:
+for Yamcs, every departure it copies:</p>
+<pre class="literal-block">
+--match-implementation=element-namespace:yamcs,bit-order:yamcs
+--match-implementation=little-endian:yamcs,byte-order-mark:yamcs
+--match-implementation=container-size:yamcs,name-path:yamcs
+</pre>
+<p>and for space_packet_parser,
+<tt class="docutils literal"><span class="pre">bit-order:spp,byte-order-mark:spp</span></tt>. Nor does
 it copy what that page lists as their errors, or refuse what they
 refuse that tcs-xtce supports, such as integers of more than 64 bits,
 <tt class="docutils literal">BCD</tt>, byte order lists and strings off a byte boundary. XTCE Tools
@@ -6213,15 +6319,19 @@ page names it.</p>
 </tr>
 </thead>
 <tbody valign="top">
+<tr><td>Elements are matched by their names alone</td>
+<td>Requires XTCE 1.3's namespace; copies this with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal">bitOrder</tt> is never read</td>
-<td>Follows the Element Description, and doesn't copy this, as it
-departs from XTCE.</td>
+<td>Follows the Element Description; copies this with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:yamcs</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal">byteOrder</tt> only on integers and floats, and no byte order list</td>
 <td>Reads byte order lists.</td>
 </tr>
 <tr><td>Little-endian fields laid out as C bit fields</td>
-<td>Offers no part of this layout, as it departs from XTCE.</td>
+<td>Copies this with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">little-endian:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Fields of both byte orders in one byte overwrite each other</td>
 <td>Doesn't copy this.</td>
@@ -6236,11 +6346,12 @@ tag's order.</td>
 <span class="pre">byte-order-mark:big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt> big endian
 too, with its mark. Always writes the mark and refuses a string
 without one, and refuses a character set the schema doesn't list.
-Doesn't copy Java's marks, as they depart from XTCE.</td>
+Copies Java's marks with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">byte-order-mark:yamcs</span></tt>.</td>
 </tr>
 <tr><td>A container's <tt class="docutils literal">BinaryEncoding</tt></td>
-<td>Pads the command to its container's <tt class="docutils literal">SizeInBits</tt>, and doesn't
-copy this, as it departs from XTCE.</td>
+<td>Pads the command to its container's <tt class="docutils literal">SizeInBits</tt>; copies this
+with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">container-size:yamcs</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal">FixedValueEntry</tt></td>
 <td>Takes Yamcs's refusal of a value with fewer bits than its size, a
@@ -6275,7 +6386,8 @@ Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradic
 <tr><td>Relative paths searched upward</td>
 <td>Follows the Element Description, so a document written for Yamcs
 needs an absolute path or one from the SpaceSystem the reference
-is in. Doesn't copy this, as it departs from XTCE.</td>
+is in; copies this with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">name-path:yamcs</span></tt>.</td>
 </tr>
 <tr><td>A meta-command always extends its base's container</td>
 <td>Takes Yamcs's reading of the first of the points of
@@ -6306,19 +6418,20 @@ each.</td>
 </thead>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">bitOrder</tt> is ignored</td>
-<td>As for Yamcs: doesn't copy this, as it departs from XTCE.</td>
+<td>Follows the Element Description; copies this with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt>.</td>
 </tr>
 <tr><td>Little-endian values reversed as bit strings</td>
 <td>Takes this reading of <a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">little-endian:spp</span></tt>, for most significant bit first values only,
-since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>. With it and
+<span class="pre">little-endian:spp</span></tt>, for most significant bit first values,
+since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>, or for every value
+with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too. With them and
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:byte-order</span></tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>), tcs-xtce gives the values
-space_packet_parser gave for every most significant bit first
-packet of <tt class="docutils literal">tests/interop</tt>.</td>
+space_packet_parser gave for every packet of <tt class="docutils literal">tests/interop</tt>.</td>
 </tr>
 <tr><td>No byte order mark</td>
-<td>Doesn't copy this, as it departs from XTCE.</td>
+<td>Copies this with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">byte-order-mark:spp</span></tt>.</td>
 </tr>
 </tbody>
 </table>
@@ -6361,7 +6474,7 @@ which it would otherwise leave uncompiled.</td>
 </table>
 </div>
 <div class="section" id="how-the-implementations-compare">
-<h2><a class="toc-backref" href="#toc-entry-48">How the implementations compare</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-49">How the implementations compare</a></h2>
 <p>A test document with every byte and bit order, at sizes of 1 to 32 bits
 starting on and off byte boundaries, decoded with all three, gives for
 the values tcs-xtce accepts:</p>
@@ -6378,13 +6491,15 @@ Description, since the others ignore <tt class="docutils literal">bitOrder</tt>.
 <tt class="docutils literal">tests/interop</tt>, and <tt class="docutils literal">tests/interop/tools</tt> has the programs that ran
 Yamcs and space_packet_parser on them. With <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">little-endian:spp</span></tt>, tcs-xtce gives the values space_packet_parser gave
-for every most significant bit first packet.</p>
+for every most significant bit first packet, and for every packet with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too; with Yamcs's departures
+copied, as above, it gives the values Yamcs gave for every packet.</p>
 </div>
 </div>
 <div class="section" id="the-xml-binding">
-<h1><a class="toc-backref" href="#toc-entry-49">The XML binding</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-50">The XML binding</a></h1>
 <div class="section" id="documents">
-<h2><a class="toc-backref" href="#toc-entry-50">Documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-51">Documents</a></h2>
 <p>A <tt class="docutils literal">Document</tt> holds a root <tt class="docutils literal">SpaceSystemType</tt> together with an input
 buffer and an output buffer.</p>
 <p>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::Document</span></tt>):</p>
@@ -6633,7 +6748,7 @@ Rust counterparts. Errors are raised as <tt class="docutils literal">tcsxtce.Xtc
 </div>
 </div>
 <div class="section" id="generated-data-structures">
-<h2><a class="toc-backref" href="#toc-entry-51">Generated data structures</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-52">Generated data structures</a></h2>
 <p>Every complex type in <tt class="docutils literal">SpaceSystem.xsd</tt> becomes a record. Type names
 match the schema (<tt class="docutils literal">SpaceSystemType</tt>, <tt class="docutils literal">IntegerParameterType</tt>, ...).
 Field names are the snake_case form of the XML names. Inherited content
@@ -6728,12 +6843,15 @@ writes whole documents. Usually you don't call these directly.</p>
 </pre>
 </div>
 <div class="section" id="behaviour">
-<h2><a class="toc-backref" href="#toc-entry-52">Behaviour</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-53">Behaviour</a></h2>
 <ul class="simple">
 <li>The binding follows XTCE 1.3 strictly. Documents written for older
 versions are rejected wherever the schema changed, and errors give the
 line number.</li>
-<li>Elements are matched by local name; the namespace URI is not checked.</li>
+<li>Elements are matched by local name; the namespace URI is not checked.
+The parser checks it: an element outside XTCE 1.3's namespace is an
+error unless <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
+(<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</li>
 <li>Pattern, range and <tt class="docutils literal">xs:key</tt> constraints are not checked. Use
 <tt class="docutils literal">xmllint</tt> with <tt class="docutils literal">references/catalog.xml</tt> for full validation. (The
 parser checks the <tt class="docutils literal">xs:key</tt> constraints: see Name
@@ -6746,7 +6864,7 @@ style), identically in every language.</li>
 </ul>
 </div>
 <div class="section" id="managed-buffers">
-<h2><a class="toc-backref" href="#toc-entry-53">Managed buffers</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-54">Managed buffers</a></h2>
 <p>Every buffer the libraries serialize into, or parse from, is a managed
 buffer:</p>
 <ul class="simple">
@@ -6835,11 +6953,11 @@ leave as it is</td>
 </div>
 </div>
 <div class="section" id="building-and-testing">
-<h1><a class="toc-backref" href="#toc-entry-54">Building and testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-55">Building and testing</a></h1>
 <p>Building tcs-xtce yourself is for working on it, and for systems the
 packages don't install on. To use it, <a class="reference internal" href="#installing">Installing</a> is quicker.</p>
 <div class="section" id="requirements">
-<h2><a class="toc-backref" href="#toc-entry-55">Requirements</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-56">Requirements</a></h2>
 <ul class="simple">
 <li>git, make, <tt class="docutils literal"><span class="pre">pkg-config</span></tt> and binutils (<tt class="docutils literal">strip</tt>, <tt class="docutils literal">ar</tt>);</li>
 <li><tt class="docutils literal">curl</tt> and <tt class="docutils literal">xmllint</tt>;</li>
@@ -6885,7 +7003,7 @@ names a checkout somewhere else, and <tt class="docutils literal">make <span cla
 is there and new enough, which the targets that use it do first.</p>
 </div>
 <div class="section" id="building">
-<h2><a class="toc-backref" href="#toc-entry-56">Building</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-57">Building</a></h2>
 <ol class="arabic">
 <li><p class="first">Clone tcs-xtce, and tcs-helpers beside it:</p>
 <pre class="code sh literal-block">
@@ -6931,7 +7049,7 @@ namespace <tt class="docutils literal"><span class="pre">http://www.omg.org/spec
 is passed through <tt class="docutils literal">rustfmt</tt>. <tt class="docutils literal">make rust</tt> runs <tt class="docutils literal">cargo fmt <span class="pre">--check</span></tt>.</p>
 </div>
 <div class="section" id="installing-what-you-built">
-<h2><a class="toc-backref" href="#toc-entry-57">Installing what you built</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-58">Installing what you built</a></h2>
 <p><tt class="docutils literal">make install</tt> builds both packages, described under <a class="reference internal" href="#from-the-packages">From the
 packages</a>, as you, and then installs the one this system takes with its own installer: the
 .deb with <tt class="docutils literal"><span class="pre">apt-get</span></tt> on Debian and Ubuntu, the RPM with <tt class="docutils literal">dnf</tt>, or
@@ -6973,7 +7091,7 @@ yourself, comes first. The Rust crates, <tt class="docutils literal"><span class
 <tt class="docutils literal">tcsccsds</tt>, come from crates.io and are not installed.</p>
 </div>
 <div class="section" id="packages">
-<h2><a class="toc-backref" href="#toc-entry-58">Packages</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-59">Packages</a></h2>
 <p><tt class="docutils literal">make deb</tt> and <tt class="docutils literal">make rpm</tt> build the two packages that <a class="reference internal" href="#from-the-packages">From the
 packages</a> describes, version <tt class="docutils literal"><span class="pre">&lt;version&gt;-1</span></tt>, into
 <tt class="docutils literal">build/packages/</tt>. <tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only
@@ -7024,7 +7142,7 @@ installed runtime. It downloads nothing. The packages need nothing but
 Python 3.10 or later.</p>
 </div>
 <div class="section" id="testing">
-<h2><a class="toc-backref" href="#toc-entry-59">Testing</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-60">Testing</a></h2>
 <p><tt class="docutils literal">make test</tt> runs:</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
@@ -7133,7 +7251,7 @@ tests/samples_check.py <span class="pre">rust/target/release/tcs-xtce</span> <sp
 </div>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-60">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-61">License</a></h1>
 <p>tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
@@ -7145,7 +7263,7 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-61">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-62">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="https://www.omg.org/spec/XTCE/">XTCE, the OMG specification</a></dt>
 <dd>The Object Management Group's XML Telemetric and Command Exchange

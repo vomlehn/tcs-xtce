@@ -332,6 +332,31 @@ impl<S: Sink> Writer<S> {
         Ok(())
     }
 
+    /// Writes a little-endian field as Yamcs lays one out, for
+    /// `--match-implementation little-endian:yamcs`: bit `i` of the value
+    /// is bit `p + i` of the packet, counted from the least significant
+    /// end of each byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits, 1 to 64.
+    /// * `v`    - The value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold it.
+    pub fn le_yamcs(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.extend((self.pos + bits as usize).div_ceil(8))?;
+        for i in 0..bits as usize {
+            let k = self.pos + i;
+            let bit = ((v >> i) & 1) as u8;
+            let b = &mut self.buf[k / 8];
+            *b = (*b & !(1 << (k % 8))) | (bit << (k % 8));
+        }
+        self.pos += bits as usize;
+        Ok(())
+    }
+
     /// Writes a little-endian field as space_packet_parser would read it:
     /// the inverse of its reading, where there is one.
     ///

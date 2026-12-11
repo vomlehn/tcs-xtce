@@ -538,6 +538,31 @@ impl Reader {
         self.be_or_le(bits, true, field)
     }
 
+    /// Reads a little-endian field as Yamcs lays one out, for
+    /// `--match-implementation little-endian:yamcs`.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first, and
+    /// `ValueError` for more than 64 bits.
+    fn le_yamcs(
+        &mut self,
+        bits: u32,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<u64> {
+        check_64(bits)?;
+        self.with(|r| r.le_yamcs(bits, F)).or_raise(field)
+    }
+
     /// Reads a little-endian field as space_packet_parser reads one, for
     /// `--resolve-open little-endian:spp`.
     ///
@@ -1241,6 +1266,23 @@ impl Writer {
     /// `TypeError` if `v` isn't an integer.
     fn le(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
         self.be_or_le(bits, true, v)
+    }
+
+    /// Writes a little-endian field as Yamcs lays one out.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits` - The field's size in bits, 1 to 64.
+    /// * `v`    - Its value; only its low `bits` bits are written.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for more than 64 bits.
+    fn le_yamcs(&mut self, bits: u32, v: &Bound<'_, PyAny>) -> PyResult<()> {
+        check_64(bits)?;
+        let py = v.py();
+        let v = low_u64(v, bits)?;
+        self.put(py, |w| w.le_yamcs(bits, v))
     }
 
     /// Writes a little-endian field as space_packet_parser would read it.

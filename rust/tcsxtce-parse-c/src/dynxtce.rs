@@ -459,6 +459,10 @@ pub const XTCE_DYN_ERROR_UNKNOWN: i32 = 35;
 /// The leap-seconds.list given to `xtce_dyn_mission_read_leap` isn't
 /// usable: not in the published form, or its hash doesn't match.
 pub const XTCE_DYN_ERROR_LEAP: i32 = 36;
+/// A `--match-implementation` value given to
+/// `xtce_dyn_mission_read_match` isn't known, or names a departure the
+/// `--resolve-open` value names too.
+pub const XTCE_DYN_ERROR_MATCH: i32 = 37;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -490,7 +494,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 21] = [
+const MESSAGES: [(i32, &str); 22] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -538,6 +542,10 @@ const MESSAGES: [(i32, &str); 21] = [
     ),
     (XTCE_DYN_ERROR_PANIC, "the codec panicked"),
     (XTCE_DYN_ERROR_LEAP, "a leap-seconds.list that isn't usable"),
+    (
+        XTCE_DYN_ERROR_MATCH,
+        "a --match-implementation value that isn't known",
+    ),
     (
         XTCE_DYN_ERROR_UNKNOWN,
         "an error of a kind this interface doesn't know (a newer library)",
@@ -1295,16 +1303,56 @@ pub fn xtce_dyn_mission_read_leap(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     why: Option<&mut xtce_parse_error>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_match(docs, resolve, None, flags, leap, out, why)
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_leap` does, copying the departures from XTCE
+/// another implementation makes that a `--match-implementation` value
+/// names.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, in the order they build on one another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults.
+/// * `matched` - A `--match-implementation` value: a comma-separated list
+///               of `departure:implementation`, or NULL for none.
+/// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`    - The text of a leap-seconds.list, as the IERS, NIST and
+///               IANA publish it, or NULL for the table built in.
+/// * `out`     - Where the mission goes, to free with
+///               `xtce_dyn_mission_free`; NULL on failure.
+/// * `why`     - Where the reader's whole message goes on failure, which
+///               the result's codes can't hold, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution, departure or
+/// flag that isn't known or a leap-seconds.list that isn't usable, or
+/// `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_match(
+    docs: c_slice::Ref<'_, c_slice::Ref<'_, u8>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    why: Option<&mut xtce_parse_error>,
+) -> xtce_dyn_result {
     guard(move || {
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
         }
-        let (Some(spec), Some(list)) = (c_text(resolve), c_text(leap)) else {
+        let (Some(spec), Some(list), Some(departs)) =
+            (c_text(resolve), c_text(leap), c_text(matched))
+        else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
         };
-        let resolve = match Resolutions::parse([spec]) {
+        let mut resolve = match Resolutions::parse([spec]) {
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
@@ -1312,6 +1360,11 @@ pub fn xtce_dyn_mission_read_leap(
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
+        if let Err(e) = resolve.match_implementations([departs]) {
+            out.write(None);
+            explain(why, &e);
+            return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
+        }
         let leap_seconds = if leap.is_none() {
             LeapTable::default()
         } else {

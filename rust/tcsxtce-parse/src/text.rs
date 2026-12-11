@@ -145,7 +145,7 @@ pub fn encode_text(s: &str, charset: &str) -> Option<Vec<u8>> {
                 }
             }
         }
-        "UTF-16" | "UTF-16/LE" | "UTF-16BE" | "UTF-16LE" => {
+        "UTF-16" | "UTF-16/LE" | "UTF-16/J" | "UTF-16BE" | "UTF-16LE" => {
             let le = charset.ends_with("LE");
             // XTCE's UTF-16 starts with a byte order mark, as Java's does.
             let bom = charset.len() == 6 || charset.contains('/');
@@ -157,7 +157,7 @@ pub fn encode_text(s: &str, charset: &str) -> Option<Vec<u8>> {
                 }
             }
         }
-        "UTF-32" | "UTF-32/LE" | "UTF-32BE" | "UTF-32LE" => {
+        "UTF-32" | "UTF-32/LE" | "UTF-32/J" | "UTF-32BE" | "UTF-32LE" => {
             let le = charset.ends_with("LE");
             // XTCE's UTF-32 starts with a byte order mark; Java's has none.
             let bom = charset.len() == 6 || charset == "UTF-32/LE";

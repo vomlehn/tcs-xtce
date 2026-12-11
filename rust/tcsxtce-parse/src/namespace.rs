@@ -1,0 +1,132 @@
+//! Finds elements outside XTCE 1.3's namespace, which tcs-xtce refuses
+//! unless `--match-implementation element-namespace:yamcs` reads them by
+//! their local names alone, as Yamcs does.
+
+use std::collections::HashMap;
+
+use crate::generated::NAMESPACE;
+use crate::xml::{unescape, Event, Reader, Tag};
+
+/// The namespaces of the earlier XTCE versions, each with its version.
+const EARLIER: [(&str, &str); 2] = [
+    ("http://www.omg.org/space/xtce", "1.1"),
+    ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
+];
+
+/// An element outside XTCE 1.3's namespace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Foreign {
+    /// Where its start tag is, in bytes from the document's start.
+    pub offset: usize,
+    /// Its name, as written.
+    pub element: String,
+    /// Its namespace; empty when it is in none.
+    pub namespace: String,
+}
+
+impl Foreign {
+    /// Says what is wrong and how to put it right.
+    ///
+    /// # Returns
+    ///
+    /// The text, without where the element is.
+    pub fn message(&self) -> String {
+        let yamcs = "or give --match-implementation element-namespace:yamcs \
+                     to read elements by their names alone, as Yamcs does";
+        let el = &self.element;
+        let ns = &self.namespace;
+        if let Some((_, v)) = EARLIER.iter().find(|(n, _)| *n == ns) {
+            return format!(
+                "<{el}> is in XTCE {v}'s namespace, {ns}, and tcs-xtce \
+                 reads XTCE 1.3: convert the document to XTCE 1.3 with \
+                 tcs-xtcee, {yamcs}"
+            );
+        }
+        let found = if ns.is_empty() {
+            "in no namespace".to_string()
+        } else {
+            format!("in the namespace {ns}")
+        };
+        format!(
+            "<{el}> is {found}, not XTCE 1.3's, {NAMESPACE}: declare it, as \
+             xmlns=\"{NAMESPACE}\" on the root SpaceSystem, {yamcs}"
+        )
+    }
+}
+
+/// Finds the first element outside XTCE 1.3's namespace.
+///
+/// # Arguments
+///
+/// * `text` - The document's text.
+///
+/// # Returns
+///
+/// The element, or `None` if every one is in the namespace, or the text
+/// isn't XML the reader takes, which reading the document reports.
+pub fn first_foreign(text: &[u8]) -> Option<Foreign> {
+    let mut r = Reader::new(text).ok()?;
+    let root = r.root().ok()?;
+    let mut scopes: Vec<HashMap<String, String>> = Vec::new();
+    if let Some(f) = enter(&root, &mut scopes) {
+        return Some(f);
+    }
+    while !scopes.is_empty() {
+        match r.next_event().ok()? {
+            Event::Start(t) => {
+                if let Some(f) = enter(&t, &mut scopes) {
+                    return Some(f);
+                }
+            }
+            Event::End => {
+                scopes.pop();
+            }
+            Event::Text(_) => {}
+        }
+    }
+    None
+}
+
+/// Opens an element: records its namespace declarations and says
+/// whether it is outside XTCE 1.3's namespace.
+///
+/// # Arguments
+///
+/// * `tag`    - Its start tag.
+/// * `scopes` - The declarations of the open elements, innermost last:
+///              prefix ("" for the default namespace) to namespace.
+///
+/// # Returns
+///
+/// The element, if it is outside the namespace.
+fn enter(
+    tag: &Tag<'_>,
+    scopes: &mut Vec<HashMap<String, String>>,
+) -> Option<Foreign> {
+    let mut decls = HashMap::new();
+    for (name, value) in tag.attrs().flatten() {
+        let prefix = if name == "xmlns" {
+            ""
+        } else if let Some(p) = name.strip_prefix("xmlns:") {
+            p
+        } else {
+            continue;
+        };
+        let value = unescape(value, true)
+            .map_or_else(|_| value.to_string(), std::borrow::Cow::into_owned);
+        decls.insert(prefix.to_string(), value);
+    }
+    scopes.push(decls);
+    let prefix = tag.name.split_once(':').map_or("", |(p, _)| p);
+    let namespace = scopes
+        .iter()
+        .rev()
+        .find_map(|m| m.get(prefix))
+        .cloned()
+        .unwrap_or_default();
+    (namespace != NAMESPACE).then(|| Foreign {
+        offset: tag.offset(),
+        element: tag.name.to_string(),
+        namespace,
+    })
+}

@@ -696,22 +696,26 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `docs`                - Each document's text, as `bytes` or
-    ///                           `str`, in the order they build on one
-    ///                           another.
-    /// * `resolve_open`        - `--resolve-open` values, each a
-    ///                           comma-separated list of
-    ///                           `issue:resolution`, or `None` for the
-    ///                           defaults.
-    /// * `dynamic_allocations` - Whether values whose size has no largest
-    ///                           value may make the core codec allocate
-    ///                           while it runs; keyword-only.
-    /// * `leap_seconds`        - The text of a leap-seconds.list, as the
-    ///                           IERS, NIST and IANA publish it, to convert
-    ///                           dates and times written for times counted
-    ///                           from the TAI, GPS or J2000 epochs with, or
-    ///                           `None` for the table built in;
-    ///                           keyword-only.
+    /// * `docs`                 - Each document's text, as `bytes` or
+    ///                            `str`, in the order they build on one
+    ///                            another.
+    /// * `resolve_open`         - `--resolve-open` values, each a
+    ///                            comma-separated list of
+    ///                            `issue:resolution`, or `None` for the
+    ///                            defaults.
+    /// * `match_implementation` - `--match-implementation` values, each a
+    ///                            comma-separated list of
+    ///                            `departure:implementation`, or `None` for
+    ///                            none; keyword-only.
+    /// * `dynamic_allocations`  - Whether values whose size has no largest
+    ///                            value may make the core codec allocate
+    ///                            while it runs; keyword-only.
+    /// * `leap_seconds`         - The text of a leap-seconds.list, as the
+    ///                            IERS, NIST and IANA publish it, to convert
+    ///                            dates and times written for times counted
+    ///                            from the TAI, GPS or J2000 epochs with, or
+    ///                            `None` for the table built in;
+    ///                            keyword-only.
     ///
     /// # Returns
     ///
@@ -724,17 +728,24 @@ impl Mission {
     /// otherwise, or the leap-seconds.list isn't usable.
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
+                        match_implementation = None,
                         dynamic_allocations = false, leap_seconds = None))]
     fn new(
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
+        match_implementation: Option<Vec<String>>,
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
     ) -> PyResult<Self> {
-        let resolve = xd::Resolutions::parse(
+        let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
         )
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        resolve
+            .match_implementations(
+                match_implementation.iter().flatten().map(String::as_str),
+            )
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {

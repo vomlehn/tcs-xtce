@@ -172,7 +172,7 @@ class DynamicTest(unittest.TestCase):
                                                    "3692217600      38"))
 
     def test_a_mistake_says_where_it_is(self):
-        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204"'
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
                b"<TelemetryMetaData><ContainerSet>\n"
                b'  <SequenceContainer name="P"><EntryList>\n'
@@ -185,7 +185,7 @@ class DynamicTest(unittest.TestCase):
             Mission([doc])
 
     def test_a_name_given_twice_says_where_both_are(self):
-        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204"'
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
                b"<TelemetryMetaData><ContainerSet>\n"
                b'  <SequenceContainer name="P"><EntryList/>\n'
@@ -650,7 +650,7 @@ def one_packet_doc(root_ads: str = "", types: str = "", l_ads: str = "",
     Returns:
         The document's bytes.
     """
-    return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20180204" '
+    return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
             f'name="Sat">{root_ads}<TelemetryMetaData>'
             f'<ParameterTypeSet>{U8}{types}</ParameterTypeSet><ParameterSet>'
             f'<Parameter name="L" parameterTypeRef="{l_type}">{l_ads}'

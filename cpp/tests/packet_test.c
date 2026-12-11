@@ -1266,6 +1266,29 @@ int main(void) {
 		CHECK(w.len == 2 && o[0] == 0xba && o[1] == 0xbc);
 	}
 
+	/* Yamcs's little-endian layout gives the values Yamcs gave for
+	 * tests/interop's orders.xtce, and writes them back as they were. */
+	{
+		static const unsigned sizes[8] = {3, 13, 12, 4, 8, 16, 5, 11};
+		static const uint64_t yamcs[8] = {0x1,  0x460,  0x745, 0x6,
+						  0x89, 0xcdab, 0xf,   0xf};
+		static const uint8_t data[9] = {0x01, 0x23, 0x45, 0x67, 0x89,
+						0xab, 0xcd, 0xef, 0x01};
+		uint8_t o[9];
+		uint64_t v;
+		int i;
+		xtce_pk_reader r = xtce_pk_reader_init(data, 9, &err);
+		xtce_pk_writer w = xtce_pk_writer_init(o, sizeof o, &err);
+		for (i = 0; i < 8; ++i) {
+			CHECK(xtce_pk_read_le_yamcs(&r, sizes[i], "f", &v) ==
+				      0 &&
+			      v == yamcs[i]);
+			CHECK(xtce_pk_write_le_yamcs(&w, sizes[i], yamcs[i]) ==
+			      0);
+		}
+		CHECK(w.len == 9 && memcmp(o, data, 9) == 0);
+	}
+
 	/* space_packet_parser's little-endian layout gives the values it
 	 * gave for tests/interop's orders.xtce. */
 	{

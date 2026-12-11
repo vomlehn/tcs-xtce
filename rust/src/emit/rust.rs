@@ -477,6 +477,8 @@ fn charset(cs: &str) -> &'static str {
         "UTF-32/LE" => "Utf32BomLe",
         "UTF-32BE" => "Utf32Be",
         "UTF-32LE" => "Utf32Le",
+        "UTF-16/J" => "Utf16Java",
+        "UTF-32/J" => "Utf32Java",
         c => panic!("unknown character set {c}"),
     }
 }
@@ -525,6 +527,7 @@ fn byte_order(e: &impl RawEnc) -> String {
         // The Python joins the characters of the order's name; the parser
         // never gives these to it.
         Order::LeSpp => list("le-spp".chars().map(String::from).collect()),
+        Order::LeYamcs => list("le-yamcs".chars().map(String::from).collect()),
     }
 }
 
@@ -547,6 +550,9 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
         }
         RawCall::LeSpp => {
             return format!("r.le_spp({bits}, {f})?");
+        }
+        RawCall::LeYamcs => {
+            return format!("r.le_yamcs({bits}, {f})?");
         }
         RawCall::Ordered => {}
     }
@@ -583,6 +589,9 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         }
         RawCall::LeSpp => {
             return format!("w.le_spp({bits}, {raw}, {f})?;");
+        }
+        RawCall::LeYamcs => {
+            return format!("w.le_yamcs({bits}, {raw})?;");
         }
         RawCall::Ordered => {}
     }

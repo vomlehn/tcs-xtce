@@ -27,6 +27,9 @@ pub struct Options {
     pub skip: bool,
     /// How to resolve what XTCE leaves open, as `--resolve-open` gives it.
     pub resolve: Vec<&'static str>,
+    /// The departures from XTCE to copy, as `--match-implementation`
+    /// gives them.
+    pub matching: Vec<&'static str>,
 }
 
 /// Makes a document whose root SpaceSystem is `name`.
@@ -152,8 +155,11 @@ pub fn try_compile_with(
         .map(|t| Document::from_bytes(t.as_bytes()).expect("readable XTCE"))
         .collect();
     let roots = docs.iter().map(|d| &d.root).collect();
-    let resolve = Resolutions::parse(opts.resolve.iter().copied())
+    let mut resolve = Resolutions::parse(opts.resolve.iter().copied())
         .expect("valid --resolve-open");
+    resolve
+        .match_implementations(opts.matching.iter().copied())
+        .expect("valid --match-implementation");
     compile_documents(roots, opts.skip, resolve)
 }
 
@@ -447,6 +453,23 @@ impl Options {
     pub fn resolving(flags: &'static str) -> Self {
         Options {
             resolve: vec![flags],
+            ..Options::default()
+        }
+    }
+
+    /// The options of one `--match-implementation` value.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - The value, as `departure:implementation`, several
+    ///             separated by commas.
+    ///
+    /// # Returns
+    ///
+    /// The default options, but copying the departures `flags` names.
+    pub fn matching(flags: &'static str) -> Self {
+        Options {
+            matching: vec![flags],
             ..Options::default()
         }
     }

@@ -40,7 +40,9 @@ use std::sync::Arc;
 
 use crate::compile::commands::mc_node_key;
 use crate::compile::types::member_path;
-use crate::compile::{candidates, qname, Compiler, SourceDocument, TypeTable};
+use crate::compile::{
+    candidates_with, qname, Compiler, SourceDocument, TypeTable,
+};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
@@ -2060,8 +2062,9 @@ impl Mission {
     }
 
     /// Lists the keys a path from a base may name, as the documents' own
-    /// references are resolved; from the top, a relative path means what
-    /// it means as an absolute one.
+    /// references are resolved, with `--match-implementation
+    /// name-path:yamcs` if the mission was read with it; from the top, a
+    /// relative path means what it means as an absolute one.
     ///
     /// # Arguments
     ///
@@ -2071,12 +2074,17 @@ impl Mission {
     /// # Returns
     ///
     /// The keys, the first to try first.
-    fn tries(base: &Key, path: &str) -> Vec<Key> {
+    fn tries(&self, base: &Key, path: &str) -> Vec<Key> {
         let p = path.trim();
+        let upward = self
+            .model
+            .match_named
+            .iter()
+            .any(|m| m.starts_with("name-path:"));
         if base.is_empty() && !p.starts_with('/') {
-            candidates(&format!("/{p}"), base)
+            candidates_with(&format!("/{p}"), base, true, upward)
         } else {
-            candidates(p, base)
+            candidates_with(p, base, true, upward)
         }
     }
 
@@ -2097,12 +2105,13 @@ impl Mission {
     ///
     /// A LookupError listing the paths tried, if none names anything.
     fn find<T>(
+        &self,
         base: &Key,
         path: &str,
         what: &'static str,
         found: impl Fn(&Key) -> Option<T>,
     ) -> Result<T, LookupError> {
-        let tries = Self::tries(base, path);
+        let tries = self.tries(base, path);
         for k in &tries {
             if let Some(t) = found(k) {
                 return Ok(t);
@@ -2170,7 +2179,7 @@ impl Mission {
                 }),
             };
         }
-        let index = Self::find(b, path, "SpaceSystem", |k| {
+        let index = self.find(b, path, "SpaceSystem", |k| {
             self.spaces.iter().position(|s| s == k)
         })?;
         Ok(SpaceSystemId {
@@ -2203,7 +2212,7 @@ impl Mission {
     ) -> Result<NodeId, LookupError> {
         let what = if command { "meta-command" } else { "container" };
         let b = self.base(base, what, path)?;
-        let index = Self::find(b, path, what, |k| {
+        let index = self.find(b, path, what, |k| {
             self.nodes
                 .iter()
                 .position(|n| n.command == command && !n.message && &n.key == k)
@@ -2406,14 +2415,15 @@ impl Mission {
             tried: Vec::new(),
             reason: Some(e.message().to_string()),
         })?;
-        let owner = Self::find(b, &head, "parameter", |k| {
-            let key = qname(k);
-            self.params.iter().find(|p| p.key == key)
-        })
-        .map_err(|e| LookupError {
-            path: path.to_string(),
-            ..e
-        })?;
+        let owner = self
+            .find(b, &head, "parameter", |k| {
+                let key = qname(k);
+                self.params.iter().find(|p| p.key == key)
+            })
+            .map_err(|e| LookupError {
+                path: path.to_string(),
+                ..e
+            })?;
         Ok((owner, steps))
     }
 
@@ -2884,7 +2894,7 @@ impl Mission {
         path: &str,
     ) -> Result<Type, LookupError> {
         let b = self.base(base, "parameter type", path)?;
-        let (name, got) = Self::find(b, path, "parameter type", |k| {
+        let (name, got) = self.find(b, path, "parameter type", |k| {
             let key = qname(k);
             self.ptypes.iter().find(|p| p.0 == key)
         })?;

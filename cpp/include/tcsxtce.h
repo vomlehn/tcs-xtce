@@ -1630,14 +1630,6 @@ int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
 			       XTCE_REF0((list), ((bits) + 7) / 8), (f), \
 			       (out))
 
-/** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
- * as space_packet_parser does to read a little-endian value.
- *
- * @param v     The value, in the low 8 * ceil(bits / 8) bits.
- * @param bits  Its size in bits, 1 to 64.
- * @return      The value with those bytes in the other order. */
-uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
-
 /** Reads a little-endian field as space_packet_parser reads one, for
  * --resolve-open little-endian:spp: the field as a big-endian bit string,
  * then its bytes, padded to whole bytes, reversed.
@@ -1650,6 +1642,27 @@ uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
  * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
 int xtce_pk_read_le_spp(xtce_pk_reader* r, unsigned bits, const char* f,
 		     uint64_t* out);
+
+/** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
+ * as space_packet_parser does to read a little-endian value.
+ *
+ * @param v     The value, in the low 8 * ceil(bits / 8) bits.
+ * @param bits  Its size in bits, 1 to 64.
+ * @return      The value with those bytes in the other order. */
+uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
+
+/** Reads a little-endian field as Yamcs lays one out, for
+ * --match-implementation little-endian:yamcs: bit i of the value is bit
+ * p + i of the packet, counted from the least significant end of each
+ * byte.
+ *
+ * @param r     The reader.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value.
+ * @return      0, or XTCE_PK_TRUNCATED if the packet ends first. */
+int xtce_pk_read_le_yamcs(xtce_pk_reader* r, unsigned bits, const char* f,
+			  uint64_t* out);
 
 /** Gives the end of the packet in bits: the end of the last byte read.
  *
@@ -1962,6 +1975,15 @@ int xtce_pk_write_be(xtce_pk_writer* w, unsigned bits, uint64_t v);
  * @param v     The value, in its low `bits` bits; higher bits are ignored.
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_le(xtce_pk_writer* w, unsigned bits, uint64_t v);
+
+/** Writes a little-endian field as Yamcs lays one out, as
+ * xtce_pk_read_le_yamcs reads it.
+ *
+ * @param w     The writer.
+ * @param bits  The field's size in bits, 1 to 64.
+ * @param v     The value; only its low `bits` bits are written.
+ * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
+int xtce_pk_write_le_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
 
 /** Writes a little-endian field as space_packet_parser would read it, as
  * xtce_pk_read_le_spp reads it: the inverse of its reading, where there is
@@ -3295,16 +3317,21 @@ enum {
 	XTCE_PK_UTF16LE,
 	/* UTF-16 with a byte order mark, written little endian. */
 	XTCE_PK_UTF16_BOM_LE,
-	/* 8: reserved (the removed Java-style UTF-16). */
+	/* UTF-16 as Java has it, for --match-implementation
+	 * byte-order-mark:yamcs: written big endian after a byte order mark,
+	 * read in the order a mark gives, or big endian without one. */
+	XTCE_PK_UTF16_JAVA,
 	/* UTF-32 with a byte order mark, written big endian. */
-	XTCE_PK_UTF32 = 9,
+	XTCE_PK_UTF32,
 	/* UTF-32BE. */
 	XTCE_PK_UTF32BE,
 	/* UTF-32LE. */
 	XTCE_PK_UTF32LE,
 	/* UTF-32 with a byte order mark, written little endian. */
 	XTCE_PK_UTF32_BOM_LE,
-	/* 13: reserved (the removed Java-style UTF-32). */
+	/* UTF-32 as Java has it: written big endian with no byte order
+	 * mark, read as XTCE_PK_UTF16_JAVA is. */
+	XTCE_PK_UTF32_JAVA,
 };
 
 /** Gives the bytes in one code unit of a charset.
@@ -3312,6 +3339,13 @@ enum {
  * @param cs  The charset, XTCE_PK_UTF8 and so on.
  * @return    1, 2 or 4, or 0 for a number that is no charset. */
 size_t xtce_pk_code_unit(int cs);
+
+/** Tells whether a charset may start with a byte order mark, which then
+ * gives its byte order, though it need not.
+ *
+ * @param cs  The charset.
+ * @return    Whether it may. */
+bool xtce_pk_optional_bom(int cs);
 
 /** Tells whether a charset must start with a byte order mark.
  *
@@ -12869,6 +12903,9 @@ typedef struct xtce_dyn_result {
 /* The leap-seconds.list given to xtce_dyn_mission_read_leap isn't usable:
  * not in the published form, or its hash doesn't match. */
 #define XTCE_DYN_ERROR_LEAP 36
+/* A --match-implementation value given to xtce_dyn_mission_read_match
+ * isn't known, or names a departure the --resolve-open value names too. */
+#define XTCE_DYN_ERROR_MATCH 37
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -13025,6 +13062,40 @@ xtce_dyn_result xtce_dyn_mission_read_leap(xtce_bytes_refs docs,
 	xtce_dyn_mission_read_leap(                                       \
 		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),        \
 		(resolve), (flags), (leap), (out), (why))
+
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_leap does, copying the departures from XTCE
+ * another implementation makes that a --match-implementation value names;
+ * called as (docs, n, resolve, matched, flags, leap, out, why).
+ *
+ * @param docs     The documents, in the order they build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults.
+ * @param matched  A --match-implementation value: a comma-separated list
+ *                 of `departure:implementation`, or NULL for none.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
+ *                 IANA publish it, or NULL for the table built in.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param why      Where the reader's whole message goes on failure, which
+ *                 the result's codes can't hold, or NULL.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution,
+ *                 departure (XTCE_DYN_ERROR_MATCH) or flag that isn't
+ *                 known or a leap-seconds.list that isn't usable, or
+ *                 XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_match(xtce_bytes_refs docs,
+					    const char* resolve,
+					    const char* matched,
+					    uint32_t flags,
+					    const char* leap,
+					    xtce_dyn_mission** out,
+					    xtce_parse_error* why);
+#define xtce_dyn_mission_read_match(docs, n, resolve, matched, flags, leap, \
+				    out, why)                               \
+	xtce_dyn_mission_read_match(                                        \
+		XTCE_LIT_(xtce_bytes_refs, (docs), (size_t)(n)),          \
+		(resolve), (matched), (flags), (leap), (out), (why))
 
 /** Frees a mission; its streams keep what they need until they are
  * freed.
@@ -14766,11 +14837,14 @@ public:
 	 *                 defaults.
 	 * @param dynamic  Whether values whose size has no largest value
 	 *                 may allocate while it runs.
+	 * @param matched  A --match-implementation value, or nullptr for
+	 *                 none.
 	 * @return         The mission, or why it couldn't be read. */
 	static Result<Mission>
 	make(std::span<const std::string_view> docs,
 	     const char* resolve = nullptr,
-	     DynamicAllocations dynamic = DynamicAllocations::Off) {
+	     DynamicAllocations dynamic = DynamicAllocations::Off,
+	     const char* matched = nullptr) {
 		Docs d(docs);
 		xtce_dyn_mission* m = nullptr;
 		xtce_parse_error why{};
@@ -14778,8 +14852,9 @@ public:
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
-		xtce_dyn_result r = xtce_dyn_mission_read_opts(
-			d.data(), d.size(), resolve, flags, &m, &why);
+		xtce_dyn_result r = xtce_dyn_mission_read_match(
+			d.data(), d.size(), resolve, matched, flags, nullptr,
+			&m, &why);
 		if (r.status != XTCE_DYN_STATUS_OK)
 			return std::unexpected(Error(why, r));
 		return Mission(m);

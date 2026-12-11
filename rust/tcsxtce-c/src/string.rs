@@ -84,6 +84,21 @@ pub fn xtce_pk_code_unit(cs: c_int) -> usize {
     string::code_unit(cs)
 }
 
+/// Tells whether a charset may start with a byte order mark, which then
+/// gives its byte order, though it need not.
+///
+/// # Arguments
+///
+/// * `cs` - The charset.
+///
+/// # Returns
+///
+/// Whether it may.
+#[ffi_export]
+pub fn xtce_pk_optional_bom(cs: c_int) -> bool {
+    string::optional_bom(cs)
+}
+
 /// Tells whether a charset must start with a byte order mark.
 ///
 /// # Arguments
