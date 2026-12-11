@@ -25,17 +25,17 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, fast_order,
-    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
-    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, monitor_summary, notes, num_lit, num_str,
-    patched_at, py_opt, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, rounding, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    terms_hooks, tf, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
+    flt, header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -541,12 +541,14 @@ fn byte_order(e: &impl RawEnc) -> String {
 /// A u64 expression, or a u128 one for more than 64 bits.
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("r.{order}({bits}, {f})?");
-    }
-    if let Order::LeSpp = e.order() {
-        return format!("r.le_spp({bits}, {f})?");
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            return format!("r.{order}({bits}, {f})?");
+        }
+        RawCall::LeSpp => {
+            return format!("r.le_spp({bits}, {f})?");
+        }
+        RawCall::Ordered => {}
     }
     let x = format!(
         "r.ordered({bits}, {}, {}, {f})?",
@@ -575,12 +577,14 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 /// The statement.
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("w.{order}({bits}, {raw})?;");
-    }
-    if let Order::LeSpp = e.order() {
-        return format!("w.le_spp({bits}, {raw}, {f})?;");
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            return format!("w.{order}({bits}, {raw})?;");
+        }
+        RawCall::LeSpp => {
+            return format!("w.le_spp({bits}, {raw}, {f})?;");
+        }
+        RawCall::Ordered => {}
     }
     let wide = if bits > 64 {
         raw.to_string()

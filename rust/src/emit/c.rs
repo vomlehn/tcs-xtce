@@ -35,15 +35,15 @@ use super::codec_plan::{
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    eng_bounds, fast_order, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
-    int_width, invertible, items_hooks, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    patched_at, py_opt, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, rounding, seek_call, site_level_summary, site_state, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    eng_bounds, field_range, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, patched_at, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, seek_call, site_level_summary, site_state, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, terms_hooks, tf, validity_inputs,
+    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2977,24 +2977,28 @@ impl<'m> CEmitter<'m> {
         } else {
             self.line("uint64_t raw;", depth);
         }
-        if fast_order(e) {
-            let order = if e.little_endian() { "le" } else { "be" };
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_{order}(r, {bits}, {f}, &raw));"
-                ),
-                depth,
-            );
-            return;
-        }
-        if let Order::LeSpp = e.order() {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, &raw));"
-                ),
-                depth,
-            );
-            return;
+        match raw_call(e) {
+            RawCall::Fast(order) => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_{order}(r, {bits}, {f}, \
+                         &raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::LeSpp => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_read_le_spp(r, {bits}, {f}, \
+                         &raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::Ordered => {}
         }
         let args = self.order_args(e, depth);
         let text = if float {
@@ -3023,22 +3027,27 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     fn write_raw(&mut self, e: &impl RawEnc, depth: usize, hi: &str, f: &str) {
         let bits = e.bits();
-        if fast_order(e) {
-            let order = if e.little_endian() { "le" } else { "be" };
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"),
-                depth,
-            );
-            return;
-        }
-        if let Order::LeSpp = e.order() {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, {f}));"
-                ),
-                depth,
-            );
-            return;
+        match raw_call(e) {
+            RawCall::Fast(order) => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_{order}(w, {bits}, raw));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::LeSpp => {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_le_spp(w, {bits}, raw, \
+                         {f}));"
+                    ),
+                    depth,
+                );
+                return;
+            }
+            RawCall::Ordered => {}
         }
         let args = self.order_args(e, depth);
         self.line(

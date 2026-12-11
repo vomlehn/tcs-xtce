@@ -440,6 +440,38 @@ pub fn fast_order(e: &impl RawEnc) -> bool {
             || (*e.order() == Order::Le && e.bits() % 8 == 0))
 }
 
+/// How the runtimes read and write the raw value of an integer or float
+/// encoding, as [`raw_call`] chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawCall {
+    /// With the fast calls, `"be"` or `"le"`: see [`fast_order`].
+    Fast(&'static str),
+    /// With the calls for SPP's little-endian order.
+    LeSpp,
+    /// Bit by bit, in the encoding's bit and byte order.
+    Ordered,
+}
+
+/// Chooses how the runtimes read and write the raw value of an integer or
+/// float encoding, which every language's generated code decides alike.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// The calls to use.
+pub fn raw_call(e: &impl RawEnc) -> RawCall {
+    if fast_order(e) {
+        RawCall::Fast(if e.little_endian() { "le" } else { "be" })
+    } else if let Order::LeSpp = e.order() {
+        RawCall::LeSpp
+    } else {
+        RawCall::Ordered
+    }
+}
+
 /// Says how a value of a type is rounded to an integer, as
 /// `--resolve-open rounding` chose for the mission: with `rounding:yamcs`,
 /// the default, half up with negatives made 0 for an unsigned integer

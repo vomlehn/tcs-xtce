@@ -24,15 +24,15 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
-    checksum_mask, copy_struct, doc_header, eng_bounds, fast_order,
-    field_range, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, raw_what,
+    checksum_mask, copy_struct, doc_header, eng_bounds, field_range, flt,
+    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
+    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    monitor_summary, notes, num_str, patched_at, py_opt, raw_call, raw_what,
     raws_field, raws_read, record_raws, region, rounding, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
     stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
-    IntRole, Lang, Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -266,13 +266,14 @@ fn order(e: &impl RawEnc) -> String {
 /// The expression.
 fn raw_read(e: &impl RawEnc, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("r.{order}({bits}, {f})");
-    }
-    match e.order() {
-        Order::LeSpp => format!("r.le_spp({bits}, {f})"),
-        _ => format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e)),
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            format!("r.{order}({bits}, {f})")
+        }
+        RawCall::LeSpp => format!("r.le_spp({bits}, {f})"),
+        RawCall::Ordered => {
+            format!("r.ordered({bits}, {}, {}, {f})", pb(e.lsb()), order(e))
+        }
     }
 }
 
@@ -290,13 +291,12 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
 /// The statement.
 fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     let bits = e.bits();
-    if fast_order(e) {
-        let order = if e.little_endian() { "le" } else { "be" };
-        return format!("w.{order}({bits}, {raw})");
-    }
-    match e.order() {
-        Order::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
-        _ => {
+    match raw_call(e) {
+        RawCall::Fast(order) => {
+            format!("w.{order}({bits}, {raw})")
+        }
+        RawCall::LeSpp => format!("w.le_spp({bits}, {raw}, {f})"),
+        RawCall::Ordered => {
             format!("w.ordered({bits}, {}, {}, {raw})", pb(e.lsb()), order(e))
         }
     }
