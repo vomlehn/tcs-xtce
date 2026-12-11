@@ -436,12 +436,21 @@ impl Compiler<'_> {
             return None;
         }
         let mut build = || -> Result<Alarm> {
-            let default = match &da {
+            let mut default = match &da {
                 Some(a) => Some(self.alarm_def(a, vt, path, where_)?),
                 None => None,
             };
+            // A disabled context alarm disables the alarm when it is the
+            // one chosen, or whenever it is reached (ambiguous 14): then
+            // no context after it, nor the default, applies, as if the
+            // default were it.
+            let reached = self.resolve.get("alarm-disabled") == "reached";
             let mut contexts = Vec::new();
             for ca in cl.iter().flatten() {
+                if reached && ca.disabled == Some(true) {
+                    default = Some(self.alarm_def(ca, vt, path, where_)?);
+                    break;
+                }
                 let m = ca.context_match.expect("a context alarm's match");
                 contexts.push((
                     AlarmContext::Unbound(Box::new(Elem {

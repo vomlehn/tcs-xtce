@@ -4797,7 +4797,8 @@ Alarms, algorithms and names
 
     **What** ``disabled`` **cuts short** (`ambiguous 14`_). tcs-xtce: a
     disabled context alarm disables the parameter's alarm only when it is
-    the one chosen, as an empty definition.
+    the one chosen, as an empty definition; ``--resolve-open
+    alarm-disabled:reached`` disables it whenever it is reached.
 
 Contradictory
 -------------
@@ -5795,6 +5796,15 @@ The issues, each with its resolutions, the default first:
      - A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
        bit would give; 1-bit sign-magnitude and ones' complement integers
        are still refused, as each would hold only 0.
+   * - ``alarm-disabled``
+     - ``chosen``
+     - A disabled context alarm disables the parameter's alarm when its
+       match is the one that holds, as an empty definition
+       (`ambiguous 14`_).
+   * -
+     - ``reached``
+     - It disables it whenever no earlier context's match holds, whether
+       or not its own does: no later context, nor the default, applies.
 
 Documents written for other implementations
 -------------------------------------------

@@ -5051,7 +5051,8 @@ max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
 </li>
 <li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). tcs-xtce: a
 disabled context alarm disables the parameter's alarm only when it is
-the one chosen, as an empty definition.</p>
+the one chosen, as an empty definition; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
 </li>
 </ol>
 </div>
@@ -5932,6 +5933,17 @@ field's low bits, with zeros above them (<a class="reference external" href="xtc
 <td>A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
 bit would give; 1-bit sign-magnitude and ones' complement integers
 are still refused, as each would hold only 0.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-disabled</span></tt></td>
+<td><tt class="docutils literal">chosen</tt></td>
+<td>A disabled context alarm disables the parameter's alarm when its
+match is the one that holds, as an empty definition
+(<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reached</tt></td>
+<td>It disables it whenever no earlier context's match holds, whether
+or not its own does: no later context, nor the default, applies.</td>
 </tr>
 </tbody>
 </table>

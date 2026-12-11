@@ -1213,3 +1213,34 @@ fn ranges_that_dont_nest_are_refused_on_request() {
     );
     compile_with(&[&text], &Options::default());
 }
+
+#[test]
+fn a_disabled_context_cuts_the_rest_short_when_reached_on_request() {
+    // Whether a disabled context alarm disables the alarm only when it is
+    // chosen, or whenever it is reached, is ambiguous (ambiguous 14).
+    let list = r#"<ContextAlarmList>
+      <ContextAlarm><StaticAlarmRanges>
+        <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="B" value="1"/></ContextMatch>
+      </ContextAlarm>
+      <ContextAlarm disabled="true">
+        <ContextMatch><Comparison parameterRef="B" value="2"/></ContextMatch>
+      </ContextAlarm>
+      <ContextAlarm><StaticAlarmRanges>
+        <WatchRange maxInclusive="7"/></StaticAlarmRanges>
+        <ContextMatch><Comparison parameterRef="B" value="3"/></ContextMatch>
+      </ContextAlarm></ContextAlarmList>"#;
+    let text = alarm_mission(&format!("{RANGES}{list}"), "B A");
+    // When chosen: three contexts, and the default's warning band.
+    let m = compile(&text);
+    let a = &m.nodes[0].get(&m.recs).alarms[0].alarm;
+    assert_eq!(a.contexts.len(), 3);
+    assert!(a.contexts[1].1.bands.is_empty());
+    assert_eq!(a.default.as_ref().expect("a default").bands.len(), 1);
+    // When reached: the first context, then nothing.
+    let opts = Options::resolving("alarm-disabled:reached");
+    let m = compile_with(&[&text], &opts);
+    let a = &m.nodes[0].get(&m.recs).alarms[0].alarm;
+    assert_eq!(a.contexts.len(), 1);
+    assert!(a.default.as_ref().expect("a default").bands.is_empty());
+}
