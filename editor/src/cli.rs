@@ -14,6 +14,11 @@ const USAGE: &str = "\
 usage: tcs-xtcee [FILE...]             open the files in the editor
        tcs-xtcee check FILE...         check each file against its XTCE
                                        version's schema
+       tcs-xtcee --check FILE...       read each file as the editor opens
+                                       it and check it against its
+                                       schema if that is on this machine,
+                                       never downloading it: the
+                                       installation check's test
        tcs-xtcee convert FILE --to VERSION [--allow-loss]
                  [--set KEY=VALUE]... [-o OUT]
                                        convert FILE to another XTCE
@@ -43,7 +48,7 @@ given --download, which downloads it without asking.
 pub fn is_command(args: &[String]) -> bool {
     matches!(
         args.iter().map(String::as_str).find(|a| *a != "--download"),
-        Some("check" | "convert" | "sample" | "-h" | "--help")
+        Some("check" | "--check" | "convert" | "sample" | "-h" | "--help")
     )
 }
 
@@ -64,7 +69,8 @@ pub fn run(args: &[String]) -> ExitCode {
         .cloned()
         .collect();
     match args.first().map(String::as_str) {
-        Some("check") => check_files(&args[1..], download),
+        Some("check") => check_files(&args[1..], download, true),
+        Some("--check") => check_files(&args[1..], false, false),
         Some("convert") => convert_file(&args[1..], download),
         Some("sample") => sample(&args[1..], download),
         Some("-h" | "--help") => {
@@ -139,11 +145,16 @@ fn agreed(m: &Missing) -> bool {
 ///
 /// * `files`    - The files.
 /// * `download` - Whether to download a schema without asking.
+/// * `schema`   - Whether a file whose schema is not on this machine is an
+///                error, as for `check`, rather than read without being
+///                held to the schema, with a note saying so, as for
+///                `--check`, which an installation check runs where
+///                nothing may be downloaded.
 ///
 /// # Returns
 ///
 /// Success if no file has an error.
-fn check_files(files: &[String], download: bool) -> ExitCode {
+fn check_files(files: &[String], download: bool, schema: bool) -> ExitCode {
     let mut failed = false;
     for f in files {
         let bytes = match std::fs::read(f) {
@@ -163,6 +174,14 @@ fn check_files(files: &[String], download: bool) -> ExitCode {
             }
         };
         if let Ok(v) = Version::of_document(&doc) {
+            if !schema && matches!(v.missing(), Ok(Some(_))) {
+                println!(
+                    "{f}:1: note: read as XTCE {v}, but not checked \
+                     against the XTCE {v} schema, which is not on this \
+                     machine: `tcs-xtcee check {f}` downloads it and checks"
+                );
+                continue;
+            }
             if let Err(e) = ensure(&[v], download) {
                 println!("{f}:1: error: {e}");
                 failed = true;
@@ -312,6 +331,58 @@ fn sample(args: &[String], download: bool) -> ExitCode {
         _ => {
             eprintln!("sample takes a version and a whole number seed");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Writes a file into a directory and gives its path as a string.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir`  - The directory.
+    /// * `name` - The file's name.
+    /// * `text` - What it holds.
+    ///
+    /// # Returns
+    ///
+    /// The file's path.
+    fn file(dir: &std::path::Path, name: &str, text: &str) -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    /// `--check` is a command, not a file for the editor to open.
+    #[test]
+    fn check_option_is_a_command() {
+        assert!(is_command(&["--check".to_string(), "x.xtce".to_string()]));
+    }
+
+    /// `--check` passes a good document whether its schema is on this
+    /// machine or not, and fails broken XML, as `check` does.
+    #[test]
+    fn check_option_passes_good_and_fails_broken() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = file(
+            dir.path(),
+            "good.xtce",
+            "<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\" \
+             name=\"S\"/>",
+        );
+        let broken = file(dir.path(), "broken.xtce", "<SpaceSystem");
+        assert_eq!(
+            check_files(std::slice::from_ref(&good), false, false),
+            ExitCode::SUCCESS
+        );
+        for schema in [false, true] {
+            assert_eq!(
+                check_files(std::slice::from_ref(&broken), false, schema),
+                ExitCode::FAILURE
+            );
         }
     }
 }
