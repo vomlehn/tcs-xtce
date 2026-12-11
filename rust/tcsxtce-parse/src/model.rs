@@ -1084,11 +1084,6 @@ impl Encoding {
         }
     }
 
-    /// Gives the size another value gives the encoding, if it has one.
-    ///
-    /// # Returns
-    ///
-    /// A string's, binary data's or transformed data's DynSize.
     /// Says whether it is binary data that takes the rest of the packet
     /// (`negative-size:yamcs`), not what a decoding algorithm takes.
     ///
@@ -1099,6 +1094,11 @@ impl Encoding {
         matches!(self, Encoding::Binary(e) if e.rest)
     }
 
+    /// Gives the size another value gives the encoding, if it has one.
+    ///
+    /// # Returns
+    ///
+    /// A string's, binary data's or transformed data's DynSize.
     pub fn dyn_size(&self) -> Option<&DynSize> {
         match self {
             Encoding::String(e) => e.dyn_.as_ref(),

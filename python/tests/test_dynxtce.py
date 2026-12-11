@@ -708,7 +708,7 @@ class RefusedExtensionsTest(unittest.TestCase):
                 '<SizeInBits><FixedValue>-1</FixedValue></SizeInBits>'
                 '</BinaryDataEncoding></BinaryParameterType>')
         self.refused(one_packet_doc(types=blob, l_type="Blob"),
-                     "SizeInBits of -1")
+                     "SizeInBits of -1", "negative-size:yamcs")
 
     def test_array_member(self):
         types = ('<ArrayParameterType name="Pair" arrayTypeRef="U8">'

@@ -167,9 +167,6 @@ static void gap(void) {
 	CHECK(back.early == 5 && back.late == 6);
 }
 
-/** Runs the tests.
- *
- * @return  0 if every check held, else 1. */
 /** Takes a length byte and that many bytes after it, as Uncount does.
  *
  * @param in        The rest of the packet.
@@ -239,6 +236,9 @@ static void rest_of_packet(void) {
 	      && memcmp(cback.counted.data, counted + 1, 2) == 0);
 }
 
+/** Runs the tests.
+ *
+ * @return  0 if every check held, else 1. */
 int main(void) {
 	conditional_copy();
 	repeated_copy();

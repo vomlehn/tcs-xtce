@@ -160,3 +160,21 @@ fn yamcs_still_refuses_an_embedded_command() {
         .to_string();
     assert!(e.contains("Yamcs:EmbeddedTc"), "{e}");
 }
+
+#[test]
+fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
+    // The first copy would take every later one.
+    let text = rest_mission("", &["A", "B"]).replace(
+        "</SequenceContainer></ContainerSet>",
+        r#"</SequenceContainer><SequenceContainer name="R"><EntryList>
+        <ContainerRefEntry containerRef="P"><RepeatEntry><Count>
+        <FixedValue>2</FixedValue></Count></RepeatEntry>
+        </ContainerRefEntry></EntryList></SequenceContainer>
+        </ContainerSet>"#,
+    );
+    let resolve = Resolutions::parse(["negative-size:yamcs"]).unwrap();
+    let e = Mission::read_from_with([text.as_bytes()], &resolve)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("a repeated container can't hold"), "{e}");
+}

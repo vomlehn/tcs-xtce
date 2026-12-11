@@ -1708,7 +1708,7 @@ impl<'a> BitReader<'a> {
     /// them.
     pub fn rest_bytes(&self, max: usize, field: &'static str) -> Result<usize> {
         let bits = (self.data.len() * 8).saturating_sub(self.pos);
-        if bits % 8 != 0 || bits / 8 > max {
+        if !bits.is_multiple_of(8) || bits / 8 > max {
             return Err(PacketError::BadSize { field });
         }
         Ok(bits / 8)
