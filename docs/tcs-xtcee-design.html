@@ -568,11 +568,20 @@ Ctrl held by the code a paste of copied rows uses.  Ctrl is followed
 through the drag, from the pointer's events, which carry the keyboard's
 modifiers, and from the key itself pressed or let go while the pointer
 is still, and the words and the marks are asked for again when it
-changes; a copy is drawn orange with a + beside the line or box, a move
-blue without, so that the shape says which as well as the colour.  The
-row whose grip is pressed is not selected until the drop, since
-selecting draws the outline again and would end the drag: the editor is
-told which row it is, and drags it alone if it is not selected.</p>
+changes; a copy is drawn reddish purple with a + beside the line or box,
+a move blue without (not orange, which the editor keeps for errors), so
+that the shape says which as well as the colour.  The row whose grip is
+pressed is not selected until the drop, since selecting draws the
+outline again and would end the drag: the editor is told which row it
+is, and drags it alone if it is not selected.</p>
+<p>Colours say the same as the TCS windows' (tcs-ui's <tt class="docutils literal">colors.slint</tt> in
+tcspecial).  An error is orange and a warning, which might be meant,
+yellow: each filling the mark beside a row, with <em>E</em> or <em>W</em> in it in
+black, and darkened for the problem's words on white.  Red is not used:
+it is kept for what is safety-critical, which nothing in an editor is
+(IEC 60073 and ISO 3864 keep red for danger, emergency and stop).  No
+colour is the only sign: every mark has its letter and every problem its
+words.</p>
 </div>
 <div class="section" id="embedded-documentation">
 <h1><a class="toc-backref" href="#toc-entry-3">Embedded Documentation</a></h1>

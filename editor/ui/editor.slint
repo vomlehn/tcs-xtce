@@ -26,17 +26,24 @@ import {
 export global Palette {
     // A window's background, white as every TCS window's is.
     out property <color> window: #ffffff;
-    // Errors: vermillion.
-    out property <color> error: #D55E00;
-    // Warnings: reddish purple.
-    out property <color> warning: #CC79A7;
+    // Errors: orange, filling a mark, and darkened for words on white.
+    // Warnings, which might be meant: yellow, filled and darkened the
+    // same way. Not red: red is kept for what is safety-critical, which
+    // nothing in an editor is. These are the TCS windows' own (tcs-ui's
+    // colors.slint in tcspecial: error, error-text, concern,
+    // concern-text).
+    out property <color> error: #E69F00;
+    out property <color> error-text: #a65300;
+    out property <color> warning: #F0E442;
+    out property <color> warning-text: #706000;
     // The selected row: sky blue.
     out property <color> selected: #56B4E9;
     // Comments in the outline: bluish green.
     out property <color> comment: #009E73;
-    // Fields in a packet's layout, alternating blue and orange.
+    // A drag that moves, blue, and one that copies, reddish purple: not
+    // orange, which says an error.
     out property <color> field-a: #0072B2;
-    out property <color> field-b: #E69F00;
+    out property <color> field-b: #CC79A7;
     // A text field's border, and its border when it has the focus, which
     // its text cursor shows too.
     out property <color> border: #8c8c8c;
@@ -193,7 +200,8 @@ component Mark inherits Rectangle {
         : self.mark == "warning" ? Palette.warning : transparent;
     Text {
         text: root.mark == "error" ? "E" : root.mark == "warning" ? "W" : "";
-        color: white;
+        // Black, which shows on orange and yellow where white does not.
+        color: black;
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -744,7 +752,7 @@ component TreeRow inherits Rectangle {
             Text {
                 text: root.item.problem;
                 color: root.item.problem-severity == "warning"
-                    ? Palette.warning : Palette.error;
+                    ? Palette.warning-text : Palette.error-text;
                 wrap: word-wrap;
             }
         }
