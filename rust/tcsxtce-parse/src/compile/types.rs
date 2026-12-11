@@ -1958,7 +1958,7 @@ impl Compiler<'_> {
                         members = m;
                         Some(qname(&k))
                     }
-                    // A mistake unless it names an aggregate member.
+                    // An issue unless it names an aggregate member.
                     Err(Error::Invalid(_)) => None,
                     Err(e) => return Err(e),
                 };
@@ -2152,7 +2152,7 @@ impl Compiler<'_> {
                 // The Element Description (4.3.2.2.5.7.1) lists every size
                 // for every format, and the schema's per-size notes differ
                 // (contradictory 6), so a size without a layout here isn't
-                // a mistake, only one tcs-xtce can't encode.
+                // an issue, only one tcs-xtce can't encode.
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();

@@ -128,13 +128,13 @@ has changed since. The line given is where the element is. A document written fo
 doesn't have, which Yamcs accepts: `Extensions to XTCE in other
 implementations <xtce-extensions.html#outside-the-schema>`__ lists them.
 
-"errors in the XTCE documents"
+"issues in the XTCE documents"
 ------------------------------
 
-Followed by a list of mistakes in the document, each with its line,
+Followed by a list of issues in the document, each with its line,
 such as::
 
-   tcs-xtce: ref.xtce: errors in the XTCE documents:
+   tcs-xtce: ref.xtce: issues in the XTCE documents:
      ref.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
 
 The commonest:
@@ -154,7 +154,7 @@ a reference into another file
 
       tcs-xtce common.xtce instrument.xtce instrument.h --lang c
 
-`Mistakes in the documents <tcs-xtce.html#mistakes-in-the-documents>`__
+`Issues in the documents <tcs-xtce.html#issues-in-the-documents>`__
 in the manual lists every check.
 
 "unsupported XTCE constructs"

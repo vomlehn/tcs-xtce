@@ -571,10 +571,10 @@ static void run_unlisted(xtce_bytes_ref *docs)
 	}
 }
 
-/** Reads a mission with a mistake in it, a container holding a parameter
+/** Reads a mission with an issue in it, a container holding a parameter
  * that doesn't exist, which is refused as one, saying where the container
  * is. */
-static void run_mistake(void)
+static void run_issue(void)
 {
 	static const char doc[] =
 		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
@@ -592,9 +592,9 @@ static void run_mistake(void)
 	docs[0] = XTCE_REF(doc, sizeof doc - 1);
 	r = xtce_dyn_mission_read(docs, 1, &m, &why);
 	check(r.error == XTCE_DYN_ERROR_MODEL_INVALID && m == NULL,
-	      "a mistake is refused as one");
+	      "an issue is refused as one");
 	check(strstr(why.message, "document 1: 3:3: unresolved parameter")
-	      != NULL, "the mistake says where its container is");
+	      != NULL, "the issue says where its container is");
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
@@ -1421,7 +1421,7 @@ int main(int argc, char **argv)
 		      "an unknown implementation");
 	}
 	run_unlisted(docs);
-	run_mistake();
+	run_issue();
 	free(doc);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
 	set_algorithms(m);

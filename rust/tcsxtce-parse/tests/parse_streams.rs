@@ -246,7 +246,7 @@ fn streams_in_a_loop_are_refused() {
 }
 
 #[test]
-fn stream_mistakes_are_never_skipped() {
+fn stream_issues_are_never_skipped() {
     let cases = [(
         fixed(
             concat!(

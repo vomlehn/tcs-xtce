@@ -1,4 +1,4 @@
-//! Tests of the messages for common mistakes in a document's structure,
+//! Tests of the messages for common issues in a document's structure,
 //! which the XML binding finds as it reads it: an empty set, XTCE 1.1's
 //! string size, a section given twice, and a variable string with no way
 //! to find its end.

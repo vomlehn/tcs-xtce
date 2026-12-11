@@ -140,7 +140,7 @@ table above, and says so where a document doesn't address it.
   numbers in the file OMG publishes, for each version where they differ.
   Much of XTCE's normative text is in the schema's annotations
   (``xs:documentation``), each of which is one long line.
-* Quotations are as the documents give them, spelling mistakes included,
+* Quotations are as the documents give them, spelling included,
   with typographic quotation marks and dashes made plain.
 
 Every issue at a glance
@@ -6238,7 +6238,7 @@ schema says "The alarm also requires the spanOfInterest in both samples
 and seconds to have passed before it is to trigger", and its defaults
 are ``changeType="changePerSecond"`` and
 ``spanOfInterestInSeconds="0"``: a ``ChangeAlarmRanges`` that gives
-neither is valid under the schema and a mistake under the Element
+neither is valid under the schema and an issue under the Element
 Description, and a change per second waits for both spans under the
 schema and for the seconds alone under the Element Description.
 

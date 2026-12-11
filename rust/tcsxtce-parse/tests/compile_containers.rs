@@ -789,7 +789,7 @@ fn locations_rejected() {
     ];
     for (refs, record, why) in cases {
         // Locations that contradict each other or name nothing are
-        // mistakes; the rest, what tcs-xtce can't do.
+        // issues; the rest, what tcs-xtce can't do.
         let wrong =
             why.contains("says otherwise") || why.contains("without one after");
         match located(&refs, &record) {

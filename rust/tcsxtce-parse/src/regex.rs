@@ -624,7 +624,7 @@ pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
     let tree = match parsed {
         Ok(t) => t,
         // A backreference or look-around is valid but not supported;
-        // anything else wrong is wrong syntax, a mistake.
+        // anything else wrong is wrong syntax, an issue.
         Err(e) => {
             let msg = format!("matchPattern {}: {}", repr(pattern), e.kind());
             return match e.kind() {

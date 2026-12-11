@@ -15,7 +15,7 @@ use super::criteria::{
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
-use super::{mistakes, qname, Compiler, TypeTable};
+use super::{issues_found, qname, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
 use crate::model::{
     copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
@@ -530,14 +530,14 @@ fn add_type(v: &mut Vec<Arc<VType>>, vt: &Arc<VType>) {
 
 impl<'a> Compiler<'a> {
     /// Checks every parameter type, argument type, parameter and
-    /// algorithm once, used or not, so that a mistake in one that nothing
+    /// algorithm once, used or not, so that an issue in one that nothing
     /// uses fails the run as one in a packet does; what tcs-xtce can't do
     /// in one is left for where it is used. Everything compiling them
     /// makes is undone, so that compiling the packets goes as without it.
     ///
     /// # Errors
     ///
-    /// Cycle, for a loop; the mistakes go on `invalid`.
+    /// Cycle, for a loop; the issues go on `invalid`.
     fn check_all(&mut self) -> Result<()> {
         let (hooks, warnings, ids) =
             (self.hook_order.len(), self.warnings.len(), self.ids);
@@ -546,22 +546,22 @@ impl<'a> Compiler<'a> {
         for key in self.ptypes.keys().to_vec() {
             let at = self.ptypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Param);
-            self.keep_mistake(r, &key, at)?;
+            self.keep_issue(r, &key, at)?;
         }
         for key in self.atypes.keys().to_vec() {
             let at = self.atypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Arg);
-            self.keep_mistake(r, &key, at)?;
+            self.keep_issue(r, &key, at)?;
         }
         for key in self.params.keys().to_vec() {
             let at = self.params.get(&key).unwrap().1.at;
             let r = self.param_parts(&key);
-            self.keep_mistake(r, &key, at)?;
+            self.keep_issue(r, &key, at)?;
         }
         for key in self.algorithms.keys().to_vec() {
             let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             let r = self.check_algorithm(&key);
-            self.keep_mistake(r, &key, at)?;
+            self.keep_issue(r, &key, at)?;
         }
         for h in self.hook_order.drain(hooks..) {
             let h = h.get(&self.recs);
@@ -573,7 +573,7 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Keeps a mistake that checking found, for `compile` to refuse.
+    /// Keeps an issue that checking found, for `compile` to refuse.
     ///
     /// # Arguments
     ///
@@ -583,9 +583,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Cycle, for a loop; a mistake goes on `invalid`, and what isn't
+    /// Cycle, for a loop; an issue goes on `invalid`, and what isn't
     /// supported is left for where it is used.
-    fn keep_mistake<T>(
+    fn keep_issue<T>(
         &mut self,
         r: Result<T>,
         key: &super::Key,
@@ -731,15 +731,15 @@ impl<'a> Compiler<'a> {
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
-            // XTCE allows "no dangling name references": a mistake.
+            // XTCE allows "no dangling name references": an issue.
             if let Some(why) = self.trigger_error(&key) {
                 let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
                 self.invalid.push(format!("{}{why}", self.place(&key, at)));
             }
         }
-        // Mistakes are refused before what is unsupported is listed.
+        // Issues are refused before what is unsupported is listed.
         if !self.invalid.is_empty() {
-            return Err(mistakes(&self.invalid));
+            return Err(issues_found(&self.invalid));
         }
         let mut msgs = roots.clone();
         msgs.extend(derived.iter().cloned());
@@ -867,7 +867,7 @@ impl<'a> Compiler<'a> {
         }
         // Errors in the documents are refused whatever the options.
         if !self.invalid.is_empty() {
-            return Err(mistakes(&self.invalid));
+            return Err(issues_found(&self.invalid));
         }
         // Criteria a packet can't evaluate are refused, or under
         // skip_unsupported dropped and listed with what was skipped.
@@ -1216,7 +1216,7 @@ impl<'a> Compiler<'a> {
                 let mut alarm = match bound {
                     Ok(b) => b,
                     // Conditions or CustomAlarm inputs it can't evaluate;
-                    // a mistake goes on `invalid` too.
+                    // an issue goes on `invalid` too.
                     Err(e) => {
                         self.drop_failed(n, e)?;
                         continue;
@@ -1504,7 +1504,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Drops what a packet can't evaluate, as [`Compiler::drop_criteria`]
-    /// does, for an error that says where it is; a mistake goes on
+    /// does, for an error that says where it is; an issue goes on
     /// `invalid` too.
     ///
     /// # Arguments
@@ -1571,7 +1571,7 @@ impl<'a> Compiler<'a> {
         match terms {
             Ok(terms) => Ok(Some(terms)),
             Err(e) => {
-                // A mistake goes on `invalid` too.
+                // An issue goes on `invalid` too.
                 self.drop_failed(n, e)?;
                 Ok(None)
             }
@@ -1760,8 +1760,8 @@ impl<'a> Compiler<'a> {
 
     /// Finds the MathAlgorithms and CustomAlgorithms that a packet
     /// triggers, and adds them to its `algorithms`. One the packet can't
-    /// compute is dropped, as criteria it can't evaluate are, and a
-    /// mistake in one goes on `invalid` too.
+    /// compute is dropped, as criteria it can't evaluate are, and an
+    /// issue in one goes on `invalid` too.
     ///
     /// # Arguments
     ///
@@ -1809,7 +1809,7 @@ impl<'a> Compiler<'a> {
                 },
                 qname(&key)
             );
-            // One with a trigger that names nothing, a mistake that
+            // One with a trigger that names nothing, an issue that
             // compile refuses, is left out.
             if self.trigger_error(&key).is_some() {
                 continue;
@@ -1881,7 +1881,7 @@ impl<'a> Compiler<'a> {
 
     /// Adds the outputs of a CustomAlgorithm that a packet triggers to its
     /// `algorithms`; or, if it can't be computed, drops it, as criteria it
-    /// can't evaluate are, a mistake in it going on `invalid` too.
+    /// can't evaluate are, an issue in it going on `invalid` too.
     ///
     /// # Arguments
     ///

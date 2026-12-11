@@ -450,7 +450,7 @@ pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
 pub const XTCE_DYN_ERROR_REQUIRES: i32 = 32;
 /// A flag given to `xtce_dyn_mission_read_opts` isn't one it knows.
 pub const XTCE_DYN_ERROR_FLAGS: i32 = 33;
-/// The documents have a mistake in them: a reference that names nothing,
+/// The documents have an issue in them: a reference that names nothing,
 /// a type that doesn't fit, a contradiction or a bad value.
 pub const XTCE_DYN_ERROR_MODEL_INVALID: i32 = 34;
 /// An error of a kind this interface doesn't know, from a newer codec
@@ -513,7 +513,7 @@ const MESSAGES: [(i32, &str); 22] = [
     ),
     (
         XTCE_DYN_ERROR_MODEL_INVALID,
-        "the documents have a mistake in them",
+        "the documents have an issue in them",
     ),
     (
         XTCE_DYN_ERROR_CYCLE,
