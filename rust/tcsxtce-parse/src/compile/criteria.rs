@@ -1145,7 +1145,7 @@ pub fn initial(
             Encoding::String(e) => e.charset.as_str(),
             _ => "UTF-8",
         };
-        let all = vx.resolve.get("string-escapes") == "c";
+        let all = vx.resolve.is("string-escapes", "c");
         let s = c_unescape(&text, &here, charset, all)?;
         let fits = crate::text::encode_text(&s, charset)
             .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
@@ -2393,7 +2393,7 @@ impl Compiler<'_> {
         // the schema's "truncated" to its size may mean (undefined 49).
         let value = match (&value, field.map(|f| &f.enc)) {
             (Lit::Float(y), Some(Encoding::Float(e)))
-                if self.resolve.get("float-compare") == "encoded" =>
+                if self.resolve.is("float-compare", "encoded") =>
             {
                 match crate::dynxtce::interp::float_held(e, *y) {
                     Some(h) => Lit::Float(h),
@@ -2423,7 +2423,7 @@ impl Compiler<'_> {
         // Nothing says how a label of several raw values orders
         // (undefined 50): refused, or by its first Enumeration's value,
         // which the value read from it is.
-        let by_first = self.resolve.get("enum-order") == "first-value"
+        let by_first = self.resolve.is("enum-order", "first-value")
             && op != "=="
             && op != "!=";
         if !by_first
@@ -2509,7 +2509,7 @@ impl Compiler<'_> {
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
         let reversed =
-            r.arg && self.resolve.get("argument-calibrated") == "green-book";
+            r.arg && self.resolve.is("argument-calibrated", "green-book");
         let raw = if (r.calibrated == Some(false)) != reversed {
             Some(raw_form(&vt, &name, where_)?)
         } else {

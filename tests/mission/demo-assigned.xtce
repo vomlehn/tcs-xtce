@@ -8,7 +8,7 @@
      size in each copy. SetNested includes Inner's container when Outer
      is 1, and Inner's own Extra only when Mid is 2: a condition inside a
      condition. SetGapped leaves 8 bits before Late, which the resolution
-     overlap:refuse (also in the Makefile) makes a seek that may only go
+     overlap:runtime-error (also in the Makefile) makes a seek that may only go
      ahead. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>

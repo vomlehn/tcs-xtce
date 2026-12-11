@@ -334,9 +334,9 @@ impl Compiler<'_> {
                 ));
             }
         }
-        // With --resolve-open overlap:refuse, no entry may be placed back
-        // over bits already placed.
-        let ahead = self.resolve.get("overlap") == "refuse";
+        // With --resolve-open overlap:runtime-error, no entry may be
+        // placed back over bits already placed.
+        let ahead = self.resolve.is("overlap", "runtime-error");
         let seek = |from, off| {
             let mut s = Seek::new(from, off);
             s.ahead = ahead;
@@ -417,7 +417,7 @@ impl Compiler<'_> {
     ) -> Result<(IntValue, IntValue)> {
         let mut count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        if self.resolve.get("repeat-count") == "green-book" {
+        if self.resolve.is("repeat-count", "green-book") {
             // "the original entry + (the original entry x repeat count)"
             // (Element Description, 5.3.3).
             count = match count {
@@ -1207,7 +1207,7 @@ impl Compiler<'_> {
     /// * `loc`    - The location items of the entry after it.
     /// * `where_` - What they belong to, for error messages.
     /// * `ahead`  - Whether a place before the current one fails, as with
-    ///              `--resolve-open overlap:refuse`.
+    ///              `--resolve-open overlap:runtime-error`.
     /// * `recs`   - The records of the model.
     ///
     /// # Returns

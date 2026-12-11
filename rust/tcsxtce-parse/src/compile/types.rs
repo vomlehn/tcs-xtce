@@ -895,7 +895,7 @@ impl Compiler<'_> {
             // Nothing says which label a raw value in two ranges has
             // (undefined 20): refused, or the first listed, each later
             // range keeping only what no earlier one has.
-            let first = self.resolve.get("enum-overlap") == "first";
+            let first = self.resolve.is("enum-overlap", "first");
             let mut taken: Vec<(i64, i64)> = Vec::new();
             // Each value attribute so far, and its label.
             let mut values: Vec<(i64, &str)> = Vec::new();
@@ -1012,7 +1012,7 @@ impl Compiler<'_> {
         let base = self.inherited(&bkey, table, &seen2)?;
         let mut notes = super::inherit::Notes {
             where_: &where_,
-            green_book: self.resolve.get("base-type") == "green-book",
+            green_book: self.resolve.is("base-type", "green-book"),
             warnings: Vec::new(),
             no_base_encoding: false,
         };
@@ -1731,7 +1731,7 @@ impl Compiler<'_> {
                 // Nothing says what a 1-bit signed value is (undefined
                 // 21); in two's complement it is 0 or -1.
                 let twos = kind == "twosComplement"
-                    && self.resolve.get("signed-one-bit") == "twos";
+                    && self.resolve.is("signed-one-bit", "twos");
                 if matches!(
                     kind,
                     "twosComplement" | "signMagnitude" | "onesComplement"
@@ -1843,7 +1843,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the character set's byte order contradicts
-    /// byteOrder, with `--resolve-open charset-byte-order:refuse`.
+    /// byteOrder, with `--resolve-open charset-byte-order:reject`.
     fn charset(&mut self, cs: &str, bo: &str, where_: &str) -> Result<String> {
         let le = bo == "leastSignificantByteFirst";
         if (cs.ends_with("LE") && bo == "mostSignificantByteFirst")
@@ -1852,7 +1852,7 @@ impl Compiler<'_> {
             // The Green Book (CCSDS 660.1-G-2): such a conflict "should
             // elicit at least a warning".
             match self.resolve.get("charset-byte-order") {
-                "refuse" => {
+                "reject" => {
                     return unsupported(format!(
                         "{where_}: encoding {cs} with byteOrder {bo}, which \
                          contradict each other"
@@ -1884,7 +1884,7 @@ impl Compiler<'_> {
         // Which of byteOrder and the mark wins is open (contradictory 1):
         // `--resolve-open byte-order-mark:big-endian` writes big endian
         // after the mark, as Java does UTF-16, whatever byteOrder says.
-        Ok(if le && self.resolve.get("byte-order-mark") == "xtce" {
+        Ok(if le && self.resolve.is("byte-order-mark", "xtce") {
             format!("{cs}/LE")
         } else {
             cs.to_string()
@@ -1951,7 +1951,7 @@ impl Compiler<'_> {
                     "{where_}: string size {bits} is not whole {cs} code units"
                 ));
             }
-            let refuse = self.resolve.get("string-sizes") == "refuse";
+            let refuse = self.resolve.is("string-sizes", "reject");
             if refuse
                 && f.leading_size.is_some()
                 && f.termination_char.is_some()
@@ -1963,7 +1963,7 @@ impl Compiler<'_> {
                     "{where_}: a fixed string has both a LeadingSize and a \
                      TerminationChar, which the XTCE Element Description \
                      (4.3.2.2.5.5.6) calls an error; give only one, or \
-                     leave out --resolve-open string-sizes:refuse to let \
+                     leave out --resolve-open string-sizes:reject to let \
                      the size tag win, as the schema says"
                 ));
             }
@@ -1985,7 +1985,7 @@ impl Compiler<'_> {
             // fixed-string:zero ends it at a zero byte, as the schema's
             // default TerminationChar, 00, would.
             let t = match f.termination_char.as_deref() {
-                None if self.resolve.get("fixed-string") == "field" => None,
+                None if self.resolve.is("fixed-string", "field") => None,
                 tc => Some(term(tc, &cs, where_)?),
             };
             return Ok(new(Some(bits), bits, t, None, None));
@@ -2045,8 +2045,7 @@ impl Compiler<'_> {
             },
             _ => unreachable!("a string encoding"),
         };
-        if dyn_choice.is_some() && self.resolve.get("string-sizes") == "refuse"
-        {
+        if dyn_choice.is_some() && self.resolve.is("string-sizes", "reject") {
             // The schema lets a DynamicValue or lookup bound a tagged or
             // terminated string; the Element Description calls more than
             // one size an error (contradictory 7).
@@ -2060,7 +2059,7 @@ impl Compiler<'_> {
                  DynamicValue or DiscreteLookupList and a {other}, which \
                  the XTCE Element Description (4.3.2.2.5.5.7) calls an \
                  error; give only one, or leave out --resolve-open \
-                 string-sizes:refuse to let the {other} give the size \
+                 string-sizes:reject to let the {other} give the size \
                  within that bound, as the schema does"
             ));
         }
@@ -2351,7 +2350,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, under calibration-precision:reject.
     fn reject_elementary(&self, where_: &str, what: &str) -> Result<()> {
-        if self.resolve.get("calibration-precision") == "reject" {
+        if self.resolve.is("calibration-precision", "reject") {
             return unsupported(format!(
                 "{where_}: {what} is an elementary function, which \
                  --resolve-open calibration-precision:reject rejects; use \
@@ -2580,7 +2579,7 @@ pub fn byte_order(
     let open = bits > 8 && bits % 8 != 0;
     if open
         && bo == "leastSignificantByteFirst"
-        && resolve.get("little-endian") == "spp"
+        && resolve.is("little-endian", "spp")
     {
         // space_packet_parser's reading of undefined 3, which takes the
         // field's own bits; it ignores bitOrder, which XTCE defines.

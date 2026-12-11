@@ -967,6 +967,7 @@ impl<'a> Compiler<'a> {
             // Not part of the model the parsers compare: the generated
             // header names them.
             resolve_open: self.resolve.changed(),
+            resolve_named: self.resolve.named(),
         })
     }
 
@@ -999,7 +1000,7 @@ impl<'a> Compiler<'a> {
         // Cond (which walk would splice in), as included-assignment:checked
         // has it; with included-assignment:fixed, those inside one too,
         // which encoding writes only when its condition holds.
-        let conds = self.resolve.get("included-assignment") == "fixed";
+        let conds = self.resolve.is("included-assignment", "fixed");
         let items = if conds {
             walk(&n.all_items(&self.recs), false, &self.recs)
         } else {

@@ -606,7 +606,7 @@ pub fn poly_rounds_correctly(mission: &Mission, terms: &[(f64, i64)]) -> bool {
 }
 
 /// Says whether the generated decoders refuse a value outside its type's
-/// valid ranges, as `--resolve-open valid-range:refuse`, the default,
+/// valid ranges, as `--resolve-open valid-range:runtime-error`, the default,
 /// asks; encoders always refuse one.
 ///
 /// # Arguments
@@ -621,7 +621,7 @@ pub fn checks_range(mission: &Mission) -> bool {
 }
 
 /// Says whether the generated decoders and encoders refuse an enumerated
-/// value that no label lists, as `--resolve-open unlisted-enum:refuse`,
+/// value that no label lists, as `--resolve-open unlisted-enum:runtime-error`,
 /// the default, asks.
 ///
 /// # Arguments
@@ -1316,11 +1316,11 @@ pub fn header_lines(mission: &Mission, source: &str) -> Vec<String> {
     ));
     out.push(format!("tcs-xtce: {REPOSITORY}"));
     out.push(format!("Runtime crate: {RUNTIME_CRATE}"));
-    if !mission.resolve_open.is_empty() {
+    if !mission.resolve_named.is_empty() {
         out.extend(wrap_words(
             &format!(
                 "Open XTCE issues resolved with --resolve-open={}",
-                mission.resolve_open.join(",")
+                mission.resolve_named.join(",")
             ),
             76,
             "",

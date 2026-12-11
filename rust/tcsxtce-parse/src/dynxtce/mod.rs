@@ -1754,13 +1754,14 @@ impl Mission {
             &c.recs,
             &c.node_at,
         );
-        plan.check_unused = c.resolve.get("unused-bits") == "check";
+        plan.check_unused = c.resolve.is("unused-bits", "check");
         plan.rules = interp::Rules {
-            half_away: c.resolve.get("rounding") == "half-away",
-            accept_out_of_range: c.resolve.get("valid-range") == "accept",
-            accept_unlisted: c.resolve.get("unlisted-enum") == "accept",
-            correctly_rounded: c.resolve.get("calibration-precision")
-                == "correctly-rounded",
+            half_away: c.resolve.is("rounding", "half-away"),
+            accept_out_of_range: c.resolve.is("valid-range", "accept"),
+            accept_unlisted: c.resolve.is("unlisted-enum", "accept"),
+            correctly_rounded: c
+                .resolve
+                .is("calibration-precision", "correctly-rounded"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(

@@ -1180,7 +1180,7 @@ fn ranges_that_dont_nest_are_refused_on_request() {
             ),
             "A",
         );
-        let opts = Options::resolving("alarm-nesting:refuse");
+        let opts = Options::resolving("alarm-nesting:reject");
         try_compile_with(&[&text], &opts)
             .map(|_| ())
             .map_err(|e| e.to_string())

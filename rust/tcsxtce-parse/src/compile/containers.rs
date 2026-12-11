@@ -516,7 +516,7 @@ impl<'a> Compiler<'a> {
                 &where_,
                 None,
             )?;
-            let refuse = self.resolve.get("overlap") == "refuse";
+            let refuse = self.resolve.is("overlap", "runtime-error");
             let mut out =
                 Self::next_seek(&mut items, loc, &where_, refuse, &self.recs)?;
             match ch {
@@ -1011,7 +1011,7 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 let parts = segs.groups.remove(gi).3;
-                let lsb = self.resolve.get("segment-order") == "lsb-first";
+                let lsb = self.resolve.is("segment-order", "lsb-first");
                 assemble(&parts, where_, &r, lsb, &mut self.recs)?;
                 scope.push(local);
                 return Ok(vec![
@@ -1564,8 +1564,9 @@ impl<'a> Compiler<'a> {
                     (Some(n), _) => (n, None),
                     (None, Some(sp)) => (0, Some(sp)),
                     (None, None)
-                        if self.resolve.get("end-self-sized")
-                            == "after-previous" =>
+                        if self
+                            .resolve
+                            .is("end-self-sized", "after-previous") =>
                     {
                         after_previous = true;
                         (0, None)
@@ -1606,7 +1607,7 @@ impl<'a> Compiler<'a> {
         let ahead = after_previous
             || span.is_some()
             || dist.is_some()
-            || self.resolve.get("overlap") == "refuse";
+            || self.resolve.is("overlap", "runtime-error");
         let (place, after) = match size {
             Some(IntValue::Int(size)) => (
                 Item::Seek(Box::new(Seek {
@@ -1644,7 +1645,7 @@ impl<'a> Compiler<'a> {
             None => {
                 if es.start != 0
                     && !has_transform(be)
-                    && self.resolve.get("end-unsized-container") != "packet-end"
+                    && !self.resolve.is("end-unsized-container", "packet-end")
                 {
                     return unsupported(format!(
                         "{where_}: a location from the end of an included \
@@ -1685,7 +1686,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The items.
     fn tail_after(&mut self, es: &EndSeek, where_: &str) -> Vec<Item> {
-        if self.resolve.get("end-not-last") != "fit" {
+        if !self.resolve.is("end-not-last", "fit") {
             return vec![Item::TailPad(TailPad {
                 bits: es.offset.clone(),
             })];
@@ -2276,7 +2277,7 @@ impl<'a> Compiler<'a> {
                 Item::Require(r) => {
                     let mut crit = Vec::new();
                     let fixing = r.fixes
-                        && self.resolve.get("included-assignment") == "fixed";
+                        && self.resolve.is("included-assignment", "fixed");
                     for c in &r.criteria {
                         let inside =
                             c.paths(&self.recs).iter().all(|(l, _)| {

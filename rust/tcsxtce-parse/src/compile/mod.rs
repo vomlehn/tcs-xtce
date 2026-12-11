@@ -1272,11 +1272,11 @@ impl<'a> Compiler<'a> {
         what: &str,
     ) -> Result<Key> {
         let r = ref_.trim();
-        let upward_names = self.resolve.get("name-scope") == "upward";
+        let upward_names = self.resolve.is("name-scope", "upward");
         // XTCE 1.3 reserves ':' for separating names from aliases by
         // their namespaces; the Element Description says no reference
         // names an alias (contradictory 70).
-        let aliased = self.resolve.get("alias-refs") == "namespace";
+        let aliased = self.resolve.is("alias-refs", "namespace");
         for key in candidates_with(r, cur, upward_names) {
             if has(&key) {
                 return Ok(key);

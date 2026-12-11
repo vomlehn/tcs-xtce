@@ -1367,7 +1367,7 @@ int main(int argc, char **argv)
 		xtce_dyn_mission *rm = NULL;
 
 		check(ok(xtce_dyn_mission_read_resolved(
-				 docs, 1, "overlap:refuse", &rm, NULL),
+				 docs, 1, "overlap:runtime-error", &rm, NULL),
 			 NULL, "read resolved")
 		      && rm != NULL, "a mission");
 		xtce_dyn_mission_free(rm);

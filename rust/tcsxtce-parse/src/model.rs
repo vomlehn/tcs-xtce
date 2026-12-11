@@ -3542,6 +3542,10 @@ pub struct Mission {
     /// defaults, as `issue:resolution`: not part of the model the canonical
     /// text writes, but the generated code's header names them.
     pub resolve_open: Vec<String>,
+    /// The resolutions the generated code's header names: those that
+    /// differ from the defaults and those a `tcsxtce-<major>` chose, each
+    /// as `issue:resolution` or `issue:tcsxtce-<major> (resolution)`.
+    pub resolve_named: Vec<String>,
 }
 value_record!(
     Mission,

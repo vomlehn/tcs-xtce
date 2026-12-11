@@ -870,7 +870,7 @@ which always fails the run (see <a class="reference internal" href="#mistakes-in
 <tr><td><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">ISSUE:RESOLUTION[,...]</span></tt></td>
 <td>Resolve what XTCE leaves undefined, ambiguous or contradictory
 another way than the default, such as
-<tt class="docutils literal"><span class="pre">--resolve-open=overlap:refuse,unused-bits:check</span></tt>; it may be
+<tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:check</span></tt>; it may be
 given more than once, and a later resolution of an issue wins (see
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
 </tr>
@@ -4669,7 +4669,7 @@ Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><
 tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.</p>
 </li>
 <li><p id="reading-undefined-8"><strong>Overlapping entries</strong> (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). tcs-xtce writes entries in
-order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap:refuse</tt>
+order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span></tt>
 refuses them.</p>
 </li>
 <li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). The run-time codec
@@ -4796,7 +4796,7 @@ Error detection under <a class="reference internal" href="#supported-xtce">Suppo
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
 tcs-xtce: the field holds the value's low bits, with zeros above them;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:refuse</span></tt> refuses such a field.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt> refuses such a field.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries.</p>
@@ -4933,7 +4933,7 @@ state, which all its contexts share, each with its own counts.</p>
 </li>
 <li><p id="reading-undefined-45"><strong>Static alarm ranges that don't nest</strong> (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>). tcs-xtce
 doesn't check, and takes the most severe range the value violates;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-nesting:refuse</span></tt> refuses ranges that don't
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-nesting:reject</span></tt> refuses ranges that don't
 nest.</p>
 </li>
 <li><p id="reading-undefined-46"><strong>Raw values no label lists, in an alarm</strong> (<a class="reference external" href="xtce-issues.html#undefined-46">undefined 46</a>).
@@ -4977,7 +4977,7 @@ example shows: the bit order applies within each byte.</p>
 <li><p id="reading-ambiguous-3"><tt class="docutils literal">FixedValueEntry</tt> <strong>values</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). tcs-xtce reads the
 value as a big-endian number and keeps its low <tt class="docutils literal">sizeInBits</tt> bits, so
 <tt class="docutils literal">A5</tt> in 4 bits is <tt class="docutils literal">5</tt>; a value with fewer bits than its size gets
-leading zeros, or with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-short:refuse</span></tt> is
+leading zeros, or with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-short:reject</span></tt> is
 refused.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
@@ -5067,7 +5067,7 @@ the one chosen, as an empty definition; <tt class="docutils literal"><span class
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
 warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">charset-byte-order:byte-order</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
-<tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
+<tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
 <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
 gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:big-endian</span></tt> writes them big
 endian), read in the order the mark gives, and refused without one.</p>
@@ -5106,7 +5106,7 @@ The Element Description's ancillary data changes nothing.</p>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
 <tt class="docutils literal">DynamicValue</tt> bounds a terminated or tagged string; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">string-sizes:refuse</span></tt> refuses either, as the Element Description calls
+<span class="pre">string-sizes:reject</span></tt> refuses either, as the Element Description calls
 them errors.</p>
 </li>
 <li><p id="reading-contradictory-8"><strong>What</strong> <tt class="docutils literal">SizeRangeInCharacters</tt> <strong>restricts</strong> (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).
@@ -5468,15 +5468,42 @@ another implementation takes (<a class="reference internal" href="#documents-wri
 implementations</a> gives those):</p>
 <pre class="code sh literal-block">
 tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:refuse,unused-bits:check<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:check<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
 <p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
-resolution is an error that lists the known ones. The generated code has
-the resolutions built in, and its header comment names those that aren't
-the defaults. The run-time codec takes the same values: in Rust,
+resolution is an error that lists the known ones.</p>
+<p>Every issue has the resolution <tt class="docutils literal">reject</tt>, which rejects a document only
+where the issue's readings would give it different results: a document
+that never reaches the gap is read as every reading reads it. Where that
+depends on data seen only at run time, <tt class="docutils literal">reject</tt> refuses the construct
+that could make them differ. The table below gives what each issue's
+<tt class="docutils literal">reject</tt> refuses. No resolution is named <tt class="docutils literal">refuse</tt>: a refusal when
+the document is read is <tt class="docutils literal">reject</tt>, and a failure while decoding or
+encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
+<p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
+that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default, so that a
+mission can keep the readings it was built with as later versions change
+their defaults while XTCE is clarified. <tt class="docutils literal"><span class="pre">all:tcsxtce-&lt;major&gt;</span></tt> does so
+for every issue that version had; issues added later keep their
+defaults, and a later item for an issue overrides it, as in
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> is the 0.x versions'
+defaults, which no later 0.x version changes. Only a major version may be named: a minor number, a
+version newer than the one running, and, for one issue, a version older
+than the issue are errors that say so.</p>
+<p>A resolution that a published version named otherwise is an error that
+gives its new name: <tt class="docutils literal"><span class="pre">little-endian:xtce</span></tt> is now
+<tt class="docutils literal"><span class="pre">little-endian:reject</span></tt>; <tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> and
+<tt class="docutils literal"><span class="pre">fixed-value-short:refuse</span></tt> are now <tt class="docutils literal">reject</tt>; and
+<tt class="docutils literal">overlap:refuse</tt>, <tt class="docutils literal"><span class="pre">valid-range:refuse</span></tt> and <tt class="docutils literal"><span class="pre">unlisted-enum:refuse</span></tt>
+are now <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
+<p>The generated code has the resolutions built in, and its header comment
+names those that aren't the defaults and those a <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>
+chose, each of those followed by the resolution it gave, as in
+<tt class="docutils literal"><span class="pre">valid-range:tcsxtce-0</span> <span class="pre">(runtime-error)</span></tt>. The run-time codec takes the
+same values: in Rust,
 <tt class="docutils literal"><span class="pre">Mission::read_from_with</span></tt> or <tt class="docutils literal"><span class="pre">Mission::from_documents_with</span></tt> with
 <tt class="docutils literal"><span class="pre">Resolutions::parse</span></tt>, or <tt class="docutils literal"><span class="pre">Options::resolve</span></tt> with
 <tt class="docutils literal"><span class="pre">Mission::read_from_opts</span></tt>; in C, <tt class="docutils literal">xtce_dyn_mission_read_resolved</tt> or
@@ -5506,7 +5533,7 @@ statement of XTCE: each reads a point XTCE leaves open.</p>
 </thead>
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
-<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">leastSignificantByteFirst</tt> value of more than a byte that isn't
 whole bytes is refused, as XTCE doesn't say how it is laid out
 (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).</td>
@@ -5543,7 +5570,7 @@ read in the order the mark gives.</td>
 <td><tt class="docutils literal">byteOrder</tt> wins, with a warning.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>The document is refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">fixed-value-short</span></tt></td>
@@ -5552,7 +5579,7 @@ read in the order the mark gives.</td>
 <tt class="docutils literal">sizeInBits</tt> gets leading zeros (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>It is refused, as Yamcs refuses it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
@@ -5665,7 +5692,7 @@ Yamcs does (<a class="reference external" href="xtce-issues.html#undefined-14">u
 <td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding refuses a value outside its type's <tt class="docutils literal">ValidRange</tt> (an
 argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docutils literal">OutOfRange</tt> (<a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>).</td>
 </tr>
@@ -5674,7 +5701,7 @@ argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docu
 <td>Decoding takes it; encoding still refuses it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding and encoding refuse an enumerated value that no label
 lists with <tt class="docutils literal">InvalidValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>).</td>
 </tr>
@@ -5723,12 +5750,12 @@ it; a value whose size or count it gives has the size it gives.</td>
 encoding, and reads them again when decoding (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Placing an entry before the end of the one before it fails with
 <tt class="docutils literal">BadPosition</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">end-self-sized</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>An entry whose size only decoding it tells, such as a terminated
 string, located from its container's end is refused, as nothing
 gives its start (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
@@ -5743,7 +5770,7 @@ fewest that end the packet on a byte boundary, then the location's
 distance).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">end-unsized-container</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>An entry located from the end of an included container without a
 <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary is refused, as that
 container has no end but its entries' (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
@@ -5755,7 +5782,7 @@ follows the rules for an entry located from a packet's end: the
 entry must be the packet's last.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">end-not-last</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>In a packet whose size varies, an entry located from its end must
 be its last (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).</td>
 </tr>
@@ -5809,7 +5836,7 @@ or terminator is sized by the tag or terminator, within that bound,
 as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>Either is refused as a mistake, as the Element Description says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-number</span></tt></td>
@@ -5831,7 +5858,7 @@ example in the Element Description (5.6.2) has it; anything else
 is a label.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>A comparison's integer value outside what its field's encoding
 holds is refused as a mistake, as the annotations of the value
 itself say (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>).</td>
@@ -5897,7 +5924,7 @@ compared as its field holds it: a raw value, or one without a
 calibrator. A value the encoding can't hold is refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-order</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> with a label that stands for more
 than one raw value are refused (<a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</td>
 </tr>
@@ -5913,7 +5940,7 @@ severe level whose range it violates, as XTCE 1.1 says
 (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
 with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> each less severe range within each
 more severe one, with <tt class="docutils literal">inside</tt> each more severe range within each
@@ -5925,11 +5952,11 @@ less severe one. Ranges that don't are refused as a mistake.</td>
 field's low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>Such a field is refused as a mistake.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>A 1-bit signed integer is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -5950,7 +5977,7 @@ match is the one that holds, as an empty definition
 or not its own does: no later context, nor the default, applies.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as a mistake, as
 the schema's &quot;cannot be duplicated&quot; may mean (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</td>
 </tr>
@@ -5963,7 +5990,7 @@ which encoding it writes, is its lowest value of its own. A
 with no values.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
-<td><tt class="docutils literal">simple</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
 octal, hexadecimal and universal-character escapes are refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</td>
@@ -5978,7 +6005,7 @@ row must be text in that set; <tt class="docutils literal">\u</tt> with four hex
 and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alias-refs</span></tt></td>
-<td><tt class="docutils literal">refuse</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
 <td>No reference names an item through an alias, as the Element
 Description says; a name with <tt class="docutils literal">:</tt> names nothing, a mistake
 (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>).</td>
@@ -6006,7 +6033,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=fixed-value-short:refuse,base-type:yamcs
+--resolve-open=fixed-value-short:reject,base-type:yamcs
 --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 </pre>
 <p>and space_packet_parser's with
@@ -6066,7 +6093,7 @@ copy this, as it departs from XTCE.</td>
 <tr><td><tt class="docutils literal">FixedValueEntry</tt></td>
 <td>Takes Yamcs's refusal of a value with fewer bits than its size, a
 reading of <a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">fixed-value-short:refuse</span></tt>.</td>
+<span class="pre">fixed-value-short:reject</span></tt>.</td>
 </tr>
 <tr><td>Sizes and formats</td>
 <td>Supports integers of more than 64 bits, <tt class="docutils literal">BCD</tt> and

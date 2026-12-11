@@ -2,80 +2,204 @@
 //! chooses: for each issue, a tag, and the ways tcs-xtce can take it, the
 //! first the default. See "Where XTCE is undefined, ambiguous or
 //! contradictory" in docs/tcs-xtce.rst.
+//!
+//! Every issue has the resolution `reject`, which rejects a document
+//! only where the issue's readings would give it different results, and
+//! may be pinned to the resolution a tcs-xtce major version took by
+//! default with `tcsxtce-<major>`, or every issue at once with
+//! `all:tcsxtce-<major>`.
 
 use crate::model::Error;
 
-/// Each issue: its tag, then its resolutions, the default first.
-pub const ISSUES: [(&str, &[&str]); 40] = [
-    ("little-endian", &["xtce", "spp"]),
-    ("byte-order-mark", &["xtce", "big-endian"]),
-    ("charset-byte-order", &["charset", "byte-order", "refuse"]),
-    ("fixed-value-short", &["pad", "refuse"]),
-    ("unused-bits", &["ignore", "check"]),
-    ("overlap", &["overwrite", "refuse"]),
-    ("fixed-string", &["field", "zero"]),
-    ("base-type", &["green-book", "yamcs"]),
-    ("alarm-bounds", &["green-book", "yamcs"]),
-    ("command-base", &["xtce", "yamcs"]),
-    ("name-scope", &["upward", "local"]),
-    ("repeat-count", &["xtce", "green-book"]),
-    ("range-form", &["outside", "inside"]),
-    ("instance-zero", &["last", "first"]),
-    ("rounding", &["yamcs", "half-away"]),
-    ("valid-range", &["refuse", "accept"]),
-    ("unlisted-enum", &["refuse", "accept"]),
-    ("included-assignment", &["checked", "fixed"]),
-    (
+/// One issue XTCE leaves open, and how `--resolve-open` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Issue {
+    /// The issue's tag.
+    pub tag: &'static str,
+    /// Its resolutions, the default first.
+    pub resolutions: &'static [&'static str],
+    /// The first tcs-xtce major version that has the issue.
+    pub since: u32,
+    /// The resolution each tcs-xtce major version took by default, from
+    /// `since` on; the last is the default, the first of `resolutions`.
+    pub versions: &'static [&'static str],
+    /// Resolution names a published tcs-xtce took that were renamed,
+    /// each with its new name.
+    pub renamed: &'static [(&'static str, &'static str)],
+}
+
+/// Makes an issue that tcs-xtce has had since major version 0, with
+/// its default the same in every version since.
+///
+/// # Arguments
+///
+/// * `tag`         - The issue's tag.
+/// * `resolutions` - Its resolutions, the default first.
+/// * `renamed`     - Published resolution names since renamed, each
+///                   with its new name.
+///
+/// # Returns
+///
+/// The issue.
+const fn issue(
+    tag: &'static str,
+    resolutions: &'static [&'static str],
+    renamed: &'static [(&'static str, &'static str)],
+) -> Issue {
+    Issue {
+        tag,
+        resolutions,
+        since: 0,
+        versions: std::slice::from_ref(&resolutions[0]),
+        renamed,
+    }
+}
+
+/// A refusal published as `refuse`, now `reject`.
+const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
+
+/// A run-time failure published as `refuse`, now `runtime-error`.
+const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
+
+/// Each issue, in the order the manual lists them.
+pub const ISSUES: [Issue; 41] = [
+    issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
+    issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
+    issue(
+        "charset-byte-order",
+        &["charset", "byte-order", "reject"],
+        REFUSE_REJECT,
+    ),
+    issue("fixed-value-short", &["pad", "reject"], REFUSE_REJECT),
+    issue("unused-bits", &["ignore", "check", "reject"], &[]),
+    issue(
+        "overlap",
+        &["overwrite", "runtime-error", "reject"],
+        REFUSE_RUNTIME,
+    ),
+    issue("fixed-string", &["field", "zero", "reject"], &[]),
+    issue("base-type", &["green-book", "yamcs", "reject"], &[]),
+    issue("alarm-bounds", &["green-book", "yamcs", "reject"], &[]),
+    issue("command-base", &["xtce", "yamcs", "reject"], &[]),
+    issue("name-scope", &["upward", "local", "reject"], &[]),
+    issue("repeat-count", &["xtce", "green-book", "reject"], &[]),
+    issue("range-form", &["outside", "inside", "reject"], &[]),
+    issue("instance-zero", &["last", "first", "reject"], &[]),
+    issue("rounding", &["yamcs", "half-away", "reject"], &[]),
+    issue(
+        "valid-range",
+        &["runtime-error", "accept", "reject"],
+        REFUSE_RUNTIME,
+    ),
+    issue(
+        "unlisted-enum",
+        &["runtime-error", "accept", "reject"],
+        REFUSE_RUNTIME,
+    ),
+    issue("included-assignment", &["checked", "fixed", "reject"], &[]),
+    issue(
         "calibration-precision",
         &["libm", "correctly-rounded", "reject"],
+        &[],
     ),
-    ("end-self-sized", &["refuse", "after-previous"]),
-    ("end-unsized-container", &["refuse", "packet-end"]),
-    ("end-not-last", &["refuse", "fit"]),
-    (
+    issue("end-self-sized", &["reject", "after-previous"], &[]),
+    issue("end-unsized-container", &["reject", "packet-end"], &[]),
+    issue("end-not-last", &["reject", "fit"], &[]),
+    issue(
         "multi-range-outside",
-        &["watch", "warning", "distress", "critical", "severe"],
+        &[
+            "watch", "warning", "distress", "critical", "severe", "reject",
+        ],
+        &[],
     ),
-    ("min-conformance", &["one", "min-violations"]),
-    ("boolean-strings", &["schema", "green-book"]),
-    ("string-sizes", &["schema", "refuse"]),
-    ("enum-number", &["label-first", "label", "value-first"]),
-    ("compare-range", &["refuse", "truncate"]),
-    ("argument-calibrated", &["schema", "green-book"]),
-    ("segment-order", &["msb-first", "lsb-first"]),
-    ("crc-direction", &["cancel", "same", "override"]),
-    ("float-compare", &["double", "encoded"]),
-    ("enum-order", &["refuse", "first-value"]),
-    ("alarm-nesting", &["most-severe", "refuse"]),
-    ("check-size", &["low-bits", "refuse"]),
-    ("signed-one-bit", &["refuse", "twos"]),
-    ("alarm-disabled", &["chosen", "reached"]),
-    ("enum-overlap", &["refuse", "first"]),
-    ("string-escapes", &["simple", "c"]),
-    ("alias-refs", &["refuse", "namespace"]),
+    issue("min-conformance", &["one", "min-violations", "reject"], &[]),
+    issue("boolean-strings", &["schema", "green-book", "reject"], &[]),
+    issue("string-sizes", &["schema", "reject"], &[]),
+    issue(
+        "enum-number",
+        &["label-first", "label", "value-first", "reject"],
+        &[],
+    ),
+    issue("compare-range", &["reject", "truncate"], &[]),
+    issue(
+        "argument-calibrated",
+        &["schema", "green-book", "reject"],
+        &[],
+    ),
+    issue("segment-order", &["msb-first", "lsb-first", "reject"], &[]),
+    issue(
+        "crc-direction",
+        &["cancel", "same", "override", "reject"],
+        &[],
+    ),
+    issue("float-compare", &["double", "encoded", "reject"], &[]),
+    issue("enum-order", &["reject", "first-value"], &[]),
+    issue("alarm-nesting", &["most-severe", "reject"], &[]),
+    issue("check-size", &["low-bits", "reject"], &[]),
+    issue("signed-one-bit", &["reject", "twos"], &[]),
+    issue("alarm-disabled", &["chosen", "reached", "reject"], &[]),
+    issue("enum-overlap", &["reject", "first"], &[]),
+    issue("string-escapes", &["reject", "c"], &[]),
+    issue("alias-refs", &["reject", "namespace"], &[]),
+    issue("negative-size", &["reject", "rest-of-packet"], &[]),
 ];
+
+/// The prefix of a resolution that pins an issue to a tcs-xtce version.
+const PIN: &str = "tcsxtce-";
+
+/// The major version of this tcs-xtce, the newest a pin may name.
+///
+/// # Returns
+///
+/// The major version.
+fn running_major() -> u32 {
+    env!("CARGO_PKG_VERSION_MAJOR")
+        .parse()
+        .expect("a numeric major version")
+}
+
+/// Makes a `--resolve-open` error.
+///
+/// # Arguments
+///
+/// * `text` - What is wrong, and how to put it right.
+///
+/// # Returns
+///
+/// The error.
+fn invalid(text: String) -> Error {
+    Error::Invalid(format!("--resolve-open: {text}").into())
+}
 
 /// How each issue XTCE leaves open is resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolutions {
     /// Each issue's resolution, in the order of [`ISSUES`].
     chosen: [&'static str; ISSUES.len()],
+    /// Each issue's pinned tcs-xtce major version, where a
+    /// `tcsxtce-<major>` chose its resolution, in the order of
+    /// [`ISSUES`].
+    pinned: [Option<u32>; ISSUES.len()],
 }
 
 impl Default for Resolutions {
     /// The defaults: each issue's first resolution.
     fn default() -> Self {
         let mut chosen = [""; ISSUES.len()];
-        for (c, (_, r)) in chosen.iter_mut().zip(ISSUES.iter()) {
-            *c = r[0];
+        for (c, i) in chosen.iter_mut().zip(ISSUES.iter()) {
+            *c = i.resolutions[0];
         }
-        Resolutions { chosen }
+        Resolutions {
+            chosen,
+            pinned: [None; ISSUES.len()],
+        }
     }
 }
 
 impl Resolutions {
     /// Parses `--resolve-open` values: each a comma-separated list of
-    /// `issue:resolution`; a later one for the same issue wins.
+    /// `issue:resolution`, `issue:tcsxtce-<major>` or
+    /// `all:tcsxtce-<major>`; a later one for the same issue wins.
     ///
     /// # Arguments
     ///
@@ -87,8 +211,10 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if an item isn't `issue:resolution` or names an
-    /// unknown issue or resolution.
+    /// Invalid, if an item isn't one of those forms, names an unknown
+    /// issue or resolution, a renamed resolution, or a version that is
+    /// newer than this tcs-xtce, has a minor number, or predates the
+    /// issue.
     pub fn parse<'s, I>(texts: I) -> Result<Self, Error>
     where
         I: IntoIterator<Item = &'s str>,
@@ -100,12 +226,9 @@ impl Resolutions {
                     continue;
                 }
                 let Some((issue, resolution)) = item.split_once(':') else {
-                    return Err(Error::Invalid(
-                        format!(
-                            "--resolve-open: '{item}' is not issue:resolution"
-                        )
-                        .into(),
-                    ));
+                    return Err(invalid(format!(
+                        "'{item}' is not issue:resolution"
+                    )));
                 };
                 out.set(issue.trim(), resolution.trim())?;
             }
@@ -113,40 +236,163 @@ impl Resolutions {
         Ok(out)
     }
 
-    /// Resolves one issue.
+    /// Reads a `tcsxtce-<major>` pin.
     ///
     /// # Arguments
     ///
-    /// * `issue`      - The issue's tag.
-    /// * `resolution` - The resolution.
+    /// * `item`    - The whole item, for messages.
+    /// * `version` - What follows `tcsxtce-`.
+    ///
+    /// # Returns
+    ///
+    /// The major version.
     ///
     /// # Errors
     ///
-    /// Invalid, if either is unknown, naming the ones that are.
-    pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
-        let Some(i) = ISSUES.iter().position(|(t, _)| *t == issue) else {
-            let all: Vec<&str> = ISSUES.iter().map(|(t, _)| *t).collect();
-            return Err(Error::Invalid(
-                format!(
-                    "--resolve-open: no issue '{issue}'; the issues are {}",
-                    all.join(", ")
-                )
-                .into(),
-            ));
+    /// Invalid, if it isn't a number, has a minor number, or is newer
+    /// than this tcs-xtce.
+    fn version(item: &str, version: &str) -> Result<u32, Error> {
+        let all_digits =
+            |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+        let (major, minor) = match version.split_once('.') {
+            Some((a, b)) => (a, Some(b)),
+            None => (version, None),
         };
-        let rs = ISSUES[i].1;
-        let Some(r) = rs.iter().find(|r| **r == resolution) else {
-            return Err(Error::Invalid(
-                format!(
-                "--resolve-open: {issue} has no resolution '{resolution}'; \
-                 its resolutions are {}",
-                rs.join(", ")
-            )
-                .into(),
-            ));
+        let n = match (all_digits(major), minor) {
+            (true, None) => major.parse::<u32>().ok(),
+            (true, Some(m)) if all_digits(m) => {
+                return Err(invalid(format!(
+                    "'{item}' names a minor version, which isn't allowed, \
+                     as resolutions change only with a major version: \
+                     give {PIN}{major}"
+                )));
+            }
+            _ => None,
+        };
+        let Some(n) = n else {
+            return Err(invalid(format!(
+                "'{item}' doesn't name a tcs-xtce version: give \
+                 {PIN}<major>, such as {PIN}0"
+            )));
+        };
+        let running = running_major();
+        if n > running {
+            return Err(invalid(format!(
+                "'{item}' names tcs-xtce {n}, newer than this one, version \
+                 {}: give {PIN}{running} or earlier",
+                env!("CARGO_PKG_VERSION")
+            )));
+        }
+        Ok(n)
+    }
+
+    /// Pins one issue to the resolution a tcs-xtce major version took
+    /// by default.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`     - The issue's index in [`ISSUES`].
+    /// * `major` - The major version.
+    /// * `item`  - The item that asked, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the issue is newer than that version.
+    fn pin(&mut self, i: usize, major: u32, item: &str) -> Result<(), Error> {
+        let is = &ISSUES[i];
+        if major < is.since {
+            return Err(invalid(format!(
+                "'{item}': tcs-xtce {major} had no issue {}; it was first \
+                 in tcs-xtce {}, so give {PIN}{} or later",
+                is.tag, is.since, is.since
+            )));
+        }
+        let at = (major - is.since) as usize;
+        self.chosen[i] = is.versions[at.min(is.versions.len() - 1)];
+        self.pinned[i] = Some(major);
+        Ok(())
+    }
+
+    /// Resolves one issue, or every issue with `all`.
+    ///
+    /// # Arguments
+    ///
+    /// * `issue`      - The issue's tag, or `all`.
+    /// * `resolution` - The resolution, or `tcsxtce-<major>`.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if either is unknown or renamed, naming the ones that
+    /// are; if `all` names anything but a version; or if the version is
+    /// one [`Resolutions::parse`] refuses.
+    pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
+        let item = format!("{issue}:{resolution}");
+        let pinned = resolution.strip_prefix(PIN);
+        if issue == "all" {
+            let Some(v) = pinned else {
+                return Err(invalid(format!(
+                    "'{item}': all takes only a version, \
+                     all:{PIN}<major>, which pins every issue that \
+                     version had"
+                )));
+            };
+            let major = Self::version(&item, v)?;
+            for (i, is) in ISSUES.iter().enumerate() {
+                if is.since <= major {
+                    self.pin(i, major, &item)?;
+                }
+            }
+            return Ok(());
+        }
+        let Some(i) = ISSUES.iter().position(|is| is.tag == issue) else {
+            let all: Vec<&str> = ISSUES.iter().map(|is| is.tag).collect();
+            return Err(invalid(format!(
+                "no issue '{issue}'; the issues are {}, and all",
+                all.join(", ")
+            )));
+        };
+        if let Some(v) = pinned {
+            let major = Self::version(&item, v)?;
+            return self.pin(i, major, &item);
+        }
+        let is = &ISSUES[i];
+        if let Some((_, new)) =
+            is.renamed.iter().find(|(old, _)| *old == resolution)
+        {
+            return Err(invalid(format!(
+                "{issue}:{resolution} was renamed {issue}:{new}; give that"
+            )));
+        }
+        let Some(r) = is.resolutions.iter().find(|r| **r == resolution) else {
+            return Err(invalid(format!(
+                "{issue} has no resolution '{resolution}'; its resolutions \
+                 are {}, and {PIN}<major>",
+                is.resolutions.join(", ")
+            )));
         };
         self.chosen[i] = r;
+        self.pinned[i] = None;
         Ok(())
+    }
+
+    /// Finds an issue.
+    ///
+    /// # Arguments
+    ///
+    /// * `issue` - The issue's tag, one of [`ISSUES`].
+    ///
+    /// # Returns
+    ///
+    /// Its index in [`ISSUES`].
+    ///
+    /// # Panics
+    ///
+    /// If the issue is unknown.
+    fn index(issue: &str) -> usize {
+        ISSUES
+            .iter()
+            .position(|is| is.tag == issue)
+            .unwrap_or_else(|| panic!("no issue {issue}"))
     }
 
     /// Gives an issue's resolution.
@@ -163,11 +409,31 @@ impl Resolutions {
     ///
     /// If the issue is unknown.
     pub fn get(&self, issue: &str) -> &'static str {
-        let i = ISSUES
-            .iter()
-            .position(|(t, _)| *t == issue)
-            .expect("a known issue");
-        self.chosen[i]
+        self.chosen[Self::index(issue)]
+    }
+
+    /// Says whether an issue has a resolution.
+    ///
+    /// # Arguments
+    ///
+    /// * `issue`      - The issue's tag, one of [`ISSUES`].
+    /// * `resolution` - One of its resolutions.
+    ///
+    /// # Returns
+    ///
+    /// Whether the issue has that resolution.
+    ///
+    /// # Panics
+    ///
+    /// If the issue is unknown, or has no such resolution, which would
+    /// make the question always false.
+    pub fn is(&self, issue: &str, resolution: &str) -> bool {
+        let i = Self::index(issue);
+        assert!(
+            ISSUES[i].resolutions.contains(&resolution),
+            "{issue} has no resolution {resolution}"
+        );
+        self.chosen[i] == resolution
     }
 
     /// Lists the resolutions that aren't the defaults.
@@ -179,8 +445,28 @@ impl Resolutions {
         ISSUES
             .iter()
             .zip(self.chosen.iter())
-            .filter(|((_, rs), c)| rs[0] != **c)
-            .map(|((t, _), c)| format!("{t}:{c}"))
+            .filter(|(is, c)| is.resolutions[0] != **c)
+            .map(|(is, c)| format!("{}:{c}", is.tag))
+            .collect()
+    }
+
+    /// Lists, for a generated file's header, the resolutions that aren't
+    /// the defaults and those a version chose, each as it was named and,
+    /// for a version, what it resolved to.
+    ///
+    /// # Returns
+    ///
+    /// `issue:resolution` or `issue:tcsxtce-<major> (resolution)` for
+    /// each, in the order of [`ISSUES`].
+    pub fn named(&self) -> Vec<String> {
+        ISSUES
+            .iter()
+            .zip(self.chosen.iter().zip(self.pinned.iter()))
+            .filter(|(is, (c, p))| p.is_some() || is.resolutions[0] != **c)
+            .map(|(is, (c, p))| match p {
+                Some(v) => format!("{}:{PIN}{v} ({c})", is.tag),
+                None => format!("{}:{c}", is.tag),
+            })
             .collect()
     }
 }
@@ -189,20 +475,83 @@ impl Resolutions {
 mod tests {
     use super::*;
 
+    /// Parses a value expected to be refused, and gives the message.
+    ///
+    /// # Arguments
+    ///
+    /// * `bad` - The `--resolve-open` value.
+    ///
+    /// # Returns
+    ///
+    /// The error's text.
+    fn refused(bad: &str) -> String {
+        match Resolutions::parse([bad]) {
+            Err(Error::Invalid(m)) => m.to_string(),
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+
     #[test]
     fn parses_and_refuses() {
         let r = Resolutions::parse([
-            "overlap:refuse, base-type:yamcs",
+            "overlap:runtime-error, base-type:yamcs",
             "base-type:green-book",
         ])
         .unwrap();
-        assert_eq!(r.changed(), ["overlap:refuse"]);
+        assert_eq!(r.changed(), ["overlap:runtime-error"]);
         assert_eq!(r.get("rounding"), "yamcs");
-        for bad in ["overlap=refuse", "nope:x", "overlap:maybe"] {
-            assert!(
-                matches!(Resolutions::parse([bad]), Err(Error::Invalid(_))),
-                "{bad}"
-            );
+        assert!(r.is("overlap", "runtime-error"));
+        for bad in ["overlap=reject", "nope:x", "overlap:maybe"] {
+            refused(bad);
+        }
+    }
+
+    #[test]
+    fn every_issue_rejects_and_its_versions_fit() {
+        for is in ISSUES {
+            assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
+            assert!(!is.resolutions.contains(&"refuse"), "{}", is.tag);
+            assert_eq!(is.versions.last(), Some(&is.resolutions[0]));
+            assert!(is.since <= running_major());
+            for v in is.versions {
+                assert!(is.resolutions.contains(v), "{}", is.tag);
+            }
+            for (_, new) in is.renamed {
+                assert!(is.resolutions.contains(new), "{}", is.tag);
+            }
+        }
+    }
+
+    #[test]
+    fn renamed_names_say_their_new_names() {
+        let m = refused("overlap:refuse");
+        assert!(m.contains("renamed overlap:runtime-error"), "{m}");
+        let m = refused("little-endian:xtce");
+        assert!(m.contains("renamed little-endian:reject"), "{m}");
+        let m = refused("fixed-value-short:refuse");
+        assert!(m.contains("renamed fixed-value-short:reject"), "{m}");
+    }
+
+    #[test]
+    fn versions_pin_resolutions() {
+        let r = Resolutions::parse(["all:tcsxtce-0,overlap:reject"]).unwrap();
+        assert_eq!(r.get("valid-range"), "runtime-error");
+        assert_eq!(r.get("overlap"), "reject");
+        let named = r.named();
+        let pinned = "valid-range:tcsxtce-0 (runtime-error)".to_string();
+        assert!(named.contains(&pinned));
+        assert!(named.contains(&"overlap:reject".into()));
+        assert_eq!(r.changed(), ["overlap:reject"]);
+        let r = Resolutions::parse(["rounding:half-away,rounding:tcsxtce-0"])
+            .unwrap();
+        assert_eq!(r.get("rounding"), "yamcs");
+        assert_eq!(r.named(), ["rounding:tcsxtce-0 (yamcs)"]);
+        let m = refused("rounding:tcsxtce-0.9");
+        assert!(m.contains("minor version"), "{m}");
+        let m = refused(&format!("rounding:tcsxtce-{}", running_major() + 1));
+        assert!(m.contains("newer than this one"), "{m}");
+        for bad in ["rounding:tcsxtce-", "rounding:tcsxtce-x", "all:reject"] {
+            refused(bad);
         }
     }
 }

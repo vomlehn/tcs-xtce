@@ -241,14 +241,12 @@ impl<'a> Compiler<'a> {
             };
             // Nothing says how a smaller value fills its field
             // (undefined 26): its low bits, or refused.
-            if bits < vt.enc.bits()
-                && self.resolve.get("check-size") == "refuse"
-            {
+            if bits < vt.enc.bits() && self.resolve.is("check-size", "reject") {
                 return invalid(format!(
                     "{where_}: the {bits}-bit value of its {what} is smaller \
                      than its {}-bit field {lname}, and XTCE doesn't say how \
                      it fills the field; make the field {bits} bits, or \
-                     leave out --resolve-open check-size:refuse to put the \
+                     leave out --resolve-open check-size:reject to put the \
                      value in its low bits, with zeros above",
                     vt.enc.bits()
                 ));

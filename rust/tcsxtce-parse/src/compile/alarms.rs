@@ -396,7 +396,7 @@ fn check_nesting(
                     "{where_}: the {less} range and the {more} range don't \
                      nest: with rangeForm {} the {} range must lie within \
                      the {}, as the XTCE schema says; correct the ranges, \
-                     or leave out --resolve-open alarm-nesting:refuse to \
+                     or leave out --resolve-open alarm-nesting:reject to \
                      take the most severe range a value is in alarm by",
                     if inside { "inside" } else { "outside" },
                     if inside { more } else { less },
@@ -444,7 +444,7 @@ impl Compiler<'_> {
             // one chosen, or whenever it is reached (ambiguous 14): then
             // no context after it, nor the default, applies, as if the
             // default were it.
-            let reached = self.resolve.get("alarm-disabled") == "reached";
+            let reached = self.resolve.is("alarm-disabled", "reached");
             let mut contexts = Vec::new();
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
@@ -616,7 +616,7 @@ impl Compiler<'_> {
             });
         }
         if let Some(ranges) = a.static_ranges {
-            if self.resolve.get("alarm-nesting") == "refuse" {
+            if self.resolve.is("alarm-nesting", "reject") {
                 check_nesting(ranges, &self.resolve, where_)?;
             }
             let tu =
