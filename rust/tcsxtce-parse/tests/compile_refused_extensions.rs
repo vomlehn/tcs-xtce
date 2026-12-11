@@ -202,8 +202,7 @@ fn own_ancillary_on_a_space_system_is_not_skipped() {
     assert_unsupported(&text, &want);
     // A SpaceSystem's can't be skipped: it would change every packet.
     let got = try_compile_with(&[&text], &Options::skipping())
-        .err()
-        .expect("refused, even when skipping");
+        .expect_err("refused, even when skipping");
     assert!(got.to_string().contains(&want), "{got}");
 }
 

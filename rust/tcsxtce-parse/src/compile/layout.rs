@@ -500,7 +500,7 @@ fn walk_aligned(
             Item::Value(v) => {
                 if v.assembled == 0 {
                     let l = v.local.get(recs);
-                    pos = advance(&l.vt(), pos, &l.name, where_)?;
+                    pos = advance(l.vt(), pos, &l.name, where_)?;
                 }
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,

@@ -163,7 +163,7 @@ fn run<P: Packet + Display>(
 /// Seconds as whole milliseconds, or None outside 0 to 2^32 - 1.
 fn ms(s: f64) -> Option<u32> {
     let v = (s * 1000.0 + 0.5).floor();
-    (v >= 0.0 && v < 4294967296.0).then_some(v as u32)
+    (0.0..4294967296.0).contains(&v).then_some(v as u32)
 }
 
 /// The demo mission's custom algorithms, the same in every version of this

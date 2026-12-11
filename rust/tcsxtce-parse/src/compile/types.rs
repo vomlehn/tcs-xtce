@@ -109,9 +109,7 @@ pub fn member_path(ref_: &str) -> Result<(String, Vec<Step>)> {
         Some(i) => (&r[..i], "/", &r[i + 1..]),
         None => ("", "", r),
     };
-    let name_len = last
-        .find(|c| c == '.' || c == '[' || c == ']')
-        .unwrap_or(last.len());
+    let name_len = last.find(['.', '[', ']']).unwrap_or(last.len());
     let name = &last[..name_len];
     if last == "." || last == ".." || name.is_empty() || name == last {
         return Ok((r.to_string(), Vec::new()));

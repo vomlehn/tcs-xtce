@@ -31,7 +31,5 @@ path = "src/lib.rs"
 name = "tcs-xtce-binding"
 path = "src/main.rs"
 
-[lints.clippy]
-# The project's doc headers align each parameter's continuation lines with
-# its description, which clippy takes for an overindented list item.
-doc_overindented_list_items = "allow"
+[lints]
+workspace = true

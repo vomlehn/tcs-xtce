@@ -48,3 +48,6 @@ coremath-c = ["tcsxtce-parse/coremath-c", "tcsxtce-c/coremath-c"]
 [[example]]
 name = "ffi_header"
 required-features = ["headers"]
+
+[lints]
+workspace = true

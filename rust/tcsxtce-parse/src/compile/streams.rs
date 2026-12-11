@@ -316,7 +316,7 @@ impl Compiler<'_> {
         let has = |k: &[String]| self.streams.contains(k);
         let key = qname(&self.resolve(ref_, path, &has, "stream")?);
         match streams.iter().find(|s| s.0.get(&self.recs).key == key) {
-            Some(s) => Ok(s.0.clone()),
+            Some(s) => Ok(s.0),
             None => {
                 unsupported(format!("{where_}: stream {key} is not supported"))
             }
@@ -359,7 +359,7 @@ impl Compiler<'_> {
                     let d = refs.decoded.as_deref().unwrap();
                     let target =
                         self.find_stream(streams, &refs.path, d, &where_)?;
-                    let tf = target.get(&self.recs).feeder.clone();
+                    let tf = target.get(&self.recs).feeder;
                     if let Some(tf) = tf.filter(|f| !f.same(st)) {
                         return unsupported(format!(
                             "{where_}: decodes into {}, which {} feeds",
@@ -372,7 +372,7 @@ impl Compiler<'_> {
                             "{place}{where_}: decodes into itself, a loop"
                         )));
                     }
-                    target.get_mut(&mut self.recs).feeder = Some(st.clone());
+                    target.get_mut(&mut self.recs).feeder = Some(*st);
                     let e = refs.encoded.as_deref().unwrap();
                     let source =
                         self.find_stream(streams, &refs.path, e, &where_)?;
@@ -394,7 +394,7 @@ impl Compiler<'_> {
             |bad: &[(String, String)], k: &str| bad.iter().any(|b| b.0 == k);
         for (st, _) in streams {
             let mut seen: Vec<Mut<Stream>> = Vec::new();
-            let mut s = Some(st.clone());
+            let mut s = Some(*st);
             while let Some(x) = s {
                 if let Some(i) = seen.iter().position(|o| o.same(&x)) {
                     let place = self.stream_place(&x.get(&self.recs).key);
@@ -416,7 +416,7 @@ impl Compiler<'_> {
                     }
                     break;
                 }
-                s = x.get(&self.recs).feeder.clone();
+                s = x.get(&self.recs).feeder;
                 seen.push(x);
             }
         }

@@ -318,7 +318,7 @@ fn escape_into(buf: &mut Buffer, s: &str, attr: bool) {
 /// It is never compared: two elements that differ only in where they are
 /// are equal, so a document read again, or built in code, compares equal
 /// to the one it came from.
-#[derive(Debug, Clone, Copy, Default, Hash)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Pos(
     /// The offset plus one, or 0 for nothing.
     u32,
@@ -355,6 +355,16 @@ impl PartialEq for Pos {
 }
 
 impl Eq for Pos {}
+
+impl std::hash::Hash for Pos {
+    /// Hashes nothing, as every position is equal to every other: hashing
+    /// the offset would give equal elements different hashes.
+    ///
+    /// # Arguments
+    ///
+    /// * `_state` - The hasher, left as it is.
+    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
+}
 
 /// Turns byte offsets in a document into lines and columns.
 #[derive(Debug, Clone, Default)]

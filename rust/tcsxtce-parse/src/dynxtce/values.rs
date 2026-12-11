@@ -307,7 +307,6 @@ pub(crate) fn encode<'v>(
             e => SetError::Encode(e),
         }
     })?;
-    drop(w);
     let bytes = space.buf.as_bytes();
     if out.len() < bytes.len() {
         return Err(SetError::Short { need: bytes.len() });

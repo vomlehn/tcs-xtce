@@ -18,3 +18,8 @@ include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [lib]
 path = "src/lib.rs"
+
+[lints.clippy]
+# The project's doc headers align each parameter's continuation lines with
+# its description, which clippy takes for an overindented list item.
+doc_overindented_list_items = "allow"

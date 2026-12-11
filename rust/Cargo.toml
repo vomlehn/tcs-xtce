@@ -49,6 +49,11 @@ path = "src/lib.rs"
 # libtcsxtce; tcsxtce-parse, which reads XTCE; and tcsxtce-parse-c, its C
 # and C++ interface, libtcsxtce-parse. The generated code's tests, which
 # run on tcsxtce, are this crate's.
+[workspace.lints.clippy]
+# The project's doc headers align each parameter's continuation lines with
+# its description, which clippy takes for an overindented list item.
+doc_overindented_list_items = "allow"
+
 [workspace]
 members = [
 	".",
@@ -68,3 +73,6 @@ members = [
 [profile.c]
 inherits = "release"
 panic = "abort"
+
+[lints]
+workspace = true

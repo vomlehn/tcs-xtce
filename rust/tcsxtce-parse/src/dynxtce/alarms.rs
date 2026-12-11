@@ -136,7 +136,7 @@ impl State {
         }
         if per_second {
             let dt = t - t_then;
-            if !(dt > 0.0) {
+            if dt.is_nan() || dt <= 0.0 {
                 return None;
             }
             d /= dt;
@@ -330,7 +330,7 @@ pub(crate) fn validity(
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
     for (name, l, terms) in &n.validity {
-        f(name, field_validity(&l.get(vals.recs()), terms, vals));
+        f(name, field_validity(l.get(vals.recs()), terms, vals));
     }
 }
 
@@ -348,8 +348,7 @@ pub(crate) fn validity(
 /// True only when the condition is evaluated and is false.
 fn invalid(n: &Node, l: &crate::dump::Shared<Local>, vals: &dyn Look) -> bool {
     n.validity.iter().any(|(_, v, terms)| {
-        v == l
-            && field_validity(&v.get(vals.recs()), terms, vals) == Some(false)
+        v == l && field_validity(v.get(vals.recs()), terms, vals) == Some(false)
     })
 }
 
@@ -497,7 +496,7 @@ fn alarm_def(
     }
     if let Some(CustomAlarm::Bound(h, inputs)) = &ad.custom {
         // None while its function isn't set.
-        let level = match vals.hooks().get(&h.get(vals.recs())) {
+        let level = match vals.hooks().get(h.get(vals.recs())) {
             Ok(Algorithm::Alarm(f)) => {
                 interp::with_inputs(inputs, vals, |x| f(x))
                     .unwrap_or(0)
@@ -602,6 +601,14 @@ struct At {
     state: usize,
 }
 
+/// What [`visit`] calls with each value it finds: the value, its type,
+/// its indices and the place of its state.
+type Leaf<'a> = dyn FnMut(&Val, &VType, &[u32], usize) + 'a;
+
+/// What [`levels`] calls with each value: its name, its indices and its
+/// level.
+type LevelOf<'a> = dyn FnMut(&str, &[u32], Option<AlarmLevel>) + 'a;
+
 /// Finds the values a site's steps lead to inside a field's value: one,
 /// or each element decoded of the arrays on the way.
 ///
@@ -618,7 +625,7 @@ fn visit(
     vt: &VType,
     steps: &[SiteStep],
     at: &mut At,
-    leaf: &mut dyn FnMut(&Val, &VType, &[u32], usize),
+    leaf: &mut Leaf<'_>,
 ) {
     match steps.split_first() {
         None => leaf(v, vt, &at.index[..at.rank], at.state),
@@ -679,7 +686,7 @@ pub(crate) fn levels(
     n: &Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
-    f: &mut dyn FnMut(&str, &[u32], Option<AlarmLevel>),
+    f: &mut LevelOf<'_>,
 ) {
     for site in &n.alarms {
         let l = site.local.get(vals.recs());
@@ -744,7 +751,7 @@ pub(crate) fn outputs(
                 let h = h.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
                 let i = alg.index.max(0) as usize;
-                match vals.hooks().get(&h) {
+                match vals.hooks().get(h) {
                     Ok(Algorithm::Outputs(g)) if k <= OUTPUTS => {
                         let mut out = [0.0; OUTPUTS];
                         interp::with_inputs(&alg.inputs, vals, |x| {

@@ -97,7 +97,7 @@ fn add_hooks(
 /// The hooks of its Custom terms, in order.
 pub fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
     match t {
-        Term::Custom(c) => vec![c.get(recs).hook.clone()],
+        Term::Custom(c) => vec![c.get(recs).hook],
         Term::Criterion(_) => Vec::new(),
         Term::AllOf(a) => a
             .get(recs)
@@ -149,7 +149,7 @@ pub fn checks_hooks(
     let mut out = Vec::new();
     for c in checks {
         if let Spec::Custom(h) = &c.get(recs).spec {
-            add_hooks(&mut out, [h.clone()]);
+            add_hooks(&mut out, [*h]);
         }
     }
     out
@@ -244,7 +244,7 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
                 dyns.extend(t.dyn_.iter().cloned());
             }
             Item::Require(r) => terms.extend(r.criteria.iter().cloned()),
-            Item::Verify(v) => checks.push(v.check.clone()),
+            Item::Verify(v) => checks.push(v.check),
             Item::Seek(s) => {
                 dyns.extend(count_dyn(&s.offset));
                 dyns.extend(span_dyns(&s.span));
@@ -336,14 +336,14 @@ fn derived_sizes(
     let all = n.all_items(recs);
     let items = walk(&all, true, recs);
     let fixed: Vec<Shared<Local>> =
-        n.get(recs).fixed.0.iter().map(|f| f.0.clone()).collect();
+        n.get(recs).fixed.0.iter().map(|f| f.0).collect();
     let mut uses: Vec<(Shared<Local>, Vec<Use>)> = Vec::new();
     let mut add = |lc: &Shared<Local>, u: Use| match uses
         .iter_mut()
         .find(|e| e.0.same(lc))
     {
         Some(e) => e.1.push(u),
-        None => uses.push((lc.clone(), vec![u])),
+        None => uses.push((*lc, vec![u])),
     };
     /// Records the use of a value as a size or count.
     ///
@@ -430,7 +430,7 @@ fn derived_sizes(
                         && !matches!(t.enc, Encoding::Xform(_));
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
-                            .then(|| lc.clone());
+                            .then_some(*lc);
                     dyn_uses(&mut add, d, consumer, false, recs);
                 }
             }
@@ -460,14 +460,14 @@ fn derived_sizes(
             .map(|e| e.1.clone())
             .unwrap_or_default();
         let first = found.iter().find_map(|u| match u {
-            Use::Size(c, d) => Some((c.clone(), d.clone())),
+            Use::Size(c, d) => Some((*c, d.clone())),
             _ => None,
         });
         let other = found.iter().any(|u| matches!(u, Use::Other));
         if let (Some(s), false) = (first, other) {
             match derived.0.iter_mut().find(|e| e.0.same(lc)) {
                 Some(e) => e.1 = s,
-                None => derived.0.push((lc.clone(), s)),
+                None => derived.0.push((*lc, s)),
             }
         }
     }
@@ -487,7 +487,7 @@ fn input_locals(inputs: &[Input]) -> Vec<Shared<Local>> {
     inputs
         .iter()
         .filter_map(|i| match i {
-            Input::Value(l, _, _) => Some(l.clone()),
+            Input::Value(l, _, _) => Some(*l),
             Input::Const(_) => None,
         })
         .collect()
@@ -792,7 +792,7 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut kinds: Vec<Shared<Kind>> = Vec::new();
         for r in &tree_roots {
-            let mut members = vec![r.clone()];
+            let mut members = vec![*r];
             members.extend(r.descendants(&self.recs));
             members.retain(|m| !m.get(&self.recs).abstract_);
             if !members.is_empty() {
@@ -802,7 +802,7 @@ impl<'a> Compiler<'a> {
                     &mut self.recs,
                     Kind {
                         ident: names.take(&[&a, &b]),
-                        root: r.clone(),
+                        root: *r,
                         members,
                         max_bytes: 0,
                     },
@@ -991,7 +991,7 @@ impl<'a> Compiler<'a> {
                     && c.other.is_none()
                     && !c.raw;
                 if fixes && !has(&fixed, &c.local) {
-                    fixed.0.push((c.local.clone(), c.value.clone().unwrap()));
+                    fixed.0.push((c.local, c.value.clone().unwrap()));
                 }
             }
         }
@@ -1014,10 +1014,9 @@ impl<'a> Compiler<'a> {
                             if !has(&fixed, &c.local)
                                 && (conds || !c.local.get(&self.recs).optional)
                             {
-                                fixed.0.push((
-                                    c.local.clone(),
-                                    c.value.clone().unwrap(),
-                                ));
+                                fixed
+                                    .0
+                                    .push((c.local, c.value.clone().unwrap()));
                             }
                         }
                     }
@@ -1056,7 +1055,7 @@ impl<'a> Compiler<'a> {
                             names.take(&[&snake(&lc.get(&self.recs).name)]);
                         match idents.iter_mut().find(|e| e.0.same(lc)) {
                             Some(e) => e.1 = id,
-                            None => idents.push((lc.clone(), id)),
+                            None => idents.push((*lc, id)),
                         }
                     }
                 }
@@ -1068,7 +1067,7 @@ impl<'a> Compiler<'a> {
             .map(|lc| {
                 let id =
                     idents.iter().find(|e| e.0.same(lc)).unwrap().1.clone();
-                (id, lc.clone())
+                (id, *lc)
             })
             .collect();
         n.get_mut(&mut self.recs).fields = fields;
@@ -1078,7 +1077,7 @@ impl<'a> Compiler<'a> {
             .get(&self.recs)
             .checks
             .iter()
-            .filter_map(|c| c.get(&self.recs).late.clone())
+            .filter_map(|c| c.get(&self.recs).late)
             .map(|t| t.get(&self.recs).cap + t.get(&self.recs).out_cap)
             .max()
             .unwrap_or(0);
@@ -1117,13 +1116,8 @@ impl<'a> Compiler<'a> {
         let mut names =
             Namer::with_reserved(field_list.iter().map(|f| f.0.as_str()));
         let mut all = field_list.clone();
-        let fixed_locals: Vec<Shared<Local>> = n
-            .get(&self.recs)
-            .fixed
-            .0
-            .iter()
-            .map(|f| f.0.clone())
-            .collect();
+        let fixed_locals: Vec<Shared<Local>> =
+            n.get(&self.recs).fixed.0.iter().map(|f| f.0).collect();
         for lc in fixed_locals {
             let kind = lc.get(&self.recs).vt().clone().kind.clone();
             if matches!(kind.as_str(), "int" | "float" | "enum" | "bool") {
@@ -1208,7 +1202,7 @@ impl<'a> Compiler<'a> {
                 };
                 n.get_mut(&mut self.recs).alarms.push(AlarmSite {
                     name: site,
-                    local: lc.clone(),
+                    local: lc,
                     steps: f.steps,
                     pattern: f.pattern,
                     xtce: f.xtce,
@@ -1352,8 +1346,8 @@ impl<'a> Compiler<'a> {
         let nb = n.get(&self.recs);
         nb.fields
             .iter()
-            .map(|f| f.1.clone())
-            .chain(nb.fixed.0.iter().map(|f| f.0.clone()))
+            .map(|f| f.1)
+            .chain(nb.fixed.0.iter().map(|f| f.0))
             .collect()
     }
 
@@ -1409,18 +1403,13 @@ impl<'a> Compiler<'a> {
             )? {
                 n.get_mut(&mut self.recs).validity.push((
                     name.clone(),
-                    lc.clone(),
+                    *lc,
                     terms,
                 ));
             }
         }
-        let fixed: Vec<Shared<Local>> = n
-            .get(&self.recs)
-            .fixed
-            .0
-            .iter()
-            .map(|f| f.0.clone())
-            .collect();
+        let fixed: Vec<Shared<Local>> =
+            n.get(&self.recs).fixed.0.iter().map(|f| f.0).collect();
         for lc in fixed {
             let (lkey, lname) = {
                 let l = lc.get(&self.recs);
@@ -1630,7 +1619,7 @@ impl<'a> Compiler<'a> {
         let custom = match &d.custom {
             None => None,
             Some(CustomAlarm::Bound(h, i)) => {
-                Some(CustomAlarm::Bound(h.clone(), i.clone()))
+                Some(CustomAlarm::Bound(*h, i.clone()))
             }
             Some(CustomAlarm::Unbound(h, e)) => {
                 let refs = inputs_of(&e.value);
@@ -1661,7 +1650,7 @@ impl<'a> Compiler<'a> {
                     let why = self.same_instance_why(&w, own.local);
                     return unsupported(why);
                 }
-                Some(CustomAlarm::Bound(h.clone(), inputs))
+                Some(CustomAlarm::Bound(*h, inputs))
             }
         };
         let mut conditions = Vec::new();
@@ -1750,13 +1739,9 @@ impl<'a> Compiler<'a> {
     /// Cycle, if compiling an expression finds a loop.
     fn bind_algorithms(&mut self, n: &Shared<Node>) -> Result<()> {
         let scope = n.scope(&self.recs);
-        let mut known: Vec<Shared<Local>> = n
-            .get(&self.recs)
-            .fields
-            .iter()
-            .map(|f| f.1.clone())
-            .collect();
-        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0.clone()));
+        let mut known: Vec<Shared<Local>> =
+            n.get(&self.recs).fields.iter().map(|f| f.1).collect();
+        known.extend(n.get(&self.recs).fixed.0.iter().map(|f| f.0));
         let keys: Vec<String> = scope
             .iter()
             .map(|l| l.get(&self.recs).key.clone())
@@ -1942,7 +1927,7 @@ impl<'a> Compiler<'a> {
                 key: out,
                 name,
                 expr: None,
-                hook: Some(hook.clone()),
+                hook: Some(hook),
                 inputs: inputs.clone(),
                 index: i as i64,
             });

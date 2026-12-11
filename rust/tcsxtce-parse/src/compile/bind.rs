@@ -82,7 +82,7 @@ pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
 /// * `out` - Where its ValueRefs go, in the order the tree holds them.
 pub fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
     match e {
-        Expr::Value(v) => out.push(v.clone()),
+        Expr::Value(v) => out.push(*v),
         Expr::Op(_, args) => {
             for a in args {
                 expr_refs(a, out);

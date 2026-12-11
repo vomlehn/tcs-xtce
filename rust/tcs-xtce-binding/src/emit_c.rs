@@ -343,7 +343,7 @@ impl Field<'_> {
     /// # Returns
     ///
     /// The expression, which may use `?`.
-    fn from_parts(&self) -> String {
+    fn of_parts(&self) -> String {
         let x = format!("p.{}", self.rust);
         let wrap = |v: &str| match self.val {
             Val::Record(n) | Val::Choice(n) => {
@@ -918,7 +918,7 @@ fn rust_record(o: &mut Lines, p: &Plan, r: &Record) {
     );
     w!(o, "    Ok({c} {{");
     for f in &fs {
-        w!(o, "        {}: {},", f.name, f.from_parts());
+        w!(o, "        {}: {},", f.name, f.of_parts());
     }
     if fs.is_empty() {
         w!(o, "        unused: 0,");

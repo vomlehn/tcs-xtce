@@ -2902,8 +2902,8 @@ impl Term {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![(c.local.clone(), c.path.clone())];
-                out.extend(c.other.clone().map(|o| (o, c.other_path.clone())));
+                let mut out = vec![(c.local, c.path.clone())];
+                out.extend(c.other.map(|o| (o, c.other_path.clone())));
                 out
             }
             Term::Custom(t) => t
@@ -2911,7 +2911,7 @@ impl Term {
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
-                    Input::Value(l, p, _) => Some((l.clone(), p.clone())),
+                    Input::Value(l, p, _) => Some((*l, p.clone())),
                     Input::Const(_) => None,
                 })
                 .collect(),
@@ -3209,10 +3209,10 @@ impl Shared<Node> {
     ///
     /// The nodes, the root of the inheritance first and this one last.
     pub fn chain(&self, recs: &Records) -> Vec<Shared<Node>> {
-        let mut out = vec![self.clone()];
-        let mut n = self.get(recs).base.clone();
+        let mut out = vec![*self];
+        let mut n = self.get(recs).base;
         while let Some(b) = n {
-            n = b.get(recs).base.clone();
+            n = b.get(recs).base;
             out.push(b);
         }
         out.reverse();
@@ -3450,12 +3450,12 @@ pub fn stream_chain(
     recs: &Records,
 ) -> Result<Vec<Mut<Stream>>> {
     let mut out: Vec<Mut<Stream>> = Vec::new();
-    let mut s = Some(st.clone());
+    let mut s = Some(*st);
     while let Some(x) = s {
         if let Some(i) = out.iter().position(|o| o.same(&x)) {
             return Err(Error::Cycle(stream_loop(&out[i..], recs)));
         }
-        s = x.get(recs).feeder.clone();
+        s = x.get(recs).feeder;
         out.push(x);
     }
     Ok(out)

@@ -326,7 +326,7 @@ pub(crate) fn deframer<'m>(
     recs: &crate::model::Records,
 ) -> Result<Deframer<'m>, String> {
     let feeder = match &st.feeder {
-        Some(f) => Some(Box::new(deframer(&f.get(recs), patterns, fns, recs)?)),
+        Some(f) => Some(Box::new(deframer(f.get(recs), patterns, fns, recs)?)),
         None => None,
     };
     let inner = if st.custom {

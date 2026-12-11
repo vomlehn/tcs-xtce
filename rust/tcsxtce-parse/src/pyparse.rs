@@ -89,10 +89,13 @@ pub fn big_int(s: &str, base: u32) -> Option<BigInt> {
     };
     let ds = digits(rest, |c| c.is_digit(radix))?;
     // Base 0 refuses a decimal with leading zeros, other than zero itself.
-    if base == 0 && radix == 10 && ds.len() > 1 && ds.starts_with('0') {
-        if ds.chars().any(|c| c != '0') {
-            return None;
-        }
+    if base == 0
+        && radix == 10
+        && ds.len() > 1
+        && ds.starts_with('0')
+        && ds.chars().any(|c| c != '0')
+    {
+        return None;
     }
     let v = BigInt::parse_bytes(ds.as_bytes(), radix)?;
     Some(if neg { -v } else { v })

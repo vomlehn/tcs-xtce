@@ -22,13 +22,13 @@ const NS: &str = "http://www.omg.org/spec/XTCE/20250214";
 ///
 /// The document.
 fn doc(name: &str, swap: bool) -> String {
-    let mut types = vec![
+    let mut types = [
         "<IntegerParameterType name=\"U8\"><IntegerDataEncoding \
          sizeInBits=\"8\"/></IntegerParameterType>",
         "<IntegerParameterType name=\"U16\"><IntegerDataEncoding \
          sizeInBits=\"16\"/></IntegerParameterType>",
     ];
-    let mut params = vec![
+    let mut params = [
         "<Parameter name=\"A\" parameterTypeRef=\"U8\"/>",
         "<Parameter name=\"B\" parameterTypeRef=\"U16\"/>",
     ];

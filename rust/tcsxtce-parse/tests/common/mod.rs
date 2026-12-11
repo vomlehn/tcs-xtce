@@ -15,7 +15,7 @@ use tcsxtce_parse::dynxtce::{Algorithm, Mission};
 /// The milliseconds, or `None` outside 0 to 2^32 - 1.
 fn ms(s: f64) -> Option<u32> {
     let v = (s * 1000.0 + 0.5).floor();
-    (v >= 0.0 && v < 4294967296.0).then_some(v as u32)
+    (0.0..4294967296.0).contains(&v).then_some(v as u32)
 }
 
 /// Gives whether the first input is even, IsEven's criterion.
@@ -111,7 +111,7 @@ fn expand(b: &[u8], out: &mut [u8]) -> Option<usize> {
 ///
 /// The bytes it took and those it made, or the room it needs.
 fn shrink(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
-    if b.len() % 2 != 0 || b.chunks(2).any(|p| p[0] != p[1]) {
+    if !b.len().is_multiple_of(2) || b.chunks(2).any(|p| p[0] != p[1]) {
         return None;
     }
     if b.len() / 2 > out.len() {

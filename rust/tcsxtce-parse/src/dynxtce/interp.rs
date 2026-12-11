@@ -334,7 +334,7 @@ pub(crate) fn with_inputs<T>(
                 let l = l.get(vals.recs());
                 let v =
                     vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
-                let (v, _) = reach(v, &l.vt(), path)?;
+                let (v, _) = reach(v, l.vt(), path)?;
                 math_value(v)
             }
         }
@@ -491,7 +491,7 @@ fn items_unsupported(items: &[Item], recs: &Records) -> Option<String> {
             Item::Fill(_) => None,
             Item::Value(v) => {
                 let l = v.local.get(recs);
-                type_unsupported(&l.vt(), recs)
+                type_unsupported(l.vt(), recs)
             }
             Item::TailSeek(_) | Item::TailPad(_) => None,
             Item::Transform(t) => items_unsupported(&t.get(recs).items, recs),
@@ -850,7 +850,7 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
             let v = vals
                 .val(l.get(vals.recs()).id)
                 .ok_or(PacketError::Missing { field: F })?;
-            let (v, _) = reach(v, &l.get(vals.recs()).vt(), &r.member)?;
+            let (v, _) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
             math_value(v)?
         }
         Expr::Op(op, args) => {
@@ -1132,7 +1132,7 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     let v = vals
         .val(l.get(vals.recs()).id)
         .ok_or(PacketError::BadSize { field: F })?;
-    let (x, _) = reach(v, &l.get(vals.recs()).vt(), &d.path)?;
+    let (x, _) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
     Ok(match x {
         Val::Int(i) => *i as f64,
         Val::Big(i) => crate::dynxtce::wide::to_f64(i),
@@ -2576,13 +2576,15 @@ fn reach<'v, 't>(
 /// Whether the comparison holds; false for values that don't compare.
 fn holds(op: &str, o: Option<std::cmp::Ordering>) -> bool {
     use std::cmp::Ordering::*;
-    match (op, o) {
-        ("==", Some(Equal)) | ("!=", Some(Less | Greater)) => true,
-        ("!=", None) => true,
-        ("<", Some(Less)) | ("<=", Some(Less | Equal)) => true,
-        (">", Some(Greater)) | (">=", Some(Greater | Equal)) => true,
-        _ => false,
-    }
+    matches!(
+        (op, o),
+        ("==", Some(Equal))
+            | ("!=", Some(Less | Greater) | None)
+            | ("<", Some(Less))
+            | ("<=", Some(Less | Equal))
+            | (">", Some(Greater))
+            | (">=", Some(Greater | Equal))
+    )
 }
 
 /// Compares a value with a literal of the document.
@@ -2693,7 +2695,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
         }
         Term::Custom(c) => {
             let c = c.get(vals.recs());
-            let f = vals.hooks().get(&c.hook.get(vals.recs()))?;
+            let f = vals.hooks().get(c.hook.get(vals.recs()))?;
             match f {
                 Algorithm::Criterion(f) => {
                     with_inputs(&c.inputs, vals, |x| f(x))
@@ -2701,7 +2703,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
         }
-        Term::Criterion(c) => criterion(&c.get(vals.recs()), vals),
+        Term::Criterion(c) => criterion(c.get(vals.recs()), vals),
     }
 }
 
@@ -2766,7 +2768,7 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
             (vals.val(l.id), l.vt().clone())
         }
     };
-    let (v, vt) = side(&l, c.raw, &c.target);
+    let (v, vt) = side(l, c.raw, &c.target);
     let Some(v) = v else {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
@@ -2774,7 +2776,7 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
     let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
     if let Some(o) = &c.other {
         let o = o.get(fz);
-        let (w, ovt) = side(&o, c.other_raw, &c.other_target);
+        let (w, ovt) = side(o, c.other_raw, &c.other_target);
         let Some(w) = w else {
             return Ok(false);
         };
@@ -2897,9 +2899,9 @@ fn checksum_spec(
                 ("verhoeff", _) => C::Verhoeff,
                 _ => C::Damm,
             },
-            Spec::Custom(h) => match vals.hooks().get(&h.get(vals.recs()))? {
+            Spec::Custom(h) => match vals.hooks().get(h.get(vals.recs()))? {
                 Algorithm::Checksum(f) => {
-                    let a = funcs::checksum(Some(&f));
+                    let a = funcs::checksum(Some(f));
                     return Ok((C::Custom(a.f.expect("an adapter")), Some(a)));
                 }
                 _ => return Err(PacketError::NoAlgorithm { name: F }),
@@ -3315,19 +3317,19 @@ impl Plan {
                 self.register(&l.name);
                 let vt = l.vt();
                 let id = l.id as usize;
-                self.templates[id] = template(&vt);
-                self.register_copy_checks(&vt);
+                self.templates[id] = template(vt);
+                self.register_copy_checks(vt);
                 // A repeated container's copies, decoded by their entries.
-                if let Some((e, _, body)) = copy_parts(&vt) {
+                if let Some((e, _, body)) = copy_parts(vt) {
                     self.register(&e.elem.key);
                     self.register_items(&body.items, recs);
                 }
                 // A raw value a comparison reads is read too.
-                if calibrated(&vt)
+                if calibrated(vt)
                     || l.raw.is_some()
                     || !l.raw_members.is_empty()
                 {
-                    let rt = Arc::new(raw_type(&vt));
+                    let rt = Arc::new(raw_type(vt));
                     self.raw_templates[id] = template(&rt);
                     self.raw_types[id] = Some(rt);
                 }
@@ -3789,11 +3791,11 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
     Some(Fault {
         field: l.id,
         copy: None,
-        at: crate::dynxtce::api::scalar_offset(&vt, &c.path, true)?,
-        slot: crate::dynxtce::api::slot_offset(&vt, &c.path),
+        at: crate::dynxtce::api::scalar_offset(vt, &c.path, true)?,
+        slot: crate::dynxtce::api::slot_offset(vt, &c.path),
         criterion: plan.mismatch_id(&q.container, &c.text),
         got: crate::dynxtce::api::shown(
-            vals.val(l.id).and_then(|v| reach_value(v, &vt, &c.path)),
+            vals.val(l.id).and_then(|v| reach_value(v, vt, &c.path)),
         ),
     })
 }
@@ -4009,7 +4011,7 @@ impl Dec<'_, '_, '_> {
     fn value(&mut self, l: &Local, assembled: i64) -> CodecResult<()> {
         let vt = l.vt();
         let id = l.id;
-        if let Some(parts) = copy_parts(&vt) {
+        if let Some(parts) = copy_parts(vt) {
             return self.copies(l, parts);
         }
         if l.checksum {
@@ -4027,15 +4029,15 @@ impl Dec<'_, '_, '_> {
                 ws.segs[id as usize],
                 assembled as u32,
             );
-            read_into(&mut r, &vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
+            read_into(&mut r, vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
         } else {
-            read_into(&mut self.r, &vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
+            read_into(&mut self.r, vt, &mut x, &ws.vals, OUTER, &mut ws.bufs)
         };
         if let Err(e) = got {
             if let PacketError::Mismatch { .. } = e {
                 // A copy of a repeated container that breaks its
                 // criteria: kept, so that the error can show it.
-                ws.fault = copy_fault(self.plan, id, &vt, &x, &ws.vals);
+                ws.fault = copy_fault(self.plan, id, vt, &x, &ws.vals);
                 if ws.fault.is_some() {
                     ws.vals.put(id, x);
                     return Err(at(self.plan, &l.name)(e));
@@ -4110,7 +4112,7 @@ impl Dec<'_, '_, '_> {
             .map_err(at(self.plan, &l.name))? as usize;
         let mut x = self.ws.vals.take(l.id);
         if !matches!(x, Val::Arr(..)) {
-            x = template(&l.vt());
+            x = template(l.vt());
         }
         match self.copies_into(&mut x, n, parts) {
             Ok(()) => {
@@ -4123,7 +4125,7 @@ impl Dec<'_, '_, '_> {
                     // error can show it.
                     let ws = &mut *self.ws;
                     ws.fault =
-                        copy_fault(self.plan, l.id, &l.vt(), &x, &ws.vals);
+                        copy_fault(self.plan, l.id, l.vt(), &x, &ws.vals);
                     if ws.fault.is_some() {
                         ws.vals.put(l.id, x);
                         return Err(at(self.plan, &l.name)(err.error));
@@ -4259,7 +4261,7 @@ impl Dec<'_, '_, '_> {
                     self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
                 }
                 Item::Verify(v) => {
-                    self.verify(&v.check.get(self.plan.recs()))?
+                    self.verify(v.check.get(self.plan.recs()))?
                 }
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
@@ -4288,10 +4290,10 @@ impl Dec<'_, '_, '_> {
                     };
                 }
                 Item::Value(v) => {
-                    self.value(&v.local.get(self.plan.recs()), v.assembled)?
+                    self.value(v.local.get(self.plan.recs()), v.assembled)?
                 }
                 Item::Transform(t) => {
-                    self.transform(&t.get(self.plan.recs()), where_)?
+                    self.transform(t.get(self.plan.recs()), where_)?
                 }
                 Item::Cond(c) => {
                     let mut ok = true;
@@ -4384,7 +4386,7 @@ impl Dec<'_, '_, '_> {
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
         for c in &n.get(self.plan.recs()).checks {
-            self.verify(&c.get(self.plan.recs()))?;
+            self.verify(c.get(self.plan.recs()))?;
         }
         Ok(())
     }
@@ -4525,7 +4527,7 @@ pub fn decode(
     plan: &Plan,
     ws: &mut Workspace,
 ) -> CodecResult<Decoded> {
-    need_hooks(&n.get(plan.recs()), plan)?;
+    need_hooks(n.get(plan.recs()), plan)?;
     let mut d = start(data, plan, ws);
     let got = (|| {
         d.chain(n)?;
@@ -5107,6 +5109,10 @@ fn raw_into(
 }
 
 /// A raw value that encoding a value writes, as [`kept_raw`] gives it.
+// Its wide variant is held unboxed on purpose: a raw value is kept while a
+// packet is encoded, and boxing it would allocate then, which the codec
+// does only where dynamic allocation was asked for.
+#[allow(clippy::large_enum_variant)]
 enum KeptRaw {
     /// An integer of 64 bits or fewer, or a float.
     Val(Val),
@@ -5516,7 +5522,7 @@ impl Enc<'_, '_> {
         self.ws.tstart[i] = start;
         self.items(&t.items, where_)?;
         for c in &t.patches {
-            self.patch(&c.get(self.plan.recs()), true)?;
+            self.patch(c.get(self.plan.recs()), true)?;
         }
         if t.keeps {
             // For checks of what follows it, which are late.
@@ -5637,10 +5643,10 @@ impl Enc<'_, '_> {
                     }
                 }
                 Item::Verify(v) => {
-                    self.patch(&v.check.get(self.plan.recs()), false)?
+                    self.patch(v.check.get(self.plan.recs()), false)?
                 }
                 Item::Transform(t) => {
-                    self.transform(&t.get(self.plan.recs()), where_)?
+                    self.transform(t.get(self.plan.recs()), where_)?
                 }
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
@@ -5660,25 +5666,19 @@ impl Enc<'_, '_> {
                         // Encode the whole value, then write each
                         // segment's bits.
                         let Some(x) = self.ws.vals.val(l.id) else {
-                            return Err(at(self.plan, &l.name)(unset(&l)));
+                            return Err(at(self.plan, &l.name)(unset(l)));
                         };
                         let t = self.w.stash(g.total as u32);
                         let start = self.w.position();
                         // As a whole value is: a derived one unchecked.
                         let vt = l.vt();
                         let r = if self.ws.derived[i] {
-                            write_unchecked(
-                                self.w,
-                                &vt,
-                                x,
-                                &self.ws.vals,
-                                OUTER,
-                            )
+                            write_unchecked(self.w, vt, x, &self.ws.vals, OUTER)
                         } else {
-                            write_val(self.w, &vt, x, &self.ws.vals, OUTER)
+                            write_val(self.w, vt, x, &self.ws.vals, OUTER)
                         };
                         r.map_err(at(self.plan, &l.name))?;
-                        self.keep(&l, start)?;
+                        self.keep(l, start)?;
                         self.ws.segs[i] =
                             self.w.unstash(t).map_err(at(self.plan, where_))?;
                     }
@@ -5696,8 +5696,8 @@ impl Enc<'_, '_> {
                     let l = v.local.get(self.plan.recs());
                     let vt = l.vt();
                     let i = l.id as usize;
-                    if let Some(parts) = copy_parts(&vt) {
-                        self.copies(&l, parts)?;
+                    if let Some(parts) = copy_parts(vt) {
+                        self.copies(l, parts)?;
                         continue;
                     }
                     if l.computed() {
@@ -5711,16 +5711,16 @@ impl Enc<'_, '_> {
                         continue;
                     }
                     let Some(x) = self.ws.vals.val(l.id) else {
-                        return Err(at(self.plan, &l.name)(unset(&l)));
+                        return Err(at(self.plan, &l.name)(unset(l)));
                     };
                     let start = self.w.position();
                     let r = if self.ws.derived[i] {
-                        write_unchecked(self.w, &vt, x, &self.ws.vals, OUTER)
+                        write_unchecked(self.w, vt, x, &self.ws.vals, OUTER)
                     } else {
-                        write_val(self.w, &vt, x, &self.ws.vals, OUTER)
+                        write_val(self.w, vt, x, &self.ws.vals, OUTER)
                     };
                     r.map_err(at(self.plan, &l.name))?;
-                    self.keep(&l, start)?;
+                    self.keep(l, start)?;
                 }
                 _ => unreachable!("a supported item"),
             }
@@ -5882,11 +5882,11 @@ pub fn encode<'b>(
     let nb = n.get(plan.recs());
     ws.vals.prepare(&plan.hooks, plan.rules);
     ws.fault = None;
-    need_hooks(&nb, plan)?;
+    need_hooks(nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());
         let mut x = ws.vals.take(l.id);
-        lit_assign(&mut x, &l.vt(), lit);
+        lit_assign(&mut x, l.vt(), lit);
         ws.vals.put(l.id, x);
     }
     // Sizes and counts come from the lengths of what they size.
@@ -5932,7 +5932,7 @@ pub fn encode<'b>(
         ws.vals.put(l.id, Val::Int(x as i128));
         ws.derived[l.id as usize] = true;
     }
-    field_criteria(plan, n, &nb, &ws.vals, false)?;
+    field_criteria(plan, n, nb, &ws.vals, false)?;
     let mut w = BitWriter::new(out);
     {
         let mut e = Enc {
@@ -5941,19 +5941,18 @@ pub fn encode<'b>(
             plan,
         };
         e.chain(n)?;
-        field_criteria(plan, n, &nb, &e.ws.vals, true)?;
+        field_criteria(plan, n, nb, &e.ws.vals, true)?;
         // Late checks first: transforming their data again changes what
         // the others cover.
         for c in &nb.checks {
             if c.get(plan.recs()).late.is_some() {
-                e.late_patch(&c.get(plan.recs()))?;
+                e.late_patch(c.get(plan.recs()))?;
             }
         }
         for c in &nb.checks {
-            e.patch(&c.get(plan.recs()), false)?;
+            e.patch(c.get(plan.recs()), false)?;
         }
     }
-    drop(w);
     Ok(out.as_bytes())
 }
 
@@ -6099,7 +6098,7 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
         out.push('=');
         let l = l.get(ws.vals.recs());
         match ws.vals.val(l.id) {
-            Some(v) => describe(&l.vt(), v, &mut out),
+            Some(v) => describe(l.vt(), v, &mut out),
             None => out.push_str(pk::DESCRIBE_NONE),
         }
     }

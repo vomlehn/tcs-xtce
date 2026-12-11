@@ -482,7 +482,7 @@ impl Compiler<'_> {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second: cr
                     .change_type
-                    .map_or(true, |c| c == x::ChangeSpanType::ChangePerSecond),
+                    .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond),
                 percent: cr.change_basis
                     == Some(x::ChangeBasisType::PercentageChange),
                 samples: cr
