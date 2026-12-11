@@ -425,7 +425,8 @@ kept alive for exactly as long as the data structures that use them.</li>
 from them rather than written by hand.</li>
 <li>All code keeps its lines within 80 columns, generated or not. Rust
 follows <tt class="docutils literal">rustfmt</tt> (with <tt class="docutils literal">max_width = 80</tt>), checked as code is
-added; C and C++ indent 8 spaces, as <tt class="docutils literal"><span class="pre">.clang-format</span></tt> sets.</li>
+added; C and C++ indent with tabs, 8 columns wide, as the Linux
+kernel does and <tt class="docutils literal"><span class="pre">.clang-format</span></tt> sets.</li>
 </ol>
 <p>There are two meanings of &quot;serialize XTCE data&quot;, and the project
 implements both:</p>
@@ -1728,7 +1729,8 @@ any editor or terminal and side by side in a diff:</p>
 <li>Rust: <tt class="docutils literal">rustfmt</tt> with <tt class="docutils literal">max_width = 80</tt> (<tt class="docutils literal">rustfmt.toml</tt>), and by
 hand where <tt class="docutils literal">rustfmt</tt> leaves a line long, such as string literals
 and macro bodies.</li>
-<li>C and C++: 8-space indents and 80 columns, set by <tt class="docutils literal"><span class="pre">.clang-format</span></tt>.</li>
+<li>C and C++: tabs 8 columns wide for indentation, spaces only for
+alignment within a line, and 80 columns, set by <tt class="docutils literal"><span class="pre">.clang-format</span></tt>.</li>
 <li>Python: laid out by <tt class="docutils literal">pyalign</tt>, from <tt class="docutils literal"><span class="pre">rust/tcs-xtce-format</span></tt>, with
 continuation lines lined up under the bracket they continue, by
 <tt class="docutils literal">make fmt</tt> and checked by <tt class="docutils literal">make <span class="pre">fmt-check</span></tt>. Black and

@@ -46,7 +46,10 @@ use super::common::{
 use super::expr::{Amount, Exprs};
 use super::Error;
 
-/// One level of indentation in the generated C.
+/// One level of indentation in the generated C, as it is written and
+/// wrapped: eight spaces, which the wrapper measures column for column.
+/// [`super::generate`] turns the leading spaces into tabs last, so the
+/// header is indented with tabs, as the Linux kernel indents.
 const INDENT: &str = "        ";
 
 /// Gives how generated code reaches a Local.
@@ -1318,7 +1321,7 @@ impl<'m> CEmitter<'m> {
     /// # Arguments
     ///
     /// * `s`     - The line, or nothing for an empty one.
-    /// * `depth` - Its indentation level, eight spaces each.
+    /// * `depth` - Its indentation level, eight columns each.
     fn line(&mut self, s: &str, depth: usize) {
         if s.is_empty() {
             self.out.push(String::new());

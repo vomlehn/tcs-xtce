@@ -52,8 +52,10 @@ every language, keeps its lines within 80 columns; so do Makefiles and
 scripts. `make test` checks this (`make line-width` checks it alone),
 counting a tab as 8 columns, and names each line that is too wide.
 
-* C and C++ indent with 8 spaces, never tabs. `.clang-format` at the top
-  level sets this, so format hand-written C and C++ with `clang-format -i`.
+* C and C++ indent with hard tabs, 8 columns wide, and spaces only for
+  alignment within a line, as the Linux kernel does. `.clang-format` at
+  the top level sets this, so format hand-written C and C++ with
+  `clang-format -i`.
 * Rust is formatted by `make fmt` (`rustfmt.toml` sets `max_width = 80`).
   Wrap by hand what rustfmt leaves long: comments, string literals (split
   them with a backslash at the end of the line, which keeps their value),

@@ -26,7 +26,8 @@ tcs-xtce is flight software, and these goals are set with that in mind.
    from them rather than written by hand.
 5. All code keeps its lines within 80 columns, generated or not. Rust
    follows ``rustfmt`` (with ``max_width = 80``), checked as code is
-   added; C and C++ indent 8 spaces, as ``.clang-format`` sets.
+   added; C and C++ indent with tabs, 8 columns wide, as the Linux
+   kernel does and ``.clang-format`` sets.
 
 There are two meanings of "serialize XTCE data", and the project
 implements both:
@@ -1437,7 +1438,8 @@ Testing strategy
    * Rust: ``rustfmt`` with ``max_width = 80`` (``rustfmt.toml``), and by
      hand where ``rustfmt`` leaves a line long, such as string literals
      and macro bodies.
-   * C and C++: 8-space indents and 80 columns, set by ``.clang-format``.
+   * C and C++: tabs 8 columns wide for indentation, spaces only for
+     alignment within a line, and 80 columns, set by ``.clang-format``.
    * Python: laid out by ``pyalign``, from ``rust/tcs-xtce-format``, with
      continuation lines lined up under the bracket they continue, by
      ``make fmt`` and checked by ``make fmt-check``. Black and
