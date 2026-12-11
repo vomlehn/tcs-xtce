@@ -8,11 +8,11 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
-    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -24,15 +24,15 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
-    checksum_mask, doc_header, eng_bounds, fast_order, field_range, flt,
-    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    monitor_summary, notes, num_str, patched_at, py_opt, raw_what, raws_field,
-    raws_read, record_raws, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, stream_doc, stream_fn,
-    string_spec, terms_hooks, validity_inputs, validity_of, Doc, IntRole, Lang,
-    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    checksum_mask, copy_struct, doc_header, eng_bounds, fast_order,
+    field_range, flt, header_lines, hook_doc, ident, inputs, int_role,
+    invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, raw_what,
+    raws_field, raws_read, record_raws, region, rounding, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
+    IntRole, Lang, Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -54,36 +54,6 @@ fn py_raw_var(r: &RecordRaw, cx: &Cx<'_>) -> String {
         Some(k) => format!("raws{id}[{k}]"),
         None => format!("raw{id}"),
     }
-}
-
-/// Gives the expression building a copy of a repeated container from the
-/// values its entries decoded.
-///
-/// # Arguments
-///
-/// * `cx`     - The generator's context.
-/// * `vt`     - The copy's aggregate type.
-/// * `fields` - Where each of its members is among the values.
-///
-/// # Returns
-///
-/// The constructor call; a member the copy is fixed at is no field.
-fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
-    let Encoding::Aggregate(a) = &vt.enc else {
-        unreachable!("a copy is an aggregate")
-    };
-    let mut parts = Vec::new();
-    for (m, f) in a.members.iter().zip(fields) {
-        if m.fixed.is_some() {
-            continue;
-        }
-        let x = match f {
-            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
-            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
-        };
-        parts.push(format!("{}={x}", m.ident));
-    }
-    format!("{}({})", ident(vt), parts.join(", "))
 }
 
 /// Quotes a string as a Python string literal.
@@ -3958,7 +3928,10 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
     fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
         let cx = self.cx;
         let (l, depth) = (c.local, at.depth);
-        let x = copy_struct(cx, &c.array.elem, &c.body.fields);
+        let x =
+            copy_struct(&c.array.elem, &c.body.fields, Lang::Python, &|lc| {
+                format!("v{}", cx.local(lc).id)
+            });
         self.line(&format!("l{}.append({x})", l.id), depth + 1);
         self.line(&format!("v{0} = l{0}", l.id), depth);
     }

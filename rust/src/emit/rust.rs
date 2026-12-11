@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
-    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
+    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
@@ -25,17 +25,17 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
-    checksum_mask, doc_header, empty, eng_bounds, fast_order, field_range, flt,
-    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
-    raw_what, raws_field, raws_read, record_raws, refusal, region, rounding,
-    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
-    str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, fast_order,
+    field_range, flt, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, monitor_summary, notes, num_lit, num_str,
+    patched_at, py_opt, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, rounding, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    terms_hooks, tf, validity_inputs, validity_of, wire_region, Doc, IntRole,
+    IntWidth, Lang, Place, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -697,36 +697,6 @@ fn written_place(
         Some(x) => x.clone(),
         None => cx.place(n, lc, names),
     }
-}
-
-/// Gives the expression building a copy of a repeated container from the
-/// values its entries decoded.
-///
-/// # Arguments
-///
-/// * `cx`     - The generator's context.
-/// * `vt`     - The copy's aggregate type.
-/// * `fields` - Where each of its members is among the values.
-///
-/// # Returns
-///
-/// The struct expression; a member the copy is fixed at is no field.
-fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
-    let Encoding::Aggregate(a) = &vt.enc else {
-        unreachable!("a copy is an aggregate")
-    };
-    let mut parts = Vec::new();
-    for (m, f) in a.members.iter().zip(fields) {
-        if m.fixed.is_some() {
-            continue;
-        }
-        let x = match f {
-            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
-            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
-        };
-        parts.push(format!("{}: {x}", m.ident));
-    }
-    format!("{} {{ {} }}", ident(vt), parts.join(", "))
 }
 
 /// Gives the statement keeping the bytes on the wire of data a transform
@@ -5281,7 +5251,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
     fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
         let cx = self.cx;
         let (l, e) = (c.local, c.array);
-        let x = copy_struct(cx, &e.elem, &c.body.fields);
+        let x = copy_struct(&e.elem, &c.body.fields, Lang::Rust, &|lc| {
+            format!("v{}", cx.local(lc).id)
+        });
         let push = if cx.alloc {
             format!("l{}.push({x});", l.id)
         } else {

@@ -11,9 +11,9 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    AlarmSite, CalCase, Calibrator, Check, DynSize, Encoding, Expr, FloatEnc,
-    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
-    Seek, Stream, Term, VType, Watched,
+    AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize, Encoding, Expr,
+    FloatEnc, IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Seek, Stream, Term, VType, Watched,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::pyfmt;
@@ -2252,4 +2252,54 @@ pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
     let ranged =
         !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");
     (ranged && (encode || checks_range(mission))).then_some(Refusal::OutOfRange)
+}
+
+/// Gives the expression building a copy of a repeated container from the
+/// values its entries decoded, in Rust or Python.
+///
+/// # Arguments
+///
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+/// * `lang`   - The language: Rust's struct expression or Python's
+///              constructor call.
+/// * `value`  - Gives the expression for a value the entries decoded.
+///
+/// # Returns
+///
+/// The expression; a member the copy is fixed at is no field.
+///
+/// # Panics
+///
+/// For C, which builds no copy as an expression, or a type that isn't an
+/// aggregate.
+pub fn copy_struct(
+    vt: &VType,
+    fields: &[CopyField],
+    lang: Lang,
+    value: &dyn Fn(&Shared<Local>) -> String,
+) -> String {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    let mut parts = Vec::new();
+    for (m, f) in a.members.iter().zip(fields) {
+        if m.fixed.is_some() {
+            continue;
+        }
+        let x = match f {
+            CopyField::Value(lc) => value(lc),
+            CopyField::Members(fs) => copy_struct(&m.vtype, fs, lang, value),
+        };
+        parts.push(match lang {
+            Lang::Rust => format!("{}: {x}", m.ident),
+            Lang::Python => format!("{}={x}", m.ident),
+            Lang::C => unreachable!("C builds no copy as an expression"),
+        });
+    }
+    match lang {
+        Lang::Rust => format!("{} {{ {} }}", ident(vt), parts.join(", ")),
+        Lang::Python => format!("{}({})", ident(vt), parts.join(", ")),
+        Lang::C => unreachable!("C builds no copy as an expression"),
+    }
 }
