@@ -1689,6 +1689,31 @@ impl<'a> BitReader<'a> {
         self.bytes_into(bits / 8, out, field)
     }
 
+    /// Counts the bytes from the current position to the end of the
+    /// packet, for binary data that takes the rest of it (the Yamcs
+    /// reading of a SizeInBits of -1, `--resolve-open negative-size:yamcs`).
+    ///
+    /// # Arguments
+    ///
+    /// * `max`   - The most bytes the field holds.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's size in bytes.
+    ///
+    /// # Errors
+    ///
+    /// `BadSize` unless the bits left are whole bytes, at most `max` of
+    /// them.
+    pub fn rest_bytes(&self, max: usize, field: &'static str) -> Result<usize> {
+        let bits = (self.data.len() * 8).saturating_sub(self.pos);
+        if !bits.is_multiple_of(8) || bits / 8 > max {
+            return Err(PacketError::BadSize { field });
+        }
+        Ok(bits / 8)
+    }
+
     /// Reads whole bytes, which need not be byte aligned, into a slice,
     /// in the string and binary bit order (see [`BitReader::set_lsb`]).
     ///
@@ -5892,6 +5917,31 @@ pub fn write_binary<S: Sink>(
     field: &'static str,
 ) -> Result<()> {
     write_binary_bits(w, b, n.saturating_mul(8), field)
+}
+
+/// Writes binary data that takes the rest of the packet (the Yamcs
+/// reading of a SizeInBits of -1): all of it, which ends the packet.
+///
+/// # Arguments
+///
+/// * `w`     - The writer, at the field.
+/// * `b`     - The field's value.
+/// * `max`   - The most bytes the field may take.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `TooLong` if `b` is more than `max` bytes.
+pub fn write_rest<S: Sink>(
+    w: &mut Writer<S>,
+    b: &[u8],
+    max: usize,
+    field: &'static str,
+) -> Result<()> {
+    if b.len() > max {
+        return Err(PacketError::TooLong { field });
+    }
+    w.bytes(b)
 }
 
 /// Writes a fixed-size binary field of any number of bits, held

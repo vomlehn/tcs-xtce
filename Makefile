@@ -130,10 +130,12 @@ PKT_PY   := python/tests/mission/demo.py
 PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # A small mission whose copies of an included container an argument
 # assignment fixes, generated with --resolve-open included-assignment:fixed;
-# with overlap:runtime-error too, so that a seek may only go ahead.
+# with overlap:runtime-error too, so that a seek may only go ahead; and
+# negative-size:yamcs, for binary data of size -1.
 ASG      := tests/mission/demo-assigned.xtce
-ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
-            --resolve-open included-assignment:fixed,overlap:runtime-error
+ASG_RES  := included-assignment:fixed,overlap:runtime-error
+ASG_RES  := $(ASG_RES),negative-size:yamcs
+ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) --resolve-open $(ASG_RES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py

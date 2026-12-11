@@ -577,9 +577,11 @@ these places:</p>
 <dt>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></dt>
 <dd><tt class="docutils literal">yamcs/VariableBinary.xml</tt>, <tt class="docutils literal"><span class="pre">yamcs/embedded-tc.xml</span></tt> and
 <tt class="docutils literal"><span class="pre">yamcs-examples/pus.xml</span></tt> have binary types with a <tt class="docutils literal">SizeInBits</tt>
-of <tt class="docutils literal"><span class="pre">-1</span></tt>; <tt class="docutils literal">pus.xml</tt>'s <tt class="docutils literal">EmbeddedTcType</tt>, used by <tt class="docutils literal">pus19.xml</tt>,
-also carries <tt class="docutils literal">Yamcs:EmbeddedTc</tt> (see
-<a class="reference external" href="xtce-extensions.html#yamcs">Yamcs's extensions</a>).</dd>
+of <tt class="docutils literal"><span class="pre">-1</span></tt>, which XTCE gives no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>); <tt class="docutils literal">pus.xml</tt>'s <tt class="docutils literal">EmbeddedTcType</tt>,
+used by <tt class="docutils literal">pus19.xml</tt>, also carries <tt class="docutils literal">Yamcs:EmbeddedTc</tt> (see
+<a class="reference external" href="xtce-extensions.html#yamcs">Yamcs's extensions</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt> reads them as Yamcs does, but
+for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>.</dd>
 <dt><tt class="docutils literal"><span class="pre">yamcs/strings-cmd.xml</span></tt></dt>
 <dd>Two string sizes from <tt class="docutils literal">_yamcs_ignore</tt>, which the document's own
 comment calls a workaround for XTCE's mandating a dynamic value (see

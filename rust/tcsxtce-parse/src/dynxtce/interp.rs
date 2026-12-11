@@ -1620,6 +1620,7 @@ fn read_plain(
         Encoding::Binary(e) => {
             let n = match &e.dyn_ {
                 Some(d) => size_of(d, vals, inner)?,
+                None if e.rest => r.rest_bytes((e.bits / 8) as usize, F)?,
                 None => (e.bits / 8) as usize,
             };
             if vt.kind == "string" {
@@ -1680,10 +1681,12 @@ fn read_plain(
             pk::read_string_into(r, &sp, &mut bufs.wire, s, F)
         }
         Encoding::Xform(e) => {
-            let raw = Some(match &e.dyn_ {
-                Some(d) => size_of(d, vals, inner)? as usize,
-                None => e.raw as usize,
-            });
+            // The decoding algorithm says how much it takes of the rest.
+            let raw = match &e.dyn_ {
+                Some(d) => Some(size_of(d, vals, inner)?),
+                None if e.rest => None,
+                None => Some(e.raw as usize),
+            };
             if e.time {
                 let f = time_from(&e.decode, vals)?;
                 *dst = Val::Float(r.time_from(f.f, raw, F)?);
@@ -5234,10 +5237,12 @@ fn write_plain(
         (Encoding::Xform(e), _) => {
             // The bytes it must make, which another value may give.
             let cap = e.raw as usize;
-            let raw = Some(match &e.dyn_ {
-                Some(d) => size_of(d, vals, inner)? as usize,
-                None => cap,
-            });
+            let raw = match &e.dyn_ {
+                Some(d) => Some(size_of(d, vals, inner)?),
+                // Whatever the encoding algorithm makes, up to `cap`.
+                None if e.rest => None,
+                None => Some(cap),
+            };
             match v {
                 Val::Float(x) if e.time => {
                     let f = time_to(&e.encode, vals)?;
@@ -5338,6 +5343,9 @@ fn write_plain(
                         return Err(bad);
                     }
                     w.bytes(data)
+                }
+                None if e.rest => {
+                    pk::write_rest(w, data, (e.bits / 8) as usize, F)
                 }
                 None => pk::write_binary_bits(w, data, e.bits as usize, F),
             }

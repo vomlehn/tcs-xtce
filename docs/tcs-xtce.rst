@@ -2786,11 +2786,13 @@ Binary
    that fills the rest of a packet: the demo's ``Tailed`` command sizes
    its ``TailData`` from ``PacketLength``, less the float after it.
 
-   A ``SizeInBits`` of ``-1`` is refused as unsupported. The schema
-   allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE gives it
-   no meaning; Yamcs reads it as "the size of the value given" (see
-   `Extensions to XTCE in other implementations
-   <xtce-extensions.html>`__).
+   A ``SizeInBits`` of ``-1`` is refused as unsupported by default. The
+   schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
+   gives it no meaning (`undefined 52`_); Yamcs reads it as the rest of
+   the packet, or as what a transform algorithm that decodes it takes
+   (see `Extensions to XTCE in other implementations
+   <xtce-extensions.html>`__), and ``--resolve-open negative-size:yamcs``
+   reads it so too. Any other negative size is refused.
 
 Times
    ``AbsoluteTime`` and ``RelativeTime`` types with an integer or float
@@ -3589,7 +3591,9 @@ Transform algorithms
    transform makes of them, in seconds, as a double like any other
    time. Its ``SizeInBits`` is its size on the wire, and the decoding
    transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
-   refused, as for other binary data. The size may come from another
+   refused, as for other binary data, unless ``--resolve-open
+   negative-size:yamcs`` offers the transform the rest of the packet, of
+   which it takes what it says it takes. The size may come from another
    value, as the demo's ``XorVar``'s comes from ``XorLen``: that value
    stays a field the application sets when encoding, since the length
    of the data before the transform says nothing of its length on the
@@ -4015,12 +4019,6 @@ Low priority
 
 Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-High priority
-   * A binary ``SizeInBits`` of ``-1``, which the schema allows and
-     XTCE gives no meaning (see Binary). Evidence: the Yamcs PUS documents' time type and
-     embedded commands, refused in 18 packets of documents that load;
-     Yamcs gives it a reading of its own.
 
 Medium priority
    * Locations from the container's end that XTCE leaves undefined
@@ -4485,6 +4483,20 @@ Types and encodings
     simple escapes and ``\0``, and refuses octal, hexadecimal and
     universal-character escapes (``\ooo``, ``\x``, ``\u`` and ``\U``);
     ``--resolve-open string-escapes:c`` reads them as C does.
+
+52. .. _reading-undefined-52:
+
+    **A negative binary size** (`undefined 52`_). tcs-xtce refuses a
+    ``SizeInBits`` of ``-1`` as unsupported, so that
+    ``--skip-unsupported`` skips the packets that use it, and any other
+    negative size as invalid. ``--resolve-open negative-size:yamcs``
+    reads ``-1`` as Yamcs does: binary data takes the rest of the packet,
+    whole bytes of it, and must be the packet's last entry; data that a
+    ``FromBinaryTransformAlgorithm`` decodes is offered the rest of the
+    packet, the algorithm says how much it takes, and entries may follow
+    it. Its ``Yamcs:EmbeddedTc`` form is still refused, as is ``-1`` on a
+    string, an array element, an aggregate member or a container's
+    ``BinaryEncoding``.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5297,6 +5309,7 @@ Alarms, algorithms and names
 .. _undefined 38: xtce-issues.html#undefined-38
 .. _undefined 39: xtce-issues.html#undefined-39
 .. _undefined 51: xtce-issues.html#undefined-51
+.. _undefined 52: xtce-issues.html#undefined-52
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -5946,6 +5959,16 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A disabled context alarm followed by another context alarm, or in
        a type with a ``DefaultAlarm``, is rejected.
+   * - ``negative-size``
+     - ``reject``
+     - A binary ``SizeInBits`` of ``-1`` is refused as unsupported, so
+       that ``--skip-unsupported`` skips the packets that use it
+       (`undefined 52`_).
+   * -
+     - ``yamcs``
+     - It is read as Yamcs reads it: binary data takes the rest of the
+       packet and must be its last entry; transformed data is offered
+       the rest, and its decoding algorithm says how much it takes.
    * - ``enum-overlap``
      - ``reject``
      - ``Enumeration`` ranges that overlap are refused as a mistake, as
@@ -6115,7 +6138,9 @@ the default resolutions.
        <xtce-implementation-issues.html#public-documents>`__)
      - What tcs-xtce does
    * - Binary data of size ``-1``
-     - Refuses the packets that use it as unsupported.
+     - Refuses the packets that use it as unsupported, unless
+       ``--resolve-open negative-size:yamcs``, which reads it as Yamcs
+       does but for ``Yamcs:EmbeddedTc``.
    * - ``yamcs/strings-cmd.xml``
      - Refuses both commands as unsupported.
    * - ``yamcs-examples/pus20.xml``

@@ -97,7 +97,8 @@ whose name carries the meaning. tcs-xtce ignores all of them.
    completes as it does a top-level command: its sequence count, length
    and checksum. Its documents give such a type a ``SizeInBits`` of
    ``-1`` too (see `A meaning given to valid XTCE`_ below), which
-   tcs-xtce refuses, so in practice the packets that use one are refused.
+   tcs-xtce refuses with ``Yamcs:EmbeddedTc``, so in practice the
+   packets that use one are refused.
 
 ``Yamcs:CcsdsMapId`` on a meta-command
    The CCSDS MAP ID Yamcs's uplink sends the command on, in place of the
@@ -163,10 +164,15 @@ naming the construct.
 
 Binary data of size ``-1``
    A binary ``SizeInBits`` of ``-1``, whose size Yamcs's decoding finds:
-   the rest of the packet, or, with ``Yamcs:EmbeddedTc``, the embedded
-   packet's own length field. The schema allows it, as a ``FixedValue``
-   is any ``xs:long``, but XTCE gives it no meaning. tcs-xtce refuses it
-   as unsupported.
+   the rest of the packet; what a ``FromBinaryTransformAlgorithm`` that
+   decodes it takes, as the PUS documents' time type has it; or, with
+   ``Yamcs:EmbeddedTc``, the embedded packet's own length field. The
+   schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
+   gives it no meaning (`undefined 52
+   <xtce-issues.html#undefined-52>`__). tcs-xtce refuses it as
+   unsupported by default; ``--resolve-open negative-size:yamcs`` reads
+   it as Yamcs does, but for ``Yamcs:EmbeddedTc``, which it still
+   refuses.
 
 ``_yamcs_ignore``
    A string's ``Variable`` size from a ``ParameterInstanceRef`` to

@@ -1,7 +1,8 @@
 //! Tests of the codecs generated from `tests/mission/demo-assigned.xtce`
 //! with `--resolve-open included-assignment:fixed`: every copy of an
 //! included container that an argument assignment fixes is written by the
-//! codec, and has no field.
+//! codec, and has no field; and with `negative-size:yamcs`, which reads
+//! binary data of size -1 as Yamcs does.
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;
@@ -134,4 +135,61 @@ fn a_gap_before_an_entry_is_skipped_ahead() {
     let p = SetGapped { early: 5, late: 6 };
     assert_eq!(p.to_bytes().unwrap(), [5, 0, 6]);
     assert_eq!(SetGapped::decode(&[5, 0xff, 6]).unwrap(), p);
+}
+
+#[test]
+fn binary_data_of_size_minus_one_is_the_rest_of_the_packet() {
+    let rest = SetRest {
+        head: 9,
+        rest: vec![1, 2, 3],
+    };
+    let bytes = rest.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 1, 2, 3]);
+    assert_eq!(SetRest::decode(&bytes).unwrap(), rest);
+    assert_eq!(SetRest::decode(&[9]).unwrap().rest, Vec::<u8>::new());
+}
+
+/// Takes a length byte and that many bytes after it, as `Uncount` does.
+///
+/// # Arguments
+///
+/// * `b`   - The rest of the packet.
+/// * `out` - Where the bytes go.
+///
+/// # Returns
+///
+/// How many bytes it took and how many it made.
+fn uncount(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
+    let n = usize::from(*b.first()?);
+    out.get_mut(..n)?.copy_from_slice(b.get(1..1 + n)?);
+    Some((1 + n, n))
+}
+
+/// Writes a length byte and the bytes, as `Count` does.
+///
+/// # Arguments
+///
+/// * `b`   - The bytes.
+/// * `out` - Where they go.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn count(b: &[u8], out: &mut [u8]) -> Option<usize> {
+    *out.first_mut()? = u8::try_from(b.len()).ok()?;
+    out.get_mut(1..1 + b.len())?.copy_from_slice(b);
+    Some(1 + b.len())
+}
+
+#[test]
+fn a_decoding_algorithm_says_how_much_of_the_rest_it_takes() {
+    hooks::UNCOUNT.set(uncount).ok();
+    hooks::COUNT.set(count).ok();
+    let counted = SetCounted {
+        counted: vec![0xaa, 0xbb],
+        tail: 7,
+    };
+    let bytes = counted.to_bytes().unwrap();
+    assert_eq!(bytes, [2, 0xaa, 0xbb, 7]);
+    assert_eq!(SetCounted::decode(&bytes).unwrap(), counted);
 }

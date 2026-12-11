@@ -340,11 +340,12 @@ fn transformed_binary_in_whole_bytes() {
 
 #[test]
 fn rest_of_packet() {
-    // A size of -1, the rest of the packet, is a Yamcs extension.
+    // A size of -1 is undefined 52, which --resolve-open
+    // negative-size:yamcs reads as Yamcs does (tests/negative_size.rs).
     assert_unsupported(
         &transform_mission("", r#"<ParameterRefEntry parameterRef="B"/>"#, -1),
-        "a binary SizeInBits of -1, the rest of the packet, is not supported \
-         (a Yamcs extension to XTCE",
+        "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
+         52): give it a size, or give --resolve-open negative-size:yamcs",
     );
 }
 

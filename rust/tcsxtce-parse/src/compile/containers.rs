@@ -2224,6 +2224,7 @@ impl<'a> Compiler<'a> {
             encode,
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
             time: false,
+            rest: false,
         }))
     }
 
@@ -2430,6 +2431,7 @@ impl<'a> Compiler<'a> {
                             encode: t.encode,
                             cap: t.cap,
                             time: false,
+                            rest: false,
                         }),
                         "an included container, transformed on the wire",
                     )?;
@@ -2451,6 +2453,16 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
+                    if vt.enc.takes_rest() {
+                        // The first copy would take every later one.
+                        return unsupported(format!(
+                            "{what}: {} is binary data of size -1 that \
+                             takes the rest of the packet, which a repeated \
+                             container can't hold: only a packet's last \
+                             entry can",
+                            local.get(&self.recs).name
+                        ));
+                    }
                     if vt.dyn_size().is_some() {
                         let name = local.get(&self.recs).name.clone();
                         // One from a value outside the copy, or that only

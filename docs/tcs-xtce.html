@@ -3121,10 +3121,12 @@ fails with <tt class="docutils literal">OutOfRange</tt> if a bit above the field
 a <tt class="docutils literal">DynamicValue</tt> with a <tt class="docutils literal">LinearAdjustment</tt> gives it, sizes data
 that fills the rest of a packet: the demo's <tt class="docutils literal">Tailed</tt> command sizes
 its <tt class="docutils literal">TailData</tt> from <tt class="docutils literal">PacketLength</tt>, less the float after it.</p>
-<p class="last">A <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is refused as unsupported. The schema
-allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE gives it
-no meaning; Yamcs reads it as &quot;the size of the value given&quot; (see
-<a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>).</p>
+<p class="last">A <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is refused as unsupported by default. The
+schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
+gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>); Yamcs reads it as the rest of
+the packet, or as what a transform algorithm that decodes it takes
+(see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>
+reads it so too. Any other negative size is refused.</p>
 </dd>
 <dt>Times</dt>
 <dd><p class="first"><tt class="docutils literal">AbsoluteTime</tt> and <tt class="docutils literal">RelativeTime</tt> types with an integer or float
@@ -3902,7 +3904,9 @@ size. On an absolute or relative time type's, it is the time the
 transform makes of them, in seconds, as a double like any other
 time. Its <tt class="docutils literal">SizeInBits</tt> is its size on the wire, and the decoding
 transform must take all of those bytes; a <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is
-refused, as for other binary data. The size may come from another
+refused, as for other binary data, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">negative-size:yamcs</span></tt> offers the transform the rest of the packet, of
+which it takes what it says it takes. The size may come from another
 value, as the demo's <tt class="docutils literal">XorVar</tt>'s comes from <tt class="docutils literal">XorLen</tt>: that value
 stays a field the application sets when encoding, since the length
 of the data before the transform says nothing of its length on the
@@ -4330,14 +4334,6 @@ or encoding one fails with <tt class="docutils literal">Unsupported</tt>, and th
 <div class="section" id="features-where-xtce-is-undefined-incomplete-or-contradictory">
 <h3>Features where XTCE is undefined, incomplete or contradictory</h3>
 <dl class="docutils">
-<dt>High priority</dt>
-<dd><ul class="first last simple">
-<li>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, which the schema allows and
-XTCE gives no meaning (see Binary). Evidence: the Yamcs PUS documents' time type and
-embedded commands, refused in 18 packets of documents that load;
-Yamcs gives it a reading of its own.</li>
-</ul>
-</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
 <li>Locations from the container's end that XTCE leaves undefined
@@ -4774,6 +4770,20 @@ document that uses an elementary function, naming the element.</p>
 simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
 universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them as C does.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="52">
+<li><p id="reading-undefined-52"><strong>A negative binary size</strong> (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses a
+<tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> as unsupported, so that
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, and any other
+negative size as invalid. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>
+reads <tt class="docutils literal"><span class="pre">-1</span></tt> as Yamcs does: binary data takes the rest of the packet,
+whole bytes of it, and must be the packet's last entry; data that a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes is offered the rest of the
+packet, the algorithm says how much it takes, and entries may follow
+it. Its <tt class="docutils literal">Yamcs:EmbeddedTc</tt> form is still refused, as is <tt class="docutils literal"><span class="pre">-1</span></tt> on a
+string, an array element, an aggregate member or a container's
+<tt class="docutils literal">BinaryEncoding</tt>.</p>
 </li>
 </ol>
 </div>
@@ -6106,6 +6116,18 @@ or not its own does: no later context, nor the default, applies.</td>
 <td>A disabled context alarm followed by another context alarm, or in
 a type with a <tt class="docutils literal">DefaultAlarm</tt>, is rejected.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">negative-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is refused as unsupported, so
+that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it
+(<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>It is read as Yamcs reads it: binary data takes the rest of the
+packet and must be its last entry; transformed data is offered
+the rest, and its decoding algorithm says how much it takes.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as a mistake, as
@@ -6316,7 +6338,9 @@ the default resolutions.</p>
 </thead>
 <tbody valign="top">
 <tr><td>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></td>
-<td>Refuses the packets that use it as unsupported.</td>
+<td>Refuses the packets that use it as unsupported, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>, which reads it as Yamcs
+does but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">yamcs/strings-cmd.xml</span></tt></td>
 <td>Refuses both commands as unsupported.</td>

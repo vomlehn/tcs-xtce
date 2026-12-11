@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 40] = [
+pub const ISSUES: [Issue; 41] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -138,6 +138,7 @@ pub const ISSUES: [Issue; 40] = [
     issue("check-size", &["low-bits", "reject"], &[]),
     issue("signed-one-bit", &["reject", "twos"], &[]),
     issue("alarm-disabled", &["chosen", "reached", "reject"], &[]),
+    issue("negative-size", &["reject", "yamcs"], &[]),
     issue("enum-overlap", &["reject", "first"], &[]),
     issue("string-escapes", &["reject", "c"], &[]),
     issue("alias-refs", &["reject", "namespace"], &[]),

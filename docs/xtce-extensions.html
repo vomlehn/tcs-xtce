@@ -459,7 +459,8 @@ activities of a PUS TC(11,4), which Yamcs's PUS command post-processor
 completes as it does a top-level command: its sequence count, length
 and checksum. Its documents give such a type a <tt class="docutils literal">SizeInBits</tt> of
 <tt class="docutils literal"><span class="pre">-1</span></tt> too (see <a class="reference internal" href="#a-meaning-given-to-valid-xtce">A meaning given to valid XTCE</a> below), which
-tcs-xtce refuses, so in practice the packets that use one are refused.</dd>
+tcs-xtce refuses with <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, so in practice the
+packets that use one are refused.</dd>
 <dt><tt class="docutils literal">Yamcs:CcsdsMapId</tt> on a meta-command</dt>
 <dd>The CCSDS MAP ID Yamcs's uplink sends the command on, in place of the
 link's default.</dd>
@@ -516,10 +517,14 @@ naming the construct.</p>
 <dl class="docutils">
 <dt>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></dt>
 <dd>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, whose size Yamcs's decoding finds:
-the rest of the packet, or, with <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, the embedded
-packet's own length field. The schema allows it, as a <tt class="docutils literal">FixedValue</tt>
-is any <tt class="docutils literal">xs:long</tt>, but XTCE gives it no meaning. tcs-xtce refuses it
-as unsupported.</dd>
+the rest of the packet; what a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> that
+decodes it takes, as the PUS documents' time type has it; or, with
+<tt class="docutils literal">Yamcs:EmbeddedTc</tt>, the embedded packet's own length field. The
+schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
+gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses it as
+unsupported by default; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt> reads
+it as Yamcs does, but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, which it still
+refuses.</dd>
 <dt><tt class="docutils literal">_yamcs_ignore</tt></dt>
 <dd>A string's <tt class="docutils literal">Variable</tt> size from a <tt class="docutils literal">ParameterInstanceRef</tt> to
 <tt class="docutils literal">_yamcs_ignore</tt>, a name for no parameter, so that the

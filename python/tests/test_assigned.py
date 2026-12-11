@@ -2,7 +2,8 @@
 
 They are generated with ``--resolve-open included-assignment:fixed``:
 every copy of an included container that an argument assignment fixes is
-written by the codec, and has no field.
+written by the codec, and has no field; and with ``negative-size:yamcs``,
+which reads binary data of size -1 as Yamcs does.
 """
 
 import sys
@@ -80,6 +81,42 @@ class AssignedTest(unittest.TestCase):
         p = asg.SetGapped(early=5, late=6)
         self.assertEqual(p.to_bytes(), bytes([5, 0, 6]))
         self.assertEqual(asg.SetGapped.decode(bytes([5, 0xff, 6])), p)
+
+    def test_binary_data_of_size_minus_one_is_the_rest_of_the_packet(self):
+        p = asg.SetRest(head=9, rest=bytes([1, 2, 3]))
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 1, 2, 3]))
+        self.assertEqual(asg.SetRest.decode(data), p)
+        self.assertEqual(asg.SetRest.decode(bytes([9])).rest, b"")
+
+    def test_a_decoding_algorithm_says_how_much_of_the_rest_it_takes(self):
+        def uncount(b):
+            """Takes a length byte and that many bytes after it.
+
+            Args:
+                b: The rest of the packet.
+
+            Returns:
+                How many bytes it took, and the bytes it made.
+            """
+            return 1 + b[0], bytes(b[1:1 + b[0]])
+
+        def count(b):
+            """Writes a length byte and the bytes.
+
+            Args:
+                b: The bytes.
+
+            Returns:
+                The bytes it made.
+            """
+            return bytes([len(b)]) + bytes(b)
+
+        asg.HOOKS.update(uncount=uncount, count=count)
+        p = asg.SetCounted(counted=bytes([0xaa, 0xbb]), tail=7)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([2, 0xaa, 0xbb, 7]))
+        self.assertEqual(asg.SetCounted.decode(data), p)
 
 
 if __name__ == "__main__":

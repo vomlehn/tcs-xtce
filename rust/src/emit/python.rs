@@ -928,6 +928,8 @@ impl<'m> Cx<'m> {
                 let h = transform_hook(e.decode.as_ref(), recs);
                 let raw = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
+                    // What the algorithm takes of the rest of the packet.
+                    None if e.rest => "None".into(),
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
@@ -949,6 +951,11 @@ impl<'m> Cx<'m> {
                     Some(d) => {
                         format!("r.bytes({}, {f})", self.size(d, &r.call(d), f))
                     }
+                    // The rest of the packet (negative-size:yamcs).
+                    None if e.rest => format!(
+                        "r.bytes(r.rest_bytes({}, {f}), {f})",
+                        e.bits / 8
+                    ),
                     // A value that isn't whole bytes is read by its bits.
                     None if e.partial() => format!("r.binary({}, {f})", e.bits),
                     None => format!("r.bytes({}, {f})", e.bits / 8),
@@ -1220,6 +1227,8 @@ impl<'m> Cx<'m> {
                 let way = if e.time { "time_to" } else { "binary_to" };
                 let raw = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
+                    // What the algorithm makes, up to the most.
+                    None if e.rest => "None".into(),
                     None => e.raw.to_string(),
                 };
                 let x =
@@ -1239,6 +1248,12 @@ impl<'m> Cx<'m> {
                 } else {
                     x.to_string()
                 };
+                if e.rest {
+                    return format!(
+                        "pk.write_rest(w, {data}, {}, {f})",
+                        e.bits / 8
+                    );
+                }
                 if e.partial() {
                     return format!(
                         "pk.write_binary_bits(w, {data}, {}, {f})",

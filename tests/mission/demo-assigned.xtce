@@ -9,7 +9,11 @@
      is 1, and Inner's own Extra only when Mid is 2: a condition inside a
      condition. SetGapped leaves 8 bits before Late, which the resolution
      overlap:runtime-error (also in the Makefile) makes a seek that may only go
-     ahead. -->
+     ahead. SetRest and SetCounted send binary data of size -1, which the
+     resolution negative-size:yamcs (also in the Makefile) reads as Yamcs
+     does: SetRest's Rest is the rest of the packet, and SetCounted's
+     Counted is what its decoding algorithm takes, a length byte and that
+     many bytes, with Tail after it. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -51,6 +55,22 @@
               <LinearAdjustment slope="8"/>
             </DynamicValue>
           </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <BinaryArgumentType name="RestType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>-1</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <BinaryArgumentType name="CountedType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>-1</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Uncount"/>
+          <ToBinaryTransformAlgorithm name="Count"/>
         </BinaryDataEncoding>
       </BinaryArgumentType>
     </ArgumentTypeSet>
@@ -215,6 +235,30 @@
                 <FixedValue>8</FixedValue>
               </LocationInContainerInBits>
             </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetRest">
+        <ArgumentList>
+          <Argument name="Head" argumentTypeRef="U8"/>
+          <Argument name="Rest" argumentTypeRef="RestType"/>
+        </ArgumentList>
+        <CommandContainer name="SetRestContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Head"/>
+            <ArgumentRefEntry argumentRef="Rest"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetCounted">
+        <ArgumentList>
+          <Argument name="Counted" argumentTypeRef="CountedType"/>
+          <Argument name="Tail" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetCountedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Counted"/>
+            <ArgumentRefEntry argumentRef="Tail"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

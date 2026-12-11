@@ -814,6 +814,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-51">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-52">52</a></td>
+<td>A negative binary size</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-52">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2070,6 +2075,45 @@ initialValue attribute uses \u for Unicode escapes characters.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-23">undefined 23 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-52-a-negative-binary-size">
+<span id="undefined-52"></span><h3>Undefined 52: A negative binary size</h3>
+<p>A binary encoding's <tt class="docutils literal">SizeInBits</tt> is the &quot;Number of bits this value
+occupies on the stream&quot;, and its <tt class="docutils literal">FixedValue</tt> may be any <tt class="docutils literal">long</tt>, so
+the schema allows a negative size, which no number of bits can be. XTCE
+gives it no meaning. Yamcs reads <tt class="docutils literal"><span class="pre">-1</span></tt> as the rest of the packet, or,
+where a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes the data, as whatever
+the algorithm takes (see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>).</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, ParameterTypeSet, p. 7:
+&quot;BinaryDataEncoding: specifies the bit order, the size in bits, and two
+algorithms to convert to and from the endcode value&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3856), its
+<tt class="docutils literal">SizeInBits</tt> (line 3863), <tt class="docutils literal"><span class="pre">type=&quot;xtce:IntegerValueType&quot;</span></tt>, its
+annotation (line 3865): &quot;Number of bits this value occupies on the
+stream being encoded/decoded.&quot;; the same in
+<tt class="docutils literal">ArgumentBinaryDataEncodingType</tt> (lines 3830 and 3837);
+<tt class="docutils literal">IntegerValueType</tt> (line 4923), whose <tt class="docutils literal">FixedValue</tt> (line 4928) is
+<tt class="docutils literal">long</tt>.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.1, ParameterTypeSet, p. 7,
+the same words.</li>
+<li>XTCE 1.2 schema: the same: <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695), its
+<tt class="docutils literal">SizeInBits</tt> (line 3702) and annotation (line 3704);
+<tt class="docutils literal">ArgumentBinaryDataEncodingType</tt> (lines 3669 and 3676);
+<tt class="docutils literal">IntegerValueType</tt> (line 4627), <tt class="docutils literal">FixedValue</tt> (line 4632) <tt class="docutils literal">long</tt>.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.2.1, ParameterTypeSet, p. 9,
+the same words.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BinaryDataEncodingType</tt> (line 2282), its
+<tt class="docutils literal">SizeInBits</tt> (line 2289) of <tt class="docutils literal">IntegerValueType</tt> (line 2605), whose
+<tt class="docutils literal">FixedValue</tt> (line 2610) is <tt class="docutils literal">FixedIntegerValueType</tt> (line 2546), a
+union including <tt class="docutils literal">integer</tt>.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.8, BinaryDataEncoding Element,
+pp. 4-36 and 4-37, says nothing of its size.</li>
+<li>660.0-B-2: not addressed; 6.1.2.1, ParameterTypeSet, p. 17, the same
+words as XTCE 1.2's; and through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-52">undefined 52 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">

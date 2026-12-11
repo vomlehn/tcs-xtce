@@ -1073,6 +1073,20 @@ impl Compiler<'_> {
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
         if let Encoding::Binary(b) = &enc {
+            let embedded = t.ancillary_data_set().is_some_and(|a| {
+                a.ancillary_data
+                    .iter()
+                    .any(|d| d.name == "Yamcs:EmbeddedTc")
+            });
+            if b.rest && embedded {
+                // Its size is the embedded packet's own length field, not
+                // the rest of the packet.
+                return unsupported(format!(
+                    "{where_}: binary data of size -1 with AncillaryData \
+                     Yamcs:EmbeddedTc, an embedded command whose own \
+                     packet length gives its size, {YAMCS_EXTENSION}"
+                ));
+            }
             if b.transform.is_some() {
                 if base != "Binary" {
                     return unsupported(format!(
@@ -1153,6 +1167,12 @@ impl Compiler<'_> {
                             "{where_}: a string held as binary data of {} \
                              bits, not whole bytes: its UTF-8 is bytes",
                             b.bits
+                        ))
+                    }
+                    Encoding::Binary(b) if b.rest => {
+                        return unsupported(format!(
+                            "{where_}: a string held as binary data of size \
+                             -1, the rest of the packet, is not implemented"
                         ))
                     }
                     Encoding::String(_) | Encoding::Binary(_) => {}
@@ -1484,6 +1504,14 @@ impl Compiler<'_> {
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
         let elem = self.vtype(&ekey, table)?;
+        if elem.enc.takes_rest() {
+            return unsupported(format!(
+                "{where_}: elements of type {}, binary data of size -1 that \
+                 takes the rest of the packet, which an array element \
+                 can't: only a packet's last entry can",
+                qname(&ekey)
+            ));
+        }
         let dims: Vec<(IntValueRef<'_>, IntValueRef<'_>)> = match a {
             super::xtype::ArrayRef::P(p) => p
                 .dimension_list
@@ -1739,6 +1767,15 @@ impl Compiler<'_> {
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mut mt = self.vtype(&mkey, table)?;
+            if mt.enc.takes_rest() {
+                return unsupported(format!(
+                    "{where_}: member {} of type {}, binary data of size -1 \
+                     that takes the rest of the packet, which a member \
+                     can't: only a packet's last entry can",
+                    m.name,
+                    qname(&mkey)
+                ));
+            }
             if matches!(mt.enc, Encoding::Array(_)) {
                 // XTCE's MemberType: "References to an array data type is
                 // currently not supported."
@@ -2500,6 +2537,7 @@ impl Compiler<'_> {
             encode,
             cap: MAX_FIELD_BITS / 8,
             time,
+            rest: e.rest,
         })
     }
 
@@ -2517,8 +2555,9 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size is -1 (the rest of the packet, a removed
-    /// tcs-xtce extension); invalid if it is otherwise negative.
+    /// Unsupported, if its size is -1, which XTCE gives no meaning
+    /// (undefined 52), unless `negative-size:yamcs` reads it as Yamcs
+    /// does; invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -2537,9 +2576,19 @@ impl Compiler<'_> {
                 b.dyn_ = Some(*d);
                 Ok(b)
             }
+            IntValue::Int(-1) if self.resolve.is("negative-size", "yamcs") => {
+                // The rest of the packet, or what a decoding algorithm
+                // takes of it.
+                let mut b = BinaryEnc::new(MAX_FIELD_BITS);
+                b.rest = true;
+                Ok(b)
+            }
             IntValue::Int(-1) => unsupported(format!(
-                "{where_}: a binary SizeInBits of -1, the rest of the packet, \
-                 {YAMCS_EXTENSION}"
+                "{where_}: a binary SizeInBits of -1, which XTCE gives no \
+                 meaning (undefined 52): give it a size, or give \
+                 --resolve-open negative-size:yamcs to read it as Yamcs \
+                 does, as the rest of the packet, or what a decoding \
+                 algorithm takes of it"
             )),
             IntValue::Int(n) => {
                 // A size that isn't whole bytes is held right-aligned

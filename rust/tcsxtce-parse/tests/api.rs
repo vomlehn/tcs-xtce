@@ -1792,7 +1792,7 @@ fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo-assigned.xtce");
     let r = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "included-assignment:fixed",
+        "included-assignment:fixed,negative-size:yamcs",
     ])
     .unwrap();
     let m = Mission::read_from_with([File::open(path).unwrap()], &r).unwrap();
