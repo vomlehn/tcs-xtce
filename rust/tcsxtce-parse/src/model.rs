@@ -598,7 +598,7 @@ pub enum Count {
     /// A number.
     Int(i64),
     /// Another value gives it.
-    Dyn(DynSize),
+    Dyn(Box<DynSize>),
 }
 
 impl ToTree for Count {
@@ -1012,7 +1012,7 @@ pub enum Encoding {
     /// Bytes.
     Binary(BinaryEnc),
     /// An array.
-    Array(ArrayEnc),
+    Array(Box<ArrayEnc>),
     /// An aggregate.
     Aggregate(AggregateEnc),
     /// Transformed bytes or time.
@@ -1270,7 +1270,7 @@ impl MathOp {
 pub enum CalCase {
     /// Unbound: the SpaceSystem it is in, its ContextMatch and its
     /// calibrator.
-    Unbound(Key, Elem<x::ContextMatchType>, Calibrator),
+    Unbound(Key, Box<Elem<x::ContextMatchType>>, Calibrator),
     /// Bound: its criteria and its calibrator.
     Bound(Vec<Term>, Calibrator),
 }
@@ -1613,7 +1613,7 @@ value_record!(Change, "Change", [bands, per_second, percent, samples]);
 #[derive(Debug, Clone)]
 pub enum AlarmCriteria {
     /// Unbound: the document's.
-    Unbound(Elem<x::MatchCriteriaType>),
+    Unbound(Box<Elem<x::MatchCriteriaType>>),
     /// Bound to a packet's values.
     Bound(Vec<Term>),
 }
@@ -1658,7 +1658,7 @@ pub struct AlarmDef {
 #[derive(Debug, Clone)]
 pub enum CustomAlarm {
     /// In a type: the hook and the document's InputAlgorithm.
-    Unbound(Shared<Hook>, Elem<x::InputAlgorithmType>),
+    Unbound(Shared<Hook>, Box<Elem<x::InputAlgorithmType>>),
     /// In a packet's alarms: the hook and the inputs, as Custom's.
     Bound(Shared<Hook>, Vec<Input>),
 }
@@ -1728,7 +1728,7 @@ value_record!(
 #[derive(Debug, Clone)]
 pub enum AlarmContext {
     /// The document's ContextMatch.
-    Unbound(Elem<x::ContextMatchType>),
+    Unbound(Box<Elem<x::ContextMatchType>>),
     /// Bound to a packet's values.
     Bound(Vec<Term>),
 }
@@ -2166,7 +2166,7 @@ impl Span {
         [&self.count, &self.gap]
             .into_iter()
             .filter_map(|c| match c {
-                Count::Dyn(d) => Some(d),
+                Count::Dyn(d) => Some(&**d),
                 Count::Int(_) => None,
             })
             .collect()
@@ -2612,7 +2612,7 @@ impl Fill {
 #[derive(Debug, Clone)]
 pub enum Item {
     /// A move.
-    Seek(Seek),
+    Seek(Box<Seek>),
     /// A Mark.
     Mark(Mark),
     /// A value.
@@ -2638,7 +2638,7 @@ pub enum Item {
     /// While compiling: a place from the next entry.
     NextSeek(NextSeek),
     /// The last entry, placed from the packet's end.
-    TailSeek(TailSeek),
+    TailSeek(Box<TailSeek>),
     /// The bits after it.
     TailPad(TailPad),
 }

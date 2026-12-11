@@ -214,12 +214,12 @@ pub fn span_of(vt: &VType) -> Option<Span> {
             gap: e.gap.clone(),
         }),
         Encoding::Binary(e) => e.dyn_.as_ref().map(|d| Span {
-            count: Count::Dyn(d.clone()),
+            count: Count::Dyn(Box::new(d.clone())),
             each: 8,
             gap: Count::Int(0),
         }),
         Encoding::String(e) => e.dyn_.as_ref().map(|d| Span {
-            count: Count::Dyn(d.clone()),
+            count: Count::Dyn(Box::new(d.clone())),
             each: 8,
             gap: Count::Int(0),
         }),

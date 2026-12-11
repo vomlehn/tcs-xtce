@@ -803,7 +803,7 @@ fn a_batch_carries_its_packets_in_order() {
     // As each would decode alone: the temperature is quantized.
     for sent in [first, second] {
         let alone = Housekeeping::decode(&sent.to_bytes().unwrap()).unwrap();
-        assert_eq!(received.next::<Housekeeping>().unwrap(), alone);
+        assert_eq!(received.next_packet::<Housekeeping>().unwrap(), alone);
     }
     received.finish().unwrap();
 }

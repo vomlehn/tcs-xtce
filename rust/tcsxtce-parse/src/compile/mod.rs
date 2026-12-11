@@ -990,7 +990,7 @@ impl<'a> Compiler<'a> {
             }
             if let Some(pts) = pts {
                 for ch in &pts.items {
-                    let t = XType::P(ch.clone());
+                    let t = XType::P(Box::new(ch.clone()));
                     let key = names.unique(
                         self,
                         &path,
@@ -1054,7 +1054,7 @@ impl<'a> Compiler<'a> {
         if let Some(tc) = tc {
             if let Some(ats) = &tc.argument_type_set {
                 for ch in &ats.items {
-                    let t = XType::A(ch.clone());
+                    let t = XType::A(Box::new(ch.clone()));
                     let key = names.unique(
                         self,
                         &path,

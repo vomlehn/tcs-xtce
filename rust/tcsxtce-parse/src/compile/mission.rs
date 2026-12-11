@@ -33,7 +33,7 @@ use crate::xml::Pos;
 enum Use {
     /// It gives the size or count of a whole value that is always present:
     /// that value and the DynSize.
-    Size(Shared<Local>, DynSize),
+    Size(Shared<Local>, Box<DynSize>),
     /// A criterion, location or lookup reads it.
     Read,
     /// Any other use.
@@ -188,7 +188,7 @@ fn conds(it: &Item) -> Vec<Term> {
 /// Its DynSize, if it is one.
 fn count_dyn(c: &Count) -> Option<DynSize> {
     match c {
-        Count::Dyn(d) => Some(d.clone()),
+        Count::Dyn(d) => Some(*d.clone()),
         Count::Int(_) => None,
     }
 }
@@ -374,7 +374,7 @@ fn derived_sizes(
                 add(l, Use::Read);
             } else {
                 match consumer.filter(|_| d.path.is_empty()) {
-                    Some(c) => add(l, Use::Size(c, d.clone())),
+                    Some(c) => add(l, Use::Size(c, Box::new(d.clone()))),
                     None => add(l, Use::Other),
                 }
             }
@@ -460,7 +460,7 @@ fn derived_sizes(
             .map(|e| e.1.clone())
             .unwrap_or_default();
         let first = found.iter().find_map(|u| match u {
-            Use::Size(c, d) => Some((*c, d.clone())),
+            Use::Size(c, d) => Some((*c, (**d).clone())),
             _ => None,
         });
         let other = found.iter().any(|u| matches!(u, Use::Other));

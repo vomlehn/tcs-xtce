@@ -1920,15 +1920,15 @@ impl<'a> Compiler<'a> {
                     let (mut d, rng) =
                         self.bind_dyn(&d, values, where_, arg_key)?;
                     d.max = dyn_units(&d, &rng, MAX_FIELD_BITS / step.max(1));
-                    Ok(Count::Dyn(d))
+                    Ok(Count::Dyn(Box::new(d)))
                 }
             };
             let count = match bound(count, bits)? {
                 // XTCE: "The value must be positive".
-                Count::Dyn(d) => Count::Dyn(DynSize {
+                Count::Dyn(d) => Count::Dyn(Box::new(DynSize {
                     positive: true,
-                    ..d
-                }),
+                    ..*d
+                })),
                 c => c,
             };
             let gap = bound(gap, 1)?;
@@ -1943,7 +1943,10 @@ impl<'a> Compiler<'a> {
         let mut out = Vec::new();
         for i in 0..count {
             if i != 0 && gap != 0 {
-                out.push(Item::Seek(Seek::new(None, Count::Int(gap))));
+                out.push(Item::Seek(Box::new(Seek::new(
+                    None,
+                    Count::Int(gap),
+                ))));
             }
             out.extend(one.iter().cloned());
         }
@@ -1965,11 +1968,11 @@ impl<'a> Compiler<'a> {
 fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
     if let [Item::Fixed(f)] = got {
         if f.varies() {
-            return EndSized::Span(crate::model::Span {
+            return EndSized::Span(Box::new(crate::model::Span {
                 count: f.count.clone(),
                 each: f.bits,
                 gap: f.gap.clone(),
-            });
+            }));
         }
     }
     let bits = super::layout::static_end(got, -1, recs)

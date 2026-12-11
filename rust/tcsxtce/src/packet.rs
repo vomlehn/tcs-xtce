@@ -421,9 +421,9 @@ pub const BATCH_LENGTH_BYTES: usize = 4;
 /// The length is always sent, so a receiver reads it and then the rest of
 /// the batch: two reads however many packets there are and however their
 /// sizes vary.  The packets carry no tags, so the receiver decodes them in
-/// the order the sender added them, with [`Batch::next`].  A packet with a
-/// value that takes the rest of the packet, and no packet length field,
-/// takes the rest of the batch, so it must come last.
+/// the order the sender added them, with [`Batch::next_packet`].  A packet
+/// with a value that takes the rest of the packet, and no packet length
+/// field, takes the rest of the batch, so it must come last.
 ///
 /// The capacity bounds the bytes after the length on both sides: adding a
 /// packet that would pass it fails with `TooLong`, and receiving a longer
@@ -624,12 +624,13 @@ impl Batch {
     }
 
     /// Decodes the next packet, which must be a `P`.
-    pub fn next<P: Packet>(&mut self) -> Result<P> {
+    pub fn next_packet<P: Packet>(&mut self) -> Result<P> {
         self.next_with(P::decode_prefix)
     }
 
-    /// Decodes the next packet with a decoder of its own: [`Batch::next`]
-    /// for packets that are not Rust's own, such as Python's.
+    /// Decodes the next packet with a decoder of its own:
+    /// [`Batch::next_packet`] for packets that are not Rust's own, such as
+    /// Python's.
     ///
     /// # Arguments
     ///

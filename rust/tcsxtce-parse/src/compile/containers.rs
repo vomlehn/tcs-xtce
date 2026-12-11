@@ -100,7 +100,7 @@ pub enum EndSized {
     /// A number of bits.
     Bits(i64),
     /// The bits a span that values give takes.
-    Span(Span),
+    Span(Box<Span>),
 }
 
 /// Gives what an included container located from its container's end
@@ -1556,7 +1556,7 @@ impl<'a> Compiler<'a> {
         let mut after_previous = false;
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
-            EndSized::Span(sp) => (0, Some(sp)),
+            EndSized::Span(sp) => (0, Some(*sp)),
             EndSized::Value(l) => {
                 let vt = l.get(&self.recs).vt().clone();
                 match (fixed_bits(&vt), span_of(&vt)) {
@@ -1586,7 +1586,7 @@ impl<'a> Compiler<'a> {
         // gives.
         let (fixed, dist) = match &es.offset {
             Count::Int(o) => (*o, None),
-            Count::Dyn(d) => (0, Some(d.clone())),
+            Count::Dyn(d) => (0, Some((**d).clone())),
         };
         let size = if has_transform(be) {
             // Its end is that of its bytes before the transform.
@@ -1608,14 +1608,14 @@ impl<'a> Compiler<'a> {
             || self.resolve.get("overlap") == "refuse";
         let (place, after) = match size {
             Some(IntValue::Int(size)) => (
-                Item::Seek(Seek {
+                Item::Seek(Box::new(Seek {
                     from_start: Some(es.start),
                     offset: Count::Int(size - fixed - bits),
                     back: 0,
                     ahead,
                     span,
                     dist,
-                }),
+                })),
                 Vec::new(),
             ),
             Some(IntValue::Dyn(d)) if scope.is_some() => {
@@ -1623,14 +1623,14 @@ impl<'a> Compiler<'a> {
                     self.bind_dyn(&d, scope.unwrap(), where_, arg_key)?;
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 (
-                    Item::Seek(Seek {
+                    Item::Seek(Box::new(Seek {
                         from_start: Some(es.start),
-                        offset: Count::Dyn(off),
+                        offset: Count::Dyn(Box::new(off)),
                         back: fixed + bits,
                         ahead: true,
                         span,
                         dist,
-                    }),
+                    })),
                     Vec::new(),
                 )
             }
@@ -1653,11 +1653,11 @@ impl<'a> Compiler<'a> {
                          packet's end)"
                     ));
                 }
-                let place = Item::TailSeek(TailSeek {
+                let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
                     span,
                     dist,
-                });
+                }));
                 (place, self.tail_after(es, where_))
             }
         };
@@ -1863,7 +1863,7 @@ impl<'a> Compiler<'a> {
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 return Ok(vec![Item::Fill(Fill {
                     start,
-                    size: Count::Dyn(off),
+                    size: Count::Dyn(Box::new(off)),
                     container: where_.into(),
                 })]);
             }
@@ -3244,12 +3244,12 @@ fn sized_by_fixed(
         Encoding::Array(e) => {
             let sizes: Vec<Option<i64>> =
                 e.sizes.iter().map(|s| Some(s.unwrap_or(n))).collect();
-            Encoding::Array(ArrayEnc {
+            Encoding::Array(Box::new(ArrayEnc {
                 count: Count::Int(n * d.factor.max(1)),
                 shape: sizes.iter().map(|s| s.unwrap_or(n)).collect(),
                 sizes,
-                ..e.clone()
-            })
+                ..*e.clone()
+            }))
         }
         Encoding::String(e) => Encoding::String(StringEnc {
             fixed_bits: Some(n * 8),

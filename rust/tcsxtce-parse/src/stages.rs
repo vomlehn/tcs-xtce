@@ -245,7 +245,7 @@ pub fn dump_commands(compiler: &mut Compiler<'_>) -> String {
 #[derive(Debug)]
 enum Compiled {
     /// The mission.
-    Mission(model::Mission),
+    Mission(Box<model::Mission>),
     /// Why it fails.
     Failed(Failed),
 }
@@ -276,7 +276,7 @@ impl ToTree for Compiled {
 pub fn dump_mission(compiler: &mut Compiler<'_>, skip: bool) -> String {
     compiler.skip_unsupported = skip;
     let c = match compiler.compile() {
-        Ok(m) => Compiled::Mission(m),
+        Ok(m) => Compiled::Mission(Box::new(m)),
         Err(e) => Compiled::Failed(Failed {
             error: e.class().into(),
             message: e.message().into(),

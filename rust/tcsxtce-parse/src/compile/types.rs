@@ -534,10 +534,10 @@ pub fn bounded(
             let step = (item_bits(&e.elem) + gap).max(1);
             b.max =
                 units.min((cap + gap).div_euclid(step).div_euclid(b.factor));
-            Encoding::Array(ArrayEnc {
-                count: Count::Dyn(b),
-                ..e.clone()
-            })
+            Encoding::Array(Box::new(ArrayEnc {
+                count: Count::Dyn(Box::new(b)),
+                ..*e.clone()
+            }))
         }
         Encoding::String(e) => {
             b.max = units.min(e.max_bits.div_euclid(8)).min(cap.div_euclid(8));
@@ -681,7 +681,7 @@ pub enum IntValue {
     /// A FixedValue.
     Int(i64),
     /// A DynamicValue or DiscreteLookupList.
-    Dyn(DynSize),
+    Dyn(Box<DynSize>),
 }
 
 impl Compiler<'_> {
@@ -1135,7 +1135,7 @@ impl Compiler<'_> {
             &qname(key),
             t.name(),
             "array",
-            Encoding::Array(enc),
+            Encoding::Array(Box::new(enc)),
         ))
     }
 
@@ -1203,7 +1203,7 @@ impl Compiler<'_> {
                 IntValue::Dyn(mut d) => {
                     // The count is end - start + 1.
                     d.intercept += (1 - start) as f64;
-                    dyn_ = Some(d);
+                    dyn_ = Some(*d);
                     all_sizes.push(None);
                 }
             }
@@ -1212,7 +1212,7 @@ impl Compiler<'_> {
         let count = match dyn_ {
             Some(mut d) => {
                 d.factor = fixed;
-                Count::Dyn(d)
+                Count::Dyn(Box::new(d))
             }
             None => Count::Int(fixed),
         };
@@ -1434,34 +1434,38 @@ impl Compiler<'_> {
         match iv {
             IntValueRef::P(v) => match &v.choice {
                 x::IntegerValueChoice::FixedValue(n) => Ok(IntValue::Int(*n)),
-                x::IntegerValueChoice::DynamicValue(d) => Ok(IntValue::Dyn(
-                    self.dyn_size(DynRef::P(d), path, what, where_)?,
-                )),
+                x::IntegerValueChoice::DynamicValue(d) => {
+                    Ok(IntValue::Dyn(Box::new(self.dyn_size(
+                        DynRef::P(d),
+                        path,
+                        what,
+                        where_,
+                    )?)))
+                }
                 x::IntegerValueChoice::DiscreteLookupList(l) => {
-                    Ok(IntValue::Dyn(lookup_size(
+                    Ok(IntValue::Dyn(Box::new(lookup_size(
                         path,
                         LookupList::Param(Elem {
                             value: l.clone(),
                             class: "DiscreteLookupListType",
                         }),
-                    )))
+                    ))))
                 }
             },
             IntValueRef::A(v) => match &v.choice {
                 AIV::FixedValue(n) => Ok(IntValue::Int(*n)),
-                AIV::DynamicValue(d) => Ok(IntValue::Dyn(self.dyn_size(
-                    DynRef::A(d),
-                    path,
-                    what,
-                    where_,
-                )?)),
-                AIV::DiscreteLookupList(l) => Ok(IntValue::Dyn(lookup_size(
-                    path,
-                    LookupList::Arg(Elem {
-                        value: l.clone(),
-                        class: "ArgumentDiscreteLookupListType",
-                    }),
+                AIV::DynamicValue(d) => Ok(IntValue::Dyn(Box::new(
+                    self.dyn_size(DynRef::A(d), path, what, where_)?,
                 ))),
+                AIV::DiscreteLookupList(l) => {
+                    Ok(IntValue::Dyn(Box::new(lookup_size(
+                        path,
+                        LookupList::Arg(Elem {
+                            value: l.clone(),
+                            class: "ArgumentDiscreteLookupListType",
+                        }),
+                    ))))
+                }
             },
         }
     }
@@ -2084,7 +2088,7 @@ impl Compiler<'_> {
             IntValue::Dyn(mut d) => {
                 d.unit = 8;
                 let mut b = BinaryEnc::new(MAX_FIELD_BITS);
-                b.dyn_ = Some(d);
+                b.dyn_ = Some(*d);
                 Ok(b)
             }
             IntValue::Int(-1) => unsupported(format!(
@@ -2135,10 +2139,10 @@ impl Compiler<'_> {
         for cc in &ccl.context_calibrator {
             cases.push(CalCase::Unbound(
                 path.clone(),
-                Elem {
+                Box::new(Elem {
                     value: cc.context_match.clone(),
                     class: "ContextMatchType",
-                },
+                }),
                 self.one_calibrator(&cc.calibrator, path, where_)?,
             ));
         }
