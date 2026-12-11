@@ -221,10 +221,8 @@ pub fn generate(
             .map_err(|e| Error::Io(p.to_path_buf(), e))?;
         // Written and wrapped in spaces, as the wrapper measures a line
         // column for column, then indented with tabs as all C here is.
-        let decls: Vec<String> = emit_c::emit_header(&b)?
-            .iter()
-            .map(|l| tabify(l))
-            .collect();
+        let decls: Vec<String> =
+            emit_c::emit_header(&b)?.iter().map(|l| tabify(l)).collect();
         out.push((p.clone(), emit_c::splice(&old, &decls)?));
     }
     if let Some(dir) = &req.sample {
