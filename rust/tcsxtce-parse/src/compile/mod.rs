@@ -1277,7 +1277,23 @@ impl<'a> Compiler<'a> {
         // their namespaces; the Element Description says no reference
         // names an alias (contradictory 70).
         let aliased = self.resolve.is("alias-refs", "namespace");
-        for key in candidates_with(r, cur, upward_names) {
+        let reject = self.resolve.is("name-scope", "reject");
+        for (i, key) in candidates_with(r, cur, upward_names || reject)
+            .into_iter()
+            .enumerate()
+        {
+            if has(&key) && i > 0 && reject {
+                return crate::resolve::rejected(
+                    "name-scope",
+                    &format!("{what} reference {} in {}", repr(r), qname(cur)),
+                    &format!(
+                        "it names {} in an enclosing SpaceSystem, which one \
+                         reading looks in and another doesn't \
+                         (contradictory 29)",
+                        qname(&key)
+                    ),
+                );
+            }
             if has(&key) {
                 return Ok(key);
             }

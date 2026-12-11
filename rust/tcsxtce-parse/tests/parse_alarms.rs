@@ -12,9 +12,9 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    assert_invalid, assert_loop, compile, compile_skipping, compile_with, dim,
-    fixed, mission, node, param_refs, try_compile_with, typed, unsupported,
-    Options,
+    assert_invalid, assert_loop, assert_rejected, compile, compile_skipping,
+    compile_with, dim, fixed, mission, node, param_refs, resolved,
+    try_compile_with, typed, unsupported, Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -1256,10 +1256,7 @@ fn a_disabled_context_cuts_the_rest_short_when_reached_on_request() {
 ///
 /// Nothing, or the error's text.
 fn alarm_resolved(alarm: &str, resolve: &'static str) -> Result<(), String> {
-    let text = alarm_mission(alarm, "B A");
-    try_compile_with(&[&text], &Options::resolving(resolve))
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    resolved(&alarm_mission(alarm, "B A"), resolve)
 }
 
 /// Asserts that an issue's `reject` rejects an alarm, naming the issue.
@@ -1268,28 +1265,27 @@ fn alarm_resolved(alarm: &str, resolve: &'static str) -> Result<(), String> {
 ///
 /// * `alarm`  - A's type's alarms.
 /// * `reject` - The issue's `reject`, as `issue:reject`.
-fn assert_rejected(alarm: &str, reject: &'static str) {
-    let got = alarm_resolved(alarm, reject).unwrap_err();
-    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+fn assert_alarm_rejected(alarm: &str, reject: &'static str) {
+    assert_rejected(&alarm_mission(alarm, "B A"), reject);
 }
 
 #[test]
 fn reject_rejects_alarm_ranges_only_where_the_readings_differ() {
     // No rangeForm: the schema says outside, the Element Description
     // inside (contradictory 33).
-    assert_rejected(RANGES, "range-form:reject");
+    assert_alarm_rejected(RANGES, "range-form:reject");
     let form = |f: &str| RANGES.replace("<StaticAlarmRanges>", f);
     let outside = form(r#"<StaticAlarmRanges rangeForm="outside">"#);
     let inside = form(r#"<StaticAlarmRanges rangeForm="inside">"#);
     assert_eq!(alarm_resolved(&outside, "range-form:reject"), Ok(()));
     // An outside range's bounds are read both ways (ambiguous 13); an
     // inside one's alike.
-    assert_rejected(&outside, "alarm-bounds:reject");
+    assert_alarm_rejected(&outside, "alarm-bounds:reject");
     assert_eq!(alarm_resolved(&inside, "alarm-bounds:reject"), Ok(()));
     let multi = r#"<DefaultAlarm><AlarmMultiRanges>
         <Range minInclusive="20" maxInclusive="30" level="warning"/>
         </AlarmMultiRanges></DefaultAlarm>"#;
-    assert_rejected(multi, "range-form:reject");
+    assert_alarm_rejected(multi, "range-form:reject");
 }
 
 #[test]
@@ -1299,7 +1295,10 @@ fn reject_rejects_a_missing_min_conformance_only_where_it_matters() {
     let alarm = |attrs: &str| {
         RANGES.replace("<DefaultAlarm>", &format!("<DefaultAlarm {attrs}>"))
     };
-    assert_rejected(&alarm(r#"minViolations="3""#), "min-conformance:reject");
+    assert_alarm_rejected(
+        &alarm(r#"minViolations="3""#),
+        "min-conformance:reject",
+    );
     for fine in [r#"minViolations="3" minConformance="2""#, ""] {
         assert_eq!(
             alarm_resolved(&alarm(fine), "min-conformance:reject"),
@@ -1313,7 +1312,7 @@ fn reject_rejects_a_missing_min_conformance_only_where_it_matters() {
 fn reject_rejects_values_in_no_multi_range_only_if_reachable() {
     // Values in no range are at a level XTCE doesn't give (undefined
     // 43): MULTI leaves 10 to 49 in none.
-    assert_rejected(MULTI, "multi-range-outside:reject");
+    assert_alarm_rejected(MULTI, "multi-range-outside:reject");
     // Ranges that cover all an 8-bit unsigned integer holds leave none
     // it can reach, though the number line goes on beyond them.
     let all = r#"<DefaultAlarm><AlarmMultiRanges>
@@ -1323,7 +1322,7 @@ fn reject_rejects_values_in_no_multi_range_only_if_reachable() {
     assert_eq!(alarm_resolved(all, "multi-range-outside:reject"), Ok(()));
     let reaching =
         all.replace(r#"minInclusive="10" level"#, r#"minInclusive="11" level"#);
-    assert_rejected(&reaching, "multi-range-outside:reject");
+    assert_alarm_rejected(&reaching, "multi-range-outside:reject");
 }
 
 #[test]
@@ -1343,11 +1342,11 @@ fn reject_rejects_a_disabled_context_only_if_something_follows() {
     let list = |a: String, b: String| {
         format!("<ContextAlarmList>{a}{b}</ContextAlarmList>")
     };
-    assert_rejected(
+    assert_alarm_rejected(
         &list(ctx(1, true), ctx(2, false)),
         "alarm-disabled:reject",
     );
-    assert_rejected(
+    assert_alarm_rejected(
         &format!("{RANGES}{}", list(ctx(1, false), ctx(2, true))),
         "alarm-disabled:reject",
     );

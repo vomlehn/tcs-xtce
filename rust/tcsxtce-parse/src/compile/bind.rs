@@ -415,6 +415,15 @@ impl Compiler<'_> {
         path: &Key,
         where_: &str,
     ) -> Result<(IntValue, IntValue)> {
+        if self.resolve.is("repeat-count", "reject") {
+            return crate::resolve::rejected(
+                "repeat-count",
+                where_,
+                "a RepeatEntry's Count is the number of entries by one \
+                 reading and the number of repeats after the first by \
+                 another (contradictory 15)",
+            );
+        }
         let mut count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
         if self.resolve.is("repeat-count", "green-book") {

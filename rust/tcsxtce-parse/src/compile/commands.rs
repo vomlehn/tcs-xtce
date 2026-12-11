@@ -860,11 +860,23 @@ impl<'a> Compiler<'a> {
             assigned = self.assigned(mc, &scope, inherited, &where_)?;
             base = Some(b);
         }
-        let detached = mc
+        let unbased = mc
             .command_container
             .as_ref()
-            .is_some_and(|cc| cc.base_container.is_none())
-            && self.resolve.is("command-base", "xtce");
+            .is_some_and(|cc| cc.base_container.is_none());
+        if base.is_some()
+            && unbased
+            && self.resolve.is("command-base", "reject")
+        {
+            return crate::resolve::rejected(
+                "command-base",
+                &where_,
+                "its CommandContainer has no BaseContainer, and whether it \
+                 extends its BaseMetaCommand's container then is read both \
+                 ways (contradictory 25)",
+            );
+        }
+        let detached = unbased && self.resolve.is("command-base", "xtce");
         if base.is_some() && detached {
             // Its CommandContainer is "only inherited if the BaseContainer
             // is explicitly set" (Element Description, 4.4.5.2.3.4): its
@@ -990,6 +1002,7 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
+        self.reject_layout(node, &where_)?;
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;

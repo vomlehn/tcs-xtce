@@ -5498,6 +5498,11 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * -
+     - ``reject``
+     - A ``UTF-16`` or ``UTF-32`` string with a
+       ``leastSignificantByteFirst`` ``byteOrder`` is rejected; big
+       endian, both write it alike.
    * - ``charset-byte-order``
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
@@ -5525,6 +5530,12 @@ The issues, each with its resolutions, the default first:
        leave and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
+   * -
+     - ``reject``
+     - A packet that may have bits no entry occupies is rejected:
+       padding to a size, a gap a location may leave, and bits after the
+       last entry in its byte. Where that depends on the data, it is
+       assumed.
    * - ``fixed-string``
      - ``field``
      - A fixed-size string with neither a ``TerminationChar`` nor a
@@ -5537,6 +5548,10 @@ The issues, each with its resolutions, the default first:
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero.
+   * -
+     - ``reject``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is rejected.
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
@@ -5550,6 +5565,11 @@ The issues, each with its resolutions, the default first:
        the base type's one by one, and an empty enumeration list, which
        inherits the base type's. A data encoding where the base type has
        none is allowed.
+   * -
+     - ``reject``
+     - A type is rejected where it inherits from its ``baseType``
+       differently under the two readings: both are worked out and
+       compared.
    * - ``alarm-bounds``
      - ``green-book``
      - Outside, an alarm range's inclusive bound is in alarm, its
@@ -5559,6 +5579,10 @@ The issues, each with its resolutions, the default first:
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
        inclusive bound is normal, an exclusive one in alarm.
+   * -
+     - ``reject``
+     - An alarm range of the outside form with a bound is rejected; an
+       inside range's bounds are read alike.
    * - ``command-base``
      - ``xtce``
      - A ``CommandContainer`` without a ``BaseContainer`` doesn't extend
@@ -5567,6 +5591,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
+   * -
+     - ``reject``
+     - A ``CommandContainer`` without a ``BaseContainer`` in a meta-
+       command with a ``BaseMetaCommand`` is rejected.
    * - ``name-scope``
      - ``upward``
      - An unqualified name is looked up in its SpaceSystem, then in each
@@ -5574,6 +5602,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``local``
      - It is looked up in its SpaceSystem alone, as the schema says.
+   * -
+     - ``reject``
+     - A name found only in an enclosing SpaceSystem is rejected.
    * - ``repeat-count``
      - ``xtce``
      - A ``RepeatEntry`` ``Count`` is the number of entries
@@ -5581,6 +5612,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is the number of repeats after the first, so 0 is one entry.
+   * -
+     - ``reject``
+     - Every ``RepeatEntry`` is rejected, as the readings differ by one
+       on every count.
    * - ``range-form``
      - ``outside``
      - An alarm range without a ``rangeForm`` is of the outside form, as
@@ -5588,6 +5623,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``inside``
      - It is of the inside form, as the Element Description has it.
+   * -
+     - ``reject``
+     - An alarm range without a ``rangeForm`` is rejected.
    * - ``instance-zero``
      - ``last``
      - A ``ParameterInstanceRef``'s instance 0 is the value decoded last
@@ -5595,6 +5633,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
+   * -
+     - ``reject``
+     - A ``ParameterInstanceRef`` of instance 0 to a value the packet
+       holds more than once before it is rejected.
    * - ``rounding``
      - ``yamcs``
      - A value through a calibrator is rounded half up, with negatives 0
@@ -5604,6 +5646,13 @@ The issues, each with its resolutions, the default first:
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
+   * -
+     - ``reject``
+     - A float held as an integer without a calibrator is rejected; so
+       is a calibrated value whose raw integer encoding can be negative,
+       and a calibrated integer whose value can be negative, worked out
+       exactly for a polynomial calibrator over the raw values, and
+       assumed of any other calibrator.
    * - ``valid-range``
      - ``runtime-error``
      - Decoding refuses a value outside its type's ``ValidRange`` (an
@@ -5611,6 +5660,12 @@ The issues, each with its resolutions, the default first:
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
+   * -
+     - ``reject``
+     - A type whose encoding can hold a value outside its ``ValidRange``
+       is rejected: worked out for an integer, and for a float held as
+       an integer without a calibrator; a float encoding, which holds
+       NaN, and a calibrated float always are.
    * - ``unlisted-enum``
      - ``runtime-error``
      - Decoding and encoding refuse an enumerated value that no label
@@ -5619,6 +5674,10 @@ The issues, each with its resolutions, the default first:
      - ``accept``
      - Both take it: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
+   * -
+     - ``reject``
+     - An enumerated type whose encoding can hold a value that no label
+       lists is rejected.
    * - ``calibration-precision``
      - ``libm``
      - An elementary function -- a power, a logarithm, a trigonometric
@@ -5648,6 +5707,10 @@ The issues, each with its resolutions, the default first:
        copy, and is never a field: the generated code has no member for
        it and the run-time codec no slot, whose lookup says what fixes
        it; a value whose size or count it gives has the size it gives.
+   * -
+     - ``reject``
+     - A value an argument assignment fixes in a conditional or repeated
+       copy of an included container is rejected.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
@@ -5656,6 +5719,11 @@ The issues, each with its resolutions, the default first:
      - ``runtime-error``
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
+   * -
+     - ``reject``
+     - A packet in which a location may place an entry back over bits
+       already placed is rejected, worked out from positions that don't
+       depend on the data, and assumed where they do.
    * - ``end-self-sized``
      - ``reject``
      - An entry whose size only decoding it tells, such as a terminated
@@ -5699,6 +5767,11 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * -
+     - ``reject``
+     - An ``AlarmMultiRanges`` that leaves a value its type can hold in
+       no range is rejected: for an integer, any value its encoding
+       holds; for a float, any value.
    * - ``min-conformance``
      - ``one``
      - An alarm without a ``minConformance`` leaves its alarm state after
@@ -5709,6 +5782,10 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * -
+     - ``reject``
+     - An alarm without a ``minConformance`` whose ``minViolations`` is
+       more than 1 is rejected.
    * - ``boolean-strings``
      - ``schema``
      - A boolean held as a string without ``oneStringValue`` or
@@ -5717,6 +5794,12 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is ``true`` or ``false``, as the Element Description says.
+   * -
+     - ``reject``
+     - A boolean held as a string without a ``oneStringValue`` or a
+       ``zeroStringValue`` is rejected, and so is a value written
+       ``True`` or ``False`` of a boolean type that gives no string for
+       it.
    * - ``string-sizes``
      - ``schema``
      - A fixed string with both a ``LeadingSize`` and a
@@ -5742,6 +5825,10 @@ The issues, each with its resolutions, the default first:
      - A number is a value, even where a label is that number, as an
        example in the Element Description (5.6.2) has it; anything else
        is a label.
+   * -
+     - ``reject``
+     - A value of an enumerated type written as a number is rejected,
+       unless it is a label whose own value is that number.
    * - ``compare-range``
      - ``reject``
      - A comparison's integer value outside what its field's encoding
@@ -5766,6 +5853,11 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * -
+     - ``reject``
+     - A comparison on an argument whose raw value isn't its value --
+       one with a calibrator, an enumeration, a boolean held as text, a
+       time -- is rejected.
    * - ``segment-order``
      - ``msb-first``
      - A value's segment of lowest ``order``, or without ``order`` its
@@ -5774,6 +5866,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lsb-first``
      - It holds its least significant bits.
+   * -
+     - ``reject``
+     - A value split into two or more segments is rejected.
    * - ``crc-direction``
      - ``cancel``
      - A CRC's ``direction="leastSignificantBitFirst"`` reflects the data
@@ -5786,6 +5881,10 @@ The issues, each with its resolutions, the default first:
      - ``override``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * -
+     - ``reject``
+     - A CRC with both a ``direction`` and ``reflectData="true"`` is
+       rejected; with only one of them, the readings agree.
    * - ``float-compare``
      - ``double``
      - A float is compared with the value written as doubles, so a
@@ -5797,6 +5896,10 @@ The issues, each with its resolutions, the default first:
        so a 32-bit float that holds ``0.1`` equals it. This is for a value
        compared as its field holds it: a raw value, or one without a
        calibrator. A value the encoding can't hold is refused.
+   * -
+     - ``reject``
+     - A float compared as its field holds it, with a value that field's
+       float encoding doesn't hold exactly, is rejected.
    * - ``enum-order``
      - ``reject``
      - ``<``, ``<=``, ``>`` and ``>=`` with a label that stands for more
@@ -5840,6 +5943,10 @@ The issues, each with its resolutions, the default first:
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
        or not its own does: no later context, nor the default, applies.
+   * -
+     - ``reject``
+     - A disabled context alarm followed by another context alarm, or in
+       a type with a ``DefaultAlarm``, is rejected.
    * - ``enum-overlap``
      - ``reject``
      - ``Enumeration`` ranges that overlap are refused as a mistake, as

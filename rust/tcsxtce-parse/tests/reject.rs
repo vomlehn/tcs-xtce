@@ -4,7 +4,7 @@
 
 mod xtce;
 
-use xtce::{mission, try_compile_with, Options};
+use xtce::{assert_rejected, assert_rejects, mission, resolved};
 
 /// Builds a mission whose container P holds a parameter X of type T.
 ///
@@ -31,34 +31,15 @@ fn one_param(types: &str, more: &str) -> String {
     )
 }
 
-/// Compiles a document with `--resolve-open` values.
-///
-/// # Arguments
-///
-/// * `text`    - The document.
-/// * `resolve` - The `--resolve-open` values.
-///
-/// # Returns
-///
-/// Nothing, or the error's text.
-fn resolved(text: &str, resolve: &'static str) -> Result<(), String> {
-    try_compile_with(&[text], &Options::resolving(resolve))
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
-/// Asserts that an issue's `reject` rejects a type, naming the issue,
-/// and that another, `fine`, is taken.
+/// Asserts that an issue's `reject` rejects one type and takes another.
 ///
 /// # Arguments
 ///
 /// * `bad`    - Types, T among them, that the readings differ on.
 /// * `fine`   - Types, T among them, that they agree on.
 /// * `reject` - The issue's `reject`, as `issue:reject`.
-fn assert_rejects(bad: &str, fine: &str, reject: &'static str) {
-    let got = resolved(&one_param(bad, ""), reject).unwrap_err();
-    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
-    assert_eq!(resolved(&one_param(fine, ""), reject), Ok(()), "{fine}");
+fn assert_rejects_types(bad: &str, fine: &str, reject: &'static str) {
+    assert_rejects(&one_param(bad, ""), &one_param(fine, ""), reject);
 }
 
 /// A string type T of 8-bit size tag.
@@ -81,7 +62,7 @@ fn string_t(attrs: &str) -> String {
 #[test]
 fn byte_order_mark_rejects_a_little_endian_marked_string() {
     // Big endian, both readings write it so (contradictory 1).
-    assert_rejects(
+    assert_rejects_types(
         &string_t(r#"encoding="UTF-16" byteOrder="leastSignificantByteFirst""#),
         &string_t(r#"encoding="UTF-16" byteOrder="mostSignificantByteFirst""#),
         "byte-order-mark:reject",
@@ -99,7 +80,7 @@ fn fixed_string_rejects_a_string_with_no_end_marked() {
             </StringParameterType>"#
         )
     };
-    assert_rejects(
+    assert_rejects_types(
         &fixed(""),
         &fixed("<TerminationChar>00</TerminationChar>"),
         "fixed-string:reject",
@@ -117,7 +98,7 @@ fn boolean_strings_rejects_where_a_default_string_is_needed() {
             </BooleanParameterType>"#
         )
     };
-    assert_rejects(
+    assert_rejects_types(
         &held(""),
         &held(r#" oneStringValue="on" zeroStringValue="off""#),
         "boolean-strings:reject",
@@ -133,10 +114,11 @@ fn boolean_strings_rejects_where_a_default_string_is_needed() {
             </RestrictionCriteria></BaseContainer></SequenceContainer>"#
         )
     };
-    let reject = "boolean-strings:reject";
-    let got = resolved(&one_param(int, &when("True")), reject).unwrap_err();
-    assert!(got.contains("boolean-strings:reject rejects it"), "{got}");
-    assert_eq!(resolved(&one_param(int, &when("true")), reject), Ok(()));
+    assert_rejects(
+        &one_param(int, &when("True")),
+        &one_param(int, &when("true")),
+        "boolean-strings:reject",
+    );
 }
 
 #[test]
@@ -155,7 +137,7 @@ fn base_type_rejects_what_the_two_inheritances_differ_on() {
         r#"{base}<IntegerParameterType name="T" baseType="B"
         initialValue="1"/>"#
     );
-    assert_rejects(&partial, &whole, "base-type:reject");
+    assert_rejects_types(&partial, &whole, "base-type:reject");
 }
 
 #[test]
@@ -169,13 +151,12 @@ fn valid_range_rejects_what_the_encoding_can_put_outside() {
             </IntegerParameterType>"#
         )
     };
-    assert_rejects(&int(100), &int(255), "valid-range:reject");
+    assert_rejects_types(&int(100), &int(255), "valid-range:reject");
     // A float encoding holds NaN, in no range.
     let float = r#"<FloatParameterType name="T"><FloatDataEncoding
         sizeInBits="32"/><ValidRange minInclusive="-1e300"
         maxInclusive="1e300"/></FloatParameterType>"#;
-    let got = resolved(&one_param(float, ""), "valid-range:reject");
-    assert!(got.is_err(), "{got:?}");
+    assert_rejected(&one_param(float, ""), "valid-range:reject");
 }
 
 #[test]
@@ -190,7 +171,7 @@ fn unlisted_enum_rejects_what_no_label_lists() {
     };
     let off = r#"<Enumeration value="0" label="OFF"/>"#;
     let on = r#"<Enumeration value="1" label="ON"/>"#;
-    assert_rejects(
+    assert_rejects_types(
         &one_bit(off),
         &one_bit(&format!("{off}{on}")),
         "unlisted-enum:reject",
@@ -224,14 +205,14 @@ fn rounding_rejects_only_values_the_readings_round_apart() {
     // Half up, or half away from zero (undefined 14): alike but for
     // negative values.
     let reject = "rounding:reject";
-    assert_rejects(
+    assert_rejects_types(
         &calibrated(&[(-10.0, 0), (1.0, 1)]),
         &calibrated(&[(10.0, 0), (1.0, 1)]),
         reject,
     );
     // (x - 100)^2 - 1 is -1 at 100, within the raw values; without the
     // -1 it is never negative.
-    assert_rejects(
+    assert_rejects_types(
         &calibrated(&[(9999.0, 0), (-200.0, 1), (1.0, 2)]),
         &calibrated(&[(10000.0, 0), (-200.0, 1), (1.0, 2)]),
         reject,
@@ -239,5 +220,255 @@ fn rounding_rejects_only_values_the_readings_round_apart() {
     // A float held as an integer is truncated, or rounded.
     let float = r#"<FloatParameterType name="T"><IntegerDataEncoding
         sizeInBits="8"/></FloatParameterType>"#;
-    assert!(resolved(&one_param(float, ""), reject).is_err());
+    assert_rejected(&one_param(float, ""), reject);
+}
+
+/// Builds a mission whose container P holds entries.
+///
+/// # Arguments
+///
+/// * `types`   - The XML of the parameter types.
+/// * `params`  - The XML of the parameters.
+/// * `entries` - P's entries.
+/// * `enc`     - P's BinaryEncoding, or nothing.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn packet(types: &str, params: &str, entries: &str, enc: &str) -> String {
+    mission(
+        &format!(
+            r#"
+            <ParameterTypeSet>{types}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="P">{enc}<EntryList>
+              {entries}</EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Unsigned integer types of 4, 8 and 16 bits: U4, U8 and U16.
+const UINTS: &str = r#"
+    <IntegerParameterType name="U4" signed="false">
+      <IntegerDataEncoding sizeInBits="4"/></IntegerParameterType>
+    <IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <IntegerParameterType name="U16" signed="false">
+      <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>"#;
+
+/// Parameters A and K of type U8, and W of type U16.
+const PARAMS: &str = r#"<Parameter name="A" parameterTypeRef="U8"/>
+    <Parameter name="K" parameterTypeRef="U8"/>
+    <Parameter name="W" parameterTypeRef="U16"/>"#;
+
+/// Builds an entry for a parameter, perhaps with a location.
+///
+/// # Arguments
+///
+/// * `name` - The parameter's name.
+/// * `from` - The location's referenceLocation, or nothing for none.
+/// * `bits` - The location's offset in bits.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn entry(name: &str, from: &str, bits: i64) -> String {
+    let loc = if from.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#"<LocationInContainerInBits referenceLocation="{from}">
+            <FixedValue>{bits}</FixedValue></LocationInContainerInBits>"#
+        )
+    };
+    format!(
+        r#"<ParameterRefEntry parameterRef="{name}">{loc}</ParameterRefEntry>"#
+    )
+}
+
+#[test]
+fn crc_direction_rejects_a_crc_with_both_given() {
+    // A direction and reflectData combine three ways (undefined 51): with
+    // reflectData true and either direction the readings differ.
+    let crc = |attrs: &str| {
+        packet(
+            UINTS,
+            PARAMS,
+            &(entry("A", "", 0) + &entry("K", "", 0)),
+            &format!(
+                r#"<BinaryEncoding><ErrorDetectCorrect><CRC width="8"
+                parameterRef="K"{attrs}><Polynomial>07</Polynomial></CRC>
+                </ErrorDetectCorrect></BinaryEncoding>"#
+            ),
+        )
+    };
+    let reject = "crc-direction:reject";
+    for dir in ["leastSignificantBitFirst", "mostSignificantBitFirst"] {
+        assert_rejects(
+            &crc(&format!(r#" reflectData="true" direction="{dir}""#)),
+            &crc(&format!(r#" direction="{dir}""#)),
+            reject,
+        );
+    }
+    assert_eq!(resolved(&crc(r#" reflectData="true""#), reject), Ok(()));
+}
+
+#[test]
+fn segment_order_rejects_a_value_in_segments() {
+    // Which segment is the most significant (contradictory 20).
+    let seg = r#"<ParameterSegmentRefEntry parameterRef="W" sizeInBits="8"/>"#;
+    assert_rejects(
+        &packet(UINTS, PARAMS, &format!("{seg}{seg}"), ""),
+        &packet(UINTS, PARAMS, &entry("W", "", 0), ""),
+        "segment-order:reject",
+    );
+}
+
+#[test]
+fn enum_number_rejects_a_number_the_readings_read_apart() {
+    // A label or a value (contradictory 10): alike for a number that is
+    // a label of that value.
+    let types = format!(
+        r#"{UINTS}<EnumeratedParameterType name="E"><IntegerDataEncoding
+        sizeInBits="8"/><EnumerationList>
+        <Enumeration value="1" label="ON"/><Enumeration value="5" label="5"/>
+        <Enumeration value="6" label="7"/></EnumerationList>
+        </EnumeratedParameterType>"#
+    );
+    let when = |v: &str| {
+        mission(
+            &format!(
+                r#"<ParameterTypeSet>{types}</ParameterTypeSet>
+                <ParameterSet><Parameter name="X" parameterTypeRef="E"/>
+                </ParameterSet><ContainerSet>
+                <SequenceContainer name="P"><EntryList>{}</EntryList>
+                </SequenceContainer>
+                <SequenceContainer name="Q"><EntryList>{}</EntryList>
+                <BaseContainer containerRef="P"><RestrictionCriteria>
+                <Comparison parameterRef="X" value="{v}"/>
+                </RestrictionCriteria></BaseContainer></SequenceContainer>
+                </ContainerSet>"#,
+                entry("X", "", 0),
+                entry("X", "", 0)
+            ),
+            "",
+        )
+    };
+    let reject = "enum-number:reject";
+    for bad in ["1", "7"] {
+        assert_rejected(&when(bad), reject);
+    }
+    for fine in ["5", "ON"] {
+        assert_eq!(resolved(&when(fine), reject), Ok(()), "{fine}");
+    }
+}
+
+#[test]
+fn argument_calibrated_rejects_a_comparison_on_a_calibrated_argument() {
+    // Raw or calibrated by default (contradictory 38): alike for an
+    // argument whose raw value is its value.
+    let go = |cal: &str| {
+        mission(
+            "",
+            &format!(
+                r#"<ArgumentTypeSet>
+                <IntegerArgumentType name="T" signed="false">
+                  <IntegerDataEncoding sizeInBits="8">{cal}
+                  </IntegerDataEncoding></IntegerArgumentType>
+                <IntegerArgumentType name="U" signed="false">
+                  <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+                </ArgumentTypeSet>
+                <MetaCommandSet><MetaCommand name="Go"><ArgumentList>
+                  <Argument name="X" argumentTypeRef="T"/>
+                  <Argument name="Y" argumentTypeRef="U"/></ArgumentList>
+                <CommandContainer name="GoC"><EntryList>
+                  <ArgumentRefEntry argumentRef="X"/>
+                  <ArgumentRefEntry argumentRef="Y"><IncludeCondition>
+                    <Comparison value="50">
+                      <ArgumentInstanceRef argumentRef="X"/>
+                    </Comparison></IncludeCondition></ArgumentRefEntry>
+                </EntryList></CommandContainer></MetaCommand>
+                </MetaCommandSet>"#
+            ),
+        )
+    };
+    assert_rejects(
+        &go(r#"<DefaultCalibrator><PolynomialCalibrator>
+            <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator>"#),
+        &go(""),
+        "argument-calibrated:reject",
+    );
+}
+
+#[test]
+fn float_compare_rejects_a_value_the_field_holds_inexactly() {
+    // As a double, or at the field's precision (undefined 49): alike for
+    // a value the field holds exactly.
+    let when = |v: &str| {
+        packet(
+            r#"<FloatParameterType name="F"><FloatDataEncoding
+            sizeInBits="32"/></FloatParameterType>
+            <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#,
+            r#"<Parameter name="X" parameterTypeRef="F"/>
+            <Parameter name="Y" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"{}<ParameterRefEntry parameterRef="Y"><IncludeCondition>
+                <Comparison parameterRef="X" value="{v}"/></IncludeCondition>
+                </ParameterRefEntry>"#,
+                entry("X", "", 0)
+            ),
+            "",
+        )
+    };
+    assert_rejects(&when("0.1"), &when("0.5"), "float-compare:reject");
+}
+
+#[test]
+fn unused_bits_rejects_bits_no_entry_occupies() {
+    // Ignored or checked (undefined 6): a gap, padding to a size, or the
+    // bits after the last entry in its byte.
+    let reject = "unused-bits:reject";
+    let whole =
+        packet(UINTS, PARAMS, &(entry("A", "", 0) + &entry("K", "", 0)), "");
+    assert_eq!(resolved(&whole, reject), Ok(()));
+    let gap = entry("A", "", 0) + &entry("K", "previousEntry", 8);
+    assert_rejected(&packet(UINTS, PARAMS, &gap, ""), reject);
+    let nibble = r#"<Parameter name="N" parameterTypeRef="U4"/>"#;
+    assert_rejected(
+        &packet(UINTS, &format!("{PARAMS}{nibble}"), &entry("N", "", 0), ""),
+        reject,
+    );
+    let sized = r#"<BinaryEncoding><SizeInBits><FixedValue>32</FixedValue>
+        </SizeInBits></BinaryEncoding>"#;
+    assert_rejected(&packet(UINTS, PARAMS, &entry("A", "", 0), sized), reject);
+}
+
+#[test]
+fn overlap_rejects_entries_that_may_overlap() {
+    // Overwritten or refused (undefined 8).
+    let reject = "overlap:reject";
+    let back = entry("A", "", 0) + &entry("K", "previousEntry", -8);
+    let ahead = entry("A", "", 0) + &entry("K", "containerStart", 8);
+    let over = entry("W", "", 0) + &entry("K", "containerStart", 8);
+    assert_rejected(&packet(UINTS, PARAMS, &back, ""), reject);
+    assert_rejected(&packet(UINTS, PARAMS, &over, ""), reject);
+    assert_eq!(resolved(&packet(UINTS, PARAMS, &ahead, ""), reject), Ok(()));
+}
+
+#[test]
+fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
+    // A field the codec checks, or written by it alone (undefined 39).
+    // The demo missions have such copies; a packet without, none.
+    let reject = "included-assignment:reject";
+    for doc in [
+        include_str!("../../../tests/mission/demo-assigned.xtce"),
+        include_str!("../../../tests/mission/demo.xtce"),
+    ] {
+        assert_rejected(doc, reject);
+    }
+    let plain = packet(UINTS, PARAMS, &entry("A", "", 0), "");
+    assert_eq!(resolved(&plain, reject), Ok(()));
 }

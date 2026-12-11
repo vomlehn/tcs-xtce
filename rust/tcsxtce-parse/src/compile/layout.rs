@@ -425,6 +425,189 @@ pub fn check_aligned(
     Ok(())
 }
 
+/// Finds bits in a packet that may belong to no entry, which decoding
+/// ignores under one reading of undefined 6 and checks are zero under
+/// another: padding, gaps a location may leave, and the bits after the
+/// last entry in its byte. Data a transform algorithm makes is outside
+/// it.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// What such bits are, or `None` if there are none.
+pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
+    /// Finds padding or a gap in a list of items.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    ///
+    /// # Returns
+    ///
+    /// What it is, or `None`.
+    fn walk(items: &[Item]) -> Option<&'static str> {
+        for it in items {
+            let found = match it {
+                Item::Pad(_) | Item::Fill(_) | Item::TailPad(_) => {
+                    Some("padding")
+                }
+                // Only a move back from the previous entry's end, or
+                // none, leaves no gap.
+                Item::Seek(s) => match (&s.from_start, &s.offset) {
+                    (None, Count::Int(off))
+                        if !s.varies() && off - s.back <= 0 =>
+                    {
+                        None
+                    }
+                    _ => Some("a gap a location may leave"),
+                },
+                Item::EndSeek(_) | Item::NextSeek(_) | Item::TailSeek(_) => {
+                    Some("a gap a location may leave")
+                }
+                Item::Cond(c) => walk(&c.items),
+                _ => None,
+            };
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+    if let Some(w) = walk(items) {
+        return Some(w);
+    }
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    match walk_aligned(items, Some(0), &mut marks, "", recs) {
+        Ok(Some(0)) => None,
+        _ => Some("bits after the last entry in its byte"),
+    }
+}
+
+/// Says whether a packet's entries may overlap: whether a location the
+/// `overlap` issue governs may place an entry before the furthest bit
+/// already placed, found from the positions the items give when they
+/// don't depend on the data, and assumed when they do.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Whether they may.
+pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
+    /// Where the walk is.
+    struct State {
+        /// The position, when known.
+        pos: Option<i64>,
+        /// The furthest bit placed, when known.
+        end: Option<i64>,
+        /// Whether the position is the furthest bit placed.
+        at_end: bool,
+        /// Where each Mark is, when known.
+        marks: HashMap<i64, Option<i64>>,
+    }
+    /// Moves the position, keeping the furthest bit.
+    ///
+    /// # Arguments
+    ///
+    /// * `st`  - The state.
+    /// * `pos` - The new position.
+    fn go(st: &mut State, pos: Option<i64>) {
+        st.pos = pos;
+        st.end = if st.at_end {
+            pos
+        } else {
+            st.end.zip(pos).map(|(e, p)| e.max(p))
+        };
+    }
+    /// Walks items.
+    ///
+    /// # Arguments
+    ///
+    /// * `st`    - The state.
+    /// * `items` - The items.
+    /// * `recs`  - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Whether they may overlap.
+    fn walk(st: &mut State, items: &[Item], recs: &Records) -> bool {
+        for it in items {
+            match it {
+                Item::Seek(s) => {
+                    let base = match s.from_start {
+                        None => st.pos,
+                        Some(m) => st.marks.get(&m).copied().flatten(),
+                    };
+                    let delta = match s.offset {
+                        Count::Int(off) if !s.varies() => Some(off - s.back),
+                        _ => None,
+                    };
+                    let target = base.zip(delta).map(|(b, d)| b + d);
+                    // A Seek that always goes ahead fails at run time
+                    // under every reading.
+                    let fine = s.ahead
+                        || match s.from_start {
+                            None => st.at_end && delta.is_some_and(|d| d >= 0),
+                            Some(_) => {
+                                target.zip(st.end).is_some_and(|(t, e)| t >= e)
+                            }
+                        };
+                    if !fine {
+                        return true;
+                    }
+                    st.at_end = true;
+                    go(st, target);
+                }
+                Item::Mark(m) => {
+                    st.marks.insert(m.id, st.pos);
+                }
+                Item::Value(v) => {
+                    let bits = if v.assembled != 0 {
+                        Some(0)
+                    } else {
+                        fixed_bits(&v.local.get(recs).vt().clone())
+                    };
+                    go(st, st.pos.zip(bits).map(|(p, b)| p + b));
+                }
+                Item::Cond(c) => {
+                    let (pos, at_end) = (st.pos, st.at_end);
+                    if walk(st, &c.items, recs) {
+                        return true;
+                    }
+                    if st.pos != pos {
+                        st.at_end = st.at_end && at_end;
+                        go(st, None);
+                    }
+                }
+                Item::Fill(_) | Item::TailSeek(_) | Item::Transform(_) => {
+                    st.at_end = true;
+                    go(st, None);
+                }
+                Item::Fixed(f) if f.varies() => go(st, None),
+                other => {
+                    let b = own_bits(other, recs);
+                    go(st, st.pos.map(|p| p + b));
+                }
+            }
+        }
+        false
+    }
+    let mut st = State {
+        pos: Some(0),
+        end: Some(0),
+        at_end: true,
+        marks: HashMap::from([(0, Some(0))]),
+    };
+    walk(&mut st, items, recs)
+}
+
 /// Checks a list of items for `check_aligned`, and records where its
 /// Marks are.
 ///
@@ -669,4 +852,56 @@ pub fn tree(vt: &std::sync::Arc<VType>) -> Vec<std::sync::Arc<VType>> {
     }
     out.push(vt.clone());
     out
+}
+
+impl super::Compiler<'_> {
+    /// Rejects a concrete packet whose entries may overlap, as
+    /// `overlap:reject` asks (see [`may_overlap`]), or that may have bits
+    /// no entry occupies, as `unused-bits:reject` asks (see
+    /// [`unused_bits`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet's node.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it is rejected.
+    pub(super) fn reject_layout(
+        &self,
+        node: &crate::dump::Shared<crate::model::Node>,
+        where_: &str,
+    ) -> Result<()> {
+        if node.get(&self.recs).abstract_ {
+            return Ok(());
+        }
+        let items = node.all_items(&self.recs);
+        if self.resolve.is("overlap", "reject")
+            && may_overlap(&items, &self.recs)
+        {
+            return crate::resolve::rejected(
+                "overlap",
+                where_,
+                "a location in it may place an entry back over bits \
+                 already placed, which overwrites them by one reading and \
+                 fails by another (undefined 8)",
+            );
+        }
+        if !self.resolve.is("unused-bits", "reject") {
+            return Ok(());
+        }
+        match unused_bits(&items, &self.recs) {
+            Some(what) => crate::resolve::rejected(
+                "unused-bits",
+                where_,
+                &format!(
+                    "it may have {what}, bits no entry occupies, which \
+                     decoding ignores by one reading and requires to be \
+                     zero by another (undefined 6)"
+                ),
+            ),
+            None => Ok(()),
+        }
+    }
 }

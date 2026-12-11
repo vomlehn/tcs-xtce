@@ -5560,6 +5560,12 @@ after a byte order mark that says so (<a class="reference external" href="xtce-i
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> or <tt class="docutils literal"><span class="pre">UTF-32</span></tt> string with a
+<tt class="docutils literal">leastSignificantByteFirst</tt> <tt class="docutils literal">byteOrder</tt> is rejected; big
+endian, both write it alike.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">charset</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
@@ -5594,6 +5600,13 @@ leave and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
 checked.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A packet that may have bits no entry occupies is rejected:
+padding to a size, a gap a location may leave, and bits after the
+last entry in its byte. Where that depends on the data, it is
+assumed.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">fixed-string</span></tt></td>
 <td><tt class="docutils literal">field</tt></td>
 <td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
@@ -5607,6 +5620,11 @@ writes it (<a class="reference external" href="xtce-issues.html#contradictory-73
 <td>It ends at its first zero byte, as the schema's default
 <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
 is written followed by a zero.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed-size string with neither a <tt class="docutils literal">TerminationChar</tt> nor a
+<tt class="docutils literal">LeadingSize</tt> is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
@@ -5623,6 +5641,12 @@ the base type's one by one, and an empty enumeration list, which
 inherits the base type's. A data encoding where the base type has
 none is allowed.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A type is rejected where it inherits from its <tt class="docutils literal">baseType</tt>
+differently under the two readings: both are worked out and
+compared.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>Outside, an alarm range's inclusive bound is in alarm, its
@@ -5634,6 +5658,11 @@ exclusive one normal, as the Element Description's example has it
 <td>The bounds are the normal values', as Yamcs reads them: an
 inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm range of the outside form with a bound is rejected; an
+inside range's bounds are read alike.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">xtce</tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend
@@ -5644,6 +5673,11 @@ says (<a class="reference external" href="xtce-issues.html#contradictory-25">con
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>It does, as Yamcs reads it.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> in a meta-
+command with a <tt class="docutils literal">BaseMetaCommand</tt> is rejected.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
 <td><tt class="docutils literal">upward</tt></td>
 <td>An unqualified name is looked up in its SpaceSystem, then in each
@@ -5652,6 +5686,10 @@ enclosing one, as the Element Description says (<a class="reference external" hr
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">local</tt></td>
 <td>It is looked up in its SpaceSystem alone, as the schema says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A name found only in an enclosing SpaceSystem is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">xtce</tt></td>
@@ -5662,6 +5700,11 @@ enclosing one, as the Element Description says (<a class="reference external" hr
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>It is the number of repeats after the first, so 0 is one entry.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every <tt class="docutils literal">RepeatEntry</tt> is rejected, as the readings differ by one
+on every count.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">range-form</span></tt></td>
 <td><tt class="docutils literal">outside</tt></td>
 <td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is of the outside form, as
@@ -5671,6 +5714,10 @@ the schema has it (<a class="reference external" href="xtce-issues.html#contradi
 <td><tt class="docutils literal">inside</tt></td>
 <td>It is of the inside form, as the Element Description has it.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is rejected.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">last</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
@@ -5679,6 +5726,11 @@ the schema has it (<a class="reference external" href="xtce-issues.html#contradi
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">first</tt></td>
 <td>It is the first in the packet, as the schema has it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ParameterInstanceRef</tt> of instance 0 to a value the packet
+holds more than once before it is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal">rounding</tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -5691,6 +5743,14 @@ Yamcs does (<a class="reference external" href="xtce-issues.html#undefined-14">u
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
 <td>Every one is rounded half away from zero, as tcs-xtce did before.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A float held as an integer without a calibrator is rejected; so
+is a calibrated value whose raw integer encoding can be negative,
+and a calibrated integer whose value can be negative, worked out
+exactly for a polynomial calibrator over the raw values, and
+assumed of any other calibrator.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding refuses a value outside its type's <tt class="docutils literal">ValidRange</tt> (an
@@ -5699,6 +5759,13 @@ argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docu
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
 <td>Decoding takes it; encoding still refuses it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A type whose encoding can hold a value outside its <tt class="docutils literal">ValidRange</tt>
+is rejected: worked out for an integer, and for a float held as
+an integer without a calibrator; a float encoding, which holds
+NaN, and a calibrated float always are.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
@@ -5709,6 +5776,11 @@ lists with <tt class="docutils literal">InvalidValue</tt> (<a class="reference e
 <td><tt class="docutils literal">accept</tt></td>
 <td>Both take it: the generated code keeps the raw
 value, and the run-time codec's Python <tt class="docutils literal">decode</tt> gives its number.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An enumerated type whose encoding can hold a value that no label
+lists is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">libm</tt></td>
@@ -5744,6 +5816,11 @@ copy, and is never a field: the generated code has no member for
 it and the run-time codec no slot, whose lookup says what fixes
 it; a value whose size or count it gives has the size it gives.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A value an argument assignment fixes in a conditional or repeated
+copy of an included container is rejected.</td>
+</tr>
 <tr><td><tt class="docutils literal">overlap</tt></td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
@@ -5753,6 +5830,12 @@ encoding, and reads them again when decoding (<a class="reference external" href
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Placing an entry before the end of the one before it fails with
 <tt class="docutils literal">BadPosition</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A packet in which a location may place an entry back over bits
+already placed is rejected, worked out from positions that don't
+depend on the data, and assumed where they do.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">end-self-sized</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -5805,6 +5888,12 @@ says is &quot;non-normal&quot;, is at watch (<a class="reference external" href=
 <td>It is at that level. Normal isn't offered, as the schema says
 such a value isn't normal.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">AlarmMultiRanges</tt> that leaves a value its type can hold in
+no range is rejected: for an integer, any value its encoding
+holds; for a float, any value.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">min-conformance</span></tt></td>
 <td><tt class="docutils literal">one</tt></td>
 <td>An alarm without a <tt class="docutils literal">minConformance</tt> leaves its alarm state after
@@ -5817,6 +5906,11 @@ such a value isn't normal.</td>
 schema's annotation says, and as XTCE 1.2, which has no default,
 has it.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm without a <tt class="docutils literal">minConformance</tt> whose <tt class="docutils literal">minViolations</tt> is
+more than 1 is rejected.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-strings</span></tt></td>
 <td><tt class="docutils literal">schema</tt></td>
 <td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
@@ -5826,6 +5920,13 @@ the schema says (<a class="reference external" href="xtce-issues.html#contradict
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A boolean held as a string without a <tt class="docutils literal">oneStringValue</tt> or a
+<tt class="docutils literal">zeroStringValue</tt> is rejected, and so is a value written
+<tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt> of a boolean type that gives no string for
+it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-sizes</span></tt></td>
 <td><tt class="docutils literal">schema</tt></td>
@@ -5857,6 +5958,11 @@ text say; a number that is no label is refused.</td>
 example in the Element Description (5.6.2) has it; anything else
 is a label.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A value of an enumerated type written as a number is rejected,
+unless it is a label whose own value is that number.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A comparison's integer value outside what its field's encoding
@@ -5885,6 +5991,12 @@ as for a parameter, as the schema says (<a class="reference external" href="xtce
 Element Description (3.4.3.2.6) says of command parameters.
 Parameters, and an algorithm's inputs, are read as before.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A comparison on an argument whose raw value isn't its value --
+one with a calibrator, an enumeration, a boolean held as text, a
+time -- is rejected.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">segment-order</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">msb-first</span></tt></td>
 <td>A value's segment of lowest <tt class="docutils literal">order</tt>, or without <tt class="docutils literal">order</tt> its
@@ -5894,6 +6006,10 @@ first in the document, holds its most significant bits
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
 <td>It holds its least significant bits.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A value split into two or more segments is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">cancel</tt></td>
@@ -5910,6 +6026,11 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
 and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A CRC with both a <tt class="docutils literal">direction</tt> and <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is
+rejected; with only one of them, the readings agree.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-compare</span></tt></td>
 <td><tt class="docutils literal">double</tt></td>
 <td>A float is compared with the value written as doubles, so a
@@ -5922,6 +6043,11 @@ encoding holds, as the schema's &quot;truncated&quot; to its size may mean,
 so a 32-bit float that holds <tt class="docutils literal">0.1</tt> equals it. This is for a value
 compared as its field holds it: a raw value, or one without a
 calibrator. A value the encoding can't hold is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A float compared as its field holds it, with a value that field's
+float encoding doesn't hold exactly, is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -5975,6 +6101,11 @@ match is the one that holds, as an empty definition
 <td><tt class="docutils literal">reached</tt></td>
 <td>It disables it whenever no earlier context's match holds, whether
 or not its own does: no later context, nor the default, applies.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A disabled context alarm followed by another context alarm, or in
+a type with a <tt class="docutils literal">DefaultAlarm</tt>, is rejected.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

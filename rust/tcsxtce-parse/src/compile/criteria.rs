@@ -584,6 +584,18 @@ pub fn instance_of(
             if n > 1 { "s" } else { "" }
         ));
     }
+    if instance == 0 && found.len() > 1 && res.is("instance-zero", "reject") {
+        return crate::resolve::rejected(
+            "instance-zero",
+            where_,
+            &format!(
+                "instance 0 of {key}, which the packet holds {} times \
+                 before it, is the last of them by one reading and the \
+                 first by another (contradictory 28)",
+                found.len()
+            ),
+        );
+    }
     if instance == 0 && res.is("instance-zero", "first") {
         return Ok(Some(*found[found.len() - 1]));
     }
@@ -687,8 +699,7 @@ pub fn literal(
         "float" => {
             // XTCE gives a time's value as an xs:duration or an
             // xs:dateTime, never as a number.
-            let time = vt.doc.starts_with("relative time, seconds ")
-                || vt.doc.starts_with("absolute time, seconds ");
+            let time = is_time(vt);
             let v = match time_literal(vt, s, text, where_, vx.leap)? {
                 Some(v) => v,
                 None if time => return bad(),
@@ -707,6 +718,23 @@ pub fn literal(
             let rule = vx.resolve.get("enum-number");
             let label = vt.labels.iter().find(|l| l.label == s);
             let number = xs_integer(s);
+            // Alike only where the number is a label of that same value.
+            let agreed = label.is_some_and(|l| {
+                number.as_ref() == Some(&BigInt::from(l.value))
+            });
+            if rule == "reject" && number.is_some() && !agreed {
+                return crate::resolve::rejected(
+                    "enum-number",
+                    where_,
+                    &format!(
+                        "value {} of enumerated type {} is a number, which \
+                         is a label by one reading and a value by another \
+                         (contradictory 10)",
+                        repr(text),
+                        vt.key
+                    ),
+                );
+            }
             if let (Some(l), false) =
                 (label, rule == "value-first" && number.is_some())
             {
@@ -850,6 +878,21 @@ pub enum RawForm {
     /// on an integer encoding, or a boolean on one. The type is the raw
     /// value's (see [`VType::raw_type`]).
     Kept(Arc<VType>),
+}
+
+/// Says whether a type is a time's: seconds, written in the document as
+/// an xs:duration or an xs:dateTime.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is.
+fn is_time(vt: &VType) -> bool {
+    vt.doc.starts_with("relative time, seconds ")
+        || vt.doc.starts_with("absolute time, seconds ")
 }
 
 /// Says how a comparison with `useCalibratedValue` false reads a value.
@@ -2408,6 +2451,23 @@ impl Compiler<'_> {
         // the schema's "truncated" to its size may mean (undefined 49).
         let value = match (&value, field.map(|f| &f.enc)) {
             (Lit::Float(y), Some(Encoding::Float(e)))
+                if self.resolve.is("float-compare", "reject")
+                    && crate::dynxtce::interp::float_held(e, *y)
+                        != Some(*y) =>
+            {
+                return crate::resolve::rejected(
+                    "float-compare",
+                    where_,
+                    &format!(
+                        "value {} isn't one the float encoding of {pkey} \
+                         holds exactly, so it is compared as a double by \
+                         one reading and at the encoding's precision by \
+                         another (undefined 49)",
+                        repr(text)
+                    ),
+                );
+            }
+            (Lit::Float(y), Some(Encoding::Float(e)))
                 if self.resolve.is("float-compare", "encoded") =>
             {
                 match crate::dynxtce::interp::float_held(e, *y) {
@@ -2525,6 +2585,26 @@ impl Compiler<'_> {
         // arguments, raw unless it is false (contradictory 38).
         let reversed =
             r.arg && self.resolve.is("argument-calibrated", "green-book");
+        // The readings differ for a value whose raw value isn't the value
+        // itself, written alike.
+        if r.arg && self.resolve.is("argument-calibrated", "reject") {
+            let same =
+                matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held))
+                    && vt.kind != "enum"
+                    && !is_time(&vt);
+            if !same {
+                return crate::resolve::rejected(
+                    "argument-calibrated",
+                    where_,
+                    &format!(
+                        "a comparison on argument {name}, whose raw value \
+                         differs from its calibrated one, reads one of them \
+                         by one reading of useCalibratedValue and the other \
+                         by another (contradictory 38)"
+                    ),
+                );
+            }
+        }
         let raw = if (r.calibrated == Some(false)) != reversed {
             Some(raw_form(&vt, &name, where_)?)
         } else {

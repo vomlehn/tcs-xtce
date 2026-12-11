@@ -998,6 +998,19 @@ impl<'a> Compiler<'a> {
                 },
             );
             segs.groups[gi].3.push((seg, order, k));
+            if segs.groups[gi].3.len() > 1
+                && self.resolve.is("segment-order", "reject")
+            {
+                return crate::resolve::rejected(
+                    "segment-order",
+                    where_,
+                    &format!(
+                        "{r} is split into segments, and which of them \
+                         holds its most significant bits is read both ways \
+                         (contradictory 20)"
+                    ),
+                );
+            }
             let got: i64 = segs.groups[gi]
                 .3
                 .iter()
@@ -2275,6 +2288,15 @@ impl<'a> Compiler<'a> {
                 // Checked by the copy's entries when the condition holds.
                 Item::Require(_) if optional => {}
                 Item::Require(r) => {
+                    if r.fixes
+                        && self.resolve.is("included-assignment", "reject")
+                    {
+                        return crate::resolve::rejected(
+                            "included-assignment",
+                            what,
+                            super::mission::INCLUDED_ASSIGNMENT,
+                        );
+                    }
                     let mut crit = Vec::new();
                     let fixing = r.fixes
                         && self.resolve.is("included-assignment", "fixed");
@@ -2987,6 +3009,7 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
+        self.reject_layout(node, &where_)?;
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
