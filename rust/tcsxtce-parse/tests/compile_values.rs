@@ -712,19 +712,49 @@ fn aggregate_nested_members() {
 }
 
 #[test]
-fn aggregate_rejected() {
-    let cases = [(
-        aggregate("A", &[("Bytes", "Blob")]) + &blob("1"),
-        "member Bytes has a size that another value gives",
-    )];
-    for (types, message) in cases {
-        let msg = unsupported(&aggregate_mission(
-            &types,
-            &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
-                + AGG_ONLY),
-        ));
-        assert!(msg.contains(message), "{msg:?} does not say {message:?}");
-    }
+fn aggregate_size_from_outside() {
+    // A member sized by a value outside the aggregate is bound where the
+    // aggregate is used, to the value decoded before it.
+    let types = aggregate("A", &[("Bytes", "Blob")]) + &blob("8");
+    let m = compile(&aggregate_mission(
+        &types,
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string() + AGG_ONLY),
+    ));
+    let Encoding::Aggregate(a) = &field_vt(&m, 1).enc else {
+        panic!("not an aggregate");
+    };
+    let d = a.members[0].vtype.dyn_size().expect("a size from N");
+    assert_eq!((d.member.as_deref(), d.local.is_some()), (None, true));
+    // Its storage is the type's, the same wherever the aggregate is used.
+    let Encoding::Binary(b) = &a.members[0].vtype.enc else {
+        panic!("not binary");
+    };
+    assert_eq!(b.bits, MAX_FIELD_BITS);
+    // A DiscreteLookupList on N, bound the same way.
+    let looked = aggregate("A", &[("Bytes", "Blob")])
+        + r#"<BinaryParameterType name="Blob"><BinaryDataEncoding>
+        <SizeInBits><DiscreteLookupList defaultValue="0">
+        <DiscreteLookup value="16"><Comparison parameterRef="N" value="1"/>
+        </DiscreteLookup></DiscreteLookupList></SizeInBits>
+        </BinaryDataEncoding></BinaryParameterType>"#;
+    let m = compile(&aggregate_mission(
+        &looked,
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string() + AGG_ONLY),
+    ));
+    let Encoding::Aggregate(a) = &field_vt(&m, 1).enc else {
+        panic!("not an aggregate");
+    };
+    let d = a.members[0].vtype.dyn_size().expect("a size from a lookup");
+    assert!(d.lookup.is_some());
+    // Without N before it, there is nothing to size it.
+    let msg = unsupported(&aggregate_mission(&types, AGG_ONLY));
+    assert!(
+        msg.contains(
+            "size or count from /Sat/N, which is not decoded \
+                          before it"
+        ),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -748,10 +778,13 @@ fn aggregate_size_from_an_earlier_member() {
         (d.member.as_deref(), d.local.is_none(), d.max),
         (Some("n"), true, 255)
     );
-    // Only earlier members count.
+    // Only earlier members count: a later N is a parameter's name.
     let types = aggregate("A", &[("Data", "Blob"), ("N", "U8")]) + &blob("8");
     let msg = unsupported(&aggregate_mission(&types, AGG_ONLY));
-    assert!(msg.contains("N is not an earlier member"), "{msg}");
+    assert!(
+        msg.contains("from /Sat/N, which is not decoded before it"),
+        "{msg}"
+    );
 }
 
 #[test]

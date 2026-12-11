@@ -1349,8 +1349,10 @@ counted by its argument <tt class="docutils literal">Leg.Count</tt>. Criteria us
 of the aggregate, as Yamcs reads it. Each value of the aggregate then
 uses its own member: in the demo, each <tt class="docutils literal">BatchType</tt> in <tt class="docutils literal">Batches</tt> has
 a <tt class="docutils literal">Size</tt> that counts its <tt class="docutils literal">Values</tt>. The member's name wins over a
-parameter or argument with the same name, and other references from
-inside an aggregate are not supported.</p>
+parameter or argument with the same name. Any other reference from
+inside an aggregate type, and a <tt class="docutils literal">DiscreteLookupList</tt>, reads the values
+decoded before the aggregate where it is used, as for a value outside
+one: the demo's <tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt>.</p>
 <p>When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
 field of the generated struct. Criteria, locations and lookups may read
@@ -2717,9 +2719,15 @@ container or meta-command, <tt class="docutils literal"><span class="pre">--skip
 it; on a <tt class="docutils literal">SpaceSystem</tt>, which would change every packet, it always
 fails the run.</dd>
 <dt>Aggregates</dt>
-<dd><p class="first">Members of any supported type except the aggregate itself, arrays,
-and values whose size another value gives, unless that value is an
-earlier member of the same aggregate.
+<dd><p class="first">Members of any supported type except the aggregate itself and
+arrays. A member's size may come from another value: a reference to
+an earlier member's name means that member of the same aggregate
+value, as Yamcs reads it; any other reference, and a
+<tt class="docutils literal">DiscreteLookupList</tt>, is to the values of the packet decoded before
+the aggregate, bound where the aggregate is used, as the demo's
+<tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt> and its <tt class="docutils literal">Pick</tt>
+by a lookup on <tt class="docutils literal">OuterKind</tt>. Each use of the aggregate holds such a
+member in the room its type gives it.
 Criteria, lookups and sizes can refer to a member with XTCE's dot
 syntax (<tt class="docutils literal"><span class="pre">parameterRef=&quot;RouteHdr.Count&quot;</span></tt>, also nested, as in
 <tt class="docutils literal">P.a.b</tt>, and in <tt class="docutils literal">argumentRef</tt>), but not to a whole aggregate. A
@@ -4164,9 +4172,6 @@ codec's work is listed last, not ranked.</p>
 <dd><ul class="first last simple">
 <li>Transformed binary data whose size another value gives, and an
 included transformed container whose size varies.</li>
-<li>An aggregate member whose size comes from a <tt class="docutils literal">DiscreteLookupList</tt>
-or from a value other than an earlier member, and a reference from
-inside an aggregate to anything else.</li>
 <li>An <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>,
 <tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce
 applies no leap seconds.</li>
