@@ -194,10 +194,10 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
     };
     // Refused as invalid, so the mission is not read at all, rather
     // than read with P listed as unsupported.
-    let e = Mission::read_from_opts([text.as_bytes()], &opts)
-        .err()
-        .expect("refused as invalid")
-        .to_string();
+    let Err(e) = Mission::read_from_opts([text.as_bytes()], &opts) else {
+        panic!("read, where it should be refused as invalid");
+    };
+    let e = e.to_string();
     assert!(
         e.contains("every copy would place it on the same bits"),
         "{e}"
