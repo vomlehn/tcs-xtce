@@ -13,6 +13,17 @@ use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::leap::{civil_from_days, days_from_civil, LeapTable};
+use crate::resolve::Resolutions;
+
+/// What reading a value written in a document needs besides its type.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueRules<'a> {
+    /// The leap seconds, for a time counted from the TAI, GPS or J2000
+    /// epochs.
+    pub leap: &'a LeapTable,
+    /// How each issue XTCE leaves open is resolved.
+    pub resolve: &'a Resolutions,
+}
 use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
@@ -622,8 +633,7 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// * `text`   - The value as written.
 /// * `raw`    - Whether it is a raw value, which is an integer.
 /// * `where_` - Where it is written, for error messages.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -640,7 +650,7 @@ pub fn literal(
     text: &str,
     raw: bool,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Lit> {
     let s = text.trim();
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -679,7 +689,7 @@ pub fn literal(
             // xs:dateTime, never as a number.
             let time = vt.doc.starts_with("relative time, seconds ")
                 || vt.doc.starts_with("absolute time, seconds ");
-            let v = match time_literal(vt, s, text, where_, leap)? {
+            let v = match time_literal(vt, s, text, where_, vx.leap)? {
                 Some(v) => v,
                 None if time => return bad(),
                 None => match crate::pyparse::float(s) {
@@ -691,12 +701,30 @@ pub fn literal(
             Ok(Lit::Float(v))
         }
         "enum" => {
-            if let Some(l) = vt.labels.iter().find(|l| l.label == s) {
+            // The schema and the Element Description give a label; one
+            // of the Element Description's examples a value
+            // (contradictory 10).
+            let rule = vx.resolve.get("enum-number");
+            let label = vt.labels.iter().find(|l| l.label == s);
+            let number = xs_integer(s);
+            if let (Some(l), false) =
+                (label, rule == "value-first" && number.is_some())
+            {
                 return Ok(Lit::Int(l.value.into()));
             }
-            let Some(v) = xs_integer(s) else {
+            let Some(v) = number else {
                 return bad();
             };
+            if rule == "label" {
+                return invalid(format!(
+                    "{where_}: value {} is not a label of type {}, and XTCE \
+                     gives an enumeration's value as one of its labels; \
+                     write the label, or give --resolve-open \
+                     enum-number:label-first to take a number as a value",
+                    repr(text),
+                    vt.key
+                ));
+            }
             if !vt.labels.iter().any(|l| {
                 BigInt::from(l.value) <= v
                     && v <= BigInt::from(l.value.max(l.max_value))
@@ -957,8 +985,7 @@ fn c_unescape(text: &str, where_: &str) -> Result<String> {
 /// * `vt`     - The type of the value.
 /// * `value`  - The initialValue.
 /// * `where_` - What has it, for error messages.
-/// * `leap`   - The leap seconds, for a time counted from the TAI, GPS or
-///              J2000 epochs.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
@@ -972,7 +999,7 @@ pub fn initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Lit> {
     let here = format!("{where_}'s initialValue");
     if vt.kind == "array" || vt.kind == "aggregate" {
@@ -1016,7 +1043,7 @@ pub fn initial(
                 ))
             }
         };
-        let Lit::Bytes(v) = literal(vt, &text, false, &here, leap)? else {
+        let Lit::Bytes(v) = literal(vt, &text, false, &here, vx)? else {
             unreachable!("binary data's literal is bytes")
         };
         // Extra bits are truncated from the most significant end, as the
@@ -1035,7 +1062,7 @@ pub fn initial(
         }
         return Ok(Lit::Bytes(out));
     }
-    literal(vt, &text, false, &here, leap)
+    literal(vt, &text, false, &here, vx)
 }
 
 /// Reads an integer as a document writes one: an xs:integer, base 10
@@ -2208,7 +2235,19 @@ impl Compiler<'_> {
                 raw_literal(&vt, form, text, where_)?,
                 matches!(form, RawForm::Kept(_)),
             ),
-            None => (literal(&vt, text, false, where_, &self.leap)?, false),
+            None => (
+                literal(
+                    &vt,
+                    text,
+                    false,
+                    where_,
+                    ValueRules {
+                        leap: &self.leap,
+                        resolve: &self.resolve,
+                    },
+                )?,
+                false,
+            ),
         };
         let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels

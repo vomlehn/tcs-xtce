@@ -4866,7 +4866,8 @@ Types and encodings
 
     **An enumeration's value written as a number** (`contradictory 10`_).
     tcs-xtce takes a label, and otherwise reads the value as an integer,
-    so a label that is itself a number wins over the value.
+    so a label that is itself a number wins over the value;
+    ``--resolve-open enum-number`` chooses otherwise.
 11. .. _reading-contradictory-11:
 
     **A value too large for what it is compared with**
@@ -5676,6 +5677,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``refuse``
      - Either is refused as a mistake, as the Element Description says.
+   * - ``enum-number``
+     - ``label-first``
+     - A value of an enumerated type, written in a comparison, an
+       assignment or an ``initialValue``, is one of its labels, or else an
+       integer, one of its values (`contradictory 10`_). A label that is
+       itself a number wins over a value.
+   * -
+     - ``label``
+     - It must be a label, as the schema and the Element Description's
+       text say; a number that is no label is refused.
+   * -
+     - ``value-first``
+     - A number is a value, even where a label is that number, as an
+       example in the Element Description (5.6.2) has it; anything else
+       is a label.
 
 Documents written for other implementations
 -------------------------------------------

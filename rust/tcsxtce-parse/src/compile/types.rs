@@ -2,6 +2,7 @@
 //! arrays and aggregates, as the Python parser's `vtype` and what it
 //! calls make them.
 
+use super::criteria::ValueRules;
 use std::sync::Arc;
 
 use crate::generated as x;
@@ -718,7 +719,10 @@ impl Compiler<'_> {
                 &vt,
                 v,
                 &format!("type {}", qname(key)),
-                &self.leap,
+                ValueRules {
+                    leap: &self.leap,
+                    resolve: &self.resolve,
+                },
             )?);
         }
         let vt = Arc::new(vt);
@@ -1395,7 +1399,10 @@ impl Compiler<'_> {
                     &mt,
                     InitialValue::Text(v),
                     &format!("{where_}: member {}", m.name),
-                    &self.leap,
+                    ValueRules {
+                        leap: &self.leap,
+                        resolve: &self.resolve,
+                    },
                 )?),
                 None => mt.initial.clone(),
             };

@@ -5111,7 +5111,8 @@ the schema's &quot;any of which may be redefined&quot; has it for attributes.</p
 </li>
 <li><p id="reading-contradictory-10"><strong>An enumeration's value written as a number</strong> (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>).
 tcs-xtce takes a label, and otherwise reads the value as an integer,
-so a label that is itself a number wins over the value.</p>
+so a label that is itself a number wins over the value;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-number</span></tt> chooses otherwise.</p>
 </li>
 <li><p id="reading-contradictory-11"><strong>A value too large for what it is compared with</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>). tcs-xtce follows the annotations of the value
@@ -5791,6 +5792,24 @@ as the schema allows (<a class="reference external" href="xtce-issues.html#contr
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">refuse</tt></td>
 <td>Either is refused as a mistake, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">enum-number</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">label-first</span></tt></td>
+<td>A value of an enumerated type, written in a comparison, an
+assignment or an <tt class="docutils literal">initialValue</tt>, is one of its labels, or else an
+integer, one of its values (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>). A label that is
+itself a number wins over a value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">label</tt></td>
+<td>It must be a label, as the schema and the Element Description's
+text say; a number that is no label is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">value-first</span></tt></td>
+<td>A number is a value, even where a label is that number, as an
+example in the Element Description (5.6.2) has it; anything else
+is a label.</td>
 </tr>
 </tbody>
 </table>
