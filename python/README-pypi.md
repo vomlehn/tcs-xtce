@@ -30,6 +30,11 @@ through its library `libtcsxtce-parse`, compute the same digest.
 pip install tcsxtce
 ```
 
+**PyPI publication is pending.** Until tcsxtce is on PyPI, pip answers
+`No matching distribution found`; the Python packages come with
+tcs-xtce's `.deb` and RPM packages, from its
+[GitHub releases](https://github.com/vomlehn/tcs-xtce/releases).
+
 It needs Python 3.10 or later. Its wheels serve every Python from 3.10
 on; where there is no wheel for the platform, pip builds it from source,
 which needs a Rust toolchain. A program that only runs generated code
