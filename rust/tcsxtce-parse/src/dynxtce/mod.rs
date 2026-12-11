@@ -1109,7 +1109,10 @@ fn same_shape(own: &VType, bound: &VType) -> bool {
 /// that a packet binds it to with the most slots, of the shape of its
 /// own type: an array whose size another value gives has, as a packet
 /// binds it, the largest size that value allows, which its own type
-/// doesn't say.
+/// doesn't say. Among those with the most slots, the one that gives
+/// each string and binary value in it the most room, if one does, which
+/// the size another value gives such a value sets the same way. Values
+/// inside the copies of repeated containers count too.
 ///
 /// # Arguments
 ///
@@ -1118,48 +1121,125 @@ fn same_shape(own: &VType, bound: &VType) -> bool {
 ///
 /// # Returns
 ///
-/// The types, by the key of the parameter or argument.
+/// For each parameter's or argument's key: the type, its slots' room,
+/// and whether that room is at least every other binding's, each.
 fn widest_bound(
     nodes: &[Shared<Node>],
     recs: &Records,
-) -> std::collections::HashMap<String, (Arc<VType>, usize)> {
-    let mut out = std::collections::HashMap::new();
+) -> std::collections::HashMap<String, Widest> {
+    let mut out: std::collections::HashMap<String, Widest> =
+        std::collections::HashMap::new();
     for n in nodes {
-        for (_, l) in &n.get(recs).fields {
-            let l = l.get(recs);
-            let vt = l.vt();
-            let mut more = Vec::new();
-            if expand(&l.key, &[], vt, None, false, &mut more).is_err() {
+        for it in crate::model::walk_copies(&n.all_items(recs), recs) {
+            let crate::model::Item::Value(v) = it else {
                 continue;
-            }
-            let e = out.entry(l.key.clone()).or_insert((vt.clone(), 0));
-            if more.len() > e.1 {
-                *e = (vt.clone(), more.len());
+            };
+            let l = v.local.get(recs);
+            let vt = l.vt();
+            let Some(room) = rooms(&l.key, vt) else {
+                continue;
+            };
+            let Some(w) = out.get_mut(&l.key) else {
+                out.insert(l.key.clone(), (vt.clone(), room, true));
+                continue;
+            };
+            if room.len() > w.1.len() {
+                *w = (vt.clone(), room, true);
+            } else if room.len() == w.1.len() {
+                if covers(&room, &w.1) {
+                    *w = (vt.clone(), room, true);
+                } else if !covers(&w.1, &room) {
+                    // Neither gives every value the room the other does.
+                    w.2 = false;
+                }
             }
         }
     }
     out
 }
 
-/// Gives the type to make a parameter's or argument's slots of: its own,
-/// unless an array in it has no largest size, which the widest a packet
-/// binds it to of the same shape gives.
+/// The widest type packets bind a parameter or argument to, as
+/// [`widest_bound`] gives it: the type, the room of each of its slots,
+/// and whether that room is at least every other binding's.
+type Widest = (Arc<VType>, Vec<usize>, bool);
+
+/// Gives the room of each slot of a value: a string's or binary value's
+/// bytes, 0 for others.
 ///
 /// # Arguments
 ///
+/// * `key` - The value's parameter or argument, for its slots' names.
+/// * `vt`  - Its type.
+///
+/// # Returns
+///
+/// The room of each, or `None` if it has no slots, such as an array
+/// with no largest size.
+fn rooms(key: &str, vt: &Arc<VType>) -> Option<Vec<usize>> {
+    let mut slots = Vec::new();
+    expand(key, &[], vt, None, false, &mut slots).ok()?;
+    Some(
+        slots
+            .iter()
+            .map(|e| wire_room(&e.vt).unwrap_or(0))
+            .collect(),
+    )
+}
+
+/// Says whether some slots have at least the room of others, each.
+///
+/// # Arguments
+///
+/// * `a` - The room of each of the first.
+/// * `b` - The room of each of the others, as many.
+///
+/// # Returns
+///
+/// Whether each of `a` is at least the one of `b` in its place.
+fn covers(a: &[usize], b: &[usize]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x >= y)
+}
+
+/// Gives the type to make a parameter's or argument's slots of: its own,
+/// unless an array in it has no largest size, which the widest a packet
+/// binds it to of the same shape gives; or unless the packets give each
+/// of its string and binary values at most the room its own type does,
+/// and some less, as one whose size another value gives has the maximum
+/// field size alone but what that value allows in a packet. A slot then
+/// has the room the packets can give its value.
+///
+/// # Arguments
+///
+/// * `key`   - Its key, for its slots' names.
 /// * `own`   - Its own type.
-/// * `bound` - The widest type a packet binds it to, and its slots, if
-///             one does.
+/// * `bound` - The widest type a packet binds it to, as
+///             [`widest_bound`] gives it, if one does.
 ///
 /// # Returns
 ///
 /// The type.
 fn sized<'a>(
+    key: &str,
     own: &'a Arc<VType>,
-    bound: Option<&'a (Arc<VType>, usize)>,
+    bound: Option<&'a Widest>,
 ) -> &'a Arc<VType> {
-    match bound {
-        Some((b, _)) if no_largest(own) && same_shape(own, b) => b,
+    let Some((b, room, widest)) = bound else {
+        return own;
+    };
+    if !same_shape(own, b) {
+        return own;
+    }
+    if no_largest(own) {
+        return b;
+    }
+    match rooms(key, own) {
+        Some(mine) if *widest && mine.len() == room.len() => {
+            if covers(&mine, room) && mine != *room {
+                b
+            } else {
+                own
+            }
+        }
         _ => own,
     }
 }
@@ -1519,7 +1599,7 @@ impl Mission {
                 })
                 .map_err(|e| c.locate(e, &key, p.at).message().to_string())
                 .and_then(|(vt, init)| {
-                    let vt = sized(&vt, widest.get(&pkey));
+                    let vt = sized(&pkey, &vt, widest.get(&pkey));
                     let first = slots.len();
                     expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
                     Ok((first..slots.len()).collect())
@@ -1615,7 +1695,7 @@ impl Mission {
                         })
                         .map_err(|e| e.message().to_string())
                         .and_then(|(vt, init)| {
-                            let vt = sized(&vt, widest.get(&akey));
+                            let vt = sized(&akey, &vt, widest.get(&akey));
                             let first = slots.len();
                             expand(
                                 &akey,

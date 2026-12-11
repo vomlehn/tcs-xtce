@@ -4,7 +4,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use tcsxtce_parse::dynxtce::{Error, Mission};
+use tcsxtce_parse::dynxtce::{Datum, Error, Mission};
 
 /// Reads the demo mission.
 ///
@@ -159,6 +159,13 @@ fn slots_of_no_maximum_size_are_listed() {
     // A string or binary value, each with the room the maximum field
     // size gives.
     let d = demo();
+    let left: Vec<&str> =
+        d.unbounded().iter().map(|&s| d.path_of_slot(s)).collect();
+    // A value sized by one with a ValidRange has the room that gives, as
+    // do values in repeated containers' copies; members of an aggregate
+    // sized by a lookup on values outside it have the maximum field size
+    // in packets too.
+    assert_eq!(left, ["/Demo/OuterSized.Body", "/Demo/OuterSized.Pick"]);
     for &s in d.unbounded() {
         let k = d.slot_type(s).kind().to_string();
         assert!(k == "string" || k == "binary", "{k}");
@@ -188,4 +195,17 @@ fn types_have_handles_that_slots_of_one_type_share() {
     assert_eq!(m.type_from_raw(mission, index), Some(mode.id()));
     assert_eq!(demo().type_from_raw(mission, index), None);
     assert_eq!(m.type_from_raw(mission, usize::MAX), None);
+}
+
+#[test]
+fn a_slot_has_the_room_its_packets_give() {
+    // WideBlob's size, WideLen's value, is at most 4096 bytes by WideLen's
+    // ValidRange: its slot holds that much, not the maximum field size.
+    let m = demo();
+    let slot = m.parameter(m.top(), "/Demo/WideBlob").unwrap();
+    let mut store = m.store();
+    let fits = vec![0x5au8; 4096];
+    store.set(slot, Datum::Binary(&fits)).unwrap();
+    let more = vec![0x5au8; 4097];
+    assert!(store.set(slot, Datum::Binary(&more)).is_err());
 }
