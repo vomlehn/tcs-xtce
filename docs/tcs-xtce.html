@@ -4195,8 +4195,9 @@ precedence over its type's. It is read in the forms of comparison
 values (see Criteria), and refused, as they are, when it isn't a
 valid value of its type. A string's may have C's simple escapes
 (<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
-<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, and the string
-must fit its field. Binary data is fitted to its fixed size: as the
+<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>),
+and the string must fit its field. Binary data is fitted to its fixed size: as the
 binary types' annotation says, &quot;extra bits are truncated from the MSB
 (leftmost)&quot;, and missing ones are zeros there. An <tt class="docutils literal">initialValue</tt> of
 an array or aggregate, which XTCE gives in JSON, or of binary data
@@ -4297,8 +4298,7 @@ change in every language.</li>
 <li>A string type's <tt class="docutils literal">SizeRangeInCharacters</tt>. Weak evidence: the
 BogusSAT documents.</li>
 <li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
-in JSON; one of binary data whose size varies; and universal
-character escapes (<tt class="docutils literal">\u</tt>) in a string value.</li>
+in JSON; and one of binary data whose size varies.</li>
 <li>Locations from the next entry: where other values give the
 distance, for an entry whose size varies, and for one that is
 located from another.</li>
@@ -4400,7 +4400,6 @@ document.</li>
 <li>A size or count from a value that isn't an integer, from a value
 with an <tt class="docutils literal">IncludeCondition</tt>, or from a checksum field; the same
 for an aggregate member's size or count.</li>
-<li>Octal and hexadecimal escapes in a string value (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</li>
 <li>Dynamic container matching: a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract
 container that others derive from, which the Element Description
 (4.3.4.8.5.2) says includes whichever derived container matches,
@@ -4773,7 +4772,8 @@ document that uses an elementary function, naming the element.</p>
 </li>
 <li><p id="reading-undefined-23"><strong>Escapes in a string value</strong> (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>). tcs-xtce reads C's
 simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
-universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>).</p>
+universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them as C does.</p>
 </li>
 </ol>
 </div>
@@ -5170,8 +5170,9 @@ XTCE</a>).</p>
 <li><p id="reading-contradictory-41"><strong>Escapes in a string</strong> <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).
 tcs-xtce reads C's simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal,
 hexadecimal and universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt>
-and <tt class="docutils literal">\U</tt>), so the Element Description's <tt class="docutils literal">\u</tt> is refused (see
-<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a> and Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+and <tt class="docutils literal">\U</tt>), so the Element Description's <tt class="docutils literal">\u</tt> is refused, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> is given (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a> and
+Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-contradictory-42"><strong>Element Description examples the schema refuses</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-42">contradictory 42</a>). tcs-xtce follows the schema: its reader checks
@@ -5958,6 +5959,21 @@ range keeps only the values no earlier one has, so a label's value,
 which encoding it writes, is its lowest value of its own. A
 <tt class="docutils literal">value</tt> given twice is still refused, and so is a label left
 with no values.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
+<td><tt class="docutils literal">simple</tt></td>
+<td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
+octal, hexadecimal and universal-character escapes are refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">c</tt></td>
+<td>It may have all of C's escapes, read as C reads them: <tt class="docutils literal">\ooo</tt> (one
+to three octal digits) and <tt class="docutils literal">\x</tt> (every hexadecimal digit that
+follows) each give one code unit of the string's character set, so
+<tt class="docutils literal">\xC3\xA9</tt> is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
+row must be text in that set; <tt class="docutils literal">\u</tt> with four hexadecimal digits
+and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 </tr>
 </tbody>
 </table>

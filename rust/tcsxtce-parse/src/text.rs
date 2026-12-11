@@ -59,6 +59,55 @@ const CP1252_HIGH: [Option<char>; 32] = [
     Some('\u{0178}'),
 ];
 
+/// Turns code units of an XTCE character set into the characters they
+/// encode.
+///
+/// # Arguments
+///
+/// * `units`   - The code units, each of [`code_unit`] bytes.
+/// * `charset` - The character set, as [`encode_text`] takes it.
+///
+/// # Returns
+///
+/// The characters, or `None` if the units aren't text in the set, such as
+/// half a UTF-8 sequence or a byte US-ASCII doesn't have.
+pub fn decode_units(units: &[u32], charset: &str) -> Option<String> {
+    match code_unit(charset) {
+        2 => {
+            let u16s: Vec<u16> = units
+                .iter()
+                .map(|u| u16::try_from(*u).ok())
+                .collect::<Option<_>>()?;
+            char::decode_utf16(u16s).collect::<Result<String, _>>().ok()
+        }
+        4 => units.iter().map(|u| char::from_u32(*u)).collect(),
+        _ => {
+            let bytes: Vec<u8> = units
+                .iter()
+                .map(|u| u8::try_from(*u).ok())
+                .collect::<Option<_>>()?;
+            match charset {
+                "UTF-8" => String::from_utf8(bytes).ok(),
+                "US-ASCII" => bytes
+                    .iter()
+                    .map(|b| b.is_ascii().then_some(*b as char))
+                    .collect(),
+                "ISO-8859-1" => {
+                    Some(bytes.iter().map(|b| *b as char).collect())
+                }
+                "Windows-1252" => bytes
+                    .iter()
+                    .map(|b| match b {
+                        0x80..=0x9f => CP1252_HIGH[(b - 0x80) as usize],
+                        _ => Some(*b as char),
+                    })
+                    .collect(),
+                _ => None,
+            }
+        }
+    }
+}
+
 /// Encodes a string in an XTCE character set.
 ///
 /// # Arguments

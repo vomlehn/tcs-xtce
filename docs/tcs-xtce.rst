@@ -3880,8 +3880,9 @@ Initial values
    values (see Criteria), and refused, as they are, when it isn't a
    valid value of its type. A string's may have C's simple escapes
    (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
-   ``\0``), as XTCE says; other escapes are unsupported, and the string
-   must fit its field. Binary data is fitted to its fixed size: as the
+   ``\0``), as XTCE says; other escapes are unsupported, unless
+   ``--resolve-open string-escapes:c`` reads them (see `undefined 23`_),
+   and the string must fit its field. Binary data is fitted to its fixed size: as the
    binary types' annotation says, "extra bits are truncated from the MSB
    (leftmost)", and missing ones are zeros there. An ``initialValue`` of
    an array or aggregate, which XTCE gives in JSON, or of binary data
@@ -3986,8 +3987,7 @@ Low priority
    * A string type's ``SizeRangeInCharacters``. Weak evidence: the
      BogusSAT documents.
    * An ``initialValue`` of an array or an aggregate, which XTCE gives
-     in JSON; one of binary data whose size varies; and universal
-     character escapes (``\u``) in a string value.
+     in JSON; and one of binary data whose size varies.
    * Locations from the next entry: where other values give the
      distance, for an entry whose size varies, and for one that is
      located from another.
@@ -4081,7 +4081,6 @@ Low priority
    * A size or count from a value that isn't an integer, from a value
      with an ``IncludeCondition``, or from a checksum field; the same
      for an aggregate member's size or count.
-   * Octal and hexadecimal escapes in a string value (`undefined 23`_).
    * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
      container that others derive from, which the Element Description
      (4.3.4.8.5.2) says includes whichever derived container matches,
@@ -4484,7 +4483,8 @@ Types and encodings
 
     **Escapes in a string value** (`undefined 23`_). tcs-xtce reads C's
     simple escapes and ``\0``, and refuses octal, hexadecimal and
-    universal-character escapes (``\ooo``, ``\x``, ``\u`` and ``\U``).
+    universal-character escapes (``\ooo``, ``\x``, ``\u`` and ``\U``);
+    ``--resolve-open string-escapes:c`` reads them as C does.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -4932,8 +4932,9 @@ Types and encodings
     **Escapes in a string** ``initialValue`` (`contradictory 41`_).
     tcs-xtce reads C's simple escapes and ``\0``, and refuses octal,
     hexadecimal and universal-character escapes (``\ooo``, ``\x``, ``\u``
-    and ``\U``), so the Element Description's ``\u`` is refused (see
-    `undefined 23`_ and Initial values under `Supported XTCE`_).
+    and ``\U``), so the Element Description's ``\u`` is refused, unless
+    ``--resolve-open string-escapes:c`` is given (see `undefined 23`_ and
+    Initial values under `Supported XTCE`_).
 42. .. _reading-contradictory-42:
 
     **Element Description examples the schema refuses**
@@ -5817,6 +5818,19 @@ The issues, each with its resolutions, the default first:
        which encoding it writes, is its lowest value of its own. A
        ``value`` given twice is still refused, and so is a label left
        with no values.
+   * - ``string-escapes``
+     - ``simple``
+     - A string ``initialValue`` may have C's simple escapes and ``\0``;
+       octal, hexadecimal and universal-character escapes are refused as
+       unsupported (`undefined 23`_).
+   * -
+     - ``c``
+     - It may have all of C's escapes, read as C reads them: ``\ooo`` (one
+       to three octal digits) and ``\x`` (every hexadecimal digit that
+       follows) each give one code unit of the string's character set, so
+       ``\xC3\xA9`` is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
+       row must be text in that set; ``\u`` with four hexadecimal digits
+       and ``\U`` with eight give a character.
 
 Documents written for other implementations
 -------------------------------------------

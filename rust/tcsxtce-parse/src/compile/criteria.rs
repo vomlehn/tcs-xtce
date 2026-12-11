@@ -973,14 +973,19 @@ const C_ESCAPES: [(char, char); 12] = [
     ('0', '\0'),
 ];
 
-/// Reads C's simple escapes in a string's initialValue, which XTCE says
-/// "may include C language style (\\n, \\t, \\", \\\\, etc.) escape
-/// sequences".
+/// Reads C's escapes in a string's initialValue, which XTCE says "may
+/// include C language style (\\n, \\t, \\", \\\\, etc.) escape sequences":
+/// its simple escapes and `\0`, or with `--resolve-open string-escapes:c`
+/// all of C's, octal and hexadecimal escapes giving code units of the
+/// string's character set, as in C, and `\u` and `\U` characters
+/// (undefined 23).
 ///
 /// # Arguments
 ///
-/// * `text`   - The value as written.
-/// * `where_` - What has it, for the message.
+/// * `text`    - The value as written.
+/// * `where_`  - What has it, for the message.
+/// * `charset` - The string's character set.
+/// * `all`     - Whether to read all of C's escapes.
 ///
 /// # Returns
 ///
@@ -988,17 +993,93 @@ const C_ESCAPES: [(char, char); 12] = [
 ///
 /// # Errors
 ///
-/// Unsupported, if it has another escape (octal, hexadecimal or
-/// universal), whose reading XTCE doesn't give.
-fn c_unescape(text: &str, where_: &str) -> Result<String> {
+/// Unsupported, for an escape not read; Invalid, for one malformed, or
+/// code units that aren't text in the character set.
+fn c_unescape(
+    text: &str,
+    where_: &str,
+    charset: &str,
+    all: bool,
+) -> Result<String> {
     let mut out = String::new();
+    // Code units read from octal and hexadecimal escapes in a row.
+    let mut units: Vec<u32> = Vec::new();
+    let bad = |what: &str| -> Result<String> {
+        invalid(format!(
+            "{where_}: value {} has {what}; write the escape as C does",
+            repr(text)
+        ))
+    };
     let mut it = text.chars().peekable();
-    while let Some(c) = it.next() {
+    loop {
+        let c = it.next();
+        // Escapes giving code units continue a run; anything else ends it.
+        let unit_escape = c == Some('\\')
+            && all
+            && it.peek().is_some_and(|n| n.is_digit(8) || *n == 'x');
+        if !unit_escape && !units.is_empty() {
+            match crate::text::decode_units(&units, charset) {
+                Some(t) => out.push_str(&t),
+                None => {
+                    return bad(&format!(
+                        "code units {units:x?} from escapes that aren't \
+                         {charset} text"
+                    ))
+                }
+            }
+            units.clear();
+        }
+        let Some(c) = c else { break };
         if c != '\\' {
             out.push(c);
             continue;
         }
+        if unit_escape {
+            let (radix, most) = if it.peek() == Some(&'x') {
+                it.next();
+                (16, usize::MAX)
+            } else {
+                (8, 3)
+            };
+            let mut digits = String::new();
+            while digits.len() < most
+                && it.peek().is_some_and(|d| d.is_digit(radix))
+            {
+                digits.push(it.next().expect("a digit"));
+            }
+            let cap = 8 * crate::text::code_unit(charset) as u32;
+            match u64::from_str_radix(&digits, radix) {
+                Ok(u) if u >> cap == 0 => units.push(u as u32),
+                _ => {
+                    return bad(&format!(
+                        "an escape, \\{}{digits}, that isn't one {cap}-bit \
+                         {charset} code unit",
+                        if radix == 16 { "x" } else { "" }
+                    ))
+                }
+            }
+            continue;
+        }
         let nxt = it.next();
+        if all && matches!(nxt, Some('u' | 'U')) {
+            let n = if nxt == Some('u') { 4 } else { 8 };
+            let digits: String = (0..n).filter_map(|_| it.next()).collect();
+            let ch = (digits.len() == n)
+                .then(|| u32::from_str_radix(&digits, 16).ok())
+                .flatten()
+                .and_then(char::from_u32);
+            match ch {
+                Some(ch) => out.push(ch),
+                None => {
+                    return bad(&format!(
+                        "an escape, \\{}{digits}, that isn't {n} hexadecimal \
+                         digits naming a character",
+                        nxt.expect("u or U")
+                    ))
+                }
+            }
+            continue;
+        }
         let got = nxt.and_then(|n| C_ESCAPES.iter().find(|e| e.0 == n));
         let octal =
             nxt == Some('0') && it.peek().is_some_and(|d| d.is_ascii_digit());
@@ -1007,7 +1088,8 @@ fn c_unescape(text: &str, where_: &str) -> Result<String> {
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read",
+                     doesn't read; --resolve-open string-escapes:c reads \
+                     C's octal, hexadecimal and universal-character escapes",
                     repr(text),
                     nxt.map(String::from).unwrap_or_default()
                 ))
@@ -1059,11 +1141,12 @@ pub fn initial(
         InitialValue::Text(t) => t.to_string(),
     };
     if vt.kind == "string" {
-        let s = c_unescape(&text, &here)?;
         let charset = match &vt.enc {
             Encoding::String(e) => e.charset.as_str(),
             _ => "UTF-8",
         };
+        let all = vx.resolve.get("string-escapes") == "c";
+        let s = c_unescape(&text, &here, charset, all)?;
         let fits = crate::text::encode_text(&s, charset)
             .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
         if !fits {
