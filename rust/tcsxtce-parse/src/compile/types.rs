@@ -31,6 +31,7 @@ use crate::model::{
 };
 use crate::names::{snake, upper, Namer};
 use crate::pyfmt::{g, repr};
+use crate::resolve::{rejected, Resolutions};
 use crate::text::{code_unit, encode_text, find_unit, whole_field, wire_cap};
 
 /// Gives the seconds in one of XTCE's time units.
@@ -371,6 +372,293 @@ pub fn int_band(b: &Band, vt: &VType) -> Band {
         hi_incl: true,
         inside: b.inside,
     }
+}
+
+/// Says whether integer ranges cover every integer from one to another.
+///
+/// # Arguments
+///
+/// * `ranges` - The ranges, each its first and last value, `None` where
+///              it is unbounded.
+/// * `lo`     - The first value to cover.
+/// * `hi`     - The last value to cover.
+///
+/// # Returns
+///
+/// Whether every value from `lo` to `hi` is in a range.
+fn int_ranges_cover(
+    ranges: &[(Option<BigInt>, Option<BigInt>)],
+    lo: &BigInt,
+    hi: &BigInt,
+) -> bool {
+    // The first value not yet known to be covered.
+    let mut at = lo.clone();
+    while &at <= hi {
+        let mut reach: Option<Option<&BigInt>> = None;
+        for (l, h) in ranges {
+            let holds = l.as_ref().is_none_or(|l| *l <= at)
+                && h.as_ref().is_none_or(|h| *h >= at);
+            if !holds {
+                continue;
+            }
+            reach = match (reach, h.as_ref()) {
+                (_, None) | (Some(None), _) => Some(None),
+                (Some(Some(r)), Some(h)) => Some(Some(r.max(h))),
+                (None, Some(h)) => Some(Some(h)),
+            };
+        }
+        match reach {
+            None => return false,
+            Some(None) => return true,
+            Some(Some(h)) => at = h + 1,
+        }
+    }
+    true
+}
+
+/// Converts a band to the integers it holds.
+///
+/// # Arguments
+///
+/// * `b` - The band, a value inside it in the band.
+///
+/// # Returns
+///
+/// Its first and last integer, `None` where it is unbounded.
+fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
+    let lo = b.lo.as_ref().map(|n| match n {
+        Num::Int(v) if b.lo_incl => v.clone(),
+        Num::Int(v) => v + 1,
+        Num::Float(f) => {
+            let c = f.ceil();
+            let c = if !b.lo_incl && c == *f { c + 1.0 } else { c };
+            BigInt::from_f64(c).unwrap_or_default()
+        }
+    });
+    let hi = b.hi.as_ref().map(|n| match n {
+        Num::Int(v) if b.hi_incl => v.clone(),
+        Num::Int(v) => v - 1,
+        Num::Float(f) => {
+            let c = f.floor();
+            let c = if !b.hi_incl && c == *f { c - 1.0 } else { c };
+            BigInt::from_f64(c).unwrap_or_default()
+        }
+    });
+    (lo, hi)
+}
+
+/// Evaluates a polynomial.
+///
+/// # Arguments
+///
+/// * `c` - Its coefficients, of x to the power of each index.
+/// * `x` - Where.
+///
+/// # Returns
+///
+/// Its value there.
+fn poly_at(c: &[f64], x: f64) -> f64 {
+    c.iter().rev().fold(0.0, |a, k| a * x + k)
+}
+
+/// Finds a polynomial's real roots within an interval: its critical
+/// points, the roots of its derivative, split the interval into pieces
+/// on each of which it is monotonic, so has at most one root, found by
+/// bisection.
+///
+/// # Arguments
+///
+/// * `c` - Its coefficients, of x to the power of each index.
+/// * `a` - The interval's start.
+/// * `b` - The interval's end.
+///
+/// # Returns
+///
+/// The roots, in order.
+fn poly_roots(c: &[f64], a: f64, b: f64) -> Vec<f64> {
+    let degree = c.iter().rposition(|k| *k != 0.0).unwrap_or(0);
+    if degree == 0 {
+        return Vec::new();
+    }
+    let d: Vec<f64> = (1..=degree).map(|i| c[i] * i as f64).collect();
+    let mut points = vec![a];
+    points.extend(poly_roots(&d, a, b));
+    points.push(b);
+    let mut out = Vec::new();
+    for w in points.windows(2) {
+        let (mut lo, mut hi) = (w[0], w[1]);
+        let (flo, fhi) = (poly_at(c, lo), poly_at(c, hi));
+        if flo == 0.0 {
+            out.push(lo);
+            continue;
+        }
+        if flo.signum() == fhi.signum() {
+            continue;
+        }
+        for _ in 0..200 {
+            let mid = lo + (hi - lo) / 2.0;
+            if mid <= lo || mid >= hi {
+                break;
+            }
+            if poly_at(c, mid).signum() == flo.signum() {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        out.push(hi);
+    }
+    out
+}
+
+/// Finds the least value a polynomial calibrator gives over an interval
+/// of raw values: at an end, or at a critical point within it.
+///
+/// # Arguments
+///
+/// * `p` - The polynomial.
+/// * `a` - The least raw value.
+/// * `b` - The greatest raw value.
+///
+/// # Returns
+///
+/// The least value, or `None` if a term has a negative exponent.
+fn poly_min(p: &Polynomial, a: f64, b: f64) -> Option<f64> {
+    let top = p.terms.iter().map(|t| t.1).max().unwrap_or(0);
+    if p.terms.iter().any(|t| t.1 < 0) || top > 64 {
+        return None;
+    }
+    let mut c = vec![0.0; top as usize + 1];
+    for (k, e) in &p.terms {
+        c[*e as usize] += k;
+    }
+    let d: Vec<f64> = (1..c.len()).map(|i| c[i] * i as f64).collect();
+    let mut at = vec![a, b];
+    at.extend(poly_roots(&d, a, b));
+    at.into_iter().map(|x| poly_at(&c, x)).reduce(f64::min)
+}
+
+/// Rejects, as `rounding:reject` asks, a type whose values the readings
+/// of undefined 14 round differently: a float held as an integer without
+/// a calibrator, rounded towards zero by one and half away from zero by
+/// the other; a calibrated integer whose calibrated value can be
+/// negative, worked out exactly for a polynomial calibrator; and a
+/// calibrated value whose raw integer encoding can be negative.
+///
+/// # Arguments
+///
+/// * `vt`     - The compiled type.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Invalid, if it is rejected.
+fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
+    let Encoding::Int(e) = &vt.enc else {
+        return Ok(());
+    };
+    let (lo, hi) = int_range(e);
+    let why = match (vt.kind.as_str(), &vt.calibrator) {
+        ("float", None) => Some(
+            "a float held as an integer is rounded towards zero by one \
+             reading and half away from zero by another",
+        ),
+        ("float" | "int", Some(_)) if lo < BigInt::zero() => Some(
+            "its raw integer encoding can be negative, which one reading \
+             rounds half up and another half away from zero",
+        ),
+        ("int", Some(Calibrator::Poly(p))) => {
+            let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
+            match poly_min(p, f(&lo), f(&hi)) {
+                Some(m) if m >= 0.0 => None,
+                _ => Some(
+                    "its calibrated value can be negative, which one \
+                     reading rounds half up, making it 0 for an unsigned \
+                     integer, and another half away from zero",
+                ),
+            }
+        }
+        ("int", Some(_)) => Some(
+            "it is calibrated by other than a polynomial, so its value \
+             may be negative, which one reading rounds half up and \
+             another half away from zero",
+        ),
+        _ => None,
+    };
+    match why {
+        Some(w) => rejected("rounding", where_, &format!("{w} (undefined 14)")),
+        None => Ok(()),
+    }
+}
+
+/// Rejects, as `valid-range:reject`, `unlisted-enum:reject` and
+/// `rounding:reject` ask, a type whose encoding can hold a value that decoding would refuse under
+/// one reading and take under another: one outside its ValidRange
+/// (contradictory 34), or that no label of an enumeration lists
+/// (undefined 13).
+///
+/// # Arguments
+///
+/// * `vt`     - The compiled type.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What it is, for the message.
+///
+/// # Errors
+///
+/// Invalid, if either issue's `reject` rejects it.
+fn reject_runtime_checks(
+    vt: &VType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    if res.is("rounding", "reject") {
+        reject_rounding(vt, where_)?;
+    }
+    if !vt.valid.is_empty() && res.is("valid-range", "reject") {
+        // An integer's, or an uncalibrated integer-encoded float's,
+        // values are counted; a float encoding holds NaN, in no range,
+        // and a calibrated float may be anything.
+        let domain = match (&vt.enc, vt.kind.as_str()) {
+            (Encoding::Int(_), "int") => Some(value_range(vt)),
+            (Encoding::Int(e), "float") if vt.calibrator.is_none() => {
+                Some(int_range(e))
+            }
+            _ => None,
+        };
+        let ranges: Vec<_> = vt.valid.iter().map(band_ints).collect();
+        let inside =
+            domain.is_some_and(|(lo, hi)| int_ranges_cover(&ranges, &lo, &hi));
+        if !inside {
+            return rejected(
+                "valid-range",
+                where_,
+                "its encoding can hold a value outside its ValidRange, \
+                 which decoding may refuse or take (contradictory 34)",
+            );
+        }
+    }
+    if vt.kind == "enum" && res.is("unlisted-enum", "reject") {
+        if let Encoding::Int(e) = &vt.enc {
+            let (lo, hi) = int_range(e);
+            let ranges: Vec<_> = vt
+                .labels
+                .iter()
+                .map(|l| {
+                    let last = l.value.max(l.max_value);
+                    (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
+                })
+                .collect();
+            if !int_ranges_cover(&ranges, &lo, &hi) {
+                return rejected(
+                    "unlisted-enum",
+                    where_,
+                    "its encoding can hold a value that no label lists, \
+                     which XTCE doesn't say what to make of (undefined 13)",
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Finds the smallest and largest value an integer encoding holds.
@@ -949,15 +1237,32 @@ impl Compiler<'_> {
             // The schema's defaults are True and False; the Element
             // Description's true and false (contradictory 39).
             let (d1, d0) = match self.resolve.get("boolean-strings") {
-                "green-book" => ("true", "false"),
+                // Under reject a value written True or False, where the
+                // readings differ, is rejected where it is read.
+                "green-book" | "reject" => ("true", "false"),
                 _ => ("True", "False"),
             };
+            let held = matches!(vt.enc, Encoding::String(_));
+            if held
+                && (one.is_none() || zero.is_none())
+                && self.resolve.is("boolean-strings", "reject")
+            {
+                return rejected(
+                    "boolean-strings",
+                    &where_,
+                    "a boolean held as a string lacks a oneStringValue or \
+                     zeroStringValue, which the schema makes True and False \
+                     and the Element Description true and false \
+                     (contradictory 39)",
+                );
+            }
             vt.one_string = one.unwrap_or(d1).into();
             vt.zero_string = zero.unwrap_or(d0).into();
             if matches!(vt.enc, Encoding::String(_)) {
                 check_bool_strings(&vt, &where_)?;
             }
         }
+        reject_runtime_checks(&vt, &self.resolve, &where_)?;
         Ok(vt)
     }
 
@@ -1010,13 +1315,42 @@ impl Compiler<'_> {
         let mut seen2 = seen.to_vec();
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
+        let reject = self.resolve.is("base-type", "reject");
         let mut notes = super::inherit::Notes {
             where_: &where_,
-            green_book: self.resolve.is("base-type", "green-book"),
+            green_book: reject || self.resolve.is("base-type", "green-book"),
             warnings: Vec::new(),
             no_base_encoding: false,
         };
-        let out = super::inherit::inherit(&t, &base, &mut notes)?;
+        let out = super::inherit::inherit(&t, &base, &mut notes);
+        if reject {
+            // Both readings, compared: rejected where they differ.
+            let mut yamcs = super::inherit::Notes {
+                where_: &where_,
+                green_book: false,
+                warnings: Vec::new(),
+                no_base_encoding: false,
+            };
+            let other = super::inherit::inherit(&t, &base, &mut yamcs);
+            let same = match (&out, &other) {
+                (Ok(a), Ok(b)) => a == b,
+                (Err(_), Err(_)) => true,
+                _ => false,
+            };
+            if !same {
+                return rejected(
+                    "base-type",
+                    &where_,
+                    &format!(
+                        "it inherits from its baseType {} differently as \
+                         the Element Description's tables and as the \
+                         schema have it (contradictory 9)",
+                        qname(&bkey)
+                    ),
+                );
+            }
+        }
+        let out = out?;
         for w in notes.warnings {
             self.warn(w);
         }
@@ -1884,6 +2218,19 @@ impl Compiler<'_> {
         // Which of byteOrder and the mark wins is open (contradictory 1):
         // `--resolve-open byte-order-mark:big-endian` writes big endian
         // after the mark, as Java does UTF-16, whatever byteOrder says.
+        // Big endian, both write it so; decoding follows the mark either
+        // way.
+        if le && self.resolve.is("byte-order-mark", "reject") {
+            return rejected(
+                "byte-order-mark",
+                where_,
+                &format!(
+                    "encoding {cs} with byteOrder {bo} is written in that \
+                     order by one reading and big endian by another, each \
+                     after a byte order mark that says so (contradictory 1)"
+                ),
+            );
+        }
         Ok(if le && self.resolve.is("byte-order-mark", "xtce") {
             format!("{cs}/LE")
         } else {
@@ -1985,6 +2332,16 @@ impl Compiler<'_> {
             // fixed-string:zero ends it at a zero byte, as the schema's
             // default TerminationChar, 00, would.
             let t = match f.termination_char.as_deref() {
+                None if self.resolve.is("fixed-string", "reject") => {
+                    return rejected(
+                        "fixed-string",
+                        where_,
+                        "a fixed-size string has neither a TerminationChar \
+                         nor a LeadingSize, so one reading makes it its \
+                         whole field and another ends it at a zero byte \
+                         (contradictory 73)",
+                    );
+                }
                 None if self.resolve.is("fixed-string", "field") => None,
                 tc => Some(term(tc, &cs, where_)?),
             };

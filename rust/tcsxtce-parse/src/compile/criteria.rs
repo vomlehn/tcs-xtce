@@ -743,6 +743,21 @@ pub fn literal(
                 Ok(Lit::Bool(true))
             } else if s == vt.zero_string || s == "false" || s == "0" {
                 Ok(Lit::Bool(false))
+            } else if matches!(s, "True" | "False")
+                && vx.resolve.is("boolean-strings", "reject")
+            {
+                crate::resolve::rejected(
+                    "boolean-strings",
+                    where_,
+                    &format!(
+                        "value {} of boolean type {}, which gives no string \
+                         for it, is a value as the schema's default strings \
+                         have it but not as the Element Description's \
+                         (contradictory 39)",
+                        repr(text),
+                        vt.key
+                    ),
+                )
             } else {
                 bad()
             }

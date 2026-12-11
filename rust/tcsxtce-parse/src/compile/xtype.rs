@@ -6,7 +6,7 @@
 use crate::generated as x;
 
 /// A parameter type or an argument type, owned, as `inherited` gives it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum XType {
     /// A parameter type.
     P(Box<x::ParameterTypeSetChoice>),
