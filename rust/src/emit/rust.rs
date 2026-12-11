@@ -1212,13 +1212,16 @@ impl<'m> Cx<'m> {
                 )
             }
             Encoding::Binary(e) => {
+                // A value that isn't whole bytes is read by its bits.
+                let way = if e.partial() { "binary" } else { "bytes" };
                 let read = if alloc {
-                    "bytes".to_string()
+                    way.to_string()
                 } else {
-                    format!("fixed_bytes::<{}>", e.bits / 8)
+                    format!("fixed_{way}::<{}>", e.bytes())
                 };
                 let n = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
+                    None if e.partial() => e.bits.to_string(),
                     None => (e.bits / 8).to_string(),
                 };
                 let b = format!("r.{read}({n}, {f})?");
@@ -1917,6 +1920,9 @@ impl<'m> Cx<'m> {
                     format!("({raw} as u64)")
                 };
                 raw_write(e, &raw, f)
+            }
+            Encoding::Binary(e) if e.partial() => {
+                format!("pk::write_binary_bits(w, {data}, {}, {f})?;", e.bits)
             }
             Encoding::Binary(e) => {
                 format!("pk::write_binary(w, {data}, {}, {f})?;", e.bits / 8)

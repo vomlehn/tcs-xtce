@@ -35,7 +35,7 @@ from ._native import (
     polynomial, polynomial_inverse, positive, read_string, round_to_int,
     rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
     span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
-    to_signed, write_binary, write_string)
+    to_signed, write_binary, write_binary_bits, write_string)
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
 from ._native import f_double as describe_float

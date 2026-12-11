@@ -641,6 +641,7 @@ package, which does the same for Python, and tcsccsds's
 <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> commands, with the documents and examples. It requires
 the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 </dl>
+<hr class="docutils" />
 <p>Requirements: the README's &quot;Building&quot; lists them all, and <tt class="docutils literal">make
 <span class="pre">install-tools</span></tt> installs them. In short: <tt class="docutils literal">curl</tt>, <tt class="docutils literal">xmllint</tt>, Python
 3.11 or later (the packages themselves run on 3.10), a Rust toolchain
@@ -2207,7 +2208,9 @@ a function changes is used by one thread at a time.</p>
 first; <tt class="docutils literal">le(bits, field)</tt> whole bytes, little endian;
 <tt class="docutils literal">be_or_le(bits, little_endian, field)</tt> either, chosen when it runs;
 <tt class="docutils literal">le_yamcs</tt> and <tt class="docutils literal">le_spp</tt> little endian as Yamcs and
-space_packet_parser lay it out; <tt class="docutils literal">bytes(n, field)</tt>.
+space_packet_parser lay it out; <tt class="docutils literal">bytes(n, field)</tt>;
+<tt class="docutils literal">binary(bits, field)</tt> (<tt class="docutils literal">xtce_pk_read_binary</tt>) a binary value of
+any number of bits, right-aligned in its bytes.
 <tt class="docutils literal">ordered(bits, lsb, order, field)</tt> (<tt class="docutils literal">xtce_pk_read_ordered</tt>, and
 <tt class="docutils literal">xtce_pk_read_ordered64</tt> for at most 64 bits) reads 1–128 bits in any
 bit and byte order (see &quot;Bit and byte order&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>):
@@ -2275,7 +2278,9 @@ lim</tt>.</dd>
 <dt>Strings and binary</dt>
 <dd><tt class="docutils literal">read_string</tt>, <tt class="docutils literal">write_string</tt> (with a <tt class="docutils literal">StringSpec</tt>: fixed bits,
 maximum bits, the terminator's bytes, size-tag bits and character set)
-and <tt class="docutils literal">write_binary</tt>. Rust's <tt class="docutils literal"><span class="pre">read_fixed_string::&lt;N,</span> W&gt;</tt> reads a
+and <tt class="docutils literal">write_binary</tt>, with <tt class="docutils literal">write_binary_bits</tt>
+(<tt class="docutils literal">xtce_pk_write_binary</tt>) for a size in bits that needn't be whole
+bytes. Rust's <tt class="docutils literal"><span class="pre">read_fixed_string::&lt;N,</span> W&gt;</tt> reads a
 string of at most <tt class="docutils literal">N</tt> bytes of UTF-8 from at most <tt class="docutils literal">W</tt> bytes on the
 wire. Python's <tt class="docutils literal">decode_text(bytes, charset, field)</tt> and
 <tt class="docutils literal">encode_text(string, charset, field)</tt> convert a character set.
@@ -2660,8 +2665,11 @@ precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
 nearest double, and encoding rounds to the nearest value of the
 format.</dd>
 <dt>Strings and binary</dt>
-<dd>A string's size tag is 1 to 32 bits. The size of binary data is a
-whole number of bytes.</dd>
+<dd>A string's size tag may be any size that fits in the string, but its
+value is at most 64 bits: in a larger tag, the bits above those 64
+are zero, and decoding fails with <tt class="docutils literal">TooLong</tt> otherwise, as no string
+is that long. Binary data of a fixed size may be any number of bits;
+a size another value gives is in whole bytes.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -3053,8 +3061,12 @@ must differ and fit the encoding. In the demo, <tt class="docutils literal">Repl
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> compares such a boolean's string (see
 Criteria).</dd>
 <dt>Binary</dt>
-<dd><p class="first">A fixed size in whole bytes, or a size another field gives. Values
-must have exactly that length. A size of a packet length field's, as
+<dd><p class="first">A fixed size in bits, or a size in bytes another field gives. Values
+must have exactly that length in bytes. A value that isn't whole
+bytes is held right-aligned, as a number is: a 12-bit field whose
+bits are <tt class="docutils literal">ABC</tt> in hexadecimal is the bytes <tt class="docutils literal">0A BC</tt>, and encoding
+fails with <tt class="docutils literal">OutOfRange</tt> if a bit above the field's is set (see
+<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>). A size of a packet length field's, as
 a <tt class="docutils literal">DynamicValue</tt> with a <tt class="docutils literal">LinearAdjustment</tt> gives it, sizes data
 that fills the rest of a packet: the demo's <tt class="docutils literal">Tailed</tt> command sizes
 its <tt class="docutils literal">TailData</tt> from <tt class="docutils literal">PacketLength</tt>, less the float after it.</p>
@@ -4150,7 +4162,6 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>A fixed binary size that isn't whole bytes.</li>
 <li>Transformed binary data whose size another value gives, and an
 included transformed container whose size varies.</li>
 <li>An aggregate member whose size comes from a <tt class="docutils literal">DiscreteLookupList</tt>
@@ -4273,7 +4284,8 @@ string size tag of that kind; and under <tt class="docutils literal"><span class
 value of more than 64 bits or one whose <tt class="docutils literal">bitOrder</tt> is
 <tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
 <li>Transformed binary data whose <tt class="docutils literal">bitOrder</tt> is
-<tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
+<tt class="docutils literal">leastSignificantBitFirst</tt>, or that isn't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-30">undefined
+30</a>), and a string held as binary data that isn't whole bytes.</li>
 <li>A type of any other kind without a data encoding, and a data
 encoding on a type whose base type has none, which the Element
 Description doesn't allow (Table 4-1); a time type without an
@@ -4486,7 +4498,14 @@ tag, least significant bit first; <tt class="docutils literal">leastSignificantB
 <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> little endian after their byte order mark.</p>
 </li>
 <li><p id="reading-undefined-5"><strong>Binary values that aren't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>). tcs-xtce
-refuses them.</p>
+holds them right-aligned, as a number is: the first byte has zeros
+above the bits that don't make a whole byte, so a 12-bit value whose
+bits are <tt class="docutils literal">ABC</tt> is <tt class="docutils literal">0A BC</tt>. This agrees with the schema's rule for
+a binary <tt class="docutils literal">initialValue</tt>, whose &quot;Extra bits are truncated from the
+MSB (leftmost)&quot;, and an <tt class="docutils literal">initialValue</tt> is cut to the field's bits
+so. Least significant bit first, a value of more than a byte must be
+whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>); a string held as binary data, and
+transformed binary data (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>), must be whole bytes.</p>
 </li>
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a

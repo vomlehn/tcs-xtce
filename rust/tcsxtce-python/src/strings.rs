@@ -308,6 +308,34 @@ fn write_binary(
         .or_raise(field)
 }
 
+/// Writes binary data of a fixed size in bits, held right-aligned: its
+/// first byte has zeros above the bits that don't make a whole byte.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `b`     - The data, in `(bits + 7) // 8` bytes.
+/// * `bits`  - Its size in bits.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `TooLong` if it is longer, `OutOfRange` if shorter or if
+/// a bit above the field's bits is set.
+#[pyfunction]
+fn write_binary_bits(
+    w: &Bound<'_, Writer>,
+    b: &Bound<'_, PyAny>,
+    bits: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let b = bytes_of(b)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_binary_bits(w, &b, bits, F))?
+        .or_raise(field)
+}
+
 /// Decodes the string a string field encoded as binary holds.
 ///
 /// # Arguments
@@ -430,6 +458,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_binary, m)?)?;
+    m.add_function(wrap_pyfunction!(write_binary_bits, m)?)?;
     m.add_function(wrap_pyfunction!(string_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(bool_from_string, m)?)?;
     m.add_function(wrap_pyfunction!(f_double, m)?)?;

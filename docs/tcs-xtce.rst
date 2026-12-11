@@ -208,6 +208,7 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
+=======
 
 Requirements: the README's "Building" lists them all, and ``make
 install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
@@ -1790,7 +1791,9 @@ a function changes is used by one thread at a time.
    first; ``le(bits, field)`` whole bytes, little endian;
    ``be_or_le(bits, little_endian, field)`` either, chosen when it runs;
    ``le_yamcs`` and ``le_spp`` little endian as Yamcs and
-   space_packet_parser lay it out; ``bytes(n, field)``.
+   space_packet_parser lay it out; ``bytes(n, field)``;
+   ``binary(bits, field)`` (``xtce_pk_read_binary``) a binary value of
+   any number of bits, right-aligned in its bytes.
    ``ordered(bits, lsb, order, field)`` (``xtce_pk_read_ordered``, and
    ``xtce_pk_read_ordered64`` for at most 64 bits) reads 1–128 bits in any
    bit and byte order (see "Bit and byte order" under `Supported XTCE`_):
@@ -1863,7 +1866,9 @@ Calibrators
 Strings and binary
    ``read_string``, ``write_string`` (with a ``StringSpec``: fixed bits,
    maximum bits, the terminator's bytes, size-tag bits and character set)
-   and ``write_binary``. Rust's ``read_fixed_string::<N, W>`` reads a
+   and ``write_binary``, with ``write_binary_bits``
+   (``xtce_pk_write_binary``) for a size in bits that needn't be whole
+   bytes. Rust's ``read_fixed_string::<N, W>`` reads a
    string of at most ``N`` bytes of UTF-8 from at most ``W`` bytes on the
    wire. Python's ``decode_text(bytes, charset, field)`` and
    ``encode_text(string, charset, field)`` convert a character set.
@@ -2301,8 +2306,11 @@ Floats
    format.
 
 Strings and binary
-   A string's size tag is 1 to 32 bits. The size of binary data is a
-   whole number of bytes.
+   A string's size tag may be any size that fits in the string, but its
+   value is at most 64 bits: in a larger tag, the bits above those 64
+   are zero, and decoding fails with ``TooLong`` otherwise, as no string
+   is that long. Binary data of a fixed size may be any number of bits;
+   a size another value gives is in whole bytes.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -2718,8 +2726,12 @@ Booleans
    Criteria).
 
 Binary
-   A fixed size in whole bytes, or a size another field gives. Values
-   must have exactly that length. A size of a packet length field's, as
+   A fixed size in bits, or a size in bytes another field gives. Values
+   must have exactly that length in bytes. A value that isn't whole
+   bytes is held right-aligned, as a number is: a 12-bit field whose
+   bits are ``ABC`` in hexadecimal is the bytes ``0A BC``, and encoding
+   fails with ``OutOfRange`` if a bit above the field's is set (see
+   `undefined 5`_). A size of a packet length field's, as
    a ``DynamicValue`` with a ``LinearAdjustment`` gives it, sizes data
    that fills the rest of a packet: the demo's ``Tailed`` command sizes
    its ``TailData`` from ``PacketLength``, less the float after it.
@@ -3842,7 +3854,6 @@ High priority
    None left.
 
 Medium priority
-   * A fixed binary size that isn't whole bytes.
    * Transformed binary data whose size another value gives, and an
      included transformed container whose size varies.
    * An aggregate member whose size comes from a ``DiscreteLookupList``
@@ -3958,7 +3969,8 @@ Low priority
      value of more than 64 bits or one whose ``bitOrder`` is
      ``leastSignificantBitFirst``.
    * Transformed binary data whose ``bitOrder`` is
-     ``leastSignificantBitFirst``.
+     ``leastSignificantBitFirst``, or that isn't whole bytes (`undefined
+     30`_), and a string held as binary data that isn't whole bytes.
    * A type of any other kind without a data encoding, and a data
      encoding on a type whose base type has none, which the Element
      Description doesn't allow (Table 4-1); a time type without an
@@ -4179,7 +4191,14 @@ Bit layout
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). tcs-xtce
-   refuses them.
+   holds them right-aligned, as a number is: the first byte has zeros
+   above the bits that don't make a whole byte, so a 12-bit value whose
+   bits are ``ABC`` is ``0A BC``. This agrees with the schema's rule for
+   a binary ``initialValue``, whose "Extra bits are truncated from the
+   MSB (leftmost)", and an ``initialValue`` is cut to the field's bits
+   so. Least significant bit first, a value of more than a byte must be
+   whole bytes (`undefined 3`_); a string held as binary data, and
+   transformed binary data (`undefined 30`_), must be whole bytes.
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,

@@ -1815,6 +1815,22 @@ int xtce_pk_read_bytes(xtce_pk_reader* r, const char* f, xtce_bytes_mut out);
 #define xtce_pk_read_bytes(r, n, f, out) \
         xtce_pk_read_bytes((r), (f), XTCE_MUT0((out), (n)))
 
+/** Reads a binary value of any number of bits, right-aligned: its first
+ * byte has zeros above the bits that don't make a whole byte; called as
+ * (r, bits, f, out).
+ *
+ * @param r     The reader.
+ * @param bits  The value's size in bits.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value; (bits + 7) / 8 bytes.
+ * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *              XTCE_PK_TOO_LONG if out isn't (bits + 7) / 8 bytes. */
+int xtce_pk_read_binary(xtce_pk_reader* r, size_t bits, const char* f,
+                        xtce_bytes_mut out);
+#define xtce_pk_read_binary(r, bits, f, out) \
+        xtce_pk_read_binary((r), (bits), (f), \
+                            XTCE_MUT0((out), ((bits) + 7) / 8))
+
 /** Puts a value's encoding, which its segments gathered into one integer,
  * at the start of a buffer, first bit first.
  *
@@ -2008,6 +2024,21 @@ int xtce_pk_write_tag(xtce_pk_writer* w, unsigned bits, uint64_t v);
 int xtce_pk_write_bytes(xtce_pk_writer* w, xtce_bytes_ref data);
 #define xtce_pk_write_bytes(w, data, n) \
         xtce_pk_write_bytes((w), XTCE_REF0((data), (n)))
+
+/** Writes a binary value of any number of bits, held right-aligned as
+ * xtce_pk_read_binary reads it; called as (w, data, n, bits, f).
+ *
+ * @param w     The writer.
+ * @param data  The value, in (bits + 7) / 8 bytes.
+ * @param bits  The value's size in bits.
+ * @param f     The field, for the error.
+ * @return      0, XTCE_PK_TOO_LONG if data is longer than the field's
+ *              bytes, XTCE_PK_OUT_OF_RANGE if it is shorter or has a bit
+ *              set above the field's bits, or XTCE_PK_NO_SPACE. */
+int xtce_pk_write_binary(xtce_pk_writer* w, xtce_bytes_ref data,
+                         size_t bits, const char* f);
+#define xtce_pk_write_binary(w, data, n, bits, f) \
+        xtce_pk_write_binary((w), XTCE_REF0((data), (n)), (bits), (f))
 
 /** Replaces the bytes written from bit `start`, on a byte boundary, with
  * what a transform makes of them.  It works in the buffer, past what is

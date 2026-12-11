@@ -692,7 +692,7 @@ impl<'m> Cx<'m> {
             ("float", _) => "double".into(),
             ("bool", _) => "bool".into(),
             ("string", _) => format!("{p}str{}", str_cap(vt)),
-            ("binary", e) => format!("{p}bytes{}", e.bits() / 8),
+            ("binary", e) => format!("{p}bytes{}", e.bytes()),
             _ => format!("{p}{}", ident(vt)),
         }
     }
@@ -962,7 +962,7 @@ impl<'m> Cx<'m> {
             ),
             "binary" => format!(
                 "xtce_pk_bytes_cmp({x}.data, {}, {}, {}) {op} 0",
-                vt.enc.bits() / 8,
+                vt.enc.bytes(),
                 cstr(lit_bytes(v)),
                 py_len(v)
             ),
@@ -1409,7 +1409,7 @@ impl<'m> CEmitter<'m> {
         let bins: BTreeSet<i64> = vts
             .iter()
             .filter(|vt| vt.kind == "binary" && !variable(vt))
-            .map(|vt| vt.enc.bits() / 8)
+            .map(|vt| vt.enc.bytes())
             .collect();
         let vbins: BTreeSet<i64> = vts
             .iter()
@@ -2414,6 +2414,14 @@ impl<'m> CEmitter<'m> {
                 ),
                 depth,
             ),
+            Encoding::Binary(e) if e.partial() => self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_binary(r, {}, {f}, \
+                     {dst}.data));",
+                    e.bits
+                ),
+                depth,
+            ),
             Encoding::Binary(e) => self.line(
                 &format!(
                     "XTCE_PK_TRY(xtce_pk_read_bytes(r, {}, {f}, {dst}.data));",
@@ -3361,6 +3369,18 @@ impl<'m> CEmitter<'m> {
                     &format!(
                         "XTCE_PK_TRY(xtce_pk_write_utf8(w, {data}, {size}, \
                          {f}));"
+                    ),
+                    depth,
+                );
+            }
+            Encoding::Binary(e) if e.partial() => {
+                let (data, _) = bin();
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_binary(w, {data}, {}, {}, \
+                         {f}));",
+                        e.bytes(),
+                        e.bits
                     ),
                     depth,
                 );
@@ -6468,7 +6488,7 @@ impl<'m> CEmitter<'m> {
                 depth,
             ),
             ("binary", e) => self.line(
-                &format!("xtce_pk_text_bytes(t, {x}.data, {});", e.bits() / 8),
+                &format!("xtce_pk_text_bytes(t, {x}.data, {});", e.bytes()),
                 depth,
             ),
             ("enum", _) => {

@@ -318,6 +318,16 @@ fn binary_value() {
 }
 
 #[test]
+fn transformed_binary_in_whole_bytes() {
+    // A transform algorithm works on bytes, so binary data that isn't
+    // whole bytes isn't transformed (undefined 30).
+    assert_unsupported(
+        &transform_mission("", B_A, 12),
+        "transformed binary data of 12 bits, not whole bytes",
+    );
+}
+
+#[test]
 fn rest_of_packet() {
     // A size of -1, the rest of the packet, is a Yamcs extension.
     assert_unsupported(

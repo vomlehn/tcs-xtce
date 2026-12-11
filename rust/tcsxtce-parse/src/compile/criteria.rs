@@ -999,7 +999,7 @@ pub fn initial(
     }
     if vt.kind == "binary" {
         let n = match &vt.enc {
-            Encoding::Binary(e) if e.dyn_.is_none() => (e.bits / 8) as usize,
+            Encoding::Binary(e) if e.dyn_.is_none() => e.bytes() as usize,
             _ => {
                 return unsupported(format!(
                     "{where_}: an initialValue of binary data whose size \
@@ -1010,13 +1010,21 @@ pub fn initial(
         let Lit::Bytes(v) = literal(vt, &text, false, &here)? else {
             unreachable!("binary data's literal is bytes")
         };
-        return Ok(Lit::Bytes(if v.len() < n {
+        // Extra bits are truncated from the most significant end, as the
+        // schema says, down to the field's bits.
+        let mut out = if v.len() < n {
             let mut out = vec![0; n - v.len()];
             out.extend_from_slice(&v);
             out
         } else {
             v[v.len() - n..].to_vec()
-        }));
+        };
+        if let (Encoding::Binary(e), Some(b)) = (&vt.enc, out.first_mut()) {
+            if e.partial() {
+                *b &= (1u8 << (e.bits % 8)) - 1;
+            }
+        }
+        return Ok(Lit::Bytes(out));
     }
     literal(vt, &text, false, &here)
 }

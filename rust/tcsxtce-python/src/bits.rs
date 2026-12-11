@@ -766,6 +766,31 @@ impl Reader {
         let b = self.with(|r| r.bytes(n, F)).or_raise(field)?;
         Ok(PyBytes::new(field.py(), &b))
     }
+
+    /// Reads a binary value of any number of bits, in the reader's bit
+    /// order, right-aligned: its first byte has zeros above the bits that
+    /// don't make a whole byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The value's size in bits.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The value, in `(bits + 7) // 8` bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Truncated` if the packet ends first.
+    fn binary<'py>(
+        &mut self,
+        bits: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let b = self.with(|r| r.binary(bits, F)).or_raise(field)?;
+        Ok(PyBytes::new(field.py(), &b))
+    }
 }
 
 impl Reader {

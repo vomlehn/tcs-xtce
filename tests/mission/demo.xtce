@@ -843,6 +843,18 @@
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
+      <!-- Binary data that isn't whole bytes, held right-aligned: 3 bits
+           least significant bit first, and 12 bits off a byte boundary. -->
+      <BinaryParameterType name="LsbBits3Type">
+        <BinaryDataEncoding bitOrder="leastSignificantBitFirst">
+          <SizeInBits><FixedValue>3</FixedValue></SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="Bits12Type">
+        <BinaryDataEncoding>
+          <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <!-- A parameter's name, short or its full path. -->
       <StringParameterType name="DwellNameType">
         <StringDataEncoding encoding="UTF-8">
@@ -1820,6 +1832,8 @@
       <Parameter name="LsbTagged" parameterTypeRef="LsbTaggedType"/>
       <Parameter name="LsbLen" parameterTypeRef="LsbLenType"/>
       <Parameter name="LsbBlob" parameterTypeRef="LsbBlobType"/>
+      <Parameter name="LsbBits3" parameterTypeRef="LsbBits3Type"/>
+      <Parameter name="Bits12" parameterTypeRef="Bits12Type"/>
       <Parameter name="LsbTail" parameterTypeRef="LsbNibType"/>
       <Parameter name="EndLead" parameterTypeRef="U8"/>
       <Parameter name="EndPair" parameterTypeRef="U8"/>
@@ -2950,7 +2964,7 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- Strings and binary data least significant bit first, starting 4
-           bits into a byte. -->
+           bits into a byte, then binary data that isn't whole bytes. -->
       <SequenceContainer name="LsbBytes">
         <EntryList>
           <ParameterRefEntry parameterRef="LsbHead"/>
@@ -2959,6 +2973,8 @@
           <ParameterRefEntry parameterRef="LsbBlob"/>
           <ParameterRefEntry parameterRef="LsbTagged"/>
           <ParameterRefEntry parameterRef="LsbTail"/>
+          <ParameterRefEntry parameterRef="LsbBits3"/>
+          <ParameterRefEntry parameterRef="Bits12"/>
         </EntryList>
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
