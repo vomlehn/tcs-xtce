@@ -1,9 +1,9 @@
 //! Checks that the missions whose generated code the tests compare across
 //! languages (tests/mission's demo, and demo-assigned with
-//! included-assignment:fixed and overlap:refuse) hold every kind of codec
-//! item the generators write, and each way the generators handle one: so
-//! that a change to how the generators walk the items can't go unseen
-//! because no generated test mission has the item it breaks.
+//! included-assignment:fixed and overlap:runtime-error) hold every kind of
+//! codec item the generators write, and each way the generators handle
+//! one: so that a change to how the generators walk the items can't go
+//! unseen because no generated test mission has the item it breaks.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -177,7 +177,7 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
     note_mission(&compile_with(&[&demo], &Options::default()), &mut seen);
     let assigned = read("tests/mission/demo-assigned.xtce");
     let fixed = Options {
-        resolve: vec!["included-assignment:fixed", "overlap:refuse"],
+        resolve: vec!["included-assignment:fixed", "overlap:runtime-error"],
         ..Options::default()
     };
     note_mission(&compile_with(&[&assigned], &fixed), &mut seen);

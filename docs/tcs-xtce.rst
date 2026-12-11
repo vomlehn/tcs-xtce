@@ -446,7 +446,7 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
    * - ``--resolve-open ISSUE:RESOLUTION[,...]``
      - Resolve what XTCE leaves undefined, ambiguous or contradictory
        another way than the default, such as
-       ``--resolve-open=overlap:refuse,unused-bits:check``; it may be
+       ``--resolve-open=overlap:runtime-error,unused-bits:check``; it may be
        given more than once, and a later resolution of an issue wins (see
        `Resolving open issues: --resolve-open`_)
    * - ``--size-report``
@@ -4366,7 +4366,7 @@ Bit layout
 8. .. _reading-undefined-8:
 
    **Overlapping entries** (`undefined 8`_). tcs-xtce writes entries in
-   order, so a later one overwrites; ``--resolve-open overlap:refuse``
+   order, so a later one overwrites; ``--resolve-open overlap:runtime-error``
    refuses them.
 9. .. _reading-undefined-9:
 
@@ -4509,7 +4509,7 @@ Containers and streams
 
     **A check value of another size than its field** (`undefined 26`_).
     tcs-xtce: the field holds the value's low bits, with zeros above them;
-    ``--resolve-open check-size:refuse`` refuses such a field.
+    ``--resolve-open check-size:reject`` refuses such a field.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -4664,7 +4664,7 @@ Alarms, algorithms and names
 
     **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
     doesn't check, and takes the most severe range the value violates;
-    ``--resolve-open alarm-nesting:refuse`` refuses ranges that don't
+    ``--resolve-open alarm-nesting:reject`` refuses ranges that don't
     nest.
 46. .. _reading-undefined-46:
 
@@ -4716,7 +4716,7 @@ Bit layout
    ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
    value as a big-endian number and keeps its low ``sizeInBits`` bits, so
    ``A5`` in 4 bits is ``5``; a value with fewer bits than its size gets
-   leading zeros, or with ``--resolve-open fixed-value-short:refuse`` is
+   leading zeros, or with ``--resolve-open fixed-value-short:reject`` is
    refused.
 4. .. _reading-ambiguous-4:
 
@@ -4814,7 +4814,7 @@ Bit layout
    (`contradictory 1`_). tcs-xtce: a contrary ``byteOrder`` draws a
    warning and the character set's order is used (``--resolve-open
    charset-byte-order:byte-order`` uses ``byteOrder``'s instead, and
-   ``charset-byte-order:refuse`` refuses the document); ``UTF-16`` and
+   ``charset-byte-order:reject`` refuses the document); ``UTF-16`` and
    ``UTF-32`` are written with their mark, in the order ``byteOrder``
    gives (``--resolve-open byte-order-mark:big-endian`` writes them big
    endian), read in the order the mark gives, and refused without one.
@@ -4858,7 +4858,7 @@ Types and encodings
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
    follows the schema: a size tag wins over a terminator, and a
    ``DynamicValue`` bounds a terminated or tagged string; ``--resolve-open
-   string-sizes:refuse`` refuses either, as the Element Description calls
+   string-sizes:reject`` refuses either, as the Element Description calls
    them errors.
 8. .. _reading-contradictory-8:
 
@@ -5410,15 +5410,46 @@ implementations`_ gives those):
 .. code-block:: sh
 
    tcs-xtce --lang c \
-       --resolve-open=overlap:refuse,unused-bits:check \
+       --resolve-open=overlap:runtime-error,unused-bits:check \
        mission.xtce mission.h
 
 Its value is a comma-separated list of ``issue:resolution`` items. The
 option may be given more than once; the items add up, and a later
 resolution of an issue replaces an earlier one. An unknown issue or
-resolution is an error that lists the known ones. The generated code has
-the resolutions built in, and its header comment names those that aren't
-the defaults. The run-time codec takes the same values: in Rust,
+resolution is an error that lists the known ones.
+
+Every issue has the resolution ``reject``, which rejects a document only
+where the issue's readings would give it different results: a document
+that never reaches the gap is read as every reading reads it. Where that
+depends on data seen only at run time, ``reject`` refuses the construct
+that could make them differ. The table below gives what each issue's
+``reject`` refuses. No resolution is named ``refuse``: a refusal when
+the document is read is ``reject``, and a failure while decoding or
+encoding is ``runtime-error``.
+
+A resolution may also be ``tcsxtce-<major>``, which takes the resolution
+that tcs-xtce's major version ``<major>`` took by default, so that a
+mission can keep the readings it was built with as later versions change
+their defaults while XTCE is clarified. ``all:tcsxtce-<major>`` does so
+for every issue that version had; issues added later keep their
+defaults, and a later item for an issue overrides it, as in
+``all:tcsxtce-0,overlap:reject``. ``tcsxtce-0`` is the 0.x versions'
+defaults, which no later 0.x version changes. Only a major version may be named: a minor number, a
+version newer than the one running, and, for one issue, a version older
+than the issue are errors that say so.
+
+A resolution that a published version named otherwise is an error that
+gives its new name: ``little-endian:xtce`` is now
+``little-endian:reject``; ``charset-byte-order:refuse`` and
+``fixed-value-short:refuse`` are now ``reject``; and
+``overlap:refuse``, ``valid-range:refuse`` and ``unlisted-enum:refuse``
+are now ``runtime-error``.
+
+The generated code has the resolutions built in, and its header comment
+names those that aren't the defaults and those a ``tcsxtce-<major>``
+chose, each of those followed by the resolution it gave, as in
+``valid-range:tcsxtce-0 (runtime-error)``. The run-time codec takes the
+same values: in Rust,
 ``Mission::read_from_with`` or ``Mission::from_documents_with`` with
 ``Resolutions::parse``, or ``Options::resolve`` with
 ``Mission::read_from_opts``; in C, ``xtce_dyn_mission_read_resolved`` or
@@ -5444,7 +5475,7 @@ The issues, each with its resolutions, the default first:
      - Resolution
      - Meaning
    * - ``little-endian``
-     - ``xtce``
+     - ``reject``
      - A ``leastSignificantByteFirst`` value of more than a byte that isn't
        whole bytes is refused, as XTCE doesn't say how it is laid out
        (`undefined 3`_).
@@ -5467,6 +5498,11 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * -
+     - ``reject``
+     - A ``UTF-16`` or ``UTF-32`` string with a
+       ``leastSignificantByteFirst`` ``byteOrder`` is rejected; big
+       endian, both write it alike.
    * - ``charset-byte-order``
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
@@ -5475,14 +5511,14 @@ The issues, each with its resolutions, the default first:
      - ``byte-order``
      - ``byteOrder`` wins, with a warning.
    * -
-     - ``refuse``
+     - ``reject``
      - The document is refused.
    * - ``fixed-value-short``
      - ``pad``
      - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its
        ``sizeInBits`` gets leading zeros (`ambiguous 3`_).
    * -
-     - ``refuse``
+     - ``reject``
      - It is refused, as Yamcs refuses it.
    * - ``unused-bits``
      - ``ignore``
@@ -5494,6 +5530,12 @@ The issues, each with its resolutions, the default first:
        leave and the bits after the last entry in its byte are zero, as
        CCSDS's spare bits are. Data a transform algorithm makes is not
        checked.
+   * -
+     - ``reject``
+     - A packet that may have bits no entry occupies is rejected:
+       padding to a size, a gap a location may leave, and bits after the
+       last entry in its byte. Where that depends on the data, it is
+       assumed.
    * - ``fixed-string``
      - ``field``
      - A fixed-size string with neither a ``TerminationChar`` nor a
@@ -5506,6 +5548,10 @@ The issues, each with its resolutions, the default first:
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero.
+   * -
+     - ``reject``
+     - A fixed-size string with neither a ``TerminationChar`` nor a
+       ``LeadingSize`` is rejected.
    * - ``base-type``
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's
@@ -5519,6 +5565,11 @@ The issues, each with its resolutions, the default first:
        the base type's one by one, and an empty enumeration list, which
        inherits the base type's. A data encoding where the base type has
        none is allowed.
+   * -
+     - ``reject``
+     - A type is rejected where it inherits from its ``baseType``
+       differently under the two readings: both are worked out and
+       compared.
    * - ``alarm-bounds``
      - ``green-book``
      - Outside, an alarm range's inclusive bound is in alarm, its
@@ -5528,6 +5579,10 @@ The issues, each with its resolutions, the default first:
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
        inclusive bound is normal, an exclusive one in alarm.
+   * -
+     - ``reject``
+     - An alarm range of the outside form with a bound is rejected; an
+       inside range's bounds are read alike.
    * - ``command-base``
      - ``xtce``
      - A ``CommandContainer`` without a ``BaseContainer`` doesn't extend
@@ -5536,6 +5591,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
+   * -
+     - ``reject``
+     - A ``CommandContainer`` without a ``BaseContainer`` in a meta-
+       command with a ``BaseMetaCommand`` is rejected.
    * - ``name-scope``
      - ``upward``
      - An unqualified name is looked up in its SpaceSystem, then in each
@@ -5543,6 +5602,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``local``
      - It is looked up in its SpaceSystem alone, as the schema says.
+   * -
+     - ``reject``
+     - A name found only in an enclosing SpaceSystem is rejected.
    * - ``repeat-count``
      - ``xtce``
      - A ``RepeatEntry`` ``Count`` is the number of entries
@@ -5550,6 +5612,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is the number of repeats after the first, so 0 is one entry.
+   * -
+     - ``reject``
+     - Every ``RepeatEntry`` is rejected, as the readings differ by one
+       on every count.
    * - ``range-form``
      - ``outside``
      - An alarm range without a ``rangeForm`` is of the outside form, as
@@ -5557,6 +5623,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``inside``
      - It is of the inside form, as the Element Description has it.
+   * -
+     - ``reject``
+     - An alarm range without a ``rangeForm`` is rejected.
    * - ``instance-zero``
      - ``last``
      - A ``ParameterInstanceRef``'s instance 0 is the value decoded last
@@ -5564,6 +5633,10 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
+   * -
+     - ``reject``
+     - A ``ParameterInstanceRef`` of instance 0 to a value the packet
+       holds more than once before it is rejected.
    * - ``rounding``
      - ``yamcs``
      - A value through a calibrator is rounded half up, with negatives 0
@@ -5573,21 +5646,37 @@ The issues, each with its resolutions, the default first:
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
+   * -
+     - ``reject``
+     - A float held as an integer without a calibrator is rejected; so
+       is a calibrated integer whose value can be negative, worked out
+       exactly for a polynomial calibrator over the raw values, and
+       assumed of any other calibrator.
    * - ``valid-range``
-     - ``refuse``
+     - ``runtime-error``
      - Decoding refuses a value outside its type's ``ValidRange`` (an
        argument's ``ValidRangeSet``) with ``OutOfRange`` (`contradictory 34`_).
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
+   * -
+     - ``reject``
+     - A type whose encoding can hold a value outside its ``ValidRange``
+       is rejected: worked out for an integer, and for a float held as
+       an integer without a calibrator; a float encoding, which holds
+       NaN, and a calibrated float always are.
    * - ``unlisted-enum``
-     - ``refuse``
+     - ``runtime-error``
      - Decoding and encoding refuse an enumerated value that no label
        lists with ``InvalidValue`` (`undefined 13`_).
    * -
      - ``accept``
      - Both take it: the generated code keeps the raw
        value, and the run-time codec's Python ``decode`` gives its number.
+   * -
+     - ``reject``
+     - An enumerated type whose encoding can hold a value that no label
+       lists is rejected.
    * - ``calibration-precision``
      - ``libm``
      - An elementary function -- a power, a logarithm, a trigonometric
@@ -5617,16 +5706,25 @@ The issues, each with its resolutions, the default first:
        copy, and is never a field: the generated code has no member for
        it and the run-time codec no slot, whose lookup says what fixes
        it; a value whose size or count it gives has the size it gives.
+   * -
+     - ``reject``
+     - A value an argument assignment fixes in a conditional or repeated
+       copy of an included container is rejected.
    * - ``overlap``
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
        encoding, and reads them again when decoding (`undefined 8`_).
    * -
-     - ``refuse``
+     - ``runtime-error``
      - Placing an entry before the end of the one before it fails with
        ``BadPosition``.
+   * -
+     - ``reject``
+     - A packet in which a location may place an entry back over bits
+       already placed is rejected, worked out from positions that don't
+       depend on the data, and assumed where they do.
    * - ``end-self-sized``
-     - ``refuse``
+     - ``reject``
      - An entry whose size only decoding it tells, such as a terminated
        string, located from its container's end is refused, as nothing
        gives its start (`undefined 28`_).
@@ -5639,7 +5737,7 @@ The issues, each with its resolutions, the default first:
        fewest that end the packet on a byte boundary, then the location's
        distance).
    * - ``end-unsized-container``
-     - ``refuse``
+     - ``reject``
      - An entry located from the end of an included container without a
        ``SizeInBits`` whose entries' sizes vary is refused, as that
        container has no end but its entries' (`undefined 28`_).
@@ -5649,7 +5747,7 @@ The issues, each with its resolutions, the default first:
        follows the rules for an entry located from a packet's end: the
        entry must be the packet's last.
    * - ``end-not-last``
-     - ``refuse``
+     - ``reject``
      - In a packet whose size varies, an entry located from its end must
        be its last (`undefined 28`_).
    * -
@@ -5668,6 +5766,11 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * -
+     - ``reject``
+     - An ``AlarmMultiRanges`` that leaves a value its type can hold in
+       no range is rejected: for an integer, any value its encoding
+       holds; for a float, any value.
    * - ``min-conformance``
      - ``one``
      - An alarm without a ``minConformance`` leaves its alarm state after
@@ -5678,6 +5781,10 @@ The issues, each with its resolutions, the default first:
      - It leaves it after as many as its ``minViolations``, as the
        schema's annotation says, and as XTCE 1.2, which has no default,
        has it.
+   * -
+     - ``reject``
+     - An alarm without a ``minConformance`` whose ``minViolations`` is
+       more than 1 is rejected.
    * - ``boolean-strings``
      - ``schema``
      - A boolean held as a string without ``oneStringValue`` or
@@ -5686,6 +5793,12 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is ``true`` or ``false``, as the Element Description says.
+   * -
+     - ``reject``
+     - A boolean held as a string without a ``oneStringValue`` or a
+       ``zeroStringValue`` is rejected, and so is a value written
+       ``True`` or ``False`` of a boolean type that gives no string for
+       it.
    * - ``string-sizes``
      - ``schema``
      - A fixed string with both a ``LeadingSize`` and a
@@ -5694,7 +5807,7 @@ The issues, each with its resolutions, the default first:
        or terminator is sized by the tag or terminator, within that bound,
        as the schema allows (`contradictory 7`_).
    * -
-     - ``refuse``
+     - ``reject``
      - Either is refused as a mistake, as the Element Description says.
    * - ``enum-number``
      - ``label-first``
@@ -5711,8 +5824,12 @@ The issues, each with its resolutions, the default first:
      - A number is a value, even where a label is that number, as an
        example in the Element Description (5.6.2) has it; anything else
        is a label.
+   * -
+     - ``reject``
+     - A value of an enumerated type written as a number is rejected,
+       unless it is a label whose own value is that number.
    * - ``compare-range``
-     - ``refuse``
+     - ``reject``
      - A comparison's integer value outside what its field's encoding
        holds is refused as a mistake, as the annotations of the value
        itself say (`contradictory 11`_).
@@ -5735,6 +5852,11 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * -
+     - ``reject``
+     - A comparison on an argument whose raw value isn't its value --
+       one with a calibrator, an enumeration, a boolean held as text, a
+       time -- is rejected.
    * - ``segment-order``
      - ``msb-first``
      - A value's segment of lowest ``order``, or without ``order`` its
@@ -5743,6 +5865,9 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lsb-first``
      - It holds its least significant bits.
+   * -
+     - ``reject``
+     - A value split into two or more segments is rejected.
    * - ``crc-direction``
      - ``cancel``
      - A CRC's ``direction="leastSignificantBitFirst"`` reflects the data
@@ -5755,6 +5880,10 @@ The issues, each with its resolutions, the default first:
      - ``override``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * -
+     - ``reject``
+     - A CRC with both a ``direction`` and ``reflectData="true"`` is
+       rejected; with only one of them, the readings agree.
    * - ``float-compare``
      - ``double``
      - A float is compared with the value written as doubles, so a
@@ -5766,8 +5895,12 @@ The issues, each with its resolutions, the default first:
        so a 32-bit float that holds ``0.1`` equals it. This is for a value
        compared as its field holds it: a raw value, or one without a
        calibrator. A value the encoding can't hold is refused.
+   * -
+     - ``reject``
+     - A float compared as its field holds it, with a value that field's
+       float encoding doesn't hold exactly, is rejected.
    * - ``enum-order``
-     - ``refuse``
+     - ``reject``
      - ``<``, ``<=``, ``>`` and ``>=`` with a label that stands for more
        than one raw value are refused (`undefined 50`_).
    * -
@@ -5780,7 +5913,7 @@ The issues, each with its resolutions, the default first:
        severe level whose range it violates, as XTCE 1.1 says
        (`undefined 45`_).
    * -
-     - ``refuse``
+     - ``reject``
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
        with ``rangeForm="outside"`` each less severe range within each
        more severe one, with ``inside`` each more severe range within each
@@ -5790,10 +5923,10 @@ The issues, each with its resolutions, the default first:
      - A CRC's or checksum's value smaller than its field is held in the
        field's low bits, with zeros above them (`undefined 26`_).
    * -
-     - ``refuse``
+     - ``reject``
      - Such a field is refused as a mistake.
    * - ``signed-one-bit``
-     - ``refuse``
+     - ``reject``
      - A 1-bit signed integer is refused as unsupported (`undefined 21`_).
    * -
      - ``twos``
@@ -5809,8 +5942,12 @@ The issues, each with its resolutions, the default first:
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
        or not its own does: no later context, nor the default, applies.
+   * -
+     - ``reject``
+     - A disabled context alarm followed by another context alarm, or in
+       a type with a ``DefaultAlarm``, is rejected.
    * - ``enum-overlap``
-     - ``refuse``
+     - ``reject``
      - ``Enumeration`` ranges that overlap are refused as a mistake, as
        the schema's "cannot be duplicated" may mean (`undefined 20`_).
    * -
@@ -5821,7 +5958,7 @@ The issues, each with its resolutions, the default first:
        ``value`` given twice is still refused, and so is a label left
        with no values.
    * - ``string-escapes``
-     - ``simple``
+     - ``reject``
      - A string ``initialValue`` may have C's simple escapes and ``\0``;
        octal, hexadecimal and universal-character escapes are refused as
        unsupported (`undefined 23`_).
@@ -5834,7 +5971,7 @@ The issues, each with its resolutions, the default first:
        row must be text in that set; ``\u`` with four hexadecimal digits
        and ``\U`` with eight give a character.
    * - ``alias-refs``
-     - ``refuse``
+     - ``reject``
      - No reference names an item through an alias, as the Element
        Description says; a name with ``:`` names nothing, a mistake
        (`contradictory 70`_).
@@ -5860,7 +5997,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=fixed-value-short:refuse,base-type:yamcs
+   --resolve-open=fixed-value-short:reject,base-type:yamcs
    --resolve-open=alarm-bounds:yamcs,command-base:yamcs
 
 and space_packet_parser's with
@@ -5909,7 +6046,7 @@ page names it.
    * - ``FixedValueEntry``
      - Takes Yamcs's refusal of a value with fewer bits than its size, a
        reading of `ambiguous 3`_, with ``--resolve-open
-       fixed-value-short:refuse``.
+       fixed-value-short:reject``.
    * - Sizes and formats
      - Supports integers of more than 64 bits, ``BCD`` and
        ``packedBCD``, and doesn't copy the 48-bit MIL-STD-1750A read.

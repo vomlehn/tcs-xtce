@@ -534,7 +534,7 @@ int main(void) {
 	}
 
 	/* A mode no label lists is refused, as --resolve-open
-	 * unlisted-enum:refuse, the default, asks. */
+	 * unlisted-enum:runtime-error, the default, asks. */
 	demo_SetMode_init(&set);
 	set.mode = 9;
 	CHECK(demo_ModeArgType_label(set.mode) == NULL);

@@ -717,3 +717,77 @@ fn rounding_is_each_missions_own() {
         }
     });
 }
+
+/// Asserts that an issue's `reject` rejects a document, naming the issue,
+/// and takes another.
+///
+/// # Arguments
+///
+/// * `bad`    - A document the issue's readings differ on.
+/// * `fine`   - One they agree on.
+/// * `reject` - The issue's `reject`, as `issue:reject`.
+fn assert_rejects(bad: &str, fine: &str, reject: &str) {
+    let got = refusal(bad, reject);
+    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+    assert_eq!(refusal(fine, reject), "", "{reject}");
+}
+
+#[test]
+fn reject_takes_only_documents_the_readings_agree_on() {
+    // A derived meta-command's CommandContainer without a BaseContainer
+    // (contradictory 25); with none derived, nothing to read.
+    let ping = commands(&format!(
+        r#"{CMD}
+      <MetaCommand name="Ping">
+        <BaseMetaCommand metaCommandRef="Cmd"><ArgumentAssignmentList>
+          <ArgumentAssignment argumentName="Op" argumentValue="1"/>
+        </ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="PingC"><EntryList>
+          <FixedValueEntry binaryValue="AA" sizeInBits="8"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>"#
+    ));
+    let alone = commands(&format!("{CMD}</MetaCommandSet>"));
+    assert_rejects(&ping, &alone, "command-base:reject");
+    // A name found only in an enclosing SpaceSystem (contradictory 29).
+    assert_rejects(&nested("X"), &nested("../X"), "name-scope:reject");
+    // Any RepeatEntry (contradictory 15).
+    let entries = |more: &str| {
+        container(
+            U8,
+            r#"<Parameter name="N" parameterTypeRef="U8"/>"#,
+            &format!(r#"<ParameterRefEntry parameterRef="N">{more}"#),
+        )
+    };
+    assert_rejects(
+        &entries(
+            "<RepeatEntry><Count><FixedValue>2</FixedValue></Count>\
+             </RepeatEntry></ParameterRefEntry>",
+        ),
+        &entries("</ParameterRefEntry>"),
+        "repeat-count:reject",
+    );
+    // Instance 0 of a value the packet holds twice (contradictory 28).
+    let sized = |ns: &str| {
+        container(
+            &format!(
+                r#"{U8}<BinaryParameterType name="B"><BinaryDataEncoding>
+                   <SizeInBits><DynamicValue>
+                     <ParameterInstanceRef parameterRef="N"/>
+                     <LinearAdjustment slope="8"/></DynamicValue>
+                   </SizeInBits></BinaryDataEncoding>
+                   </BinaryParameterType>"#
+            ),
+            r#"<Parameter name="N" parameterTypeRef="U8"/>
+               <Parameter name="D" parameterTypeRef="B"/>"#,
+            &format!(r#"{ns}<ParameterRefEntry parameterRef="D"/>"#),
+        )
+    };
+    let n = r#"<ParameterRefEntry parameterRef="N"/>"#;
+    assert_rejects(
+        &sized(&format!("{n}{n}")),
+        &sized(n),
+        "instance-zero:reject",
+    );
+}

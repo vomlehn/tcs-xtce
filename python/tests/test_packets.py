@@ -149,7 +149,7 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(data.hex(), "112cc006000a02012c0100056d61696e74")
         self.assertEqual(demo.CCSDSCommandKind.decode(data), cmd)
         # A mode no label lists is refused, as --resolve-open
-        # unlisted-enum:refuse, the default, asks.
+        # unlisted-enum:runtime-error, the default, asks.
         unlisted = enum_value(demo.ModeArgType, 9)
         self.assertIsNone(unlisted.label)
         with self.assertRaises(PacketError) as e:

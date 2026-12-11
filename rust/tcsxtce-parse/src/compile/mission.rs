@@ -28,6 +28,15 @@ use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
 
+/// Why `included-assignment:reject` rejects a value an argument
+/// assignment fixes in a conditional or repeated copy of an included
+/// container.
+pub const INCLUDED_ASSIGNMENT: &str =
+    "a value an argument assignment fixes is in a conditional or repeated \
+     copy of a container another meta-command includes, where it is a field \
+     the codec checks by one reading and written by the codec alone by \
+     another (undefined 39)";
+
 /// How a packet uses one of its values, for `derived_sizes`.
 #[derive(Clone)]
 enum Use {
@@ -967,6 +976,7 @@ impl<'a> Compiler<'a> {
             // Not part of the model the parsers compare: the generated
             // header names them.
             resolve_open: self.resolve.changed(),
+            resolve_named: self.resolve.named(),
         })
     }
 
@@ -999,7 +1009,28 @@ impl<'a> Compiler<'a> {
         // Cond (which walk would splice in), as included-assignment:checked
         // has it; with included-assignment:fixed, those inside one too,
         // which encoding writes only when its condition holds.
-        let conds = self.resolve.get("included-assignment") == "fixed";
+        let conds = self.resolve.is("included-assignment", "fixed");
+        if self.resolve.is("included-assignment", "reject") {
+            // The readings differ for a value fixed in a conditional copy.
+            let all = walk(&n.all_items(&self.recs), false, &self.recs);
+            let optional = all.iter().any(|it| match it {
+                Item::Require(r) if r.fixes => r.criteria.iter().any(|c| {
+                    matches!(c, Term::Criterion(c)
+                        if c.get(&self.recs).local.get(&self.recs).optional)
+                }),
+                _ => false,
+            });
+            if optional {
+                let key = n.get(&self.recs).key.clone();
+                if let Err(Error::Invalid(m)) = crate::resolve::rejected::<()>(
+                    "included-assignment",
+                    &key,
+                    INCLUDED_ASSIGNMENT,
+                ) {
+                    self.invalid.push(m.into());
+                }
+            }
+        }
         let items = if conds {
             walk(&n.all_items(&self.recs), false, &self.recs)
         } else {

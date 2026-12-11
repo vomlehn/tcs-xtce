@@ -516,7 +516,7 @@ impl<'a> Compiler<'a> {
                 &where_,
                 None,
             )?;
-            let refuse = self.resolve.get("overlap") == "refuse";
+            let refuse = self.resolve.is("overlap", "runtime-error");
             let mut out =
                 Self::next_seek(&mut items, loc, &where_, refuse, &self.recs)?;
             match ch {
@@ -998,6 +998,19 @@ impl<'a> Compiler<'a> {
                 },
             );
             segs.groups[gi].3.push((seg, order, k));
+            if segs.groups[gi].3.len() > 1
+                && self.resolve.is("segment-order", "reject")
+            {
+                return crate::resolve::rejected(
+                    "segment-order",
+                    where_,
+                    &format!(
+                        "{r} is split into segments, and which of them \
+                         holds its most significant bits is read both ways \
+                         (contradictory 20)"
+                    ),
+                );
+            }
             let got: i64 = segs.groups[gi]
                 .3
                 .iter()
@@ -1011,7 +1024,7 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 let parts = segs.groups.remove(gi).3;
-                let lsb = self.resolve.get("segment-order") == "lsb-first";
+                let lsb = self.resolve.is("segment-order", "lsb-first");
                 assemble(&parts, where_, &r, lsb, &mut self.recs)?;
                 scope.push(local);
                 return Ok(vec![
@@ -1564,8 +1577,9 @@ impl<'a> Compiler<'a> {
                     (Some(n), _) => (n, None),
                     (None, Some(sp)) => (0, Some(sp)),
                     (None, None)
-                        if self.resolve.get("end-self-sized")
-                            == "after-previous" =>
+                        if self
+                            .resolve
+                            .is("end-self-sized", "after-previous") =>
                     {
                         after_previous = true;
                         (0, None)
@@ -1606,7 +1620,7 @@ impl<'a> Compiler<'a> {
         let ahead = after_previous
             || span.is_some()
             || dist.is_some()
-            || self.resolve.get("overlap") == "refuse";
+            || self.resolve.is("overlap", "runtime-error");
         let (place, after) = match size {
             Some(IntValue::Int(size)) => (
                 Item::Seek(Box::new(Seek {
@@ -1644,7 +1658,7 @@ impl<'a> Compiler<'a> {
             None => {
                 if es.start != 0
                     && !has_transform(be)
-                    && self.resolve.get("end-unsized-container") != "packet-end"
+                    && !self.resolve.is("end-unsized-container", "packet-end")
                 {
                     return unsupported(format!(
                         "{where_}: a location from the end of an included \
@@ -1685,7 +1699,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The items.
     fn tail_after(&mut self, es: &EndSeek, where_: &str) -> Vec<Item> {
-        if self.resolve.get("end-not-last") != "fit" {
+        if !self.resolve.is("end-not-last", "fit") {
             return vec![Item::TailPad(TailPad {
                 bits: es.offset.clone(),
             })];
@@ -2274,9 +2288,18 @@ impl<'a> Compiler<'a> {
                 // Checked by the copy's entries when the condition holds.
                 Item::Require(_) if optional => {}
                 Item::Require(r) => {
+                    if r.fixes
+                        && self.resolve.is("included-assignment", "reject")
+                    {
+                        return crate::resolve::rejected(
+                            "included-assignment",
+                            what,
+                            super::mission::INCLUDED_ASSIGNMENT,
+                        );
+                    }
                     let mut crit = Vec::new();
                     let fixing = r.fixes
-                        && self.resolve.get("included-assignment") == "fixed";
+                        && self.resolve.is("included-assignment", "fixed");
                     for c in &r.criteria {
                         let inside =
                             c.paths(&self.recs).iter().all(|(l, _)| {
@@ -2986,6 +3009,7 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
+        self.reject_layout(node, &where_)?;
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;

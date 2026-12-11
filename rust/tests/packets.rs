@@ -179,7 +179,7 @@ fn commands() {
         ..Default::default()
     };
     // An enumeration value no label lists is refused, as
-    // `--resolve-open unlisted-enum:refuse`, the default, asks.
+    // `--resolve-open unlisted-enum:runtime-error`, the default, asks.
     assert_eq!(set.mode.label(), None);
     assert_eq!(
         set.to_bytes(),

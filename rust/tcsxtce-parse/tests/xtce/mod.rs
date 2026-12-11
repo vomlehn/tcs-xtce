@@ -452,6 +452,54 @@ impl Options {
     }
 }
 
+/// Compiles a document with `--resolve-open` values.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` values.
+///
+/// # Returns
+///
+/// Nothing, or the error's text.
+pub fn resolved(text: &str, resolve: &'static str) -> Result<(), String> {
+    try_compile_with(&[text], &Options::resolving(resolve))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Asserts that an issue's `reject` rejects a document, naming the issue.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `reject` - The issue's `reject`, as `issue:reject`.
+///
+/// # Panics
+///
+/// If the document is taken, or the error says something else.
+pub fn assert_rejected(text: &str, reject: &'static str) {
+    let got = resolved(text, reject).unwrap_err();
+    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+}
+
+/// Asserts that an issue's `reject` rejects one document and takes
+/// another.
+///
+/// # Arguments
+///
+/// * `bad`    - A document the issue's readings differ on.
+/// * `fine`   - One they agree on.
+/// * `reject` - The issue's `reject`, as `issue:reject`.
+///
+/// # Panics
+///
+/// If either isn't so.
+pub fn assert_rejects(bad: &str, fine: &str, reject: &'static str) {
+    assert_rejected(bad, reject);
+    assert_eq!(resolved(fine, reject), Ok(()), "{reject}");
+}
+
 // --- document pieces ----------------------------------------------------
 
 /// The argument types of the command tests: an 8-bit integer U8.

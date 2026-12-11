@@ -231,8 +231,8 @@ fn parse_errors_say_what_is_wrong() {
 
 #[test]
 fn the_generated_header_names_them() {
-    let m = generated(&mission("", ""), "overlap:refuse");
-    assert_eq!(m.resolve_open, ["overlap:refuse"]);
+    let m = generated(&mission("", ""), "overlap:runtime-error");
+    assert_eq!(m.resolve_open, ["overlap:runtime-error"]);
     let codes = [
         ("python", python::emit(&m, "test.xtce").unwrap()),
         ("rust", rust::emit(&m, "test.xtce", true)),
@@ -241,7 +241,7 @@ fn the_generated_header_names_them() {
     for (lang, code) in codes {
         let head: String = code.chars().take(2000).collect();
         assert!(
-            head.contains("--resolve-open=overlap:refuse"),
+            head.contains("--resolve-open=overlap:runtime-error"),
             "{lang}: {head}"
         );
     }
@@ -491,7 +491,7 @@ fn charset_byte_order() {
     {
         assert_eq!(got, ["020041"]);
     }
-    refused(&doc, "charset-byte-order:refuse");
+    refused(&doc, "charset-byte-order:reject");
 }
 
 /// A document with one meta-command, C, of one 8-bit argument A.
@@ -529,7 +529,7 @@ fn fixed_value_short() {
     if let Some(got) = in_python(&doc, "", script) {
         assert_eq!(got, ["070001"]);
     }
-    let got = refused(&doc, "fixed-value-short:refuse");
+    let got = refused(&doc, "fixed-value-short:reject");
     assert!(got.contains("fewer than its 16 bits"), "{got}");
 }
 
@@ -616,10 +616,10 @@ fn overlap() {
     if let Some(got) = in_python(&doc, "", script) {
         assert_eq!(got, ["[18, 35]"]);
     }
-    if let Some(got) = in_python(&doc, "overlap:refuse", script) {
+    if let Some(got) = in_python(&doc, "overlap:runtime-error", script) {
         assert_eq!(got, ["error BadPosition"]);
     }
-    let m = runtime(&doc, "overlap:refuse");
+    let m = runtime(&doc, "overlap:runtime-error");
     let e = unpacked(&m, "/Sat/P", &[0x12, 0x34], &[], debug).unwrap_err();
     assert!(e.contains("before the packet start"), "{e}");
 }

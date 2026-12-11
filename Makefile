@@ -130,10 +130,10 @@ PKT_PY   := python/tests/mission/demo.py
 PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # A small mission whose copies of an included container an argument
 # assignment fixes, generated with --resolve-open included-assignment:fixed;
-# with overlap:refuse too, so that a seek may only go ahead.
+# with overlap:runtime-error too, so that a seek may only go ahead.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
-            --resolve-open included-assignment:fixed,overlap:refuse
+            --resolve-open included-assignment:fixed,overlap:runtime-error
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py

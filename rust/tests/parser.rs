@@ -269,7 +269,7 @@ fn resolve_open() {
             "-",
             "--lang",
             lang,
-            "--resolve-open=overlap:refuse",
+            "--resolve-open=overlap:runtime-error",
             "--resolve-open",
             "unused-bits:check,overlap:overwrite",
         ]);

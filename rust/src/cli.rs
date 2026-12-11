@@ -108,7 +108,7 @@ options:
                         unsupported XTCE features instead of failing
   --resolve-open ISSUE:RESOLUTION[,...]
                         how to resolve what XTCE leaves undefined, ambiguous
-                        or contradictory, such as overlap:refuse; may be
+                        or contradictory, such as overlap:runtime-error; may be
                         given more than once, a later one winning (see
                         'Resolving open issues: --resolve-open' in the
                         manual)

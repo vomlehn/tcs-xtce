@@ -1349,7 +1349,7 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
         "U16",
     );
     compile(&text);
-    let opts = Options::resolving("check-size:refuse");
+    let opts = Options::resolving("check-size:reject");
     let got = try_compile_with(&[&text], &opts).unwrap_err().to_string();
     assert!(
         got.contains("the 8-bit value of its CRC is smaller than its 16-bit"),
