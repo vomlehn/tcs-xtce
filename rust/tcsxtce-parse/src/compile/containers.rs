@@ -2224,6 +2224,7 @@ impl<'a> Compiler<'a> {
             encode,
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
             time: false,
+            rest: false,
         }))
     }
 
@@ -2430,6 +2431,7 @@ impl<'a> Compiler<'a> {
                             encode: t.encode,
                             cap: t.cap,
                             time: false,
+                            rest: false,
                         }),
                         "an included container, transformed on the wire",
                     )?;

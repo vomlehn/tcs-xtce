@@ -308,6 +308,33 @@ fn write_binary(
         .or_raise(field)
 }
 
+/// Writes binary data that takes the rest of the packet (the Yamcs
+/// reading of a SizeInBits of -1): all of it, which ends the packet.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `b`     - The data.
+/// * `max_`  - The most bytes it may take.
+/// * `field` - The field's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `TooLong` if it is more than `max_` bytes.
+#[pyfunction]
+fn write_rest(
+    w: &Bound<'_, Writer>,
+    b: &Bound<'_, PyAny>,
+    max_: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let b = bytes_of(b)?;
+    let py = w.py();
+    w.try_borrow_mut()?
+        .with(py, |w| pk::write_rest(w, &b, max_, F))?
+        .or_raise(field)
+}
+
 /// Writes binary data of a fixed size in bits, held right-aligned: its
 /// first byte has zeros above the bits that don't make a whole byte.
 ///
@@ -458,6 +485,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_string, m)?)?;
     m.add_function(wrap_pyfunction!(write_binary, m)?)?;
+    m.add_function(wrap_pyfunction!(write_rest, m)?)?;
     m.add_function(wrap_pyfunction!(write_binary_bits, m)?)?;
     m.add_function(wrap_pyfunction!(string_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(bool_from_string, m)?)?;

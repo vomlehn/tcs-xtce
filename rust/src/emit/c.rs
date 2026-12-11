@@ -2335,7 +2335,9 @@ impl<'m> CEmitter<'m> {
                     }
                     None => e.raw.to_string(),
                 };
-                let has = "true";
+                // Without a size, the algorithm takes or makes what it
+                // will of the rest of the packet (negative-size:yamcs).
+                let has = tf(!e.rest);
                 let kept = self.keep_wire_start("r", depth);
                 let text = if e.time {
                     format!(
@@ -2358,8 +2360,21 @@ impl<'m> CEmitter<'m> {
             Encoding::Binary(e) if e.variable() => {
                 self.line("{", depth);
                 let d = depth + 1;
-                let dy = e.dyn_.as_ref().expect("a binary size");
-                self.size_dyn(dy, "r->err", f, r, d, "n");
+                match &e.dyn_ {
+                    Some(dy) => self.size_dyn(dy, "r->err", f, r, d, "n"),
+                    None => {
+                        // The rest of the packet (negative-size:yamcs).
+                        self.line("size_t n;", d);
+                        self.line(
+                            &format!(
+                                "XTCE_PK_TRY(xtce_pk_read_rest(r, {}, {f}, \
+                                 &n));",
+                                e.bits / 8
+                            ),
+                            d,
+                        );
+                    }
+                }
                 if vt.kind == "string" {
                     self.line(
                         &format!(
@@ -3194,7 +3209,9 @@ impl<'m> CEmitter<'m> {
                     }
                     None => e.raw.to_string(),
                 };
-                let has = "true";
+                // Without a size, the algorithm takes or makes what it
+                // will of the rest of the packet (negative-size:yamcs).
+                let has = tf(!e.rest);
                 let kept = self.keep_wire_start("w", depth);
                 if e.time {
                     self.line(
@@ -3394,6 +3411,17 @@ impl<'m> CEmitter<'m> {
                          {f}));",
                         e.bytes(),
                         e.bits
+                    ),
+                    depth,
+                );
+            }
+            Encoding::Binary(e) if e.rest => {
+                // All of it, which ends the packet (negative-size:yamcs).
+                let (data, n) = bin();
+                self.line(&too_long(&n, e.bits / 8), depth);
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_bytes(w, {data}, {n}));"
                     ),
                     depth,
                 );

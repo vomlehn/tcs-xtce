@@ -532,6 +532,9 @@ pub struct BinaryEnc {
     pub bits: i64,
     /// The bits another value gives it, at most `bits`.
     pub dyn_: Option<DynSize>,
+    /// Whether it takes the rest of the packet, at most `bits` (the
+    /// Yamcs reading of a SizeInBits of -1, `negative-size:yamcs`).
+    pub rest: bool,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
     /// The names of its from-binary and to-binary transform algorithms.
@@ -540,7 +543,7 @@ pub struct BinaryEnc {
 value_record!(
     BinaryEnc,
     "BinaryEnc",
-    [bits, dyn_ as "dyn", lsb, transform]
+    [bits, dyn_ as "dyn", rest, lsb, transform]
 );
 
 impl BinaryEnc {
@@ -557,6 +560,7 @@ impl BinaryEnc {
         BinaryEnc {
             bits,
             dyn_: None,
+            rest: false,
             lsb: false,
             transform: None,
         }
@@ -566,9 +570,10 @@ impl BinaryEnc {
     ///
     /// # Returns
     ///
-    /// True when another value gives the size.
+    /// True when another value gives the size, or it takes the rest of
+    /// the packet.
     pub fn variable(&self) -> bool {
-        self.dyn_.is_some()
+        self.dyn_.is_some() || self.rest
     }
 
     /// Gives the bytes that hold the value, or the most it may take: a
@@ -588,7 +593,7 @@ impl BinaryEnc {
     ///
     /// True when its fixed size isn't a multiple of 8 bits.
     pub fn partial(&self) -> bool {
-        self.dyn_.is_none() && self.bits % 8 != 0
+        !self.variable() && self.bits % 8 != 0
     }
 }
 
@@ -976,8 +981,16 @@ pub struct XformEnc {
     pub cap: i64,
     /// Whether the value is a time in seconds rather than bytes.
     pub time: bool,
+    /// Whether the decoding algorithm is offered the rest of the packet,
+    /// at most `raw` bytes, and says how many it took (the Yamcs reading
+    /// of a SizeInBits of -1, `negative-size:yamcs`).
+    pub rest: bool,
 }
-value_record!(XformEnc, "XformEnc", [raw, dyn_, decode, encode, cap, time]);
+value_record!(
+    XformEnc,
+    "XformEnc",
+    [raw, dyn_, decode, encode, cap, time, rest]
+);
 
 impl XformEnc {
     /// Gives the most bits it takes on the wire.
@@ -1076,6 +1089,16 @@ impl Encoding {
     /// # Returns
     ///
     /// A string's, binary data's or transformed data's DynSize.
+    /// Says whether it is binary data that takes the rest of the packet
+    /// (`negative-size:yamcs`), not what a decoding algorithm takes.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    pub fn takes_rest(&self) -> bool {
+        matches!(self, Encoding::Binary(e) if e.rest)
+    }
+
     pub fn dyn_size(&self) -> Option<&DynSize> {
         match self {
             Encoding::String(e) => e.dyn_.as_ref(),

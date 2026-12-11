@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    unsupported, Count, DynSize, Encoding, Item, Result, Span, Term, VType,
+    invalid, unsupported, Count, DynSize, Encoding, Item, Result, Span, Term,
+    VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -858,7 +859,8 @@ impl super::Compiler<'_> {
     /// Rejects a concrete packet whose entries may overlap, as
     /// `overlap:reject` asks (see [`may_overlap`]), or that may have bits
     /// no entry occupies, as `unused-bits:reject` asks (see
-    /// [`unused_bits`]).
+    /// [`unused_bits`]); and checks that binary data that takes the rest
+    /// of the packet is its last entry (see [`check_rest_last`]).
     ///
     /// # Arguments
     ///
@@ -867,7 +869,7 @@ impl super::Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it is rejected.
+    /// Invalid, if it is rejected; as [`check_rest_last`]'s.
     pub(super) fn reject_layout(
         &self,
         node: &crate::dump::Shared<crate::model::Node>,
@@ -877,6 +879,7 @@ impl super::Compiler<'_> {
             return Ok(());
         }
         let items = node.all_items(&self.recs);
+        check_rest_last(&items, where_, &self.recs)?;
         if self.resolve.is("overlap", "reject")
             && may_overlap(&items, &self.recs)
         {
@@ -904,4 +907,101 @@ impl super::Compiler<'_> {
             None => Ok(()),
         }
     }
+}
+
+/// Checks that binary data that takes the rest of the packet
+/// (`negative-size:yamcs`) is the packet's last entry: only checks may
+/// follow it.
+///
+/// # Arguments
+///
+/// * `items`  - The packet's items.
+/// * `where_` - What the packet is, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Errors
+///
+/// Invalid, if an entry follows such data; unsupported, if such data is
+/// in a transformed container's bytes.
+pub fn check_rest_last(
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<()> {
+    /// Walks items, saying whether such data was among them.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items.
+    /// * `seen`   - The name of such data already walked past, if any.
+    /// * `where_` - What the packet is, for error messages.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The name of such data walked past, if any.
+    ///
+    /// # Errors
+    ///
+    /// As [`check_rest_last`]'s.
+    fn walk(
+        items: &[Item],
+        mut seen: Option<String>,
+        where_: &str,
+        recs: &Records,
+    ) -> Result<Option<String>> {
+        for it in items {
+            match it {
+                Item::Require(_) | Item::Mark(_) | Item::Verify(_) => {}
+                Item::Cond(c) => seen = walk(&c.items, seen, where_, recs)?,
+                Item::Transform(t) => {
+                    let inner = walk(&t.get(recs).items, None, where_, recs)?;
+                    if inner.is_some() {
+                        return unsupported(format!(
+                            "{where_}: binary data of size -1, the rest of \
+                             the packet, in a container's transformed bytes \
+                             is not implemented"
+                        ));
+                    }
+                    if let Some(name) = &seen {
+                        return follows(name, where_);
+                    }
+                }
+                Item::Value(v) => {
+                    if let Some(name) = &seen {
+                        return follows(name, where_);
+                    }
+                    let lc = v.local.get(recs);
+                    if lc.vt().enc.takes_rest() {
+                        seen = Some(lc.name.clone());
+                    }
+                }
+                _ => {
+                    if let Some(name) = &seen {
+                        return follows(name, where_);
+                    }
+                }
+            }
+        }
+        Ok(seen)
+    }
+    /// Refuses an entry after such data.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The data's name.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, always.
+    fn follows(name: &str, where_: &str) -> Result<Option<String>> {
+        invalid(format!(
+            "{where_}: {name} is binary data of size -1, which \
+             --resolve-open negative-size:yamcs reads as the rest of the \
+             packet, but an entry follows it: make it the packet's last \
+             entry, or give it a size"
+        ))
+    }
+    walk(items, None, where_, recs).map(|_| ())
 }

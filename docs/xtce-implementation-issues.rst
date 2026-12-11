@@ -232,9 +232,12 @@ these places:
 Binary data of size ``-1``
    ``yamcs/VariableBinary.xml``, ``yamcs/embedded-tc.xml`` and
    ``yamcs-examples/pus.xml`` have binary types with a ``SizeInBits``
-   of ``-1``; ``pus.xml``'s ``EmbeddedTcType``, used by ``pus19.xml``,
-   also carries ``Yamcs:EmbeddedTc`` (see
+   of ``-1``, which XTCE gives no meaning (`undefined 52
+   <xtce-issues.html#undefined-52>`__); ``pus.xml``'s ``EmbeddedTcType``,
+   used by ``pus19.xml``, also carries ``Yamcs:EmbeddedTc`` (see
    `Yamcs's extensions <xtce-extensions.html#yamcs>`__).
+   ``--resolve-open negative-size:yamcs`` reads them as Yamcs does, but
+   for ``Yamcs:EmbeddedTc``.
 
 ``yamcs/strings-cmd.xml``
    Two string sizes from ``_yamcs_ignore``, which the document's own

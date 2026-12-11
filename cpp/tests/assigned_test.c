@@ -1,12 +1,14 @@
 /* Tests of the codecs generated from tests/mission/demo-assigned.xtce
  * with --resolve-open included-assignment:fixed: every copy of an included
  * container that an argument assignment fixes is written by the codec, and
- * has no member.  The Makefile builds this file both as C and as C++.
+ * has no member; and with negative-size:yamcs, which reads binary data of
+ * size -1 as Yamcs does.  The Makefile builds this file both as C and as
+ * C++.
  */
 #include <stdio.h>
 #include <string.h>
 
-#define ASG_HOOKS /* this file defines the mission's hooks: it has none */
+#define ASG_HOOKS /* this file defines the mission's hooks */
 #include "mission/demo_assigned.h"
 
 static int failures = 0;
@@ -168,12 +170,82 @@ static void gap(void) {
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
+/** Takes a length byte and that many bytes after it, as Uncount does.
+ *
+ * @param in        The rest of the packet.
+ * @param n         Its size in bytes.
+ * @param consumed  Set to how many bytes it took.
+ * @param out       Where the bytes go.
+ * @param cap       The most bytes `out` holds.
+ * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t uncount(const uint8_t* in, size_t n, size_t* consumed,
+		      uint8_t* out, size_t cap) {
+	if (n < 1 || n < 1 + (size_t)in[0])
+		return XTCE_PK_NO_TRANSFORM;
+	if (in[0] <= cap)
+		memcpy(out, in + 1, in[0]);
+	*consumed = 1 + (size_t)in[0];
+	return in[0];
+}
+
+/** Writes a length byte and the bytes, as Count does.
+ *
+ * @param in   The bytes.
+ * @param n    How many.
+ * @param out  Where they go.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t count(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+	if (n > 255)
+		return XTCE_PK_NO_TRANSFORM;
+	if (1 + n <= cap) {
+		out[0] = (uint8_t)n;
+		memcpy(out + 1, in, n);
+	}
+	return 1 + n;
+}
+
+/** Checks binary data of size -1 with negative-size:yamcs: the rest of
+ * the packet, or what a decoding algorithm takes of it. */
+static void rest_of_packet(void) {
+	static const uint8_t rest[] = {9, 1, 2, 3};
+	static const uint8_t counted[] = {2, 0xaa, 0xbb, 7};
+	static uint8_t buf[asg_SetCounted_MAX_BYTES];
+	static asg_SetRest r, rback;
+	static asg_SetCounted c, cback;
+	size_t len = 0;
+	xtce_pk_error err;
+	r.head = 9;
+	r.rest.len = 3;
+	memcpy(r.rest.data, rest + 1, 3);
+	CHECK(asg_SetRest_encode(&r, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof rest && memcmp(buf, rest, len) == 0);
+	CHECK(asg_SetRest_decode(&rback, buf, len, &err) == XTCE_PK_OK);
+	CHECK(rback.head == 9 && rback.rest.len == 3
+	      && memcmp(rback.rest.data, rest + 1, 3) == 0);
+	CHECK(asg_SetRest_decode(&rback, buf, 1, &err) == XTCE_PK_OK);
+	CHECK(rback.rest.len == 0);
+	asg_hook_uncount = uncount;
+	asg_hook_count = count;
+	c.counted.len = 2;
+	memcpy(c.counted.data, counted + 1, 2);
+	c.tail = 7;
+	CHECK(asg_SetCounted_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof counted && memcmp(buf, counted, len) == 0);
+	CHECK(asg_SetCounted_decode(&cback, buf, len, &err) == XTCE_PK_OK);
+	CHECK(cback.counted.len == 2 && cback.tail == 7
+	      && memcmp(cback.counted.data, counted + 1, 2) == 0);
+}
+
 int main(void) {
 	conditional_copy();
 	repeated_copy();
 	fixed_size();
 	nested_condition();
 	gap();
+	rest_of_packet();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

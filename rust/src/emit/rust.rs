@@ -1371,6 +1371,8 @@ impl<'m> Cx<'m> {
                 let h = transform_hook(e.decode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
                     Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    // What the algorithm takes of the rest of the packet.
+                    None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let x = if e.time {
@@ -1436,6 +1438,14 @@ impl<'m> Cx<'m> {
                 };
                 let n = match &e.dyn_ {
                     Some(d) => self.size(d, &r.call(d), f),
+                    None if e.rest => {
+                        // The rest of the packet (negative-size:yamcs).
+                        return format!(
+                            "{{ let n = r.rest_bytes({}, {f})?; \
+                             r.{read}(n, {f})? }}",
+                            e.bits / 8
+                        );
+                    }
                     None if e.partial() => e.bits.to_string(),
                     None => (e.bits / 8).to_string(),
                 };
@@ -1929,6 +1939,8 @@ impl<'m> Cx<'m> {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
                     Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    // What the algorithm makes, up to the most.
+                    None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let cap = e.bits() / 8;
@@ -2053,6 +2065,9 @@ impl<'m> Cx<'m> {
                     format!("({raw} as u64)")
                 };
                 raw_write(e, &raw, f)
+            }
+            Encoding::Binary(e) if e.rest => {
+                format!("pk::write_rest(w, {data}, {}, {f})?;", e.bits / 8)
             }
             Encoding::Binary(e) if e.partial() => {
                 format!("pk::write_binary_bits(w, {data}, {}, {f})?;", e.bits)

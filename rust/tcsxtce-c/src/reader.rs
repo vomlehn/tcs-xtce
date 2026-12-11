@@ -846,6 +846,31 @@ pub fn xtce_pk_read_tag<'a>(
     r.get(f, out, |b| b.tag(bits, FIELD))
 }
 
+/// Counts the bytes from the current position to the end of the packet,
+/// for binary data that takes the rest of it (the Yamcs reading of a
+/// SizeInBits of -1, `--resolve-open negative-size:yamcs`).
+///
+/// # Arguments
+///
+/// * `r`   - The reader.
+/// * `max` - The most bytes the field holds.
+/// * `f`   - The field, for the error.
+/// * `out` - Filled in with the field's size in bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_BAD_SIZE` unless the bits left are whole bytes, at
+/// most `max` of them.
+#[ffi_export]
+pub fn xtce_pk_read_rest<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    max: usize,
+    f: Name,
+    out: &mut usize,
+) -> c_int {
+    r.get(f, out, |b| b.rest_bytes(max, FIELD))
+}
+
 /// Reads bytes of a string or binary data in the reader's bit order.
 ///
 /// # Arguments

@@ -759,6 +759,31 @@ impl Reader {
         got.or_raise(field)
     }
 
+    /// Counts the bytes from the current position to the end of the
+    /// packet, for binary data that takes the rest of it (the Yamcs
+    /// reading of a SizeInBits of -1, `negative-size:yamcs`).
+    ///
+    /// # Arguments
+    ///
+    /// * `max_`  - The most bytes the field holds.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's size in bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadSize` unless the bits left are whole bytes, at
+    /// most `max_` of them.
+    fn rest_bytes(
+        &mut self,
+        max_: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(|r| r.rest_bytes(max_, F)).or_raise(field)
+    }
+
     /// Reads whole bytes, in the reader's bit order, off a byte boundary
     /// or on one.
     ///
