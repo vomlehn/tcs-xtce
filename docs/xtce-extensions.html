@@ -1,0 +1,594 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.22.4: https://docutils.sourceforge.io/" />
+<title>Extensions to XTCE in other implementations</title>
+<style type="text/css">
+
+/*
+:Author: David Goodger (goodger@python.org)
+:Id: $Id: html4css1.css 9511 2024-01-13 09:50:07Z milde $
+:Copyright: This stylesheet has been placed in the public domain.
+
+Default cascading style sheet for the HTML output of Docutils.
+Despite the name, some widely supported CSS2 features are used.
+
+See https://docutils.sourceforge.io/docs/howto/html-stylesheets.html for how to
+customize this style sheet.
+*/
+
+/* used to remove borders from tables and images */
+.borderless, table.borderless td, table.borderless th {
+  border: 0 }
+
+table.borderless td, table.borderless th {
+  /* Override padding for "table.docutils td" with "! important".
+     The right padding separates the table cells. */
+  padding: 0 0.5em 0 0 ! important }
+
+.first {
+  /* Override more specific margin styles with "! important". */
+  margin-top: 0 ! important }
+
+.last, .with-subtitle {
+  margin-bottom: 0 ! important }
+
+.hidden {
+  display: none }
+
+.subscript {
+  vertical-align: sub;
+  font-size: smaller }
+
+.superscript {
+  vertical-align: super;
+  font-size: smaller }
+
+a.toc-backref {
+  text-decoration: none ;
+  color: black }
+
+blockquote.epigraph {
+  margin: 2em 5em ; }
+
+dl.docutils dd {
+  margin-bottom: 0.5em }
+
+object[type="image/svg+xml"], object[type="application/x-shockwave-flash"] {
+  overflow: hidden;
+}
+
+/* Uncomment (and remove this text!) to get bold-faced definition list terms
+dl.docutils dt {
+  font-weight: bold }
+*/
+
+div.abstract {
+  margin: 2em 5em }
+
+div.abstract p.topic-title {
+  font-weight: bold ;
+  text-align: center }
+
+div.admonition, div.attention, div.caution, div.danger, div.error,
+div.hint, div.important, div.note, div.tip, div.warning {
+  margin: 2em ;
+  border: medium outset ;
+  padding: 1em }
+
+div.admonition p.admonition-title, div.hint p.admonition-title,
+div.important p.admonition-title, div.note p.admonition-title,
+div.tip p.admonition-title {
+  font-weight: bold ;
+  font-family: sans-serif }
+
+div.attention p.admonition-title, div.caution p.admonition-title,
+div.danger p.admonition-title, div.error p.admonition-title,
+div.warning p.admonition-title, .code .error {
+  color: red ;
+  font-weight: bold ;
+  font-family: sans-serif }
+
+/* Uncomment (and remove this text!) to get reduced vertical space in
+   compound paragraphs.
+div.compound .compound-first, div.compound .compound-middle {
+  margin-bottom: 0.5em }
+
+div.compound .compound-last, div.compound .compound-middle {
+  margin-top: 0.5em }
+*/
+
+div.dedication {
+  margin: 2em 5em ;
+  text-align: center ;
+  font-style: italic }
+
+div.dedication p.topic-title {
+  font-weight: bold ;
+  font-style: normal }
+
+div.figure {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+div.footer, div.header {
+  clear: both;
+  font-size: smaller }
+
+div.line-block {
+  display: block ;
+  margin-top: 1em ;
+  margin-bottom: 1em }
+
+div.line-block div.line-block {
+  margin-top: 0 ;
+  margin-bottom: 0 ;
+  margin-left: 1.5em }
+
+div.sidebar {
+  margin: 0 0 0.5em 1em ;
+  border: medium outset ;
+  padding: 1em ;
+  background-color: #ffffee ;
+  width: 40% ;
+  float: right ;
+  clear: right }
+
+div.sidebar p.rubric {
+  font-family: sans-serif ;
+  font-size: medium }
+
+div.system-messages {
+  margin: 5em }
+
+div.system-messages h1 {
+  color: red }
+
+div.system-message {
+  border: medium outset ;
+  padding: 1em }
+
+div.system-message p.system-message-title {
+  color: red ;
+  font-weight: bold }
+
+div.topic {
+  margin: 2em }
+
+h1.section-subtitle, h2.section-subtitle, h3.section-subtitle,
+h4.section-subtitle, h5.section-subtitle, h6.section-subtitle {
+  margin-top: 0.4em }
+
+h1.title {
+  text-align: center }
+
+h2.subtitle {
+  text-align: center }
+
+hr.docutils {
+  width: 75% }
+
+img.align-left, .figure.align-left, object.align-left, table.align-left {
+  clear: left ;
+  float: left ;
+  margin-right: 1em }
+
+img.align-right, .figure.align-right, object.align-right, table.align-right {
+  clear: right ;
+  float: right ;
+  margin-left: 1em }
+
+img.align-center, .figure.align-center, object.align-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+table.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.align-left {
+  text-align: left }
+
+.align-center {
+  clear: both ;
+  text-align: center }
+
+.align-right {
+  text-align: right }
+
+/* reset inner alignment in figures */
+div.align-right {
+  text-align: inherit }
+
+/* div.align-center * { */
+/*   text-align: left } */
+
+.align-top    {
+  vertical-align: top }
+
+.align-middle {
+  vertical-align: middle }
+
+.align-bottom {
+  vertical-align: bottom }
+
+ol.simple, ul.simple {
+  margin-bottom: 1em }
+
+ol.arabic {
+  list-style: decimal }
+
+ol.loweralpha {
+  list-style: lower-alpha }
+
+ol.upperalpha {
+  list-style: upper-alpha }
+
+ol.lowerroman {
+  list-style: lower-roman }
+
+ol.upperroman {
+  list-style: upper-roman }
+
+p.attribution {
+  text-align: right ;
+  margin-left: 50% }
+
+p.caption {
+  font-style: italic }
+
+p.credits {
+  font-style: italic ;
+  font-size: smaller }
+
+p.label {
+  white-space: nowrap }
+
+p.rubric {
+  font-weight: bold ;
+  font-size: larger ;
+  color: maroon ;
+  text-align: center }
+
+p.sidebar-title {
+  font-family: sans-serif ;
+  font-weight: bold ;
+  font-size: larger }
+
+p.sidebar-subtitle {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+p.topic-title {
+  font-weight: bold }
+
+pre.address {
+  margin-bottom: 0 ;
+  margin-top: 0 ;
+  font: inherit }
+
+pre.literal-block, pre.doctest-block, pre.math, pre.code {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+pre.code .ln { color: gray; } /* line numbers */
+pre.code, code { background-color: #eeeeee }
+pre.code .comment, code .comment { color: #5C6576 }
+pre.code .keyword, code .keyword { color: #3B0D06; font-weight: bold }
+pre.code .literal.string, code .literal.string { color: #0C5404 }
+pre.code .name.builtin, code .name.builtin { color: #352B84 }
+pre.code .deleted, code .deleted { background-color: #DEB0A1}
+pre.code .inserted, code .inserted { background-color: #A3D289}
+
+span.classifier {
+  font-family: sans-serif ;
+  font-style: oblique }
+
+span.classifier-delimiter {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+span.interpreted {
+  font-family: sans-serif }
+
+span.option {
+  white-space: nowrap }
+
+span.pre {
+  white-space: pre }
+
+span.problematic, pre.problematic {
+  color: red }
+
+span.section-subtitle {
+  /* font-size relative to parent (h1..h6 element) */
+  font-size: 80% }
+
+table.citation {
+  border-left: solid 1px gray;
+  margin-left: 1px }
+
+table.docinfo {
+  margin: 2em 4em }
+
+table.docutils {
+  margin-top: 0.5em ;
+  margin-bottom: 0.5em }
+
+table.footnote {
+  border-left: solid 1px black;
+  margin-left: 1px }
+
+table.docutils td, table.docutils th,
+table.docinfo td, table.docinfo th {
+  padding-left: 0.5em ;
+  padding-right: 0.5em ;
+  vertical-align: top }
+
+table.docutils th.field-name, table.docinfo th.docinfo-name {
+  font-weight: bold ;
+  text-align: left ;
+  white-space: nowrap ;
+  padding-left: 0 }
+
+/* "booktabs" style (no vertical lines) */
+table.docutils.booktabs {
+  border: 0px;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  border-collapse: collapse;
+}
+table.docutils.booktabs * {
+  border: 0px;
+}
+table.docutils.booktabs th {
+  border-bottom: thin solid;
+  text-align: left;
+}
+
+h1 tt.docutils, h2 tt.docutils, h3 tt.docutils,
+h4 tt.docutils, h5 tt.docutils, h6 tt.docutils {
+  font-size: 100% }
+
+ul.auto-toc {
+  list-style-type: none }
+
+</style>
+</head>
+<body>
+<div class="document" id="extensions-to-xtce-in-other-implementations">
+<h1 class="title">Extensions to XTCE in other implementations</h1>
+
+<div class="contents local topic" id="contents">
+<p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
+<ul class="simple">
+<li><a class="reference internal" href="#purpose" id="toc-entry-1">Purpose</a></li>
+<li><a class="reference internal" href="#how-xtce-is-extended" id="toc-entry-2">How XTCE is extended</a></li>
+<li><a class="reference internal" href="#yamcs" id="toc-entry-3">Yamcs</a><ul>
+<li><a class="reference internal" href="#through-ancillarydata" id="toc-entry-4">Through <tt class="docutils literal">AncillaryData</tt></a></li>
+<li><a class="reference internal" href="#outside-the-schema" id="toc-entry-5">Outside the schema</a></li>
+<li><a class="reference internal" href="#a-meaning-given-to-valid-xtce" id="toc-entry-6">A meaning given to valid XTCE</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#space-packet-parser" id="toc-entry-7">space_packet_parser</a></li>
+<li><a class="reference internal" href="#other-implementations" id="toc-entry-8">Other implementations</a></li>
+<li><a class="reference internal" href="#adding-an-implementation" id="toc-entry-9">Adding an implementation</a></li>
+</ul>
+</div>
+<div class="section" id="purpose">
+<h1><a class="toc-backref" href="#toc-entry-1">Purpose</a></h1>
+<p>This is a record of the extensions other tools that read XTCE make to it:
+constructs a document written for one of them may use that the documents
+defining XTCE, the OMG XTCE specifications and their schemas and the CCSDS
+Blue and Green Books, don't define. It is for users of tcs-xtce who have
+documents written for one of those tools, and need to know what each such
+construct means to the tool, and what tcs-xtce does with it.</p>
+<p>An extension is a construct a tool adds on purpose, to say something XTCE
+can't. Where a tool reads something XTCE does define differently from
+XTCE, that is a departure, not an extension, and <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE
+implementations</a> records it; where
+XTCE's own documents leave a point open, <a class="reference external" href="xtce-issues.html">Issues in the XTCE
+specifications</a> does. What tcs-xtce itself does is in
+the <a class="reference external" href="tcs-xtce.html">tcs-xtce manual</a>.</p>
+<p>What is said of each tool was found in its source and its own
+documentation, at the version named.</p>
+</div>
+<div class="section" id="how-xtce-is-extended">
+<h1><a class="toc-backref" href="#toc-entry-2">How XTCE is extended</a></h1>
+<p>XTCE has one mechanism for extensions: <tt class="docutils literal">AncillaryData</tt>, a name and a
+value, in an <tt class="docutils literal">AncillaryDataSet</tt> that most named elements may carry. The
+schema says such data captures &quot;platform/program/implementation specific
+data about the parent element object that is non-standard and would not
+fit into the schema&quot;. Nothing else in the schema is open: it has no
+<tt class="docutils literal">xs:any</tt>, so an element or attribute it doesn't define makes a
+document invalid.</p>
+<p>The extensions below are of three kinds, which a reader treats
+differently:</p>
+<dl class="docutils">
+<dt>Through <tt class="docutils literal">AncillaryData</tt></dt>
+<dd>The way XTCE intends. A tool that doesn't know the name ignores it,
+and loses only what the extension adds. tcs-xtce ignores every
+<tt class="docutils literal">AncillaryData</tt> but its own (see Ancillary data under <a class="reference external" href="tcs-xtce.html#supported-xtce">Supported
+XTCE</a> in the manual).</dd>
+<dt>Outside the schema</dt>
+<dd>An element, attribute or value the schema doesn't allow. The document
+is invalid XTCE, and a tool that checks it against the schema rejects
+it whole. tcs-xtce does, as <tt class="docutils literal">make <span class="pre">samples-check</span></tt> reports with
+&quot;schema invalid&quot;.</dd>
+<dt>A meaning given to valid XTCE</dt>
+<dd>Something the schema allows but XTCE gives no meaning, or another
+meaning: a reserved name, a value of no meaning, another syntax inside
+a name. The document is valid, so only a tool that knows the
+extension can tell it is one, and one that doesn't may read it as
+something else. tcs-xtce refuses each it knows, by name, as
+unsupported, so that such a document fails rather than means
+something else; <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips what uses one.</dd>
+</dl>
+</div>
+<div class="section" id="yamcs">
+<h1><a class="toc-backref" href="#toc-entry-3">Yamcs</a></h1>
+<p>Yamcs's XTCE loader (<tt class="docutils literal">XtceStaxReader</tt>), its Mission Database classes
+and the post-processors that read them, at Yamcs 5.14.1, with Yamcs's
+own <a class="reference external" href="https://docs.yamcs.org/yamcs-server-manual/mdb/loaders/xtce/">XTCE Loader</a>
+documentation of the same version. Yamcs says it &quot;does not seek full
+compliance with XTCE&quot; and is &quot;on purpose tolerant&quot;: it ignores elements
+it doesn't know rather than refusing the document, so a document that
+loads in Yamcs may still be invalid XTCE.</p>
+<div class="section" id="through-ancillarydata">
+<h2><a class="toc-backref" href="#toc-entry-4">Through <tt class="docutils literal">AncillaryData</tt></a></h2>
+<p>Yamcs reads <tt class="docutils literal">AncillaryData</tt> by name, sometimes as one named <tt class="docutils literal">Yamcs</tt>
+whose value is a property or a <tt class="docutils literal">key=value</tt> pair, and sometimes as one
+whose name carries the meaning. tcs-xtce ignores all of them.</p>
+<dl class="docutils">
+<dt><tt class="docutils literal">Yamcs</tt> = <tt class="docutils literal">UseAsPacketName</tt> on a <tt class="docutils literal">SequenceContainer</tt></dt>
+<dd>The container's qualified name is the packet name Yamcs archives the
+packet under, counts it by and grants <tt class="docutils literal">ReadPacket</tt> on. The older
+value <tt class="docutils literal">UseAsArchivingPartition</tt> means the same, and is what Yamcs
+still writes. It is about Yamcs's archive, not the packet's layout.</dd>
+<dt><tt class="docutils literal">Yamcs</tt> = <tt class="docutils literal">minLength=N</tt> and <tt class="docutils literal">maxLength=N</tt> on a binary type</dt>
+<dd>The size range in bytes a binary value must be in. It checks values;
+it doesn't change how they are laid out.</dd>
+<dt><tt class="docutils literal">Yamcs:EmbeddedTc</tt> on a binary argument type</dt>
+<dd>The argument's value is a complete telecommand packet, such as the
+activities of a PUS TC(11,4), which Yamcs's PUS command post-processor
+completes as it does a top-level command: its sequence count, length
+and checksum. Its documents give such a type a <tt class="docutils literal">SizeInBits</tt> of
+<tt class="docutils literal"><span class="pre">-1</span></tt> too (see <a class="reference internal" href="#a-meaning-given-to-valid-xtce">A meaning given to valid XTCE</a> below), which
+tcs-xtce refuses, so in practice the packets that use one are refused.</dd>
+<dt><tt class="docutils literal">Yamcs:CcsdsMapId</tt> on a meta-command</dt>
+<dd>The CCSDS MAP ID Yamcs's uplink sends the command on, in place of the
+link's default.</dd>
+<dt><tt class="docutils literal">Yamcs:AlgorithmMandatoryInput</tt> on an algorithm</dt>
+<dd>Its value names one of the algorithm's inputs, without which Yamcs
+doesn't run the algorithm.</dd>
+<dt><tt class="docutils literal">yamcs.onSuccess</tt>, <tt class="docutils literal">yamcs.onFail</tt>, <tt class="docutils literal">yamcs.onTimeout</tt> on a verifier</dt>
+<dd>What the verifier's outcome does to the command: <tt class="docutils literal">SUCCESS</tt> or
+<tt class="docutils literal">FAIL</tt>, or, with no value, nothing, in place of the default for the
+verifier's stage.</dd>
+<dt><tt class="docutils literal">yamcs.requiresAttribute</tt> and <tt class="docutils literal">yamcs.skipOthersOnSuccess</tt> on a verifier</dt>
+<dd>The verifier runs only for a command carrying the named attribute; and
+its success cancels the command's other verifiers, which Yamcs refuses
+unless <tt class="docutils literal">yamcs.onSuccess</tt> is given.</dd>
+</dl>
+<p>tcs-xtce ignores <tt class="docutils literal">VerifierSet</tt> with a warning, so the last two entries'
+data is never reached.</p>
+</div>
+<div class="section" id="outside-the-schema">
+<h2><a class="toc-backref" href="#toc-entry-5">Outside the schema</a></h2>
+<p>Each of these makes a document invalid XTCE, and tcs-xtce rejects such a
+document whole. Yamcs's own documents name the first three as its own.</p>
+<dl class="docutils">
+<dt><tt class="docutils literal"><span class="pre">encoding=&quot;STRING&quot;</span></tt> on a <tt class="docutils literal">FloatDataEncoding</tt></dt>
+<dd>A float sent as text: the <tt class="docutils literal">StringDataEncoding</tt> the
+<tt class="docutils literal">FloatDataEncoding</tt> then holds extracts the string, which is parsed
+as a float or double by the encoding's <tt class="docutils literal">sizeInBits</tt>. The schema's
+values are <tt class="docutils literal">IEEE754_1985</tt>, <tt class="docutils literal">IEEE754</tt>, <tt class="docutils literal">MILSTD_1750A</tt>, <tt class="docutils literal">DEC</tt>,
+<tt class="docutils literal">IBM</tt> and <tt class="docutils literal">TI</tt>.</dd>
+<dt>A <tt class="docutils literal">StringDataEncoding</tt> inside a numeric data encoding</dt>
+<dd>An integer or float sent as text, extracted by a <tt class="docutils literal">StringDataEncoding</tt>
+inside its <tt class="docutils literal">IntegerDataEncoding</tt> or <tt class="docutils literal">FloatDataEncoding</tt>. The
+schema allows only <tt class="docutils literal">DefaultCalibrator</tt> and
+<tt class="docutils literal">ContextCalibratorList</tt> inside either.</dd>
+<dt><tt class="docutils literal">FromBinaryTransformAlgorithm</tt> on any data encoding</dt>
+<dd>An algorithm that turns the bits into the raw value, on any encoding.
+The schema allows it only on a <tt class="docutils literal">BinaryDataEncoding</tt> (and a
+container's <tt class="docutils literal">BinaryEncoding</tt>).</dd>
+<dt><tt class="docutils literal"><span class="pre">sizeInBitsOfSizeTag=&quot;0&quot;</span></tt> on a command argument's string</dt>
+<dd>A string sent with no size tag at all, the receiver knowing its size
+some other way, as SCOS-2000 allows. The schema's type is
+<tt class="docutils literal">PositiveLongType</tt>, so 0 is invalid.</dd>
+<dt><tt class="docutils literal">Size</tt> inside a <tt class="docutils literal">DimensionList</tt></dt>
+<dd>An array dimension given as its size rather than as a <tt class="docutils literal">Dimension</tt>'s
+<tt class="docutils literal">StartingIndex</tt> and <tt class="docutils literal">EndingIndex</tt>. Yamcs's source marks it
+&quot;FIXME not in XTCE ?&quot;; the schema allows only <tt class="docutils literal">Dimension</tt>.</dd>
+</dl>
+</div>
+<div class="section" id="a-meaning-given-to-valid-xtce">
+<h2><a class="toc-backref" href="#toc-entry-6">A meaning given to valid XTCE</a></h2>
+<p>Each of these is valid XTCE, so only a reader that knows Yamcs can tell
+it is an extension. tcs-xtce refuses each where it would change a packet,
+naming the construct.</p>
+<dl class="docutils">
+<dt>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></dt>
+<dd>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, whose size Yamcs's decoding finds:
+the rest of the packet, or, with <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, the embedded
+packet's own length field. The schema allows it, as a <tt class="docutils literal">FixedValue</tt>
+is any <tt class="docutils literal">xs:long</tt>, but XTCE gives it no meaning. tcs-xtce refuses it
+as unsupported.</dd>
+<dt><tt class="docutils literal">_yamcs_ignore</tt></dt>
+<dd>A string's <tt class="docutils literal">Variable</tt> size from a <tt class="docutils literal">ParameterInstanceRef</tt> to
+<tt class="docutils literal">_yamcs_ignore</tt>, a name for no parameter, so that the
+<tt class="docutils literal">LeadingSize</tt> or <tt class="docutils literal">TerminationChar</tt> alone gives the size; Yamcs's
+test document calls it a workaround for XTCE's mandating a dynamic
+value. In XTCE 1.3 the <tt class="docutils literal">DynamicValue</tt> is simply left out. A
+reference to a name no parameter has is a mistake in XTCE; tcs-xtce
+refuses <tt class="docutils literal">_yamcs_ignore</tt> as unsupported, naming it, when no
+parameter has that name.</dd>
+<dt>Members named with <tt class="docutils literal">/</tt></dt>
+<dd>A parameter reference such as <tt class="docutils literal">Hdr/Version</tt> that names no
+parameter, meaning the member <tt class="docutils literal">Version</tt> of the aggregate parameter
+<tt class="docutils literal">Hdr</tt>. XTCE names a member as <tt class="docutils literal">Hdr.Version</tt> (660.1-G-2, 3.3.3.2),
+and a <tt class="docutils literal">/</tt> in a reference separates SpaceSystems. tcs-xtce refuses it
+as unsupported, and the message gives the XTCE form.</dd>
+<dt>The <tt class="docutils literal">/yamcs</tt> SpaceSystems</dt>
+<dd>References into SpaceSystems no document defines, which Yamcs
+supplies: <tt class="docutils literal"><span class="pre">/yamcs/cmd/arg/&lt;name&gt;</span></tt>, the command's argument
+<tt class="docutils literal">&lt;name&gt;</tt>, where XTCE allows only parameters, in verifiers and
+transmission checks; <tt class="docutils literal"><span class="pre">/yamcs/cmdHist/...</span></tt>, the command's history;
+and Yamcs's system parameters under <tt class="docutils literal">/yamcs</tt>. tcs-xtce ignores
+<tt class="docutils literal">VerifierSet</tt> and <tt class="docutils literal">TransmissionConstraintList</tt>, with a warning,
+where these are used; elsewhere such a reference names nothing, and
+is refused as any such reference is.</dd>
+<dt>An array as an aggregate's member</dt>
+<dd>A <tt class="docutils literal">Member</tt> whose <tt class="docutils literal">typeRef</tt> is an array type. The schema's
+<tt class="docutils literal">MemberType</tt> allows any type by name, but says &quot;References to an
+array data type is currently not supported&quot;. tcs-xtce refuses it as
+unsupported.</dd>
+</dl>
+</div>
+</div>
+<div class="section" id="space-packet-parser">
+<h1><a class="toc-backref" href="#toc-entry-7">space_packet_parser</a></h1>
+<p>LASP's space_packet_parser, at 6.2.0, a Python decoder. It has no
+extensions to XTCE: it reads no <tt class="docutils literal">AncillaryData</tt>, and nothing outside
+the schema or of its own meaning. Two conventions of its own sit beside
+the document rather than in it:</p>
+<dl class="docutils">
+<dt>The root container</dt>
+<dd>Decoding starts from the container named <tt class="docutils literal">CCSDSPacket</tt> unless the
+program names another. XTCE has no root container; tcs-xtce decodes a
+packet from the container the program names.</dd>
+<dt>CCSDS framing</dt>
+<dd>By default it splits the stream it is given into CCSDS Space Packets
+by their primary headers before it decodes, as its documentation says
+&quot;XTCE has no notion of the ccsds standard&quot;. Documents written for it
+describe the primary header as ordinary parameters, which any XTCE
+reader can decode.</dd>
+</dl>
+<p>Its way of sizing a field that fills the rest of a packet, from the
+CCSDS packet length less the fixed fields after the header, is plain
+XTCE: a <tt class="docutils literal">DynamicValue</tt> with a <tt class="docutils literal">LinearAdjustment</tt>.</p>
+</div>
+<div class="section" id="other-implementations">
+<h1><a class="toc-backref" href="#toc-entry-8">Other implementations</a></h1>
+<p>XTCE Tools (xtcetools) and OpenC3 COSMOS also read XTCE; their
+extensions haven't been examined, so nothing is said of them here.</p>
+</div>
+<div class="section" id="adding-an-implementation">
+<h1><a class="toc-backref" href="#toc-entry-9">Adding an implementation</a></h1>
+<p>A tool's extensions go in a section of their own, under the three
+headings of <a class="reference internal" href="#how-xtce-is-extended">How XTCE is extended</a>, with the tool and the version
+read named at the start. Each entry gives the construct as a document
+writes it, what it means to the tool, where XTCE stands (the schema's
+rule it breaks, or the meaning it has in XTCE), and what tcs-xtce does
+with it. What the tool reads differently from XTCE, rather than adds,
+goes in <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> instead.</p>
+</div>
+</div>
+</body>
+</html>

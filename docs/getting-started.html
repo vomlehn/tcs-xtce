@@ -1,0 +1,703 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.22.4: https://docutils.sourceforge.io/" />
+<title>Getting started with tcs-xtce</title>
+<style type="text/css">
+
+/*
+:Author: David Goodger (goodger@python.org)
+:Id: $Id: html4css1.css 9511 2024-01-13 09:50:07Z milde $
+:Copyright: This stylesheet has been placed in the public domain.
+
+Default cascading style sheet for the HTML output of Docutils.
+Despite the name, some widely supported CSS2 features are used.
+
+See https://docutils.sourceforge.io/docs/howto/html-stylesheets.html for how to
+customize this style sheet.
+*/
+
+/* used to remove borders from tables and images */
+.borderless, table.borderless td, table.borderless th {
+  border: 0 }
+
+table.borderless td, table.borderless th {
+  /* Override padding for "table.docutils td" with "! important".
+     The right padding separates the table cells. */
+  padding: 0 0.5em 0 0 ! important }
+
+.first {
+  /* Override more specific margin styles with "! important". */
+  margin-top: 0 ! important }
+
+.last, .with-subtitle {
+  margin-bottom: 0 ! important }
+
+.hidden {
+  display: none }
+
+.subscript {
+  vertical-align: sub;
+  font-size: smaller }
+
+.superscript {
+  vertical-align: super;
+  font-size: smaller }
+
+a.toc-backref {
+  text-decoration: none ;
+  color: black }
+
+blockquote.epigraph {
+  margin: 2em 5em ; }
+
+dl.docutils dd {
+  margin-bottom: 0.5em }
+
+object[type="image/svg+xml"], object[type="application/x-shockwave-flash"] {
+  overflow: hidden;
+}
+
+/* Uncomment (and remove this text!) to get bold-faced definition list terms
+dl.docutils dt {
+  font-weight: bold }
+*/
+
+div.abstract {
+  margin: 2em 5em }
+
+div.abstract p.topic-title {
+  font-weight: bold ;
+  text-align: center }
+
+div.admonition, div.attention, div.caution, div.danger, div.error,
+div.hint, div.important, div.note, div.tip, div.warning {
+  margin: 2em ;
+  border: medium outset ;
+  padding: 1em }
+
+div.admonition p.admonition-title, div.hint p.admonition-title,
+div.important p.admonition-title, div.note p.admonition-title,
+div.tip p.admonition-title {
+  font-weight: bold ;
+  font-family: sans-serif }
+
+div.attention p.admonition-title, div.caution p.admonition-title,
+div.danger p.admonition-title, div.error p.admonition-title,
+div.warning p.admonition-title, .code .error {
+  color: red ;
+  font-weight: bold ;
+  font-family: sans-serif }
+
+/* Uncomment (and remove this text!) to get reduced vertical space in
+   compound paragraphs.
+div.compound .compound-first, div.compound .compound-middle {
+  margin-bottom: 0.5em }
+
+div.compound .compound-last, div.compound .compound-middle {
+  margin-top: 0.5em }
+*/
+
+div.dedication {
+  margin: 2em 5em ;
+  text-align: center ;
+  font-style: italic }
+
+div.dedication p.topic-title {
+  font-weight: bold ;
+  font-style: normal }
+
+div.figure {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+div.footer, div.header {
+  clear: both;
+  font-size: smaller }
+
+div.line-block {
+  display: block ;
+  margin-top: 1em ;
+  margin-bottom: 1em }
+
+div.line-block div.line-block {
+  margin-top: 0 ;
+  margin-bottom: 0 ;
+  margin-left: 1.5em }
+
+div.sidebar {
+  margin: 0 0 0.5em 1em ;
+  border: medium outset ;
+  padding: 1em ;
+  background-color: #ffffee ;
+  width: 40% ;
+  float: right ;
+  clear: right }
+
+div.sidebar p.rubric {
+  font-family: sans-serif ;
+  font-size: medium }
+
+div.system-messages {
+  margin: 5em }
+
+div.system-messages h1 {
+  color: red }
+
+div.system-message {
+  border: medium outset ;
+  padding: 1em }
+
+div.system-message p.system-message-title {
+  color: red ;
+  font-weight: bold }
+
+div.topic {
+  margin: 2em }
+
+h1.section-subtitle, h2.section-subtitle, h3.section-subtitle,
+h4.section-subtitle, h5.section-subtitle, h6.section-subtitle {
+  margin-top: 0.4em }
+
+h1.title {
+  text-align: center }
+
+h2.subtitle {
+  text-align: center }
+
+hr.docutils {
+  width: 75% }
+
+img.align-left, .figure.align-left, object.align-left, table.align-left {
+  clear: left ;
+  float: left ;
+  margin-right: 1em }
+
+img.align-right, .figure.align-right, object.align-right, table.align-right {
+  clear: right ;
+  float: right ;
+  margin-left: 1em }
+
+img.align-center, .figure.align-center, object.align-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+table.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.align-left {
+  text-align: left }
+
+.align-center {
+  clear: both ;
+  text-align: center }
+
+.align-right {
+  text-align: right }
+
+/* reset inner alignment in figures */
+div.align-right {
+  text-align: inherit }
+
+/* div.align-center * { */
+/*   text-align: left } */
+
+.align-top    {
+  vertical-align: top }
+
+.align-middle {
+  vertical-align: middle }
+
+.align-bottom {
+  vertical-align: bottom }
+
+ol.simple, ul.simple {
+  margin-bottom: 1em }
+
+ol.arabic {
+  list-style: decimal }
+
+ol.loweralpha {
+  list-style: lower-alpha }
+
+ol.upperalpha {
+  list-style: upper-alpha }
+
+ol.lowerroman {
+  list-style: lower-roman }
+
+ol.upperroman {
+  list-style: upper-roman }
+
+p.attribution {
+  text-align: right ;
+  margin-left: 50% }
+
+p.caption {
+  font-style: italic }
+
+p.credits {
+  font-style: italic ;
+  font-size: smaller }
+
+p.label {
+  white-space: nowrap }
+
+p.rubric {
+  font-weight: bold ;
+  font-size: larger ;
+  color: maroon ;
+  text-align: center }
+
+p.sidebar-title {
+  font-family: sans-serif ;
+  font-weight: bold ;
+  font-size: larger }
+
+p.sidebar-subtitle {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+p.topic-title {
+  font-weight: bold }
+
+pre.address {
+  margin-bottom: 0 ;
+  margin-top: 0 ;
+  font: inherit }
+
+pre.literal-block, pre.doctest-block, pre.math, pre.code {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+pre.code .ln { color: gray; } /* line numbers */
+pre.code, code { background-color: #eeeeee }
+pre.code .comment, code .comment { color: #5C6576 }
+pre.code .keyword, code .keyword { color: #3B0D06; font-weight: bold }
+pre.code .literal.string, code .literal.string { color: #0C5404 }
+pre.code .name.builtin, code .name.builtin { color: #352B84 }
+pre.code .deleted, code .deleted { background-color: #DEB0A1}
+pre.code .inserted, code .inserted { background-color: #A3D289}
+
+span.classifier {
+  font-family: sans-serif ;
+  font-style: oblique }
+
+span.classifier-delimiter {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+span.interpreted {
+  font-family: sans-serif }
+
+span.option {
+  white-space: nowrap }
+
+span.pre {
+  white-space: pre }
+
+span.problematic, pre.problematic {
+  color: red }
+
+span.section-subtitle {
+  /* font-size relative to parent (h1..h6 element) */
+  font-size: 80% }
+
+table.citation {
+  border-left: solid 1px gray;
+  margin-left: 1px }
+
+table.docinfo {
+  margin: 2em 4em }
+
+table.docutils {
+  margin-top: 0.5em ;
+  margin-bottom: 0.5em }
+
+table.footnote {
+  border-left: solid 1px black;
+  margin-left: 1px }
+
+table.docutils td, table.docutils th,
+table.docinfo td, table.docinfo th {
+  padding-left: 0.5em ;
+  padding-right: 0.5em ;
+  vertical-align: top }
+
+table.docutils th.field-name, table.docinfo th.docinfo-name {
+  font-weight: bold ;
+  text-align: left ;
+  white-space: nowrap ;
+  padding-left: 0 }
+
+/* "booktabs" style (no vertical lines) */
+table.docutils.booktabs {
+  border: 0px;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  border-collapse: collapse;
+}
+table.docutils.booktabs * {
+  border: 0px;
+}
+table.docutils.booktabs th {
+  border-bottom: thin solid;
+  text-align: left;
+}
+
+h1 tt.docutils, h2 tt.docutils, h3 tt.docutils,
+h4 tt.docutils, h5 tt.docutils, h6 tt.docutils {
+  font-size: 100% }
+
+ul.auto-toc {
+  list-style-type: none }
+
+</style>
+</head>
+<body>
+<div class="document" id="getting-started-with-tcs-xtce">
+<h1 class="title">Getting started with tcs-xtce</h1>
+
+<div class="contents local topic" id="steps">
+<p class="topic-title"><a class="reference internal" href="#top">Steps</a></p>
+<ul class="simple">
+<li><a class="reference internal" href="#what-you-will-do" id="toc-entry-1">What you will do</a></li>
+<li><a class="reference internal" href="#install-tcs-xtce" id="toc-entry-2">1. Install tcs-xtce</a></li>
+<li><a class="reference internal" href="#describe-a-packet" id="toc-entry-3">2. Describe a packet</a></li>
+<li><a class="reference internal" href="#generate-code" id="toc-entry-4">3. Generate code</a></li>
+<li><a class="reference internal" href="#encode-and-decode" id="toc-entry-5">4. Encode and decode</a></li>
+<li><a class="reference internal" href="#read-the-bytes" id="toc-entry-6">5. Read the bytes</a></li>
+<li><a class="reference internal" href="#where-next" id="toc-entry-7">Where next</a></li>
+</ul>
+</div>
+<div class="section" id="what-you-will-do">
+<h1><a class="toc-backref" href="#toc-entry-1">What you will do</a></h1>
+<p>In about fifteen minutes you will:</p>
+<ol class="arabic simple">
+<li>install tcs-xtce;</li>
+<li>describe a small packet, a thermometer's reading, in XTCE;</li>
+<li>have <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generate code for it;</li>
+<li>encode a reading into bytes and decode it again, in Python, C, C++
+and Rust, and see that every language gives the same bytes.</li>
+</ol>
+<p>Each step says what to type, what you should see, and how to check that
+it worked. If something else happens, <a class="reference external" href="troubleshooting.html">Troubleshooting</a> lists what goes wrong most often and what to do
+about it.</p>
+<p>The commands are for 0.8.1, the release when this was written. For a
+later one, put its version in their place: <a class="reference external" href="https://github.com/vomlehn/tcs-xtce/releases">the releases page</a> lists them.</p>
+</div>
+<div class="section" id="install-tcs-xtce">
+<h1><a class="toc-backref" href="#toc-entry-2">1. Install tcs-xtce</a></h1>
+<p>tcs-xtce runs on Linux on x86-64. Install it one of two ways:</p>
+<ul class="simple">
+<li><strong>From the packages</strong> (A, below), for every language. The packages
+install on Ubuntu 22.04 or later, Debian 12 or later and a current
+Fedora, and need <tt class="docutils literal">sudo</tt>.</li>
+<li><strong>From crates.io</strong> (B, below), for Rust alone, with no <tt class="docutils literal">sudo</tt>. It
+needs a Rust toolchain from <a class="reference external" href="https://rustup.rs">https://rustup.rs</a>.</li>
+</ul>
+<p>Building tcs-xtce yourself is for working on tcs-xtce, and <a class="reference external" href="tcs-xtce.html#building-and-testing">Building and
+testing</a> in the manual says how.</p>
+<div class="section" id="a-from-the-packages">
+<h2>A. From the packages</h2>
+<ol class="arabic">
+<li><p class="first">Download the two packages, <tt class="docutils literal">tcsxtce</tt>, the libraries that generated
+code runs on, and <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, the commands.</p>
+<p>On Debian or Ubuntu:</p>
+<pre class="code sh literal-block">
+curl<span class="whitespace"> </span>-LO<span class="whitespace"> </span>https://github.com/vomlehn/tcs-xtce/releases/download/v0.8.1/tcsxtce_0.8.1-1_amd64.deb<span class="whitespace">
+</span>curl<span class="whitespace"> </span>-LO<span class="whitespace"> </span>https://github.com/vomlehn/tcs-xtce/releases/download/v0.8.1/tcs-xtce_0.8.1-1_amd64.deb
+</pre>
+<p>On Fedora:</p>
+<pre class="code sh literal-block">
+curl<span class="whitespace"> </span>-LO<span class="whitespace"> </span>https://github.com/vomlehn/tcs-xtce/releases/download/v0.8.1/tcsxtce-0.8.1-1.x86_64.rpm<span class="whitespace">
+</span>curl<span class="whitespace"> </span>-LO<span class="whitespace"> </span>https://github.com/vomlehn/tcs-xtce/releases/download/v0.8.1/tcs-xtce-0.8.1-1.x86_64.rpm
+</pre>
+</li>
+<li><p class="first">Install both together, so that the installer fetches what they need.
+The <tt class="docutils literal">./</tt> matters: without it, the installer looks for a package of
+that name in its own repositories, and doesn't find one.</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>apt<span class="whitespace"> </span>install<span class="whitespace"> </span>./tcsxtce_0.8.1-1_amd64.deb<span class="whitespace"> </span>./tcs-xtce_0.8.1-1_amd64.deb
+</pre>
+<p>or, on Fedora:</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>dnf<span class="whitespace"> </span>install<span class="whitespace"> </span>./tcsxtce-0.8.1-1.x86_64.rpm<span class="whitespace"> </span>./tcs-xtce-0.8.1-1.x86_64.rpm
+</pre>
+</li>
+<li><p class="first">Log out and log in again. Everything is installed under <tt class="docutils literal">/opt/tcs</tt>,
+and the packages put <tt class="docutils literal">/opt/tcs/bin</tt> on your <tt class="docutils literal">PATH</tt> and
+<tt class="docutils literal">/opt/tcs/lib/pkgconfig</tt> on <tt class="docutils literal">PKG_CONFIG_PATH</tt> when you log in. To
+use them in the shell you have now instead, run:</p>
+<pre class="code sh literal-block">
+.<span class="whitespace"> </span>/etc/profile.d/tcs-xtce.sh<span class="whitespace">
+</span>.<span class="whitespace"> </span>/etc/profile.d/tcsxtce.sh
+</pre>
+</li>
+<li><p class="first">Check the installation. Each of these should print what is shown:</p>
+<pre class="code console literal-block">
+<span class="generic prompt">$ </span>tcs-xtce<span class="whitespace"> </span>--help<span class="whitespace"> </span><span class="punctuation">|</span><span class="whitespace"> </span>head<span class="whitespace"> </span>-1<span class="whitespace">
+</span><span class="generic output">usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
+</span><span class="generic prompt">$ </span>pkg-config<span class="whitespace"> </span>--modversion<span class="whitespace"> </span>tcsxtce<span class="whitespace">
+</span><span class="generic output">0.8.1
+</span><span class="generic prompt">$ </span>python3<span class="whitespace"> </span>-c<span class="whitespace"> </span><span class="literal string single">'import tcsxtce; print(&quot;ok&quot;)'</span><span class="whitespace">
+</span><span class="generic output">ok</span>
+</pre>
+<p>If <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> isn't found, see <a class="reference external" href="troubleshooting.html#tcs-xtce-command-not-found">&quot;tcs-xtce: command not found&quot;</a>; if Python
+can't import <tt class="docutils literal">tcsxtce</tt>, see <a class="reference external" href="troubleshooting.html#no-module-named-tcsxtce">&quot;No module named 'tcsxtce'&quot;</a>.</p>
+</li>
+</ol>
+</div>
+<div class="section" id="b-from-crates-io-for-rust">
+<h2>B. From crates.io, for Rust</h2>
+<ol class="arabic">
+<li><p class="first">Install the commands into <tt class="docutils literal"><span class="pre">~/.cargo/bin</span></tt>, which rustup put on your
+<tt class="docutils literal">PATH</tt>:</p>
+<pre class="code sh literal-block">
+cargo<span class="whitespace"> </span>install<span class="whitespace"> </span>tcs-xtce&#64;0.8.1
+</pre>
+<p>This builds them, which takes a few minutes.</p>
+</li>
+<li><p class="first">Check:</p>
+<pre class="code console literal-block">
+<span class="generic prompt">$ </span>tcs-xtce<span class="whitespace"> </span>--help<span class="whitespace"> </span><span class="punctuation">|</span><span class="whitespace"> </span>head<span class="whitespace"> </span>-1<span class="whitespace">
+</span><span class="generic output">usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]</span>
+</pre>
+</li>
+</ol>
+<p>The runtime that generated Rust code runs on, the <tt class="docutils literal">tcsxtce</tt> crate, is
+added to each program that uses it, in step 4.</p>
+</div>
+</div>
+<div class="section" id="describe-a-packet">
+<h1><a class="toc-backref" href="#toc-entry-3">2. Describe a packet</a></h1>
+<p>Make a directory to work in, and in it a file named <tt class="docutils literal">thermometer.xtce</tt>
+holding:</p>
+<pre class="code xml literal-block">
+<span class="comment preproc">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;</span><span class="whitespace">
+</span><span class="comment multiline">&lt;!-- One packet, Reading: a sequence number and a temperature. --&gt;</span><span class="whitespace">
+</span><span class="name tag">&lt;SpaceSystem</span><span class="whitespace"> </span><span class="name attribute">xmlns=</span><span class="literal string">&quot;http://www.omg.org/spec/XTCE/20250214&quot;</span><span class="whitespace">
+             </span><span class="name attribute">name=</span><span class="literal string">&quot;Thermometer&quot;</span><span class="name tag">&gt;</span><span class="whitespace">
+  </span><span class="name tag">&lt;TelemetryMetaData&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;ParameterTypeSet&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;IntegerParameterType</span><span class="whitespace"> </span><span class="name attribute">name=</span><span class="literal string">&quot;CountType&quot;</span><span class="whitespace"> </span><span class="name attribute">signed=</span><span class="literal string">&quot;false&quot;</span><span class="name tag">&gt;</span><span class="whitespace">
+        </span><span class="name tag">&lt;IntegerDataEncoding</span><span class="whitespace"> </span><span class="name attribute">sizeInBits=</span><span class="literal string">&quot;16&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;/IntegerParameterType&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;FloatParameterType</span><span class="whitespace"> </span><span class="name attribute">name=</span><span class="literal string">&quot;CelsiusType&quot;</span><span class="whitespace"> </span><span class="name attribute">sizeInBits=</span><span class="literal string">&quot;32&quot;</span><span class="name tag">&gt;</span><span class="whitespace">
+        </span><span class="name tag">&lt;UnitSet&gt;&lt;Unit&gt;</span>degC<span class="name tag">&lt;/Unit&gt;&lt;/UnitSet&gt;</span><span class="whitespace">
+        </span><span class="name tag">&lt;FloatDataEncoding</span><span class="whitespace"> </span><span class="name attribute">sizeInBits=</span><span class="literal string">&quot;32&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;/FloatParameterType&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;/ParameterTypeSet&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;ParameterSet&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;Parameter</span><span class="whitespace"> </span><span class="name attribute">name=</span><span class="literal string">&quot;Sequence&quot;</span><span class="whitespace"> </span><span class="name attribute">parameterTypeRef=</span><span class="literal string">&quot;CountType&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;Parameter</span><span class="whitespace"> </span><span class="name attribute">name=</span><span class="literal string">&quot;Temperature&quot;</span><span class="whitespace"> </span><span class="name attribute">parameterTypeRef=</span><span class="literal string">&quot;CelsiusType&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;/ParameterSet&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;ContainerSet&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;SequenceContainer</span><span class="whitespace"> </span><span class="name attribute">name=</span><span class="literal string">&quot;Reading&quot;</span><span class="name tag">&gt;</span><span class="whitespace">
+        </span><span class="name tag">&lt;EntryList&gt;</span><span class="whitespace">
+          </span><span class="name tag">&lt;ParameterRefEntry</span><span class="whitespace"> </span><span class="name attribute">parameterRef=</span><span class="literal string">&quot;Sequence&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+          </span><span class="name tag">&lt;ParameterRefEntry</span><span class="whitespace"> </span><span class="name attribute">parameterRef=</span><span class="literal string">&quot;Temperature&quot;</span><span class="name tag">/&gt;</span><span class="whitespace">
+        </span><span class="name tag">&lt;/EntryList&gt;</span><span class="whitespace">
+      </span><span class="name tag">&lt;/SequenceContainer&gt;</span><span class="whitespace">
+    </span><span class="name tag">&lt;/ContainerSet&gt;</span><span class="whitespace">
+  </span><span class="name tag">&lt;/TelemetryMetaData&gt;</span><span class="whitespace">
+</span><span class="name tag">&lt;/SpaceSystem&gt;</span>
+</pre>
+<p>It says three things:</p>
+<ul class="simple">
+<li><strong>Types</strong> (<tt class="docutils literal">ParameterTypeSet</tt>): <tt class="docutils literal">CountType</tt> is an unsigned
+integer sent as 16 bits; <tt class="docutils literal">CelsiusType</tt> a float in degrees Celsius,
+sent as a 32-bit IEEE 754 float.</li>
+<li><strong>Parameters</strong> (<tt class="docutils literal">ParameterSet</tt>): the values, each of a type:
+<tt class="docutils literal">Sequence</tt> and <tt class="docutils literal">Temperature</tt>.</li>
+<li><strong>A packet</strong> (<tt class="docutils literal">ContainerSet</tt>): <tt class="docutils literal">Reading</tt> is <tt class="docutils literal">Sequence</tt> followed
+by <tt class="docutils literal">Temperature</tt>, 6 bytes in all.</li>
+</ul>
+</div>
+<div class="section" id="generate-code">
+<h1><a class="toc-backref" href="#toc-entry-4">3. Generate code</a></h1>
+<p>Run <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> once for each language you want. It takes the XTCE
+file, the file to write and the language:</p>
+<pre class="code sh literal-block">
+tcs-xtce<span class="whitespace"> </span>thermometer.xtce<span class="whitespace"> </span>thermometer.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python<span class="whitespace">
+</span>tcs-xtce<span class="whitespace"> </span>thermometer.xtce<span class="whitespace"> </span>thermometer.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c
+</pre>
+<p>Each prints nothing when it succeeds, and writes its file. The C header
+serves C and C++ alike. For Rust, the file goes into the program, in
+step 4.</p>
+<p>If it prints an error instead, <a class="reference external" href="troubleshooting.html#generating-code">Troubleshooting</a> says what each kind means. An
+error names the file, the line and what is wrong, such as:</p>
+<pre class="literal-block">
+tcs-xtce: thermometer.xtce: errors in the XTCE documents:
+  thermometer.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
+</pre>
+</div>
+<div class="section" id="encode-and-decode">
+<h1><a class="toc-backref" href="#toc-entry-5">4. Encode and decode</a></h1>
+<p>Each program below makes a <tt class="docutils literal">Reading</tt> with sequence number 1 and a
+temperature of 21.5 °C, encodes it, prints the bytes, then decodes them
+and prints what it got back. Do whichever languages you like; each
+should print the same two lines:</p>
+<pre class="code text literal-block">
+encoded: 000141ac0000
+decoded: Reading{sequence=1, temperature=21.5}
+</pre>
+<div class="section" id="python">
+<h2>Python</h2>
+<p>Needs the packages (A). Make <tt class="docutils literal">reading.py</tt> beside <tt class="docutils literal">thermometer.py</tt>:</p>
+<pre class="code python literal-block">
+<span class="literal string doc">&quot;&quot;&quot;Encodes a Reading packet, then decodes it again.&quot;&quot;&quot;</span><span class="whitespace">
+
+</span><span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">tcsxtce.packet</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">Codec</span><span class="whitespace">
+
+</span><span class="keyword namespace">from</span><span class="whitespace"> </span><span class="name namespace">thermometer</span><span class="whitespace"> </span><span class="keyword namespace">import</span> <span class="name">Reading</span><span class="whitespace">
+
+</span><span class="name">codec</span> <span class="operator">=</span> <span class="name">Codec</span><span class="operator">.</span><span class="name">for_packet</span><span class="punctuation">(</span><span class="name">Reading</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="name">reading</span> <span class="operator">=</span> <span class="name">Reading</span><span class="punctuation">(</span><span class="name">sequence</span><span class="operator">=</span><span class="literal number integer">1</span><span class="punctuation">,</span> <span class="name">temperature</span><span class="operator">=</span><span class="literal number float">21.5</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="keyword">with</span> <span class="name">codec</span><span class="operator">.</span><span class="name">encode</span><span class="punctuation">(</span><span class="name">reading</span><span class="punctuation">)</span> <span class="keyword">as</span> <span class="name">view</span><span class="punctuation">:</span><span class="whitespace">
+</span>    <span class="name">data</span> <span class="operator">=</span> <span class="name builtin">bytes</span><span class="punctuation">(</span><span class="name">view</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="name builtin">print</span><span class="punctuation">(</span><span class="literal string double">&quot;encoded:&quot;</span><span class="punctuation">,</span> <span class="name">data</span><span class="operator">.</span><span class="name">hex</span><span class="punctuation">())</span><span class="whitespace">
+
+</span><span class="name">codec</span><span class="operator">.</span><span class="name">load</span><span class="punctuation">(</span><span class="name">data</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="name">back</span> <span class="operator">=</span> <span class="name">codec</span><span class="operator">.</span><span class="name">decode</span><span class="punctuation">(</span><span class="name">Reading</span><span class="punctuation">)</span><span class="whitespace">
+</span><span class="name builtin">print</span><span class="punctuation">(</span><span class="literal string double">&quot;decoded:&quot;</span><span class="punctuation">,</span> <span class="name">back</span><span class="operator">.</span><span class="name">describe</span><span class="punctuation">())</span>
+</pre>
+<p>and run it:</p>
+<pre class="code sh literal-block">
+python3<span class="whitespace"> </span>reading.py
+</pre>
+<p>The codec owns the buffers it encodes into and decodes from, made once
+and reused for every packet, so encoding gives a view of its buffer,
+which <tt class="docutils literal">bytes()</tt> copies.</p>
+</div>
+<div class="section" id="c-and-c">
+<h2>C and C++</h2>
+<p>Needs the packages (A). Make <tt class="docutils literal">reading.c</tt> beside <tt class="docutils literal">thermometer.h</tt>:</p>
+<pre class="code c literal-block">
+<span class="comment multiline">/* Encodes a Reading packet, then decodes it again. */</span><span class="whitespace">
+</span><span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&lt;stdio.h&gt;</span><span class="comment preproc">
+</span><span class="whitespace">
+</span><span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&quot;thermometer.h&quot;</span><span class="comment preproc">
+</span><span class="whitespace">
+</span><span class="keyword type">int</span><span class="whitespace"> </span><span class="name function">main</span><span class="punctuation">(</span><span class="keyword type">void</span><span class="punctuation">)</span><span class="whitespace"> </span><span class="punctuation">{</span><span class="whitespace">
+        </span><span class="keyword type">uint8_t</span><span class="whitespace"> </span><span class="name">buf</span><span class="punctuation">[</span><span class="name">thermometer_Reading_MAX_BYTES</span><span class="punctuation">];</span><span class="whitespace">
+        </span><span class="name">thermometer_Reading</span><span class="whitespace"> </span><span class="name">reading</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">back</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="name">xtce_pk_error</span><span class="whitespace"> </span><span class="name">err</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="keyword type">char</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">[</span><span class="literal number integer">128</span><span class="punctuation">];</span><span class="whitespace">
+        </span><span class="keyword type">size_t</span><span class="whitespace"> </span><span class="name">len</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">i</span><span class="punctuation">;</span><span class="whitespace">
+
+        </span><span class="name">thermometer_Reading_init</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">reading</span><span class="punctuation">);</span><span class="whitespace">
+        </span><span class="name">reading</span><span class="punctuation">.</span><span class="name">sequence</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="literal number integer">1</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="name">reading</span><span class="punctuation">.</span><span class="name">temperature</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="literal number float">21.5</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="keyword">if</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="name">thermometer_Reading_encode</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">reading</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">buf</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="keyword">sizeof</span><span class="whitespace"> </span><span class="name">buf</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="operator">&amp;</span><span class="name">len</span><span class="punctuation">,</span><span class="whitespace">
+                                       </span><span class="operator">&amp;</span><span class="name">err</span><span class="punctuation">))</span><span class="whitespace">
+                </span><span class="keyword">return</span><span class="whitespace"> </span><span class="literal number integer">1</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="name">printf</span><span class="punctuation">(</span><span class="literal string">&quot;encoded: &quot;</span><span class="punctuation">);</span><span class="whitespace">
+        </span><span class="keyword">for</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="name">i</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="literal number integer">0</span><span class="punctuation">;</span><span class="whitespace"> </span><span class="name">i</span><span class="whitespace"> </span><span class="operator">&lt;</span><span class="whitespace"> </span><span class="name">len</span><span class="punctuation">;</span><span class="whitespace"> </span><span class="operator">++</span><span class="name">i</span><span class="punctuation">)</span><span class="whitespace">
+                </span><span class="name">printf</span><span class="punctuation">(</span><span class="literal string">&quot;%02x&quot;</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">buf</span><span class="punctuation">[</span><span class="name">i</span><span class="punctuation">]);</span><span class="whitespace">
+        </span><span class="name">printf</span><span class="punctuation">(</span><span class="literal string">&quot;</span><span class="literal string escape">\n</span><span class="literal string">&quot;</span><span class="punctuation">);</span><span class="whitespace">
+
+        </span><span class="keyword">if</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="name">thermometer_Reading_decode</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">back</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">buf</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">len</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="operator">&amp;</span><span class="name">err</span><span class="punctuation">))</span><span class="whitespace">
+                </span><span class="keyword">return</span><span class="whitespace"> </span><span class="literal number integer">1</span><span class="punctuation">;</span><span class="whitespace">
+        </span><span class="name">thermometer_Reading_describe</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">back</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="keyword">sizeof</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">);</span><span class="whitespace">
+        </span><span class="name">printf</span><span class="punctuation">(</span><span class="literal string">&quot;decoded: %s</span><span class="literal string escape">\n</span><span class="literal string">&quot;</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">);</span><span class="whitespace">
+        </span><span class="keyword">return</span><span class="whitespace"> </span><span class="literal number integer">0</span><span class="punctuation">;</span><span class="whitespace">
+</span><span class="punctuation">}</span>
+</pre>
+<p>Build it as C, and again as C++, and run each:</p>
+<pre class="code sh literal-block">
+cc<span class="whitespace"> </span>-std<span class="operator">=</span>c11<span class="whitespace"> </span>reading.c<span class="whitespace"> </span>-o<span class="whitespace"> </span>reading<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce<span class="keyword">)</span><span class="whitespace">
+</span>./reading<span class="whitespace">
+</span>c++<span class="whitespace"> </span>-std<span class="operator">=</span>c++20<span class="whitespace"> </span>-x<span class="whitespace"> </span>c++<span class="whitespace"> </span>reading.c<span class="whitespace"> </span>-o<span class="whitespace"> </span>reading-cxx<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce<span class="keyword">)</span><span class="whitespace">
+</span>./reading-cxx
+</pre>
+<p>Nothing here allocates memory: <tt class="docutils literal">thermometer_Reading_MAX_BYTES</tt> is the
+most bytes a <tt class="docutils literal">Reading</tt> can take, so the buffer is an array of that
+size. If the build can't find <tt class="docutils literal">tcsxtce.h</tt> or a function such as
+<tt class="docutils literal">xtce_pk_reader_init</tt>, see <a class="reference external" href="troubleshooting.html#building-and-linking-c-and-c">Building and linking C and C++</a>.</p>
+</div>
+<div class="section" id="rust">
+<h2>Rust</h2>
+<p>Needs <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> from either A or B. Make a program, add the runtime
+crate at the same version as <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, and generate its code into
+it:</p>
+<pre class="code sh literal-block">
+cargo<span class="whitespace"> </span>new<span class="whitespace"> </span>reading-rs<span class="whitespace">
+</span><span class="name builtin">cd</span><span class="whitespace"> </span>reading-rs<span class="whitespace">
+</span>cargo<span class="whitespace"> </span>add<span class="whitespace"> </span>tcsxtce&#64;<span class="operator">=</span><span class="literal number">0</span>.8.1<span class="whitespace">
+</span>tcs-xtce<span class="whitespace"> </span>../thermometer.xtce<span class="whitespace"> </span>src/thermometer.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust
+</pre>
+<p>Replace <tt class="docutils literal">src/main.rs</tt> with:</p>
+<pre class="code rust literal-block">
+<span class="literal string doc">//! Encodes a Reading packet, then decodes it again.
+</span><span class="whitespace">
+</span><span class="keyword">mod</span><span class="whitespace"> </span><span class="name namespace">thermometer</span><span class="punctuation">;</span><span class="whitespace">
+
+</span><span class="keyword">use</span><span class="whitespace"> </span><span class="name">tcsxtce</span><span class="punctuation">::</span><span class="name">packet</span><span class="punctuation">::</span><span class="name">Codec</span><span class="punctuation">;</span><span class="whitespace">
+</span><span class="keyword">use</span><span class="whitespace"> </span><span class="name">thermometer</span><span class="punctuation">::</span><span class="name">Reading</span><span class="punctuation">;</span><span class="whitespace">
+
+</span><span class="keyword">fn</span><span class="whitespace"> </span><span class="name function">main</span><span class="punctuation">()</span><span class="whitespace"> </span><span class="punctuation">{</span><span class="whitespace">
+    </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="keyword">mut</span><span class="whitespace"> </span><span class="name">codec</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">Codec</span><span class="punctuation">::</span><span class="name">for_packet</span><span class="punctuation">::</span><span class="operator">&lt;</span><span class="name">Reading</span><span class="operator">&gt;</span><span class="punctuation">();</span><span class="whitespace">
+    </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="name">reading</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">Reading</span><span class="whitespace"> </span><span class="punctuation">{</span><span class="whitespace">
+        </span><span class="name">sequence</span><span class="punctuation">:</span><span class="whitespace"> </span><span class="literal number integer">1</span><span class="punctuation">,</span><span class="whitespace">
+        </span><span class="name">temperature</span><span class="punctuation">:</span><span class="whitespace"> </span><span class="literal number float">21.5</span><span class="punctuation">,</span><span class="whitespace">
+    </span><span class="punctuation">};</span><span class="whitespace">
+    </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="name">data</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">codec</span><span class="punctuation">.</span><span class="name">encode</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">reading</span><span class="punctuation">).</span><span class="name">expect</span><span class="punctuation">(</span><span class="literal string">&quot;encode&quot;</span><span class="punctuation">).</span><span class="name">to_vec</span><span class="punctuation">();</span><span class="whitespace">
+    </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="name">hex</span><span class="punctuation">:</span><span class="whitespace"> </span><span class="name builtin">String</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">data</span><span class="punctuation">.</span><span class="name">iter</span><span class="punctuation">().</span><span class="name">map</span><span class="punctuation">(</span><span class="operator">|</span><span class="name">b</span><span class="operator">|</span><span class="whitespace"> </span><span class="name function magic">format!</span><span class="punctuation">(</span><span class="literal string">&quot;{b:02x}&quot;</span><span class="punctuation">)).</span><span class="name">collect</span><span class="punctuation">();</span><span class="whitespace">
+    </span><span class="name function magic">println!</span><span class="punctuation">(</span><span class="literal string">&quot;encoded: {hex}&quot;</span><span class="punctuation">);</span><span class="whitespace">
+
+    </span><span class="name">codec</span><span class="punctuation">.</span><span class="name">load</span><span class="punctuation">(</span><span class="operator">&amp;</span><span class="name">data</span><span class="punctuation">);</span><span class="whitespace">
+    </span><span class="keyword declaration">let</span><span class="whitespace"> </span><span class="name">back</span><span class="punctuation">:</span><span class="whitespace"> </span><span class="name class">Reading</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">codec</span><span class="punctuation">.</span><span class="name">decode</span><span class="punctuation">().</span><span class="name">expect</span><span class="punctuation">(</span><span class="literal string">&quot;decode&quot;</span><span class="punctuation">);</span><span class="whitespace">
+    </span><span class="name function magic">println!</span><span class="punctuation">(</span><span class="literal string">&quot;decoded: {back}&quot;</span><span class="punctuation">);</span><span class="whitespace">
+</span><span class="punctuation">}</span>
+</pre>
+<p>and run it:</p>
+<pre class="code sh literal-block">
+cargo<span class="whitespace"> </span>run
+</pre>
+<p>The <tt class="docutils literal">=</tt> in <tt class="docutils literal"><span class="pre">tcsxtce&#64;=0.8.1</span></tt> keeps the runtime at exactly the version
+of <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> that generated the code, which it must match: <tt class="docutils literal">cargo
+install <span class="pre">--list</span></tt> shows the version of a <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> from crates.io, and
+<tt class="docutils literal">dpkg <span class="pre">-s</span> <span class="pre">tcs-xtce</span></tt> or <tt class="docutils literal">rpm <span class="pre">-q</span> <span class="pre">tcs-xtce</span></tt> that of one from the
+packages.</p>
+</div>
+</div>
+<div class="section" id="read-the-bytes">
+<h1><a class="toc-backref" href="#toc-entry-6">5. Read the bytes</a></h1>
+<p><tt class="docutils literal">000141ac0000</tt> is the whole packet, 6 bytes, with nothing added:</p>
+<ul class="simple">
+<li><tt class="docutils literal">0001</tt> is <tt class="docutils literal">Sequence</tt>, 1, in 16 bits, most significant byte first;</li>
+<li><tt class="docutils literal">41ac0000</tt> is <tt class="docutils literal">Temperature</tt>, 21.5 as a 32-bit IEEE 754 float.</li>
+</ul>
+<p>There are no field names, tags or lengths in it. A program that reads
+it knows the layout because it was generated from the same XTCE file.
+<tt class="docutils literal"><span class="pre">xtce-digest</span> thermometer.xtce</tt> prints a digest of what the file means,
+which two programs can compare to be sure they agree: see <a class="reference external" href="tcs-xtce.html#exchanging-data-between-programs">Exchanging
+data between programs</a>.</p>
+</div>
+<div class="section" id="where-next">
+<h1><a class="toc-backref" href="#toc-entry-7">Where next</a></h1>
+<ul class="simple">
+<li><a class="reference external" href="tcs-xtce.html#examples">The examples</a>: complete programs in all
+four languages, each showing one thing more, such as calibrated values,
+strings, optional fields and arrays.</li>
+<li><a class="reference external" href="tcs-xtce.html#generating-code">Generating code</a> and <a class="reference external" href="tcs-xtce.html#using-the-generated-code">Using the
+generated code</a> in the
+manual: every option, and every type and function the generated code
+has.</li>
+<li><a class="reference external" href="troubleshooting.html">Troubleshooting</a>: what goes wrong, and what
+to do.</li>
+<li><a class="reference external" href="tcs-xtce.html#what-tcs-xtce-supports">What tcs-xtce supports</a>:
+which parts of XTCE it implements.</li>
+</ul>
+</div>
+</div>
+</body>
+</html>
