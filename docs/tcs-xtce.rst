@@ -258,6 +258,26 @@ rest. A missing directory is not made. ``--remove`` removes only links to
 ``/opt/tcs/bin``. Installing the package never makes the links; removing it
 removes them from ``/usr/local/bin`` and ``/opt/bin``.
 
+Checking the installation
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The package installs a check of its programs, which anyone can run
+once it is installed, with no ``sudo``, network or display:
+
+.. code-block:: sh
+
+   /opt/tcs/libexec/check/tcs-xtce
+
+It parses a small document into C and Python, digests it, has the
+editor read it with ``tcs-xtcee --check``, and has each program refuse
+a broken document, in a few seconds and in a temporary directory it
+removes. Each check prints a line, ``ok: <program> <what>`` or ``FAIL:
+<program> <what>: <why>`` followed by the program's last lines of
+output; a summary ends it. It exits 0 if every check passed, 1 if any
+failed, and 2 if a program is missing. A failure usually means a library
+the programs need is missing or the package was damaged: install the
+package again with ``apt`` or ``dnf``, which brings what it needs.
+
 From crates.io
 --------------
 

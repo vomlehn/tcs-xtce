@@ -185,7 +185,7 @@ from them (start with `simple-string`)
 
 </dl>
 
-## Installing
+## Installation
 
 [Installing](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#installing)
 in the manual says what each way gives and where it puts it, and
@@ -200,6 +200,14 @@ walks through it. In short:
   ```sh
   sudo apt install ./tcsxtce_<version>-1_amd64.deb ./tcs-xtce_<version>-1_amd64.deb
   sudo dnf install ./tcsxtce-<version>-1.x86_64.rpm ./tcs-xtce-<version>-1.x86_64.rpm
+  ```
+
+  Then check the installation, which takes a few seconds and needs no
+  `sudo`; it prints `ok:` or `FAIL:` for each check, and exits 0 if
+  all passed:
+
+  ```sh
+  /opt/tcs/libexec/check/tcs-xtce
   ```
 
 * **Rust alone**, from crates.io:
@@ -222,7 +230,7 @@ tcs-xtce mission.xtce mission.py --lang python
 ```
 
 `tcs-xtce`, the parser, is a Rust program: the packages install it (see
-[Installing](#installing)), as does `cargo install tcs-xtce`, and in a
+[Installation](#installation)), as does `cargo install tcs-xtce`, and in a
 checkout `make` builds it as `rust/target/release/tcs-xtce`, as does
 `cargo build --release --bin tcs-xtce` in `rust/`. Running the generated Python
 needs the `tcsxtce` runtime, from the packages or `make python-dist`.

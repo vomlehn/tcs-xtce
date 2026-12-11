@@ -856,9 +856,10 @@ STRIP   ?= 1
 # TCS_HELPERS names another, used where it is rather than installed.
 # Installing and packaging check it first: see the tcs-helpers target.
 TCS_HELPERS ?= $(abspath $(CURDIR)/../tcs-helpers)
-TCS_HELPERS_REQUIRED := 0.15.0
+TCS_HELPERS_REQUIRED := 0.20.0
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 SBINDIR := $(DESTDIR)$(PREFIX)/sbin
+CHECKDIR := $(DESTDIR)$(PREFIX)/libexec/check
 INCDIR  := $(DESTDIR)$(PREFIX)/include
 LIBDIR  := $(DESTDIR)$(PREFIX)/lib
 PCDIR   := $(LIBDIR)/pkgconfig
@@ -1085,8 +1086,10 @@ install-tcsxtce: $(PY_GEN) $(RT_LIBS) $(INSTALLED_WHEEL) tcs-helpers
 	fi
 
 # The software tools. What is copied is the three commands, and in
-# sbin tcs-xtce-links, which links them into /usr/local/bin, and the
-# documents and examples. The Rust crates are not installed, a Rust
+# sbin tcs-xtce-links, which links them into /usr/local/bin, in
+# libexec/check tcs-xtce, the installation check made from tcs-helpers'
+# template and packaging/check/tcs-xtce.sh, and the documents and
+# examples. The Rust crates are not installed, a Rust
 # program taking them through cargo. The HTML is
 # installed as committed, not remade, so that installing needs no
 # rst2html; `make html` before a commit keeps it current. An example that
@@ -1110,6 +1113,8 @@ install-tcs-xtce: $(INSTALLED_EDITOR) $(INSTALLED_COMMANDS) tcs-helpers
 		-e 's|@PROGRAMS@|$(notdir $(COMMANDS))|g' \
 		$(TCS_HELPERS)/packaging/links.sh.in > $(SBINDIR)/tcs-xtce-links
 	chmod 755 $(SBINDIR)/tcs-xtce-links
+	$(MAKE_CHECK) tcs-xtce $(PREFIX) "$(notdir $(COMMANDS))" \
+		packaging/check/tcs-xtce.sh $(CHECKDIR)/tcs-xtce
 	if [ "$(STRIP)" = 1 ]; then \
 	    for b in $(notdir $(COMMANDS)); do \
 	        strip --strip-unneeded $(BINDIR)/$$b || exit 1; \
@@ -1145,7 +1150,7 @@ uninstall-files:
 	@echo "Removing tcs-xtce from $(DESTDIR)$(PREFIX)..."
 	-$(SBINDIR)/tcs-xtce-links --remove --dir $(LINKDIR)
 	rm -f $(addprefix $(BINDIR)/,$(notdir $(COMMANDS))) \
-		$(SBINDIR)/tcs-xtce-links
+		$(SBINDIR)/tcs-xtce-links $(CHECKDIR)/tcs-xtce
 	rm -f $(addprefix $(INCDIR)/,$(notdir $(HEADERS)))
 	rm -f $(LIBDIR)/libtcsxtce.a $(LIBDIR)/libtcsxtce.so \
 		$(LIBDIR)/libtcsxtce-parse.a $(LIBDIR)/libtcsxtce-parse.so \
@@ -1209,6 +1214,10 @@ lint-packages: tcs-helpers
 links: tcs-helpers
 .PHONY: unlinks
 unlinks: tcs-helpers
+.PHONY: check-stage
+check-stage: tcs-helpers
+.PHONY: check-installed
+check-installed: tcs-helpers
 .PHONY: publish-release
 publish-release: tcs-helpers
 endif

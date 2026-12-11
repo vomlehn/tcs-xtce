@@ -684,6 +684,23 @@ left alone and named, and the script exits with 1 once it has linked the
 rest. A missing directory is not made. <tt class="docutils literal"><span class="pre">--remove</span></tt> removes only links to
 <tt class="docutils literal">/opt/tcs/bin</tt>. Installing the package never makes the links; removing it
 removes them from <tt class="docutils literal">/usr/local/bin</tt> and <tt class="docutils literal">/opt/bin</tt>.</p>
+<div class="section" id="checking-the-installation">
+<h3>Checking the installation</h3>
+<p>The package installs a check of its programs, which anyone can run
+once it is installed, with no <tt class="docutils literal">sudo</tt>, network or display:</p>
+<pre class="code sh literal-block">
+/opt/tcs/libexec/check/tcs-xtce
+</pre>
+<p>It parses a small document into C and Python, digests it, has the
+editor read it with <tt class="docutils literal"><span class="pre">tcs-xtcee</span> <span class="pre">--check</span></tt>, and has each program refuse
+a broken document, in a few seconds and in a temporary directory it
+removes. Each check prints a line, <tt class="docutils literal">ok: &lt;program&gt; &lt;what&gt;</tt> or <tt class="docutils literal">FAIL:
+&lt;program&gt; &lt;what&gt;: &lt;why&gt;</tt> followed by the program's last lines of
+output; a summary ends it. It exits 0 if every check passed, 1 if any
+failed, and 2 if a program is missing. A failure usually means a library
+the programs need is missing or the package was damaged: install the
+package again with <tt class="docutils literal">apt</tt> or <tt class="docutils literal">dnf</tt>, which brings what it needs.</p>
+</div>
 </div>
 <div class="section" id="from-crates-io">
 <h2><a class="toc-backref" href="#toc-entry-6">From crates.io</a></h2>
