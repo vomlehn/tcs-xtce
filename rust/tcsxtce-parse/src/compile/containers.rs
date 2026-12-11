@@ -2441,13 +2441,9 @@ impl<'a> Compiler<'a> {
                 Item::Transform(t) => {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
-                    // is. A copy, as making the member changes the model.
-                    if optional {
-                        return unsupported(format!(
-                            "{what} has transformed data that an \
-                             IncludeCondition holds"
-                        ));
-                    }
+                    // is, and absent from a copy whose IncludeCondition
+                    // doesn't hold. A copy, as making the member changes
+                    // the model.
                     let t = t.get(&self.recs).clone();
                     let raw = t.raw.unwrap_or(0);
                     let short = t

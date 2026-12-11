@@ -4225,11 +4225,21 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             let x = match &last.fixed {
                 Some(fx) => literal(&last.vtype, &fx.value),
                 None => {
-                    let mut x = format!("_c{id}");
-                    for m in &en.path {
+                    // A member that may be absent before the value's: the
+                    // value is None when it is.
+                    let (mut x, mut absent) = (format!("_c{id}"), Vec::new());
+                    let last = en.path.len() - 1;
+                    for (i, m) in en.path.iter().enumerate() {
                         x = format!("{x}.{}", m.ident);
+                        if m.optional && i < last {
+                            absent.push(format!("{x} is None"));
+                        }
                     }
-                    x
+                    if absent.is_empty() {
+                        x
+                    } else {
+                        format!("(None if {} else {x})", absent.join(" or "))
+                    }
                 }
             };
             self.copied.insert(en.local, x);

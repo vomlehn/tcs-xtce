@@ -588,6 +588,37 @@ fn included_in_a_repeated_container() {
 }
 
 #[test]
+fn included_in_a_repeated_container_under_a_condition() {
+    // As above, with Q only when B is 01: each copy's member for Q may be
+    // absent, transformed as before when it is there.
+    let text = with_q(&plain_mission(&REPEAT.replace(r#""Q""#, r#""R""#)))
+        .replace(
+            r#"<SequenceContainer name="P">"#,
+            &(r#"<SequenceContainer name="R"><EntryList>"#.to_string()
+                + r#"<ParameterRefEntry parameterRef="B"/>"#
+                + r#"<ContainerRefEntry containerRef="Q">"#
+                + "<IncludeCondition>"
+                + r#"<Comparison parameterRef="B" value="01"/>"#
+                + "</IncludeCondition></ContainerRefEntry>"
+                + "</EntryList></SequenceContainer>"
+                + r#"<SequenceContainer name="P">"#),
+        );
+    let m = compile(&text);
+    let copy = last_copy(&m);
+    let optional: Vec<_> = agg(copy)
+        .members
+        .iter()
+        .map(|x| (x.name.as_str(), x.optional))
+        .collect();
+    assert_eq!(optional, [("B", false), ("Q", true)]);
+    let q = &agg(copy).members[1].vtype;
+    assert_eq!(
+        copy_transform(&m, q),
+        (Some(2), 1, Some("Unzip"), Some("Zip"))
+    );
+}
+
+#[test]
 fn check_covers_the_bytes_before_the_transform() {
     // The check is verified at the end of the transformed items, which
     // are the bytes before the transform, not with the packet's.

@@ -273,6 +273,9 @@ error:OutOfRange | -
 ZipNested{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=11, zip_labeled=[{zip_tag=7, zip_copy={zip_c=4386}}, {zip_tag=8, zip_copy={zip_c=13124}}], opt_end=119} | 0a8fc02a000b020711112222083333444477
 error:BadSize | -
 error:InvalidValue | -
+ZipGated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, zip_gated_copy=[{zip_tag=1, zip_copy={zip_c=4386}}, {zip_tag=0, zip_copy=none}], opt_end=119} | 0a91c02a00070201111122220077
+ZipGated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, zip_gated_copy=[{zip_tag=0, zip_copy=none}, {zip_tag=0, zip_copy=none}], opt_end=119} | 0a91c02a000302000077
+error:InvalidValue | -
 ZipSummed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, zip_a=4386} | 0a95c02a0005111122223333
 error:BadChecksum | -
 ZipTailed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, zip_a=4386, zip_last=68} | 0a96c02a00091111222244440000

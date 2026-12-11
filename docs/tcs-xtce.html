@@ -3945,7 +3945,12 @@ repeated, as in its <tt class="docutils literal">ZipRepeat</tt>: each copy is th
 its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire. It may also be included
 in a repeated container, as <tt class="docutils literal">ZipCopy</tt> is in each copy of the demo's
 <tt class="docutils literal">ZipLabeled</tt>: the copy's field for it (<tt class="docutils literal">zip_copy</tt>) holds its
-entries, and it is transformed in each copy.</p>
+entries, and it is transformed in each copy. There it may have an
+<tt class="docutils literal">IncludeCondition</tt> too, as <tt class="docutils literal">ZipCopy</tt> has in each copy of the
+demo's <tt class="docutils literal">ZipGated</tt>: the copy's field for it is then absent (Rust's
+<tt class="docutils literal">None</tt>, Python's <tt class="docutils literal">None</tt>, C's <tt class="docutils literal">has_zip_copy</tt> false) in a copy
+where the condition doesn't hold, and encoding fails with
+<tt class="docutils literal">Missing</tt> if it is absent where the condition holds.</p>
 <p>A transformed container's entries are its bytes before the transform,
 and what refers to the container refers to those. Its own
 <tt class="docutils literal">ErrorDetectCorrect</tt> checks, and those of the containers it
@@ -4298,10 +4303,6 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>In a repeated container, transformed data that an
-<tt class="docutils literal">IncludeCondition</tt> holds. Medium: each copy is decoded by its
-entries already; this needs only how the entries are placed and
-checked to change.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw

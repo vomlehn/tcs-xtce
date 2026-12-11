@@ -3631,7 +3631,12 @@ Transform algorithms
    its own, and is its ``SizeInBits`` on the wire. It may also be included
    in a repeated container, as ``ZipCopy`` is in each copy of the demo's
    ``ZipLabeled``: the copy's field for it (``zip_copy``) holds its
-   entries, and it is transformed in each copy.
+   entries, and it is transformed in each copy. There it may have an
+   ``IncludeCondition`` too, as ``ZipCopy`` has in each copy of the
+   demo's ``ZipGated``: the copy's field for it is then absent (Rust's
+   ``None``, Python's ``None``, C's ``has_zip_copy`` false) in a copy
+   where the condition doesn't hold, and encoding fails with
+   ``Missing`` if it is absent where the condition holds.
 
    A transformed container's entries are its bytes before the transform,
    and what refers to the container refers to those. Its own
@@ -3987,10 +3992,6 @@ High priority
    None left.
 
 Medium priority
-   * In a repeated container, transformed data that an
-     ``IncludeCondition`` holds. Medium: each copy is decoded by its
-     entries already; this needs only how the entries are placed and
-     checked to change.
    * A ``CustomAlgorithm`` with more inputs than its hook takes, an
      input with an ``IncludeCondition`` or that is a string, binary
      data, a time, an array or an aggregate, an input that is the raw
