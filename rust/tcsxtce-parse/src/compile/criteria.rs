@@ -752,6 +752,48 @@ pub fn literal(
     }
 }
 
+/// Cuts an integer outside what its field holds to the field's least
+/// significant bits, read as the field's encoding reads them, as the
+/// schema's ComparisonType annotation says (contradictory 11).
+///
+/// # Arguments
+///
+/// * `vt`   - The field's type.
+/// * `text` - The value as written.
+///
+/// # Returns
+///
+/// The cut value, written in base 10; None if the type isn't an integer
+/// of binary encoding, the value isn't an integer, or it fits.
+fn truncated(vt: &VType, text: &str) -> Option<String> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    if e.bcd() {
+        return None;
+    }
+    let v = xs_integer(text.trim())?;
+    let (lo, hi) = int_range(e);
+    if lo <= v && v <= hi {
+        return None;
+    }
+    let one = BigInt::from(1);
+    let size: BigInt = &one << (e.bits as u32);
+    let half: BigInt = &one << (e.bits as u32 - 1);
+    // The bits the field holds, as an unsigned number.
+    let m = ((v % &size) + &size) % &size;
+    let cut = if !e.signed() || m < half {
+        m
+    } else {
+        match e.encoding.as_str() {
+            "twosComplement" => m - size,
+            "onesComplement" => m - (size - one),
+            _ => -(m - half),
+        }
+    };
+    Some(cut.to_string())
+}
+
 /// Refuses a value outside what a type's encoding holds.
 ///
 /// # Arguments
@@ -2230,6 +2272,16 @@ impl Compiler<'_> {
         };
         let text = text.expect("a value to compare with");
         let ctext = format!("{pkey} {op} {text}");
+        // A value too large is refused, as two annotations say, or cut
+        // to the field's bits, as a third does (contradictory 11).
+        let cut = match (&raw, self.resolve.get("compare-range")) {
+            (_, "refuse") => None,
+            (Some(RawForm::Kept(rt)), _) => truncated(rt, text),
+            (Some(_), _) => truncated(&vt, text),
+            (None, _) if vt.calibrator.is_none() => truncated(&vt, text),
+            (None, _) => None,
+        };
+        let text = cut.as_deref().unwrap_or(text);
         let (value, kept) = match &raw {
             Some(form) => (
                 raw_literal(&vt, form, text, where_)?,

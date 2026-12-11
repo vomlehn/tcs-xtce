@@ -864,3 +864,24 @@ fn containers_share_one_namespace() {
         "{msg}"
     );
 }
+
+#[test]
+fn a_value_too_large_is_cut_on_request() {
+    // Two annotations refuse a value outside the field; a third cuts it
+    // to the field's bits (contradictory 11): 300 in 8 bits is 44.
+    let text = compared(r#"parameterRef="X" value="300""#);
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["compare-range:truncate"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    for (x, want) in [(44, Some(Datum::Int(7))), (45, None)] {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[0, 0, 0, 0, x, 7], &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(y), want, "X = {x}");
+    }
+}

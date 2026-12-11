@@ -4874,7 +4874,9 @@ Types and encodings
     (`contradictory 11`_). tcs-xtce follows the annotations of the value
     itself: a value outside what the type's encoding holds, or outside
     its ``ValidRange``, is a mistake, so ``300`` compared with an 8-bit
-    unsigned value is refused (see Criteria under `Supported XTCE`_).
+    unsigned value is refused (see Criteria under `Supported XTCE`_);
+    ``--resolve-open compare-range:truncate`` cuts it to the field's bits,
+    as the ``ComparisonType`` annotation says.
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
@@ -5692,6 +5694,19 @@ The issues, each with its resolutions, the default first:
      - A number is a value, even where a label is that number, as an
        example in the Element Description (5.6.2) has it; anything else
        is a label.
+   * - ``compare-range``
+     - ``refuse``
+     - A comparison's integer value outside what its field's encoding
+       holds is refused as a mistake, as the annotations of the value
+       itself say (`contradictory 11`_).
+   * -
+     - ``truncate``
+     - It is cut to the field's least significant bits, read as the
+       field's encoding reads them, as the ``ComparisonType`` annotation
+       says: ``300`` against an 8-bit unsigned field is ``44``, ``200``
+       against an 8-bit two's complement one ``-56``. The cut value must
+       still be in the ``ValidRange``. Values of BCD fields, and
+       calibrated values compared as calibrated, aren't cut.
 
 Documents written for other implementations
 -------------------------------------------

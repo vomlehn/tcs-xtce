@@ -5118,7 +5118,9 @@ so a label that is itself a number wins over the value;
 (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>). tcs-xtce follows the annotations of the value
 itself: a value outside what the type's encoding holds, or outside
 its <tt class="docutils literal">ValidRange</tt>, is a mistake, so <tt class="docutils literal">300</tt> compared with an 8-bit
-unsigned value is refused (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+unsigned value is refused (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-range:truncate</span></tt> cuts it to the field's bits,
+as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
 </li>
 <li><p id="reading-contradictory-12"><strong>Whether a time type needs an encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>).
 tcs-xtce refuses a time type without an <tt class="docutils literal">Encoding</tt>, and supports
@@ -5810,6 +5812,21 @@ text say; a number that is no label is refused.</td>
 <td>A number is a value, even where a label is that number, as an
 example in the Element Description (5.6.2) has it; anything else
 is a label.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>A comparison's integer value outside what its field's encoding
+holds is refused as a mistake, as the annotations of the value
+itself say (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">truncate</tt></td>
+<td>It is cut to the field's least significant bits, read as the
+field's encoding reads them, as the <tt class="docutils literal">ComparisonType</tt> annotation
+says: <tt class="docutils literal">300</tt> against an 8-bit unsigned field is <tt class="docutils literal">44</tt>, <tt class="docutils literal">200</tt>
+against an 8-bit two's complement one <tt class="docutils literal"><span class="pre">-56</span></tt>. The cut value must
+still be in the <tt class="docutils literal">ValidRange</tt>. Values of BCD fields, and
+calibrated values compared as calibrated, aren't cut.</td>
 </tr>
 </tbody>
 </table>
