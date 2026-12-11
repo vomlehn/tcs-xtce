@@ -1,7 +1,6 @@
-//! Tests that the tcs-xtce extensions that were removed are refused, each
-//! as unsupported, naming the construct and pointing at Possible Future
-//! Extensions in the manual, and that `--skip-unsupported` skips what it
-//! can.
+//! Tests that AncillaryData kept for tcs-xtce, and Yamcs's extensions to
+//! XTCE, are refused, each as unsupported and naming the construct, and
+//! that `--skip-unsupported` skips what it can.
 
 mod xtce;
 
@@ -10,10 +9,13 @@ use xtce::{
     try_compile_with, Options,
 };
 
-/// What every refusal of a removed extension says.
-const REMOVED: &str = "is not supported (a tcs-xtce extension that was \
-                       removed; see Possible Future Extensions in the \
-                       manual)";
+/// What every refusal of AncillaryData kept for tcs-xtce says.
+const OWN: &str = "is not supported (names starting tcs-xtce. are kept for \
+                   tcs-xtce, which defines none)";
+
+/// What every refusal of a Yamcs extension says.
+const YAMCS: &str = "is not supported (a Yamcs extension to XTCE; see \
+                     Extensions to XTCE in other implementations)";
 
 /// A U8 parameter type.
 const U8: &str = r#"<IntegerParameterType name="U8" signed="false">
@@ -85,18 +87,17 @@ fn on_root(text: &str, name: &str, value: &str) -> String {
 // --- AncillaryData named tcs-xtce.* -------------------------------------
 
 #[test]
-fn length_on_a_parameter() {
+fn own_ancillary_on_a_parameter() {
     assert_unsupported(
-        &two_containers(&ancillary("tcs-xtce.length", "0")),
-        &format!("parameter /Sat/L: AncillaryData tcs-xtce.length {REMOVED}"),
+        &two_containers(&ancillary("tcs-xtce.size", "0")),
+        &format!("parameter /Sat/L: AncillaryData tcs-xtce.size {OWN}"),
     );
 }
 
 #[test]
-fn length_skipped() {
+fn own_ancillary_skipped() {
     // P, which holds L, is skipped; Q is not.
-    let m =
-        compile_skipping(&two_containers(&ancillary("tcs-xtce.length", "0")));
+    let m = compile_skipping(&two_containers(&ancillary("tcs-xtce.size", "0")));
     let names: Vec<_> = m
         .nodes
         .iter()
@@ -104,14 +105,14 @@ fn length_skipped() {
         .collect();
     assert_eq!(names, ["Q"]);
     assert!(
-        m.skipped.iter().any(|s| s.contains("tcs-xtce.length")),
+        m.skipped.iter().any(|s| s.contains("tcs-xtce.size")),
         "{:?}",
         m.skipped
     );
 }
 
 #[test]
-fn length_on_an_argument() {
+fn own_ancillary_on_an_argument() {
     let text = mission(
         "",
         &format!(
@@ -124,16 +125,13 @@ fn length_on_an_argument() {
                 &format!(
                     r#"<Argument name="Len" argumentTypeRef="U8A">{}
                     </Argument>"#,
-                    ancillary("tcs-xtce.length", "-1")
+                    ancillary("tcs-xtce.size", "-1")
                 ),
                 r#"<ArgumentRefEntry argumentRef="Len"/>"#,
             )
         ),
     );
-    assert_unsupported(
-        &text,
-        &format!("AncillaryData tcs-xtce.length {REMOVED}"),
-    );
+    assert_unsupported(&text, &format!("AncillaryData tcs-xtce.size {OWN}"));
 }
 
 #[test]
@@ -141,20 +139,17 @@ fn own_ancillary_on_a_type() {
     let text = two_containers("").replace(
         r#"<IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#,
         &(r#"<IntegerDataEncoding sizeInBits="8"/>"#.to_string()
-            + &ancillary("tcs-xtce.length", "0")
+            + &ancillary("tcs-xtce.size", "0")
             + "</IntegerParameterType>"),
     );
     // The schema puts AncillaryDataSet first in a type.
     let text = text.replace(
         &(r#"<IntegerDataEncoding sizeInBits="8"/>"#.to_string()
-            + &ancillary("tcs-xtce.length", "0")),
-        &(ancillary("tcs-xtce.length", "0")
+            + &ancillary("tcs-xtce.size", "0")),
+        &(ancillary("tcs-xtce.size", "0")
             + r#"<IntegerDataEncoding sizeInBits="8"/>"#),
     );
-    assert_unsupported(
-        &text,
-        &format!("AncillaryData tcs-xtce.length {REMOVED}"),
-    );
+    assert_unsupported(&text, &format!("AncillaryData tcs-xtce.size {OWN}"));
 }
 
 #[test]
@@ -162,11 +157,11 @@ fn own_ancillary_on_a_container() {
     let text = two_containers("").replace(
         r#"<SequenceContainer name="P">"#,
         &(r#"<SequenceContainer name="P">"#.to_string()
-            + &ancillary("tcs-xtce.length", "0")),
+            + &ancillary("tcs-xtce.size", "0")),
     );
     assert_unsupported(
         &text,
-        &format!("container /Sat/P: AncillaryData tcs-xtce.length {REMOVED}"),
+        &format!("container /Sat/P: AncillaryData tcs-xtce.size {OWN}"),
     );
 }
 
@@ -185,26 +180,25 @@ fn own_ancillary_on_a_meta_command() {
     );
     assert_unsupported(
         &text,
-        &format!("AncillaryData tcs-xtce.anything {REMOVED}"),
+        &format!("AncillaryData tcs-xtce.anything {OWN}"),
     );
 }
 
 #[test]
-fn max_field_bytes() {
+fn own_ancillary_on_a_space_system() {
     assert_unsupported(
-        &on_root(&two_containers(""), "tcs-xtce.max-field-bytes", "100"),
+        &on_root(&two_containers(""), "tcs-xtce.limit", "100"),
         &format!(
-            "SpaceSystem /Sat: AncillaryData tcs-xtce.max-field-bytes \
-             {REMOVED}"
+            "SpaceSystem /Sat: AncillaryData tcs-xtce.limit \
+             {OWN}"
         ),
     );
 }
 
 #[test]
-fn dialect() {
-    let text = on_root(&two_containers(""), "tcs-xtce.dialect", "yamcs");
-    let want =
-        format!("SpaceSystem /Sat: AncillaryData tcs-xtce.dialect {REMOVED}");
+fn own_ancillary_on_a_space_system_is_not_skipped() {
+    let text = on_root(&two_containers(""), "tcs-xtce.mode", "yamcs");
+    let want = format!("SpaceSystem /Sat: AncillaryData tcs-xtce.mode {OWN}");
     assert_unsupported(&text, &want);
     // A SpaceSystem's can't be skipped: it would change every packet.
     let got = try_compile_with(&[&text], &Options::skipping())
@@ -220,12 +214,12 @@ fn other_ancillary_data_is_ignored() {
     let text = text.replace(
         r#"<Parameter name="L" parameterTypeRef="U8">"#,
         &(r#"<Parameter name="L" parameterTypeRef="U8">"#.to_string()
-            + &ancillary("tcs-xtce-length", "0")),
+            + &ancillary("tcs-xtce-size", "0")),
     );
     assert_eq!(compile(&text).nodes.len(), 2);
 }
 
-// --- what the Yamcs dialect allowed ---------------------------------------
+// --- Yamcs's extensions --------------------------------------------------
 
 #[test]
 fn rest_of_the_packet() {
@@ -242,9 +236,7 @@ fn rest_of_the_packet() {
     );
     assert_unsupported(
         &text,
-        &format!(
-            "a binary SizeInBits of -1, the rest of the packet, {REMOVED}"
-        ),
+        &format!("a binary SizeInBits of -1, the rest of the packet, {YAMCS}"),
     );
 }
 
@@ -254,9 +246,7 @@ fn embedded_tc() {
     // -1 is refused.
     assert_unsupported(
         &embedded(),
-        &format!(
-            "a binary SizeInBits of -1, the rest of the packet, {REMOVED}"
-        ),
+        &format!("a binary SizeInBits of -1, the rest of the packet, {YAMCS}"),
     );
 }
 
@@ -266,7 +256,7 @@ fn yamcs_ignore() {
         &mission(LABEL, ""),
         &format!(
             "a string size from _yamcs_ignore, which names no parameter, \
-             {REMOVED}; leave the DynamicValue out"
+             {YAMCS}; leave the DynamicValue out"
         ),
     );
 }
@@ -277,7 +267,7 @@ fn member_after_slash() {
         &mission(SLASH, ""),
         &format!(
             "parameter reference 'Hdr/A' in /Sat, a member named after /, \
-             {REMOVED}; name it as 'Hdr.A'"
+             {YAMCS}; name it as 'Hdr.A'"
         ),
     );
 }
@@ -308,7 +298,7 @@ fn array_member() {
         &text,
         &format!(
             "member V of array type /Sat/Pair, which XTCE's MemberType does \
-             not allow, {REMOVED}"
+             not allow, {YAMCS}"
         ),
     );
 }

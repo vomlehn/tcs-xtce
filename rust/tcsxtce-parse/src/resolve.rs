@@ -34,38 +34,6 @@ pub const ISSUES: [(&str, &[&str]); 22] = [
     ("end-not-last", &["refuse", "fit"]),
 ];
 
-/// The resolutions that were removed because they copied another tool's
-/// departure from a clear statement of XTCE or the Element Description:
-/// each `issue:resolution` and the statement it departed from. Choosing
-/// one is refused.
-pub const REMOVED: [(&str, &str); 6] = [
-    (
-        "bit-order:ignore",
-        "every encoding's bitOrder says which bit is sent first",
-    ),
-    (
-        "little-endian:yamcs",
-        "a value occupies the bits its location gives, and bitOrder \
-         orders them",
-    ),
-    (
-        "byte-order-mark:yamcs",
-        "UTF-16 and UTF-32 are prepended with a byte order mark",
-    ),
-    (
-        "byte-order-mark:none",
-        "UTF-16 and UTF-32 are prepended with a byte order mark",
-    ),
-    (
-        "container-size:none",
-        "a container's SizeInBits forces its size",
-    ),
-    (
-        "name-path:yamcs",
-        "a relative path names exactly what it points to",
-    ),
-];
-
 /// How each issue XTCE leaves open is resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolutions {
@@ -99,8 +67,7 @@ impl Resolutions {
     /// # Errors
     ///
     /// Invalid, if an item isn't `issue:resolution` or names an
-    /// unknown issue or resolution; unsupported, if it names a removed
-    /// one.
+    /// unknown issue or resolution.
     pub fn parse<'s, I>(texts: I) -> Result<Self, Error>
     where
         I: IntoIterator<Item = &'s str>,
@@ -134,21 +101,8 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it is one of [`REMOVED`], saying which statement
-    /// it departs from; invalid, if either is unknown, naming the ones
-    /// that are.
+    /// Invalid, if either is unknown, naming the ones that are.
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
-        let item = format!("{issue}:{resolution}");
-        if let Some((_, why)) = REMOVED.iter().find(|(r, _)| *r == item) {
-            return Err(Error::Unsupported(
-                format!(
-                    "--resolve-open {item} is not supported: it departs \
-                     from XTCE ({why}); see Possible Future Extensions in \
-                     the manual"
-                )
-                .into(),
-            ));
-        }
         let Some(i) = ISSUES.iter().position(|(t, _)| *t == issue) else {
             let all: Vec<&str> = ISSUES.iter().map(|(t, _)| *t).collect();
             return Err(Error::Invalid(
@@ -228,18 +182,6 @@ mod tests {
                 matches!(Resolutions::parse([bad]), Err(Error::Invalid(_))),
                 "{bad}"
             );
-        }
-    }
-
-    #[test]
-    fn refuses_removed_resolutions() {
-        for (item, why) in REMOVED {
-            let Err(Error::Unsupported(m)) = Resolutions::parse([item]) else {
-                panic!("{item} was not refused as unsupported");
-            };
-            let m = m.as_str();
-            assert!(m.contains(item) && m.contains(why), "{m}");
-            assert!(m.contains("Possible Future Extensions"), "{m}");
         }
     }
 }
