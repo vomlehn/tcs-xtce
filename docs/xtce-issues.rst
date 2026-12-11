@@ -36,7 +36,7 @@ The documents
 The issues were found in these documents, each called here by the short
 name in the first column:
 
-.. list-table::
+.. list-table:: The documents the issues were found in
    :header-rows: 1
    :widths: 22 50 28
 
@@ -115,6 +115,9 @@ Each issue is of one of three kinds:
   Description), say different things. An example that the schema
   refuses, or whose text and figures disagree, is counted here too.
 
+Together they are the **UAC issues**, for undefined, ambiguous and
+contradictory.
+
 The issues are numbered through each kind, and grouped by area within
 it: how bits are laid out; types and encodings; containers and streams;
 commands; and alarms, algorithms and names. The numbers don't change
@@ -139,6 +142,588 @@ table above, and says so where a document doesn't address it.
   (``xs:documentation``), each of which is one long line.
 * Quotations are as the documents give them, spelling mistakes included,
   with typographic quotation marks and dashes made plain.
+
+Every issue at a glance
+=======================
+
+Each kind's issues in order of number, each with its area and a link to
+what tcs-xtce does about it, the reading the tcs-xtce manual gives. The
+number leads to the issue itself.
+
+.. list-table:: The undefined issues
+   :header-rows: 1
+   :widths: 8 56 22 14
+
+   * - No.
+     - Issue
+     - Area
+     - tcs-xtce's reading
+   * - `1 <undefined 1_>`__
+     - Where bit 0 is
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-1>`__
+   * - `2 <undefined 2_>`__
+     - Fields of different bit order in one octet
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-2>`__
+   * - `3 <undefined 3_>`__
+     - ``byteOrder`` for sizes that aren't whole bytes
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-3>`__
+   * - `4 <undefined 4_>`__
+     - Bit and byte order on strings and binary
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-4>`__
+   * - `5 <undefined 5_>`__
+     - Binary values that aren't whole bytes
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-5>`__
+   * - `6 <undefined 6_>`__
+     - The value of bits no entry occupies
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-6>`__
+   * - `7 <undefined 7_>`__
+     - Containers that don't end on an octet boundary
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-7>`__
+   * - `8 <undefined 8_>`__
+     - Overlapping entries
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-8>`__
+   * - `9 <undefined 9_>`__
+     - A value outside any container
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-9>`__
+   * - `10 <undefined 10_>`__
+     - How a ``FixedValueEntry`` is ordered
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-undefined-10>`__
+   * - `11 <undefined 11_>`__
+     - BCD
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-11>`__
+   * - `12 <undefined 12_>`__
+     - What a string's size tag counts, and what its sizes include
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-12>`__
+   * - `13 <undefined 13_>`__
+     - Values that a boolean or enumeration doesn't list
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-13>`__
+   * - `14 <undefined 14_>`__
+     - Rounding to an integer
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-14>`__
+   * - `15 <undefined 15_>`__
+     - Time types: calibrators, epochs and ``OffsetFrom``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-15>`__
+   * - `16 <undefined 16_>`__
+     - A calibrator on an enumeration or boolean
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-16>`__
+   * - `17 <undefined 17_>`__
+     - What a time written in a document means
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-17>`__
+   * - `18 <undefined 18_>`__
+     - The regular expressions of string types
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-18>`__
+   * - `19 <undefined 19_>`__
+     - Numbers and times held as text
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-19>`__
+   * - `20 <undefined 20_>`__
+     - Enumeration ranges that overlap
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-20>`__
+   * - `21 <undefined 21_>`__
+     - A 1-bit signed integer
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-21>`__
+   * - `22 <undefined 22_>`__
+     - The precision of calibration
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-22>`__
+   * - `23 <undefined 23_>`__
+     - Escapes in a string value
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-23>`__
+   * - `24 <undefined 24_>`__
+     - Which derived container a packet is
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-24>`__
+   * - `25 <undefined 25_>`__
+     - What an error check covers
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-25>`__
+   * - `26 <undefined 26_>`__
+     - A check value of another size than its field
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-26>`__
+   * - `27 <undefined 27_>`__
+     - Checks on a transformed container
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-27>`__
+   * - `28 <undefined 28_>`__
+     - ``containerEnd`` in a container whose size varies
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-28>`__
+   * - `29 <undefined 29_>`__
+     - What a stream's settings mean
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-29>`__
+   * - `30 <undefined 30_>`__
+     - Transforms on data that isn't whole bytes
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-30>`__
+   * - `31 <undefined 31_>`__
+     - Checksums repeated, compared or assigned
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-31>`__
+   * - `32 <undefined 32_>`__
+     - A check in a transformed container that covers bytes after it
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-32>`__
+   * - `33 <undefined 33_>`__
+     - An enumeration or integer that chooses an indirect entry
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-33>`__
+   * - `34 <undefined 34_>`__
+     - Comparing a value that may be absent
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-34>`__
+   * - `35 <undefined 35_>`__
+     - A condition on a value that comes later
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-35>`__
+   * - `36 <undefined 36_>`__
+     - How a received command is recognised
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-36>`__
+   * - `37 <undefined 37_>`__
+     - What an argument with no value is sent as
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-37>`__
+   * - `38 <undefined 38_>`__
+     - Criteria other than ``==`` on a command
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-38>`__
+   * - `39 <undefined 39_>`__
+     - Assignments in an included container
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-39>`__
+   * - `40 <undefined 40_>`__
+     - The regular expressions of string alarms
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-40>`__
+   * - `41 <undefined 41_>`__
+     - How kinds of alarm combine
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-41>`__
+   * - `42 <undefined 42_>`__
+     - Which level a ``CustomAlarm`` raises
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-42>`__
+   * - `43 <undefined 43_>`__
+     - The level of a value outside every ``AlarmMultiRanges`` range
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-43>`__
+   * - `44 <undefined 44_>`__
+     - ``minViolations`` and ``minConformance`` with several levels
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-44>`__
+   * - `45 <undefined 45_>`__
+     - Static alarm ranges that don't nest
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-45>`__
+   * - `46 <undefined 46_>`__
+     - Raw values no label lists, in an alarm
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-46>`__
+   * - `47 <undefined 47_>`__
+     - Undefined operations
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-47>`__
+   * - `48 <undefined 48_>`__
+     - A computed value for an integer or enumeration
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-48>`__
+   * - `49 <undefined 49_>`__
+     - Comparing floats
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-49>`__
+   * - `50 <undefined 50_>`__
+     - Ordering enumerations
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-50>`__
+   * - `51 <undefined 51_>`__
+     - The CRC's ``direction``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-51>`__
+
+.. list-table:: The ambiguous issues
+   :header-rows: 1
+   :widths: 8 56 22 14
+
+   * - No.
+     - Issue
+     - Area
+     - tcs-xtce's reading
+   * - `1 <ambiguous 1_>`__
+     - What ``bitOrder`` means
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-ambiguous-1>`__
+   * - `2 <ambiguous 2_>`__
+     - ``bitOrder`` and ``byteOrder`` together
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-ambiguous-2>`__
+   * - `3 <ambiguous 3_>`__
+     - ``FixedValueEntry`` values
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-ambiguous-3>`__
+   * - `4 <ambiguous 4_>`__
+     - Array and aggregate layout
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-ambiguous-4>`__
+   * - `5 <ambiguous 5_>`__
+     - ``ThisParameterOperand`` in a calibrator
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-5>`__
+   * - `6 <ambiguous 6_>`__
+     - Spline orders above 1
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-6>`__
+   * - `7 <ambiguous 7_>`__
+     - An array's ``StartingIndex``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-7>`__
+   * - `8 <ambiguous 8_>`__
+     - Boolean values written in a document
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-ambiguous-8>`__
+   * - `9 <ambiguous 9_>`__
+     - A container's ``SizeInBits``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-9>`__
+   * - `10 <ambiguous 10_>`__
+     - The Check state
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-10>`__
+   * - `11 <ambiguous 11_>`__
+     - What ``reflectData`` reflects
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-11>`__
+   * - `12 <ambiguous 12_>`__
+     - Which names share a namespace
+     - Commands
+     - `reading <tcs-xtce.html#reading-ambiguous-12>`__
+   * - `13 <ambiguous 13_>`__
+     - Inclusive bounds of alarm ranges
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-13>`__
+   * - `14 <ambiguous 14_>`__
+     - What ``disabled`` cuts short
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-14>`__
+
+.. list-table:: The contradictory issues
+   :header-rows: 1
+   :widths: 8 56 22 14
+
+   * - No.
+     - Issue
+     - Area
+     - tcs-xtce's reading
+   * - `1 <contradictory 1_>`__
+     - A character set's own byte order and ``byteOrder``
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-1>`__
+   * - `2 <contradictory 2_>`__
+     - A container's ``BinaryEncoding``
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-2>`__
+   * - `3 <contradictory 3_>`__
+     - The form of a byte order list
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-3>`__
+   * - `4 <contradictory 4_>`__
+     - The character sets
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-4>`__
+   * - `5 <contradictory 5_>`__
+     - A location example
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-5>`__
+   * - `6 <contradictory 6_>`__
+     - Float formats and sizes
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-6>`__
+   * - `7 <contradictory 7_>`__
+     - More than one size on a string
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-7>`__
+   * - `8 <contradictory 8_>`__
+     - What ``SizeRangeInCharacters`` restricts
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-8>`__
+   * - `9 <contradictory 9_>`__
+     - Inheriting a type through ``baseType``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-9>`__
+   * - `10 <contradictory 10_>`__
+     - An enumeration's value written as a number
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-10>`__
+   * - `11 <contradictory 11_>`__
+     - A value too large for what it is compared with
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-11>`__
+   * - `12 <contradictory 12_>`__
+     - Whether a time type needs an encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-12>`__
+   * - `13 <contradictory 13_>`__
+     - A context with no calibrator
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-13>`__
+   * - `14 <contradictory 14_>`__
+     - ``ErrorDetectCorrect`` in a data encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-14>`__
+   * - `15 <contradictory 15_>`__
+     - ``RepeatEntry`` ``Count``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-15>`__
+   * - `16 <contradictory 16_>`__
+     - ``RepeatEntry`` ``Offset``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-16>`__
+   * - `17 <contradictory 17_>`__
+     - Criteria on a derived container's own entries
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-17>`__
+   * - `18 <contradictory 18_>`__
+     - ``NextContainer``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-18>`__
+   * - `19 <contradictory 19_>`__
+     - ``IndirectParameterRefEntry``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-19>`__
+   * - `20 <contradictory 20_>`__
+     - Segment ``order``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-20>`__
+   * - `21 <contradictory 21_>`__
+     - ``idlePattern``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-21>`__
+   * - `22 <contradictory 22_>`__
+     - Including an abstract container that others derive from
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-22>`__
+   * - `23 <contradictory 23_>`__
+     - Referring to a meta-command's ``CommandContainer``
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-23>`__
+   * - `24 <contradictory 24_>`__
+     - Whether ``ArgumentAssignmentList`` is required
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-24>`__
+   * - `25 <contradictory 25_>`__
+     - Inheriting a ``CommandContainer``
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-25>`__
+   * - `26 <contradictory 26_>`__
+     - The default of ``minConformance``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-26>`__
+   * - `27 <contradictory 27_>`__
+     - Change alarms: absolute or signed
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-27>`__
+   * - `28 <contradictory 28_>`__
+     - Instance 0
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-28>`__
+   * - `29 <contradictory 29_>`__
+     - Unqualified names and relative paths
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-29>`__
+   * - `30 <contradictory 30_>`__
+     - The math operators
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-30>`__
+   * - `31 <contradictory 31_>`__
+     - What a math algorithm is
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-31>`__
+   * - `32 <contradictory 32_>`__
+     - What a name may hold
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-32>`__
+   * - `33 <contradictory 33_>`__
+     - The default ``rangeForm``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-33>`__
+   * - `34 <contradictory 34_>`__
+     - A received value outside its ``ValidRange``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-34>`__
+   * - `35 <contradictory 35_>`__
+     - Whether ``ValidRange`` applies to raw or calibrated values
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-35>`__
+   * - `36 <contradictory 36_>`__
+     - Table 4-6's title says unsigned, its rows signed
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-36>`__
+   * - `37 <contradictory 37_>`__
+     - Table 4-1's ``@initialValue`` row
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-37>`__
+   * - `38 <contradictory 38_>`__
+     - ``useCalibratedValue="false"`` for parameters and commands
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-38>`__
+   * - `39 <contradictory 39_>`__
+     - The default ``oneStringValue`` and ``zeroStringValue``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-39>`__
+   * - `40 <contradictory 40_>`__
+     - What an ``Epoch`` may be
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-40>`__
+   * - `41 <contradictory 41_>`__
+     - Escapes in a string ``initialValue``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-41>`__
+   * - `42 <contradictory 42_>`__
+     - Element Description examples the schema refuses
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-42>`__
+   * - `43 <contradictory 43_>`__
+     - The stream example's sync pattern
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-43>`__
+   * - `44 <contradictory 44_>`__
+     - An ``IncludeCondition`` the 5.5 example doesn't have
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-44>`__
+   * - `45 <contradictory 45_>`__
+     - "Otherwise it is always included"
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-45>`__
+   * - `46 <contradictory 46_>`__
+     - Integer constants in a comparison
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-46>`__
+   * - `47 <contradictory 47_>`__
+     - The names of the integer encodings
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-47>`__
+   * - `48 <contradictory 48_>`__
+     - Slips in the Element Description
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-48>`__
+   * - `49 <contradictory 49_>`__
+     - Who maps an enumeration's values to labels
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-49>`__
+   * - `50 <contradictory 50_>`__
+     - The order of an array's elements
+     - Bit layout
+     - `reading <tcs-xtce.html#reading-contradictory-50>`__
+   * - `51 <contradictory 51_>`__
+     - Which types may have a ``baseType``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-51>`__
+   * - `52 <contradictory 52_>`__
+     - Calibrators as named and aliased items
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-52>`__
+   * - `53 <contradictory 53_>`__
+     - ``changeThreshold`` called a flag
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-53>`__
+   * - `54 <contradictory 54_>`__
+     - What ``signed`` means, and its values
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-54>`__
+   * - `55 <contradictory 55_>`__
+     - A ``UTF-16`` example without room for its mark
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-55>`__
+   * - `56 <contradictory 56_>`__
+     - A parameter without a ``dataSource``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-56>`__
+   * - `57 <contradictory 57_>`__
+     - Which way a command's calibrator runs
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-57>`__
+   * - `58 <contradictory 58_>`__
+     - Where an array's dimensions are sized
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-58>`__
+   * - `59 <contradictory 59_>`__
+     - The form of a CRC's polynomial
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-59>`__
+   * - `60 <contradictory 60_>`__
+     - A message's container and its ``BaseContainer``
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-60>`__
+   * - `61 <contradictory 61_>`__
+     - The inheritance example's abstract packet
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-61>`__
+   * - `62 <contradictory 62_>`__
+     - ``SystemName`` on an argument
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-62>`__
+   * - `63 <contradictory 63_>`__
+     - The significance levels, and what they mean
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-63>`__
+   * - `64 <contradictory 64_>`__
+     - Which way a transmission constraint works
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-64>`__
+   * - `65 <contradictory 65_>`__
+     - A transmission constraint's ``timeOut``
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-65>`__
+   * - `66 <contradictory 66_>`__
+     - Inheriting constraints, verifiers and parameters to set
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-66>`__
+   * - `67 <contradictory 67_>`__
+     - ``verificationProgressPercentage`` at other stages
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-67>`__
+   * - `68 <contradictory 68_>`__
+     - What a verifier's ``ContainerRef`` means
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-68>`__
+   * - `69 <contradictory 69_>`__
+     - The Header's ``validationStatus``
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-69>`__
+   * - `70 <contradictory 70_>`__
+     - Aliases in references
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-70>`__
+   * - `71 <contradictory 71_>`__
+     - ``spanOfInterestInSamples`` for a change per second
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-71>`__
+   * - `72 <contradictory 72_>`__
+     - Argument types and command parameter types of one name
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-contradictory-72>`__
 
 Undefined
 =========

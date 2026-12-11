@@ -486,12 +486,6 @@ accepts:
 * ``leastSignificantBitFirst``: tcs-xtce alone follows the Element
   Description, as the other two ignore ``bitOrder``.
 
-Before 0.8.0 tcs-xtce numbered each octet's bits from the least
-significant for ``leastSignificantBitFirst`` fields, Yamcs's layout for
-little-endian ones, which made such fields with
-``leastSignificantByteFirst`` C bit fields. The Element Description's
-"first bit in the stream" rules that out.
-
 The runtimes keep the plain ``be`` and ``le`` for the common cases and
 call the general ``ordered`` only for the others, so ordinary packets
 pay nothing for it.
@@ -633,8 +627,8 @@ inside an array or aggregate like any value. The runtimes' readers
 *offer* the transform the bytes on the wire (a fixed number, or the
 rest of a packet's own transformed container) without reading them,
 and then move past as many as it says it took. A transformed value's
-``SizeInBits`` of -1, which tcs-xtce once read as Yamcs does when a
-``tcs-xtce.dialect`` asked, is refused, as is ``_yamcs_ignore`` that
+``SizeInBits`` of -1, which Yamcs reads as the size the transform
+finds, is refused, as is ``_yamcs_ignore`` that
 names no parameter, a reference such as ``P/m``, and binary data of
 size -1, with or without ``Yamcs:EmbeddedTc``. A repeated container's
 copy is an aggregate, so a size from an earlier entry of the copy binds
@@ -958,9 +952,7 @@ earlier in the packet, and given a bound:
 
 ``max_field_bits`` is ``MAX_FIELD_BITS`` (64 KiB), one value for the
 whole mission, because a type's bound is cached with the type and a type
-can be used from any document. (tcs-xtce once let a
-``tcs-xtce.max-field-bytes`` ``AncillaryData`` change it; the manual's
-Possible Future Extensions says why it no longer does.) A size in bytes
+can be used from any document. A size in bytes
 is limited to 32 bits. The runtimes count positions in
 bits in a ``size_t`` or ``usize``, so for a packet whose ``MAX_BYTES``
 is over ``NARROW_MAX_BYTES`` (512 MiB) the C emitter adds a
@@ -1191,12 +1183,12 @@ XTCE 1.3 can say that a field's size comes from another value, but not
 that a value is the size of its packet. Its algorithms could compute
 one, but have no operand for the packet's size, and tools such as Yamcs
 fill in the CCSDS length with code written for that header. tcs-xtce
-once read an ``AncillaryData`` named ``tcs-xtce.length`` for it; it now
 reads only what XTCE states, so a length field is an ordinary field
 that the application sets, and decoding stops after the packet's last
 entry without reading it. ``refuse_own_ancillary`` refuses any
-``AncillaryData`` whose name starts ``tcs-xtce.``, so a document written
-for the extension fails instead of meaning something else. Where a
+``AncillaryData`` whose name starts ``tcs-xtce.``, names kept for
+tcs-xtce's own use, of which it defines none, so a document that uses
+one fails instead of meaning something else. Where a
 ``DynamicValue`` sizes an entry from the length field, it is a size
 field like any other, computed from that entry when encoding.
 

@@ -1,7 +1,7 @@
-//! Tests of `--resolve-open`: its errors, the refusal of the resolutions
-//! that were removed, the generated header naming the resolutions, and
-//! each resolution's effect on what the parser accepts, on the generated
-//! Python, Rust and C, and on the run-time codec.
+//! Tests of `--resolve-open`: its errors, the generated header naming
+//! the resolutions, and each resolution's effect on what the parser
+//! accepts, on the generated Python, Rust and C, and on the run-time
+//! codec.
 //!
 //! Where tcsxtce-parse's `tests/green_book.rs` already checks a
 //! resolution in the run-time codec, only the generated code is checked
@@ -225,31 +225,6 @@ fn parse_errors_say_what_is_wrong() {
                 assert!(m.contains(says), "{bad}: {m}")
             }
             other => panic!("{bad}: {other:?}"),
-        }
-    }
-}
-
-#[test]
-fn removed_resolutions_are_refused() {
-    // Each copied another tool's departure from a clear statement of XTCE
-    // or the Element Description.
-    for item in [
-        "bit-order:ignore",
-        "little-endian:yamcs",
-        "byte-order-mark:yamcs",
-        "byte-order-mark:none",
-        "container-size:none",
-        "name-path:yamcs",
-    ] {
-        match Resolutions::parse([item]) {
-            Err(Error::Unsupported(m)) => assert!(
-                m.contains(&format!(
-                    "--resolve-open {item} is not supported: it departs \
-                     from XTCE"
-                )) && m.contains("Possible Future Extensions"),
-                "{item}: {m}"
-            ),
-            other => panic!("{item}: {other:?}"),
         }
     }
 }

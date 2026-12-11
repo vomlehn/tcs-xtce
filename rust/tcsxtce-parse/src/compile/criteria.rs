@@ -1488,10 +1488,11 @@ fn tai_seconds(
     }
     let (y, m, d) = leap.expires();
     unsupported(format!(
-        "{where_}: value {} is a date and time on or after {y:04}-{m:02}-{d:02}, \
-         when the leap-second table expires, so nobody yet knows how many \
-         leap seconds it is from TAI; give a newer leap-seconds.list, from \
-         the IERS, NIST or IANA, with --leap-seconds",
+        "{where_}: value {} is a date and time on or after \
+         {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
+         nobody yet knows how many leap seconds it is from TAI; give a \
+         newer leap-seconds.list, from the IERS, NIST or IANA, with \
+         --leap-seconds",
         repr(text)
     ))
 }
