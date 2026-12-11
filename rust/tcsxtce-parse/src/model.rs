@@ -833,8 +833,6 @@ pub struct Member {
     pub ident: String,
     /// Its type.
     pub vtype: Arc<VType>,
-    /// The bits to skip before it.
-    pub skip: i64,
     /// The value it starts with (its initialValue, else its type's).
     pub initial: Option<Lit>,
     /// For a value of a container that a repeated container includes,
@@ -850,11 +848,14 @@ pub struct Member {
     /// The key of the parameter it holds, for a member made from an
     /// included container's entry; empty for others.
     pub key: String,
+    /// Whether a copy of a repeated container may lack it: an entry an
+    /// IncludeCondition leaves out when it doesn't hold.
+    pub optional: bool,
 }
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, skip, initial, key, fixed]
+    [name, ident, vtype, initial, key, fixed, optional]
 );
 
 /// The value a member of a repeated container's copy is fixed at, and
@@ -870,30 +871,94 @@ pub struct MemberFix {
 }
 value_record!(MemberFix, "MemberFix", [value, check]);
 
-/// The members of an aggregate, encoded one after another in order, then
-/// `pad` bits, or else padding up to `size`.
+/// The members of an aggregate, encoded one after another in order; for
+/// a copy of a repeated container, by the copy's entries in `body`.
 #[derive(Debug, Clone)]
 pub struct AggregateEnc {
     /// The members.
     pub members: Vec<Member>,
-    /// The bits after them.
-    pub pad: i64,
-    /// The bits of each value of a repeated container whose size a member
-    /// gives, or whose entries vary in size: the members are padded up to
-    /// them.
-    pub size: Option<Count>,
     /// Requires on the aggregate's own members, on `this`.
     pub checks: Vec<Require>,
     /// The aggregate value itself, which the checks are on.
     pub this: Option<Shared<Local>>,
-    /// A repeated container's transform algorithms.
-    pub transform: Option<XformEnc>,
+    /// For one copy of a repeated container: its entries, which codecs
+    /// decode and encode the copy by.
+    pub body: Option<Arc<CopyBody>>,
+}
+value_record!(AggregateEnc, "AggregateEnc", [members, checks, this, body]);
+
+/// The entries of one copy of a repeated container, which codecs decode
+/// and encode each copy by, as they do a container's, and where each of
+/// its aggregate's members is among their values.
+#[derive(Debug, Clone)]
+pub struct CopyBody {
+    /// The entries.
+    pub items: Vec<Item>,
+    /// Where each member of the aggregate is, in order.
+    pub fields: Vec<CopyField>,
+    /// The id of the Mark at the start of each copy, which its entries'
+    /// locations and size may be relative to.
+    pub start: i64,
+    /// The bits of each copy, or `None` if they depend on the data.
+    pub bits: Option<i64>,
+    /// The most bits a copy may occupy.
+    pub most: i64,
+    /// The most bytes after a copy that encoding it may use while
+    /// transforming data in it.
+    pub work: i64,
+    /// Whether a copy must start on a byte boundary, as transformed data
+    /// in it then does.
+    pub aligned: bool,
+    /// Where a copy that starts on a byte boundary ends, in bits after
+    /// one, or `None` if that depends on the data.
+    pub end8: Option<i64>,
 }
 value_record!(
-    AggregateEnc,
-    "AggregateEnc",
-    [members, pad, size, checks, this, transform]
+    CopyBody,
+    "CopyBody",
+    [items, fields, start, bits, most, work, aligned, end8]
 );
+
+/// Gives the parts of a list of copies of a repeated container that
+/// codecs decode and encode by the copy's entries.
+///
+/// # Arguments
+///
+/// * `vt` - The list's type.
+///
+/// # Returns
+///
+/// Its array encoding, its element's aggregate encoding and the copy's
+/// entries, or `None` if it is no such list.
+pub fn copy_parts(vt: &VType) -> Option<(&ArrayEnc, &AggregateEnc, &CopyBody)> {
+    let Encoding::Array(e) = &vt.enc else {
+        return None;
+    };
+    let Encoding::Aggregate(a) = &e.elem.enc else {
+        return None;
+    };
+    Some((e, a, a.body.as_deref()?))
+}
+
+/// Where a member of a repeated container's copy is among the values its
+/// entries decode.
+#[derive(Debug, Clone)]
+pub enum CopyField {
+    /// A value of the entries.
+    Value(Shared<Local>),
+    /// An aggregate of them: an included container's entries,
+    /// transformed on the wire, its members in order.
+    Members(Vec<CopyField>),
+}
+
+impl ToTree for CopyField {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            CopyField::Value(l) => l.tree(cx),
+            CopyField::Members(m) => m.tree(cx),
+        }
+    }
+}
 
 /// A value that algorithms the application supplies make from its bits on
 /// the wire and back.
@@ -2758,6 +2823,35 @@ pub fn walk(items: &[Item], inner: bool, recs: &Records) -> Vec<Item> {
             }
             _ => out.push(it.clone()),
         }
+    }
+    out
+}
+
+/// Flattens items as [`walk`] does with `inner`, and goes on into the
+/// entries of the copies of repeated containers among them, which codecs
+/// decode and encode by those entries.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The items, each list of copies followed by its copy's entries.
+pub fn walk_copies(items: &[Item], recs: &Records) -> Vec<Item> {
+    let mut out = Vec::new();
+    for it in walk(items, true, recs) {
+        let body = match &it {
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                l.vtype.as_deref().and_then(copy_parts).map(|p| p.2)
+            }
+            _ => None,
+        };
+        let inner = body.map(|b| walk_copies(&b.items, recs));
+        out.push(it);
+        out.extend(inner.into_iter().flatten());
     }
     out
 }

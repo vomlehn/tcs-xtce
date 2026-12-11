@@ -338,13 +338,10 @@ fn repeated_container_is_a_list_of_aggregates() {
     let vt = field_vt(&m, 0);
     assert_eq!(vt.kind, "array");
     let a = agg(vt.elem());
-    let got: Vec<_> = a
-        .members
-        .iter()
-        .map(|x| (x.ident.as_str(), x.skip))
-        .collect();
-    assert_eq!(got, [("a", 0), ("b", 3)]);
-    assert_eq!(a.pad, 9); // 4 + 3 + 8 = 15 of 24 bits
+    let got: Vec<_> = a.members.iter().map(|x| x.ident.as_str()).collect();
+    assert_eq!(got, ["a", "b"]);
+    // 4 + 3 + 8 = 15 of 24 bits, padded by the copy's entries.
+    assert_eq!(a.body.as_deref().expect("entries").bits, Some(24));
     assert_eq!(item_bits(vt.elem()), 24);
     assert_eq!(m.aggregates[0].ident.get().unwrap(), "Record");
 }
@@ -354,8 +351,8 @@ fn container_start_locations() {
     let record = entries(&[&plain("A"), &entry("B", "containerStart:8")]);
     let m = compile(&container_mission(&record, &repeat()));
     let a = agg(field_vt(&m, 0).elem());
-    let skips: Vec<i64> = a.members.iter().map(|x| x.skip).collect();
-    assert_eq!((skips, a.pad), (vec![0, 4], 0));
+    // A's 4 bits, then B's 8 from bit 8.
+    assert_eq!(a.body.as_deref().expect("entries").bits, Some(16));
 }
 
 #[test]
@@ -477,30 +474,37 @@ fn containers_rejected() {
             String::new(),
             "entries take 12 bits, more than the container size 8",
         ),
-        (
-            entries(&[&a, &entry("B", "previousEntry:-2")]),
-            repeat(),
-            "has entries that overlap",
-        ),
-        (
-            entries(&[&text, &entry("A", "containerStart:80")]),
-            repeat(),
-            "location after a value whose size varies",
-        ),
-        // Sizes inside a copy can't come from values outside it.
-        (
-            entries(&[&(format!(
-                r#"<ParameterRefEntry parameterRef="B">{}"#,
-                repeat()
-            ) + "</ParameterRefEntry>")]),
-            repeat(),
-            "size or count from /Sat/N, which is not decoded before it",
-        ),
     ];
     for (record, entry, why) in cases {
         let wrong = why.starts_with("entries take");
         assert_refused_as(&container_mission(&record, &entry), why, wrong);
     }
+}
+
+#[test]
+fn repeated_container_entries_placed_by_location() {
+    // Copies are decoded and encoded by their entries, so entries that
+    // overlap, or that follow a value whose size varies, are measured by
+    // them: the first a fixed size, the second none.
+    let a = plain("A");
+    let m = compile(&container_mission(
+        &entries(&[&a, &entry("B", "previousEntry:-2")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, Some(10));
+    let m = compile(&container_mission(
+        &entries(&[&plain("Text"), &entry("A", "containerStart:80")]),
+        &repeat(),
+    ));
+    let b = agg(field_vt(&m, 0).elem())
+        .body
+        .as_deref()
+        .expect("entries");
+    assert_eq!(b.bits, None);
 }
 
 #[test]
@@ -511,8 +515,6 @@ fn repeated_container_whose_size_varies() {
         &(size(64) + &entries(&[&plain("Text")])),
         &repeat(),
     ));
-    let a = agg(field_vt(&m, 0).elem());
-    assert!(matches!(a.size, Some(Count::Int(64))), "{:?}", a.size);
     assert_eq!(item_bits(field_vt(&m, 0).elem()), 64);
     // A size an entry of the copy gives: that member's.
     let dynamic = format!(
@@ -524,16 +526,43 @@ fn repeated_container_whose_size_varies() {
         &repeat(),
     ));
     let a = agg(field_vt(&m, 0).elem());
-    let Some(Count::Dyn(d)) = &a.size else {
-        panic!("not a size from a member: {:?}", a.size);
+    let body = a.body.as_deref().expect("entries");
+    let size = body.items.iter().find_map(|it| match it {
+        Item::Fill(f) if f.start == body.start => Some(&f.size),
+        _ => None,
+    });
+    let Some(Count::Dyn(d)) = size else {
+        panic!("not a size from a value: {size:?}");
     };
-    assert_eq!((d.member.as_deref(), d.local.is_none()), (Some("b"), true));
     assert_eq!(d.max_total(), 255 * 8);
-    // Not from a value outside the copy.
+    // Not from a value never decoded before it.
     assert_unsupported(
-        &container_mission(&(dynamic + &entries(&[&plain("A")])), &repeat()),
+        &container_mission(
+            &(dynamic.clone() + &entries(&[&plain("A")])),
+            &repeat(),
+        ),
         "size or count from /Sat/B, which is not decoded before it",
     );
+    // From a value outside the copy, decoded before it: measured by the
+    // copy's entries alone.
+    let outside = format!(
+        "<BinaryEncoding><SizeInBits>{}</SizeInBits></BinaryEncoding>",
+        dynamic_with("N", "8", "0")
+    );
+    let m = compile(&container_mission(
+        &(outside + &entries(&[&plain("A")])),
+        &repeat(),
+    ));
+    let a = agg(field_vt(&m, 0).elem());
+    assert_eq!(a.body.as_deref().expect("entries").bits, None);
+    // A count inside a copy from a value outside it.
+    compile(&container_mission(
+        &entries(&[&(format!(
+            r#"<ParameterRefEntry parameterRef="B">{}"#,
+            repeat()
+        ) + "</ParameterRefEntry>")]),
+        &repeat(),
+    ));
 }
 
 // --- AggregateCalibratorTests -------------------------------------------

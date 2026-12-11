@@ -575,18 +575,39 @@ which ``max_bits`` counts. ``walk`` splices a Transform's items in for
 everything that looks at values, and keeps it whole (``inner=False``)
 for everything that places bits on the wire.
 
-A repeated container's copies are aggregates (``container_type``), so a
-transformed one keeps its transform on its ``AggregateEnc``
-(``copy_transform``), as an ``XformEnc`` of the copy's size on the wire
-and the most bytes its members take. The emitters wrap the aggregate's
-code as they do a Transform's: decoding reads the members with a reader
-over what the transform makes of each copy, and encoding writes them,
-then transforms them in place; ``work_bytes`` counts the room that
-takes. A transformed container included in a repeated one is a
-``Transform`` among the copy's items, which ``aggregate_of`` makes a member
-of its own: an aggregate of the Transform's items with the Transform's
-size, hooks and room as its ``XformEnc``, so it is read and written as a
-repeated transformed container's copy is.
+A repeated container's copies are aggregates (``container_type``),
+whose members are the copy's values, for the struct each language
+holds a copy in. ``aggregate_of`` also keeps the copy's entries with
+the aggregate, as a ``CopyBody``: the items, from the Mark at the
+copy's start, inside a Transform when the container has transform
+algorithms (``copy_transform``); a ``CopyField`` for each member,
+saying which Local among the items holds its value, or, for a
+transformed container the copy includes, which members of its own; and
+the copy's size, largest size and alignment, which ``static_end``,
+``measure`` and ``copy_alignment`` work out from the items, and
+``fixed_bits``, ``most_bits``, ``item_bits`` and the alignment check
+use. Every codec decodes and encodes a copy by its items, as it does a
+container's: ``walk_read`` and ``walk_write`` open a loop over the
+copies (``open_copies``, ``open_write_copies``) and walk the items in
+it; decoding builds each copy from the values its items decoded, and
+encoding maps each item's value to the copy's member holding it, or to
+what the copy is fixed at. The run-time codec does the same with the
+values of the plan's Locals (``Dec::copies``, ``Enc::copies``). So a
+copy's entries can be placed as a container's are: by locations that
+vary or overlap, in containers whose size varies, in segments, and in
+transformed data of any size. An entry an ``IncludeCondition`` holds
+makes an ``optional`` member (``with_conds``), which the run-time codec
+stores as a ``Val::Maybe`` made with the copy's storage, so that
+decoding allocates nothing; ``gather`` marks it present when the copy's
+entries gave a value, and ``scatter`` leaves its Locals absent when it
+holds none, so the condition decides alone. ``walk_copies`` flattens items as ``walk``
+does and goes on into copies' items, for what must see every value.
+``container_type`` compiles a repeated container once, with nothing in
+scope, unless its entries read a value outside it; then it compiles it
+again for each container including it, with that container's values
+before it in scope, and gives each such copy type after the first the
+first as its ``origin`` (``copy_origins``), so that every language
+holds all of them in one struct.
 
 ``wrap_transform`` also places a transformed container's checks: its own
 ``ErrorDetectCorrect``, from its start mark to a mark at the end of its

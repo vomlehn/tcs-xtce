@@ -941,18 +941,39 @@ bytes with the transform's, working in the output buffer after them,
 which <tt class="docutils literal">max_bits</tt> counts. <tt class="docutils literal">walk</tt> splices a Transform's items in for
 everything that looks at values, and keeps it whole (<tt class="docutils literal">inner=False</tt>)
 for everything that places bits on the wire.</p>
-<p>A repeated container's copies are aggregates (<tt class="docutils literal">container_type</tt>), so a
-transformed one keeps its transform on its <tt class="docutils literal">AggregateEnc</tt>
-(<tt class="docutils literal">copy_transform</tt>), as an <tt class="docutils literal">XformEnc</tt> of the copy's size on the wire
-and the most bytes its members take. The emitters wrap the aggregate's
-code as they do a Transform's: decoding reads the members with a reader
-over what the transform makes of each copy, and encoding writes them,
-then transforms them in place; <tt class="docutils literal">work_bytes</tt> counts the room that
-takes. A transformed container included in a repeated one is a
-<tt class="docutils literal">Transform</tt> among the copy's items, which <tt class="docutils literal">aggregate_of</tt> makes a member
-of its own: an aggregate of the Transform's items with the Transform's
-size, hooks and room as its <tt class="docutils literal">XformEnc</tt>, so it is read and written as a
-repeated transformed container's copy is.</p>
+<p>A repeated container's copies are aggregates (<tt class="docutils literal">container_type</tt>),
+whose members are the copy's values, for the struct each language
+holds a copy in. <tt class="docutils literal">aggregate_of</tt> also keeps the copy's entries with
+the aggregate, as a <tt class="docutils literal">CopyBody</tt>: the items, from the Mark at the
+copy's start, inside a Transform when the container has transform
+algorithms (<tt class="docutils literal">copy_transform</tt>); a <tt class="docutils literal">CopyField</tt> for each member,
+saying which Local among the items holds its value, or, for a
+transformed container the copy includes, which members of its own; and
+the copy's size, largest size and alignment, which <tt class="docutils literal">static_end</tt>,
+<tt class="docutils literal">measure</tt> and <tt class="docutils literal">copy_alignment</tt> work out from the items, and
+<tt class="docutils literal">fixed_bits</tt>, <tt class="docutils literal">most_bits</tt>, <tt class="docutils literal">item_bits</tt> and the alignment check
+use. Every codec decodes and encodes a copy by its items, as it does a
+container's: <tt class="docutils literal">walk_read</tt> and <tt class="docutils literal">walk_write</tt> open a loop over the
+copies (<tt class="docutils literal">open_copies</tt>, <tt class="docutils literal">open_write_copies</tt>) and walk the items in
+it; decoding builds each copy from the values its items decoded, and
+encoding maps each item's value to the copy's member holding it, or to
+what the copy is fixed at. The run-time codec does the same with the
+values of the plan's Locals (<tt class="docutils literal"><span class="pre">Dec::copies</span></tt>, <tt class="docutils literal"><span class="pre">Enc::copies</span></tt>). So a
+copy's entries can be placed as a container's are: by locations that
+vary or overlap, in containers whose size varies, in segments, and in
+transformed data of any size. An entry an <tt class="docutils literal">IncludeCondition</tt> holds
+makes an <tt class="docutils literal">optional</tt> member (<tt class="docutils literal">with_conds</tt>), which the run-time codec
+stores as a <tt class="docutils literal"><span class="pre">Val::Maybe</span></tt> made with the copy's storage, so that
+decoding allocates nothing; <tt class="docutils literal">gather</tt> marks it present when the copy's
+entries gave a value, and <tt class="docutils literal">scatter</tt> leaves its Locals absent when it
+holds none, so the condition decides alone. <tt class="docutils literal">walk_copies</tt> flattens items as <tt class="docutils literal">walk</tt>
+does and goes on into copies' items, for what must see every value.
+<tt class="docutils literal">container_type</tt> compiles a repeated container once, with nothing in
+scope, unless its entries read a value outside it; then it compiles it
+again for each container including it, with that container's values
+before it in scope, and gives each such copy type after the first the
+first as its <tt class="docutils literal">origin</tt> (<tt class="docutils literal">copy_origins</tt>), so that every language
+holds all of them in one struct.</p>
 <p><tt class="docutils literal">wrap_transform</tt> also places a transformed container's checks: its own
 <tt class="docutils literal">ErrorDetectCorrect</tt>, from its start mark to a mark at the end of its
 items, and those of the containers it includes, which it takes from

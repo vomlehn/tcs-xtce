@@ -108,9 +108,9 @@ options:
                         unsupported XTCE features instead of failing
   --resolve-open ISSUE:RESOLUTION[,...]
                         how to resolve what XTCE leaves undefined, ambiguous
-                        or contradictory, such as overlap:refuse; may be 
-                        given more than once, a later one winning (see 'Where
-                        XTCE is undefined, ambiguous or contradictory' in the
+                        or contradictory, such as overlap:refuse; may be
+                        given more than once, a later one winning (see
+                        'Resolving open issues: --resolve-open' in the
                         manual)
   --size-report         instead of code, report the bits each packet field
                         uses and the bits the document says it needs

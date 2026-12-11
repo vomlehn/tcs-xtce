@@ -4,7 +4,9 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use crate::wrap::{split_rust_strings, wrap, Lang, WIDTH};
+use crate::wrap::{
+    split_rust_strings, split_wide_rust_strings, wrap, Lang, WIDTH,
+};
 use crate::Error;
 
 /// Formats Rust with rustfmt at the project's line width, then wraps what
@@ -23,10 +25,16 @@ use crate::Error;
 /// Fails if rustfmt is missing or fails; the message is what the Python
 /// exits with, less its `error: `.
 pub fn rustfmt(text: &str) -> Result<String, Error> {
-    let text = wrap(&run(&split_rust_strings(text))?, Lang::Rust, WIDTH);
-    // Format the wrapped code again, so that it is what cargo fmt would
-    // make of it.
-    Ok(wrap(&run(&text)?, Lang::Rust, WIDTH))
+    // Once rustfmt has laid out the code, split the literals still too
+    // wide, wrap what it left too long, and format it again, so that it is
+    // what cargo fmt would make of it.
+    let text = split_wide_rust_strings(&run(&split_rust_strings(text))?, WIDTH);
+    let text = wrap(&text, Lang::Rust, WIDTH);
+    Ok(wrap(
+        &split_wide_rust_strings(&run(&text)?, WIDTH),
+        Lang::Rust,
+        WIDTH,
+    ))
 }
 
 /// Runs rustfmt once over Rust source, at the project's line width.

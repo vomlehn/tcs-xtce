@@ -499,18 +499,12 @@ pub fn item_bits(vt: &VType) -> i64 {
             let n = e.count.max_total();
             n * item_bits(&e.elem) + (n - 1).max(0) * e.gap.max_total()
         }
-        Encoding::Aggregate(e) => match (&e.transform, &e.size) {
-            (Some(t), _) => t.bits(),
-            // Padded up to it, or failing: never more.
-            (None, Some(s)) => s.max_total(),
-            (None, None) => {
-                e.members
-                    .iter()
-                    .map(|m| m.skip + item_bits(&m.vtype))
-                    .sum::<i64>()
-                    + e.pad
-            }
-        },
+        Encoding::Aggregate(e) if e.body.is_some() => {
+            e.body.as_ref().map_or(0, |b| b.most)
+        }
+        Encoding::Aggregate(e) => {
+            e.members.iter().map(|m| item_bits(&m.vtype)).sum::<i64>()
+        }
         Encoding::String(e) => e.max_bits,
         e => e.bits(),
     }
@@ -1285,11 +1279,9 @@ impl Compiler<'_> {
             "aggregate",
             Encoding::Aggregate(AggregateEnc {
                 members,
-                pad: 0,
-                size: None,
                 checks: Vec::new(),
                 this: None,
-                transform: None,
+                body: None,
             }),
         ))
     }
@@ -1407,11 +1399,11 @@ impl Compiler<'_> {
                 name: m.name.clone(),
                 ident: names.take(&[&snake(&m.name)]),
                 vtype: mt,
-                skip: 0,
                 initial,
                 copy: Vec::new(),
                 fixed: None,
                 key: String::new(),
+                optional: false,
             });
         }
         Ok(members)

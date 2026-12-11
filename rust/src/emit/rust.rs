@@ -9,18 +9,19 @@ use std::collections::HashMap;
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
-    Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check,
+    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    element_is, guarded, kept_raws, may_be_missing, walk_read, walk_write, At,
-    KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
-    WriteItems, WriteSegment, WriteSource, WriteValue,
+    all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
+    walk_write, At, Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source,
+    Store, WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource,
+    WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -670,6 +671,64 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     )
 }
 
+/// Gives the expression for a value that encoding reaches: an entry of
+/// the copy of a repeated container being written, or else as
+/// [`Cx::place`] gives it.
+///
+/// # Arguments
+///
+/// * `cx`     - The generator's context.
+/// * `n`      - The packet being encoded.
+/// * `lc`     - The value's Local.
+/// * `names`  - The field name of each of the packet's Locals.
+/// * `copied` - The expression for each value of the copy's entries.
+///
+/// # Returns
+///
+/// The expression.
+fn written_place(
+    cx: Cx<'_>,
+    n: &Node,
+    lc: &Shared<Local>,
+    names: &HashMap<Shared<Local>, String>,
+    copied: &HashMap<Shared<Local>, String>,
+) -> String {
+    match copied.get(lc) {
+        Some(x) => x.clone(),
+        None => cx.place(n, lc, names),
+    }
+}
+
+/// Gives the expression building a copy of a repeated container from the
+/// values its entries decoded.
+///
+/// # Arguments
+///
+/// * `cx`     - The generator's context.
+/// * `vt`     - The copy's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+///
+/// # Returns
+///
+/// The struct expression; a member the copy is fixed at is no field.
+fn copy_struct(cx: Cx<'_>, vt: &VType, fields: &[CopyField]) -> String {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    let mut parts = Vec::new();
+    for (m, f) in a.members.iter().zip(fields) {
+        if m.fixed.is_some() {
+            continue;
+        }
+        let x = match f {
+            CopyField::Value(lc) => format!("v{}", cx.local(lc).id),
+            CopyField::Members(fs) => copy_struct(cx, &m.vtype, fs),
+        };
+        parts.push(format!("{}: {x}", m.ident));
+    }
+    format!("{} {{ {} }}", ident(vt), parts.join(", "))
+}
+
 /// Gives the statement keeping the bytes on the wire of data a transform
 /// decodes or encodes, for a comparison of its raw value.
 ///
@@ -856,9 +915,17 @@ fn describe(vt: &VType, x: &str) -> String {
                     "f.write_str({})?;",
                     rstr(&format!("{sep}{}=", m.ident))
                 ));
-                parts.push(
-                    describe(&m.vtype, &format!("({x}).{}", m.ident)) + ";",
-                );
+                let at = format!("({x}).{}", m.ident);
+                if m.optional {
+                    let o = format!("o_{}", m.ident);
+                    parts.push(format!(
+                        "match &{at} {{ Some({o}) => {}, None => \
+                         f.write_str(\"none\")? }};",
+                        describe(&m.vtype, &o)
+                    ));
+                } else {
+                    parts.push(describe(&m.vtype, &at) + ";");
+                }
             }
             format!(
                 "{{ f.write_char('{{')?; {} f.write_char('}}')? }}",
@@ -1476,19 +1543,14 @@ impl<'m> Cx<'m> {
                     inner,
                     depth + 1,
                 );
-                let x = if m.skip != 0 {
-                    format!("{{ r.pad({}, {f})?; {x} }}", m.skip)
-                } else {
-                    x
-                };
                 (m.ident.clone(), x)
             })
             .collect();
         let vi = ident(vt);
-        let mut agg = if e.size.is_some()
-            || e.members
-                .iter()
-                .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
+        let mut agg = if e
+            .members
+            .iter()
+            .any(|m| m.vtype.dyn_size().is_some() || m.fixed.is_some())
         {
             // Read members into locals, in order, so later ones can use
             // them; one a copy is fixed at is checked, and no field.
@@ -1503,64 +1565,22 @@ impl<'m> Cx<'m> {
                     None => format!("let {a}{i} = {x};"),
                 })
                 .collect();
-            let mut pad = if e.pad != 0 {
-                format!(" r.pad({}, {f})?;", e.pad)
-            } else {
-                String::new()
-            };
-            let mut start = String::new();
-            if let Some(s) = &e.size {
-                // Padded up to the size, which may come from a member.
-                let n = self.amount(&Amount::count(s), inner, f, false);
-                start = format!("let {a}start = r.position(); ");
-                pad += &format!(" r.pad_to({a}start + {n}, {f})?;");
-            }
             let fields: Vec<String> = reads
                 .iter()
                 .zip(&e.members)
                 .filter(|(_, m)| m.fixed.is_none())
                 .map(|((i, _), _)| format!("{i}: {a}{i}"))
                 .collect();
-            format!(
-                "{{ {start}{}{pad} {vi} {{ {} }} }}",
-                lets.join(" "),
-                fields.join(", ")
-            )
+            format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
             let fields: Vec<String> =
                 reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
-            let agg = format!("{vi} {{ {} }}", fields.join(", "));
-            if e.pad != 0 {
-                format!("{{ let a = {agg}; r.pad({}, {f})?; a }}", e.pad)
-            } else {
-                agg
-            }
+            format!("{vi} {{ {} }}", fields.join(", "))
         };
         if !e.checks.is_empty() {
             // A repeated container's own criteria, on each copy.
             let c = format!("c{depth}");
             agg = format!("{{ let {c} = {agg}; {} {c} }}", self.checks(e, &c));
-        }
-        if let Some(x) = &e.transform {
-            // Read the members from what the transform makes of its bytes.
-            let h = transform_hook(x.decode.as_ref(), self.recs);
-            let raw = opt_size(Some(x.raw));
-            let t = if self.alloc {
-                format!(
-                    "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
-                    x.cap
-                )
-            } else {
-                format!(
-                    "pk::read_fixed_binary_from::<{}>(&mut r, {h}, {raw}, \
-                     {f})?",
-                    x.cap
-                )
-            };
-            agg = format!(
-                "{{ let t{depth} = {t}; let mut r = \
-                 BitReader::new(&t{depth}[..]); {agg} }}"
-            );
         }
         agg
     }
@@ -1949,15 +1969,7 @@ impl<'m> Cx<'m> {
                 if !e.checks.is_empty() {
                     parts.push(self.checks(e, x));
                 }
-                if e.transform.is_some() || e.size.is_some() {
-                    // Write the members, then what the transform makes of
-                    // them, or pad them up to the size.
-                    parts.push("let t = w.position();".into());
-                }
                 for m in &e.members {
-                    if m.skip != 0 {
-                        parts.push(format!("w.zeros({})?;", m.skip));
-                    }
                     // What a copy is fixed at is written, not a field.
                     let v = match &m.fixed {
                         Some(fx) => fixed_literal(&m.vtype, &fx.value),
@@ -1967,21 +1979,6 @@ impl<'m> Cx<'m> {
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),
                     );
-                }
-                if e.pad != 0 {
-                    parts.push(format!("w.zeros({})?;", e.pad));
-                }
-                if let Some(s) = &e.size {
-                    let n = self.amount(&Amount::count(s), inner, f, false);
-                    parts.push(format!("w.zeros_to(t + {n}, {f})?;"));
-                }
-                if let Some(t) = &e.transform {
-                    parts.push(format!(
-                        "w.transform(t, {}, {}, {}, {f})?;",
-                        transform_hook(t.encode.as_ref(), self.recs),
-                        opt_size(Some(t.raw)),
-                        t.raw
-                    ));
                 }
                 format!("{{ {} }}", parts.join(" "))
             }
@@ -2961,16 +2958,15 @@ impl<'m> RustEmitter<'m> {
     /// * `depth` - The indentation of the declarations.
     fn transform_buffers(&mut self, nodes: &[Shared<Node>], depth: usize) {
         let recs = self.cx.recs;
-        for node in nodes {
-            for it in walk(&node.get(recs).items, true, recs) {
-                if let Item::Transform(t) = it {
-                    let t = t.get(recs);
-                    self.line(
-                        &format!("let mut t{} = [0u8; {}];", t.start, t.cap),
-                        depth,
-                    );
-                }
-            }
+        let items: Vec<Item> = nodes
+            .iter()
+            .flat_map(|n| n.get(recs).items.iter().cloned())
+            .collect();
+        for t in all_transforms(&items, recs) {
+            self.line(
+                &format!("let mut t{} = [0u8; {}];", t.start, t.cap),
+                depth,
+            );
         }
     }
 
@@ -3221,7 +3217,9 @@ impl<'m> RustEmitter<'m> {
             .members
             .iter()
             .filter(|m| m.fixed.is_none())
-            .map(|m| (m.ident.clone(), &*m.vtype, m.initial.as_ref(), false))
+            .map(|m| {
+                (m.ident.clone(), &*m.vtype, m.initial.as_ref(), m.optional)
+            })
             .collect();
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
@@ -3230,14 +3228,14 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
         for m in e.members.iter().filter(|m| m.fixed.is_none()) {
             self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
-            self.line(
-                &format!(
-                    "pub {}: {},",
-                    m.ident,
-                    field_type(&m.vtype, alloc, false)
-                ),
-                1,
-            );
+            let ty = field_type(&m.vtype, alloc, false);
+            // One a copy may lack, which an IncludeCondition holds.
+            let ty = if m.optional {
+                format!("Option<{ty}>")
+            } else {
+                ty
+            };
+            self.line(&format!("pub {}: {ty},", m.ident), 1);
         }
         self.line("}", 0);
         self.default_impl(ident(vt), &fields, &[]);
@@ -3352,7 +3350,13 @@ impl<'m> RustEmitter<'m> {
             where_,
             nested: false,
         };
-        walk_write(&mut RustWrite { e: self, n, names }, n, recs, items, &at);
+        let mut w = RustWrite {
+            e: self,
+            n,
+            names,
+            copied: HashMap::new(),
+        };
+        walk_write(&mut w, n, recs, items, &at);
     }
 
     /// Writes statements padding to the end of a container with a size;
@@ -3820,7 +3824,10 @@ impl<'m> RustEmitter<'m> {
             self.line("let _ = data;", 2);
         } else {
             self.transform_buffers(&chain, 2);
-            self.line("let mut r = BitReader::new(data);", 2);
+            // A reference, which a transform's reader shadows while it
+            // reads what the transform gives.
+            self.line("let mut r_ = BitReader::new(data);", 2);
+            self.line("let mut r = &mut r_;", 2);
             if check_unused(cx.m) {
                 self.line("r.set_check_unused(true);", 2);
             }
@@ -4760,7 +4767,8 @@ impl<'m> RustEmitter<'m> {
         let mut all = vec![k.root];
         all.extend(k.root.descendants(recs));
         self.transform_buffers(&all, 2);
-        self.line("let mut r = BitReader::new(data);", 2);
+        self.line("let mut r_ = BitReader::new(data);", 2);
+        self.line("let mut r = &mut r_;", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(true);", 2);
         }
@@ -5231,15 +5239,67 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             ),
             depth,
         );
+        // A reader of their own, which shadows the packet's while it is
+        // in use, so that the buffer is borrowed only as long: a copy of
+        // a repeated container reuses it.
         self.line(
-            &format!(
-                "let r{s} = std::mem::replace(&mut r, \
-                 BitReader::new(&t{s}[..n{s}]));"
-            ),
+            &format!("let mut b{s} = BitReader::new(&t{s}[..n{s}]);"),
             depth,
         );
+        self.line(&format!("let r{s} = &mut *r;"), depth);
+        self.line(&format!("let mut r = &mut b{s};"), depth);
         walk_read(self, recs, &t.items, at);
-        self.line(&format!("r = r{s};"), depth);
+        self.line(&format!("let mut r = r{s};"), depth);
+    }
+
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e) = (c.local, c.array);
+        let f = rstr(&l.name);
+        let ty = field_type(&e.elem, cx.alloc, false);
+        let list = if cx.alloc {
+            "Vec::new()".to_string()
+        } else {
+            format!("pk::FixedVec::<{ty}, {}>::new()", e.max_count())
+        };
+        let n = cx.with_read(|r| cx.count(e, r, &f));
+        self.line(&format!("let mut l{} = {list};", l.id), at.depth);
+        self.line(&format!("for i in 0..{n} {{"), at.depth);
+        if !matches!(e.gap, Count::Int(0)) {
+            let gap = cx
+                .with_read(|r| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            self.line(
+                &format!("if i > 0 {{ r.skip({gap}, {f})?; }}"),
+                at.depth + 1,
+            );
+        }
+        self.line("let _ = i;", at.depth + 1);
+        // The copy's own values are in a scope of their own.
+        self.line("{", at.depth + 1);
+    }
+
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e) = (c.local, c.array);
+        let x = copy_struct(cx, &e.elem, &c.body.fields);
+        let push = if cx.alloc {
+            format!("l{}.push({x});", l.id)
+        } else {
+            format!(
+                "if l{}.push({x}).is_err() {{ return Err(PacketError::BadSize \
+                 {{ field: {} }}); }}",
+                l.id,
+                rstr(&l.name)
+            )
+        };
+        self.line(&push, at.depth + 2);
+        self.line("}", at.depth + 1);
+        self.line("}", at.depth);
+        let put = match c.store {
+            Store::Declare => format!("let v{0} = l{0};", l.id),
+            Store::Assign => format!("v{0} = Some(l{0});", l.id),
+        };
+        self.line(&put, at.depth);
     }
 }
 
@@ -5252,6 +5312,10 @@ pub(super) struct RustWrite<'e, 'm> {
     n: &'m Node,
     /// The field name of each of the packet's Locals.
     names: &'e HashMap<Shared<Local>, String>,
+    /// The expression for each value of the entries of the copy of a
+    /// repeated container being written: its member of the copy, or what
+    /// the copy is fixed at.
+    copied: HashMap<Shared<Local>, String>,
 }
 
 impl<'m> RustWrite<'_, 'm> {
@@ -5270,7 +5334,9 @@ impl<'m> RustWrite<'_, 'm> {
         f: impl FnOnce(&mut RustEmitter<'m>, Ref<'_>) -> T,
     ) -> T {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         let size = |d: &DynSize| cx.source(d, &place);
         f(
             self.e,
@@ -5301,11 +5367,17 @@ impl<'m> RustWrite<'_, 'm> {
         let id = lc.id;
         match src.source {
             Source::Field { present: true } => {
+                let place = written_place(
+                    cx,
+                    self.n,
+                    src.local,
+                    self.names,
+                    &self.copied,
+                );
                 self.e.line(
                     &format!(
-                        "let o{id} = self.{}.as_ref().ok_or(\
+                        "let o{id} = {place}.as_ref().ok_or(\
                          PacketError::Missing {{ field: {} }})?;",
-                        self.names[src.local],
                         rstr(&lc.name)
                     ),
                     depth,
@@ -5321,7 +5393,7 @@ impl<'m> RustWrite<'_, 'm> {
             }
             Source::Fixed(v) => fixed_literal(lc.vt(), v),
             Source::Field { .. } | Source::Derived => {
-                cx.place(self.n, src.local, self.names)
+                written_place(cx, self.n, src.local, self.names, &self.copied)
             }
         }
     }
@@ -5392,7 +5464,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
         let (cx, n, names) = (self.e.cx, self.n, self.names);
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         self.e.require(r, &place, at.depth);
     }
 
@@ -5460,7 +5534,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             self.e
                 .line(&format!("let mut l{} = None;", lc.id), at.depth);
         }
-        let place = |lc: &Shared<Local>| cx.place(n, lc, names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         let t: Vec<String> =
             c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
@@ -5509,5 +5585,56 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             ),
             at.depth,
         );
+    }
+
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let cx = self.e.cx;
+        let (l, e, d) = (c.copies.local, c.copies.array, at.depth);
+        let (id, f) = (l.id, rstr(&l.name));
+        let x = self.source(&c.source, d);
+        let (n, gap) = self.with_write(|_, r| {
+            let gap = (!matches!(e.gap, Count::Int(0)))
+                .then(|| cx.amount(&Amount::count(&e.gap), r, &f, true));
+            (cx.count(e, r, &f), gap)
+        });
+        self.e.line("{", d);
+        self.e.line(&format!("let n = {n};"), d + 1);
+        self.e.line(&format!("if {x}.len() != n {{"), d + 1);
+        self.e.line(
+            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+            d + 2,
+        );
+        self.e.line("}", d + 1);
+        self.e.line(
+            &format!("for (i, c{id}) in {x}.iter().enumerate() {{"),
+            d + 1,
+        );
+        if let Some(g) = gap {
+            self.e
+                .line(&format!("if i > 0 {{ w.skip({g}, {f})?; }}"), d + 2);
+        }
+        self.e.line("let _ = i;", d + 2);
+        for en in &c.entries {
+            let last = en.path.last().expect("a member");
+            let x = match &last.fixed {
+                Some(fx) => fixed_literal(&last.vtype, &fx.value),
+                None => {
+                    let mut x = format!("c{id}");
+                    for m in &en.path {
+                        x = format!("{x}.{}", m.ident);
+                    }
+                    x
+                }
+            };
+            self.copied.insert(en.local, x);
+        }
+    }
+
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        for en in &c.entries {
+            self.copied.remove(&en.local);
+        }
+        self.e.line("}", at.depth + 1);
+        self.e.line("}", at.depth);
     }
 }

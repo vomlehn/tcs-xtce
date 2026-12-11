@@ -355,3 +355,17 @@ tm 0ab2c02a0014074040000000757075700105140102030405060708  # raw compared: RawCh
 tm 0ab2c02a000d960a3f800000646e757000090101  # raw compared: raw RawCount 150 >= 100, the others don't hold
 tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1.5 not > 1.5, raw RawOn and RawAlt both dn
 tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, true but not raw 1, which re-encodes as raw 1
+tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
+tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
+tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it
+tm 0a52c02a0002013f61  # placed: PlText longer than the packet
+tm 0a53c02a000701211100abcd4242  # placed more: PmBox of 2 bytes, PmWord 0xAC in halves around PmMid, PmZip of 1 byte doubled on the wire
+tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the second with a PmBox of 1 byte
+tm 0a53c02a000f02211100abcd424212225a3c07070808  # placed more: the second PmZip decodes to more than PmZipVal
+tm 0a53c02a0006010111abcd4242  # placed more: a PmBox of 0 bytes, too small for PmBoxVal
+tm 0a53c02a000701211100abcd4243  # placed more: PmZip's bytes not doubled
+tm 0a54c02a0007020202aabb02ccdd  # outer: OutScale 2 gives each OutVal's size, and each OutTag must equal it
+tm 0a54c02a0004020103aabb  # outer: an OutTag of 3, not OutScale's 2
+tm 0a55c02a000609010303112233  # outer B: the same copies after OutPad, with OutScale 3
+tm 0a56c02a0008020201112233004455  # cond copies: CcMode 2, so both copies have CcBonus; the first, CcFlag 1, CcExtra too
+tm 0a56c02a000600020111330055  # cond copies: CcMode 0, so no CcBonus; only the first has CcExtra

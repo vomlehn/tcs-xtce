@@ -495,6 +495,11 @@ pub struct Compiler<'a> {
     pub segmented: HashSet<i64>,
     /// The aggregate of each repeated container compiled so far.
     pub ctypes: HashMap<Key, Arc<VType>>,
+    /// The first copy type compiled for each repeated container whose
+    /// entries read values outside it, which is compiled for each
+    /// container including it: the origin of the others, whose name they
+    /// share.
+    pub copy_origins: HashMap<Key, Arc<VType>>,
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
     pub included_checks: Vec<Included<'a>>,
@@ -640,6 +645,7 @@ impl<'a> Compiler<'a> {
             order: Vec::new(),
             segmented: HashSet::new(),
             ctypes: HashMap::new(),
+            copy_origins: HashMap::new(),
             included_checks: Vec::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),

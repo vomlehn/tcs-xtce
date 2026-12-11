@@ -6,7 +6,7 @@ mod xtce;
 
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    Encoding, Hook, Item, Mission, Transform, XformEnc,
+    Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
     agg, assert_unsupported, compile, field, first, kind, local_names, mission,
@@ -251,25 +251,36 @@ fn hook_kind<'r>(m: &'r Mission, h: &Option<Shared<Hook>>) -> &'r str {
     h.expect("a hook").get(&m.recs).kind.as_str()
 }
 
-/// Gives, as Python's tuple, a transform's raw size, capacity and hooks.
+/// Gives the transform of a repeated container's copy, which wraps the
+/// copy's entries, as its size on the wire, the room it decodes into and
+/// its hooks' names.
 ///
 /// # Arguments
 ///
-/// * `m` - The mission.
-/// * `x` - The transformed encoding.
+/// * `m`  - The mission.
+/// * `vt` - The copy's type, an aggregate.
 ///
 /// # Returns
 ///
-/// Its raw bytes, capacity, decoding and encoding hooks' names.
-fn summary<'r>(
+/// The bytes on the wire, if fixed, the room, and the hooks' names.
+///
+/// # Panics
+///
+/// If the copy's entries aren't one Transform.
+fn copy_transform<'r>(
     m: &'r Mission,
-    x: &XformEnc,
-) -> (i64, i64, Option<&'r str>, Option<&'r str>) {
+    vt: &VType,
+) -> (Option<i64>, i64, Option<&'r str>, Option<&'r str>) {
+    let body = agg(vt).body.as_deref().expect("a copy's entries");
+    let [it] = &body.items[..] else {
+        panic!("{} items, not one Transform", body.items.len())
+    };
+    let t = transform(m, it);
     (
-        x.raw,
-        x.cap,
-        hook_name(m, &x.decode),
-        hook_name(m, &x.encode),
+        t.raw,
+        t.cap,
+        hook_name(m, &t.decode),
+        hook_name(m, &t.encode),
     )
 }
 
@@ -541,8 +552,10 @@ fn transformed_repeated_container() {
     // Each copy is transformed: 2 bytes on the wire, from which A is read.
     let m = compile(&with_q(&plain_mission(REPEAT)));
     let copy = last_copy(&m);
-    let x = agg(copy).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(
+        copy_transform(&m, copy),
+        (Some(2), 1, Some("Unzip"), Some("Zip"))
+    );
     let names: Vec<_> = agg(copy).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }
@@ -565,8 +578,10 @@ fn included_in_a_repeated_container() {
     let names: Vec<_> = agg(copy).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["B", "Q"]);
     let q = &agg(copy).members[1].vtype;
-    let x = agg(q).transform.as_ref().expect("a transform");
-    assert_eq!(summary(&m, x), (2, 1, Some("Unzip"), Some("Zip")));
+    assert_eq!(
+        copy_transform(&m, q),
+        (Some(2), 1, Some("Unzip"), Some("Zip"))
+    );
     let names: Vec<_> = agg(q).members.iter().map(|x| &x.name).collect();
     assert_eq!(names, ["A"]);
 }

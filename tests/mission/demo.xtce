@@ -1615,6 +1615,30 @@
           </ContextAlarm>
         </ContextAlarmList>
       </IntegerParameterType>
+      <!-- PlText's size in bytes, PlLen, ending at a zero byte. -->
+      <StringParameterType name="PlTextType">
+        <StringDataEncoding>
+          <Variable maxSizeInBits="120">
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PlLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+      <!-- OutScale bytes, OutScale decoded before the copies of OutEntry
+           that hold it. -->
+      <BinaryParameterType name="OutValType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="OutScale"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <IntegerParameterType name="RawAlValidType" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
@@ -2115,6 +2139,31 @@
           </ValidityCondition>
         </ParameterProperties>
       </Parameter>
+      <Parameter name="PlCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="PlLen" parameterTypeRef="U4"/>
+      <Parameter name="PlGap" parameterTypeRef="U4"/>
+      <Parameter name="PlBoth" parameterTypeRef="U8"/>
+      <Parameter name="PlText" parameterTypeRef="PlTextType"/>
+      <Parameter name="PlTail" parameterTypeRef="U8"/>
+      <Parameter name="PmCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="PmSize" parameterTypeRef="U4"/>
+      <Parameter name="PmZipLen" parameterTypeRef="U4"/>
+      <Parameter name="PmBoxVal" parameterTypeRef="U8"/>
+      <Parameter name="PmWord" parameterTypeRef="U8"/>
+      <Parameter name="PmMid" parameterTypeRef="U4"/>
+      <Parameter name="PmLow" parameterTypeRef="U4"/>
+      <Parameter name="PmZipVal" parameterTypeRef="U8"/>
+      <Parameter name="OutScale" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="OutPad" parameterTypeRef="U8"/>
+      <Parameter name="OutTag" parameterTypeRef="U8"/>
+      <Parameter name="OutVal" parameterTypeRef="OutValType"/>
+      <Parameter name="CcMode" parameterTypeRef="U8"/>
+      <Parameter name="CcCount" parameterTypeRef="SampleCountType"/>
+      <Parameter name="CcFlag" parameterTypeRef="U8"/>
+      <Parameter name="CcExtra" parameterTypeRef="U8"/>
+      <Parameter name="CcBonus" parameterTypeRef="U8"/>
+      <Parameter name="CcTail" parameterTypeRef="U8"/>
       <Parameter name="RawBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="RawStamp" parameterTypeRef="MsStampType"/>
       <Parameter name="RawBlobHit" parameterTypeRef="U8"/>
@@ -4238,6 +4287,217 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="592"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container's copy whose entries are placed by
+           location: PlBoth overlaps PlLen and PlGap, PlText's size is
+           PlLen bytes, and PlTail follows it after PlGap bits. -->
+      <SequenceContainer name="PlacedEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PlLen"/>
+          <ParameterRefEntry parameterRef="PlGap"/>
+          <ParameterRefEntry parameterRef="PlBoth">
+            <LocationInContainerInBits referenceLocation="previousEntry">
+              <FixedValue>-8</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="PlText"/>
+          <ParameterRefEntry parameterRef="PlTail">
+            <LocationInContainerInBits referenceLocation="previousEntry">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="PlGap"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Placed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PlCount"/>
+          <ContainerRefEntry containerRef="PlacedEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="PlCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="594"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- PmSize bytes holding PmBoxVal, padded with zeros. -->
+      <SequenceContainer name="PmBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PmSize"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmBoxVal"/>
+        </EntryList>
+      </SequenceContainer>
+      <!-- PmZipVal, each byte doubled on the wire as in ZipBlock, in
+           PmZipLen bytes as decoded, twice that on the wire. -->
+      <SequenceContainer name="PmZip" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="PmZipLen"/>
+              <LinearAdjustment slope="16"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Shrink"/>
+          <ToBinaryTransformAlgorithm name="Expand"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmZipVal"/>
+        </EntryList>
+      </SequenceContainer>
+      <!-- A repeated container's copy holding an included container whose
+           size varies, PmBox; a value in segments, PmWord's halves around
+           PmMid; and transformed data whose size varies, PmZip. -->
+      <SequenceContainer name="PlacedMoreEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmSize"/>
+          <ParameterRefEntry parameterRef="PmZipLen"/>
+          <ContainerRefEntry containerRef="PmBox"/>
+          <ParameterSegmentRefEntry parameterRef="PmWord" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="PmMid"/>
+          <ParameterSegmentRefEntry parameterRef="PmWord" sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="PmLow"/>
+          <ContainerRefEntry containerRef="PmZip"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="PlacedMore">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PmCount"/>
+          <ContainerRefEntry containerRef="PlacedMoreEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="PmCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="595"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries read a value outside it,
+           OutScale: OutVal is OutScale bytes, and its base's criterion
+           compares OutTag with OutScale. OuterA and OuterB both include
+           it, each with its own OutScale. -->
+      <SequenceContainer name="OutBase" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutTag"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="OutEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutVal"/>
+        </EntryList>
+        <BaseContainer containerRef="OutBase">
+          <RestrictionCriteria>
+            <BooleanExpression>
+              <Condition>
+                <ParameterInstanceRef parameterRef="OutTag"/>
+                <ComparisonOperator>==</ComparisonOperator>
+                <ParameterInstanceRef parameterRef="OutScale"/>
+              </Condition>
+            </BooleanExpression>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterA">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="596"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="OuterB">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OutPad"/>
+          <ParameterRefEntry parameterRef="OutCount"/>
+          <ParameterRefEntry parameterRef="OutScale"/>
+          <ContainerRefEntry containerRef="OutEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="OutCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="597"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <!-- A repeated container whose entries have IncludeConditions: each
+           CcEntry has CcExtra when its own CcFlag is 1, and CcBonus when
+           the packet's CcMode, decoded before the copies, is 2. -->
+      <SequenceContainer name="CcEntry" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcFlag"/>
+          <ParameterRefEntry parameterRef="CcExtra">
+            <IncludeCondition>
+              <Comparison parameterRef="CcFlag" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcBonus">
+            <IncludeCondition>
+              <Comparison parameterRef="CcMode" value="2"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="CcTail"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CondCopies">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CcMode"/>
+          <ParameterRefEntry parameterRef="CcCount"/>
+          <ContainerRefEntry containerRef="CcEntry">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="CcCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="598"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>

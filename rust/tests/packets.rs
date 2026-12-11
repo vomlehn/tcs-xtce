@@ -511,10 +511,16 @@ fn sizes_from_each_copy() {
     let bytes = b.to_bytes().unwrap();
     assert_eq!(&bytes[6..], &[0x02, 0x2a, 0xab, 0xb0]);
     assert_eq!(Batches::decode(&bytes).unwrap(), b);
-    // Each copy's size must match its own values.
+    // Each copy's size must match its own values: the error names the
+    // value whose length doesn't.
     let mut e = b.clone();
     e.batch[1].batch_size = 1;
-    assert_eq!(e.to_bytes(), Err(PacketError::BadSize { field: "Batch" }));
+    assert_eq!(
+        e.to_bytes(),
+        Err(PacketError::BadSize {
+            field: "BatchValues"
+        })
+    );
 }
 
 #[test]

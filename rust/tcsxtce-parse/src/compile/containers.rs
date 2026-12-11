@@ -13,7 +13,10 @@ use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::criteria::{ArgKey, CritRef, XRef};
-use super::layout::{check_aligned, fixed_bits, max_bits, span_of, static_end};
+use super::layout::{
+    check_aligned, copy_alignment, fixed_bits, max_bits, measure, span_of,
+    static_end,
+};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
@@ -22,10 +25,10 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
-    Count, Criterion, DynSize, Encoding, EndSeek, Error, Fill, IntEnc, Item,
-    Key, Local, Mark, Member, MemberFix, Node, Pad, PathStep, Require, Result,
-    Seek, Segment, Span, StringEnc, TailPad, TailSeek, Term, Transform, VType,
-    Value, Verify, XformEnc,
+    CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
+    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
+    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
+    TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::names::{snake, Namer};
 
@@ -1939,7 +1942,7 @@ impl<'a> Compiler<'a> {
             &self.containers
         };
         let name = table.get(ckey).unwrap().1.name.clone();
-        let vt = self.container_type(ckey, stack, where_, tc)?;
+        let vt = self.container_type(ckey, stack, where_, tc, values)?;
         let local = self.local(&name, &qname(ckey), vt);
         self.repeated(local, rp, path, where_, values, arg_key)
     }
@@ -1982,7 +1985,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles the aggregate holding one copy of a repeated container's
-    /// entries, once.
+    /// entries: once, when its entries read no value outside it; else for
+    /// each container that includes it, with the values decoded before.
     ///
     /// # Arguments
     ///
@@ -1991,6 +1995,8 @@ impl<'a> Compiler<'a> {
     /// * `where_` - What repeats it, for error messages.
     /// * `tc`     - Whether the container is one a command may include, in
     ///              `tc_containers`, rather than telemetry's.
+    /// * `outer`  - The values decoded before it, which its entries may
+    ///              read.
     ///
     /// # Returns
     ///
@@ -2005,10 +2011,68 @@ impl<'a> Compiler<'a> {
         stack: &[Key],
         where_: &str,
         tc: bool,
+        outer: &[Shared<Local>],
     ) -> Result<Arc<VType>> {
         if let Some(t) = self.ctypes.get(ckey) {
             return Ok(t.clone());
         }
+        match self.copy_type(ckey, stack, where_, tc, Vec::new()) {
+            Ok(vt) => {
+                self.ctypes.insert(ckey.clone(), vt.clone());
+                Ok(vt)
+            }
+            // Entries that read values outside the copy, which are those
+            // of the container including it.
+            Err(_) if !outer.is_empty() => {
+                let vt =
+                    self.copy_type(ckey, stack, where_, tc, outer.to_vec())?;
+                let Some(first) = self.copy_origins.get(ckey).cloned() else {
+                    self.copy_origins.insert(ckey.clone(), vt.clone());
+                    return Ok(vt);
+                };
+                // One struct for every copy of the container.
+                let vt = Arc::new(VType {
+                    origin: Some(first),
+                    ..(*vt).clone()
+                });
+                if let Encoding::Aggregate(AggregateEnc {
+                    this: Some(t), ..
+                }) = &vt.enc
+                {
+                    t.get_mut(&mut self.recs).vtype = Some(vt.clone());
+                }
+                Ok(vt)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Compiles the aggregate holding one copy of a repeated container's
+    /// entries, for [`Self::container_type`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The container's key.
+    /// * `stack`  - The keys of the containers being compiled.
+    /// * `where_` - What repeats it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include.
+    /// * `scope`  - The values its entries may read besides their own.
+    ///
+    /// # Returns
+    ///
+    /// The aggregate type.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its entries can't be the members of an aggregate.
+    fn copy_type(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        where_: &str,
+        tc: bool,
+        mut scope: Vec<Shared<Local>>,
+    ) -> Result<Arc<VType>> {
         let table = if tc {
             &self.tc_containers
         } else {
@@ -2017,11 +2081,9 @@ impl<'a> Compiler<'a> {
         let (cpath, inc) = table.get(ckey).unwrap().clone();
         let what = format!("{where_}: repeated container {}", qname(ckey));
         let m = self.next_id();
-        // Its entries are values of each copy, so sizes can't come from
-        // values outside it. A derived container's copy is its bases'
-        // entries, then its own, and each base's RestrictionCriteria must
-        // hold of it, as for a container included once.
-        let mut scope = Vec::new();
+        // A derived container's copy is its bases' entries, then its own,
+        // and each base's RestrictionCriteria must hold of it, as for a
+        // container included once.
         let mut items = Vec::new();
         let chain = self.include_chain(ckey, stack, where_, tc)?;
         for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
@@ -2077,7 +2139,6 @@ impl<'a> Compiler<'a> {
             xf,
             crate::model::CONTAINER_COPY_DOC,
         )?;
-        self.ctypes.insert(ckey.clone(), vt.clone());
         Ok(vt)
     }
 
@@ -2198,32 +2259,39 @@ impl<'a> Compiler<'a> {
         let mut idents: Vec<(usize, Member)> = Vec::new();
         let mut checks: Vec<Require> = Vec::new();
         let mut members: Vec<Member> = Vec::new();
+        // Where each member is among the items' values.
+        let mut fields: Vec<CopyField> = Vec::new();
         let mut names = Namer::default();
-        let mut pos: Option<i64> = Some(0);
-        let mut marks: HashMap<i64, Option<i64>> =
-            HashMap::from([(m, Some(0))]);
-        let mut skip = 0;
-        let mut size: Option<Count> = None;
-        for it in items {
+        // Where each entry is, and the copy's size, are the entries'
+        // business: the codecs decode and encode a copy by them.
+        for (it, optional) in with_conds(items) {
             match it {
-                Item::Cond(_) => {
-                    return unsupported(format!(
-                        "{what} has an IncludeCondition"
-                    ))
-                }
-                Item::Fill(f) if f.start == m => {
-                    // The copy's own size, which it is padded up to.
-                    size = Some(self.copy_size(&f.size, &idents, what)?);
-                }
+                // Checked by the copy's entries when the condition holds.
+                Item::Require(_) if optional => {}
                 Item::Require(r) => {
                     let mut crit = Vec::new();
                     let fixing = r.fixes
                         && self.resolve.get("included-assignment") == "fixed";
                     for c in &r.criteria {
+                        let inside =
+                            c.paths(&self.recs).iter().all(|(l, _)| {
+                                idents.iter().any(|i| i.0 == l.index())
+                            });
+                        // Criteria on values outside the copy, or other
+                        // than a comparison with a value, are checked by
+                        // the copy's entries alone, and a copy that breaks
+                        // them is reported without the member it is about.
+                        if !inside {
+                            continue;
+                        }
+                        let simple = match c {
+                            Term::Criterion(cr) => {
+                                cr.get(&self.recs).other.is_none()
+                            }
+                            _ => false,
+                        };
                         let Term::Criterion(cr) = c else {
-                            return unsupported(format!(
-                                "{what} has criteria on values outside it"
-                            ));
+                            continue;
                         };
                         let cr = cr.get(&self.recs);
                         if cr.raw {
@@ -2236,12 +2304,10 @@ impl<'a> Compiler<'a> {
                         }
                         let mem =
                             idents.iter().find(|i| i.0 == cr.local.index());
-                        let (Some((_, mem)), None) = (mem, &cr.other) else {
-                            return unsupported(format!(
-                                "{what} has criteria on values outside it"
-                            ));
+                        let (Some((_, mem)), true) = (mem, simple) else {
+                            continue;
                         };
-                        if fixing && cr.path.is_empty() {
+                        if fixing && cr.path.is_empty() && !mem.optional {
                             // With included-assignment:fixed, a value an
                             // assignment fixes is no field of the copy:
                             // encoding writes it and decoding checks it.
@@ -2294,11 +2360,14 @@ impl<'a> Compiler<'a> {
                         fixes: false,
                     });
                 }
-                Item::Fill(_) => {
-                    return unsupported(format!(
-                        "{what} includes a container whose size varies"
-                    ))
-                }
+                // Placed by the entries: sizes of the copy or of included
+                // containers, locations, marks, padding, and segments of
+                // a value, which the value's own entry assembles.
+                Item::Fill(_)
+                | Item::Seek(_)
+                | Item::Mark(_)
+                | Item::Pad(_)
+                | Item::Segment(_) => {}
                 Item::Verify(_) => {
                     return unsupported(format!("{what} has a checksum"))
                 }
@@ -2306,12 +2375,14 @@ impl<'a> Compiler<'a> {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
                     // is. A copy, as making the member changes the model.
-                    let t = t.get(&self.recs).clone();
-                    let Some(raw) = t.raw else {
+                    if optional {
                         return unsupported(format!(
-                            "{what} has transformed data whose size varies"
+                            "{what} has transformed data that an \
+                             IncludeCondition holds"
                         ));
-                    };
+                    }
+                    let t = t.get(&self.recs).clone();
+                    let raw = t.raw.unwrap_or(0);
                     let short = t
                         .name
                         .rsplit('/')
@@ -2326,7 +2397,7 @@ impl<'a> Compiler<'a> {
                         &short,
                         Some(XformEnc {
                             raw,
-                            dyn_: None,
+                            dyn_: t.dyn_.clone(),
                             decode: t.decode.clone(),
                             encode: t.encode.clone(),
                             cap: t.cap,
@@ -2334,72 +2405,31 @@ impl<'a> Compiler<'a> {
                         }),
                         "an included container, transformed on the wire",
                     )?;
+                    let Encoding::Aggregate(ie) = &inner.enc else {
+                        unreachable!("an aggregate");
+                    };
+                    let body = ie.body.as_ref().expect("a copy's entries");
+                    fields.push(CopyField::Members(body.fields.clone()));
                     members.push(Member {
                         name: inner.name.clone(),
                         ident: names.take(&[&snake(&inner.name)]),
                         vtype: inner,
-                        skip,
                         initial: None,
                         copy: Vec::new(),
                         fixed: None,
                         key: String::new(),
+                        optional,
                     });
-                    skip = 0;
-                    pos = pos.map(|p| p + 8 * raw);
-                }
-                Item::Seek(s) => {
-                    if s.varies() {
-                        return unsupported(format!(
-                            "{what} has a location that other values give"
-                        ));
-                    }
-                    let Count::Int(off) = s.offset else {
-                        unreachable!("a fixed offset");
-                    };
-                    let delta = match s.from_start {
-                        Some(f) => {
-                            let Some(mk) = marks.get(&f) else {
-                                return unsupported(format!(
-                                    "{what} has a location relative to the \
-                                     start of another container"
-                                ));
-                            };
-                            let (Some(mk), Some(p)) = (mk, pos) else {
-                                return unsupported(format!(
-                                    "{what} has a location after a value whose \
-                                     size varies"
-                                ));
-                            };
-                            mk + off - p
-                        }
-                        None => off,
-                    };
-                    if delta < 0 {
-                        return unsupported(format!(
-                            "{what} has entries that overlap"
-                        ));
-                    }
-                    skip += delta;
-                    pos = pos.map(|p| p + delta);
-                }
-                Item::Mark(mk) => {
-                    marks.insert(mk.id, pos);
-                }
-                Item::Pad(p) => {
-                    skip += p.bits;
-                    pos = pos.map(|x| x + p.bits);
-                }
-                Item::Segment(_) => {
-                    return unsupported(format!(
-                        "{what} has a value in segments"
-                    ))
                 }
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
                     if vt.dyn_size().is_some() {
                         let name = local.get(&self.recs).name.clone();
+                        // One from a value outside the copy, or that only
+                        // the entries can work out, keeps its own.
                         vt = self
-                            .member_bound(&vt, &idents, items, what, &name)?;
+                            .member_bound(&vt, &idents, items, what, &name)
+                            .unwrap_or(vt);
                     }
                     if local.get(&self.recs).computed() {
                         return unsupported(format!(
@@ -2412,26 +2442,25 @@ impl<'a> Compiler<'a> {
                         ident: names
                             .take(&[&snake(&local.get(&self.recs).name)]),
                         vtype: vt.clone(),
-                        skip,
                         initial: None,
                         copy: local.get(&self.recs).copy.clone(),
                         fixed: None,
                         key: local.get(&self.recs).key.clone(),
+                        optional,
                     };
                     members.push(mem.clone());
+                    fields.push(CopyField::Value(local.clone()));
                     match idents.iter_mut().find(|i| i.0 == local.index()) {
                         Some(i) => i.1 = mem,
                         None => idents.push((local.index(), mem)),
                     }
-                    skip = 0;
-                    pos = match (pos, fixed_bits(&vt)) {
-                        (Some(p), Some(b)) => Some(p + b),
-                        _ => None,
-                    };
                 }
+                // What --resolve-open end-unsized-container:packet-end
+                // places from the end of the packet, which each copy
+                // would place again.
                 _ => {
                     return unsupported(format!(
-                        "{what} has an entry an aggregate can't hold"
+                        "{what} has a location from the end of the packet"
                     ))
                 }
             }
@@ -2462,19 +2491,59 @@ impl<'a> Compiler<'a> {
                         )
                     })?;
                 members[i].vtype = Arc::new(vt);
+                // The entry's value has the size too, so that it and the
+                // member are of one type.
+                if let CopyField::Value(lc) = &fields[i] {
+                    lc.get_mut(&mut self.recs).vtype =
+                        Some(members[i].vtype.clone());
+                }
             }
         }
+        // The copy's entries as codecs decode and encode them: from its
+        // start, inside its transform if it has one, as a transformed
+        // container's are.
+        let mut body = items.to_vec();
+        if !matches!(body.first(), Some(Item::Mark(k)) if k.id == m) {
+            body.insert(0, Item::Mark(Mark { id: m }));
+        }
+        if let Some(x) = &transform {
+            body = vec![Item::Transform(Mut::new(
+                &mut self.recs,
+                Transform {
+                    items: body,
+                    decode: x.decode.clone(),
+                    encode: x.encode.clone(),
+                    raw: x.dyn_.is_none().then_some(x.raw),
+                    dyn_: x.dyn_.clone(),
+                    cap: x.cap,
+                    out_cap: x.raw,
+                    name: key.into(),
+                    start: m,
+                    patches: Vec::new(),
+                    keeps: false,
+                },
+            ))];
+        }
+        let (aligned, end8) = copy_alignment(&body, m, what, &self.recs)?;
+        let (most, extent) = measure(&body, m, &self.recs);
         let mut vt = VType::new(
             key,
             name,
             "aggregate",
             Encoding::Aggregate(AggregateEnc {
                 members,
-                pad: skip,
-                size,
                 checks,
                 this: Some(this.clone()),
-                transform,
+                body: Some(Arc::new(CopyBody {
+                    bits: static_end(&body, m, &self.recs).map(|e| e.0),
+                    most,
+                    work: (extent - most + 7).max(0) / 8,
+                    aligned,
+                    end8,
+                    items: body,
+                    fields,
+                    start: m,
+                })),
             }),
         );
         vt.doc = doc.into();
@@ -2532,58 +2601,6 @@ impl<'a> Compiler<'a> {
                 fixes: true,
             },
         }
-    }
-
-    /// Makes the size of a repeated container's copy, which the copy is
-    /// padded up to, one its members give.
-    ///
-    /// # Arguments
-    ///
-    /// * `size`   - The size, bound to the copy's values.
-    /// * `idents` - The member for each value so far, by its Local's address.
-    /// * `what`   - What the container is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The size, a number or one a member gives.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if a value outside the copy, or one that isn't an
-    /// integer member, gives it.
-    fn copy_size(
-        &self,
-        size: &Count,
-        idents: &[(usize, Member)],
-        what: &str,
-    ) -> Result<Count> {
-        let Count::Dyn(d) = size else {
-            return Ok(size.clone());
-        };
-        let mem = d
-            .local
-            .as_ref()
-            .and_then(|l| idents.iter().find(|i| i.0 == l.index()))
-            .map(|i| &i.1);
-        let (Some(mem), None) = (mem, &d.lookup) else {
-            return unsupported(format!(
-                "{what}: a size from {}, other than an earlier entry of the \
-                 container",
-                d.source(&self.recs)
-            ));
-        };
-        if mem.vtype.kind != "int" || !d.path.is_empty() {
-            return unsupported(format!(
-                "{what}: a size from {} entry {}",
-                mem.vtype.kind, mem.name
-            ));
-        }
-        Ok(Count::Dyn(DynSize {
-            member: Some(mem.ident.clone()),
-            local: None,
-            wide_type: mem.vtype.wide().then(|| mem.vtype.clone()),
-            ..d.clone()
-        }))
     }
 
     /// Binds a type whose size or count another value gives to the latest
@@ -3238,4 +3255,26 @@ fn sized_by_fixed(
         _ => return Err("its type has no size".into()),
     };
     Ok(VType { enc, ..vt.clone() })
+}
+
+/// Lists items with those the IncludeConditions among them hold spliced
+/// in, recursively, each with whether a condition holds it.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// Each item that is no condition, and whether it is inside one.
+fn with_conds(items: &[Item]) -> Vec<(&Item, bool)> {
+    let mut out = Vec::new();
+    for it in items {
+        match it {
+            Item::Cond(c) => out
+                .extend(with_conds(&c.items).into_iter().map(|x| (x.0, true))),
+            _ => out.push((it, false)),
+        }
+    }
+    out
 }

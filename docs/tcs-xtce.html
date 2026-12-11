@@ -1302,12 +1302,36 @@ copy: decoding and encoding fail with <tt class="docutils literal">Mismatch</tt>
 can't have transform algorithms or <tt class="docutils literal">ErrorDetectCorrect</tt>. In the demo,
 <tt class="docutils literal">Tagged</tt> repeats <tt class="docutils literal">TaggedTemp</tt>, whose base <tt class="docutils literal">TaggedRecord</tt> gives each
 copy a <tt class="docutils literal">RecKind</tt> that must be 3.
-The included container's entries can have locations, but can't have an
-<tt class="docutils literal">IncludeCondition</tt> or overlap. An entry can take its size or count
-from an earlier integer entry of the same copy, as the demo's
-<tt class="docutils literal">RecordElement</tt> takes <tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, but not from a
-value outside the copy. Gaps that locations leave are written as zeros. A
-<tt class="docutils literal">containerStart</tt> location is relative to the start of each copy.</p>
+Each copy is decoded and encoded by the included container's entries,
+as the container itself would be, so they can have locations, including
+ones that other values give or that follow a value whose size varies,
+and entries that overlap where <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt> allows them;
+they can include containers whose size varies and transformed data
+whose size varies, and hold values in segments. In the demo, each
+<tt class="docutils literal">PlacedEntry</tt> in <tt class="docutils literal">Placed</tt> has <tt class="docutils literal">PlBoth</tt> overlapping <tt class="docutils literal">PlLen</tt> and
+<tt class="docutils literal">PlGap</tt> and <tt class="docutils literal">PlTail</tt> <tt class="docutils literal">PlGap</tt> bits after a text of <tt class="docutils literal">PlLen</tt>
+bytes, so a copy may start in the middle of a byte; each
+<tt class="docutils literal">PlacedMoreEntry</tt> in <tt class="docutils literal">PlacedMore</tt> holds <tt class="docutils literal">PmBox</tt>, <tt class="docutils literal">PmSize</tt>
+bytes, <tt class="docutils literal">PmWord</tt> in halves around <tt class="docutils literal">PmMid</tt>, and <tt class="docutils literal">PmZip</tt>,
+transformed, <tt class="docutils literal">PmZipLen</tt> bytes. Entries can have an
+<tt class="docutils literal">IncludeCondition</tt>, which may read the copy's own values or the
+including container's; a member a copy may lack is an <tt class="docutils literal">Option</tt> in
+Rust, <tt class="docutils literal">None</tt> in Python when absent, and in C has a <tt class="docutils literal">has_&lt;member&gt;</tt>
+flag beside it, and is described as <tt class="docutils literal">none</tt> when absent. In the demo,
+each <tt class="docutils literal">CcEntry</tt> in <tt class="docutils literal">CondCopies</tt> has <tt class="docutils literal">CcExtra</tt> when its <tt class="docutils literal">CcFlag</tt>
+is 1 and <tt class="docutils literal">CcBonus</tt> when the packet's <tt class="docutils literal">CcMode</tt> is 2. Transformed
+data an <tt class="docutils literal">IncludeCondition</tt> holds is refused in a copy. An entry can take its size or count from an
+earlier entry of the same copy, as the demo's <tt class="docutils literal">RecordElement</tt> takes
+<tt class="docutils literal">RecData</tt>'s from <tt class="docutils literal">RecLen</tt>, or from a value the including container
+decodes before the copies; and the criteria of the container's bases can
+read such values too. In the demo, <tt class="docutils literal">OuterA</tt> and <tt class="docutils literal">OuterB</tt> both
+repeat <tt class="docutils literal">OutEntry</tt>, whose <tt class="docutils literal">OutVal</tt> is <tt class="docutils literal">OutScale</tt> bytes and whose
+base requires <tt class="docutils literal">OutTag</tt> to equal <tt class="docutils literal">OutScale</tt>; each reads its own
+packet's <tt class="docutils literal">OutScale</tt>, and both hold their copies in one struct. A copy
+that breaks a criterion other than a comparison of one of its values
+with a constant fails with <tt class="docutils literal">Mismatch</tt> without saying which copy. Gaps
+that locations leave are written as zeros. A <tt class="docutils literal">containerStart</tt>
+location is relative to the start of each copy.</p>
 <p><strong>Container sizes.</strong> A <tt class="docutils literal">BinaryEncoding</tt> with a fixed <tt class="docutils literal">SizeInBits</tt> on
 a container (other than one with a <tt class="docutils literal">BaseContainer</tt>) makes it take
 exactly that many bits. The bits its entries leave are padding:
@@ -4246,16 +4270,13 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>Repeated containers decoded as copies of the container rather than
-as an aggregate of its entries, which would allow in them an
-<tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included
-container or transformed data whose size varies, a location that
-other values give or that is relative to another container's start
-or after a value whose size varies, entries that overlap, a value
-in segments, and an entry an aggregate can't hold; and a size or
-count that an assignment in one fixes, where the value assigned
-isn't a whole, non-negative integer within the largest the size or
-count may be. Large.</li>
+<li>In a repeated container: a location from the end of the packet
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-unsized-container:packet-end</span></tt>); transformed
+data that an <tt class="docutils literal">IncludeCondition</tt> holds; and a size or count that
+an assignment in one fixes, where the value assigned isn't a whole,
+non-negative integer within the largest the size or count may be.
+Medium: each copy is decoded by its entries already; these need
+only how the entries are placed and checked to change.</li>
 <li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
 input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
 data, a time, an array or an aggregate, an input that is the raw
@@ -4636,13 +4657,15 @@ transformed binary data (<a class="reference external" href="xtce-issues.html#un
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
 packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
-Yamcs does, and doesn't check them when decoding.</p>
+Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">unused-bits:check</span></tt> checks that they are zero.</p>
 </li>
 <li><p id="reading-undefined-7"><strong>Containers that don't end on an octet boundary</strong> (<a class="reference external" href="xtce-issues.html#undefined-7">undefined 7</a>).
 tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.</p>
 </li>
 <li><p id="reading-undefined-8"><strong>Overlapping entries</strong> (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). tcs-xtce writes entries in
-order, so a later one overwrites.</p>
+order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap:refuse</tt>
+refuses them.</p>
 </li>
 <li><p id="reading-undefined-9"><strong>A value outside any container</strong> (<a class="reference external" href="xtce-issues.html#undefined-9">undefined 9</a>). The run-time codec
 encodes one as a container holding only it, from bit 0, padded with
@@ -4762,7 +4785,7 @@ container's start to the field; with <tt class="docutils literal"><span class="p
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
-<li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>).
+<li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
 tcs-xtce: the field holds the value's low bits, with zeros above them.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
@@ -4937,7 +4960,8 @@ example shows: the bit order applies within each byte.</p>
 <li><p id="reading-ambiguous-3"><tt class="docutils literal">FixedValueEntry</tt> <strong>values</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). tcs-xtce reads the
 value as a big-endian number and keeps its low <tt class="docutils literal">sizeInBits</tt> bits, so
 <tt class="docutils literal">A5</tt> in 4 bits is <tt class="docutils literal">5</tt>; a value with fewer bits than its size gets
-leading zeros.</p>
+leading zeros, or with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-short:refuse</span></tt> is
+refused.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
 elements and aggregate members with no padding between them, as every
@@ -5023,7 +5047,9 @@ the one chosen, as an empty definition.</p>
 <ol class="arabic simple">
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
-warning and the character set's order is used; <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
+warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">charset-byte-order:byte-order</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
+<tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
 <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
 gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">byte-order-mark:big-endian</span></tt> writes them big
 endian), read in the order the mark gives, and refused without one.</p>
@@ -5389,6 +5415,12 @@ reference with <tt class="docutils literal">:</tt> names nothing, which is a mis
 72</a>). tcs-xtce follows the XTCE 1.3 schema: an argument type and a
 parameter type may share a name.</p>
 </li>
+<li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). tcs-xtce follows the Element Description: the
+string is its whole field, zeros too, and a shorter one is written
+followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends it at its
+first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -5508,7 +5540,7 @@ checked.</td>
 <tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element
 Description (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser
 read it; a shorter string is written followed by zeros, as Yamcs
-writes it.</td>
+writes it (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">zero</tt></td>

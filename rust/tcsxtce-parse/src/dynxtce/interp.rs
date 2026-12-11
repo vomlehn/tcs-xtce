@@ -14,9 +14,10 @@ use std::sync::Arc;
 use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{
-    walk, CalCase, Calibrator, Check, Count, Criterion, DynSize, Encoding,
-    Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num,
-    Order, PathStep, Records, Require, Spec, Term, Transform, VType,
+    copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
+    CopyBody, CopyField, Count, Criterion, DynSize, Encoding, Expr, Fixed,
+    Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order, PathStep,
+    Records, Require, Spec, Term, Transform, VType,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -145,6 +146,39 @@ pub enum Val {
     /// An array's elements, and how many of them it holds: the storage
     /// past them is kept for a later array with more.
     Arr(Vec<Val>, usize),
+    /// A member that a copy of a repeated container may lack, which an
+    /// IncludeCondition holds: its storage, made with the copy's, and
+    /// whether it holds a value.
+    Maybe(Box<Val>, bool),
+}
+
+impl Val {
+    /// Gives the value a member holds.
+    ///
+    /// # Returns
+    ///
+    /// The value itself, or for one a copy may lack, what it holds; `None`
+    /// if it holds nothing.
+    pub fn held(&self) -> Option<&Val> {
+        match self {
+            Val::Maybe(v, true) => Some(v),
+            Val::Maybe(_, false) => None,
+            v => Some(v),
+        }
+    }
+
+    /// Gives the value a member holds, to change.
+    ///
+    /// # Returns
+    ///
+    /// As [`Val::held`] gives it.
+    pub fn held_mut(&mut self) -> Option<&mut Val> {
+        match self {
+            Val::Maybe(v, true) => Some(v),
+            Val::Maybe(_, false) => None,
+            v => Some(v),
+        }
+    }
 }
 
 /// Why a packet couldn't be decoded or encoded: the runtime's error,
@@ -1364,9 +1398,6 @@ pub struct Bufs {
     pub wire: Vec<u8>,
     /// The text of a boolean encoded as a string.
     pub text: String,
-    /// Buffers for the transformed data of repeated containers, one for
-    /// each held inside another.
-    pub xforms: Vec<Vec<u8>>,
 }
 
 /// Reads one value into its storage, which keeps the room it has.
@@ -1491,23 +1522,7 @@ fn read_plain(
             if !matches!(dst, Val::Agg(_)) {
                 *dst = template(vt);
             }
-            let Some(x) = &e.transform else {
-                return read_members(r, e, dst, vals, bufs);
-            };
-            // The members are read from what the transform makes of its
-            // bytes.
-            let mut buf = bufs.xforms.pop().unwrap_or_default();
-            buf.clear();
-            buf.resize(x.cap.max(0) as usize, 0);
-            let got = (|| {
-                let f = binary_from(&x.decode, vals)?;
-                let raw = Some(x.raw as usize);
-                let n = r.binary_from(f.f, raw, &mut buf[..], F)?;
-                let mut t = BitReader::new(&buf[..n]);
-                read_members(&mut t, e, dst, vals, bufs)
-            })();
-            bufs.xforms.push(buf);
-            got
+            read_members(r, e, dst, vals, bufs)
         }
         Encoding::Array(e) => {
             let n = count_of(&e.count, vals, inner)? as usize;
@@ -1721,21 +1736,10 @@ fn read_members(
     let Val::Agg(ms) = dst else {
         unreachable!("an aggregate")
     };
-    let start = r.position();
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
-        if m.skip != 0 {
-            r.pad(m.skip as usize, F)?;
-        }
         let (done, rest) = ms.split_at_mut(i);
         read_into(r, &m.vtype, &mut rest[0], vals, (&e.members, done), bufs)?;
-    }
-    if e.pad != 0 {
-        r.pad(e.pad as usize, F)?;
-    }
-    if let Some(s) = &e.size {
-        let n = count_of(s, vals, (&e.members, &ms[..]))?;
-        r.pad_to(start + n as usize, F)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -1776,6 +1780,7 @@ fn lean(v: &mut Val, room: usize) {
                 lean(e, room);
             }
         }
+        Val::Maybe(b, _) => lean(b, room),
         _ => {}
     }
 }
@@ -1880,6 +1885,9 @@ pub fn template(vt: &VType) -> Val {
                     // What a copy is fixed at, which it always holds.
                     if let Some(f) = &m.fixed {
                         lit_assign(&mut v, &m.vtype, &f.value);
+                    }
+                    if m.optional {
+                        v = Val::Maybe(Box::new(v), false);
                     }
                     v
                 })
@@ -2056,7 +2064,116 @@ pub fn fresh(v: &Val) -> Val {
         }
         Val::Agg(ms) => Val::Agg(ms.iter().map(fresh).collect()),
         Val::Arr(es, n) => Val::Arr(es.iter().map(fresh).collect(), *n),
+        Val::Maybe(b, p) => Val::Maybe(Box::new(fresh(b)), *p),
         x => x.clone(),
+    }
+}
+
+/// Fills the storage of a copy of a repeated container with the values
+/// its entries decoded.
+///
+/// # Arguments
+///
+/// * `dst`    - The copy's storage, an aggregate.
+/// * `fields` - Where each of its members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+fn gather(dst: &mut Val, fields: &[CopyField], vals: &Values, recs: &Records) {
+    let Val::Agg(ms) = dst else {
+        unreachable!("a copy is an aggregate")
+    };
+    for (m, f) in ms.iter_mut().zip(fields) {
+        // A member a copy may lack holds a value if its entries gave one.
+        let there = match f {
+            CopyField::Value(lc) => vals.val(lc.get(recs).id).is_some(),
+            CopyField::Members(fs) => fields_there(fs, vals, recs),
+        };
+        let m = match m {
+            Val::Maybe(b, p) => {
+                *p = there;
+                if !there {
+                    continue;
+                }
+                &mut **b
+            }
+            m => m,
+        };
+        match f {
+            CopyField::Value(lc) => {
+                if let Some(v) = vals.val(lc.get(recs).id) {
+                    assign(m, v);
+                }
+            }
+            CopyField::Members(fs) => gather(m, fs, vals, recs),
+        }
+    }
+}
+
+/// Says whether the entries of a copy of a repeated container gave any of
+/// the values of some of its members.
+///
+/// # Arguments
+///
+/// * `fields` - Where each of the members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// Whether they gave one.
+fn fields_there(fields: &[CopyField], vals: &Values, recs: &Records) -> bool {
+    fields.iter().any(|f| match f {
+        CopyField::Value(lc) => vals.val(lc.get(recs).id).is_some(),
+        CopyField::Members(fs) => fields_there(fs, vals, recs),
+    })
+}
+
+/// Makes the values of a copy of a repeated container's entries absent,
+/// before its entries are decoded, so that none is left from the copy
+/// before.
+///
+/// # Arguments
+///
+/// * `fields` - Where each of the copy's members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+fn clear_fields(fields: &[CopyField], vals: &mut Values, recs: &Records) {
+    for f in fields {
+        match f {
+            CopyField::Value(lc) => vals.absent(lc.get(recs).id),
+            CopyField::Members(fs) => clear_fields(fs, vals, recs),
+        }
+    }
+}
+
+/// Gives the values a copy of a repeated container's entries encode the
+/// values of its members.
+///
+/// # Arguments
+///
+/// * `src`    - The copy, an aggregate.
+/// * `fields` - Where each of its members is among the values.
+/// * `vals`   - The values.
+/// * `recs`   - The records of the model.
+fn scatter(src: &Val, fields: &[CopyField], vals: &mut Values, recs: &Records) {
+    let Val::Agg(ms) = src else {
+        unreachable!("a copy is an aggregate")
+    };
+    for (m, f) in ms.iter().zip(fields) {
+        // A member the copy lacks: its entries' values are absent.
+        let Some(m) = m.held() else {
+            clear_fields(std::slice::from_ref(f), vals, recs);
+            continue;
+        };
+        match f {
+            CopyField::Value(lc) => {
+                let id = lc.get(recs).id;
+                let mut x = vals.take(id);
+                assign(&mut x, m);
+                vals.put(id, x);
+            }
+            CopyField::Members(fs) => scatter(m, fs, vals, recs),
+        }
     }
 }
 
@@ -2080,6 +2197,12 @@ pub fn assign(dst: &mut Val, src: &Val) {
         }
         (Val::Agg(d), Val::Agg(s)) if d.len() == s.len() => {
             for (d, s) in d.iter_mut().zip(s) {
+                assign(d, s);
+            }
+        }
+        (Val::Maybe(d, dp), Val::Maybe(s, sp)) => {
+            *dp = *sp;
+            if *sp {
                 assign(d, s);
             }
         }
@@ -2410,7 +2533,8 @@ fn reach<'v, 't>(
                 let Val::Agg(ms) = v else {
                     unreachable!("an aggregate value")
                 };
-                v = &ms[i];
+                // A member a copy lacks has nothing to reach.
+                v = ms[i].held().ok_or(PacketError::Missing { field: F })?;
                 vt = &e.members[i].vtype;
             }
             PathStep::Index(ix) => {
@@ -2991,39 +3115,6 @@ pub struct Plan {
     /// The Mark each transformed container starts at, and the most bytes
     /// of its items.
     transforms: Vec<(usize, usize)>,
-    /// The most bytes of a repeated container's transformed data.
-    xform_cap: usize,
-    /// The most repeated containers with transforms inside each other.
-    xform_depth: usize,
-}
-
-/// Gives how many repeated containers with transforms a type holds
-/// inside each other, and the most bytes of their transformed data.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// The depth and the bytes.
-pub(crate) fn xform_nesting(vt: &VType) -> (usize, usize) {
-    match &vt.enc {
-        Encoding::Aggregate(e) => {
-            let (mut d, mut c) = (0, 0);
-            for m in &e.members {
-                let (md, mc) = xform_nesting(&m.vtype);
-                d = d.max(md);
-                c = c.max(mc);
-            }
-            match &e.transform {
-                Some(x) => (d + 1, c.max(x.cap.max(0) as usize)),
-                None => (d, c),
-            }
-        }
-        Encoding::Array(e) => xform_nesting(&e.elem),
-        _ => (0, 0),
-    }
 }
 
 /// What the interpreter knows of a node.
@@ -3142,8 +3233,6 @@ impl Plan {
                 model: None,
             },
             transforms: Vec::new(),
-            xform_cap: 0,
-            xform_depth: 0,
         };
         for h in hooks {
             p.register(&h.get(recs).name);
@@ -3158,32 +3247,6 @@ impl Plan {
                 .map(|c| p.register(&format!("{}: {}", m.key, c.text(recs))))
                 .collect();
             p.criteria_ids.insert(m.key.clone(), ids);
-            for it in walk(&m.items, true, recs) {
-                match it {
-                    Item::Transform(t) => {
-                        let t = t.get(recs);
-                        p.register(&t.name);
-                        p.transforms
-                            .push((t.start as usize, t.cap.max(0) as usize));
-                    }
-                    Item::Require(r) => {
-                        p.register(&r.container);
-                        let id =
-                            p.register(&format!("{}: {}", r.container, r.text));
-                        p.mismatch_ids
-                            .entry(r.container.clone())
-                            .or_default()
-                            .insert(r.text.clone(), id);
-                    }
-                    Item::Fill(f) => {
-                        p.register(&f.container);
-                    }
-                    Item::Segment(g) => {
-                        p.register(&g.get(recs).local.get(recs).name);
-                    }
-                    _ => {}
-                }
-            }
             // An abstract node is refused for what the program asks of
             // it, not for what its definition says: it isn't placed.
             let at = places.get(&n.index()).map_or("", String::as_str);
@@ -3205,32 +3268,72 @@ impl Plan {
                 }),
             };
             p.nodes.insert(n.index(), info);
-            each_value(
-                &m.items,
-                &mut |l| {
-                    let l = l.get(recs);
-                    p.register(&l.name);
-                    let vt = l.vt();
-                    let id = l.id as usize;
-                    let (d, c) = xform_nesting(&vt);
-                    p.xform_depth = p.xform_depth.max(d);
-                    p.xform_cap = p.xform_cap.max(c);
-                    p.templates[id] = template(&vt);
-                    p.register_copy_checks(&vt);
-                    // A raw value a comparison reads is read too.
-                    if calibrated(&vt)
-                        || l.raw.is_some()
-                        || !l.raw_members.is_empty()
-                    {
-                        let rt = Arc::new(raw_type(&vt));
-                        p.raw_templates[id] = template(&rt);
-                        p.raw_types[id] = Some(rt);
-                    }
-                },
-                recs,
-            );
+            p.register_items(&m.items, recs);
         }
         p
+    }
+
+    /// Numbers the names errors about some items can be about, and makes
+    /// the storage of their values, those of the copies of repeated
+    /// containers among them too.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `recs`  - The records of the model.
+    fn register_items(&mut self, items: &[Item], recs: &Records) {
+        for it in walk(items, true, recs) {
+            match it {
+                Item::Transform(t) => {
+                    let t = t.get(recs);
+                    self.register(&t.name);
+                    self.transforms
+                        .push((t.start as usize, t.cap.max(0) as usize));
+                }
+                Item::Require(r) => {
+                    self.register(&r.container);
+                    let id =
+                        self.register(&format!("{}: {}", r.container, r.text));
+                    self.mismatch_ids
+                        .entry(r.container.clone())
+                        .or_default()
+                        .insert(r.text.clone(), id);
+                }
+                Item::Fill(f) => {
+                    self.register(&f.container);
+                }
+                Item::Segment(g) => {
+                    self.register(&g.get(recs).local.get(recs).name);
+                }
+                _ => {}
+            }
+        }
+        each_value(
+            items,
+            &mut |l| {
+                let l = l.get(recs);
+                self.register(&l.name);
+                let vt = l.vt();
+                let id = l.id as usize;
+                self.templates[id] = template(&vt);
+                self.register_copy_checks(&vt);
+                // A repeated container's copies, decoded by their entries.
+                if let Some((e, _, body)) = copy_parts(&vt) {
+                    self.register(&e.elem.key);
+                    self.register_items(&body.items, recs);
+                }
+                // A raw value a comparison reads is read too.
+                if calibrated(&vt)
+                    || l.raw.is_some()
+                    || !l.raw_members.is_empty()
+                {
+                    let rt = Arc::new(raw_type(&vt));
+                    self.raw_templates[id] = template(&rt);
+                    self.raw_types[id] = Some(rt);
+                }
+            },
+            recs,
+        );
     }
 
     /// Numbers a name an error can be about, once.
@@ -3790,9 +3893,6 @@ impl Workspace {
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
                 text: String::with_capacity(4 * wire + 8),
-                xforms: (0..p.xform_depth)
-                    .map(|_| Vec::with_capacity(p.xform_cap))
-                    .collect(),
             },
             tbufs: {
                 let mut t = vec![Vec::new(); p.size];
@@ -3909,6 +4009,9 @@ impl Dec<'_, '_, '_> {
     fn value(&mut self, l: &Local, assembled: i64) -> CodecResult<()> {
         let vt = l.vt();
         let id = l.id;
+        if let Some(parts) = copy_parts(&vt) {
+            return self.copies(l, parts);
+        }
         if l.checksum {
             self.ws.sums[id as usize] = self.r.position();
         }
@@ -3983,6 +4086,98 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
+        Ok(())
+    }
+
+    /// Reads a list of copies of a repeated container, each by the
+    /// copy's entries, into its storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The list's Local.
+    /// * `parts` - Its encoding, as [`copy_parts`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// The runtime's, or Mismatch if a copy's criteria don't hold.
+    fn copies(
+        &mut self,
+        l: &Local,
+        parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
+    ) -> CodecResult<()> {
+        let (e, _, _) = parts;
+        let n = count_of(&e.count, &self.ws.vals, OUTER)
+            .map_err(at(self.plan, &l.name))? as usize;
+        let mut x = self.ws.vals.take(l.id);
+        if !matches!(x, Val::Arr(..)) {
+            x = template(&l.vt());
+        }
+        match self.copies_into(&mut x, n, parts) {
+            Ok(()) => {
+                self.ws.vals.put(l.id, x);
+                Ok(())
+            }
+            Err(err) => {
+                if let PacketError::Mismatch { .. } = err.error {
+                    // A copy that breaks its criteria: kept, so that the
+                    // error can show it.
+                    let ws = &mut *self.ws;
+                    ws.fault =
+                        copy_fault(self.plan, l.id, &l.vt(), &x, &ws.vals);
+                    if ws.fault.is_some() {
+                        ws.vals.put(l.id, x);
+                        return Err(at(self.plan, &l.name)(err.error));
+                    }
+                }
+                self.ws.vals.restore(l.id, x);
+                Err(err)
+            }
+        }
+    }
+
+    /// Reads copies of a repeated container into a list's storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`     - The list's storage.
+    /// * `n`     - How many copies.
+    /// * `parts` - Its encoding, as [`copy_parts`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Dec::copies`]'.
+    fn copies_into(
+        &mut self,
+        x: &mut Val,
+        n: usize,
+        parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
+    ) -> CodecResult<()> {
+        let (e, _, body) = parts;
+        let Val::Arr(es, used) = x else {
+            unreachable!("a list")
+        };
+        // Room for the most copies its count allows was made with the
+        // storage.
+        while es.len() < n {
+            es.push(template(&e.elem));
+        }
+        *used = n;
+        let where_ = e.elem.key.as_str();
+        for (i, c) in es.iter_mut().take(n).enumerate() {
+            if i > 0 && !matches!(e.gap, Count::Int(0)) {
+                let gap = count_of(&e.gap, &self.ws.vals, OUTER)
+                    .map_err(at(self.plan, where_))?;
+                self.r.skip(gap, F).map_err(at(self.plan, where_))?;
+            }
+            clear_fields(&body.fields, &mut self.ws.vals, self.plan.recs());
+            let got = self.items(&body.items, where_);
+            gather(c, &body.fields, &self.ws.vals, self.plan.recs());
+            if got.is_err() {
+                // The copies so far, the last as far as it was read.
+                *used = i + 1;
+                return got;
+            }
+        }
         Ok(())
     }
 
@@ -5010,25 +5205,8 @@ fn write_plain(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             copy_checks(e, v, vals)?;
-            // A transform is of the members written.
-            let t = w.position();
             for (m, x) in e.members.iter().zip(ms) {
-                if m.skip != 0 {
-                    w.zeros(m.skip as usize)?;
-                }
                 write_val(w, &m.vtype, x, vals, (&e.members, ms))?;
-            }
-            if e.pad != 0 {
-                w.zeros(e.pad as usize)?;
-            }
-            if let Some(s) = &e.size {
-                let n = count_of(s, vals, (&e.members, ms))?;
-                w.zeros_to(t + n as usize, F)?;
-            }
-            if let Some(x) = &e.transform {
-                let f = binary_to(&x.encode, vals)?;
-                let raw = x.raw as usize;
-                w.transform(t, f.f, Some(raw), raw, F)?;
             }
             Ok(())
         }
@@ -5518,6 +5696,10 @@ impl Enc<'_, '_> {
                     let l = v.local.get(self.plan.recs());
                     let vt = l.vt();
                     let i = l.id as usize;
+                    if let Some(parts) = copy_parts(&vt) {
+                        self.copies(&l, parts)?;
+                        continue;
+                    }
                     if l.computed() {
                         self.ws.computed[i] = self.w.position();
                         let Encoding::Int(e) = &vt.enc else {
@@ -5544,6 +5726,51 @@ impl Enc<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// Writes a list of copies of a repeated container, each by the copy's
+    /// entries.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The list's Local.
+    /// * `parts` - Its encoding, as [`copy_parts`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// BadSize if the list's length isn't its count, the runtime's, or
+    /// Mismatch if a copy's criteria don't hold.
+    fn copies(
+        &mut self,
+        l: &Local,
+        parts: (&ArrayEnc, &AggregateEnc, &CopyBody),
+    ) -> CodecResult<()> {
+        let (e, _, body) = parts;
+        let fail = at(self.plan, &l.name);
+        // The list, out of the values while its copies' values are set.
+        let list = self.ws.vals.take(l.id);
+        let got = (|| {
+            let Val::Arr(all, used) = &list else {
+                return Err(fail(unset(l)));
+            };
+            let n = count_of(&e.count, &self.ws.vals, OUTER).map_err(&fail)?;
+            if *used != n as usize {
+                return Err(fail(PacketError::BadSize { field: F }));
+            }
+            let where_ = e.elem.key.as_str();
+            for (i, c) in all[..*used].iter().enumerate() {
+                if i > 0 && !matches!(e.gap, Count::Int(0)) {
+                    let gap = count_of(&e.gap, &self.ws.vals, OUTER)
+                        .map_err(at(self.plan, where_))?;
+                    self.w.skip(gap, F).map_err(at(self.plan, where_))?;
+                }
+                scatter(c, &body.fields, &mut self.ws.vals, self.plan.recs());
+                self.items(&body.items, where_)?;
+            }
+            Ok(())
+        })();
+        self.ws.vals.put(l.id, list);
+        got
     }
 
     /// Writes the entries of a node's bases and then its own.
@@ -5786,7 +6013,10 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
                 }
                 out.push_str(&m.ident);
                 out.push('=');
-                describe(&m.vtype, x, out);
+                match x.held() {
+                    Some(x) => describe(&m.vtype, x, out),
+                    None => out.push_str("none"),
+                }
             }
             out.push('}');
         }

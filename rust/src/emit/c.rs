@@ -10,6 +10,7 @@
 //!
 //! The text is written before layout: the command line wraps it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -17,19 +18,20 @@ use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc, Band,
-    CalCase, Calibrator, Check, ContextCal, Count, Criterion, Custom, Dfa,
-    DynSize, Encoding, Fill, Fixed, Hook, Index, Input, Item, Kind, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Segment, Spec,
-    Stream, TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
+    stream_functions, walk, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
+    ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Index, Input,
+    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
+    NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
-    element_is, guarded, kept_raws, walk_read, walk_write, At, KeepAt,
-    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteItems,
-    WriteSegment, WriteSource, WriteValue,
+    element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
+    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies,
+    WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
@@ -1409,7 +1411,7 @@ impl<'m> CEmitter<'m> {
         let mut seen: HashSet<usize> = HashSet::new();
         let mut out = Vec::new();
         for n in &self.cx.m.nodes {
-            for it in walk(&n.all_items(recs), true, recs) {
+            for it in walk_copies(&n.all_items(recs), recs) {
                 if let Item::Value(v) = it {
                     for vt in tree(v.local.get(recs).vt()) {
                         if seen.insert(addr::<VType>(&vt)) {
@@ -1565,6 +1567,16 @@ impl<'m> CEmitter<'m> {
                     self.line(&format!("typedef struct {name} {{"), 0);
                     // A member a copy is fixed at is no member of it.
                     for m in e.members.iter().filter(|m| m.fixed.is_none()) {
+                        if m.optional {
+                            self.line(
+                                &format!(
+                                    "bool has_{}; /* whether the copy has \
+                                     it (its include condition holds) */",
+                                    m.ident
+                                ),
+                                1,
+                            );
+                        }
                         self.line(
                             &format!(
                                 "{} {}; /* {} ({}) */",
@@ -2297,37 +2309,6 @@ impl<'m> CEmitter<'m> {
     ) {
         let cx = self.cx;
         match &vt.enc {
-            Encoding::Aggregate(e) if e.transform.is_some() => {
-                // Read the members from what the transform makes of its
-                // bytes.
-                let x = e.transform.as_ref().expect("a transform");
-                let d = depth + 1;
-                self.line("{", depth);
-                self.line(&format!("size_t k{d};"), d);
-                self.line(&format!("uint8_t t{d}[{}];", x.cap), d);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, true, {}, \
-                         t{d}, {}, {f}, &k{d}));",
-                        cx.transform_hook(x.decode.as_ref()),
-                        x.raw,
-                        x.cap
-                    ),
-                    d,
-                );
-                self.line(
-                    &format!(
-                        "xtce_pk_reader s{d} = xtce_pk_reader_init(t{d}, k{d}, \
-                         r->err);"
-                    ),
-                    d,
-                );
-                self.line(&format!("xtce_pk_reader* rr{d} = r;"), d);
-                self.line(&format!("r = &s{d};"), d);
-                self.read_value(&untransformed(vt), dst, f, d, r);
-                self.line(&format!("r = rr{d};"), d);
-                self.line("}", depth);
-            }
             Encoding::Aggregate(e) => {
                 self.read_aggregate(e, dst, f, depth, r);
             }
@@ -2576,25 +2557,7 @@ impl<'m> CEmitter<'m> {
             size: &size,
             place: r.place,
         };
-        let outer = depth;
-        let depth = if e.size.is_some() {
-            // Where the copy starts, which its size counts from.
-            self.line("{", outer);
-            self.line(&format!("size_t st{outer} = r->pos;"), outer + 1);
-            outer + 1
-        } else {
-            outer
-        };
         for m in &e.members {
-            if m.skip != 0 {
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));",
-                        m.skip
-                    ),
-                    depth,
-                );
-            }
             let Some(fx) = &m.fixed else {
                 self.in_member(&m.ident, |me| {
                     me.read_value(
@@ -2617,33 +2580,9 @@ impl<'m> CEmitter<'m> {
             self.require(&fx.check, &|_| Acc::new(&v), "r->err", d);
             self.line("}", depth);
         }
-        if e.pad != 0 {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, {}, {f}));", e.pad),
-                depth,
-            );
-        }
-        if let Some(s) = &e.size {
-            let n = self.amount(
-                &Amount::count(s),
-                "r->err",
-                f,
-                inner,
-                depth,
-                false,
-                &mut 0,
-            );
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_pad_to(r, st{outer} + {n}, {f}));"
-                ),
-                depth,
-            );
-            self.line("}", outer);
-        }
         for c in &e.checks {
             // A repeated container's own criteria, on each copy.
-            self.require(c, &|_| Acc::new(dst), "r->err", outer);
+            self.require(c, &|_| Acc::new(dst), "r->err", depth);
         }
     }
 
@@ -3175,26 +3114,6 @@ impl<'m> CEmitter<'m> {
             )
         };
         match &vt.enc {
-            Encoding::Aggregate(e) if e.transform.is_some() => {
-                // Write the members, then what the transform makes of them.
-                let t = e.transform.as_ref().expect("a transform");
-                let d = depth + 1;
-                self.line("{", depth);
-                self.line(&format!("size_t t{d} = w->pos;"), d);
-                self.write_value(&untransformed(vt), x, f, d, r, None);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_transform(w, t{d}, {}, \
-                         true, {}, {}, {f}));",
-                        cx.transform_hook(t.encode.as_ref()),
-                        t.raw,
-                        t.raw
-                    ),
-                    d,
-                );
-                self.line("}", depth);
-                return;
-            }
             Encoding::Aggregate(e) => {
                 let size = |d: &DynSize| match &d.member {
                     Some(m) if !m.is_empty() => format!("{x}.{m}"),
@@ -3207,28 +3126,7 @@ impl<'m> CEmitter<'m> {
                 for c in &e.checks {
                     self.require(c, &|_| Acc::new(x), "w->err", depth);
                 }
-                let outer = depth;
-                let depth = if e.size.is_some() {
-                    // Where the copy starts, which its size counts from.
-                    self.line("{", outer);
-                    self.line(
-                        &format!("size_t st{outer} = w->pos;"),
-                        outer + 1,
-                    );
-                    outer + 1
-                } else {
-                    outer
-                };
                 for m in &e.members {
-                    if m.skip != 0 {
-                        self.line(
-                            &format!(
-                                "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                                m.skip
-                            ),
-                            depth,
-                        );
-                    }
                     // What a copy is fixed at is written, not a member.
                     match &m.fixed {
                         Some(fx) => self.write_value(
@@ -3250,34 +3148,6 @@ impl<'m> CEmitter<'m> {
                             )
                         }),
                     }
-                }
-                if e.pad != 0 {
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_zeros(w, {}));",
-                            e.pad
-                        ),
-                        depth,
-                    );
-                }
-                if let Some(s) = &e.size {
-                    let n = self.amount(
-                        &Amount::count(s),
-                        "w->err",
-                        f,
-                        inner,
-                        depth,
-                        false,
-                        &mut 0,
-                    );
-                    self.line(
-                        &format!(
-                            "XTCE_PK_TRY(xtce_pk_write_zeros_to(w, st{outer} + \
-                             {n}, {f}));"
-                        ),
-                        depth,
-                    );
-                    self.line("}", outer);
                 }
                 return;
             }
@@ -4525,6 +4395,49 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes the statements putting the values a copy of a repeated
+    /// container's entries decoded in the copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The copy's aggregate type.
+    /// * `fields` - Where each of its members is among the values.
+    /// * `dst`    - The C expression for the copy.
+    /// * `depth`  - The indentation level.
+    fn copy_members(
+        &mut self,
+        vt: &VType,
+        fields: &[CopyField],
+        dst: &str,
+        depth: usize,
+    ) {
+        let Encoding::Aggregate(a) = &vt.enc else {
+            unreachable!("a copy is an aggregate")
+        };
+        for (m, f) in a.members.iter().zip(fields) {
+            // A member the copy is fixed at is no field.
+            if m.fixed.is_some() {
+                continue;
+            }
+            let at = format!("{dst}.{}", m.ident);
+            match f {
+                CopyField::Value(lc) => {
+                    let id = self.cx.local(lc).id;
+                    self.line(&format!("{at} = v{id};"), depth);
+                    if m.optional {
+                        self.line(
+                            &format!("{dst}.has_{} = h{id};", m.ident),
+                            depth,
+                        );
+                    }
+                }
+                CopyField::Members(fs) => {
+                    self.copy_members(&m.vtype, fs, &at, depth)
+                }
+            }
+        }
+    }
+
     /// Gives where a value puts its raw value, when it keeps one.
     ///
     /// # Arguments
@@ -4819,7 +4732,12 @@ impl<'m> CEmitter<'m> {
             where_,
             nested: false,
         };
-        walk_write(&mut CWrite { e: self, n, names }, n, recs, items, &at);
+        let mut w = CWrite {
+            e: self,
+            n,
+            names: Cow::Borrowed(names),
+        };
+        walk_write(&mut w, n, recs, items, &at);
     }
 
     /// Writes the statements writing a value: a field, a computed size or
@@ -6873,11 +6791,25 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                    if m.optional {
+                        self.line(
+                            &format!(
+                                "if (!{x}.has_{}) xtce_pk_text_puts(t, \
+                                 \"none\"); else {{",
+                                m.ident
+                            ),
+                            depth,
+                        );
+                    }
+                    let d = depth + m.optional as usize;
                     self.describe_value(
                         &m.vtype,
                         &format!("{x}.{}", m.ident),
-                        depth,
+                        d,
                     );
+                    if m.optional {
+                        self.line("}", depth);
+                    }
                 }
                 self.line("xtce_pk_text_putc(t, '}');", depth);
             }
@@ -7233,24 +7165,6 @@ impl<'m> CEmitter<'m> {
     }
 }
 
-/// Copies an aggregate type without its transform, whose members are read
-/// and written from what the transform makes of its bytes.
-///
-/// # Arguments
-///
-/// * `vt` - The aggregate type.
-///
-/// # Returns
-///
-/// The copy, which shares the members' types.
-fn untransformed(vt: &VType) -> VType {
-    let mut c = vt.clone();
-    if let Encoding::Aggregate(e) = &mut c.enc {
-        e.transform = None;
-    }
-    c
-}
-
 /// Says whether an array has bits between its elements, as the Python's
 /// truth test of its gap does.
 ///
@@ -7530,6 +7444,42 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         self.line("}", at.depth);
     }
 
+    fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let cx = self.cx;
+        let (l, e, depth) = (c.local, c.array, at.depth);
+        let (id, f) = (l.id, cs(&l.name));
+        if c.store == Store::Declare {
+            self.declare_local(l.vt(), &format!("v{id}"), depth);
+        }
+        let n = match &e.count {
+            Count::Int(k) => k.to_string(),
+            Count::Dyn(d) => {
+                let n = format!("n{id}");
+                cx.with_read(|r| self.size_dyn(d, "r->err", &f, r, depth, &n));
+                n
+            }
+        };
+        self.line(&format!("v{id}.len = {n};"), depth);
+        let i = format!("i{id}");
+        self.line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), depth);
+        if has_gap(e) {
+            cx.with_read(|r| self.gap(e, "read", &f, r, &i, depth + 1));
+        }
+        // The copy's own values are in a scope of their own.
+        self.line("{", depth + 1);
+    }
+
+    fn close_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
+        let (l, depth) = (c.local, at.depth);
+        let dst = format!("v{0}.data[i{0}]", l.id);
+        self.copy_members(&c.array.elem, &c.body.fields, &dst, depth + 2);
+        self.line("}", depth + 1);
+        self.line("}", depth);
+        if c.store == Store::Assign {
+            self.line(&format!("h{} = true;", l.id), depth);
+        }
+    }
+
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         // Read its items from what the transform makes of its bytes.
         let cx = self.cx;
@@ -7585,8 +7535,10 @@ pub(super) struct CWrite<'e, 'm> {
     e: &'e mut CEmitter<'m>,
     /// The packet being encoded.
     n: &'m Node,
-    /// The Acc of each of the packet's fields, by Local.
-    names: &'e HashMap<Shared<Local>, Acc>,
+    /// The Acc of each of the packet's fields, by Local, and, while a copy
+    /// of a repeated container is written, of each value of its entries:
+    /// its member of the copy, or what the copy is fixed at.
+    names: Cow<'e, HashMap<Shared<Local>, Acc>>,
 }
 
 impl<'m> CWrite<'_, 'm> {
@@ -7604,7 +7556,7 @@ impl<'m> CWrite<'_, 'm> {
         &mut self,
         f: impl FnOnce(&mut CEmitter<'m>, CRef<'_>) -> T,
     ) -> T {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         let size = |d: &DynSize| cx.size_source(d, &place);
         f(
@@ -7699,7 +7651,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
     }
 
     fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         self.e.require(q, &place, "w->err", at.depth);
     }
@@ -7727,7 +7679,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             );
             self.e.line("{", d);
             self.e.line("xtce_pk_writer* w = &sub;", d + 1);
-            self.e.write_place(self.n, src, self.names, d + 1);
+            self.e.write_place(self.n, src, &self.names, d + 1);
             self.e.line("}", d);
             self.e
                 .line(&format!("s{id} = xtce_pk_segment_bits(b, {total});"), d);
@@ -7761,13 +7713,13 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 );
             }
             WriteValue::Whole(src) => {
-                self.e.write_place(self.n, src, self.names, at.depth)
+                self.e.write_place(self.n, src, &self.names, at.depth)
             }
         }
     }
 
     fn open_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
-        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let recs = cx.recs;
         for lc in &c.positions {
             self.e
@@ -7835,5 +7787,79 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             ),
             depth,
         );
+    }
+
+    fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let cx = self.e.cx;
+        let (l, e, d) = (c.copies.local, c.copies.array, at.depth);
+        let (id, f) = (l.id, cs(&l.name));
+        let acc = cx.place(self.n, c.source.local, &self.names);
+        if let (Source::Field { present: true }, Some(p)) =
+            (&c.source.source, &acc.present)
+        {
+            self.e.line(
+                &format!(
+                    "if (!{p}) return xtce_pk_fail(w->err, \
+                     XTCE_PK_MISSING, {f}, NULL);"
+                ),
+                d,
+            );
+        }
+        let x = acc.expr;
+        self.e.line("{", d);
+        let n = match &e.count {
+            Count::Int(k) => k.to_string(),
+            Count::Dyn(dy) => {
+                let n = format!("n{id}");
+                self.with_write(|me, r| {
+                    me.size_dyn(dy, "w->err", &f, r, d + 1, &n)
+                });
+                n
+            }
+        };
+        self.e.line(
+            &format!(
+                "if ({x}.len != {n}) return xtce_pk_fail(w->err, \
+                 XTCE_PK_BAD_SIZE, {f}, NULL);"
+            ),
+            d + 1,
+        );
+        let i = format!("i{id}");
+        self.e
+            .line(&format!("for (size_t {i} = 0; {i} < {n}; ++{i}) {{"), d + 1);
+        if has_gap(e) {
+            self.with_write(|me, r| me.gap(e, "write", &f, r, &i, d + 2));
+        }
+        let names = self.names.to_mut();
+        for en in &c.entries {
+            let last = en.path.last().expect("a member");
+            let acc = match &last.fixed {
+                Some(fx) => Acc::new(cx.literal(&last.vtype, &fx.value)),
+                None => {
+                    let mut x = format!("{x}.data[{i}]");
+                    for m in &en.path[..en.path.len() - 1] {
+                        x = format!("{x}.{}", m.ident);
+                    }
+                    Acc {
+                        expr: format!("{x}.{}", last.ident),
+                        // One a copy may lack, which an IncludeCondition
+                        // holds.
+                        present: last
+                            .optional
+                            .then(|| format!("{x}.has_{}", last.ident)),
+                    }
+                }
+            };
+            names.insert(en.local, acc);
+        }
+    }
+
+    fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
+        let names = self.names.to_mut();
+        for en in &c.entries {
+            names.remove(&en.local);
+        }
+        self.e.line("}", at.depth + 1);
+        self.e.line("}", at.depth);
     }
 }
