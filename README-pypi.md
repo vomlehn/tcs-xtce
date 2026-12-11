@@ -134,7 +134,7 @@ What the generated code needs:
   the command line, the generated code in each language, and every XTCE
   construct the parser supports.
 * [Not implemented](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#not-implemented): every part of
-  XTCE that tcs-xtce doesn't implement.
+  XTCE that tcs-xtce doesn't implement, ranked by priority.
 * [Issues in the XTCE specifications](https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html): where the
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.

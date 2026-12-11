@@ -4098,14 +4098,15 @@ refuses as unsupported and every one it ignores.</dd>
 </div>
 <div class="section" id="not-implemented">
 <h2><a class="toc-backref" href="#toc-entry-39">Not implemented</a></h2>
-<p>This is every part of XTCE that tcs-xtce doesn't implement. What XTCE
-itself leaves undefined, ambiguous or contradictory isn't here: those
-points have a default reading and, for some, others to choose from (see
-<a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined, ambiguous or contradictory</a> and <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving
-open issues: --resolve-open</a>). Nor are documents that break XTCE's
-rules, such as a duplicated enumeration value or a dangling reference,
-which are refused as wrong rather than as unsupported (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in
-the documents</a>).</p>
+<p>This is every part of XTCE that tcs-xtce doesn't implement. The points
+XTCE itself leaves undefined, ambiguous or contradictory, and the
+reading tcs-xtce gives each, aren't here (see <a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined,
+ambiguous or contradictory</a> and <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues:
+--resolve-open</a>); what is here is what tcs-xtce refuses because it has
+no reading of it yet. Nor are documents that break XTCE's rules, such as
+a duplicated enumeration value or a dangling reference, which are
+refused as wrong rather than as unsupported (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the
+documents</a>).</p>
 <p>Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,
 and writes nothing. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> it leaves out the
@@ -4114,21 +4115,151 @@ rest. The run-time codec (<tt class="docutils literal"><span class="pre">tcsxtce
 bridges) reads a mission the same way. Generated Rust, C and Python are
 made from one model, so each implements the same parts; the bridges add
 no limits of their own.</p>
+<p>The items are in two lists: what XTCE defines well, which can be built
+as XTCE states it, and what lies where XTCE is undefined, incomplete or
+contradictory, which needs a reading first. Each list is ranked by
+priority, from three things:</p>
+<ul class="simple">
+<li>evidence: whether the 60 public XTCE documents that tcs-xtce is tested
+against (<tt class="docutils literal">tests/external</tt>) use the construct where tcs-xtce refuses
+it. A use in a document that loads counts fully; one only in documents
+refused as schema-invalid counts as weak evidence;</li>
+<li>whether it is core: needed to lay out, decode or encode a packet's
+bits (encodings, sizes, locations, containers, calibration, criteria),
+rather than to describe or manage the data;</li>
+<li>cost: small (a day or two), medium (up to a week) or large (a week or
+more, or a change to the algorithm hooks in every language).</li>
+</ul>
+<p>High priority is core and either has evidence or is small; medium is
+core without evidence, or has evidence without being core; low is the
+rest. On the second list, a reading that another implementation already
+gives, and documents rely on, raises an item. The ranking says what to
+build first; it is not a promise to build anything. What isn't a
+codec's work is listed last, not ranked.</p>
+<div class="section" id="features-xtce-defines">
+<h3>Features XTCE defines</h3>
 <dl class="docutils">
-<dt>Types and encodings</dt>
+<dt>High priority</dt>
 <dd><ul class="first last simple">
-<li>A string type's <tt class="docutils literal">restrictionPattern</tt> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>) or
-<tt class="docutils literal">SizeRangeInCharacters</tt>.</li>
+<li>A string size tag of more than 32 bits.</li>
+</ul>
+</dd>
+<dt>Medium priority</dt>
+<dd><ul class="first last simple">
+<li>A fixed binary size that isn't whole bytes.</li>
+<li>Transformed binary data whose size another value gives, and an
+included transformed container whose size varies.</li>
+<li>An aggregate member whose size comes from a <tt class="docutils literal">DiscreteLookupList</tt>
+or from a value other than an earlier member, and a reference from
+inside an aggregate to anything else.</li>
+<li>An <tt class="docutils literal">xs:dateTime</tt> value for a time counted from <tt class="docutils literal">TAI</tt>,
+<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an <tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce
+applies no leap seconds.</li>
+<li>A value in <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments of which one is
+more than 64 bits and not whole bytes, or larger than tcs-xtce's
+largest field.</li>
+<li>Locations (<tt class="docutils literal">LocationInContainerInBits</tt>): from the container's
+end where other values give the distance; and from the end, for an
+included container, for an entry whose size varies or only decoding
+it tells (a terminated string, say), for an entry with an
+<tt class="docutils literal">IncludeCondition</tt>, for one that isn't the last, for a
+<tt class="docutils literal">FixedValueEntry</tt>, <tt class="docutils literal">ArgumentRefEntry</tt> or
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, and for an included container
+without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary. Weak evidence:
+the BogusSAT documents locate entries from the container's end.</li>
+<li>A repeated <tt class="docutils literal">FixedValueEntry</tt>, and a repeated container that has a
+<tt class="docutils literal">BaseContainer</tt> or whose size another value gives.</li>
+<li>Repeated containers decoded as copies of the container rather than
+as an aggregate of its entries, which would allow in them an
+<tt class="docutils literal">IncludeCondition</tt>, criteria on values outside them, an included
+container or transformed data whose size varies, a location that
+other values give or that is relative to another container's start
+or after a value whose size varies, entries that overlap, a value
+in segments, and an entry an aggregate can't hold; and a size or
+count that an assignment in one fixes, where the value assigned
+isn't a whole, non-negative integer within the largest the size or
+count may be. Large.</li>
+<li><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> where the raw value differs from the
+value and is not kept: in an alarm or validity condition, which
+reads the packet's record; on an aggregate's member or an array's
+element; on a value that a transform algorithm decodes; and on an
+integer encoding of more than 64 bits. Weak evidence: the BogusSAT
+documents.</li>
+<li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
+input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
+data, a time, an array or an aggregate, an input that is the raw
+value of a calibrated one, and a constant that isn't a number; the
+same for a <tt class="docutils literal">MathOperationCalibrator</tt>'s operands. Large: the hooks
+change in every language.</li>
+</ul>
+</dd>
+<dt>Low priority</dt>
+<dd><ul class="first last simple">
+<li>A string type's <tt class="docutils literal">SizeRangeInCharacters</tt>. Weak evidence: the
+BogusSAT documents.</li>
+<li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
+in JSON; one of binary data whose size varies; and universal
+character escapes (<tt class="docutils literal">\u</tt>) in a string value.</li>
+<li>Locations from the next entry: where other values give the
+distance, for an entry whose size varies, and for one that is
+located from another.</li>
+<li>A checksum field with an <tt class="docutils literal">IncludeCondition</tt> in transformed data,
+or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments, and a CRC
+wider than 64 bits.</li>
+<li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value the packet
+computes.</li>
+<li>Ignored, with a warning that names each and where it is, as they
+change none of a command's bits and are a commanding system's
+work: a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>,
+<tt class="docutils literal">DefaultSignificance</tt>, <tt class="docutils literal">ContextSignificanceList</tt>,
+<tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
+<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and a <tt class="docutils literal">MetaCommandSet</tt>'s
+<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A reference that would
+resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved. Evidence:
+six documents that load have verifiers or significance, and these
+could be offered as data rather than ignored.</li>
+<li>A <tt class="docutils literal">StringAlarmList</tt> pattern too large to compile.</li>
+<li>A stream <tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
+<tt class="docutils literal">BiPhaseL</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>.</li>
+<li>In the run-time codec, an integer of more than 8192 bits: decoding
+or encoding one fails with <tt class="docutils literal">Unsupported</tt>, and the mission's
+<tt class="docutils literal">unsupported()</tt> lists each such packet in advance.</li>
+</ul>
+</dd>
+</dl>
+</div>
+<div class="section" id="features-where-xtce-is-undefined-incomplete-or-contradictory">
+<h3>Features where XTCE is undefined, incomplete or contradictory</h3>
+<dl class="docutils">
+<dt>High priority</dt>
+<dd><ul class="first last simple">
+<li>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, which the schema allows and
+XTCE gives no meaning (see Binary). Evidence: the Yamcs PUS documents' time type and
+embedded commands, refused in 18 packets of documents that load;
+Yamcs gives it a reading of its own.</li>
+</ul>
+</dd>
+<dt>Medium priority</dt>
+<dd>None yet.</dd>
+<dt>Low priority</dt>
+<dd><ul class="first last simple">
+<li>A string type's <tt class="docutils literal">restrictionPattern</tt> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>), and in a
+<tt class="docutils literal">StringAlarmList</tt>'s <tt class="docutils literal">matchPattern</tt>: backreferences, lookarounds
+and other assertions, POSIX and Unicode classes, a class inside a
+class, class operations, and flags other than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the
+start; XTCE doesn't say which regular expressions these are.</li>
 <li><tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding, which XTCE deprecates
 (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>); give it in the container's
 <tt class="docutils literal">BinaryEncoding</tt>.</li>
+<li>BCD that isn't whole bytes, and packed BCD that isn't whole digits
+(<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</li>
 <li>An <tt class="docutils literal">IntegerDataEncoding</tt> of a 1-bit signed integer (<a class="reference external" href="xtce-issues.html#undefined-21">undefined
-21</a>); BCD that isn't whole bytes; packed BCD that isn't whole
-digits; and a calibrated integer type wider than 64 bits (<a class="reference external" href="xtce-issues.html#undefined-22">undefined
-22</a>).</li>
+21</a>), and a calibrated integer type wider than 64 bits, which the
+run-time codec doesn't run either (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</li>
 <li>A <tt class="docutils literal">FloatDataEncoding</tt> of a size tcs-xtce has no layout for in its
 format, such as the 16-bit <tt class="docutils literal">MILSTD_1750A</tt> that the schema calls a
-vendor's variation (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).</li>
+vendor's variation (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). Weak evidence: a 16-bit
+<tt class="docutils literal">MILSTD_1750A</tt> in the BogusSAT and UnitTest documents.</li>
 <li>A data encoding the type's kind can't take, such as a number held
 as text (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>), and a calibrator on a type that isn't
 numeric.</li>
@@ -4138,49 +4269,31 @@ string size tag of that kind; and under <tt class="docutils literal"><span class
 <span class="pre">little-endian:spp</span></tt>, which ignores <tt class="docutils literal">bitOrder</tt>, a little-endian
 value of more than 64 bits or one whose <tt class="docutils literal">bitOrder</tt> is
 <tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
-<li>A string size tag of more than 32 bits; a binary <tt class="docutils literal">SizeInBits</tt> of
-<tt class="docutils literal"><span class="pre">-1</span></tt> (see Binary), and a fixed
-binary size that isn't whole bytes.</li>
-<li>Transformed binary data whose size another value gives, or whose
-<tt class="docutils literal">bitOrder</tt> is <tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
+<li>Transformed binary data whose <tt class="docutils literal">bitOrder</tt> is
+<tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
 <li>A type of any other kind without a data encoding, and a data
 encoding on a type whose base type has none, which the Element
-Description doesn't allow (Table 4-1).</li>
-<li>A time type without an <tt class="docutils literal">Encoding</tt>; a time held as text or bytes
-with units, a scale or an offset; and an <tt class="docutils literal">xs:dateTime</tt> value for
-a time counted from <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt>, or from an
-<tt class="docutils literal">OffsetFrom</tt>, as tcs-xtce applies no leap seconds.</li>
+Description doesn't allow (Table 4-1); a time type without an
+<tt class="docutils literal">Encoding</tt>; and a time held as text or bytes with units, a scale
+or an offset.</li>
 <li>An array's <tt class="docutils literal">StartingIndex</tt> from a <tt class="docutils literal">DynamicValue</tt>, and more than
 one dimension from one.</li>
-<li>An aggregate member that is an array (see Aggregates), or whose size comes from a
-<tt class="docutils literal">DiscreteLookupList</tt> or from a value other than an earlier
-member; and a reference from inside an aggregate to anything else.</li>
-<li><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> (see Ancillary
-data), a string size from <tt class="docutils literal">_yamcs_ignore</tt> where no parameter has
-that name, and a parameter reference such as <tt class="docutils literal">Hdr/Version</tt> that
-names an aggregate's member after a <tt class="docutils literal">/</tt>: Yamcs extensions (see
-<a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>).</li>
+<li>An aggregate member that is an array (see Aggregates), which the
+schema accepts and <tt class="docutils literal">MemberType</tt>'s
+documentation says is &quot;not supported&quot;. Evidence: one Yamcs test
+document.</li>
 <li>A size or count from a value that isn't an integer, from a value
 with an <tt class="docutils literal">IncludeCondition</tt>, or from a checksum field; the same
 for an aggregate member's size or count.</li>
-<li>A size, count or calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a
-value yet to come (a positive <tt class="docutils literal">instance</tt>), or to an instance the
-packet doesn't hold before it.</li>
-<li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
-in JSON; one of binary data whose size varies; and octal,
-hexadecimal and universal-character escapes in a string value
-(<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</li>
-</ul>
-</dd>
-<dt>Containers</dt>
-<dd><ul class="first last simple">
+<li>Octal and hexadecimal escapes in a string value (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</li>
 <li>Dynamic container matching: a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract
 container that others derive from, which the Element Description
-(4.3.4.8.5.2) says includes whichever derived container matches.
-Yamcs does it, starting from the root of the included container's
-tree; matching as Yamcs does may be added later, as a
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue <tt class="docutils literal"><span class="pre">dynamic-match</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>).</li>
-<li>Instances of values in other packets.</li>
+(4.3.4.8.5.2) says includes whichever derived container matches,
+and elsewhere contradicts. Yamcs does it, starting from the root of
+the included container's tree; matching as Yamcs does may be added
+later, as a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue <tt class="docutils literal"><span class="pre">dynamic-match</span></tt> (see
+<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). No public document includes an abstract
+container so.</li>
 <li>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from,
 which would size their packets too; a container <tt class="docutils literal">SizeInBits</tt>
 with entries whose size or position varies, or after entries that
@@ -4188,63 +4301,30 @@ overlap.</li>
 <li>A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a command's
 <tt class="docutils literal">CommandContainer</tt>, which telemetry can't hold, and a command
 that names another meta-command's <tt class="docutils literal">CommandContainer</tt>.</li>
-<li>A value in <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments of which one is
-more than 64 bits and not whole bytes, or larger than tcs-xtce's
-largest field.</li>
-<li>Locations (<tt class="docutils literal">LocationInContainerInBits</tt>): from the container's
-end or the next entry, where other values give the distance; from
-the next entry, for an entry whose size varies, or that is located
-from another, or with no entry after it; from the end, for an
-included container, for an entry whose size varies or only decoding
-it tells (a terminated string, say), for an entry with an
-<tt class="docutils literal">IncludeCondition</tt>, or for one that isn't the last; from the end,
-for a <tt class="docutils literal">FixedValueEntry</tt>, <tt class="docutils literal">ArgumentRefEntry</tt> or
-<tt class="docutils literal">IndirectParameterRefEntry</tt>; and from the end of an included
-container without a <tt class="docutils literal">SizeInBits</tt> whose entries' sizes vary.</li>
+<li>A location from the next entry with no entry after it.</li>
 <li><tt class="docutils literal">RepeatEntry</tt> on a checksum field; a <tt class="docutils literal">Count</tt> from a
 <tt class="docutils literal">DiscreteLookupList</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">repeat-count:green-book</span></tt>; a repeated <tt class="docutils literal">FixedValueEntry</tt> or
-<tt class="docutils literal">IndirectParameterRefEntry</tt>; and a repeated container that has a
-<tt class="docutils literal">BaseContainer</tt>, or whose size another value gives.</li>
-<li>In a repeated container, which is decoded as an aggregate of its
-entries: an <tt class="docutils literal">IncludeCondition</tt>, criteria on values outside it, an
-included container whose size varies, a checksum or checksum field
-(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>), transformed data whose size varies, a location that
-other values give or that is relative to another container's start
-or after a value whose size varies, entries that overlap, a value
-in segments, an entry an aggregate can't hold, and no entries at
-all; and a size or count that an assignment in it fixes, where the
-value assigned isn't a whole, non-negative integer within the
-largest the size or count may be.</li>
+<span class="pre">repeat-count:green-book</span></tt>; a repeated
+<tt class="docutils literal">IndirectParameterRefEntry</tt>; and in a repeated container, a
+checksum or checksum field (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>) or no entries at all.</li>
 <li>Transform algorithms: in a container that also has
 <tt class="docutils literal">ErrorDetectCorrect</tt>; in one whose <tt class="docutils literal">SizeInBits</tt> isn't whole
 bytes, or, when included, isn't fixed; on data that may not start
 on a byte boundary (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>); a check from outside a
 transformed container on a field inside it that covers the
 container's bytes; and a check inside a transformed container whose
-size varies that covers bytes after the container (<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>).</li>
+size varies that covers bytes after the container (<a class="reference external" href="xtce-issues.html#undefined-32">undefined
+32</a>).</li>
 <li>A checksum field that isn't an uncalibrated unsigned binary integer
-in whole bytes, most significant bit first; one with an
-<tt class="docutils literal">IncludeCondition</tt> in transformed data, or split into
-<tt class="docutils literal">ParameterSegmentRefEntry</tt> segments; a CRC wider than 64 bits; a
-check value wider than its field; and criteria or assignments on a
-checksum field (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
+in whole bytes, most significant bit first; a check value wider
+than its field; and criteria or assignments on a checksum field
+(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
 <li>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a value that isn't an
 integer, a string or an enumeration (a float is a mistake, as it
 can't be a name; see <a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>), or that selects a checksum
 field.</li>
-</ul>
-</dd>
-<dt>Criteria and comparisons</dt>
-<dd><ul class="first last simple">
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value decoded after it
-(<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>), on a checksum field, or on
-a value the packet computes.</li>
-<li><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> where the raw value differs from the
-value and is not kept: in an alarm or validity condition, which
-reads the packet's record; on an aggregate's member or an array's
-element; on a value that a transform algorithm decodes; and on an
-integer encoding of more than 64 bits.</li>
+(<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>) or on a checksum field.</li>
 <li>A comparison of a value that may be absent with another value
 (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</li>
 <li>A criterion on a whole array or aggregate; <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
@@ -4252,33 +4332,26 @@ integer encoding of more than 64 bits.</li>
 values of different kinds, or of two held as text; and an ordering
 by an enumeration label that stands for more than one raw value
 (see <a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</li>
-</ul>
-</dd>
-<dt>Commands</dt>
-<dd><ul class="first last simple">
 <li>A <tt class="docutils literal">CommandContainer</tt> that extends a container other than its
 <tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
 <li>Transform algorithms in a base container of a command, and
 <tt class="docutils literal">ErrorDetectCorrect</tt> in a container a command includes.</li>
-<li>Ignored, with a warning that names each and where it is, as they
-change none of a command's bits and are a commanding system's
-work: a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>,
-<tt class="docutils literal">DefaultSignificance</tt>, <tt class="docutils literal">ContextSignificanceList</tt>,
-<tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
-<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and a <tt class="docutils literal">MetaCommandSet</tt>'s
-<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A reference that would
-resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved.</li>
-</ul>
-</dd>
-<dt>Alarms</dt>
-<dd><ul class="first last simple">
-<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, and
-<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes.</li>
-<li>In an array, an alarm that reads an element of the array its value
+<li><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, and
+in an array, an alarm that reads an element of the array its value
 is in, which XTCE gives no meaning relative to the value.</li>
+<li>A <tt class="docutils literal">MathOperationCalibrator</tt> operand that is a checksum field.</li>
+<li>A stream flag of fewer than 2 bits, a sync pattern that is empty,
+and a stream that decodes into one that feeds it.</li>
 </ul>
 </dd>
-<dt>Algorithms</dt>
+</dl>
+</div>
+<div class="section" id="not-planned">
+<h3>Not planned</h3>
+<p>These are a processor's, a commanding system's or a link's work rather
+than a codec's, or constructs tcs-xtce once read and dropped:</p>
+<dl class="docutils">
+<dt>Not a codec's work</dt>
 <dd><ul class="first last simple">
 <li>Algorithms are evaluated within one packet, when it triggers them.
 Evaluating them across packets, on an <tt class="docutils literal">OnPeriodicRateTrigger</tt>,
@@ -4287,34 +4360,28 @@ or at a <tt class="docutils literal">triggerRate</tt>, is a processor's work, an
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
 packet's algorithm is left out.</li>
-<li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
-input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
-data, a time, an array or an aggregate, and an input that is the
-raw value of a calibrated one, and a constant that isn't a number;
-the same for a <tt class="docutils literal">MathOperationCalibrator</tt>'s operands, which may
-not be a checksum field either. An algorithm's
-<tt class="docutils literal">AlgorithmText</tt> is never run: the application supplies the
-function (see Custom algorithms).</li>
-</ul>
-</dd>
-<dt>Streams</dt>
-<dd><ul class="first last simple">
-<li>A flag of fewer than 2 bits; a sync pattern that is empty; a
-<tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseL</tt>,
-<tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>; and a stream that decodes into one
-that feeds it.</li>
+<li>An algorithm's <tt class="docutils literal">AlgorithmText</tt> is never run: the application
+supplies the function (see Custom algorithms).</li>
+<li>Instances of values in other packets, and a size, count or
+calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet to come
+(a positive <tt class="docutils literal">instance</tt>), or to an instance the packet doesn't
+hold before it.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
+<li>The run-time codec doesn't run a packet that uses a context
+calibrator whose context isn't in the packet; decoding or encoding
+one fails with <tt class="docutils literal">Unsupported</tt>, and the mission's
+<tt class="docutils literal">unsupported()</tt> lists each such packet in advance.</li>
 </ul>
 </dd>
-<dt>String alarm patterns</dt>
-<dd><ul class="first last simple">
-<li>In a <tt class="docutils literal">StringAlarmList</tt>'s <tt class="docutils literal">matchPattern</tt>: backreferences,
-lookarounds and other assertions, POSIX and Unicode classes, a
-class inside a class, class operations, and flags other than
-<tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start; and a pattern too large to compile.</li>
-</ul>
-</dd>
+<dt>Dropped extensions</dt>
+<dd><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> (see Ancillary
+data), a string size from <tt class="docutils literal">_yamcs_ignore</tt> where no parameter has
+that name, and a parameter reference such as <tt class="docutils literal">Hdr/Version</tt> that
+names an aggregate's member after a <tt class="docutils literal">/</tt>: Yamcs extensions (see
+<a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>). Evidence: two Yamcs test documents use
+<tt class="docutils literal">_yamcs_ignore</tt>.</dd>
 <dt>Ignored, without a warning</dt>
 <dd>What describes data rather than lays it out, which a codec has no
 use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docutils literal">dataSource</tt>, <tt class="docutils literal">readOnly</tt>,
@@ -4326,21 +4393,8 @@ Validity conditions),
 <tt class="docutils literal">AncillaryData</tt> other than tcs-xtce's own (see Ancillary data). A
 container's <tt class="docutils literal">idlePattern</tt> is ignored too, as unallocated bits are
 zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>).</dd>
-<dt>The run-time codec</dt>
-<dd>It reads every mission the parser does, but doesn't yet run a packet
-that uses a context calibrator whose context isn't in the packet, an
-integer of more than 8192 bits, or a calibrated integer of more than
-64 bits; decoding or encoding one fails with <tt class="docutils literal">Unsupported</tt>, and the
-mission's <tt class="docutils literal">unsupported()</tt> lists each such packet in advance. It
-packs no abstract container, as no packet is one. It can't decode or
-encode alone a type whose size or count another value gives, as that
-value isn't there; generated code has no such codec either. A
-parameter whose array's size another value gives, which no packet
-holds as a field of its own, has no slots, as no packet gives the
-array a largest size; one held only in a repeated container's copies,
-as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached through the copies'
-slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</dd>
 </dl>
+</div>
 </div>
 <div class="section" id="known-limitations">
 <h2><a class="toc-backref" href="#toc-entry-40">Known limitations</a></h2>
@@ -4358,6 +4412,14 @@ elements their type gives, even when it is fixed.</li>
 <li>A field that gives a size or count is computed when encoding only in
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</li>
+<li>The run-time codec packs no abstract container, as no packet is one.
+It can't decode or encode alone a type whose size or count another
+value gives, as that value isn't there; generated code has no such
+codec either. A parameter whose array's size another value gives,
+which no packet holds as a field of its own, has no slots, as no
+packet gives the array a largest size; one held only in a repeated
+container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
+through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
 </ul>
 </div>
 </div>

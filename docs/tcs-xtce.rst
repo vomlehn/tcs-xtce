@@ -3786,14 +3786,15 @@ Not supported
 Not implemented
 ---------------
 
-This is every part of XTCE that tcs-xtce doesn't implement. What XTCE
-itself leaves undefined, ambiguous or contradictory isn't here: those
-points have a default reading and, for some, others to choose from (see
-`Where XTCE is undefined, ambiguous or contradictory`_ and `Resolving
-open issues: --resolve-open`_). Nor are documents that break XTCE's
-rules, such as a duplicated enumeration value or a dangling reference,
-which are refused as wrong rather than as unsupported (see `Mistakes in
-the documents`_).
+This is every part of XTCE that tcs-xtce doesn't implement. The points
+XTCE itself leaves undefined, ambiguous or contradictory, and the
+reading tcs-xtce gives each, aren't here (see `Where XTCE is undefined,
+ambiguous or contradictory`_ and `Resolving open issues:
+--resolve-open`_); what is here is what tcs-xtce refuses because it has
+no reading of it yet. Nor are documents that break XTCE's rules, such as
+a duplicated enumeration value or a dangling reference, which are
+refused as wrong rather than as unsupported (see `Mistakes in the
+documents`_).
 
 Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,
@@ -3804,19 +3805,142 @@ bridges) reads a mission the same way. Generated Rust, C and Python are
 made from one model, so each implements the same parts; the bridges add
 no limits of their own.
 
-Types and encodings
-   * A string type's ``restrictionPattern`` (`undefined 18`_) or
-     ``SizeRangeInCharacters``.
+The items are in two lists: what XTCE defines well, which can be built
+as XTCE states it, and what lies where XTCE is undefined, incomplete or
+contradictory, which needs a reading first. Each list is ranked by
+priority, from three things:
+
+* evidence: whether the 60 public XTCE documents that tcs-xtce is tested
+  against (``tests/external``) use the construct where tcs-xtce refuses
+  it. A use in a document that loads counts fully; one only in documents
+  refused as schema-invalid counts as weak evidence;
+* whether it is core: needed to lay out, decode or encode a packet's
+  bits (encodings, sizes, locations, containers, calibration, criteria),
+  rather than to describe or manage the data;
+* cost: small (a day or two), medium (up to a week) or large (a week or
+  more, or a change to the algorithm hooks in every language).
+
+High priority is core and either has evidence or is small; medium is
+core without evidence, or has evidence without being core; low is the
+rest. On the second list, a reading that another implementation already
+gives, and documents rely on, raises an item. The ranking says what to
+build first; it is not a promise to build anything. What isn't a
+codec's work is listed last, not ranked.
+
+Features XTCE defines
+~~~~~~~~~~~~~~~~~~~~~
+
+High priority
+   * A string size tag of more than 32 bits.
+
+Medium priority
+   * A fixed binary size that isn't whole bytes.
+   * Transformed binary data whose size another value gives, and an
+     included transformed container whose size varies.
+   * An aggregate member whose size comes from a ``DiscreteLookupList``
+     or from a value other than an earlier member, and a reference from
+     inside an aggregate to anything else.
+   * An ``xs:dateTime`` value for a time counted from ``TAI``,
+     ``J2000`` or ``GPS``, or from an ``OffsetFrom``, as tcs-xtce
+     applies no leap seconds.
+   * A value in ``ParameterSegmentRefEntry`` segments of which one is
+     more than 64 bits and not whole bytes, or larger than tcs-xtce's
+     largest field.
+   * Locations (``LocationInContainerInBits``): from the container's
+     end where other values give the distance; and from the end, for an
+     included container, for an entry whose size varies or only decoding
+     it tells (a terminated string, say), for an entry with an
+     ``IncludeCondition``, for one that isn't the last, for a
+     ``FixedValueEntry``, ``ArgumentRefEntry`` or
+     ``IndirectParameterRefEntry``, and for an included container
+     without a ``SizeInBits`` whose entries' sizes vary. Weak evidence:
+     the BogusSAT documents locate entries from the container's end.
+   * A repeated ``FixedValueEntry``, and a repeated container that has a
+     ``BaseContainer`` or whose size another value gives.
+   * Repeated containers decoded as copies of the container rather than
+     as an aggregate of its entries, which would allow in them an
+     ``IncludeCondition``, criteria on values outside them, an included
+     container or transformed data whose size varies, a location that
+     other values give or that is relative to another container's start
+     or after a value whose size varies, entries that overlap, a value
+     in segments, and an entry an aggregate can't hold; and a size or
+     count that an assignment in one fixes, where the value assigned
+     isn't a whole, non-negative integer within the largest the size or
+     count may be. Large.
+   * ``useCalibratedValue="false"`` where the raw value differs from the
+     value and is not kept: in an alarm or validity condition, which
+     reads the packet's record; on an aggregate's member or an array's
+     element; on a value that a transform algorithm decodes; and on an
+     integer encoding of more than 64 bits. Weak evidence: the BogusSAT
+     documents.
+   * A ``CustomAlgorithm`` with more inputs than its hook takes, an
+     input with an ``IncludeCondition`` or that is a string, binary
+     data, a time, an array or an aggregate, an input that is the raw
+     value of a calibrated one, and a constant that isn't a number; the
+     same for a ``MathOperationCalibrator``'s operands. Large: the hooks
+     change in every language.
+
+Low priority
+   * A string type's ``SizeRangeInCharacters``. Weak evidence: the
+     BogusSAT documents.
+   * An ``initialValue`` of an array or an aggregate, which XTCE gives
+     in JSON; one of binary data whose size varies; and universal
+     character escapes (``\u``) in a string value.
+   * Locations from the next entry: where other values give the
+     distance, for an entry whose size varies, and for one that is
+     located from another.
+   * A checksum field with an ``IncludeCondition`` in transformed data,
+     or split into ``ParameterSegmentRefEntry`` segments, and a CRC
+     wider than 64 bits.
+   * A criterion or ``IncludeCondition`` on a value the packet
+     computes.
+   * Ignored, with a warning that names each and where it is, as they
+     change none of a command's bits and are a commanding system's
+     work: a ``MetaCommand``'s ``TransmissionConstraintList``,
+     ``DefaultSignificance``, ``ContextSignificanceList``,
+     ``Interlock``, ``VerifierSet``, ``ParameterToSetList`` and
+     ``ParametersToSuspendAlarmsOnSet``, and a ``MetaCommandSet``'s
+     ``BlockMetaCommand`` and ``MetaCommandRef``. A reference that would
+     resolve only through a ``MetaCommandRef`` is unresolved. Evidence:
+     six documents that load have verifiers or significance, and these
+     could be offered as data rather than ignored.
+   * A ``StringAlarmList`` pattern too large to compile.
+   * A stream ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``,
+     ``BiPhaseL``, ``BiPhaseM`` and ``BiPhaseS``.
+   * In the run-time codec, an integer of more than 8192 bits: decoding
+     or encoding one fails with ``Unsupported``, and the mission's
+     ``unsupported()`` lists each such packet in advance.
+
+Features where XTCE is undefined, incomplete or contradictory
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+High priority
+   * A binary ``SizeInBits`` of ``-1``, which the schema allows and
+     XTCE gives no meaning (see Binary). Evidence: the Yamcs PUS documents' time type and
+     embedded commands, refused in 18 packets of documents that load;
+     Yamcs gives it a reading of its own.
+
+Medium priority
+   None yet.
+
+Low priority
+   * A string type's ``restrictionPattern`` (`undefined 18`_), and in a
+     ``StringAlarmList``'s ``matchPattern``: backreferences, lookarounds
+     and other assertions, POSIX and Unicode classes, a class inside a
+     class, class operations, and flags other than ``(?i)`` at the
+     start; XTCE doesn't say which regular expressions these are.
    * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
      (`contradictory 14`_); give it in the container's
      ``BinaryEncoding``.
+   * BCD that isn't whole bytes, and packed BCD that isn't whole digits
+     (`undefined 11`_).
    * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
-     21`_); BCD that isn't whole bytes; packed BCD that isn't whole
-     digits; and a calibrated integer type wider than 64 bits (`undefined
-     22`_).
+     21`_), and a calibrated integer type wider than 64 bits, which the
+     run-time codec doesn't run either (`undefined 22`_).
    * A ``FloatDataEncoding`` of a size tcs-xtce has no layout for in its
      format, such as the 16-bit ``MILSTD_1750A`` that the schema calls a
-     vendor's variation (`contradictory 6`_).
+     vendor's variation (`contradictory 6`_). Weak evidence: a 16-bit
+     ``MILSTD_1750A`` in the BogusSAT and UnitTest documents.
    * A data encoding the type's kind can't take, such as a number held
      as text (`undefined 19`_), and a calibrator on a type that isn't
      numeric.
@@ -3826,48 +3950,31 @@ Types and encodings
      little-endian:spp``, which ignores ``bitOrder``, a little-endian
      value of more than 64 bits or one whose ``bitOrder`` is
      ``leastSignificantBitFirst``.
-   * A string size tag of more than 32 bits; a binary ``SizeInBits`` of
-     ``-1`` (see Binary), and a fixed
-     binary size that isn't whole bytes.
-   * Transformed binary data whose size another value gives, or whose
-     ``bitOrder`` is ``leastSignificantBitFirst``.
+   * Transformed binary data whose ``bitOrder`` is
+     ``leastSignificantBitFirst``.
    * A type of any other kind without a data encoding, and a data
      encoding on a type whose base type has none, which the Element
-     Description doesn't allow (Table 4-1).
-   * A time type without an ``Encoding``; a time held as text or bytes
-     with units, a scale or an offset; and an ``xs:dateTime`` value for
-     a time counted from ``TAI``, ``J2000`` or ``GPS``, or from an
-     ``OffsetFrom``, as tcs-xtce applies no leap seconds.
+     Description doesn't allow (Table 4-1); a time type without an
+     ``Encoding``; and a time held as text or bytes with units, a scale
+     or an offset.
    * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
      one dimension from one.
-   * An aggregate member that is an array (see Aggregates), or whose size comes from a
-     ``DiscreteLookupList`` or from a value other than an earlier
-     member; and a reference from inside an aggregate to anything else.
-   * ``AncillaryData`` whose name starts ``tcs-xtce.`` (see Ancillary
-     data), a string size from ``_yamcs_ignore`` where no parameter has
-     that name, and a parameter reference such as ``Hdr/Version`` that
-     names an aggregate's member after a ``/``: Yamcs extensions (see
-     `Extensions to XTCE in other implementations
-     <xtce-extensions.html>`__).
+   * An aggregate member that is an array (see Aggregates), which the
+     schema accepts and ``MemberType``'s
+     documentation says is "not supported". Evidence: one Yamcs test
+     document.
    * A size or count from a value that isn't an integer, from a value
      with an ``IncludeCondition``, or from a checksum field; the same
      for an aggregate member's size or count.
-   * A size, count or calibrator from a ``ParameterInstanceRef`` to a
-     value yet to come (a positive ``instance``), or to an instance the
-     packet doesn't hold before it.
-   * An ``initialValue`` of an array or an aggregate, which XTCE gives
-     in JSON; one of binary data whose size varies; and octal,
-     hexadecimal and universal-character escapes in a string value
-     (`undefined 23`_).
-
-Containers
+   * Octal and hexadecimal escapes in a string value (`undefined 23`_).
    * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
      container that others derive from, which the Element Description
-     (4.3.4.8.5.2) says includes whichever derived container matches.
-     Yamcs does it, starting from the root of the included container's
-     tree; matching as Yamcs does may be added later, as a
-     ``--resolve-open`` issue ``dynamic-match`` (see `contradictory 22`_).
-   * Instances of values in other packets.
+     (4.3.4.8.5.2) says includes whichever derived container matches,
+     and elsewhere contradicts. Yamcs does it, starting from the root of
+     the included container's tree; matching as Yamcs does may be added
+     later, as a ``--resolve-open`` issue ``dynamic-match`` (see
+     `contradictory 22`_). No public document includes an abstract
+     container so.
    * A ``SizeInBits`` on a concrete container that others derive from,
      which would size their packets too; a container ``SizeInBits``
      with entries whose size or position varies, or after entries that
@@ -3875,61 +3982,30 @@ Containers
    * A ``ContainerRefEntry`` or ``BaseContainer`` that names a command's
      ``CommandContainer``, which telemetry can't hold, and a command
      that names another meta-command's ``CommandContainer``.
-   * A value in ``ParameterSegmentRefEntry`` segments of which one is
-     more than 64 bits and not whole bytes, or larger than tcs-xtce's
-     largest field.
-   * Locations (``LocationInContainerInBits``): from the container's
-     end or the next entry, where other values give the distance; from
-     the next entry, for an entry whose size varies, or that is located
-     from another, or with no entry after it; from the end, for an
-     included container, for an entry whose size varies or only decoding
-     it tells (a terminated string, say), for an entry with an
-     ``IncludeCondition``, or for one that isn't the last; from the end,
-     for a ``FixedValueEntry``, ``ArgumentRefEntry`` or
-     ``IndirectParameterRefEntry``; and from the end of an included
-     container without a ``SizeInBits`` whose entries' sizes vary.
+   * A location from the next entry with no entry after it.
    * ``RepeatEntry`` on a checksum field; a ``Count`` from a
      ``DiscreteLookupList`` under ``--resolve-open
-     repeat-count:green-book``; a repeated ``FixedValueEntry`` or
-     ``IndirectParameterRefEntry``; and a repeated container that has a
-     ``BaseContainer``, or whose size another value gives.
-   * In a repeated container, which is decoded as an aggregate of its
-     entries: an ``IncludeCondition``, criteria on values outside it, an
-     included container whose size varies, a checksum or checksum field
-     (`undefined 31`_), transformed data whose size varies, a location that
-     other values give or that is relative to another container's start
-     or after a value whose size varies, entries that overlap, a value
-     in segments, an entry an aggregate can't hold, and no entries at
-     all; and a size or count that an assignment in it fixes, where the
-     value assigned isn't a whole, non-negative integer within the
-     largest the size or count may be.
+     repeat-count:green-book``; a repeated
+     ``IndirectParameterRefEntry``; and in a repeated container, a
+     checksum or checksum field (`undefined 31`_) or no entries at all.
    * Transform algorithms: in a container that also has
      ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
      bytes, or, when included, isn't fixed; on data that may not start
      on a byte boundary (`undefined 30`_); a check from outside a
      transformed container on a field inside it that covers the
      container's bytes; and a check inside a transformed container whose
-     size varies that covers bytes after the container (`undefined 32`_).
+     size varies that covers bytes after the container (`undefined
+     32`_).
    * A checksum field that isn't an uncalibrated unsigned binary integer
-     in whole bytes, most significant bit first; one with an
-     ``IncludeCondition`` in transformed data, or split into
-     ``ParameterSegmentRefEntry`` segments; a CRC wider than 64 bits; a
-     check value wider than its field; and criteria or assignments on a
-     checksum field (`undefined 31`_).
+     in whole bytes, most significant bit first; a check value wider
+     than its field; and criteria or assignments on a checksum field
+     (`undefined 31`_).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
      integer, a string or an enumeration (a float is a mistake, as it
      can't be a name; see `undefined 33`_), or that selects a checksum
      field.
-
-Criteria and comparisons
    * A criterion or ``IncludeCondition`` on a value decoded after it
-     (`undefined 35`_), on a checksum field, or on
-     a value the packet computes.
-   * ``useCalibratedValue="false"`` where the raw value differs from the
-     value and is not kept: in an alarm or validity condition, which
-     reads the packet's record; on an aggregate's member or an array's
-     element; on a value that a transform algorithm decodes; and on an
-     integer encoding of more than 64 bits.
+     (`undefined 35`_) or on a checksum field.
    * A comparison of a value that may be absent with another value
      (`undefined 34`_).
    * A criterion on a whole array or aggregate; ``<``, ``<=``, ``>`` and
@@ -3937,28 +4013,24 @@ Criteria and comparisons
      values of different kinds, or of two held as text; and an ordering
      by an enumeration label that stands for more than one raw value
      (see `undefined 50`_).
-
-Commands
    * A ``CommandContainer`` that extends a container other than its
      ``BaseMetaCommand``'s, and ``NextContainer`` on one.
    * Transform algorithms in a base container of a command, and
      ``ErrorDetectCorrect`` in a container a command includes.
-   * Ignored, with a warning that names each and where it is, as they
-     change none of a command's bits and are a commanding system's
-     work: a ``MetaCommand``'s ``TransmissionConstraintList``,
-     ``DefaultSignificance``, ``ContextSignificanceList``,
-     ``Interlock``, ``VerifierSet``, ``ParameterToSetList`` and
-     ``ParametersToSuspendAlarmsOnSet``, and a ``MetaCommandSet``'s
-     ``BlockMetaCommand`` and ``MetaCommandRef``. A reference that would
-     resolve only through a ``MetaCommandRef`` is unresolved.
-
-Alarms
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, and
-     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes.
-   * In an array, an alarm that reads an element of the array its value
+   * ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, and
+     in an array, an alarm that reads an element of the array its value
      is in, which XTCE gives no meaning relative to the value.
+   * A ``MathOperationCalibrator`` operand that is a checksum field.
+   * A stream flag of fewer than 2 bits, a sync pattern that is empty,
+     and a stream that decodes into one that feeds it.
 
-Algorithms
+Not planned
+~~~~~~~~~~~
+
+These are a processor's, a commanding system's or a link's work rather
+than a codec's, or constructs tcs-xtce once read and dropped:
+
+Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
      or at a ``triggerRate``, is a processor's work, and isn't done.
@@ -3966,28 +4038,28 @@ Algorithms
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
      packet's algorithm is left out.
-   * A ``CustomAlgorithm`` with more inputs than its hook takes, an
-     input with an ``IncludeCondition`` or that is a string, binary
-     data, a time, an array or an aggregate, and an input that is the
-     raw value of a calibrated one, and a constant that isn't a number;
-     the same for a ``MathOperationCalibrator``'s operands, which may
-     not be a checksum field either. An algorithm's
-     ``AlgorithmText`` is never run: the application supplies the
-     function (see Custom algorithms).
-
-Streams
-   * A flag of fewer than 2 bits; a sync pattern that is empty; a
-     ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``, ``BiPhaseL``,
-     ``BiPhaseM`` and ``BiPhaseS``; and a stream that decodes into one
-     that feeds it.
+   * An algorithm's ``AlgorithmText`` is never run: the application
+     supplies the function (see Custom algorithms).
+   * Instances of values in other packets, and a size, count or
+     calibrator from a ``ParameterInstanceRef`` to a value yet to come
+     (a positive ``instance``), or to an instance the packet doesn't
+     hold before it.
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
+   * The run-time codec doesn't run a packet that uses a context
+     calibrator whose context isn't in the packet; decoding or encoding
+     one fails with ``Unsupported``, and the mission's
+     ``unsupported()`` lists each such packet in advance.
 
-String alarm patterns
-   * In a ``StringAlarmList``'s ``matchPattern``: backreferences,
-     lookarounds and other assertions, POSIX and Unicode classes, a
-     class inside a class, class operations, and flags other than
-     ``(?i)`` at the start; and a pattern too large to compile.
+Dropped extensions
+   ``AncillaryData`` whose name starts ``tcs-xtce.`` (see Ancillary
+   data), a string size from ``_yamcs_ignore`` where no parameter has
+   that name, and a parameter reference such as ``Hdr/Version`` that
+   names an aggregate's member after a ``/``: Yamcs extensions (see
+   `Extensions to XTCE in other implementations
+   <xtce-extensions.html>`__). Evidence: two Yamcs test documents use
+   ``_yamcs_ignore``.
 
 Ignored, without a warning
    What describes data rather than lays it out, which a codec has no
@@ -4000,22 +4072,6 @@ Ignored, without a warning
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
    container's ``idlePattern`` is ignored too, as unallocated bits are
    zero (see `contradictory 21`_).
-
-The run-time codec
-   It reads every mission the parser does, but doesn't yet run a packet
-   that uses a context calibrator whose context isn't in the packet, an
-   integer of more than 8192 bits, or a calibrated integer of more than
-   64 bits; decoding or encoding one fails with ``Unsupported``, and the
-   mission's ``unsupported()`` lists each such packet in advance. It
-   packs no abstract container, as no packet is one. It can't decode or
-   encode alone a type whose size or count another value gives, as that
-   value isn't there; generated code has no such codec either. A
-   parameter whose array's size another value gives, which no packet
-   holds as a field of its own, has no slots, as no packet gives the
-   array a largest size; one held only in a repeated container's copies,
-   as ``BatchValues`` is in ``Batches``, is reached through the copies'
-   slots (``Batch[0].BatchValues[1]``).
-
 
 Known limitations
 -----------------
@@ -4033,6 +4089,14 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
+* The run-time codec packs no abstract container, as no packet is one.
+  It can't decode or encode alone a type whose size or count another
+  value gives, as that value isn't there; generated code has no such
+  codec either. A parameter whose array's size another value gives,
+  which no packet holds as a field of its own, has no slots, as no
+  packet gives the array a largest size; one held only in a repeated
+  container's copies, as ``BatchValues`` is in ``Batches``, is reached
+  through the copies' slots (``Batch[0].BatchValues[1]``).
 
 
 Where XTCE is undefined, ambiguous or contradictory
