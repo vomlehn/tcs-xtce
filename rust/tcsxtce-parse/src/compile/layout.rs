@@ -465,7 +465,7 @@ fn walk_aligned(
                     ));
                 }
                 walk_aligned(&t.items, Some(0), marks, where_, recs)?;
-                pos = if t.raw.is_some() { Some(0) } else { None };
+                pos = if t.rest() { None } else { Some(0) };
             }
             other => pos = pos.map(|p| m8(p + own_bits(other, recs))),
         }

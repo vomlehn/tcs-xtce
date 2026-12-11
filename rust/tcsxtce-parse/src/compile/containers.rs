@@ -646,6 +646,8 @@ impl<'a> Compiler<'a> {
         }
         let m = self.next_id();
         let mut inner = vec![Item::Mark(Mark { id: m })];
+        // The values its size may come from, read before it.
+        let before = scope.len();
         // A derived container is its bases' entries, then its own.
         for (kp, kc, kkey) in self.include_chain(&ckey, stack, where_, false)? {
             let mut st = stack.to_vec();
@@ -684,7 +686,7 @@ impl<'a> Compiler<'a> {
             where_,
             &cpath,
             &qname(&ckey),
-            false,
+            Some((&scope[..before], None)),
         )?;
         out.extend(wrapped);
         if !edc_items(be).is_empty() && !has_transform(be) {
@@ -1899,6 +1901,7 @@ impl<'a> Compiler<'a> {
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(Some(XformEnc {
             raw: size / 8,
+            dyn_: None,
             decode,
             encode,
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
@@ -2084,6 +2087,7 @@ impl<'a> Compiler<'a> {
                         &short,
                         Some(XformEnc {
                             raw,
+                            dyn_: None,
                             decode: t.decode.clone(),
                             encode: t.encode.clone(),
                             cap: t.cap,
@@ -2420,8 +2424,9 @@ impl<'a> Compiler<'a> {
     /// * `where_` - What it is, for error messages.
     /// * `path`   - The key of the SpaceSystem it is defined in.
     /// * `name`   - Its name, given to the Transform and its checks.
-    /// * `packet` - Whether it is the packet itself rather than an included
-    ///              container.
+    /// * `before` - For an included container, the values read before it,
+    ///              which its size may come from, and how to find a
+    ///              command's arguments; `None` for the packet itself.
     ///
     /// # Returns
     ///
@@ -2429,8 +2434,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its SizeInBits isn't a number of whole bytes, or an
-    /// included container has none.
+    /// Unsupported, if its SizeInBits isn't a number of whole bytes, the
+    /// packet's comes from another value, or an included container has
+    /// none.
     #[allow(clippy::too_many_arguments)]
     pub fn wrap_transform(
         &mut self,
@@ -2440,8 +2446,9 @@ impl<'a> Compiler<'a> {
         where_: &str,
         path: &Key,
         name: &str,
-        packet: bool,
+        before: Option<(&[Shared<Local>], ArgKey<'_>)>,
     ) -> Result<Vec<Item>> {
+        let packet = before.is_none();
         let Some(be) = bin else {
             return Ok(items);
         };
@@ -2504,7 +2511,7 @@ impl<'a> Compiler<'a> {
             checks = own;
         }
         items.extend(checks);
-        let mut raw = None;
+        let (mut raw, mut dyn_) = (None, None);
         if let Some(s) = &be.size_in_bits {
             let size = self.int_value(
                 IntValueRef::P(s),
@@ -2512,12 +2519,30 @@ impl<'a> Compiler<'a> {
                 "container SizeInBits",
                 where_,
             )?;
-            match size {
-                IntValue::Int(n) if n % 8 == 0 => raw = Some(n / 8),
-                _ => {
+            match (size, before) {
+                (IntValue::Int(n), _) if n % 8 == 0 => raw = Some(n / 8),
+                (IntValue::Int(_), _) => {
                     return unsupported(format!(
                         "{where_}: a transformed container whose size isn't a \
-                         number of whole bytes"
+                         number of whole bytes: transform algorithms work on \
+                         bytes"
+                    ))
+                }
+                (IntValue::Dyn(mut d), Some((scope, ak))) => {
+                    // Used in whole bytes: a size of bits that aren't
+                    // fails with BadSize.
+                    d.unit = 8;
+                    let (mut b, rng) = self.bind_dyn(&d, scope, where_, ak)?;
+                    b.max = dyn_units(&b, &rng, MAX_FIELD_BITS / 8);
+                    dyn_ = Some(b);
+                }
+                (IntValue::Dyn(_), None) => {
+                    return unsupported(format!(
+                        "{where_}: a transformed container whose size another \
+                         value gives, compiled as a packet of its own; give \
+                         the SizeInBits of a container the packet includes \
+                         instead, or mark this one abstract=\"true\" if it is \
+                         only ever included"
                     ))
                 }
             }
@@ -2528,7 +2553,10 @@ impl<'a> Compiler<'a> {
             ));
         }
         let cap = (max_bits(&items, &self.recs) + 7).div_euclid(8);
-        let out_cap = raw.unwrap_or(MAX_FIELD_BITS / 8);
+        let out_cap = match &dyn_ {
+            Some(d) => d.max,
+            None => raw.unwrap_or(MAX_FIELD_BITS / 8),
+        };
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(vec![Item::Transform(Mut::new(
@@ -2538,6 +2566,7 @@ impl<'a> Compiler<'a> {
                 decode,
                 encode,
                 raw,
+                dyn_,
                 cap,
                 out_cap,
                 name: name.into(),
@@ -2676,7 +2705,7 @@ impl<'a> Compiler<'a> {
                 false,
             )?);
             let wrapped =
-                self.wrap_transform(be, items, m, &where_, path, &nkey, true)?;
+                self.wrap_transform(be, items, m, &where_, path, &nkey, None)?;
             node.get_mut(&mut self.recs).items = wrapped;
         } else {
             let items =

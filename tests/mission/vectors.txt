@@ -299,6 +299,13 @@ tm 0a9ec02a000346461234  # zip after: ZipGuardSum, transformed, sums the bytes o
 tm 0a9ec02a000347471234  # zip after: a ZipGuardSum that isn't the sum, which fails
 tm 0a62c02a0004f0e1968777  # xor: XorBlob aabbccdd, masked on the wire
 tm 0a62c02a0002010203  # xor: three bytes, not XorBlob's four
+tm 0a49c02a000403f0e19677  # xor vary: XorVar aabbcc, XorLen bytes masked on the wire
+tm 0a49c02a00010077  # xor vary: XorLen 0, no XorVar bytes
+tm 0a49c02a000205f0  # xor vary: XorLen 5, but the packet ends first
+tm 0a4ac02a00070602025a5a6b6b77  # zip vary: ZipWire 6, ZipN 2, ZipBytes 5a6b, doubled
+tm 0a4ac02a000302000077  # zip vary: ZipWire 2, ZipN 0, no ZipBytes
+tm 0a4ac02a00050402025a5a77  # zip vary: ZipWire 4 gives ZipN 2, but one byte
+tm 0a4ac02a00040301010577  # zip vary: ZipWire 3, an odd number of bytes to halve
 tm 0a6cc02a000b03aabbcc11000004d2ac0222  # stuffed: aabbcc framed by its length, then 1.234 s and a 300 ms varint
 tm 0a6cc02a000b02aabbcc11000004d2ac0222  # stuffed: a length of 2 leaves a byte Unstuff does not take, which fails
 tm 0a6cc02a000209aabb  # stuffed: truncated in Stuffed

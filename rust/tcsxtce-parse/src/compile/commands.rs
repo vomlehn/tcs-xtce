@@ -948,7 +948,7 @@ impl<'a> Compiler<'a> {
                 )?);
                 self.number_after_bases(&values, from);
                 let wrapped = self
-                    .wrap_transform(be, inner, m, &where_, path, &nkey, true)?;
+                    .wrap_transform(be, inner, m, &where_, path, &nkey, None)?;
                 prefix.extend(wrapped);
                 node.get_mut(&mut self.recs).items = prefix;
             } else {
@@ -1400,6 +1400,8 @@ impl<'a> Compiler<'a> {
         let m = self.next_id();
         let mut items = vec![Item::Mark(Mark { id: m })];
         let ak = |n: &str| arg_key_of(scope, n, where_);
+        // The values its size may come from, read before it.
+        let before = values.len();
         let chain = self.include_chain(ckey, stack, where_, true)?;
         let mut inner: Vec<Item> = Vec::new();
         for (kpath, c, key) in &chain {
@@ -1451,7 +1453,8 @@ impl<'a> Compiler<'a> {
         let pad = self.size_pad(be, &inner, m, where_, Some(values), &cpath)?;
         items.extend(inner);
         items.extend(pad);
-        self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), false)
+        let before = Some((&values[..before], Some(&ak as &dyn Fn(&str) -> _)));
+        self.wrap_transform(be, items, m, where_, &cpath, &qname(ckey), before)
     }
 
     /// Finds the meta-command whose CommandContainer a reference names.
@@ -1652,7 +1655,8 @@ impl<'a> Compiler<'a> {
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
-        self.wrap_transform(be, items, m, where_, &path, &qname(key), false)
+        let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
+        self.wrap_transform(be, items, m, where_, &path, &qname(key), before)
     }
 
     /// Gives the argument assignments that hold for a meta-command,

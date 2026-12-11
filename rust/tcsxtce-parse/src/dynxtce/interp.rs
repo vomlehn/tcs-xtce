@@ -1659,7 +1659,10 @@ fn read_plain(
             pk::read_string_into(r, &sp, &mut bufs.wire, s, F)
         }
         Encoding::Xform(e) => {
-            let raw = Some(e.raw as usize);
+            let raw = Some(match &e.dyn_ {
+                Some(d) => size_of(d, vals, inner)? as usize,
+                None => e.raw as usize,
+            });
             if e.time {
                 let f = time_from(&e.decode, vals)?;
                 *dst = Val::Float(r.time_from(f.f, raw, F)?);
@@ -3983,7 +3986,13 @@ impl Dec<'_, '_, '_> {
     ) -> CodecResult<()> {
         let f = binary_from(&t.decode, &self.ws.vals)
             .map_err(at(self.plan, &t.name))?;
-        let raw = t.raw.map(|r| r as usize);
+        let raw = match &t.dyn_ {
+            Some(d) => Some(
+                size_of(d, &self.ws.vals, OUTER)
+                    .map_err(at(self.plan, &t.name))?,
+            ),
+            None => t.raw.map(|r| r as usize),
+        };
         let n = self
             .r
             .binary_from(f.f, raw, buf, F)
@@ -4755,8 +4764,12 @@ fn write_plain(
             Ok(())
         }
         (Encoding::Xform(e), _) => {
+            // The bytes it must make, which another value may give.
             let cap = e.raw as usize;
-            let raw = Some(cap);
+            let raw = Some(match &e.dyn_ {
+                Some(d) => size_of(d, vals, inner)? as usize,
+                None => cap,
+            });
             match v {
                 Val::Float(x) if e.time => {
                     let f = time_to(&e.encode, vals)?;
@@ -5049,7 +5062,13 @@ impl Enc<'_, '_> {
         }
         let f = binary_to(&t.encode, &self.ws.vals)
             .map_err(at(self.plan, &t.name))?;
-        let raw = t.raw.map(|r| r as usize);
+        let raw = match &t.dyn_ {
+            Some(d) => Some(
+                size_of(d, &self.ws.vals, OUTER)
+                    .map_err(at(self.plan, &t.name))?,
+            ),
+            None => t.raw.map(|r| r as usize),
+        };
         self.w
             .transform(start, f.f, raw, t.out_cap.max(0) as usize, F)
             .map_err(at(self.plan, &t.name))

@@ -563,6 +563,14 @@ pub fn bounded(
                 ..e.clone()
             })
         }
+        Encoding::Xform(e) => {
+            b.max = units.min(cap.div_euclid(8));
+            Encoding::Xform(XformEnc {
+                raw: b.max,
+                dyn_: Some(b),
+                ..e.clone()
+            })
+        }
         _ => panic!("bounded of a type without a size"),
     };
     VType { enc, ..vt.clone() }
@@ -2015,20 +2023,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size comes from another value or its bits are
-    /// least significant first.
+    /// Unsupported, if its bits are least significant first, or aren't
+    /// whole bytes.
     pub fn xform(
         &mut self,
         e: &BinaryEnc,
         time: bool,
         where_: &str,
     ) -> Result<XformEnc> {
-        if e.dyn_.is_some() {
-            return unsupported(format!(
-                "{where_}: transformed binary data whose size another value \
-                 gives"
-            ));
-        }
         if e.lsb {
             return unsupported(format!(
                 "{where_}: transformed binary data with bitOrder \
@@ -2047,8 +2049,11 @@ impl Compiler<'_> {
         let k = if time { "time" } else { "binary" };
         let decode = fa.map(|n| self.hook(&format!("{k}_from"), &n, 0));
         let encode = ta.map(|n| self.hook(&format!("{k}_to"), &n, 0));
+        // Its size on the wire may come from another value: binding it
+        // sets the most bytes, `raw`.
         Ok(XformEnc {
             raw: e.bits / 8,
+            dyn_: e.dyn_.clone(),
             decode,
             encode,
             cap: MAX_FIELD_BITS / 8,

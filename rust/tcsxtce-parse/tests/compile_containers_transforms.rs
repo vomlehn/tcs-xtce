@@ -386,6 +386,108 @@ fn transformed_container() {
     assert_eq!(local_names(&m, n), ["A"]);
 }
 
+// --- sizes another value gives -----------------------------------------
+
+/// A length L, a value A, and container P: L, then container Q of A,
+/// transformed, whose bytes on the wire `size` gives.
+///
+/// # Arguments
+///
+/// * `size` - The XML of Q's SizeInBits.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sized_q(size: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="L" parameterTypeRef="U8"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Q" abstract="true"><BinaryEncoding>
+            <SizeInBits>{size}</SizeInBits>{TRANSFORMS}</BinaryEncoding>
+            <EntryList>{A}</EntryList></SequenceContainer>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="L"/>
+            <ContainerRefEntry containerRef="Q"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// L's value in bits, as a SizeInBits DynamicValue.
+const L_BITS: &str = r#"<DynamicValue><ParameterInstanceRef parameterRef="L"/>
+    <LinearAdjustment slope="8"/></DynamicValue>"#;
+
+#[test]
+fn binary_value_sized_by_another_value() {
+    let text = transform_mission("", B_A, 32).replace(
+        "<FixedValue>32</FixedValue>",
+        &L_BITS.replace("\"L\"", "\"A\""),
+    );
+    let text = text.replace(
+        concat!(
+            r#"<ParameterRefEntry parameterRef="B"/>"#,
+            r#"<ParameterRefEntry parameterRef="A"/>"#
+        ),
+        concat!(
+            r#"<ParameterRefEntry parameterRef="A"/>"#,
+            r#"<ParameterRefEntry parameterRef="B"/>"#
+        ),
+    );
+    let m = compile(&text);
+    let n = first(&m);
+    let e = xform(&m, &n.items[1]);
+    let d = e.dyn_.as_ref().expect("a size from A");
+    let from = d.local.as_ref().expect("bound").get(&m.recs);
+    // A stays a field: the transformed bytes' length is only known on
+    // the wire.
+    assert_eq!((e.raw, d.max, from.name.as_str()), (255, 255, "A"));
+    assert!(!from.computed());
+}
+
+#[test]
+fn included_transformed_container_sized_by_another_value() {
+    let m = compile(&sized_q(L_BITS));
+    let p = node(&m, "P");
+    let t = transform(&m, &p.items[1]);
+    let d = t.dyn_.as_ref().expect("a size from L");
+    let from = d.local.as_ref().expect("bound").get(&m.recs);
+    assert_eq!(
+        (t.raw, t.out_cap, d.unit, from.name.as_str()),
+        (None, 255, 8, "L")
+    );
+    assert!(!t.rest());
+}
+
+#[test]
+fn transformed_container_sized_from_inside_it() {
+    // The bytes must be read before the transform makes its entries.
+    assert_unsupported(
+        &sized_q(&L_BITS.replace("\"L\"", "\"A\"")),
+        "container /Sat/P: size or count from /Sat/A, which is not decoded \
+         before it",
+    );
+}
+
+#[test]
+fn transformed_packet_sized_by_another_value() {
+    assert_unsupported(
+        &sized_q(L_BITS).replace(r#" abstract="true""#, ""),
+        "container /Sat/Q: a transformed container whose size another \
+         value gives, compiled as a packet of its own",
+    );
+}
+
 #[test]
 fn one_way() {
     // Decoding works, and encoding fails with NotInvertible.

@@ -2286,7 +2286,17 @@ impl<'m> CEmitter<'m> {
             Encoding::Array(e) => self.read_array(e, dst, f, depth, r),
             Encoding::Xform(e) => {
                 let h = cx.transform_hook(e.decode.as_ref());
-                let (has, raw) = ("true", e.raw);
+                // The bytes on the wire, which another value may give.
+                let (outer, depth) = (depth, depth + e.dyn_.is_some() as usize);
+                let raw = match &e.dyn_ {
+                    Some(dy) => {
+                        self.line("{", outer);
+                        self.size_dyn(dy, "r->err", f, r, depth, "rawn");
+                        "rawn".to_string()
+                    }
+                    None => e.raw.to_string(),
+                };
+                let has = "true";
                 let text = if e.time {
                     format!(
                         "XTCE_PK_TRY(xtce_pk_read_time_from(r, {h}, {has}, \
@@ -2300,6 +2310,9 @@ impl<'m> CEmitter<'m> {
                     )
                 };
                 self.line(&text, depth);
+                if e.dyn_.is_some() {
+                    self.line("}", outer);
+                }
             }
             Encoding::Binary(e) if e.variable() => {
                 self.line("{", depth);
@@ -3244,7 +3257,17 @@ impl<'m> CEmitter<'m> {
             }
             Encoding::Xform(e) => {
                 let h = cx.transform_hook(e.encode.as_ref());
-                let (has, raw) = ("true", e.raw);
+                // The bytes it must make, which another value may give.
+                let (outer, depth) = (depth, depth + e.dyn_.is_some() as usize);
+                let raw = match &e.dyn_ {
+                    Some(dy) => {
+                        self.line("{", outer);
+                        self.size_dyn(dy, "w->err", f, r, depth, "rawn");
+                        "rawn".to_string()
+                    }
+                    None => e.raw.to_string(),
+                };
+                let has = "true";
                 if e.time {
                     self.line(
                         &format!(
@@ -3254,18 +3277,21 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
-                    return;
+                } else {
+                    let (data, n) = bin();
+                    self.line(&too_long(&n, e.cap), depth);
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_write_binary_to(w, {h}, \
+                             {data}, {n}, {has}, {raw}, {}, {f}));",
+                            e.bits() / 8
+                        ),
+                        depth,
+                    );
                 }
-                let (data, n) = bin();
-                self.line(&too_long(&n, e.cap), depth);
-                self.line(
-                    &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_binary_to(w, {h}, {data}, \
-                         {n}, {has}, {raw}, {}, {f}));",
-                        e.bits() / 8
-                    ),
-                    depth,
-                );
+                if e.dyn_.is_some() {
+                    self.line("}", outer);
+                }
                 return;
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
@@ -7155,15 +7181,30 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         let recs = cx.recs;
         let depth = at.depth;
         let (s, f) = (t.start, cs(&t.name));
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                // The bytes on the wire, which a value before it gives.
+                self.line(&format!("size_t z{s};"), depth);
+                self.line("{", depth);
+                let a = Amount::Dyn(d);
+                let n = cx.with_read(|r| {
+                    self.amount(&a, "r->err", &f, r, depth + 1, false, &mut 0)
+                });
+                self.line(&format!("z{s} = {n};"), depth + 1);
+                self.line("}", depth);
+                format!("z{s}")
+            }
+            None => t.raw.unwrap_or(0).to_string(),
+        };
+        let has = t.raw.is_some() || t.dyn_.is_some();
         self.line(&format!("size_t k{s};"), depth);
         self.line(&format!("uint8_t t{s}[{}];", t.cap), depth);
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_read_binary_from(r, {}, {}, \
-                 {}, t{s}, {}, {f}, &k{s}));",
+                 {raw}, t{s}, {}, {f}, &k{s}));",
                 cx.transform_hook(t.decode.as_ref()),
-                tf(t.raw.is_some()),
-                t.raw.unwrap_or(0),
+                tf(has),
                 t.cap
             ),
             depth,
@@ -7403,18 +7444,32 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
 
     fn close_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         let cx = self.e.cx;
+        let (s, f, depth) = (t.start, cs(&t.name), at.depth);
+        let raw = match &t.dyn_ {
+            Some(d) => {
+                // The bytes it must make, which a value before it gives.
+                self.e.line(&format!("size_t z{s};"), depth);
+                self.e.line("{", depth);
+                let a = Amount::Dyn(d);
+                let n = self.with_write(|e, r| {
+                    e.amount(&a, "w->err", &f, r, depth + 1, false, &mut 0)
+                });
+                self.e.line(&format!("z{s} = {n};"), depth + 1);
+                self.e.line("}", depth);
+                format!("z{s}")
+            }
+            None => t.raw.unwrap_or(0).to_string(),
+        };
+        let has = t.raw.is_some() || t.dyn_.is_some();
         self.e.line(
             &format!(
-                "XTCE_PK_TRY(xtce_pk_write_transform(w, t{}, {}, {}, {}, \
-                 {}, {}));",
-                t.start,
+                "XTCE_PK_TRY(xtce_pk_write_transform(w, t{s}, {}, {}, {raw}, \
+                 {}, {f}));",
                 cx.transform_hook(t.encode.as_ref()),
-                tf(t.raw.is_some()),
-                t.raw.unwrap_or(0),
+                tf(has),
                 t.out_cap,
-                cs(&t.name)
             ),
-            at.depth,
+            depth,
         );
     }
 }

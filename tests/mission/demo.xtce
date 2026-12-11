@@ -1250,6 +1250,30 @@
           <ToBinaryTransformAlgorithm name="Mask"/>
         </BinaryDataEncoding>
       </BinaryParameterType>
+      <!-- ZipN bytes, held in ZipVarBox. -->
+      <BinaryParameterType name="ZipBytesType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="ZipN"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <!-- XorLen bytes on the wire, XOR 0x5A, as XorBlobType. -->
+      <BinaryParameterType name="XorVarType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="XorLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unmask"/>
+          <ToBinaryTransformAlgorithm name="Mask"/>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
       <!-- Four bytes on the wire: a length byte, then that many bytes,
            which the application's Unstuff gives and its Stuff makes; a
            length other than 3 fails, as the transform must take all four.
@@ -1836,6 +1860,12 @@
       <Parameter name="HkMin" parameterTypeRef="DrDoubleType"/>
       <Parameter name="HkMax" parameterTypeRef="DrDoubleType"/>
       <Parameter name="XorBlob" parameterTypeRef="XorBlobType"/>
+      <Parameter name="XorLen" parameterTypeRef="U8"/>
+      <Parameter name="ZipWire" parameterTypeRef="U8"/>
+      <Parameter name="ZipN" parameterTypeRef="U8"/>
+      <Parameter name="ZipBytes" parameterTypeRef="ZipBytesType"/>
+      <Parameter name="XorVar" parameterTypeRef="XorVarType"/>
+      <Parameter name="XorVarEnd" parameterTypeRef="U8"/>
       <Parameter name="XorTail" parameterTypeRef="U8"/>
       <Parameter name="Stuffed" parameterTypeRef="StuffedType"/>
       <Parameter name="StuffTail" parameterTypeRef="U8"/>
@@ -3278,6 +3308,37 @@
           <ParameterRefEntry parameterRef="ZipB"/>
         </EntryList>
       </SequenceContainer>
+      <!-- An included transformed container whose bytes on the wire,
+           doubled, ZipWire gives: ZipN, then ZipN bytes. Abstract, as it
+           is only ever included. -->
+      <SequenceContainer name="ZipVarBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="ZipWire"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Shrink"/>
+          <ToBinaryTransformAlgorithm name="Expand"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipN"/>
+          <ParameterRefEntry parameterRef="ZipBytes"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ZipVary">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipWire"/>
+          <ContainerRefEntry containerRef="ZipVarBox"/>
+          <ParameterRefEntry parameterRef="OptEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="586"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <SequenceContainer name="ZipMeasured">
         <EntryList>
           <ContainerRefEntry containerRef="ZipLenBox"/>
@@ -3693,6 +3754,18 @@
         <BaseContainer containerRef="CCSDSPacket">
           <RestrictionCriteria>
             <Comparison parameterRef="APID" value="583"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="XorVary">
+        <EntryList>
+          <ParameterRefEntry parameterRef="XorLen"/>
+          <ParameterRefEntry parameterRef="XorVar"/>
+          <ParameterRefEntry parameterRef="XorVarEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="585"/>
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
