@@ -592,10 +592,10 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
 }
 
 /// Rejects, as `valid-range:reject`, `unlisted-enum:reject` and
-/// `rounding:reject` ask, a type whose encoding can hold a value that decoding would refuse under
-/// one reading and take under another: one outside its ValidRange
-/// (contradictory 34), or that no label of an enumeration lists
-/// (undefined 13).
+/// `rounding:reject` ask, a type whose encoding can hold a value that
+/// decoding would refuse under one reading and take under another: one
+/// outside its ValidRange (contradictory 34), or that no label of an
+/// enumeration lists (undefined 13).
 ///
 /// # Arguments
 ///
