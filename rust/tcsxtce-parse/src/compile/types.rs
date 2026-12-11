@@ -1689,13 +1689,21 @@ impl Compiler<'_> {
                          (two 4-bit digits to a byte)"
                     ));
                 }
+                // Nothing says what a 1-bit signed value is (undefined
+                // 21); in two's complement it is 0 or -1.
+                let twos = kind == "twosComplement"
+                    && self.resolve.get("signed-one-bit") == "twos";
                 if matches!(
                     kind,
                     "twosComplement" | "signMagnitude" | "onesComplement"
                 ) && bits < 2
+                    && !twos
                 {
                     return unsupported(format!(
-                        "{where_}: 1-bit signed integer"
+                        "{where_}: 1-bit signed integer, which XTCE doesn't \
+                         define; make it 2 bits or more, or for two's \
+                         complement give --resolve-open signed-one-bit:twos \
+                         to hold 0 and -1"
                     ));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;

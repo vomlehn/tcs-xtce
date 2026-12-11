@@ -4746,7 +4746,9 @@ unconverted, and refuses such a time with units, a scale or an offset.</p>
 <li><p id="reading-undefined-20"><strong>Enumeration ranges that overlap</strong> (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>). tcs-xtce
 refuses ranges that overlap.</p>
 </li>
-<li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it.</p>
+<li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> takes a two's complement one
+as 0 or -1.</p>
 </li>
 <li><p id="reading-undefined-22"><strong>The precision of calibration</strong> (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>). tcs-xtce
 calibrates in 64-bit floating point, and refuses a calibrated integer
@@ -5920,6 +5922,16 @@ field's low bits, with zeros above them (<a class="reference external" href="xtc
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">refuse</tt></td>
 <td>Such a field is refused as a mistake.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
+<td><tt class="docutils literal">refuse</tt></td>
+<td>A 1-bit signed integer is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">twos</tt></td>
+<td>A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
+bit would give; 1-bit sign-magnitude and ones' complement integers
+are still refused, as each would hold only 0.</td>
 </tr>
 </tbody>
 </table>

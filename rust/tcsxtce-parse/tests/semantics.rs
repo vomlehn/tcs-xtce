@@ -1010,3 +1010,49 @@ fn a_label_of_several_values_orders_by_its_first_on_request() {
         assert_eq!(store.get(x), want, "raw {raw}");
     }
 }
+
+#[test]
+fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
+    // Nothing says what a 1-bit signed integer is (undefined 21).
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             name="Sat"><TelemetryMetaData>
+           <ParameterTypeSet><IntegerParameterType name="S1">
+             <IntegerDataEncoding sizeInBits="1" encoding="twosComplement"/>
+           </IntegerParameterType>
+           <IntegerParameterType name="U7" signed="false">
+             <IntegerDataEncoding sizeInBits="7"/></IntegerParameterType>
+           </ParameterTypeSet>
+           <ParameterSet><Parameter name="X" parameterTypeRef="S1"/>
+             <Parameter name="Y" parameterTypeRef="U7"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="X"/>
+             <ParameterRefEntry parameterRef="Y"/>
+           </EntryList></SequenceContainer></ContainerSet>
+         </TelemetryMetaData></SpaceSystem>"#;
+    let why = refusal(text);
+    assert!(why.contains("signed-one-bit:twos"), "{why}");
+    let resolve =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["signed-one-bit:twos"])
+            .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    for (byte, want) in [(0x85u8, -1), (0x05, 0)] {
+        let mut scratch = m.scratch();
+        m.unpack(p, &[byte], &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(x), Some(Datum::Int(want)), "{byte:#x}");
+        let mut out = Buffer::with_capacity(1);
+        assert_eq!(m.pack(p, &store, &mut out).unwrap(), &[byte]);
+    }
+    // 1 is outside what the field holds.
+    let mut store = m.store();
+    store.set(x, Datum::Int(1)).unwrap();
+    store
+        .set(m.parameter(m.top(), "/Sat/Y").unwrap(), Datum::Int(5))
+        .unwrap();
+    let mut out = Buffer::with_capacity(1);
+    assert!(m.pack(p, &store, &mut out).is_err());
+}

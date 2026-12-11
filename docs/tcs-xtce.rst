@@ -4455,7 +4455,9 @@ Types and encodings
     refuses ranges that overlap.
 21. .. _reading-undefined-21:
 
-    **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it.
+    **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it;
+    ``--resolve-open signed-one-bit:twos`` takes a two's complement one
+    as 0 or -1.
 22. .. _reading-undefined-22:
 
     **The precision of calibration** (`undefined 22`_). tcs-xtce
@@ -5785,6 +5787,14 @@ The issues, each with its resolutions, the default first:
    * -
      - ``refuse``
      - Such a field is refused as a mistake.
+   * - ``signed-one-bit``
+     - ``refuse``
+     - A 1-bit signed integer is refused as unsupported (`undefined 21`_).
+   * -
+     - ``twos``
+     - A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
+       bit would give; 1-bit sign-magnitude and ones' complement integers
+       are still refused, as each would hold only 0.
 
 Documents written for other implementations
 -------------------------------------------
