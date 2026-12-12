@@ -1190,7 +1190,7 @@ impl<'a> Compiler<'a> {
             let mut out = Vec::new();
             for lab in &vt.labels {
                 // A label that names no parameter could never select one:
-                // a mistake, as the Element Description (4.3.4.8.8) has the
+                // an issue, as the Element Description (4.3.4.8.8) has the
                 // value be a parameter's name or alias.
                 let found = match &aliases {
                     Some(a) => {

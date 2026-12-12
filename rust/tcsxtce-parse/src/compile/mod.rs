@@ -576,7 +576,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Indexes the definitions of a mission's documents, saying where in
-    /// them any mistake is, as `compile` does.
+    /// them any issue is, as `compile` does.
     ///
     /// # Arguments
     ///
@@ -599,12 +599,12 @@ impl<'a> Compiler<'a> {
         sources: Vec<SourceDocument>,
     ) -> Result<Self> {
         Self::set_up(roots, skip_unsupported, sources).map_err(|e| match e {
-            Error::Invalid(m) => mistakes(&[m.into()]),
+            Error::Invalid(m) => issues_found(&[m.into()]),
             e => e,
         })
     }
 
-    /// Makes a parser for [`Compiler::with_sources`], whose mistakes it
+    /// Makes a parser for [`Compiler::with_sources`], whose issues it
     /// lists as `compile` lists its own.
     ///
     /// # Arguments
@@ -620,7 +620,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// As [`Compiler::new`]'s, a mistake alone.
+    /// As [`Compiler::new`]'s, an issue alone.
     fn set_up(
         roots: Vec<&'a x::SpaceSystemType>,
         skip_unsupported: bool,
@@ -766,7 +766,7 @@ impl<'a> Compiler<'a> {
         if found.is_empty() {
             Ok(())
         } else {
-            Err(mistakes(&found))
+            Err(issues_found(&found))
         }
     }
 
@@ -804,7 +804,7 @@ impl<'a> Compiler<'a> {
             .map_or_else(String::new, |s| s + ": ")
     }
 
-    /// Makes the mistake of a name given twice where XTCE allows it once,
+    /// Makes the issue of a name given twice where XTCE allows it once,
     /// saying where the second is and, after the message, where the
     /// first is, so that both can be found.
     ///
@@ -812,7 +812,7 @@ impl<'a> Compiler<'a> {
     ///
     /// * `first`   - The document and position of the first element.
     /// * `second`  - The document and position of the second.
-    /// * `message` - What the mistake is.
+    /// * `message` - What the issue is.
     ///
     /// # Returns
     ///
@@ -832,7 +832,7 @@ impl<'a> Compiler<'a> {
         Error::Invalid(format!("{place}{message}{other}").into())
     }
 
-    /// Notes why a node failed: a mistake goes on `invalid`, saying
+    /// Notes why a node failed: an issue goes on `invalid`, saying
     /// where the definition is, which [`Compiler::set_node_place`]
     /// recorded.
     ///
@@ -927,7 +927,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Sorts out an error caught where something the documents name is
-    /// compiled: a mistake goes on `invalid`, which `compile` refuses
+    /// compiled: an issue goes on `invalid`, which `compile` refuses
     /// whatever `skip_unsupported` says, and a loop goes on up.
     ///
     /// # Arguments
@@ -936,7 +936,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// What a mistake or something unsupported says, for what has it.
+    /// What an issue or something unsupported says, for what has it.
     ///
     /// # Errors
     ///
@@ -1627,7 +1627,7 @@ impl SourceDocument {
     }
 }
 
-/// Makes the error that refuses mistakes in the documents, listing each
+/// Makes the error that refuses issues in the documents, listing each
 /// once, in the order found.
 ///
 /// # Arguments
@@ -1637,7 +1637,7 @@ impl SourceDocument {
 /// # Returns
 ///
 /// The error.
-pub fn mistakes(errors: &[String]) -> Error {
+pub fn issues_found(errors: &[String]) -> Error {
     let mut seen = HashSet::new();
     let errors: Vec<&str> = errors
         .iter()
@@ -1645,12 +1645,12 @@ pub fn mistakes(errors: &[String]) -> Error {
         .filter(|e| seen.insert(*e))
         .collect();
     Error::Invalid(
-        format!("errors in the XTCE documents:\n  {}", errors.join("\n  "))
+        format!("issues in the XTCE documents:\n  {}", errors.join("\n  "))
             .into(),
     )
 }
 
-/// Puts a place before what a mistake or a refusal says.
+/// Puts a place before what an issue or a refusal says.
 ///
 /// # Arguments
 ///

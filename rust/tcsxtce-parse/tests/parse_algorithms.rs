@@ -126,7 +126,7 @@ fn dangling_triggers_are_refused() {
 }
 
 #[test]
-fn mistakes_in_algorithms_are_refused() {
+fn issues_in_algorithms_are_refused() {
     let cases = [
         (
             "<ValueOperand>two</ValueOperand>",

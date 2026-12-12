@@ -237,7 +237,7 @@ pub fn unsupported(text: &str) -> String {
     }
 }
 
-/// Checks that a document is refused as a mistake in it, with and without
+/// Checks that a document is refused as an issue in it, with and without
 /// `--skip-unsupported`, and gives why.
 ///
 /// # Arguments
@@ -280,14 +280,14 @@ pub fn assert_unsupported(text: &str, want: &str) {
     assert!(got.contains(want), "{got:?} does not say {want:?}");
 }
 
-/// Checks that a document is refused as a mistake in it or as
+/// Checks that a document is refused as an issue in it or as
 /// unsupported, saying something.
 ///
 /// # Arguments
 ///
 /// * `text`  - The document.
 /// * `want`  - What the error must say, in part.
-/// * `wrong` - Whether it is a mistake, rather than unsupported.
+/// * `wrong` - Whether it is an issue, rather than unsupported.
 ///
 /// # Panics
 ///
@@ -328,7 +328,7 @@ pub fn assert_loop(text: &str, message: &str) {
     }
 }
 
-/// Checks that a document is refused as a mistake in it, with and without
+/// Checks that a document is refused as an issue in it, with and without
 /// `--skip-unsupported`.
 ///
 /// # Arguments
@@ -344,7 +344,7 @@ pub fn assert_invalid(text: &str, want: &str) {
     assert_invalid_all(&[text], want);
 }
 
-/// Checks that documents are refused as a mistake in them, with and
+/// Checks that documents are refused as an issue in them, with and
 /// without `--skip-unsupported`.
 ///
 /// # Arguments

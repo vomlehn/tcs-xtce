@@ -12894,7 +12894,7 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_REQUIRES 32
 /* A flag given to xtce_dyn_mission_read_opts isn't one it knows. */
 #define XTCE_DYN_ERROR_FLAGS 33
-/* The documents have a mistake in them: a reference that names nothing, a
+/* The documents have an issue in them: a reference that names nothing, a
  * type that doesn't fit, a contradiction or a bad value. */
 #define XTCE_DYN_ERROR_MODEL_INVALID 34
 /* An error of a kind this interface doesn't know, from a newer codec

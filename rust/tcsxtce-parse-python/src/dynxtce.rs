@@ -34,7 +34,7 @@ create_exception!(
     dynxtce,
     InvalidError,
     PyValueError,
-    "Documents with a mistake in them, which no option skips."
+    "Documents with an issue in them, which no option skips."
 );
 create_exception!(
     dynxtce,
@@ -723,7 +723,7 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// `InvalidError`, a `ValueError`, if the documents have a mistake in
+    /// `InvalidError`, a `ValueError`, if the documents have an issue in
     /// them; `ValueError`, if a document can't be read or resolved
     /// otherwise, or the leap-seconds.list isn't usable.
     #[new]

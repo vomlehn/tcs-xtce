@@ -384,7 +384,7 @@ ul.auto-toc {
 <li><a class="reference internal" href="#overview" id="toc-entry-11">Overview</a></li>
 <li><a class="reference internal" href="#running-the-parser" id="toc-entry-12">Running the parser</a></li>
 <li><a class="reference internal" href="#missions-in-several-documents" id="toc-entry-13">Missions in several documents</a></li>
-<li><a class="reference internal" href="#mistakes-in-the-documents" id="toc-entry-14">Mistakes in the documents</a></li>
+<li><a class="reference internal" href="#issues-in-the-documents" id="toc-entry-14">Issues in the documents</a></li>
 <li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-15">Code without dynamic allocation</a></li>
 <li><a class="reference internal" href="#size-report" id="toc-entry-16">Size report</a></li>
 </ul>
@@ -882,8 +882,8 @@ conditions and Algorithms), with a warning, instead of failing. A loop in the
 documents is never left out: a type, container or meta-command
 that inherits from or includes itself, an aggregate that contains
 itself, or streams that feed one another always fail the run,
-naming what is in the loop. Nor is a mistake in the documents,
-which always fails the run (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the documents</a>).</td>
+naming what is in the loop. Nor is an issue in the documents,
+which always fails the run (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">ISSUE:RESOLUTION[,...]</span></tt></td>
 <td>Resolve what XTCE leaves undefined, ambiguous or contradictory
@@ -1004,12 +1004,14 @@ module's description are named for the last; the order changes nothing
 else. Two programs agree on the mission's packets when they used the same
 set of documents, which the digest of the set checks (see <a class="reference internal" href="#xtce-digest">xtce-digest</a>).</p>
 </div>
-<div class="section" id="mistakes-in-the-documents">
-<h2><a class="toc-backref" href="#toc-entry-14">Mistakes in the documents</a></h2>
-<p>A document that breaks XTCE's rules is refused as wrong rather than as
-unsupported: <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what tcs-xtce can't do,
-never a mistake, and a mistake fails the run with or without it, as a
-loop does. Mistakes are</p>
+<div class="section" id="issues-in-the-documents">
+<h2><a class="toc-backref" href="#toc-entry-14">Issues in the documents</a></h2>
+<p>What tcs-xtce reads as going against XTCE's rules is refused as invalid
+rather than as unsupported: <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what
+tcs-xtce can't do, never such an issue, and one fails the run with or
+without it, as a loop does. tcs-xtce's reading may be what is at fault:
+each message says what was found and what XTCE says, so that it can be
+judged. These issues are</p>
 <ul class="simple">
 <li>a reference that names nothing, in an entry, a criterion, a size, a
 trigger or anywhere else; two items of one name where XTCE says names
@@ -1027,24 +1029,24 @@ container's <tt class="docutils literal">SizeInBits</tt>, a transformed containe
 rest of the packet with entries after it, an <tt class="docutils literal">InvertAlgorithm</tt> on a
 <tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, or a sync pattern
 that lies outside its frame;</li>
-<li>a value that is wrong in itself: text that isn't hexBinary, a size,
+<li>a value that is invalid in itself: text that isn't hexBinary, a size,
 count or offset that is negative or zero where it must be positive
 (a string <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> among them), two enumeration labels
 of one value or whose <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap
 (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>), a <tt class="docutils literal">LinearAdjustment</tt> that isn't finite, a value a
 type or its encoding
 can't hold, a malformed spline or <tt class="docutils literal">MathOperation</tt>, or a
-<tt class="docutils literal">matchPattern</tt> whose syntax is wrong (one that uses what isn't
+<tt class="docutils literal">matchPattern</tt> whose syntax is invalid (one that uses what isn't
 supported, a backreference or look-around, is unsupported instead).</li>
 </ul>
-<p><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> is not a mistake but
+<p><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> is not an issue but
 unsupported (see Ancillary data under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p>The parser checks every parameter type, argument type, parameter and
-algorithm, whether or not anything uses it: a mistake in one that nothing
+algorithm, whether or not anything uses it: an issue in one that nothing
 uses fails the run too, while what tcs-xtce can't do in one matters only
-where it is used. It lists every mistake it finds, under <tt class="docutils literal">errors in the
+where it is used. It lists every issue it finds, under <tt class="docutils literal">issues in the
 XTCE documents</tt>, and writes nothing.</p>
-<p>Each mistake, each construct listed as unsupported and each loop starts
+<p>Each issue, each construct listed as unsupported and each loop starts
 with where the definition it is in starts: the file, then the line and
 column of its start tag, as an error reading the XML gives them, such as
 <tt class="docutils literal">app.xtce: 12:5: container /app/Status: ...</tt>. The definition is the
@@ -1062,7 +1064,7 @@ after it, so that both can be found, as in
 and then <tt class="docutils literal">(the other at app.xtce: 12:5)</tt>. Two documents whose root
 SpaceSystems have one name are placed so too. Documents built in code,
 rather than read, have no places.</p>
-<p>Mistakes are their own class of error
+<p>Issues are their own class of error
 everywhere: <tt class="docutils literal"><span class="pre">Error::Invalid</span></tt> in Rust, <tt class="docutils literal">XTCE_DYN_ERROR_MODEL_INVALID</tt>
 in C and <tt class="docutils literal">InvalidError</tt>, a <tt class="docutils literal">ValueError</tt>, in Python.</p>
 </div>
@@ -3388,7 +3390,7 @@ seconds of GPS time; it must have a time zone, and be from 1972 on and
 before the leap-second table expires (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>). An
 <tt class="docutils literal">xs:dateTime</tt> is refused for a time with no <tt class="docutils literal">Epoch</tt> or an
 <tt class="docutils literal">OffsetFrom</tt>. A plain number for a time, which is neither form, is
-refused as a mistake. A value outside what
+refused as an issue. A value outside what
 its encoding holds, or outside its type's <tt class="docutils literal">ValidRange</tt> (or every
 range of an argument type's <tt class="docutils literal">ValidRangeSet</tt>), is refused too: XTCE
 says the value &quot;must be within the ValidRange specified for the
@@ -3614,7 +3616,7 @@ With an <tt class="docutils literal">aliasNameSpace</tt>, it may instead be an e
 labels, or an integer or string whose values, are aliases in that name
 space, as Yamcs reads it. Each parameter the value can name gives an
 optional field, present when the value names it. An enumeration
-label that names no parameter is a mistake, since the value must name
+label that names no parameter is an issue, since the value must name
 one (Element Description 4.3.4.8.8), and so is a float selector. A
 value that is none of the enumeration's labels, or (for an integer or
 string) names no parameter, fails with <tt class="docutils literal">Mismatch</tt>, when decoding
@@ -3831,14 +3833,14 @@ may hold <tt class="docutils literal">HkA</tt>, whose <tt class="docutils litera
 backreference, look-around or flags other than a leading <tt class="docutils literal"><span class="pre">(?i)</span></tt>)
 or is too large: only that field's alarm is dropped.</li>
 </ul>
-<p><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what tcs-xtce can't do, never a
-mistake in the documents. Mistakes in an alarm always fail the run,
+<p><tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what tcs-xtce can't do, never an
+issue in the documents. Issues in an alarm always fail the run,
 with or without it, as a loop does:</p>
 <ul class="simple">
 <li>an <tt class="docutils literal">enumerationLabel</tt> that is none of the type's labels;</li>
 <li>ranges or <tt class="docutils literal">ChangeAlarmRanges</tt> on a value that isn't a number;</li>
 <li>a range with two minimums or two maximums;</li>
-<li>a <tt class="docutils literal">matchPattern</tt> whose syntax is wrong;</li>
+<li>a <tt class="docutils literal">matchPattern</tt> whose syntax is invalid;</li>
 <li>a <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input
 that names a parameter that doesn't exist, or compares a value with
 what it can't be (such as an integer with <tt class="docutils literal">high</tt>).</li>
@@ -3881,7 +3883,7 @@ list.</li>
 </ul>
 <p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
 warning, and the value has no validity; the packet keeps the rest,
-and its generated documentation says why. A mistake in a condition,
+and its generated documentation says why. An issue in a condition,
 one that names a parameter that doesn't exist or compares a value
 with what it can't be, always fails the run, as it does in an alarm.</p>
 </dd>
@@ -3897,12 +3899,12 @@ a double, or none when an input is absent. The demo's <tt class="docutils litera
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
-<p>A trigger or output that names no parameter or container is a
-mistake, as XTCE allows &quot;no dangling name references&quot;, and so are a
+<p>A trigger or output that names no parameter or container is an
+issue, as XTCE allows &quot;no dangling name references&quot;, and so are a
 <tt class="docutils literal">ValueOperand</tt> that isn't a number, an operator without enough
 operands, a <tt class="docutils literal">MathOperation</tt> that leaves other than one value, and
 an algorithm with no outputs: each always fails the run (see
-<a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the documents</a>).</p>
+<a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>).</p>
 <p class="last">An algorithm a packet triggers but can't evaluate is unsupported: one
 whose inputs the packet doesn't hold, or computes, or that uses
 <tt class="docutils literal">ThisParameterOperand</tt>, the output's own earlier value. With
@@ -4247,7 +4249,7 @@ two services or messages; two containers of its <tt class="docutils literal">Con
 <tt class="docutils literal">CommandContainerSet</tt> together, and, as the Element Description
 (3.3.2) adds, any of them and a meta-command's <tt class="docutils literal">CommandContainer</tt>
 (<a class="reference external" href="xtce-issues.html#ambiguous-12">ambiguous 12</a>); or two arguments in one meta-command's
-<tt class="docutils literal">ArgumentList</tt>, are mistakes (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the documents</a>), and
+<tt class="docutils literal">ArgumentList</tt>, are issues (see <a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>), and
 the message names them. The keys leave other pairs apart, so a
 parameter type and an argument type, or a container and a
 meta-command, may share a name. A name must also be one the schema's
@@ -4268,7 +4270,7 @@ ambiguous or contradictory</a> and <a class="reference internal" href="#resolvin
 --resolve-open</a>); what is here is what tcs-xtce refuses because it has
 no reading of it yet. Nor are documents that break XTCE's rules, such as
 a duplicated enumeration value or a dangling reference, which are
-refused as wrong rather than as unsupported (see <a class="reference internal" href="#mistakes-in-the-documents">Mistakes in the
+refused as invalid rather than as unsupported (see <a class="reference internal" href="#issues-in-the-documents">Issues in the
 documents</a>).</p>
 <p>Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,
@@ -4454,7 +4456,7 @@ in whole bytes, most significant bit first; a check value wider
 than its field; and criteria or assignments on a checksum field
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
 <li>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a value that isn't an
-integer, a string or an enumeration (a float is a mistake, as it
+integer, a string or an enumeration (a float is an issue, as it
 can't be a name; see <a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>), or that selects a checksum
 field.</li>
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value decoded after it
@@ -4849,8 +4851,8 @@ included container whose size only its entries give. <tt class="docutils literal
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>). Though
 <tt class="docutils literal">nextEntry</tt> is proposed for deprecation, tcs-xtce still reads one
 where the size of the entry and the place of the next are fixed, and
-refuses it where they vary, or with no entry after it, which is a
-mistake.</p>
+refuses it where they vary, or with no entry after it, which is an
+issue.</p>
 </li>
 <li><p id="reading-undefined-29"><strong>What a stream's settings mean</strong> (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce inverts
 the levels before decoding, starts NRZ at level 0, takes a flag as
@@ -4871,7 +4873,7 @@ repeated container, and criteria and assignments on a checksum field.</p>
 </li>
 <li><p id="reading-undefined-33"><strong>An enumeration or integer that chooses an indirect entry</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). tcs-xtce takes an enumeration's label as the name or
-alias, a label that names no parameter being a mistake, and matches an
+alias, a label that names no parameter being an issue, and matches an
 integer's decimal text against the names, or aliases, that are integer
 texts.</p>
 </li>
@@ -5067,7 +5069,7 @@ byte.</p>
 <li><p id="reading-ambiguous-12"><strong>Which names share a namespace</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-12">ambiguous 12</a>). tcs-xtce follows
 the Element Description (3.3.2): the containers of a <tt class="docutils literal">ContainerSet</tt>,
 of a <tt class="docutils literal">CommandContainerSet</tt> and of every <tt class="docutils literal">MetaCommand</tt> in a
-SpaceSystem share one namespace, so two of one name are a mistake, and
+SpaceSystem share one namespace, so two of one name are an issue, and
 a container reference names the nearest container of the name,
 whichever kind it is. A telemetry container can't hold a command's
 container, and a <tt class="docutils literal">CommandContainerSet</tt> container can't extend a
@@ -5134,7 +5136,7 @@ bits, <tt class="docutils literal">MILSTD_1750A</tt> of 32 or 48, <tt class="doc
 (D_floating), <tt class="docutils literal">IBM</tt> of 32, 64 or 128 and <tt class="docutils literal">TI</tt> of 16, 32 or 40, all
 sizes the Element Description lists for every format (4.3.2.2.5.7.1);
 a format with another of those sizes is refused as unsupported, not as
-a mistake, since the sources disagree on which sizes each format has.
+an issue, since the sources disagree on which sizes each format has.
 The Element Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
@@ -5162,7 +5164,7 @@ so a label that is itself a number wins over the value;
 <li><p id="reading-contradictory-11"><strong>A value too large for what it is compared with</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>). tcs-xtce follows the annotations of the value
 itself: a value outside what the type's encoding holds, or outside
-its <tt class="docutils literal">ValidRange</tt>, is a mistake, so <tt class="docutils literal">300</tt> compared with an 8-bit
+its <tt class="docutils literal">ValidRange</tt>, is an issue, so <tt class="docutils literal">300</tt> compared with an 8-bit
 unsigned value is refused (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-range:truncate</span></tt> cuts it to the field's bits,
 as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
@@ -5425,7 +5427,7 @@ the schema: a whole postfix expression.</p>
 </li>
 <li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). tcs-xtce follows the
 XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt>: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>,
-<tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space, or an empty one, is a mistake.</p>
+<tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space, or an empty one, is an issue.</p>
 </li>
 <li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce follows
 the schema, <tt class="docutils literal">outside</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>
@@ -5469,7 +5471,7 @@ ignores the <tt class="docutils literal">Header</tt>.</p>
 </li>
 <li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). tcs-xtce follows the
 Element Description: no reference names an item through an alias, and a
-reference with <tt class="docutils literal">:</tt> names nothing, which is a mistake;
+reference with <tt class="docutils literal">:</tt> names nothing, which is an issue;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt> reads it as
 <tt class="docutils literal">namespace:alias</tt>.</p>
 </li>
@@ -5979,7 +5981,7 @@ as the schema allows (<a class="reference external" href="xtce-issues.html#contr
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>Either is refused as a mistake, as the Element Description says.</td>
+<td>Either is refused as an issue, as the Element Description says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-number</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">label-first</span></tt></td>
@@ -6007,7 +6009,7 @@ unless it is a label whose own value is that number.</td>
 <tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A comparison's integer value outside what its field's encoding
-holds is refused as a mistake, as the annotations of the value
+holds is refused as an issue, as the annotations of the value
 itself say (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -6111,7 +6113,7 @@ severe level whose range it violates, as XTCE 1.1 says
 <td>Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
 with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> each less severe range within each
 more severe one, with <tt class="docutils literal">inside</tt> each more severe range within each
-less severe one. Ranges that don't are refused as a mistake.</td>
+less severe one. Ranges that don't are refused as an issue.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
@@ -6120,7 +6122,7 @@ field's low bits, with zeros above them (<a class="reference external" href="xtc
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>Such a field is refused as a mistake.</td>
+<td>Such a field is refused as an issue.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -6162,7 +6164,7 @@ the rest, and its decoding algorithm says how much it takes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as a mistake, as
+<td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as an issue, as
 the schema's &quot;cannot be duplicated&quot; may mean (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -6191,7 +6193,7 @@ and <tt class="docutils literal">\U</tt> with eight give a character.</td>
 <tr><td><tt class="docutils literal"><span class="pre">alias-refs</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>No reference names an item through an alias, as the Element
-Description says; a name with <tt class="docutils literal">:</tt> names nothing, a mistake
+Description says; a name with <tt class="docutils literal">:</tt> names nothing, an issue
 (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>

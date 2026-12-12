@@ -838,7 +838,7 @@ fn names_follow_the_schemas_name_type() {
 fn containers_share_one_namespace() {
     // The Element Description (3.3.2) puts a ContainerSet's, a
     // CommandContainerSet's and each MetaCommand's containers in one
-    // namespace, so a name given twice among them is a mistake.
+    // namespace, so a name given twice among them is an issue.
     let tm = r#"<ContainerSet><SequenceContainer name="C">
         <EntryList/></SequenceContainer></ContainerSet>"#;
     let msg = refusal(&mission(
