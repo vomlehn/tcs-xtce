@@ -4874,10 +4874,13 @@ Alarms, algorithms and names
     name of one is refused as an issue, as for the others, even one
     alike in all but where it is; a type's transform that other types
     inherit is one definition. ``--resolve-open algorithm-names:share``
-    lets every definition of such a name share one function. A
-    transform's or stream algorithm's function is named by the
-    algorithm's name alone, so definitions of one name in two
-    SpaceSystems are two definitions of it.
+    lets every definition of such a name share one function: the
+    reading the schema's note on algorithms supports, that an algorithm's
+    name may be its reference to the code outside the document, so that
+    algorithms of one name are the same code. A transform's or stream
+    algorithm's function is named by the algorithm's name alone, so
+    definitions of one name in two SpaceSystems are two definitions of
+    it.
 
 Contradictory
 -------------
