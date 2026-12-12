@@ -7,7 +7,7 @@ mod xtce;
 use tcsxtce_parse::model::{
     CustomAlarm, Hook, Input, Item, Mission, Spec, Term,
 };
-use xtce::{assert_unsupported, compile, mission};
+use xtce::{assert_unsupported, compile, mission, try_compile};
 
 /// Builds telemetry for hook tests: U8 A (whose type has `alarm`), U8 B,
 /// float O and P, container C, and `algorithms` in the AlgorithmSet.
@@ -363,4 +363,30 @@ fn custom_alarm_inputs_of_every_kind_are_taken() {
     let idents: std::collections::HashSet<&str> =
         many.iter().map(|i| i.ident.as_str()).collect();
     assert_eq!(idents.len(), 33, "each input has its own name: {many:?}");
+}
+
+#[test]
+fn a_checksum_and_a_criterion_of_one_name_are_refused() {
+    // One name, two definitions: a criterion's CustomAlgorithm and a
+    // checksum's InputAlgorithm (ambiguous 15).
+    let enc = concat!(
+        r#"<BinaryEncoding><ErrorDetectCorrect><Checksum name="custom" "#,
+        r#"parameterRef="B"><InputAlgorithm name="Sum"/></Checksum>"#,
+        r#"</ErrorDetectCorrect></BinaryEncoding>"#,
+    );
+    let entries = concat!(
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"><IncludeCondition>"#,
+        r#"<CustomAlgorithm name="Sum"><InputSet>"#,
+        r#"<InputParameterInstanceRef parameterRef="A"/>"#,
+        r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+        r#"</ParameterRefEntry>"#,
+    );
+    let got = try_compile(&hook_mission(entries, "", "", enc))
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        got.contains("algorithm /Sat/Sum is defined again, as it is at"),
+        "{got}"
+    );
 }

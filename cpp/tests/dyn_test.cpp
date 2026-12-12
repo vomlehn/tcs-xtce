@@ -278,60 +278,61 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      },
 		      nullptr, nullptr),
 	      "Twice", &m);
-	expect(m.set_binary_to(
-		      "Expand",
-		      [](void*, const std::uint8_t* b, std::size_t n,
+	// The demo's other definitions of the same transforms, each with a
+	// name of its own as tcs-xtce asks (ambiguous 15), share these.
+	auto expand = [](void*, const std::uint8_t* b, std::size_t n,
 			 std::uint8_t* o, std::size_t cap, std::size_t* made) {
-			      *made = 2 * n;
-			      if (2 * n <= cap)
-				      for (std::size_t i = 0; i < n; i++)
-					      o[2 * i] = o[2 * i + 1] = b[i];
-			      return true;
-		      },
-		      nullptr, nullptr),
-	      "Expand", &m);
-	expect(m.set_binary_from(
-		      "Shrink",
-		      [](void*, const std::uint8_t* b, std::size_t n,
+		*made = 2 * n;
+		if (2 * n <= cap)
+			for (std::size_t i = 0; i < n; i++)
+				o[2 * i] = o[2 * i + 1] = b[i];
+		return true;
+	};
+	for (const char* name :
+	     {"Expand", "Expand2", "Expand3", "Expand4", "Expand5", "Expand6",
+	      "Expand7", "Expand8", "Expand9", "Expand10"})
+		expect(m.set_binary_to(name, expand, nullptr, nullptr), name,
+		       &m);
+	auto shrink = [](void*, const std::uint8_t* b, std::size_t n,
 			 std::uint8_t* o, std::size_t cap, std::size_t* took,
 			 std::size_t* made) {
-			      if (n % 2 != 0) return false;
-			      for (std::size_t i = 0; i < n; i += 2)
-				      if (b[i] != b[i + 1]) return false;
-			      *took = n;
-			      *made = n / 2;
-			      if (n / 2 <= cap)
-				      for (std::size_t i = 0; i < n / 2; i++)
-					      o[i] = b[2 * i];
-			      return true;
-		      },
-		      nullptr, nullptr),
-	      "Shrink", &m);
-	expect(m.set_binary_to(
-		      "Mask",
-		      [](void*, const std::uint8_t* b, std::size_t n,
+		if (n % 2 != 0) return false;
+		for (std::size_t i = 0; i < n; i += 2)
+			if (b[i] != b[i + 1]) return false;
+		*took = n;
+		*made = n / 2;
+		if (n / 2 <= cap)
+			for (std::size_t i = 0; i < n / 2; i++)
+				o[i] = b[2 * i];
+		return true;
+	};
+	for (const char* name :
+	     {"Shrink", "Shrink2", "Shrink3", "Shrink4", "Shrink5", "Shrink6",
+	      "Shrink7", "Shrink8", "Shrink9", "Shrink10"})
+		expect(m.set_binary_from(name, shrink, nullptr, nullptr), name,
+		       &m);
+	auto mask = [](void*, const std::uint8_t* b, std::size_t n,
 			 std::uint8_t* o, std::size_t cap, std::size_t* made) {
-			      for (std::size_t i = 0; i < n && i < cap; i++)
-				      o[i] = b[i] ^ 0x5A;
-			      *made = n;
-			      return true;
-		      },
-		      nullptr, nullptr),
-	      "Mask", &m);
-	expect(m.set_binary_from(
-		      "Unmask",
-		      [](void* ctx, const std::uint8_t* b, std::size_t n,
+		for (std::size_t i = 0; i < n && i < cap; i++)
+			o[i] = b[i] ^ 0x5A;
+		*made = n;
+		return true;
+	};
+	for (const char* name : {"Mask", "Mask2"})
+		expect(m.set_binary_to(name, mask, nullptr, nullptr), name, &m);
+	auto unmask = [](void* ctx, const std::uint8_t* b, std::size_t n,
 			 std::uint8_t* o, std::size_t cap, std::size_t* took,
 			 std::size_t* made) {
-			      (*static_cast<int*>(ctx))++;
-			      for (std::size_t i = 0; i < n && i < cap; i++)
-				      o[i] = b[i] ^ 0x5A;
-			      *took = n;
-			      *made = n;
-			      return true;
-		      },
-		      &calls, nullptr),
-	      "Unmask", &m);
+		(*static_cast<int*>(ctx))++;
+		for (std::size_t i = 0; i < n && i < cap; i++)
+			o[i] = b[i] ^ 0x5A;
+		*took = n;
+		*made = n;
+		return true;
+	};
+	for (const char* name : {"Unmask", "Unmask2"})
+		expect(m.set_binary_from(name, unmask, &calls, nullptr), name,
+		       &m);
 	expect(m.set_binary_to(
 		      "Stuff",
 		      [](void*, const std::uint8_t* b, std::size_t n,

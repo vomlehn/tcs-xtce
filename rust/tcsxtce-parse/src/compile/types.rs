@@ -1040,6 +1040,7 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
+        self.transform_definitions(key, table, &where_)?;
         super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
@@ -2048,6 +2049,61 @@ impl Compiler<'_> {
             }
         }
         Ok((enc, cal))
+    }
+
+    /// Checks that each transform algorithm a type has, of its own or
+    /// inherited, is the one definition of its name: the type that
+    /// defines it in its own XML is the definition, however many types
+    /// inherit it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The type's key.
+    /// * `table`  - Its table.
+    /// * `where_` - What the type is, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, under `--resolve-open algorithm-names:reject`, if
+    /// another element defines an algorithm of the name.
+    fn transform_definitions(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+        where_: &str,
+    ) -> Result<()> {
+        for to in [false, true] {
+            let mut k = key.clone();
+            let mut seen: Vec<Key> = Vec::new();
+            // The first type, up the chain of base types, whose own XML
+            // has the transform, and its name.
+            let found = loop {
+                if seen.contains(&k) {
+                    break None;
+                }
+                let Some((path, t)) = self.types(table).get(&k) else {
+                    break None;
+                };
+                if let Some(name) = own_transform(t, to) {
+                    break Some((name, k));
+                }
+                let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
+                    break None;
+                };
+                let Ok(b) = self.resolve_type(bt, path, table, "base type")
+                else {
+                    break None;
+                };
+                seen.push(k);
+                k = b;
+            };
+            if let Some((name, origin)) = found {
+                let side = if to { "to" } else { "from" };
+                let def = format!("type {} {side}", qname(&origin));
+                self.one_shared_definition(&name, &def, where_)?;
+            }
+        }
+        Ok(())
     }
 
     /// Compiles a data encoding, without the bit order of strings and
@@ -3082,6 +3138,43 @@ pub fn byte_order(
         return Ok((lsb, Order::Le));
     }
     Ok((lsb, Order::List(sig)))
+}
+
+/// Gives the name of a transform algorithm a type's own XML has, in its
+/// binary data encoding or its time's.
+///
+/// # Arguments
+///
+/// * `t`  - The type, as written, without what it inherits.
+/// * `to` - Whether the ToBinaryTransformAlgorithm is wanted, not the
+///          FromBinaryTransformAlgorithm.
+///
+/// # Returns
+///
+/// The algorithm's name, if the type has it.
+fn own_transform(t: &XType, to: bool) -> Option<String> {
+    macro_rules! pick {
+        ($b:expr) => {
+            if to {
+                $b.to_binary_transform_algorithm
+                    .as_ref()
+                    .map(|a| a.name.clone())
+            } else {
+                $b.from_binary_transform_algorithm
+                    .as_ref()
+                    .map(|a| a.name.clone())
+            }
+        };
+    }
+    match t.data_encoding() {
+        Some(EncRef::Bin(b)) => pick!(b),
+        Some(EncRef::ArgBin(b)) => pick!(b),
+        Some(_) => None,
+        None => match t.time().0.map(|e| &e.choice) {
+            Some(x::EncodingChoice::BinaryDataEncoding(b)) => pick!(b),
+            _ => None,
+        },
+    }
 }
 
 /// Reads the names of the algorithms that transform the bits of a binary

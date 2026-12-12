@@ -410,4 +410,16 @@ pub fn set_algorithms(m: &mut Mission) {
     for (name, f) in all {
         m.set_algorithm(name, f).unwrap();
     }
+    // The demo's other definitions of the same transforms, each with a
+    // name of its own as tcs-xtce asks (ambiguous 15).
+    for k in 2..=10 {
+        m.set_algorithm(&format!("Expand{k}"), Algorithm::binary_to(expand))
+            .unwrap();
+        let shrunk = Algorithm::binary_from(shrink);
+        m.set_algorithm(&format!("Shrink{k}"), shrunk).unwrap();
+    }
+    m.set_algorithm("Mask2", Algorithm::binary_to(mask))
+        .unwrap();
+    m.set_algorithm("Unmask2", Algorithm::binary_from(unmask))
+        .unwrap();
 }

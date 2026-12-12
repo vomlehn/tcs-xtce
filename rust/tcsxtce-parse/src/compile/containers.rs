@@ -2196,6 +2196,36 @@ impl<'a> Compiler<'a> {
         Ok(vt)
     }
 
+    /// Checks that each transform algorithm a container's BinaryEncoding
+    /// has is the one definition of its name, as the element it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`     - The BinaryEncoding.
+    /// * `where_` - What the container is, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, under `--resolve-open algorithm-names:reject`, if
+    /// another element defines an algorithm of the name.
+    fn container_transform_definitions(
+        &mut self,
+        be: &x::ContainerBinaryDataEncodingType,
+        where_: &str,
+    ) -> Result<()> {
+        for a in [
+            &be.from_binary_transform_algorithm,
+            &be.to_binary_transform_algorithm,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let def = format!("element {:p}", a);
+            self.one_shared_definition(&a.name, &def, where_)?;
+        }
+        Ok(())
+    }
+
     /// Compiles the transform of each copy of a repeated container, if its
     /// BinaryEncoding has transform algorithms.
     ///
@@ -2227,6 +2257,7 @@ impl<'a> Compiler<'a> {
         let Some((fa, ta)) = container_transform(be) else {
             return Ok(None);
         };
+        self.container_transform_definitions(be, what)?;
         if !edc_items(bin).is_empty() {
             return unsupported(format!(
                 "{what} has ErrorDetectCorrect and transform algorithms"
@@ -2797,6 +2828,7 @@ impl<'a> Compiler<'a> {
         let Some((fa, ta)) = container_transform(be) else {
             return Ok(items);
         };
+        self.container_transform_definitions(be, where_)?;
         let mut items = items;
         let marks: Vec<i64> = walk(&items, true, &self.recs)
             .iter()

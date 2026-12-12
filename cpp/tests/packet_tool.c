@@ -544,6 +544,18 @@ int main(int argc, char** argv) {
 	demo_hook_shrink = shrink;
 	demo_hook_mask = mask;
 	demo_hook_unmask = unmask;
+	/* The demo's other definitions of the same transforms, each with a
+	 * name of its own as tcs-xtce asks (ambiguous 15). */
+	demo_hook_expand2 = demo_hook_expand3 = demo_hook_expand4 =
+		demo_hook_expand5 = demo_hook_expand6 = demo_hook_expand7 =
+		demo_hook_expand8 = demo_hook_expand9 = demo_hook_expand10 =
+		expand;
+	demo_hook_shrink2 = demo_hook_shrink3 = demo_hook_shrink4 =
+		demo_hook_shrink5 = demo_hook_shrink6 = demo_hook_shrink7 =
+		demo_hook_shrink8 = demo_hook_shrink9 = demo_hook_shrink10 =
+		shrink;
+	demo_hook_mask2 = mask;
+	demo_hook_unmask2 = unmask;
 	demo_hook_stuff = stuff;
 	demo_hook_unstuff = unstuff;
 	demo_hook_ms_from = ms_from;

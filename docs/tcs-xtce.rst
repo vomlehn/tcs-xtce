@@ -4866,7 +4866,18 @@ Alarms, algorithms and names
     algorithm a name of its own. One definition reached many times, as a
     base container's criterion is for each container derived from it, or
     a type's alarm for each type that inherits it, is one algorithm.
-    Transforms and checksums of one name share one function, as before.
+
+    Transforms, custom checksums, a ``CustomStream``'s
+    ``DecodingAlgorithm`` and an ``InvertAlgorithm`` take bytes or
+    seconds, whatever their definition, so one function can serve every
+    definition of a name. Still, by default a second definition of the
+    name of one is refused as an issue, as for the others, even one
+    alike in all but where it is; a type's transform that other types
+    inherit is one definition. ``--resolve-open algorithm-names:share``
+    lets every definition of such a name share one function. A
+    transform's or stream algorithm's function is named by the
+    algorithm's name alone, so definitions of one name in two
+    SpaceSystems are two definitions of it.
 
 Contradictory
 -------------
@@ -6073,6 +6084,16 @@ The issues, each with its resolutions, the default first:
        or ``:`` can't be named this way. Two items of the kind referred
        to with the same alias are refused as ambiguous. Arguments, named
        within their meta-command, aren't named through aliases.
+   * - ``algorithm-names``
+     - ``reject``
+     - A transform, custom checksum, ``DecodingAlgorithm`` or
+       ``InvertAlgorithm`` whose name another element defines too is
+       refused as an issue (`ambiguous 15`_): give each a name of its
+       own.
+   * -
+     - ``share``
+     - Every definition of such a name is one algorithm, whose one
+       function serves them all.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

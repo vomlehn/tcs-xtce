@@ -1293,8 +1293,8 @@
               <LinearAdjustment slope="8"/>
             </DynamicValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Unmask"/>
-          <ToBinaryTransformAlgorithm name="Mask"/>
+          <FromBinaryTransformAlgorithm name="Unmask2"/>
+          <ToBinaryTransformAlgorithm name="Mask2"/>
         </BinaryDataEncoding>
       </BinaryParameterType>
       <!-- Four bytes on the wire: a length byte, then that many bytes,
@@ -3377,8 +3377,8 @@
           <SizeInBits>
             <FixedValue>48</FixedValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink2"/>
+          <ToBinaryTransformAlgorithm name="Expand2"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipA"/>
@@ -3407,8 +3407,8 @@
           <SizeInBits>
             <FixedValue>32</FixedValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink3"/>
+          <ToBinaryTransformAlgorithm name="Expand3"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipC"/>
@@ -3527,8 +3527,8 @@
           <ErrorDetectCorrect>
             <Checksum name="sum8" parameterRef="ZipSum"/>
           </ErrorDetectCorrect>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink4"/>
+          <ToBinaryTransformAlgorithm name="Expand4"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipA"/>
@@ -3544,8 +3544,8 @@
            bytes before the transform. -->
       <SequenceContainer name="ZipTailed">
         <BinaryEncoding>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink5"/>
+          <ToBinaryTransformAlgorithm name="Expand5"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipA"/>
@@ -3565,8 +3565,8 @@
            field: once a length field that tcs-xtce filled in. -->
       <SequenceContainer name="ZipLengthed">
         <BinaryEncoding>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink6"/>
+          <ToBinaryTransformAlgorithm name="Expand6"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipLen"/>
@@ -3586,8 +3586,8 @@
           <SizeInBits>
             <FixedValue>64</FixedValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink7"/>
+          <ToBinaryTransformAlgorithm name="Expand7"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipBoxLen"/>
@@ -3606,8 +3606,8 @@
               <LinearAdjustment slope="8"/>
             </DynamicValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink8"/>
+          <ToBinaryTransformAlgorithm name="Expand8"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipN"/>
@@ -3706,8 +3706,8 @@
           <SizeInBits>
             <FixedValue>16</FixedValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink9"/>
+          <ToBinaryTransformAlgorithm name="Expand9"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="ZipGuardSum"/>
@@ -4439,8 +4439,8 @@
               <LinearAdjustment slope="16"/>
             </DynamicValue>
           </SizeInBits>
-          <FromBinaryTransformAlgorithm name="Shrink"/>
-          <ToBinaryTransformAlgorithm name="Expand"/>
+          <FromBinaryTransformAlgorithm name="Shrink10"/>
+          <ToBinaryTransformAlgorithm name="Expand10"/>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="PmZipVal"/>

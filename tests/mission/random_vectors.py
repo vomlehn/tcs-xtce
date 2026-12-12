@@ -80,6 +80,12 @@ demo.HOOKS.update(expand=lambda b: bytes(x for x in b for _ in range(2)),
                                     and b[::2] == b[1::2] else None),
                   mask=lambda b: bytes(x ^ 0x5A for x in b),
                   unmask=lambda b: (len(b), bytes(x ^ 0x5A for x in b)))
+# The demo's other definitions of the same transforms, each with a name of
+# its own as tcs-xtce asks (ambiguous 15).
+for k in range(2, 11):
+    demo.HOOKS[f"expand{k}"] = demo.HOOKS["expand"]
+    demo.HOOKS[f"shrink{k}"] = demo.HOOKS["shrink"]
+demo.HOOKS.update(mask2=demo.HOOKS["mask"], unmask2=demo.HOOKS["unmask"])
 
 
 def unstuff(b):
