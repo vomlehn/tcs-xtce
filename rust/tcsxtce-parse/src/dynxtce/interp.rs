@@ -6013,6 +6013,38 @@ pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
             }
             _ => *dst = Val::Bytes(b.clone()),
         },
+        (_, Lit::Array(items)) => {
+            let Encoding::Array(a) = &vt.enc else {
+                return;
+            };
+            if !matches!(dst, Val::Arr(..)) {
+                *dst = template(vt);
+            }
+            if let Val::Arr(v, n) = dst {
+                if v.len() < items.len() {
+                    v.resize(items.len(), template(&a.elem));
+                }
+                for (x, l) in v.iter_mut().zip(items) {
+                    lit_assign(x, &a.elem, l);
+                }
+                *n = items.len();
+            }
+        }
+        (_, Lit::Aggregate(vals)) => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                return;
+            };
+            if !matches!(dst, Val::Agg(_)) {
+                *dst = template(vt);
+            }
+            if let Val::Agg(ms) = dst {
+                for ((x, l), m) in ms.iter_mut().zip(vals).zip(&e.members) {
+                    if let Some(l) = l {
+                        lit_assign(x, &m.vtype, l);
+                    }
+                }
+            }
+        }
     }
 }
 

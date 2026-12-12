@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 45] = [
+pub const ISSUES: [Issue; 46] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -150,6 +150,10 @@ pub const ISSUES: [Issue; 45] = [
     ),
     issue("external-algorithms", &["reject", "name"], &[]),
     issue("size-range", &["reject", "characters"], &[]),
+    // How the JSON initialValue of an array of several dimensions is
+    // laid out (ambiguous 18): refused, or arrays inside arrays, the
+    // first dimension outermost, as Yamcs reads it.
+    issue("json-dimensions", &["reject", "nested"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

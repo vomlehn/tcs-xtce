@@ -14,6 +14,7 @@ pub mod commands;
 pub mod containers;
 pub mod criteria;
 pub mod inherit;
+pub mod json;
 pub mod layout;
 pub mod mission;
 pub mod streams;

@@ -1193,8 +1193,9 @@ pub fn chars_text(lo: i64, hi: i64) -> String {
 ///
 /// # Errors
 ///
-/// Unsupported, if it isn't a valid value of the type, or it is of an
-/// array, an aggregate or binary data of a size that varies.
+/// Unsupported, if it isn't a valid value of the type, or it is of
+/// binary data of a size that varies; and as
+/// [`super::json::compound_initial`]'s for an array or an aggregate.
 pub fn initial(
     vt: &VType,
     value: InitialValue<'_>,
@@ -1203,14 +1204,51 @@ pub fn initial(
 ) -> Result<Lit> {
     let here = format!("{where_}'s initialValue");
     if vt.kind == "array" || vt.kind == "aggregate" {
-        return unsupported(format!(
-            "{where_}: an initialValue of an {}, which XTCE gives in JSON",
-            vt.kind
-        ));
+        let InitialValue::Text(text) = value else {
+            unreachable!("an array's or aggregate's initialValue is text")
+        };
+        // The type's own, read already for a parameter's, argument's or
+        // member's, gives the members the JSON leaves out; for the
+        // type's, which is being read, it is None.
+        return super::json::compound_initial(
+            vt,
+            text,
+            vt.initial.as_ref(),
+            where_,
+            vx,
+        );
     }
+    scalar_initial(vt, value, where_, &here, vx)
+}
+
+/// Reads the initialValue of a type that isn't an array or an aggregate,
+/// as [`initial`] does.
+///
+/// # Arguments
+///
+/// * `vt`     - The type of the value.
+/// * `value`  - The initialValue.
+/// * `where_` - What has it, for error messages.
+/// * `here`   - Names the value itself, for error messages.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value, as `literal` gives it.
+///
+/// # Errors
+///
+/// As [`initial`]'s.
+pub fn scalar_initial(
+    vt: &VType,
+    value: InitialValue<'_>,
+    where_: &str,
+    here: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
     let text = match value {
         InitialValue::Float(v) => {
-            check_valid(vt, &Num::Float(v), &crate::pyfmt::g(v), &here)?;
+            check_valid(vt, &Num::Float(v), &crate::pyfmt::g(v), here)?;
             return Ok(Lit::Float(v));
         }
         InitialValue::Int(v) => v.to_string(),
@@ -1222,31 +1260,8 @@ pub fn initial(
             _ => "UTF-8",
         };
         let all = vx.resolve.is("string-escapes", "c");
-        let s = c_unescape(&text, &here, charset, all)?;
-        let fits = crate::text::encode_text(&s, charset)
-            .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
-        if !fits {
-            return invalid(format!(
-                "{here}: value {} does not fit the field of type {}",
-                repr(&text),
-                vt.key
-            ));
-        }
-        if let Some((lo, hi)) = vt.chars {
-            let n = s.chars().count() as i64;
-            if n < lo || n > hi {
-                return invalid(format!(
-                    "{here}: value {} has {n} character{}, outside the {} \
-                     that type {}'s SizeRangeInCharacters allows: give one \
-                     whose length is in that range",
-                    repr(&text),
-                    if n == 1 { "" } else { "s" },
-                    chars_text(lo, hi),
-                    vt.key
-                ));
-            }
-        }
-        return Ok(Lit::Str(s));
+        let s = c_unescape(&text, here, charset, all)?;
+        return string_initial(vt, &s, here);
     }
     if vt.kind == "binary" {
         let n = match &vt.enc {
@@ -1258,7 +1273,7 @@ pub fn initial(
                 ))
             }
         };
-        let Lit::Bytes(v) = literal(vt, &text, false, &here, vx)? else {
+        let Lit::Bytes(v) = literal(vt, &text, false, here, vx)? else {
             unreachable!("binary data's literal is bytes")
         };
         // Extra bits are truncated from the most significant end, as the
@@ -1277,7 +1292,55 @@ pub fn initial(
         }
         return Ok(Lit::Bytes(out));
     }
-    literal(vt, &text, false, &here, vx)
+    literal(vt, &text, false, here, vx)
+}
+
+/// Checks a string initialValue, its escapes read, against its type: it
+/// must fit its field, and have as many characters as the type's
+/// SizeRangeInCharacters allows.
+///
+/// # Arguments
+///
+/// * `vt`   - The string type.
+/// * `s`    - The string.
+/// * `here` - Names the initialValue, for error messages.
+///
+/// # Returns
+///
+/// The string.
+///
+/// # Errors
+///
+/// Invalid, if it doesn't fit or has too few or too many characters.
+pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
+    let charset = match &vt.enc {
+        Encoding::String(e) => e.charset.as_str(),
+        _ => "UTF-8",
+    };
+    let fits = crate::text::encode_text(s, charset)
+        .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
+    if !fits {
+        return invalid(format!(
+            "{here}: value {} does not fit the field of type {}",
+            repr(s),
+            vt.key
+        ));
+    }
+    if let Some((lo, hi)) = vt.chars {
+        let n = s.chars().count() as i64;
+        if n < lo || n > hi {
+            return invalid(format!(
+                "{here}: value {} has {n} character{}, outside the {} \
+                 that type {}'s SizeRangeInCharacters allows: give one \
+                 whose length is in that range",
+                repr(s),
+                if n == 1 { "" } else { "s" },
+                chars_text(lo, hi),
+                vt.key
+            ));
+        }
+    }
+    Ok(Lit::Str(s.to_string()))
 }
 
 /// Reads an integer as a document writes one: an xs:integer, base 10

@@ -1866,3 +1866,60 @@ fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let e = m.unpack(cmd, &bad, &mut scratch).unwrap_err();
     assert!(m.describe(&e).contains("Len = 3"), "{}", m.describe(&e));
 }
+
+#[test]
+fn an_aggregate_and_an_array_start_with_their_json() {
+    // XTCE 1.3 gives an aggregate's and an array's initialValue in JSON:
+    // a Member's own takes precedence over its type's JSON, and an
+    // argument's own over both, for the members it gives.
+    let m = demo();
+    let cmd = m.meta_command(m.top(), "/Demo/Preset").unwrap();
+    let store = m.store();
+    let get = |name: &str| store.get(m.entry(cmd, name).unwrap());
+    for (name, want) in [
+        ("PresetPair.First", 9),
+        ("PresetPair.Second", 7),
+        ("PresetPairOwn.First", 9),
+        ("PresetPairOwn.Second", 4),
+        ("PresetList[0]", 1),
+        ("PresetList[1]", 2),
+        ("PresetList[2]", 3),
+    ] {
+        assert_eq!(get(name), Some(Datum::Int(want)), "{name}");
+    }
+}
+
+#[test]
+fn an_array_without_json_starts_with_its_element_types_values() {
+    // Each element of an array starts with its element type's
+    // initialValue, which only an array's own JSON overrides; an element
+    // that is a number did not before, though one that is an aggregate
+    // started with its members'.
+    let doc = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="Sat"><CommandMetaData>
+      <ArgumentTypeSet>
+        <IntegerArgumentType name="N" signed="false" initialValue="5">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+        <ArrayArgumentType name="Two" arrayTypeRef="N"><DimensionList>
+          <Dimension><StartingIndex><FixedValue>0</FixedValue>
+          </StartingIndex><EndingIndex><FixedValue>1</FixedValue>
+          </EndingIndex></Dimension></DimensionList></ArrayArgumentType>
+        <ArrayArgumentType name="Own" arrayTypeRef="N" initialValue="[1, 2]">
+          <DimensionList><Dimension><StartingIndex><FixedValue>0
+          </FixedValue></StartingIndex><EndingIndex><FixedValue>1
+          </FixedValue></EndingIndex></Dimension></DimensionList>
+        </ArrayArgumentType>
+      </ArgumentTypeSet>
+      <MetaCommandSet><MetaCommand name="Go">
+        <ArgumentList><Argument name="A" argumentTypeRef="Two"/>
+          <Argument name="B" argumentTypeRef="Own"/></ArgumentList>
+        <CommandContainer name="GoContainer"><EntryList>
+          <ArgumentRefEntry argumentRef="A"/>
+          <ArgumentRefEntry argumentRef="B"/>
+        </EntryList></CommandContainer></MetaCommand></MetaCommandSet>
+    </CommandMetaData></SpaceSystem>"#;
+    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Go").unwrap();
+    let store = m.store();
+    assert_eq!(pack(&m, cmd, &store).unwrap(), [5, 5, 1, 2]);
+}

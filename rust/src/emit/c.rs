@@ -796,8 +796,8 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Lists the statements that set a field to its initialValue, and an
-    /// aggregate's members to theirs.
+    /// Lists the statements that set a field to its initialValue, an
+    /// aggregate's members to theirs and an array's elements to theirs.
     ///
     /// # Arguments
     ///
@@ -814,10 +814,22 @@ impl<'m> Cx<'m> {
     ) {
         if let Encoding::Aggregate(e) = &vt.enc {
             if vt.kind == "aggregate" {
-                for m in e.members.iter().filter(|m| m.fixed.is_none()) {
+                // The aggregate's value, else its type's, gives each
+                // member's, the member's own where it leaves one out.
+                let whole = v.or(vt.initial.as_ref());
+                for (i, m) in e.members.iter().enumerate() {
+                    if m.fixed.is_some() {
+                        continue;
+                    }
+                    let mv = match whole {
+                        Some(Lit::Aggregate(vals)) => {
+                            vals.get(i).and_then(Option::as_ref)
+                        }
+                        _ => m.initial.as_ref(),
+                    };
                     self.initial(
                         &m.vtype,
-                        m.initial.as_ref(),
+                        mv,
                         &format!("{x}.{}", m.ident),
                         out,
                     );
@@ -829,7 +841,21 @@ impl<'m> Cx<'m> {
             return;
         };
         match vt.kind.as_str() {
-            "array" => {}
+            "array" => {
+                let (Encoding::Array(a), Lit::Array(items)) = (&vt.enc, v)
+                else {
+                    unreachable!("an array's initialValue is its elements'")
+                };
+                out.push(format!("{x}.len = {};", items.len()));
+                for (k, item) in items.iter().enumerate() {
+                    self.initial(
+                        &a.elem,
+                        Some(item),
+                        &format!("{x}.data[{k}]"),
+                        out,
+                    );
+                }
+            }
             "string" => {
                 let n = lit_bytes(v).len();
                 out.push(format!("{x}.len = {n};"));

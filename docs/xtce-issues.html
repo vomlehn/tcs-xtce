@@ -819,6 +819,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-52">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-53">53</a></td>
+<td>How an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt> is read</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-53">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -921,6 +926,11 @@ number leads to the issue itself.</p>
 <td>Whether the name or an <tt class="docutils literal">ExternalAlgorithmSet</tt> says which code an algorithm is</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-17">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-18">18</a></td>
+<td>How the JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is laid out</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-18">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2130,6 +2140,63 @@ words as XTCE 1.2's; and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-52">undefined 52 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-53-how-an-array-s-or-an-aggregate-s-json-initialvalue-is-read">
+<span id="undefined-53"></span><h3>Undefined 53: How an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt> is read</h3>
+<p>XTCE 1.3 gives an array's or an aggregate's <tt class="docutils literal">initialValue</tt> in &quot;JSON
+syntax&quot; or &quot;JSON style notation&quot;, with two examples, <tt class="docutils literal">[1, 3, 4]</tt> and
+<tt class="docutils literal">{&quot;member1&quot;: 1, &quot;member2&quot;: &quot;foo&quot;}</tt>, and says how the levels take
+precedence: a <tt class="docutils literal">Member</tt>'s own <tt class="docutils literal">initialValue</tt> over its aggregate
+type's, an array type's over its element type's, and a parameter's or
+argument's over its type's. It leaves open:</p>
+<ul class="simple">
+<li>how each element or member is written inside the JSON: whether as the
+JSON value of its kind (a number, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, a string) or
+as a string in the form XTCE gives a single value of the type, and so
+how an enumeration, binary data and a time are written;</li>
+<li>whether the JSON must give exactly as many elements as the array has;</li>
+<li>what a member the JSON leaves out starts with, and whether a name the
+aggregate doesn't have, or one given twice, is allowed;</li>
+<li>how a parameter's or argument's own JSON, which &quot;takes precedence over
+an initial value given in the data type&quot;, combines with a <tt class="docutils literal">Member</tt>'s
+own <tt class="docutils literal">initialValue</tt>, which takes precedence over the aggregate type's;</li>
+<li>which JSON: &quot;JSON style notation&quot; may mean something looser than RFC
+8259, such as single quotes or trailing commas.</li>
+</ul>
+<p>The 1.2 schema has no <tt class="docutils literal">initialValue</tt> on an array or an aggregate type,
+and its parameter's and argument's annotations don't mention arrays or
+aggregates.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and
+1106) and <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691): &quot;arrays using JSON
+syntax (e.g. '[1, 3, 4]', and aggregates using JSON syntax
+'{&quot;member1&quot;: 1, &quot;member2&quot;: &quot;foo&quot;}' ). Values must not exceed the
+characteristics for the data type or this is a validation error.
+Takes precedence over an initial value given in the data type&quot;;
+<tt class="docutils literal">AggregateDataType</tt>'s (lines 3176 and 3178): &quot;using JSON style
+notation ... When Member elements provide initialValue attributes,
+they take precedence over these&quot;; <tt class="docutils literal">ArrayDataTypeType</tt>'s (lines 3195
+and 3197): &quot;using JSON style array notation (e.g. [1, 2, 3]) ... When
+provided here, the initialValue attributes in the type definition
+specified in attribute arrayTypeRef are ignored&quot;; <tt class="docutils literal">MemberType</tt>'s
+(lines 3678 and 3680): &quot;Will overwrite an initial value defined for the
+ParameterType or ArgumentType&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: no JSON; <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines
+1067 and 1069) and <tt class="docutils literal">ArgumentType</tt>'s (line 1630) list scalar forms
+only.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed.</li>
+<li>660.1-G-2: 4.3.3.4, &quot;initialValue Attribute&quot;, p. 4-125: &quot;Any supplied
+initialValue should be interpreted as a format compatible with the
+referenced ParameterType&quot;; 4.3.2.4.11.1, &quot;General&quot;, p. 4-110: the
+aggregate &quot;has a number of new elements related to documentation and
+initial value&quot;, and no more.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-53">undefined 53 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-9">Containers and streams</a></h2>
@@ -3286,6 +3353,28 @@ xsd:boolean is used&quot;; 4.3.2.4.7.2, &quot;oneStringValue Attribute&quot;, p.
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-8">ambiguous 8 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-18-how-the-json-initialvalue-of-an-array-of-several-dimensions-is-laid-out">
+<span id="ambiguous-18"></span><h3>Ambiguous 18: How the JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is laid out</h3>
+<p>An array type's <tt class="docutils literal">initialValue</tt> &quot;may be multi-dimension, in which case
+the sequence matches the sequence of the Dimension elements in the
+DimensionList&quot;. That fits JSON arrays inside arrays, the first dimension
+outermost, and as well one JSON array of every element, the dimensions
+in their order. Yamcs reads arrays inside arrays.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArrayDataTypeType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 3195
+and 3197): &quot;It may be multi-dimension, in which case the sequence
+matches the sequence of the Dimension elements in the DimensionList.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: no <tt class="docutils literal">initialValue</tt> on an array type.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-18">ambiguous 18 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">

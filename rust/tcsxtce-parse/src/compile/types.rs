@@ -28,8 +28,8 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr,
-    FloatEnc, IntEnc, Key, LookupList, MathOp, Member, Num, Order, Polynomial,
-    Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
+    FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, Num, Order,
+    Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
 };
 use crate::names::{snake, upper, Namer};
 use crate::pyfmt::{g, repr};
@@ -1005,7 +1005,10 @@ impl Compiler<'_> {
         }
         let t = self.inherited(key, table, &[])?;
         if let Some(v) = t.initial_value() {
-            vt.initial = Some(super::criteria::initial(
+            // A type's own JSON gives the members it leaves out nothing:
+            // they start with their own.
+            vt.initial = None;
+            let mut lit = super::criteria::initial(
                 &vt,
                 v,
                 &format!("type {}", qname(key)),
@@ -1013,7 +1016,21 @@ impl Compiler<'_> {
                     leap: &self.leap,
                     resolve: &self.resolve,
                 },
-            )?);
+            )?;
+            // A Member's own initialValue takes precedence over its
+            // aggregate type's JSON, as the schema says.
+            if let (Lit::Aggregate(vals), Some(ml), Encoding::Aggregate(e)) =
+                (&mut lit, t.member_list(), &vt.enc)
+            {
+                for ((v, xm), m) in
+                    vals.iter_mut().zip(&ml.member).zip(&e.members)
+                {
+                    if xm.initial_value.is_some() {
+                        v.clone_from(&m.initial);
+                    }
+                }
+            }
+            vt.initial = Some(lit);
         }
         let vt = Arc::new(vt);
         self.vtypes.insert(cache, vt.clone());

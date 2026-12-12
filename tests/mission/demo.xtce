@@ -5173,12 +5173,29 @@
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryArgumentType>
-      <AggregateArgumentType name="PresetPairType">
+      <!-- An aggregate's and an array's initialValues are JSON. A
+           Member's own initialValue takes precedence over its type's
+           JSON, so First starts at 9 and Second at 7. -->
+      <AggregateArgumentType name="PresetPairType"
+                             initialValue='{"First": 1, "Second": 7}'>
         <MemberList>
           <Member name="First" typeRef="PresetU8Type" initialValue="9"/>
           <Member name="Second" typeRef="PresetCountType"/>
         </MemberList>
       </AggregateArgumentType>
+      <ArrayArgumentType name="PresetListType" arrayTypeRef="PresetU8Type"
+                         initialValue="[1, 2, 3]">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>2</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="CCSDSCommand" abstract="true">
@@ -5776,6 +5793,10 @@
           <Argument name="PresetFlag" argumentTypeRef="PresetFlagType"/>
           <Argument name="PresetTag" argumentTypeRef="PresetTagType"/>
           <Argument name="PresetPair" argumentTypeRef="PresetPairType"/>
+          <!-- Its own JSON gives Second; First is its type's, 9. -->
+          <Argument name="PresetPairOwn" argumentTypeRef="PresetPairType"
+                    initialValue='{"Second": 4}'/>
+          <Argument name="PresetList" argumentTypeRef="PresetListType"/>
         </ArgumentList>
         <CommandContainer name="PresetContainer">
           <EntryList>
@@ -5787,6 +5808,8 @@
             <ArgumentRefEntry argumentRef="PresetFlag"/>
             <ArgumentRefEntry argumentRef="PresetTag"/>
             <ArgumentRefEntry argumentRef="PresetPair"/>
+            <ArgumentRefEntry argumentRef="PresetPairOwn"/>
+            <ArgumentRefEntry argumentRef="PresetList"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

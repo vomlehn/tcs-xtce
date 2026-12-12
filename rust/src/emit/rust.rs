@@ -458,6 +458,59 @@ fn initial_expr(vt: &VType, v: &Lit, alloc: bool) -> String {
     }
 }
 
+/// Writes the expression of a field's starting value: its initialValue,
+/// an array's or an aggregate's built from its elements' or members',
+/// or the type's Default where it has none.
+///
+/// # Arguments
+///
+/// * `vt`    - The field's type.
+/// * `v`     - The value, as the model holds it, if it has one.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
+    match (&vt.enc, v) {
+        (_, None) => "Default::default()".into(),
+        (Encoding::Array(a), Some(Lit::Array(items))) => {
+            let items: Vec<String> = items
+                .iter()
+                .map(|x| start_expr(&a.elem, Some(x), alloc))
+                .collect();
+            if alloc {
+                format!("vec![{}]", items.join(", "))
+            } else {
+                format!(
+                    "pk::FixedVec::try_from(&[{}][..]).expect(\"fits\")",
+                    items.join(", ")
+                )
+            }
+        }
+        (Encoding::Aggregate(e), Some(Lit::Aggregate(vals)))
+            if vt.kind == "aggregate" =>
+        {
+            let fields: Vec<String> = e
+                .members
+                .iter()
+                .zip(vals)
+                .filter(|(m, _)| m.fixed.is_none())
+                .map(|(m, x)| {
+                    let x = if m.optional {
+                        "None".into()
+                    } else {
+                        start_expr(&m.vtype, x.as_ref(), alloc)
+                    };
+                    format!("{}: {x}", m.ident)
+                })
+                .collect();
+            format!("{} {{ {} }}", ident(vt), fields.join(", "))
+        }
+        (_, Some(v)) => initial_expr(vt, v, alloc),
+    }
+}
+
 /// A field of a generated struct, for its Default: its type, its
 /// initialValue and whether it is optional.
 type InitField<'a> = (&'a VType, Option<&'a Lit>, bool);
@@ -472,11 +525,7 @@ type InitField<'a> = (&'a VType, Option<&'a Lit>, bool);
 ///
 /// Whether one does, which its Default must then give.
 fn has_initial(fields: &[InitField<'_>]) -> bool {
-    fields.iter().any(|(vt, v, opt)| {
-        v.is_some()
-            && !opt
-            && !matches!(vt.kind.as_str(), "array" | "aggregate")
-    })
+    fields.iter().any(|(_, v, opt)| v.is_some() && !opt)
 }
 
 /// Joins conditions with `&&`.
@@ -3450,14 +3499,19 @@ impl<'m> RustEmitter<'m> {
             ),
             0,
         );
-        // A member a copy is fixed at is no field of it.
+        // A member a copy is fixed at is no field of it. The type's own
+        // initialValue gives each member's, the member's own where it
+        // leaves one out.
+        let own = |i: usize| match &vt.initial {
+            Some(Lit::Aggregate(v)) => v.get(i).and_then(Option::as_ref),
+            _ => e.members[i].initial.as_ref(),
+        };
         let fields: Vec<(String, &VType, Option<&Lit>, bool)> = e
             .members
             .iter()
-            .filter(|m| m.fixed.is_none())
-            .map(|m| {
-                (m.ident.clone(), &*m.vtype, m.initial.as_ref(), m.optional)
-            })
+            .enumerate()
+            .filter(|(_, m)| m.fixed.is_none())
+            .map(|(i, m)| (m.ident.clone(), &*m.vtype, own(i), m.optional))
             .collect();
         let init: Vec<InitField<'_>> =
             fields.iter().map(|f| (f.1, f.2, f.3)).collect();
@@ -3514,15 +3568,7 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("{id} {{"), 2);
         for (name, vt, v, opt) in fields {
             let init = match v {
-                Some(v)
-                    if !opt
-                        && !matches!(
-                            vt.kind.as_str(),
-                            "array" | "aggregate"
-                        ) =>
-                {
-                    initial_expr(vt, v, self.cx.alloc)
-                }
+                Some(v) if !opt => start_expr(vt, Some(v), self.cx.alloc),
                 _ => "Default::default()".into(),
             };
             self.line(&format!("{name}: {init},"), 3);

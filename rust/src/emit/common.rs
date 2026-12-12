@@ -1550,6 +1550,17 @@ pub fn lit_repr(v: &tcsxtce_parse::model::Lit) -> String {
         Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
         Lit::Str(s) => pyfmt::repr(s),
         Lit::Bytes(b) => pyfmt::repr_bytes(b),
+        Lit::Array(v) => format!(
+            "[{}]",
+            v.iter().map(lit_repr).collect::<Vec<_>>().join(", ")
+        ),
+        Lit::Aggregate(v) => format!(
+            "({})",
+            v.iter()
+                .map(|m| m.as_ref().map_or_else(|| "None".into(), lit_repr))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 
@@ -1662,6 +1673,8 @@ pub fn lit_truth(v: &Lit) -> bool {
         Lit::Float(x) => *x != 0.0,
         Lit::Str(s) => !s.is_empty(),
         Lit::Bytes(b) => !b.is_empty(),
+        Lit::Array(v) => !v.is_empty(),
+        Lit::Aggregate(v) => !v.is_empty(),
     }
 }
 

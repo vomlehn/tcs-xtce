@@ -856,7 +856,7 @@ fn minimize(
                 Some(last)
                     if own
                         && last.2 == m
-                        && u32::from(last.1) + 1 == lo.into() =>
+                        && u32::from(last.1) + 1 == u32::from(lo) =>
                 {
                     last.1 = hi
                 }

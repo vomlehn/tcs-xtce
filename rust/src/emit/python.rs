@@ -185,6 +185,10 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
         if !matches!(k, "array" | "aggregate") {
             return literal(vt, v);
         }
+        return format!(
+            "dataclasses.field(default_factory=lambda: {})",
+            start_value(vt, Some(v))
+        );
     }
     match k {
         "array" => "dataclasses.field(default_factory=list)".into(),
@@ -197,6 +201,51 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
         "string" => "\"\"".into(),
         "binary" => "b\"\"".into(),
         _ => format!("pk.enum_value({}, 0)", ident(vt)),
+    }
+}
+
+/// Gives the expression of a value's starting value: its initialValue,
+/// an array's or an aggregate's built from its elements' or members', or
+/// zero, empty or the enumeration's value 0 where it has none.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `v`  - Its initialValue, as the model holds it, if any.
+///
+/// # Returns
+///
+/// The expression, which makes a new list or object each time it runs.
+fn start_value(vt: &VType, v: Option<&Lit>) -> String {
+    match (&vt.enc, v) {
+        (Encoding::Array(a), Some(Lit::Array(items))) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|x| start_value(&a.elem, Some(x)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        (Encoding::Aggregate(e), Some(Lit::Aggregate(vals)))
+            if vt.kind == "aggregate" =>
+        {
+            let args: Vec<String> = e
+                .members
+                .iter()
+                .zip(vals)
+                .filter(|(m, _)| m.fixed.is_none() && !m.optional)
+                .map(|(m, x)| {
+                    format!("{}={}", m.ident, start_value(&m.vtype, x.as_ref()))
+                })
+                .collect();
+            format!("{}({})", ident(vt), args.join(", "))
+        }
+        (_, Some(v)) => literal(vt, v),
+        (_, None) => match vt.kind.as_str() {
+            "array" => "[]".into(),
+            "aggregate" => format!("{}()", ident(vt)),
+            _ => default(vt, None),
+        },
     }
 }
 
@@ -2219,13 +2268,22 @@ impl<'m> PythonEmitter<'m> {
             1,
         );
         self.blank();
-        // A member a copy is fixed at is no field of it.
-        for m in e.members.iter().filter(|m| m.fixed.is_none()) {
+        // A member a copy is fixed at is no field of it. The type's own
+        // initialValue gives each member's, the member's own where it
+        // leaves one out.
+        for (i, m) in e.members.iter().enumerate() {
+            if m.fixed.is_some() {
+                continue;
+            }
+            let own = match &vt.initial {
+                Some(Lit::Aggregate(v)) => v.get(i).and_then(Option::as_ref),
+                _ => m.initial.as_ref(),
+            };
             // One a copy may lack, which an IncludeCondition holds.
             let (ty, init) = if m.optional {
                 (format!("Optional[{}]", field_type(&m.vtype)), "None".into())
             } else {
-                (field_type(&m.vtype), default(&m.vtype, m.initial.as_ref()))
+                (field_type(&m.vtype), default(&m.vtype, own))
             };
             self.line(&format!("{}: {ty} = {init}", m.ident), 1);
             self.line(

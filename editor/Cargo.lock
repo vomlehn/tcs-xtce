@@ -5039,6 +5039,8 @@ dependencies = [
  "num-traits",
  "regex-syntax",
  "self_cell",
+ "serde",
+ "serde_json",
  "sha1",
  "tcsccsds",
  "tcsxtce",
