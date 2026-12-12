@@ -532,7 +532,11 @@ would depend on itself.
 A ``nextEntry`` location is an ``EndSeek`` in the other direction: the
 parser holds a ``NextSeek`` until the next entry's location is known,
 then makes it a place back from that entry's container-start location, or
-the gap before an entry that follows on.
+the gap before an entry that follows on. An entry whose size values give
+goes back by a ``Seek.span``, as one placed from an end does; one whose
+size only decoding tells, under ``next-self-sized:after-previous``,
+stays where it is, and the next entry's ``Seek`` is made ``ahead``, so
+it fails if the entry ran past it.
 
 An included container with a ``BaseContainer`` is flattened, bases
 first, like a packet's inheritance chain, and its ``RestrictionCriteria``

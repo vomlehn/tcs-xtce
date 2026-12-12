@@ -11,7 +11,7 @@ use num_bigint::BigInt;
 use super::criteria::{
     instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
 };
-use super::layout::static_end;
+use super::layout::{span_of, static_end};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
 use crate::dump::{Elem, Shared};
@@ -333,6 +333,15 @@ impl Compiler<'_> {
                      likely an error"
                 ));
             }
+        }
+        if reference == "nextEntry" {
+            self.warn(format!(
+                "{where_}: entries located from the next entry \
+                 (referenceLocation=\"nextEntry\"), which XTCE 1.2 and 1.3 \
+                 propose for deprecation and say should be avoided: locate \
+                 each from the container's start or the previous entry \
+                 instead"
+            ));
         }
         // With --resolve-open overlap:runtime-error, no entry may be
         // placed back over bits already placed.
@@ -933,7 +942,9 @@ impl Compiler<'_> {
                     let r = r.get(&self.recs);
                     (r.ref_.clone(), r.path.clone())
                 };
-                let (local, member, vt, name) = self.value_ref(
+                // A whole array or aggregate is found, for math_operand to
+                // refuse.
+                let (local, member, vt, name) = self.value_ref_whole(
                     &XRef::param(&rf.value),
                     &path,
                     scope,
@@ -946,16 +957,12 @@ impl Compiler<'_> {
                          has an IncludeCondition"
                     ));
                 }
-                if !matches!(
-                    vt.kind.as_str(),
-                    "int" | "float" | "enum" | "bool"
-                ) {
-                    return unsupported(format!(
-                        "{where_}: MathOperationCalibrator uses {} value \
-                         {name}",
-                        vt.kind
-                    ));
-                }
+                self.math_operand(
+                    &vt,
+                    rf.value.use_calibrated_value != Some(false),
+                    &name,
+                    &format!("{where_}: MathOperationCalibrator"),
+                )?;
                 if local.get(&self.recs).computed() {
                     return unsupported(format!(
                         "{where_}: MathOperationCalibrator uses checksum \
@@ -982,6 +989,54 @@ impl Compiler<'_> {
                 )))
             }
         }
+    }
+
+    /// Checks that a value can be an operand of a MathOperation, whose
+    /// operators XTCE defines on numbers only (undefined 56): a number, an
+    /// enumeration (its integer value) or a boolean (1 or 0), but an
+    /// absolute time only under `--resolve-open time-operand:type-epoch`,
+    /// and never a string, binary data, an array or an aggregate.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`         - The value's type.
+    /// * `calibrated` - Whether its calibrated value is used.
+    /// * `name`       - The value, for error messages.
+    /// * `where_`     - What uses it, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it can't be.
+    pub fn math_operand(
+        &self,
+        vt: &VType,
+        calibrated: bool,
+        name: &str,
+        where_: &str,
+    ) -> Result<()> {
+        if !matches!(vt.kind.as_str(), "int" | "float" | "enum" | "bool") {
+            return invalid(format!(
+                "{where_}: operand {name} is a {} value, but XTCE defines \
+                 its math operators on numbers only (undefined 56): use a \
+                 number, an enumeration or a boolean",
+                vt.kind
+            ));
+        }
+        if vt.absolute_time
+            && calibrated
+            && !self.resolve.is("time-operand", "type-epoch")
+        {
+            return crate::resolve::rejected(
+                "time-operand",
+                where_,
+                &format!(
+                    "operand {name} is an absolute time, which XTCE gives \
+                     no number for (undefined 56); type-epoch takes its \
+                     seconds since its own type's reference time"
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Binds a DynSize to the values in the scope.
@@ -1217,6 +1272,9 @@ impl Compiler<'_> {
     /// * `where_` - What they belong to, for error messages.
     /// * `ahead`  - Whether a place before the current one fails, as with
     ///              `--resolve-open overlap:runtime-error`.
+    /// * `after`  - Whether an entry whose size only decoding it tells is
+    ///              read after the entry before it, as with
+    ///              `--resolve-open next-self-sized:after-previous`.
     /// * `recs`   - The records of the model.
     ///
     /// # Returns
@@ -1225,13 +1283,16 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the earlier entry's size varies, the later entry is
-    /// located from another, or its location says something else.
+    /// Unsupported, if the earlier entry's size varies other than by a
+    /// value decoded before it (unless `after`, when only decoding it tells
+    /// it), or the later entry is located from another; Invalid, if its
+    /// location says something else.
     pub fn next_seek(
         items: &mut Vec<Item>,
         loc: Vec<Item>,
         where_: &str,
         ahead: bool,
+        after: bool,
         recs: &Records,
     ) -> Result<Vec<Item>> {
         let Some(at) =
@@ -1252,10 +1313,10 @@ impl Compiler<'_> {
                 // Mark outside them makes the size one that varies.
                 let Some((bits, _)) = static_end(&items[at + 1..], -1, recs)
                 else {
-                    return unsupported(format!(
-                        "{where_}: an entry located from the next entry \
-                         whose size varies"
-                    ));
+                    let start = (from, *off);
+                    return Self::next_varies(
+                        items, at, loc, k, start, after, where_, recs,
+                    );
                 };
                 let mut back =
                     Seek::new(Some(from), Count::Int(off - k - bits));
@@ -1298,6 +1359,84 @@ impl Compiler<'_> {
         } else {
             Vec::new()
         })
+    }
+
+    /// Places an entry with a nextEntry location whose size varies, now
+    /// that the entry after it has been placed from its container's start
+    /// (undefined 55): an entry whose size a value decoded before it gives
+    /// goes back from there by that size, as the Green Book allows "a known
+    /// fixed size or range"; one whose size only decoding it tells is read
+    /// after the entry before it, if `after`, and must end by then.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items so far; the NextSeek at `at` is replaced.
+    /// * `at`     - Where the NextSeek is.
+    /// * `loc`    - The location items of the entry after it.
+    /// * `k`      - The bits between the two entries.
+    /// * `start`  - The Mark the entry after it is placed from, and how far.
+    /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
+    ///              is given.
+    /// * `where_` - What they belong to, for error messages.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The location items of the entry after it, adjusted.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the entry isn't a single value, or only decoding it
+    /// tells its size and `after` isn't given.
+    #[allow(clippy::too_many_arguments)] // a step of next_seek's
+    fn next_varies(
+        items: &mut [Item],
+        at: usize,
+        mut loc: Vec<Item>,
+        k: i64,
+        start: (i64, i64),
+        after: bool,
+        where_: &str,
+        recs: &Records,
+    ) -> Result<Vec<Item>> {
+        let (from, off) = start;
+        let [Item::Value(v)] = &items[at + 1..] else {
+            return unsupported(format!(
+                "{where_}: an entry located from the next entry, an \
+                 included container or segment whose size varies"
+            ));
+        };
+        let l = v.local.get(recs);
+        let vt = l.vt().clone();
+        if let Some(sp) = span_of(&vt) {
+            let mut back = Seek::new(Some(from), Count::Int(off - k));
+            back.ahead = true;
+            back.span = Some(sp);
+            items[at] = Item::Seek(Box::new(back));
+            return Ok(loc);
+        }
+        if !after {
+            return unsupported(format!(
+                "{where_}: an entry located from the next entry for {}, \
+                 whose size only decoding it tells, so that its start can't \
+                 be found from its end (--resolve-open \
+                 next-self-sized:after-previous reads it after the entry \
+                 before it)",
+                l.name
+            ));
+        }
+        // Read where it is, k bits of space after it, and the entry after
+        // it no earlier than that.
+        items[at] = Item::Seek(Box::new(Seek::new(None, Count::Int(0))));
+        if let Some(Item::Seek(s)) = loc.first_mut() {
+            s.ahead = true;
+        }
+        if k != 0 {
+            let mut gap = Seek::new(None, Count::Int(k));
+            gap.ahead = true;
+            loc.insert(0, Item::Seek(Box::new(gap)));
+        }
+        Ok(loc)
     }
 
     /// Rejects a nextEntry location with no entry after it in its entry

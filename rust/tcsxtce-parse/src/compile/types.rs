@@ -1478,6 +1478,7 @@ impl Compiler<'_> {
                             Encoding::Xform(xf),
                         );
                         vt.doc = format!("{what} time, seconds {ref_}");
+                        vt.absolute_time = base == "AbsoluteTime";
                         return Ok(vt);
                     }
                 }
@@ -1496,6 +1497,7 @@ impl Compiler<'_> {
                 let mut vt = VType::new(&qname(key), name, "float", enc_v);
                 vt.calibrator = cal;
                 vt.doc = format!("{what} time, seconds {ref_}");
+                vt.absolute_time = base == "AbsoluteTime";
                 Ok(vt)
             }
         }

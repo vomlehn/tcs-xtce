@@ -903,7 +903,11 @@ would depend on itself.</p>
 <p>A <tt class="docutils literal">nextEntry</tt> location is an <tt class="docutils literal">EndSeek</tt> in the other direction: the
 parser holds a <tt class="docutils literal">NextSeek</tt> until the next entry's location is known,
 then makes it a place back from that entry's container-start location, or
-the gap before an entry that follows on.</p>
+the gap before an entry that follows on. An entry whose size values give
+goes back by a <tt class="docutils literal">Seek.span</tt>, as one placed from an end does; one whose
+size only decoding tells, under <tt class="docutils literal"><span class="pre">next-self-sized:after-previous</span></tt>,
+stays where it is, and the next entry's <tt class="docutils literal">Seek</tt> is made <tt class="docutils literal">ahead</tt>, so
+it fails if the entry ran past it.</p>
 <p>An included container with a <tt class="docutils literal">BaseContainer</tt> is flattened, bases
 first, like a packet's inheritance chain, and its <tt class="docutils literal">RestrictionCriteria</tt>
 become a <tt class="docutils literal">Require</tt> item checked where they stand, because an included

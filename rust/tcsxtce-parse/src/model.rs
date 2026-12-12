@@ -1427,6 +1427,9 @@ pub struct VType {
     /// its SizeRangeInCharacters under `--resolve-open
     /// size-range:characters`; `i64::MAX` where it gives no most.
     pub chars: Option<(i64, i64)>,
+    /// Whether it is an absolute time, whose value is seconds since its
+    /// reference time. Not in the dump: `doc` already says so.
+    pub absolute_time: bool,
 }
 value_record!(
     VType,
@@ -1484,6 +1487,7 @@ impl VType {
             origin: None,
             initial: None,
             chars: None,
+            absolute_time: false,
         }
     }
 

@@ -374,6 +374,14 @@ number leads to the issue itself.
      - Which SpaceSystem an inherited significance puts at risk
      - Commands
      - `reading <tcs-xtce.html#reading-undefined-54>`__
+   * - `55 <undefined 55_>`__
+     - ``nextEntry`` before an entry whose size varies
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-55>`__
+   * - `56 <undefined 56_>`__
+     - An operand that isn't a number
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-56>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -2409,6 +2417,42 @@ Locations:
 tcs-xtce's reading: `undefined 51 in the manual
 <tcs-xtce.html#reading-undefined-51>`__.
 
+.. _undefined 55:
+
+Undefined 55: ``nextEntry`` before an entry whose size varies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``nextEntry`` location places the end of an entry, so its start is that
+end less its size. The Element Description makes its use depend on "a
+known fixed size or range", which allows a size that varies within a
+range, such as one a value decoded earlier gives, but nothing says where
+an entry starts whose size only decoding it tells, such as a terminated
+string. See also `undefined 28`_, on ``containerEnd``, which the same
+sentence covers, and which also has the deprecation of ``nextEntry``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ReferenceLocationType`` (lines 828 and 830): "If
+  going backwards (containerEnd and nextEntry) then, the location refers
+  to the end of the entry"; ``LocationInContainerInBitsType`` (line 585),
+  its annotation (line 587): "The "nextEntry" attribute value is proposed
+  for deprecation and should be avoided".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same annotations, ``ReferenceLocationType`` (lines
+  791 and 793) and ``LocationInContainerInBitsType`` (lines 548 and 550).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; ``SequenceEntryType``'s
+  ``LocationInContainerInBits`` (line 361) and its ``referenceLocation``
+  (lines 368 and 370).
+* 660.1-G-2: 4.3.4.8.10.2.2, "referenceLocation Attribute", p. 4-148: "The
+  use of both containerEnd and nextEntry depends on a known fixed size or
+  range".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 55 in the manual
+<tcs-xtce.html#reading-undefined-55>`__.
+
 
 Commands
 --------
@@ -2796,6 +2840,52 @@ Locations:
 
 tcs-xtce's reading: `undefined 50 in the manual
 <tcs-xtce.html#reading-undefined-50>`__.
+
+.. _undefined 56:
+
+Undefined 56: An operand that isn't a number
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The math operators are defined on numbers, and a ``MathOperation`` pushes
+"either fixed values or ParameterInstances" as operands, but a parameter
+may be of any type, and nothing says what number an enumeration, a
+boolean, a time, a string, binary data, an array or an aggregate is. An
+absolute time is a point in time, whose number depends on the epoch it is
+counted from, and types may have different epochs, or none. A
+``ValueOperand`` is a string in the 1.2 and 1.3 schemas, where 1.1 made it
+a ``double``, and nothing says which strings are numbers.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MathOperatorsType`` (line 4973), its annotation (line
+  4975), each operator's annotation giving numbers, such as "addition (x1
+  x2 -- x1+x2)"; ``MathOperationType`` (line 5312) and
+  ``MathOperationCalibratorType`` (line 2849), their annotations (lines
+  5283 and 2857): "operands (either fixed values or ParameterInstances)";
+  ``ValueOperand`` (lines 2859 and 5285), ``type="string"``;
+  ``ParameterInstanceRefOperand`` (lines 2874 and 5300) and
+  ``ArgumentInstanceRefOperand`` (line 5305), references to a parameter or
+  argument of any type.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``MathOperatorsType`` (line 4677),
+  ``MathOperationCalibratorType`` (line 2706), its ``ValueOperand`` (line
+  2716), ``type="string"``, and ``ParameterInstanceRefOperand`` (line
+  2731); ``MathOperationType`` (line 4981) extends it.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``MathOperationType`` (line 2714), its annotation (line
+  2716): "operands (either fixed values or ParameterInstances)"; its
+  ``ValueOperand`` (line 2719) is a ``double``, and its
+  ``ParameterInstanceRefOperand`` (line 2729) a reference to a parameter
+  of any type.
+* 660.1-G-2: not addressed; 4.3.2.2.6.4, "MathOperationCalibrator", p.
+  4-44, and 4.3.7.3, "MathAlgorithm Element", p. 4-158: "The various
+  available operands and operations are documented in the annotation of
+  the element."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 56 in the manual
+<tcs-xtce.html#reading-undefined-56>`__.
 
 Ambiguous
 =========

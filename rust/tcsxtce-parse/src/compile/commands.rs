@@ -1260,8 +1260,10 @@ impl<'a> Compiler<'a> {
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
             let refuse = self.resolve.is("overlap", "runtime-error");
-            let mut out =
-                Self::next_seek(&mut items, loc, where_, refuse, &self.recs)?;
+            let after = self.resolve.is("next-self-sized", "after-previous");
+            let mut out = Self::next_seek(
+                &mut items, loc, where_, refuse, after, &self.recs,
+            )?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end && matches!(en.kind, Kind::Container { .. }) {
                 if let Kind::Container { name, rp } = en.kind {

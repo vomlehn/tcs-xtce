@@ -769,7 +769,7 @@ fn locations_rejected() {
                 entry("B", "containerStart:80"),
             ],
             String::new(),
-            "an entry located from the next entry whose size varies",
+            "whose size only decoding it tells",
         ),
         (
             vec![entry("B", "containerEnd:0"), plain("A")],
@@ -846,7 +846,7 @@ fn next_entry_over_a_container_whose_size_varies_rejected() {
         </ParameterRefEntry>"#;
     assert_unsupported(
         &next_of_included(&entries(&[&plain("B"), cond])),
-        "an entry located from the next entry whose size varies",
+        "an included container or segment whose size varies",
     );
 }
 
