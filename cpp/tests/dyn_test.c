@@ -1621,7 +1621,7 @@ static void run_algorithms(const xtce_dyn_mission *m)
 	      == XTCE_DYN_ERROR_NO_ALGORITHM, "past the last algorithm");
 }
 
-/* --- verifiers and significances, from commanding.xtce ------------- */
+/* --- a meta-command's data, from commanding.xtce -------------------- */
 
 /** Says whether a call that wrote a text succeeded and wrote the one
  * expected, its length given rightly.
@@ -1908,8 +1908,251 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      && has && i == 0, "its own default");
 }
 
+/* Which of a meta-command's items says() asks a text of. */
+enum item {
+	/* A transmission constraint. */
+	CONSTRAINT,
+	/* A node of a transmission constraint's condition. */
+	CONSTRAINT_NODE,
+	/* The Interlock. */
+	INTERLOCK,
+	/* A parameter to set. */
+	TO_SET,
+	/* An item of a parameter to set's derivation. */
+	POSTFIX,
+	/* An alarm suspension. */
+	SUSPENSION
+};
+
+/** Says whether a text of one of a meta-command's transmission
+ * constraints, Interlock, parameters to set, items of a derivation or
+ * alarm suspensions is the one expected.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param of     Which kind of item.
+ * @param i      Its place, or its owner's; ignored for the Interlock.
+ * @param k      The place of a node or an item of a derivation in its
+ *               owner; ignored for the others.
+ * @param which  Which text: an XTCE_DYN_TEXT_ code.
+ * @param want   The text expected.
+ * @return       Whether it is. */
+static int says(const xtce_dyn_mission *m, xtce_dyn_node h, enum item of,
+		size_t i, size_t k, xtce_dyn_text which, const char *want)
+{
+	char buf[64];
+	size_t len = 0;
+	xtce_dyn_result r = { 0 };
+
+	switch (of) {
+	case CONSTRAINT:
+		r = xtce_dyn_constraint_text(m, h, i, which, buf, sizeof buf,
+					     &len);
+		break;
+	case CONSTRAINT_NODE:
+		r = xtce_dyn_constraint_condition_text(m, h, i, k, which, buf,
+						       sizeof buf, &len);
+		break;
+	case INTERLOCK:
+		r = xtce_dyn_interlock_text(m, h, which, buf, sizeof buf,
+					    &len);
+		break;
+	case TO_SET:
+		r = xtce_dyn_parameter_to_set_text(m, h, i, which, buf,
+						   sizeof buf, &len);
+		break;
+	case POSTFIX:
+		r = xtce_dyn_parameter_to_set_postfix_text(m, h, i, k, which,
+							   buf, sizeof buf,
+							   &len);
+		break;
+	case SUSPENSION:
+		r = xtce_dyn_alarm_suspension_text(m, h, i, which, buf,
+						   sizeof buf, &len);
+		break;
+	}
+	return wrote(r, buf, len, want);
+}
+
+/** Checks a meta-command's transmission constraints, as commanding.xtce
+ * gives them: its own, a ComparisonList with an argument restriction and a
+ * timeOut, then its base's, a comparison.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_constraint_info c;
+	xtce_dyn_condition_info n;
+	char name[16], value[16];
+	size_t name_len = 0, value_len = 0;
+	xtce_dyn_result r;
+
+	check(xtce_dyn_constraint_count(m, cmd) == 2, "two constraints");
+	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own constraint")
+	      && c.conditions == 3 && c.arguments == 1 && c.has_time_out
+	      && c.suspendable
+	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY,
+		      "/Sat/Sub/Cmd")
+	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT,
+		      "PT3S"),
+	      "its own constraint's numbers and texts");
+	check(ok(xtce_dyn_constraint_condition(m, cmd, 0, 0, &n), m,
+		 "its condition's root")
+	      && n.kind == XTCE_DYN_CONDITION_ALL && n.children == 2
+	      && ok(xtce_dyn_constraint_condition(m, cmd, 0, 2, &n), m,
+		    "its second comparison")
+	      && n.kind == XTCE_DYN_CONDITION_COMPARE && n.op == XTCE_DYN_OP_LT
+	      && says(m, cmd, CONSTRAINT_NODE, 0, 2,
+		      XTCE_DYN_TEXT_LEFT_PARAMETER, "/Sat/T")
+	      && says(m, cmd, CONSTRAINT_NODE, 0, 2, XTCE_DYN_TEXT_VALUE, "2"),
+	      "a ComparisonList: T < 2 second");
+	check(xtce_dyn_constraint_condition(m, cmd, 0, 3, &n).error
+	      == XTCE_DYN_ERROR_NO_CONDITION, "past the last node");
+	r = xtce_dyn_constraint_argument(m, cmd, 0, 0, name, sizeof name,
+					 &name_len, value, sizeof value,
+					 &value_len);
+	check(wrote(r, name, name_len, "Op")
+	      && wrote(r, value, value_len, "7"), "an argument restriction");
+	check(xtce_dyn_constraint_argument(m, cmd, 0, 1, NULL, 0, NULL, NULL,
+					   0, NULL).error
+	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
+	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
+	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
+	      && !c.suspendable
+	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
+	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
+	      "the base's constraint");
+	check(xtce_dyn_constraint(m, cmd, 2, &c).error
+	      == XTCE_DYN_ERROR_NO_CONSTRAINT, "past the last constraint");
+	check(xtce_dyn_constraint_text(m, cmd, 0, XTCE_DYN_TEXT_SCOPE, NULL, 0,
+				       NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "an Interlock's text of a constraint");
+}
+
+/** Checks a meta-command's Interlock, as commanding.xtce gives it.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_interlock(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_interlock_info il;
+	bool has = false;
+
+	check(ok(xtce_dyn_interlock(m, cmd, &il, &has), m, "the Interlock")
+	      && has && il.wait_for == XTCE_DYN_VERIFICATION_EXECUTING
+	      && il.has_percent && il.percent == 75.0 && il.suspendable
+	      && says(m, cmd, INTERLOCK, 0, 0, XTCE_DYN_TEXT_BY,
+		      "/Sat/Sub/Cmd")
+	      && says(m, cmd, INTERLOCK, 0, 0, XTCE_DYN_TEXT_SCOPE, "/Sat"),
+	      "the Interlock's numbers and texts");
+	check(xtce_dyn_interlock_text(m, cmd, XTCE_DYN_TEXT_TIME, NULL, 0,
+				      NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "a suspension's text of an Interlock");
+}
+
+/** Checks a meta-command's parameters to set, as commanding.xtce gives
+ * them: one to a NewValue, then one by a derivation of every kind of
+ * item.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_parameters_to_set(const xtce_dyn_mission *m,
+				    xtce_dyn_node cmd)
+{
+	static const xtce_dyn_postfix_kind kinds[7] = {
+		XTCE_DYN_POSTFIX_THIS, XTCE_DYN_POSTFIX_PARAMETER,
+		XTCE_DYN_POSTFIX_OPERATOR, XTCE_DYN_POSTFIX_ARGUMENT,
+		XTCE_DYN_POSTFIX_OPERATOR, XTCE_DYN_POSTFIX_VALUE,
+		XTCE_DYN_POSTFIX_OPERATOR
+	};
+	xtce_dyn_parameter_to_set_info s;
+	xtce_dyn_postfix_info p;
+	size_t k;
+
+	check(xtce_dyn_parameter_to_set_count(m, cmd) == 2,
+	      "two parameters to set");
+	check(ok(xtce_dyn_parameter_to_set(m, cmd, 0, &s), m,
+		 "the first parameter to set")
+	      && s.value == XTCE_DYN_SET_VALUE && s.postfix == 0
+	      && s.set_on == XTCE_DYN_VERIFICATION_ACCEPTED
+	      && s.parameter.instance == 0 && s.parameter.calibrated
+	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
+	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_PARAMETER,
+		      "/Sat/Mode")
+	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_PATH, "")
+	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_VALUE, "On"),
+	      "Mode set to On once accepted");
+	check(xtce_dyn_parameter_to_set_postfix(m, cmd, 0, 0, &p).error
+	      == XTCE_DYN_ERROR_NO_POSTFIX, "a NewValue has no derivation");
+	check(ok(xtce_dyn_parameter_to_set(m, cmd, 1, &s), m,
+		 "the second parameter to set")
+	      && s.value == XTCE_DYN_SET_DERIVATION && s.postfix == 7
+	      && s.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_PARAMETER, "/Sat/T")
+	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
+	      "T set by a derivation once complete");
+	for (k = 0; k < 7; k++)
+		check(ok(xtce_dyn_parameter_to_set_postfix(m, cmd, 1, k, &p),
+			 m, "an item of the derivation")
+		      && p.kind == kinds[k],
+		      "the derivation, in postfix order");
+	xtce_dyn_parameter_to_set_postfix(m, cmd, 1, 1, &p);
+	check(p.parameter.instance == -1 && !p.parameter.calibrated
+	      && says(m, cmd, POSTFIX, 1, 1, XTCE_DYN_TEXT_PARAMETER,
+		      "/Sat/F")
+	      && says(m, cmd, POSTFIX, 1, 1, XTCE_DYN_TEXT_OPERATOR, ""),
+	      "the raw F before");
+	check(says(m, cmd, POSTFIX, 1, 2, XTCE_DYN_TEXT_OPERATOR, "+")
+	      && says(m, cmd, POSTFIX, 1, 3, XTCE_DYN_TEXT_ARGUMENT, "Op")
+	      && says(m, cmd, POSTFIX, 1, 5, XTCE_DYN_TEXT_VALUE, "2")
+	      && says(m, cmd, POSTFIX, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
+	      "the items' texts");
+	check(xtce_dyn_parameter_to_set_postfix(m, cmd, 1, 7, &p).error
+	      == XTCE_DYN_ERROR_NO_POSTFIX, "past the last item");
+	check(xtce_dyn_parameter_to_set_postfix_text(m, cmd, 1, 0,
+						     XTCE_DYN_TEXT_BY, NULL, 0,
+						     NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT,
+	      "a parameter to set's text of an item");
+	check(xtce_dyn_parameter_to_set(m, cmd, 2, &s).error
+	      == XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
+	      "past the last parameter to set");
+}
+
+/** Checks a meta-command's alarm suspensions, as commanding.xtce gives
+ * them.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_suspensions(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_suspension_info a;
+
+	check(xtce_dyn_alarm_suspension_count(m, cmd) == 2,
+	      "two alarm suspensions");
+	check(ok(xtce_dyn_alarm_suspension(m, cmd, 0, &a), m,
+		 "the first suspension")
+	      && a.trigger_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && a.parameter.calibrated
+	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_BY,
+		      "/Sat/Sub/Cmd")
+	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_PARAMETER,
+		      "/Sat/T")
+	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_TIME, "PT10S"),
+	      "T's alarms suspended for 10 s once complete");
+	check(ok(xtce_dyn_alarm_suspension(m, cmd, 1, &a), m,
+		 "the second suspension")
+	      && a.trigger_on == XTCE_DYN_VERIFICATION_RELEASE
+	      && says(m, cmd, SUSPENSION, 1, 0, XTCE_DYN_TEXT_TIME, "PT1S"),
+	      "F's alarms suspended from release, by default");
+	check(xtce_dyn_alarm_suspension(m, cmd, 2, &a).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
+}
+
 /** Checks what the C interface gives of commanding.xtce's meta-command
- * Sat/Sub/Cmd: its verifiers and its significances, as data; and that a
+ * Sat/Sub/Cmd: its verifiers, significances, transmission constraints,
+ * Interlock, parameters to set and alarm suspensions, as data; and that a
  * container has none, and a handle of no mission is refused.
  *
  * @param dir  The directory of the demo mission's files. */
@@ -1941,6 +2184,10 @@ static void run_commanding(const char *dir)
 	       m, "the meta-command")) {
 		check_verifiers(m, cmd);
 		check_significance(m, cmd);
+		check_constraints(m, cmd);
+		check_interlock(m, cmd);
+		check_parameters_to_set(m, cmd);
+		check_suspensions(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
 				  0, NULL),
@@ -1951,6 +2198,19 @@ static void run_commanding(const char *dir)
 		check(ok(xtce_dyn_default_significance(m, ack, &i, &has), m,
 			 "a container's default significance")
 		      && !has && i == 99, "a container has none");
+		check(xtce_dyn_constraint_count(m, ack) == 0
+		      && xtce_dyn_parameter_to_set_count(m, ack) == 0
+		      && xtce_dyn_alarm_suspension_count(m, ack) == 0,
+		      "a container has no constraints, parameters to set or "
+		      "alarm suspensions");
+		has = true;
+		check(ok(xtce_dyn_interlock(m, ack, NULL, &has), m,
+			 "a container's Interlock")
+		      && !has
+		      && xtce_dyn_interlock_text(m, ack, XTCE_DYN_TEXT_BY, NULL,
+						 0, NULL).error
+			 == XTCE_DYN_ERROR_NO_INTERLOCK,
+		      "a container has no Interlock");
 	}
 	r = xtce_dyn_verifier(m, other, 0, &v);
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
@@ -1958,6 +2218,14 @@ static void run_commanding(const char *dir)
 	      && r.error == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_verifier_count(m, other) == 0
 	      && xtce_dyn_default_significance(m, other, NULL, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_constraint(m, other, 0, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_interlock(m, other, NULL, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_parameter_to_set(m, other, 0, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_alarm_suspension(m, other, 0, NULL).error
 		 == XTCE_DYN_ERROR_FOREIGN,
 	      "a handle of no mission");
 	r = xtce_dyn_verifier(m, ack, 0, &v);

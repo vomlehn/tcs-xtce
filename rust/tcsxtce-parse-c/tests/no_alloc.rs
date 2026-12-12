@@ -577,8 +577,13 @@ fn the_c_interface_deframes_without_allocating() {
     assert!(FRAMES.load(Ordering::Relaxed) > 0);
 }
 
-#[test]
-fn verifiers_and_significances_are_given_without_allocating() {
+/// Reads tests/mission/commanding.xtce, and looks its meta-command
+/// Sat/Sub/Cmd up.
+///
+/// # Returns
+///
+/// The mission, and the meta-command.
+fn commanding() -> (repr_c::Box<xtce_dyn_mission>, xtce_dyn_node) {
     let path_of = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/commanding.xtce");
     let m = read(&fs::read(path_of).unwrap());
@@ -595,6 +600,12 @@ fn verifiers_and_significances_are_given_without_allocating() {
         None,
     );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    (m, cmd)
+}
+
+#[test]
+fn verifiers_and_significances_are_given_without_allocating() {
+    let (m, cmd) = commanding();
     let mut buf = [0u8; 64];
     let mut value = [0u8; 64];
     let mut seen = 0;
@@ -669,6 +680,127 @@ fn verifiers_and_significances_are_given_without_allocating() {
     let mut has = false;
     let r = xtce_dyn_default_significance(&m, cmd, None, Some(&mut has));
     assert_eq!(r.status, 0);
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    assert!(has && seen > 0);
+}
+
+#[test]
+fn constraints_interlocks_settings_and_suspensions_allocate_nothing() {
+    let (m, cmd) = commanding();
+    let mut buf = [0u8; 64];
+    let mut value = [0u8; 64];
+    let mut seen = 0;
+    let mut text = |r: xtce_dyn_result, len: usize| {
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+        seen += len;
+    };
+    let before = allocs();
+    for i in 0..xtce_dyn_constraint_count(&m, cmd) {
+        let mut c = xtce_dyn_constraint_info::default();
+        text(xtce_dyn_constraint(&m, cmd, i, Some(&mut c)), 0);
+        for which in [XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_TIME_OUT] {
+            let mut len = 0;
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r =
+                xtce_dyn_constraint_text(&m, cmd, i, which, b, Some(&mut len));
+            text(r, len);
+        }
+        for j in 0..c.arguments {
+            let r = xtce_dyn_constraint_argument(
+                &m,
+                cmd,
+                i,
+                j,
+                c_slice::Mut::from(&mut buf[..]),
+                None,
+                c_slice::Mut::from(&mut value[..]),
+                None,
+            );
+            text(r, 0);
+        }
+        for k in 0..c.conditions {
+            text(xtce_dyn_constraint_condition(&m, cmd, i, k, None), 0);
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r = xtce_dyn_constraint_condition_text(
+                &m,
+                cmd,
+                i,
+                k,
+                XTCE_DYN_TEXT_LEFT_PARAMETER,
+                b,
+                None,
+            );
+            text(r, 0);
+        }
+    }
+    let mut has = false;
+    text(xtce_dyn_interlock(&m, cmd, None, Some(&mut has)), 0);
+    for which in [XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_SCOPE] {
+        let mut len = 0;
+        let b = c_slice::Mut::from(&mut buf[..]);
+        text(
+            xtce_dyn_interlock_text(&m, cmd, which, b, Some(&mut len)),
+            len,
+        );
+    }
+    for i in 0..xtce_dyn_parameter_to_set_count(&m, cmd) {
+        let mut s = xtce_dyn_parameter_to_set_info::default();
+        text(xtce_dyn_parameter_to_set(&m, cmd, i, Some(&mut s)), 0);
+        for which in [
+            XTCE_DYN_TEXT_BY,
+            XTCE_DYN_TEXT_PARAMETER,
+            XTCE_DYN_TEXT_PATH,
+            XTCE_DYN_TEXT_VALUE,
+        ] {
+            let mut len = 0;
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r = xtce_dyn_parameter_to_set_text(
+                &m,
+                cmd,
+                i,
+                which,
+                b,
+                Some(&mut len),
+            );
+            text(r, len);
+        }
+        for k in 0..s.postfix {
+            text(xtce_dyn_parameter_to_set_postfix(&m, cmd, i, k, None), 0);
+            for which in XTCE_DYN_TEXT_PARAMETER..=XTCE_DYN_TEXT_ARGUMENT {
+                let mut len = 0;
+                let b = c_slice::Mut::from(&mut buf[..]);
+                let r = xtce_dyn_parameter_to_set_postfix_text(
+                    &m,
+                    cmd,
+                    i,
+                    k,
+                    which,
+                    b,
+                    Some(&mut len),
+                );
+                text(r, len);
+            }
+        }
+    }
+    for i in 0..xtce_dyn_alarm_suspension_count(&m, cmd) {
+        text(xtce_dyn_alarm_suspension(&m, cmd, i, None), 0);
+        let mut len = 0;
+        let b = c_slice::Mut::from(&mut buf[..]);
+        let r = xtce_dyn_alarm_suspension_text(
+            &m,
+            cmd,
+            i,
+            XTCE_DYN_TEXT_TIME,
+            b,
+            Some(&mut len),
+        );
+        text(r, len);
+    }
+    // A failure, and its message, allocates nothing either.
+    let r = xtce_dyn_parameter_to_set_postfix(&m, cmd, 0, 0, None);
+    assert_eq!(r.error, XTCE_DYN_ERROR_NO_POSTFIX);
+    xtce_dyn_describe(&r, Some(&m), c_slice::Mut::from(&mut buf[..]));
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
     assert!(has && seen > 0);

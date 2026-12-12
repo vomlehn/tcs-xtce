@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A meta-command's verifiers and significances, which the run-time
-     codec's C, C++ and Python bridges report as data: Sat/Sub/Cmd extends
-     Sat/Base, which gives a DefaultSignificance; Cmd gives its own, a
-     ContextSignificance, and a verifier of each kind of condition. -->
+<!-- A meta-command's verifiers, significances, transmission
+     constraints, Interlock, parameters to set and alarm suspensions,
+     which the run-time codec's C, C++ and Python bridges report as data:
+     Sat/Sub/Cmd extends Sat/Base, which gives a transmission constraint
+     and a DefaultSignificance; Cmd gives a constraint of its own, its own
+     DefaultSignificance, a ContextSignificance, an Interlock, a verifier
+     of each kind of condition, a parameter to set by value and one by
+     derivation, and two alarm suspensions. -->
 <SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -43,6 +47,9 @@
         <CommandContainer name="BaseC"><EntryList>
           <ArgumentRefEntry argumentRef="Op"/>
         </EntryList></CommandContainer>
+        <TransmissionConstraintList><TransmissionConstraint>
+          <Comparison parameterRef="/Sat/On" value="true"/>
+        </TransmissionConstraint></TransmissionConstraintList>
         <DefaultSignificance consequenceLevel="vital"
             reasonForWarning="base" spaceSystemAtRisk="/Sat"/>
       </MetaCommand>
@@ -56,12 +63,27 @@
           <CommandContainer name="CmdC"><EntryList/>
             <BaseContainer containerRef="/Sat/BaseC"/>
           </CommandContainer>
+          <TransmissionConstraintList>
+            <TransmissionConstraint timeOut="PT3S" suspendable="true">
+              <ComparisonList>
+                <Comparison parameterRef="/Sat/Mode" value="On"/>
+                <Comparison parameterRef="/Sat/T" value="2"
+                    comparisonOperator="&lt;"/>
+              </ComparisonList>
+              <ArgumentRestrictionList>
+                <ArgumentAssignment argumentName="Op" argumentValue="7"/>
+              </ArgumentRestrictionList>
+            </TransmissionConstraint>
+          </TransmissionConstraintList>
           <DefaultSignificance reasonForWarning="own"/>
           <ContextSignificanceList><ContextSignificance>
             <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
             </ContextMatch>
             <Significance consequenceLevel="critical"/>
           </ContextSignificance></ContextSignificanceList>
+          <Interlock scopeToSpaceSystem="/Sat"
+              verificationToWaitFor="executing"
+              verificationProgressPercentage="75" suspendable="true"/>
           <VerifierSet>
             <AcceptedVerifier>
               <ContainerRef containerRef="/Sat/Ack"/>
@@ -117,6 +139,27 @@
               <CheckWindow timeToStopChecking="PT2S"/>
             </FailedVerifier>
           </VerifierSet>
+          <ParameterToSetList>
+            <ParameterToSet parameterRef="/Sat/Mode"
+                setOnVerification="accepted">
+              <NewValue>On</NewValue></ParameterToSet>
+            <ParameterToSet parameterRef="/Sat/T"><Derivation>
+              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="/Sat/F"
+                  instance="-1" useCalibratedValue="false"/>
+              <Operator>+</Operator>
+              <ArgumentInstanceRefOperand argumentRef="Op"/>
+              <Operator>*</Operator>
+              <ValueOperand>2</ValueOperand>
+              <Operator>-</Operator>
+            </Derivation></ParameterToSet>
+          </ParameterToSetList>
+          <ParametersToSuspendAlarmsOnSet>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+                suspenseTime="PT10S" verifierToTriggerOn="complete"/>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/F"
+                suspenseTime="PT1S"/>
+          </ParametersToSuspendAlarmsOnSet>
         </MetaCommand>
       </MetaCommandSet>
     </CommandMetaData>

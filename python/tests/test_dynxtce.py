@@ -808,7 +808,8 @@ def value(v: str) -> dict:
 
 
 class CommandingTest(unittest.TestCase):
-    """A meta-command's verifiers and significances, as data, from
+    """A meta-command's verifiers, significances, transmission constraints,
+    Interlock, parameters to set and alarm suspensions, as data, from
     tests/mission/commanding.xtce."""
 
     def setUp(self):
@@ -871,15 +872,68 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
         self.assertEqual(self.m.default_significance(self.cmd), s[0])
 
+    def test_constraints_its_own_first(self):
+        c = self.m.constraints(self.cmd)
+        self.assertEqual(
+            c,
+            [{"by": "/Sat/Sub/Cmd",
+              "condition": {
+                  "kind": "all",
+                  "conditions": [compare(param("Mode"), "==", value("On")),
+                                 compare(param("T"), "<", value("2"))]},
+              "arguments": [("Op", "7")], "time_out": "PT3S",
+              "suspendable": True},
+             {"by": "/Sat/Base",
+              "condition": compare(param("On"), "==", value("true")),
+              "arguments": [], "time_out": None, "suspendable": False}])
+
+    def test_the_interlock(self):
+        self.assertEqual(self.m.interlock(self.cmd),
+                         {"by": "/Sat/Sub/Cmd", "scope": "/Sat",
+                          "wait_for": "executing", "percent": 75.0,
+                          "suspendable": True})
+
+    def test_parameters_to_set_by_value_and_by_derivation(self):
+        s = self.m.parameters_to_set(self.cmd)
+        self.assertEqual(s[0],
+                         {"by": "/Sat/Sub/Cmd", "parameter": param("Mode"),
+                          "value": value("On"), "set_on": "accepted"})
+        raw_before = param("F", instance=-1, calibrated=False)
+        self.assertEqual(
+            s[1]["value"],
+            {"kind": "derivation",
+             "postfix": [{"kind": "this"},
+                         {"kind": "parameter", "parameter": raw_before},
+                         {"kind": "operator", "operator": "+"},
+                         {"kind": "argument", "argument": "Op"},
+                         {"kind": "operator", "operator": "*"}, value("2"),
+                         {"kind": "operator", "operator": "-"}]})
+        self.assertEqual((s[1]["parameter"], s[1]["set_on"]),
+                         (param("T"), "complete"))
+        self.assertEqual(len(s), 2)
+
+    def test_alarm_suspensions(self):
+        self.assertEqual(self.m.alarm_suspensions(self.cmd),
+                         [{"by": "/Sat/Sub/Cmd", "parameter": param("T"),
+                           "time": "PT10S", "trigger_on": "complete"},
+                          {"by": "/Sat/Sub/Cmd", "parameter": param("F"),
+                           "time": "PT1S", "trigger_on": "release"}])
+
     def test_a_container_has_none(self):
         ack = self.m.container(self.m.top, "/Sat/Ack")
         self.assertEqual(self.m.verifiers(ack), [])
         self.assertEqual(self.m.significance(ack), [])
         self.assertIsNone(self.m.default_significance(ack))
+        self.assertEqual(self.m.constraints(ack), [])
+        self.assertIsNone(self.m.interlock(ack))
+        self.assertEqual(self.m.parameters_to_set(ack), [])
+        self.assertEqual(self.m.alarm_suspensions(ack), [])
 
     def test_another_missions_node_is_refused(self):
         other = Mission([(MISSION / "commanding.xtce").read_bytes()])
         for f in (other.verifiers, other.significance,
-                  other.default_significance):
+                  other.default_significance, other.constraints,
+                  other.interlock, other.parameters_to_set,
+                  other.alarm_suspensions):
             with self.assertRaises(ValueError):
                 f(self.cmd)

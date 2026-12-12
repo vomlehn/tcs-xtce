@@ -307,6 +307,25 @@ impl<'b> CritRef<'b> {
         }
     }
 
+    /// Views a TransmissionConstraint's criteria.
+    ///
+    /// # Arguments
+    ///
+    /// * `m` - The constraint.
+    ///
+    /// # Returns
+    ///
+    /// The view.
+    pub fn transmission(m: &'b x::TransmissionConstraintType) -> Self {
+        use x::TransmissionConstraintChoice as C;
+        match &m.choice {
+            C::Comparison(c) => CritRef::Comparison(c),
+            C::ComparisonList(c) => CritRef::List(c),
+            C::BooleanExpression(c) => CritRef::Boolean(c),
+            C::CustomAlgorithm(c) => CritRef::Custom(c),
+        }
+    }
+
     /// Views a ContextMatch.
     ///
     /// # Arguments

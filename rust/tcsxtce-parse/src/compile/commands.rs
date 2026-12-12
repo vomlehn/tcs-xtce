@@ -1013,10 +1013,14 @@ impl<'a> Compiler<'a> {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
         }
-        let (significance, verifiers) = self.commanding(key)?;
+        let (significance, verifiers, sending) = self.commanding(key)?;
         let n = node.get_mut(&mut self.recs);
         n.significance = significance;
         n.verifiers = verifiers;
+        n.constraints = sending.constraints;
+        n.interlock = sending.interlock;
+        n.to_set = sending.to_set;
+        n.suspensions = sending.suspensions;
         if let Some(b) = base {
             let pos = self.mcs.position(key).unwrap();
             let len = self.mcs.keys().len();

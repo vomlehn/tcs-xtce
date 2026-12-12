@@ -1,32 +1,48 @@
-//! A meta-command's verifiers and significances, as data, for C: the
-//! `xtce_dyn_verifier` and `xtce_dyn_significance` functions, over
-//! [`Mission::verifiers`], [`Mission::significance`] and
-//! [`Mission::default_significance`].
+//! A meta-command's verifiers, significances, transmission constraints,
+//! Interlock, parameters to set and alarm suspensions, as data, for C: the
+//! `xtce_dyn_verifier`, `xtce_dyn_significance`, `xtce_dyn_constraint`,
+//! `xtce_dyn_interlock`, `xtce_dyn_parameter_to_set` and
+//! `xtce_dyn_alarm_suspension` functions, over [`Mission::verifiers`],
+//! [`Mission::significance`], [`Mission::default_significance`],
+//! [`Mission::constraints`], [`Mission::interlock`],
+//! [`Mission::parameters_to_set`] and [`Mission::alarm_suspensions`].
 //!
-//! A verifier's, significance's or condition node's numbers go into a
-//! struct the caller gives; each of its texts is written into the
-//! caller's buffer, as `snprintf` does, by the matching `_text` function,
-//! which an `XTCE_DYN_TEXT_` code tells which to write. A condition, a
-//! tree, is given flattened in pre-order: node 0 is the root, and each
-//! node says how many children it has, which are the nodes after it, each
-//! followed by its own, so that C can rebuild the tree. Each call walks
-//! the condition from its root, and nothing allocates.
+//! Each one's numbers, and each node's of a condition or item's of a
+//! derivation, go into a struct the caller gives; each of its texts is
+//! written into the caller's buffer, as `snprintf` does, by the matching
+//! `_text` function, which an `XTCE_DYN_TEXT_` code tells which to write.
+//! A condition, a tree, is given flattened in pre-order: node 0 is the
+//! root, and each node says how many children it has, which are the nodes
+//! after it, each followed by its own, so that C can rebuild the tree.
+//! Each call walks the condition from its root, and nothing allocates. A
+//! derivation is given as its items, in postfix order.
 //!
 //! [`Mission::verifiers`]: tcsxtce_parse::dynxtce::Mission::verifiers
 //! [`Mission::significance`]: tcsxtce_parse::dynxtce::Mission::significance
 //! [`Mission::default_significance`]:
 //!     tcsxtce_parse::dynxtce::Mission::default_significance
+//! [`Mission::constraints`]: tcsxtce_parse::dynxtce::Mission::constraints
+//! [`Mission::interlock`]: tcsxtce_parse::dynxtce::Mission::interlock
+//! [`Mission::parameters_to_set`]:
+//!     tcsxtce_parse::dynxtce::Mission::parameters_to_set
+//! [`Mission::alarm_suspensions`]:
+//!     tcsxtce_parse::dynxtce::Mission::alarm_suspensions
 
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
-    Condition, Operand, ParamRef, Percent, Significance, Verifier, Window,
+    AlarmSuspension, Condition, Constraint, Interlock, Mission, NodeId,
+    Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
+    Significance, Verifier, Window,
 };
 
 use super::{
     fail, node, place, tell_bytes, xtce_dyn_mission, xtce_dyn_node,
     xtce_dyn_result, Told, FOREIGN, OK, XTCE_DYN_ERROR_NO_CONDITION,
+    XTCE_DYN_ERROR_NO_CONSTRAINT, XTCE_DYN_ERROR_NO_INTERLOCK,
+    XTCE_DYN_ERROR_NO_PARAMETER_TO_SET, XTCE_DYN_ERROR_NO_POSTFIX,
     XTCE_DYN_ERROR_NO_RESTRICTION, XTCE_DYN_ERROR_NO_SIGNIFICANCE,
-    XTCE_DYN_ERROR_NO_TEXT, XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
+    XTCE_DYN_ERROR_NO_SUSPENSION, XTCE_DYN_ERROR_NO_TEXT,
+    XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
     XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_STATUS_INTERNAL,
 };
 
@@ -176,17 +192,88 @@ pub const XTCE_DYN_LEVEL_USER2: xtce_dyn_level = 5;
 const LEVELS: [&str; 6] =
     ["normal", "vital", "critical", "forbidden", "user1", "user2"];
 
-/// Which text of a verifier, a significance or a condition's node to
-/// write: one of the `XTCE_DYN_TEXT_` constants, a verifier's first, then
-/// a significance's, then a node's, each in the order of its fields. A
-/// text the object may lack, such as a verifier's name, is empty when it
-/// lacks it.
+/// A stage of a command's verification, as an Interlock's
+/// `verificationToWaitFor`, a parameter to set's `setOnVerification` and
+/// an alarm suspension's `verifierToTriggerOn` name it: one of the
+/// `XTCE_DYN_VERIFICATION_` constants, in the schema's order of
+/// VerifierEnumerationType's values. The `XTCE_DYN_STAGE_` codes, which
+/// name a VerifierSet's elements, have no code for `release`.
+pub type xtce_dyn_verification = i32;
+
+/// `release`.
+pub const XTCE_DYN_VERIFICATION_RELEASE: xtce_dyn_verification = 0;
+/// `transferredToRange`.
+pub const XTCE_DYN_VERIFICATION_TRANSFERRED_TO_RANGE: xtce_dyn_verification = 1;
+/// `sentFromRange`.
+pub const XTCE_DYN_VERIFICATION_SENT_FROM_RANGE: xtce_dyn_verification = 2;
+/// `received`.
+pub const XTCE_DYN_VERIFICATION_RECEIVED: xtce_dyn_verification = 3;
+/// `accepted`.
+pub const XTCE_DYN_VERIFICATION_ACCEPTED: xtce_dyn_verification = 4;
+/// `queued`.
+pub const XTCE_DYN_VERIFICATION_QUEUED: xtce_dyn_verification = 5;
+/// `executing`.
+pub const XTCE_DYN_VERIFICATION_EXECUTING: xtce_dyn_verification = 6;
+/// `complete`.
+pub const XTCE_DYN_VERIFICATION_COMPLETE: xtce_dyn_verification = 7;
+/// `failed`.
+pub const XTCE_DYN_VERIFICATION_FAILED: xtce_dyn_verification = 8;
+
+/// The values of VerifierEnumerationType, each at its constant's place.
+const VERIFICATIONS: [&str; 9] = [
+    "release",
+    "transferredToRange",
+    "sentFromRange",
+    "received",
+    "accepted",
+    "queued",
+    "executing",
+    "complete",
+    "failed",
+];
+
+/// What gives a parameter to set its value: one of the `XTCE_DYN_SET_`
+/// constants, in the order the Rust codec's `SetValue` gives them.
+pub type xtce_dyn_set_kind = i32;
+
+/// A NewValue, as written: the text `XTCE_DYN_TEXT_VALUE`.
+pub const XTCE_DYN_SET_VALUE: xtce_dyn_set_kind = 0;
+/// A Derivation: a postfix expression, whose items
+/// `xtce_dyn_parameter_to_set_postfix` gives.
+pub const XTCE_DYN_SET_DERIVATION: xtce_dyn_set_kind = 1;
+
+/// What an item of a derivation is: one of the `XTCE_DYN_POSTFIX_`
+/// constants, in the schema's order of ArgumentMathOperationType's
+/// elements.
+pub type xtce_dyn_postfix_kind = i32;
+
+/// A ValueOperand, as written: the text `XTCE_DYN_TEXT_VALUE`.
+pub const XTCE_DYN_POSTFIX_VALUE: xtce_dyn_postfix_kind = 0;
+/// A ThisParameterOperand: the value of the parameter being set.
+pub const XTCE_DYN_POSTFIX_THIS: xtce_dyn_postfix_kind = 1;
+/// An Operator, as the schema names it: the text
+/// `XTCE_DYN_TEXT_OPERATOR`.
+pub const XTCE_DYN_POSTFIX_OPERATOR: xtce_dyn_postfix_kind = 2;
+/// A ParameterInstanceRefOperand: `parameter`, with the texts
+/// `XTCE_DYN_TEXT_PARAMETER` and `_PATH`.
+pub const XTCE_DYN_POSTFIX_PARAMETER: xtce_dyn_postfix_kind = 3;
+/// An ArgumentInstanceRefOperand: the text `XTCE_DYN_TEXT_ARGUMENT`.
+pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
+
+/// Which text of a verifier, a significance, a condition's node, a
+/// transmission constraint, an Interlock, a parameter to set, an item of
+/// its derivation or an alarm suspension to write: one of the
+/// `XTCE_DYN_TEXT_` constants, a verifier's first, then a significance's,
+/// then a node's, each in the order of its fields, then those the others
+/// add, in the same way. A text the object may lack, such as a verifier's
+/// name, is empty when it lacks it.
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
-/// The qualified name of the meta-command that gives a verifier or a
-/// significance.
+/// The qualified name of the meta-command that gives a verifier, a
+/// significance, a transmission constraint, an Interlock, a parameter to
+/// set or an alarm suspension.
 pub const XTCE_DYN_TEXT_BY: xtce_dyn_text = 1;
 /// When a verifier's checking starts: a CheckWindow's
 /// `timeToStartChecking`, as written (an xs:duration), or the name of
@@ -214,15 +301,35 @@ pub const XTCE_DYN_TEXT_AT_RISK: xtce_dyn_text = 9;
 pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
-/// The value a comparison compares it with, as written.
+/// The value a comparison compares it with, as written; a parameter to
+/// set's NewValue, or a derivation's ValueOperand.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_RIGHT_PATH: xtce_dyn_text = 14;
+/// A transmission constraint's timeOut, as written (an xs:duration).
+pub const XTCE_DYN_TEXT_TIME_OUT: xtce_dyn_text = 15;
+/// The qualified name of the SpaceSystem whose next command an Interlock
+/// holds back.
+pub const XTCE_DYN_TEXT_SCOPE: xtce_dyn_text = 16;
+/// The qualified name of the parameter a parameter to set sets, an item
+/// of its derivation reads, or an alarm suspension suspends the alarms
+/// of.
+pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
+/// The members and indexes after that parameter's name.
+pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
+/// An operator of a derivation, as the schema names it, such as `+`.
+pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
+/// The name of the argument an item of a derivation reads.
+pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
+/// An alarm suspension's suspenseTime, as written (an xs:duration).
+pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;
 
 /// The numbers of a reference to a parameter that a condition, a
-/// ReturnParmRef or a PercentComplete reads; its name and path are texts.
+/// ReturnParmRef, a PercentComplete or a derivation reads, or that a
+/// parameter to set or an alarm suspension names; its name and path are
+/// texts.
 #[derive_ReprC]
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -314,6 +421,87 @@ pub struct xtce_dyn_condition_info {
     pub right: xtce_dyn_param_ref,
     /// The change a change's node looks for; 0 for the others.
     pub delta: f64,
+}
+
+/// One transmission constraint of a meta-command: its numbers. Its texts
+/// are written by `xtce_dyn_constraint_text`, its argument restrictions
+/// by `xtce_dyn_constraint_argument`, and the nodes of its condition by
+/// `xtce_dyn_constraint_condition`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_constraint_info {
+    /// The number of nodes of its condition, 1 or more.
+    pub conditions: usize,
+    /// The number of its argument restrictions: 0 when it applies
+    /// whatever the arguments.
+    pub arguments: usize,
+    /// Whether it gives a timeOut, the text `XTCE_DYN_TEXT_TIME_OUT`.
+    pub has_time_out: bool,
+    /// Whether it may be suspended.
+    pub suspendable: bool,
+}
+
+/// A meta-command's Interlock: its numbers. Its texts are written by
+/// `xtce_dyn_interlock_text`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_interlock_info {
+    /// Its verificationToWaitFor: an `XTCE_DYN_VERIFICATION_` code,
+    /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
+    pub wait_for: xtce_dyn_verification,
+    /// Whether it gives a verificationProgressPercentage.
+    pub has_percent: bool,
+    /// That percentage; 0 when not given.
+    pub percent: f64,
+    /// Whether it may be suspended.
+    pub suspendable: bool,
+}
+
+/// One parameter to set of a meta-command: its numbers. Its texts are
+/// written by `xtce_dyn_parameter_to_set_text`, and the items of its
+/// derivation by `xtce_dyn_parameter_to_set_postfix`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_parameter_to_set_info {
+    /// The numbers of the parameter it sets.
+    pub parameter: xtce_dyn_param_ref,
+    /// What gives the value: an `XTCE_DYN_SET_` code.
+    pub value: xtce_dyn_set_kind,
+    /// The number of items of its derivation, in postfix order; 0 for a
+    /// NewValue.
+    pub postfix: usize,
+    /// Its setOnVerification: an `XTCE_DYN_VERIFICATION_` code,
+    /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
+    pub set_on: xtce_dyn_verification,
+}
+
+/// One item of a parameter to set's derivation: its numbers. Its texts
+/// are written by `xtce_dyn_parameter_to_set_postfix_text`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_postfix_info {
+    /// What it is: an `XTCE_DYN_POSTFIX_` code.
+    pub kind: xtce_dyn_postfix_kind,
+    /// The numbers of the parameter a ParameterInstanceRefOperand reads;
+    /// zero for the others.
+    pub parameter: xtce_dyn_param_ref,
+}
+
+/// One alarm suspension of a meta-command: its numbers. Its texts are
+/// written by `xtce_dyn_alarm_suspension_text`.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_suspension_info {
+    /// The numbers of the parameter whose alarms it suspends.
+    pub parameter: xtce_dyn_param_ref,
+    /// Its verifierToTriggerOn: an `XTCE_DYN_VERIFICATION_` code,
+    /// `XTCE_DYN_VERIFICATION_RELEASE` when not given.
+    pub trigger_on: xtce_dyn_verification,
 }
 
 /// The numbers of no parameter, for a field that names none.
@@ -462,6 +650,114 @@ fn nth(c: &Condition, k: usize) -> Option<&Condition> {
     None
 }
 
+/// Finds one of the items a meta-command gives as data, such as its
+/// verifiers.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `h`       - The meta-command.
+/// * `i`       - The item's place.
+/// * `list`    - The Rust codec's accessor of the items.
+/// * `missing` - The error code past the last item.
+///
+/// # Returns
+///
+/// The item.
+///
+/// # Errors
+///
+/// `FOREIGN` for a handle that isn't the mission's; `missing`, with
+/// `XTCE_DYN_STATUS_ARGUMENT`, past the last item.
+fn item_at<'a, T>(
+    m: &'a xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    list: fn(&'a Mission, NodeId) -> &'a [T],
+    missing: i32,
+) -> Result<&'a T, xtce_dyn_result> {
+    let n = node(&m.m, h).ok_or(FOREIGN)?;
+    list(&m.m, n)
+        .get(i)
+        .ok_or(fail(XTCE_DYN_STATUS_ARGUMENT, missing))
+}
+
+/// Gives how many items a meta-command gives as data, such as its
+/// verifiers.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `h`    - The meta-command.
+/// * `list` - The Rust codec's accessor of the items.
+///
+/// # Returns
+///
+/// The count; 0 for a handle that isn't the mission's.
+fn count<'a, T>(
+    m: &'a xtce_dyn_mission,
+    h: xtce_dyn_node,
+    list: fn(&'a Mission, NodeId) -> &'a [T],
+) -> usize {
+    node(&m.m, h).map_or(0, |n| list(&m.m, n).len())
+}
+
+/// Writes a text found where a caller asked for it.
+///
+/// # Arguments
+///
+/// * `r`   - The text, or why it wasn't found.
+/// * `buf` - Where the text goes.
+/// * `len` - Where the bytes the text takes go, without its NUL, or
+///           `None` for C's NULL.
+///
+/// # Returns
+///
+/// Success, or why the text wasn't found.
+fn write_text(
+    r: Result<&str, xtce_dyn_result>,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    answer(r.map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())))
+}
+
+/// Writes one of an ArgumentRestrictionList's restrictions, of a
+/// verifier or a transmission constraint, where a caller asked for it.
+///
+/// # Arguments
+///
+/// * `args`      - The restrictions, or why they weren't found.
+/// * `j`         - The restriction's place.
+/// * `name`      - Where the argument's name goes.
+/// * `name_len`  - Where the bytes the name takes go, or `None`.
+/// * `value`     - Where the value goes.
+/// * `value_len` - Where the bytes the value takes go, or `None`.
+///
+/// # Returns
+///
+/// Success; why they weren't found; or `XTCE_DYN_ERROR_NO_RESTRICTION`
+/// past the last restriction.
+fn write_restriction(
+    args: Result<&[(String, String)], xtce_dyn_result>,
+    j: usize,
+    name: c_slice::Mut<'_, u8>,
+    name_len: Option<&mut usize>,
+    value: c_slice::Mut<'_, u8>,
+    value_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let found = args.and_then(|a| {
+        a.get(j).ok_or(fail(
+            XTCE_DYN_STATUS_ARGUMENT,
+            XTCE_DYN_ERROR_NO_RESTRICTION,
+        ))
+    });
+    answer(found.map(|(n, v)| {
+        tell_bytes(Told::new(name, name_len), n.as_bytes());
+        tell_bytes(Told::new(value, value_len), v.as_bytes());
+    }))
+}
+
 /// Finds one of a meta-command's verifiers.
 ///
 /// # Arguments
@@ -483,10 +779,7 @@ fn verifier_at(
     h: xtce_dyn_node,
     i: usize,
 ) -> Result<&Verifier, xtce_dyn_result> {
-    let n = node(&m.m, h).ok_or(FOREIGN)?;
-    m.m.verifiers(n)
-        .get(i)
-        .ok_or(fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_VERIFIER))
+    item_at(m, h, i, Mission::verifiers, XTCE_DYN_ERROR_NO_VERIFIER)
 }
 
 /// Finds one of a meta-command's significances.
@@ -510,11 +803,13 @@ fn significance_at(
     h: xtce_dyn_node,
     i: usize,
 ) -> Result<&Significance, xtce_dyn_result> {
-    let n = node(&m.m, h).ok_or(FOREIGN)?;
-    m.m.significance(n).get(i).ok_or(fail(
-        XTCE_DYN_STATUS_ARGUMENT,
+    item_at(
+        m,
+        h,
+        i,
+        Mission::significance,
         XTCE_DYN_ERROR_NO_SIGNIFICANCE,
-    ))
+    )
 }
 
 /// Finds a node of a condition by its place in pre-order.
@@ -782,7 +1077,7 @@ pub fn xtce_dyn_verifier_count(
     m: &xtce_dyn_mission,
     h: xtce_dyn_node,
 ) -> usize {
-    node(&m.m, h).map_or(0, |n| m.m.verifiers(n).len())
+    count(m, h, Mission::verifiers)
 }
 
 /// Gives the numbers of one of a meta-command's verifiers, which are in
@@ -843,10 +1138,10 @@ pub fn xtce_dyn_verifier_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    answer(
-        verifier_at(m, h, i)
-            .and_then(|v| verifier_text(v, which))
-            .map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())),
+    write_text(
+        verifier_at(m, h, i).and_then(|v| verifier_text(v, which)),
+        buf,
+        len,
     )
 }
 
@@ -881,16 +1176,8 @@ pub fn xtce_dyn_verifier_argument(
     value: c_slice::Mut<'_, u8>,
     value_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    let found = verifier_at(m, h, i).and_then(|v| {
-        v.arguments.get(j).ok_or(fail(
-            XTCE_DYN_STATUS_ARGUMENT,
-            XTCE_DYN_ERROR_NO_RESTRICTION,
-        ))
-    });
-    answer(found.map(|(n, v)| {
-        tell_bytes(Told::new(name, name_len), n.as_bytes());
-        tell_bytes(Told::new(value, value_len), v.as_bytes());
-    }))
+    let args = verifier_at(m, h, i).map(|v| v.arguments.as_slice());
+    write_restriction(args, j, name, name_len, value, value_len)
 }
 
 /// Gives the numbers of a node of a verifier's condition.
@@ -956,11 +1243,12 @@ pub fn xtce_dyn_verifier_condition_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    answer(
+    write_text(
         verifier_at(m, h, i)
             .and_then(|v| condition_at(Some(&v.condition), k))
-            .and_then(|c| condition_text(c, which))
-            .map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())),
+            .and_then(|c| condition_text(c, which)),
+        buf,
+        len,
     )
 }
 
@@ -981,7 +1269,7 @@ pub fn xtce_dyn_significance_count(
     m: &xtce_dyn_mission,
     h: xtce_dyn_node,
 ) -> usize {
-    node(&m.m, h).map_or(0, |n| m.m.significance(n).len())
+    count(m, h, Mission::significance)
 }
 
 /// Gives the numbers of one of a meta-command's significances.
@@ -1046,10 +1334,10 @@ pub fn xtce_dyn_significance_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    answer(
-        significance_at(m, h, i)
-            .and_then(|s| significance_text(s, which))
-            .map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())),
+    write_text(
+        significance_at(m, h, i).and_then(|s| significance_text(s, which)),
+        buf,
+        len,
     )
 }
 
@@ -1117,11 +1405,12 @@ pub fn xtce_dyn_significance_condition_text(
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    answer(
+    write_text(
         significance_at(m, h, i)
             .and_then(|s| condition_at(s.context.as_ref(), k))
-            .and_then(|c| condition_text(c, which))
-            .map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())),
+            .and_then(|c| condition_text(c, which)),
+        buf,
+        len,
     )
 }
 
@@ -1160,4 +1449,843 @@ pub fn xtce_dyn_default_significance(
     }
     give(has, at.is_some());
     OK
+}
+
+/// Gives the code of a stage of verification.
+///
+/// # Arguments
+///
+/// * `name` - The stage, as VerifierEnumerationType names it.
+///
+/// # Returns
+///
+/// Its `XTCE_DYN_VERIFICATION_` code.
+///
+/// # Errors
+///
+/// `UNKNOWN` for a stage this interface doesn't know.
+fn verification(name: &str) -> Result<xtce_dyn_verification, xtce_dyn_result> {
+    code(&VERIFICATIONS, name, XTCE_DYN_VERIFICATION_RELEASE)
+}
+
+/// Finds one of a meta-command's transmission constraints.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+/// * `i` - The constraint's place.
+///
+/// # Returns
+///
+/// The constraint.
+///
+/// # Errors
+///
+/// `FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT` past the last constraint.
+fn constraint_at(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+) -> Result<&Constraint, xtce_dyn_result> {
+    item_at(m, h, i, Mission::constraints, XTCE_DYN_ERROR_NO_CONSTRAINT)
+}
+
+/// Finds a meta-command's Interlock.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+///
+/// # Returns
+///
+/// The Interlock, or `None` if it has none.
+///
+/// # Errors
+///
+/// `FOREIGN` for a handle that isn't the mission's.
+fn interlock_of(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+) -> Result<Option<&Interlock>, xtce_dyn_result> {
+    let n = node(&m.m, h).ok_or(FOREIGN)?;
+    Ok(m.m.interlock(n))
+}
+
+/// Finds one of a meta-command's parameters to set.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+/// * `i` - The parameter to set's place.
+///
+/// # Returns
+///
+/// The parameter to set.
+///
+/// # Errors
+///
+/// `FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET` past the last one.
+fn to_set_at(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+) -> Result<&ParameterToSet, xtce_dyn_result> {
+    item_at(
+        m,
+        h,
+        i,
+        Mission::parameters_to_set,
+        XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
+    )
+}
+
+/// Finds an item of a parameter to set's derivation.
+///
+/// # Arguments
+///
+/// * `s` - The parameter to set.
+/// * `k` - The item's place, in postfix order.
+///
+/// # Returns
+///
+/// The item.
+///
+/// # Errors
+///
+/// `XTCE_DYN_ERROR_NO_POSTFIX` past the last item, or for a NewValue.
+fn postfix_at(
+    s: &ParameterToSet,
+    k: usize,
+) -> Result<&Postfix, xtce_dyn_result> {
+    let items: &[Postfix] = match &s.value {
+        SetValue::Derivation(v) => v,
+        SetValue::Value(_) => &[],
+    };
+    items
+        .get(k)
+        .ok_or(fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_POSTFIX))
+}
+
+/// Finds one of a meta-command's alarm suspensions.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+/// * `i` - The suspension's place.
+///
+/// # Returns
+///
+/// The suspension.
+///
+/// # Errors
+///
+/// `FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_ERROR_NO_SUSPENSION` past the last suspension.
+fn suspension_at(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+) -> Result<&AlarmSuspension, xtce_dyn_result> {
+    item_at(
+        m,
+        h,
+        i,
+        Mission::alarm_suspensions,
+        XTCE_DYN_ERROR_NO_SUSPENSION,
+    )
+}
+
+/// Gives one of a transmission constraint's texts.
+///
+/// # Arguments
+///
+/// * `c`     - The constraint.
+/// * `which` - Which text: an `XTCE_DYN_TEXT_` code.
+///
+/// # Returns
+///
+/// The text, empty when the constraint lacks it.
+///
+/// # Errors
+///
+/// `NO_TEXT` for a code that isn't a constraint's.
+fn constraint_text(
+    c: &Constraint,
+    which: xtce_dyn_text,
+) -> Result<&str, xtce_dyn_result> {
+    Ok(match which {
+        XTCE_DYN_TEXT_BY => &c.by,
+        XTCE_DYN_TEXT_TIME_OUT => c.time_out.as_deref().unwrap_or(""),
+        _ => return Err(NO_TEXT),
+    })
+}
+
+/// Gives one of an Interlock's texts.
+///
+/// # Arguments
+///
+/// * `il`    - The Interlock.
+/// * `which` - Which text: an `XTCE_DYN_TEXT_` code.
+///
+/// # Returns
+///
+/// The text.
+///
+/// # Errors
+///
+/// `NO_TEXT` for a code that isn't an Interlock's.
+fn interlock_text(
+    il: &Interlock,
+    which: xtce_dyn_text,
+) -> Result<&str, xtce_dyn_result> {
+    Ok(match which {
+        XTCE_DYN_TEXT_BY => &il.by,
+        XTCE_DYN_TEXT_SCOPE => &il.scope,
+        _ => return Err(NO_TEXT),
+    })
+}
+
+/// Gives one of a parameter to set's texts.
+///
+/// # Arguments
+///
+/// * `s`     - The parameter to set.
+/// * `which` - Which text: an `XTCE_DYN_TEXT_` code.
+///
+/// # Returns
+///
+/// The text, empty when the parameter to set lacks it.
+///
+/// # Errors
+///
+/// `NO_TEXT` for a code that isn't a parameter to set's.
+fn to_set_text(
+    s: &ParameterToSet,
+    which: xtce_dyn_text,
+) -> Result<&str, xtce_dyn_result> {
+    Ok(match which {
+        XTCE_DYN_TEXT_BY => &s.by,
+        XTCE_DYN_TEXT_PARAMETER => &s.parameter.parameter,
+        XTCE_DYN_TEXT_PATH => &s.parameter.path,
+        XTCE_DYN_TEXT_VALUE => match &s.value {
+            SetValue::Value(v) => v,
+            SetValue::Derivation(_) => "",
+        },
+        _ => return Err(NO_TEXT),
+    })
+}
+
+/// Gives an item of a derivation's numbers.
+///
+/// # Arguments
+///
+/// * `p` - The item.
+///
+/// # Returns
+///
+/// Its numbers.
+fn postfix_info(p: &Postfix) -> xtce_dyn_postfix_info {
+    let (kind, parameter) = match p {
+        Postfix::Value(_) => (XTCE_DYN_POSTFIX_VALUE, NO_PARAM),
+        Postfix::This => (XTCE_DYN_POSTFIX_THIS, NO_PARAM),
+        Postfix::Operator(_) => (XTCE_DYN_POSTFIX_OPERATOR, NO_PARAM),
+        Postfix::Parameter(r) => (XTCE_DYN_POSTFIX_PARAMETER, c_param(r)),
+        Postfix::Argument(_) => (XTCE_DYN_POSTFIX_ARGUMENT, NO_PARAM),
+    };
+    xtce_dyn_postfix_info { kind, parameter }
+}
+
+/// Gives one of an item of a derivation's texts.
+///
+/// # Arguments
+///
+/// * `p`     - The item.
+/// * `which` - Which text: an `XTCE_DYN_TEXT_` code.
+///
+/// # Returns
+///
+/// The text, empty when the item lacks it.
+///
+/// # Errors
+///
+/// `NO_TEXT` for a code that isn't an item's.
+fn postfix_text(
+    p: &Postfix,
+    which: xtce_dyn_text,
+) -> Result<&str, xtce_dyn_result> {
+    let (value, operator, parameter, argument) = match p {
+        Postfix::Value(v) => (v.as_str(), "", None, ""),
+        Postfix::This => ("", "", None, ""),
+        Postfix::Operator(o) => ("", o.as_str(), None, ""),
+        Postfix::Parameter(r) => ("", "", Some(r), ""),
+        Postfix::Argument(a) => ("", "", None, a.as_str()),
+    };
+    Ok(match which {
+        XTCE_DYN_TEXT_VALUE => value,
+        XTCE_DYN_TEXT_OPERATOR => operator,
+        XTCE_DYN_TEXT_PARAMETER => param_text(parameter, false),
+        XTCE_DYN_TEXT_PATH => param_text(parameter, true),
+        XTCE_DYN_TEXT_ARGUMENT => argument,
+        _ => return Err(NO_TEXT),
+    })
+}
+
+/// Gives one of an alarm suspension's texts.
+///
+/// # Arguments
+///
+/// * `a`     - The suspension.
+/// * `which` - Which text: an `XTCE_DYN_TEXT_` code.
+///
+/// # Returns
+///
+/// The text, empty when the suspension lacks it.
+///
+/// # Errors
+///
+/// `NO_TEXT` for a code that isn't a suspension's.
+fn suspension_text(
+    a: &AlarmSuspension,
+    which: xtce_dyn_text,
+) -> Result<&str, xtce_dyn_result> {
+    Ok(match which {
+        XTCE_DYN_TEXT_BY => &a.by,
+        XTCE_DYN_TEXT_PARAMETER => &a.parameter.parameter,
+        XTCE_DYN_TEXT_PATH => &a.parameter.path,
+        XTCE_DYN_TEXT_TIME => &a.time,
+        _ => return Err(NO_TEXT),
+    })
+}
+
+/// Gives how many transmission constraints a meta-command has: its own
+/// first, then each base's in turn.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+///
+/// # Returns
+///
+/// The count; 0 for a container or a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_constraint_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+) -> usize {
+    count(m, h, Mission::constraints)
+}
+
+/// Gives the numbers of one of a meta-command's transmission
+/// constraints.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The constraint's place.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
+/// handle that isn't the mission's, or with `XTCE_DYN_ERROR_NO_CONSTRAINT`
+/// past the last constraint.
+#[ffi_export]
+pub fn xtce_dyn_constraint(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    out: Option<&mut xtce_dyn_constraint_info>,
+) -> xtce_dyn_result {
+    answer(constraint_at(m, h, i).map(|c| {
+        give(
+            out,
+            xtce_dyn_constraint_info {
+                conditions: nodes(&c.condition),
+                arguments: c.arguments.len(),
+                has_time_out: c.time_out.is_some(),
+                suspendable: c.suspendable,
+            },
+        )
+    }))
+}
+
+/// Writes one of the texts of one of a meta-command's transmission
+/// constraints.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The constraint's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_BY` or `_TIME_OUT`.
+/// * `buf`   - Where the text goes, empty if the constraint lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, or `XTCE_DYN_ERROR_NO_TEXT` for a
+/// `which` that isn't a constraint's.
+#[ffi_export]
+pub fn xtce_dyn_constraint_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_text(
+        constraint_at(m, h, i).and_then(|c| constraint_text(c, which)),
+        buf,
+        len,
+    )
+}
+
+/// Writes one of a transmission constraint's argument restrictions: an
+/// argument, and the value, as written, for which the constraint
+/// applies.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `h`         - The meta-command.
+/// * `i`         - The constraint's place.
+/// * `j`         - The restriction's place.
+/// * `name`      - Where the argument's name goes.
+/// * `name_len`  - Where the bytes the name takes go, without its NUL, or
+///                 NULL.
+/// * `value`     - Where the value goes.
+/// * `value_len` - Where the bytes the value takes go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, or `XTCE_DYN_ERROR_NO_RESTRICTION`
+/// past the last restriction.
+#[ffi_export]
+pub fn xtce_dyn_constraint_argument(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    j: usize,
+    name: c_slice::Mut<'_, u8>,
+    name_len: Option<&mut usize>,
+    value: c_slice::Mut<'_, u8>,
+    value_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let args = constraint_at(m, h, i).map(|c| c.arguments.as_slice());
+    write_restriction(args, j, name, name_len, value, value_len)
+}
+
+/// Gives the numbers of a node of a transmission constraint's condition.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The constraint's place.
+/// * `k`   - The node's place in pre-order: 0 for the root, below the
+///           constraint's `conditions`.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, or `XTCE_DYN_ERROR_NO_CONDITION` past
+/// the last node; `XTCE_DYN_STATUS_INTERNAL` with
+/// `XTCE_DYN_ERROR_UNKNOWN` for an operator this interface doesn't know.
+#[ffi_export]
+pub fn xtce_dyn_constraint_condition(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    out: Option<&mut xtce_dyn_condition_info>,
+) -> xtce_dyn_result {
+    answer(
+        constraint_at(m, h, i)
+            .and_then(|c| condition_at(Some(&c.condition), k))
+            .and_then(condition_info)
+            .map(|c| give(out, c)),
+    )
+}
+
+/// Writes one of the texts of a node of a transmission constraint's
+/// condition.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The constraint's place.
+/// * `k`     - The node's place in pre-order.
+/// * `which` - Which text, as `xtce_dyn_verifier_condition_text` takes.
+/// * `buf`   - Where the text goes, empty if the node lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, `XTCE_DYN_ERROR_NO_CONDITION`, or
+/// `XTCE_DYN_ERROR_NO_TEXT` for a `which` that isn't a node's.
+#[ffi_export]
+pub fn xtce_dyn_constraint_condition_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_text(
+        constraint_at(m, h, i)
+            .and_then(|c| condition_at(Some(&c.condition), k))
+            .and_then(|c| condition_text(c, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives the numbers of a meta-command's Interlock: its own, or its
+/// nearest base's (undefined 57).
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `out` - Where its numbers go, or NULL; untouched when there is
+///           none.
+/// * `has` - Where whether there is one goes, or NULL.
+///
+/// # Returns
+///
+/// Success, whether or not there is one; `XTCE_DYN_STATUS_ARGUMENT` with
+/// `XTCE_DYN_ERROR_FOREIGN` for a handle that isn't the mission's;
+/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage
+/// this interface doesn't know.
+#[ffi_export]
+pub fn xtce_dyn_interlock(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    out: Option<&mut xtce_dyn_interlock_info>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let found = interlock_of(m, h).and_then(|il| {
+        il.map(|il| {
+            Ok(xtce_dyn_interlock_info {
+                wait_for: verification(&il.wait_for)?,
+                has_percent: il.percent.is_some(),
+                percent: il.percent.unwrap_or(0.0),
+                suspendable: il.suspendable,
+            })
+        })
+        .transpose()
+    });
+    answer(found.map(|il| {
+        give(has, il.is_some());
+        if let Some(il) = il {
+            give(out, il);
+        }
+    }))
+}
+
+/// Writes one of the texts of a meta-command's Interlock.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `which` - Which text: `XTCE_DYN_TEXT_BY` or `_SCOPE`.
+/// * `buf`   - Where the text goes.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_INTERLOCK` for a meta-command with none, or
+/// `XTCE_DYN_ERROR_NO_TEXT` for a `which` that isn't an Interlock's.
+#[ffi_export]
+pub fn xtce_dyn_interlock_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let none = fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_INTERLOCK);
+    write_text(
+        interlock_of(m, h)
+            .and_then(|il| il.ok_or(none))
+            .and_then(|il| interlock_text(il, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives how many parameters to set a meta-command has: its bases'
+/// combined with its own as `--resolve-open
+/// parameter-to-set-inheritance` reads them.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+///
+/// # Returns
+///
+/// The count; 0 for a container or a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_parameter_to_set_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+) -> usize {
+    count(m, h, Mission::parameters_to_set)
+}
+
+/// Gives the numbers of one of a meta-command's parameters to set.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The parameter to set's place.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
+/// handle that isn't the mission's, or with
+/// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET` past the last one;
+/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage
+/// this interface doesn't know.
+#[ffi_export]
+pub fn xtce_dyn_parameter_to_set(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    out: Option<&mut xtce_dyn_parameter_to_set_info>,
+) -> xtce_dyn_result {
+    answer(
+        to_set_at(m, h, i)
+            .and_then(|s| {
+                let (value, postfix) = match &s.value {
+                    SetValue::Value(_) => (XTCE_DYN_SET_VALUE, 0),
+                    SetValue::Derivation(v) => {
+                        (XTCE_DYN_SET_DERIVATION, v.len())
+                    }
+                };
+                Ok(xtce_dyn_parameter_to_set_info {
+                    parameter: c_param(&s.parameter),
+                    value,
+                    postfix,
+                    set_on: verification(&s.set_on)?,
+                })
+            })
+            .map(|s| give(out, s)),
+    )
+}
+
+/// Writes one of the texts of one of a meta-command's parameters to set.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The parameter to set's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_BY`, `_PARAMETER`, `_PATH` or
+///             `_VALUE`, the NewValue.
+/// * `buf`   - Where the text goes, empty if the parameter to set lacks
+///             it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET`, or `XTCE_DYN_ERROR_NO_TEXT` for
+/// a `which` that isn't a parameter to set's.
+#[ffi_export]
+pub fn xtce_dyn_parameter_to_set_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_text(
+        to_set_at(m, h, i).and_then(|s| to_set_text(s, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives the numbers of an item of a parameter to set's derivation.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The parameter to set's place.
+/// * `k`   - The item's place, in postfix order: below the parameter to
+///           set's `postfix`.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET`, or `XTCE_DYN_ERROR_NO_POSTFIX`
+/// past the last item or for a NewValue.
+#[ffi_export]
+pub fn xtce_dyn_parameter_to_set_postfix(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    out: Option<&mut xtce_dyn_postfix_info>,
+) -> xtce_dyn_result {
+    answer(
+        to_set_at(m, h, i)
+            .and_then(|s| postfix_at(s, k))
+            .map(|p| give(out, postfix_info(p))),
+    )
+}
+
+/// Writes one of the texts of an item of a parameter to set's
+/// derivation.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The parameter to set's place.
+/// * `k`     - The item's place, in postfix order.
+/// * `which` - Which text: `XTCE_DYN_TEXT_VALUE`, `_OPERATOR`,
+///             `_PARAMETER`, `_PATH` or `_ARGUMENT`.
+/// * `buf`   - Where the text goes, empty if the item lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET`, `XTCE_DYN_ERROR_NO_POSTFIX`, or
+/// `XTCE_DYN_ERROR_NO_TEXT` for a `which` that isn't an item's.
+#[ffi_export]
+pub fn xtce_dyn_parameter_to_set_postfix_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_text(
+        to_set_at(m, h, i)
+            .and_then(|s| postfix_at(s, k))
+            .and_then(|p| postfix_text(p, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives how many alarm suspensions a meta-command has: its own first,
+/// each replacing a base's for the same parameter.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+///
+/// # Returns
+///
+/// The count; 0 for a container or a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_alarm_suspension_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+) -> usize {
+    count(m, h, Mission::alarm_suspensions)
+}
+
+/// Gives the numbers of one of a meta-command's alarm suspensions.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The suspension's place.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
+/// handle that isn't the mission's, or with `XTCE_DYN_ERROR_NO_SUSPENSION`
+/// past the last suspension; `XTCE_DYN_STATUS_INTERNAL` with
+/// `XTCE_DYN_ERROR_UNKNOWN` for a stage this interface doesn't know.
+#[ffi_export]
+pub fn xtce_dyn_alarm_suspension(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    out: Option<&mut xtce_dyn_suspension_info>,
+) -> xtce_dyn_result {
+    answer(
+        suspension_at(m, h, i)
+            .and_then(|a| {
+                Ok(xtce_dyn_suspension_info {
+                    parameter: c_param(&a.parameter),
+                    trigger_on: verification(&a.trigger_on)?,
+                })
+            })
+            .map(|a| give(out, a)),
+    )
+}
+
+/// Writes one of the texts of one of a meta-command's alarm suspensions.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The suspension's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_BY`, `_PARAMETER`, `_PATH` or
+///             `_TIME`.
+/// * `buf`   - Where the text goes.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_SUSPENSION`, or `XTCE_DYN_ERROR_NO_TEXT` for a
+/// `which` that isn't a suspension's.
+#[ffi_export]
+pub fn xtce_dyn_alarm_suspension_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_text(
+        suspension_at(m, h, i).and_then(|a| suspension_text(a, which)),
+        buf,
+        len,
+    )
 }

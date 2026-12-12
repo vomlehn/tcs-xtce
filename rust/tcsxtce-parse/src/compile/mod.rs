@@ -18,6 +18,7 @@ pub mod inherit;
 pub mod json;
 pub mod layout;
 pub mod mission;
+mod sending;
 pub mod streams;
 pub mod types;
 pub mod xtype;
@@ -1209,31 +1210,6 @@ impl<'a> Compiler<'a> {
                         &mc.name,
                         mc.at,
                     )?;
-                    // What changes none of its bits and isn't reported as
-                    // data, in the schema's order.
-                    let ignored = [
-                        (
-                            mc.transmission_constraint_list.is_some(),
-                            "TransmissionConstraintList",
-                        ),
-                        (mc.interlock.is_some(), "Interlock"),
-                        (
-                            mc.parameter_to_set_list.is_some(),
-                            "ParameterToSetList",
-                        ),
-                        (
-                            mc.parameters_to_suspend_alarms_on_set.is_some(),
-                            "ParametersToSuspendAlarmsOnSet",
-                        ),
-                    ];
-                    for (has, tag) in ignored {
-                        if has {
-                            self.warn(format!(
-                                "meta-command {}: its {tag} is ignored",
-                                qname(&key)
-                            ));
-                        }
-                    }
                     // Each argument's name -> where its element starts.
                     let mut seen: HashMap<&str, Pos> = HashMap::new();
                     let where_ = format!("meta-command {}", qname(&key));

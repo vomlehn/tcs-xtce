@@ -1624,6 +1624,129 @@ impl Mission {
             .collect()
     }
 
+    /// Gives a meta-command's transmission constraints, as data: its own
+    /// first, then each base's in turn. Checking them before sending the
+    /// command is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each constraint, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn constraints<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .constraints(n)
+            .iter()
+            .map(|c| commanding::constraint(py, c))
+            .collect()
+    }
+
+    /// Gives a meta-command's Interlock, as data: its own, or its nearest
+    /// base's. Holding back the next command is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// The Interlock, as a `dict` that `tcsxtce_parse.dynxtce` describes,
+    /// or `None` if neither it nor a base gives one.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn interlock<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .interlock(n)
+            .map(|il| commanding::interlock(py, il))
+            .transpose()
+    }
+
+    /// Gives a meta-command's parameters to set, as data: its bases'
+    /// combined with its own as `--resolve-open
+    /// parameter-to-set-inheritance` reads them. Setting them is the
+    /// application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each parameter to set, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn parameters_to_set<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .parameters_to_set(n)
+            .iter()
+            .map(|s| commanding::parameter_to_set(py, s))
+            .collect()
+    }
+
+    /// Gives the parameters whose alarms a meta-command suspends, as data:
+    /// its own first, each replacing a base's for the same parameter.
+    /// Suspending them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each suspension, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn alarm_suspensions<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .alarm_suspensions(n)
+            .iter()
+            .map(|a| commanding::alarm_suspension(py, a))
+            .collect()
+    }
+
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that

@@ -12884,9 +12884,9 @@ typedef struct xtce_dyn_result {
  * type that doesn't fit, a contradiction or a bad value. */
 #define XTCE_DYN_ERROR_MODEL_INVALID 34
 /* An error of a kind this interface doesn't know, or a verifier's stage, a
- * window's origin, a comparison's operator or a significance's level that
- * it has no code for, from a newer codec library than the interface was
- * built for. */
+ * window's origin, a comparison's operator, a significance's level, a stage
+ * of verification or an item of a derivation that it has no code for, from
+ * a newer codec library than the interface was built for. */
 #define XTCE_DYN_ERROR_UNKNOWN 35
 /* The leap-seconds.list given to xtce_dyn_mission_read_leap isn't usable:
  * not in the published form, or its hash doesn't match. */
@@ -12900,14 +12900,29 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NO_VERIFIER 39
 /* No significance of the meta-command is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_SIGNIFICANCE 40
-/* No argument restriction of the verifier is at the place asked for. */
+/* No argument restriction of the verifier or transmission constraint is at
+ * the place asked for. */
 #define XTCE_DYN_ERROR_NO_RESTRICTION 41
 /* No node of the condition is at the place asked for, or the significance
  * has no context, and so no condition. */
 #define XTCE_DYN_ERROR_NO_CONDITION 42
 /* An XTCE_DYN_TEXT_ code that isn't one of the texts of what was asked
- * about: a verifier, a significance or a condition's node. */
+ * about: a verifier, a significance, a condition's node, a transmission
+ * constraint, an Interlock, a parameter to set, an item of its derivation
+ * or an alarm suspension. */
 #define XTCE_DYN_ERROR_NO_TEXT 43
+/* No transmission constraint of the meta-command is at the place asked
+ * for. */
+#define XTCE_DYN_ERROR_NO_CONSTRAINT 44
+/* The meta-command has no Interlock, of its own or from a base. */
+#define XTCE_DYN_ERROR_NO_INTERLOCK 45
+/* No parameter to set of the meta-command is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_PARAMETER_TO_SET 46
+/* No item of the parameter to set's derivation is at the place asked for,
+ * or it is set to a NewValue, and so has no derivation. */
+#define XTCE_DYN_ERROR_NO_POSTFIX 47
+/* No alarm suspension of the meta-command is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_SUSPENSION 48
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -13742,17 +13757,19 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
 	xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_cap), (name_len), \
 			   XTCE_MUTN_(kind, kind_cap), (kind_len), (set))
 
-/* A meta-command's verifiers and significances, as data: tcs-xtce resolves
- * their names and checks their values, and evaluates none of them, which
- * is the commanding system's work.  A verifier's, significance's or
- * condition node's numbers go into a struct the caller gives; each of its
- * texts is written into the caller's buffer, as snprintf does, by the
- * matching _text function, which an XTCE_DYN_TEXT_ code tells which to
- * write.  A condition, a tree, is given flattened in pre-order: node 0 is
- * the root, and each node says how many children it has, which are the
- * nodes after it, each followed by its own.  Nothing allocates.  Every
- * call fails with XTCE_DYN_STATUS_ARGUMENT and XTCE_DYN_ERROR_FOREIGN for
- * a handle that isn't the mission's. */
+/* A meta-command's verifiers, significances, transmission constraints,
+ * Interlock, parameters to set and alarm suspensions, as data: tcs-xtce
+ * resolves their names and checks their values, and evaluates none of
+ * them, which is the commanding system's work.  Each one's numbers, and
+ * each node's of a condition or item's of a derivation, go into a struct
+ * the caller gives; each of its texts is written into the caller's
+ * buffer, as snprintf does, by the matching _text function, which an
+ * XTCE_DYN_TEXT_ code tells which to write.  A condition, a tree, is given
+ * flattened in pre-order: node 0 is the root, and each node says how many
+ * children it has, which are the nodes after it, each followed by its
+ * own.  A derivation is given as its items, in postfix order.  Nothing
+ * allocates.  Every call fails with XTCE_DYN_STATUS_ARGUMENT and
+ * XTCE_DYN_ERROR_FOREIGN for a handle that isn't the mission's. */
 
 /* A verifier's stage: an XTCE_DYN_STAGE_ constant, in the schema's order
  * of a VerifierSet's elements. */
@@ -13877,16 +13894,72 @@ typedef int32_t xtce_dyn_level;
 /* user2. */
 #define XTCE_DYN_LEVEL_USER2 5
 
-/* Which text of a verifier, a significance or a condition's node to write:
- * an XTCE_DYN_TEXT_ constant, a verifier's first, then a significance's,
- * then a node's, each in the order of its fields.  A text the object may
- * lack, such as a verifier's name, is empty when it lacks it. */
+/* A stage of a command's verification, as an Interlock's
+ * verificationToWaitFor, a parameter to set's setOnVerification and an
+ * alarm suspension's verifierToTriggerOn name it: an
+ * XTCE_DYN_VERIFICATION_ constant, in the schema's order of
+ * VerifierEnumerationType's values.  The XTCE_DYN_STAGE_ codes, which name
+ * a VerifierSet's elements, have no code for release. */
+typedef int32_t xtce_dyn_verification;
+
+/* release. */
+#define XTCE_DYN_VERIFICATION_RELEASE 0
+/* transferredToRange. */
+#define XTCE_DYN_VERIFICATION_TRANSFERRED_TO_RANGE 1
+/* sentFromRange. */
+#define XTCE_DYN_VERIFICATION_SENT_FROM_RANGE 2
+/* received. */
+#define XTCE_DYN_VERIFICATION_RECEIVED 3
+/* accepted. */
+#define XTCE_DYN_VERIFICATION_ACCEPTED 4
+/* queued. */
+#define XTCE_DYN_VERIFICATION_QUEUED 5
+/* executing. */
+#define XTCE_DYN_VERIFICATION_EXECUTING 6
+/* complete. */
+#define XTCE_DYN_VERIFICATION_COMPLETE 7
+/* failed. */
+#define XTCE_DYN_VERIFICATION_FAILED 8
+
+/* What gives a parameter to set its value: an XTCE_DYN_SET_ constant, in
+ * the order the Rust codec's SetValue gives them. */
+typedef int32_t xtce_dyn_set_kind;
+
+/* A NewValue, as written: the text XTCE_DYN_TEXT_VALUE. */
+#define XTCE_DYN_SET_VALUE 0
+/* A Derivation: a postfix expression, whose items
+ * xtce_dyn_parameter_to_set_postfix gives. */
+#define XTCE_DYN_SET_DERIVATION 1
+
+/* What an item of a derivation is: an XTCE_DYN_POSTFIX_ constant, in the
+ * schema's order of ArgumentMathOperationType's elements. */
+typedef int32_t xtce_dyn_postfix_kind;
+
+/* A ValueOperand, as written: the text XTCE_DYN_TEXT_VALUE. */
+#define XTCE_DYN_POSTFIX_VALUE 0
+/* A ThisParameterOperand: the value of the parameter being set. */
+#define XTCE_DYN_POSTFIX_THIS 1
+/* An Operator, as the schema names it: the text XTCE_DYN_TEXT_OPERATOR. */
+#define XTCE_DYN_POSTFIX_OPERATOR 2
+/* A ParameterInstanceRefOperand: `parameter`, with the texts
+ * XTCE_DYN_TEXT_PARAMETER and _PATH. */
+#define XTCE_DYN_POSTFIX_PARAMETER 3
+/* An ArgumentInstanceRefOperand: the text XTCE_DYN_TEXT_ARGUMENT. */
+#define XTCE_DYN_POSTFIX_ARGUMENT 4
+
+/* Which text of a verifier, a significance, a condition's node, a
+ * transmission constraint, an Interlock, a parameter to set, an item of its
+ * derivation or an alarm suspension to write: an XTCE_DYN_TEXT_ constant, a
+ * verifier's first, then a significance's, then a node's, each in the order
+ * of its fields, then those the others add, in the same way.  A text the
+ * object may lack, such as a verifier's name, is empty when it lacks it. */
 typedef int32_t xtce_dyn_text;
 
 /* A verifier's name; a container's or algorithm's node's name. */
 #define XTCE_DYN_TEXT_NAME 0
-/* The qualified name of the meta-command that gives a verifier or a
- * significance. */
+/* The qualified name of the meta-command that gives a verifier, a
+ * significance, a transmission constraint, an Interlock, a parameter to set
+ * or an alarm suspension. */
 #define XTCE_DYN_TEXT_BY 1
 /* When a verifier's checking starts: a CheckWindow's timeToStartChecking,
  * as written (an xs:duration), or the name of its start's algorithm. */
@@ -13913,15 +13986,33 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_LEFT_PARAMETER 10
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_LEFT_PATH 11
-/* The value a comparison compares it with, as written. */
+/* The value a comparison compares it with, as written; a parameter to set's
+ * NewValue, or a derivation's ValueOperand. */
 #define XTCE_DYN_TEXT_VALUE 12
 /* The qualified name of the parameter a comparison compares it with. */
 #define XTCE_DYN_TEXT_RIGHT_PARAMETER 13
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_RIGHT_PATH 14
+/* A transmission constraint's timeOut, as written (an xs:duration). */
+#define XTCE_DYN_TEXT_TIME_OUT 15
+/* The qualified name of the SpaceSystem whose next command an Interlock
+ * holds back. */
+#define XTCE_DYN_TEXT_SCOPE 16
+/* The qualified name of the parameter a parameter to set sets, an item of
+ * its derivation reads, or an alarm suspension suspends the alarms of. */
+#define XTCE_DYN_TEXT_PARAMETER 17
+/* The members and indexes after that parameter's name. */
+#define XTCE_DYN_TEXT_PATH 18
+/* An operator of a derivation, as the schema names it, such as +. */
+#define XTCE_DYN_TEXT_OPERATOR 19
+/* The name of the argument an item of a derivation reads. */
+#define XTCE_DYN_TEXT_ARGUMENT 20
+/* An alarm suspension's suspenseTime, as written (an xs:duration). */
+#define XTCE_DYN_TEXT_TIME 21
 
 /* The numbers of a reference to a parameter that a condition, a
- * ReturnParmRef or a PercentComplete reads; its name and path are
+ * ReturnParmRef, a PercentComplete or a derivation reads, or that a
+ * parameter to set or an alarm suspension names; its name and path are
  * texts. */
 typedef struct xtce_dyn_param_ref {
 	/* Which instance: 0 the latest, -1 the one before, and so on. */
@@ -14007,6 +14098,72 @@ typedef struct xtce_dyn_condition_info {
 	/* The change a change's node looks for; 0 for the others. */
 	double delta;
 } xtce_dyn_condition_info;
+
+/* One transmission constraint of a meta-command: its numbers.  Its texts
+ * are written by xtce_dyn_constraint_text, its argument restrictions by
+ * xtce_dyn_constraint_argument, and the nodes of its condition by
+ * xtce_dyn_constraint_condition. */
+typedef struct xtce_dyn_constraint_info {
+	/* The number of nodes of its condition, 1 or more. */
+	size_t conditions;
+	/* The number of its argument restrictions: 0 when it applies
+	 * whatever the arguments. */
+	size_t arguments;
+	/* Whether it gives a timeOut, the text XTCE_DYN_TEXT_TIME_OUT. */
+	bool has_time_out;
+	/* Whether it may be suspended. */
+	bool suspendable;
+} xtce_dyn_constraint_info;
+
+/* A meta-command's Interlock: its numbers.  Its texts are written by
+ * xtce_dyn_interlock_text. */
+typedef struct xtce_dyn_interlock_info {
+	/* Its verificationToWaitFor: an XTCE_DYN_VERIFICATION_ code,
+	 * XTCE_DYN_VERIFICATION_COMPLETE when not given. */
+	xtce_dyn_verification wait_for;
+	/* Whether it gives a verificationProgressPercentage. */
+	bool has_percent;
+	/* That percentage; 0 when not given. */
+	double percent;
+	/* Whether it may be suspended. */
+	bool suspendable;
+} xtce_dyn_interlock_info;
+
+/* One parameter to set of a meta-command: its numbers.  Its texts are
+ * written by xtce_dyn_parameter_to_set_text, and the items of its
+ * derivation by xtce_dyn_parameter_to_set_postfix. */
+typedef struct xtce_dyn_parameter_to_set_info {
+	/* The numbers of the parameter it sets. */
+	xtce_dyn_param_ref parameter;
+	/* What gives the value: an XTCE_DYN_SET_ code. */
+	xtce_dyn_set_kind value;
+	/* The number of items of its derivation, in postfix order; 0 for a
+	 * NewValue. */
+	size_t postfix;
+	/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code,
+	 * XTCE_DYN_VERIFICATION_COMPLETE when not given. */
+	xtce_dyn_verification set_on;
+} xtce_dyn_parameter_to_set_info;
+
+/* One item of a parameter to set's derivation: its numbers.  Its texts are
+ * written by xtce_dyn_parameter_to_set_postfix_text. */
+typedef struct xtce_dyn_postfix_info {
+	/* What it is: an XTCE_DYN_POSTFIX_ code. */
+	xtce_dyn_postfix_kind kind;
+	/* The numbers of the parameter a ParameterInstanceRefOperand reads;
+	 * zero for the others. */
+	xtce_dyn_param_ref parameter;
+} xtce_dyn_postfix_info;
+
+/* One alarm suspension of a meta-command: its numbers.  Its texts are
+ * written by xtce_dyn_alarm_suspension_text. */
+typedef struct xtce_dyn_suspension_info {
+	/* The numbers of the parameter whose alarms it suspends. */
+	xtce_dyn_param_ref parameter;
+	/* Its verifierToTriggerOn: an XTCE_DYN_VERIFICATION_ code,
+	 * XTCE_DYN_VERIFICATION_RELEASE when not given. */
+	xtce_dyn_verification trigger_on;
+} xtce_dyn_suspension_info;
 
 /** Gives how many verifiers a meta-command has: its bases' combined with
  * its own as --resolve-open verifier-inheritance reads them.
@@ -14229,6 +14386,292 @@ xtce_dyn_result xtce_dyn_significance_condition_text(
 xtce_dyn_result xtce_dyn_default_significance(const xtce_dyn_mission* m,
 					      xtce_dyn_node h, size_t* i,
 					      bool* has);
+
+/** Gives how many transmission constraints a meta-command has: its own
+ * first, then each base's in turn.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_constraint_count(const xtce_dyn_mission* m, xtce_dyn_node h);
+
+/** Gives the numbers of one of a meta-command's transmission constraints.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The constraint's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_CONSTRAINT past the last constraint. */
+xtce_dyn_result xtce_dyn_constraint(const xtce_dyn_mission* m,
+				    xtce_dyn_node h, size_t i,
+				    xtce_dyn_constraint_info* out);
+
+/** Writes one of the texts of one of a meta-command's transmission
+ * constraints; called as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The constraint's place.
+ * @param which  Which text: XTCE_DYN_TEXT_BY or _TIME_OUT.
+ * @param buf    Where the text goes, empty if the constraint lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_CONSTRAINT, or XTCE_DYN_ERROR_NO_TEXT
+ *               for a `which` that isn't a constraint's. */
+xtce_dyn_result xtce_dyn_constraint_text(const xtce_dyn_mission* m,
+					 xtce_dyn_node h, size_t i,
+					 xtce_dyn_text which,
+					 xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_constraint_text(m, h, i, which, buf, cap, len)      \
+	xtce_dyn_constraint_text((m), (h), (i), (which),             \
+				 XTCE_MUTN_(buf, cap), (len))
+
+/** Writes one of a transmission constraint's argument restrictions: an
+ * argument, and the value, as written, for which the constraint applies;
+ * called as (m, h, i, j, name, name_cap, name_len, value, value_cap,
+ * value_len).
+ *
+ * @param m          The mission.
+ * @param h          The meta-command.
+ * @param i          The constraint's place.
+ * @param j          The restriction's place.
+ * @param name       Where the argument's name goes.
+ * @param name_len   Where the bytes the name takes go, without its NUL,
+ *                   or NULL.
+ * @param value      Where the value goes.
+ * @param value_len  Where the bytes the value takes go, or NULL.
+ * @return           Success; XTCE_DYN_STATUS_ARGUMENT with
+ *                   XTCE_DYN_ERROR_NO_CONSTRAINT, or
+ *                   XTCE_DYN_ERROR_NO_RESTRICTION past the last
+ *                   restriction. */
+xtce_dyn_result xtce_dyn_constraint_argument(const xtce_dyn_mission* m,
+					     xtce_dyn_node h, size_t i,
+					     size_t j, xtce_bytes_mut name,
+					     size_t* name_len,
+					     xtce_bytes_mut value,
+					     size_t* value_len);
+#define xtce_dyn_constraint_argument(m, h, i, j, name, name_cap,           \
+				     name_len, value, value_cap,           \
+				     value_len)                            \
+	xtce_dyn_constraint_argument((m), (h), (i), (j),                   \
+				     XTCE_MUTN_(name, name_cap), (name_len), \
+				     XTCE_MUTN_(value, value_cap),           \
+				     (value_len))
+
+/** Gives the numbers of a node of a transmission constraint's condition.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The constraint's place.
+ * @param k    The node's place in pre-order: 0 for the root, below the
+ *             constraint's `conditions`.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_CONSTRAINT, or XTCE_DYN_ERROR_NO_CONDITION
+ *             past the last node; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for an operator this interface
+ *             doesn't know. */
+xtce_dyn_result xtce_dyn_constraint_condition(const xtce_dyn_mission* m,
+					      xtce_dyn_node h, size_t i,
+					      size_t k,
+					      xtce_dyn_condition_info* out);
+
+/** Writes one of the texts of a node of a transmission constraint's
+ * condition; called as (m, h, i, k, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The constraint's place.
+ * @param k      The node's place in pre-order.
+ * @param which  Which text, as xtce_dyn_verifier_condition_text takes.
+ * @param buf    Where the text goes, empty if the node lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_CONSTRAINT, XTCE_DYN_ERROR_NO_CONDITION,
+ *               or XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               node's. */
+xtce_dyn_result xtce_dyn_constraint_condition_text(
+	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i, size_t k,
+	xtce_dyn_text which, xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_constraint_condition_text(m, h, i, k, which, buf, cap, \
+					   len)                         \
+	xtce_dyn_constraint_condition_text((m), (h), (i), (k), (which), \
+					   XTCE_MUTN_(buf, cap), (len))
+
+/** Gives the numbers of a meta-command's Interlock: its own, or its
+ * nearest base's (undefined 57).
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param out  Where its numbers go, or NULL; untouched when there is
+ *             none.
+ * @param has  Where whether there is one goes, or NULL.
+ * @return     Success, whether or not there is one;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             stage this interface doesn't know. */
+xtce_dyn_result xtce_dyn_interlock(const xtce_dyn_mission* m,
+				   xtce_dyn_node h,
+				   xtce_dyn_interlock_info* out, bool* has);
+
+/** Writes one of the texts of a meta-command's Interlock; called as (m, h,
+ * which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param which  Which text: XTCE_DYN_TEXT_BY or _SCOPE.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_INTERLOCK for a meta-command with none,
+ *               or XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't an
+ *               Interlock's. */
+xtce_dyn_result xtce_dyn_interlock_text(const xtce_dyn_mission* m,
+					xtce_dyn_node h, xtce_dyn_text which,
+					xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_interlock_text(m, h, which, buf, cap, len)          \
+	xtce_dyn_interlock_text((m), (h), (which), XTCE_MUTN_(buf, cap), \
+				(len))
+
+/** Gives how many parameters to set a meta-command has: its bases'
+ * combined with its own as --resolve-open parameter-to-set-inheritance
+ * reads them.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_parameter_to_set_count(const xtce_dyn_mission* m,
+				       xtce_dyn_node h);
+
+/** Gives the numbers of one of a meta-command's parameters to set.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The parameter to set's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_PARAMETER_TO_SET past the last one;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             stage this interface doesn't know. */
+xtce_dyn_result xtce_dyn_parameter_to_set(
+	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i,
+	xtce_dyn_parameter_to_set_info* out);
+
+/** Writes one of the texts of one of a meta-command's parameters to set;
+ * called as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The parameter to set's place.
+ * @param which  Which text: XTCE_DYN_TEXT_BY, _PARAMETER, _PATH or
+ *               _VALUE, the NewValue.
+ * @param buf    Where the text goes, empty if the parameter to set lacks
+ *               it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_PARAMETER_TO_SET, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               parameter to set's. */
+xtce_dyn_result xtce_dyn_parameter_to_set_text(const xtce_dyn_mission* m,
+					       xtce_dyn_node h, size_t i,
+					       xtce_dyn_text which,
+					       xtce_bytes_mut buf,
+					       size_t* len);
+#define xtce_dyn_parameter_to_set_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_parameter_to_set_text((m), (h), (i), (which),        \
+				       XTCE_MUTN_(buf, cap), (len))
+
+/** Gives the numbers of an item of a parameter to set's derivation.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The parameter to set's place.
+ * @param k    The item's place, in postfix order: below the parameter to
+ *             set's `postfix`.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_PARAMETER_TO_SET, or
+ *             XTCE_DYN_ERROR_NO_POSTFIX past the last item or for a
+ *             NewValue. */
+xtce_dyn_result xtce_dyn_parameter_to_set_postfix(
+	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i, size_t k,
+	xtce_dyn_postfix_info* out);
+
+/** Writes one of the texts of an item of a parameter to set's derivation;
+ * called as (m, h, i, k, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The parameter to set's place.
+ * @param k      The item's place, in postfix order.
+ * @param which  Which text: XTCE_DYN_TEXT_VALUE, _OPERATOR, _PARAMETER,
+ *               _PATH or _ARGUMENT.
+ * @param buf    Where the text goes, empty if the item lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
+ *               XTCE_DYN_ERROR_NO_POSTFIX, or XTCE_DYN_ERROR_NO_TEXT for a
+ *               `which` that isn't an item's. */
+xtce_dyn_result xtce_dyn_parameter_to_set_postfix_text(
+	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i, size_t k,
+	xtce_dyn_text which, xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_parameter_to_set_postfix_text(m, h, i, k, which, buf,    \
+					       cap, len)                  \
+	xtce_dyn_parameter_to_set_postfix_text((m), (h), (i), (k), (which), \
+					       XTCE_MUTN_(buf, cap), (len))
+
+/** Gives how many alarm suspensions a meta-command has: its own first,
+ * each replacing a base's for the same parameter.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_alarm_suspension_count(const xtce_dyn_mission* m,
+				       xtce_dyn_node h);
+
+/** Gives the numbers of one of a meta-command's alarm suspensions.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The suspension's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_SUSPENSION past the last suspension;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             stage this interface doesn't know. */
+xtce_dyn_result xtce_dyn_alarm_suspension(const xtce_dyn_mission* m,
+					  xtce_dyn_node h, size_t i,
+					  xtce_dyn_suspension_info* out);
+
+/** Writes one of the texts of one of a meta-command's alarm suspensions;
+ * called as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The suspension's place.
+ * @param which  Which text: XTCE_DYN_TEXT_BY, _PARAMETER, _PATH or _TIME.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_SUSPENSION, or XTCE_DYN_ERROR_NO_TEXT
+ *               for a `which` that isn't a suspension's. */
+xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
+					       xtce_dyn_node h, size_t i,
+					       xtce_dyn_text which,
+					       xtce_bytes_mut buf,
+					       size_t* len);
+#define xtce_dyn_alarm_suspension_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_alarm_suspension_text((m), (h), (i), (which),        \
+				       XTCE_MUTN_(buf, cap), (len))
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -15951,6 +16394,87 @@ public:
 		std::string at_risk;
 	};
 
+	/* One of a meta-command's transmission constraints, as data: a
+	 * condition that must hold before the command may be sent. */
+	struct Constraint {
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* The condition. */
+		Condition condition;
+		/* Its argument restrictions: each argument and its value,
+		 * as written; none when it applies whatever the
+		 * arguments. */
+		std::vector<std::pair<std::string, std::string>> arguments;
+		/* Its timeOut, a duration as written, if given. */
+		std::optional<std::string> time_out;
+		/* Whether it may be suspended. */
+		bool suspendable;
+	};
+
+	/* A meta-command's Interlock, as data: it holds back the next
+	 * command until this one reaches a stage of verification. */
+	struct Interlock {
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* The qualified name of the SpaceSystem whose next command
+		 * it holds back. */
+		std::string scope;
+		/* Its verificationToWaitFor: an XTCE_DYN_VERIFICATION_
+		 * code. */
+		xtce_dyn_verification wait_for;
+		/* Its verificationProgressPercentage, if given. */
+		std::optional<double> percent;
+		/* Whether it may be suspended. */
+		bool suspendable;
+	};
+
+	/* One item of a parameter to set's derivation, as data. */
+	struct Postfix {
+		/* What it is: an XTCE_DYN_POSTFIX_ code. */
+		xtce_dyn_postfix_kind kind;
+		/* A ValueOperand, as written; empty for the others. */
+		std::string value;
+		/* An Operator, as the schema names it; empty for the
+		 * others. */
+		std::string op;
+		/* The parameter a ParameterInstanceRefOperand reads. */
+		ParamRef parameter;
+		/* The argument an ArgumentInstanceRefOperand reads; empty
+		 * for the others. */
+		std::string argument;
+	};
+
+	/* One of a meta-command's parameters to set, as data. */
+	struct ParameterToSet {
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* The parameter. */
+		ParamRef parameter;
+		/* What gives its value: an XTCE_DYN_SET_ code. */
+		xtce_dyn_set_kind kind;
+		/* The NewValue, as written, for XTCE_DYN_SET_VALUE. */
+		std::string value;
+		/* The derivation's items, in postfix order, for
+		 * XTCE_DYN_SET_DERIVATION. */
+		std::vector<Postfix> derivation;
+		/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code. */
+		xtce_dyn_verification set_on;
+	};
+
+	/* One of a meta-command's parameters whose alarms it suspends, as
+	 * data. */
+	struct AlarmSuspension {
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* The parameter. */
+		ParamRef parameter;
+		/* Its suspenseTime, a duration as written. */
+		std::string time;
+		/* Its verifierToTriggerOn: an XTCE_DYN_VERIFICATION_
+		 * code. */
+		xtce_dyn_verification trigger_on;
+	};
+
 	/** Gives a meta-command's verifiers, as data: its bases' combined
 	 * with its own as --resolve-open verifier-inheritance reads them,
 	 * in the schema's order of stages.
@@ -15959,14 +16483,9 @@ public:
 	 * @return   The verifiers, none for a container, or why they can't
 	 *           be given. */
 	Result<std::vector<Verifier>> verifiers(xtce_dyn_node h) const {
-		std::vector<Verifier> out;
-		for (std::size_t i = 0; i < xtce_dyn_verifier_count(get(), h);
-		     i++) {
-			auto v = verifier_at(h, i);
-			if (!v) return std::unexpected(v.error());
-			out.push_back(std::move(*v));
-		}
-		return out;
+		return all<Verifier>(
+			xtce_dyn_verifier_count(get(), h),
+			[&](std::size_t i) { return verifier_at(h, i); });
 	}
 
 	/** Gives a meta-command's significances, as data: its own, then
@@ -15976,14 +16495,9 @@ public:
 	 * @return   The significances, none for a container, or why they
 	 *           can't be given. */
 	Result<std::vector<Significance>> significance(xtce_dyn_node h) const {
-		std::vector<Significance> out;
-		for (std::size_t i = 0;
-		     i < xtce_dyn_significance_count(get(), h); i++) {
-			auto s = significance_at(h, i);
-			if (!s) return std::unexpected(s.error());
-			out.push_back(std::move(*s));
-		}
-		return out;
+		return all<Significance>(
+			xtce_dyn_significance_count(get(), h),
+			[&](std::size_t i) { return significance_at(h, i); });
 	}
 
 	/** Gives the significance a meta-command has when no context's
@@ -16005,6 +16519,78 @@ public:
 		auto s = significance_at(h, i);
 		if (!s) return std::unexpected(s.error());
 		return std::optional<Significance>(std::move(*s));
+	}
+
+	/** Gives a meta-command's transmission constraints, as data: its
+	 * own first, then each base's in turn.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The constraints, none for a container, or why they
+	 *           can't be given. */
+	Result<std::vector<Constraint>> constraints(xtce_dyn_node h) const {
+		return all<Constraint>(
+			xtce_dyn_constraint_count(get(), h),
+			[&](std::size_t i) { return constraint_at(h, i); });
+	}
+
+	/** Gives a meta-command's Interlock, as data: its own, or its
+	 * nearest base's.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The Interlock, nothing if there is none, or why it
+	 *           can't be given. */
+	Result<std::optional<Interlock>> interlock(xtce_dyn_node h) const {
+		xtce_dyn_interlock_info v{};
+		bool has = false;
+		xtce_dyn_result r = xtce_dyn_interlock(get(), h, &v, &has);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		if (!has) return std::optional<Interlock>();
+		auto t = texts<2>(
+			{ XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_SCOPE },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_interlock_text(get(), h, w, b,
+							       n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [by, scope] = *t;
+		Interlock out{std::move(by), std::move(scope), v.wait_for,
+			      std::nullopt, v.suspendable};
+		if (v.has_percent) out.percent = v.percent;
+		return std::optional<Interlock>(std::move(out));
+	}
+
+	/** Gives a meta-command's parameters to set, as data: its bases'
+	 * combined with its own as --resolve-open
+	 * parameter-to-set-inheritance reads them.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The parameters to set, none for a container, or why
+	 *           they can't be given. */
+	Result<std::vector<ParameterToSet>>
+	parameters_to_set(xtce_dyn_node h) const {
+		return all<ParameterToSet>(
+			xtce_dyn_parameter_to_set_count(get(), h),
+			[&](std::size_t i) {
+				return parameter_to_set_at(h, i);
+			});
+	}
+
+	/** Gives the parameters whose alarms a meta-command suspends, as
+	 * data: its own first, each replacing a base's for the same
+	 * parameter.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The suspensions, none for a container, or why they
+	 *           can't be given. */
+	Result<std::vector<AlarmSuspension>>
+	alarm_suspensions(xtce_dyn_node h) const {
+		return all<AlarmSuspension>(
+			xtce_dyn_alarm_suspension_count(get(), h),
+			[&](std::size_t i) {
+				return alarm_suspension_at(h, i);
+			});
 	}
 
 	/** Sets the function of a custom algorithm's criterion.
@@ -16352,23 +16938,16 @@ private:
 			out.returns = ParamRef{std::move(rp), std::move(rpath),
 					       v.returns.instance,
 					       v.returns.calibrated};
-		for (std::size_t j = 0; j < v.arguments; j++) {
-			std::size_t nl = 0, vl = 0;
-			r = xtce_dyn_verifier_argument(get(), h, i, j, nullptr,
-						       0, &nl, nullptr, 0,
-						       &vl);
-			if (r.status != XTCE_DYN_STATUS_OK)
-				return std::unexpected(Error(r));
-			std::string an(nl, '\0'), av(vl, '\0');
-			r = xtce_dyn_verifier_argument(get(), h, i, j,
-						       an.data(), nl + 1,
-						       nullptr, av.data(),
-						       vl + 1, nullptr);
-			if (r.status != XTCE_DYN_STATUS_OK)
-				return std::unexpected(Error(r));
-			out.arguments.emplace_back(std::move(an),
-						   std::move(av));
-		}
+		auto a = restrictions(
+			v.arguments,
+			[&](std::size_t j, char* n, std::size_t nc,
+			    std::size_t* nl, char* w, std::size_t wc,
+			    std::size_t* wl) {
+				return xtce_dyn_verifier_argument(
+					get(), h, i, j, n, nc, nl, w, wc, wl);
+			});
+		if (!a) return std::unexpected(a.error());
+		out.arguments = std::move(*a);
 		return out;
 	}
 
@@ -16411,6 +16990,196 @@ private:
 		if (!c) return std::unexpected(c.error());
 		out.context = std::move(*c);
 		return out;
+	}
+
+	/** Gives each of the items a meta-command gives as data.
+	 *
+	 * @param n   How many there are.
+	 * @param at  Gives the item at the place it is given.
+	 * @return    The items, in order, or why one can't be given. */
+	template <class T, class F>
+	static Result<std::vector<T>> all(std::size_t n, const F& at) {
+		std::vector<T> out;
+		for (std::size_t i = 0; i < n; i++) {
+			auto v = at(i);
+			if (!v) return std::unexpected(v.error());
+			out.push_back(std::move(*v));
+		}
+		return out;
+	}
+
+	/** Gives the argument restrictions of a verifier or a transmission
+	 * constraint.
+	 *
+	 * @param n  How many there are.
+	 * @param f  Writes the restriction at the place it is given: called
+	 *           as (j, name, name_cap, name_len, value, value_cap,
+	 *           value_len).
+	 * @return   Each argument and its value, as written, or why one
+	 *           can't be given. */
+	template <class F>
+	static Result<std::vector<std::pair<std::string, std::string>>>
+	restrictions(std::size_t n, const F& f) {
+		std::vector<std::pair<std::string, std::string>> out;
+		for (std::size_t j = 0; j < n; j++) {
+			std::size_t nl = 0, vl = 0;
+			xtce_dyn_result r =
+				f(j, nullptr, 0, &nl, nullptr, 0, &vl);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			std::string an(nl, '\0'), av(vl, '\0');
+			r = f(j, an.data(), nl + 1, nullptr, av.data(), vl + 1,
+			      nullptr);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			out.emplace_back(std::move(an), std::move(av));
+		}
+		return out;
+	}
+
+	/** Gives one of a meta-command's transmission constraints.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The constraint's place.
+	 * @return   The constraint, or why it can't be given. */
+	Result<Constraint> constraint_at(xtce_dyn_node h, std::size_t i) const {
+		xtce_dyn_constraint_info v{};
+		xtce_dyn_result r = xtce_dyn_constraint(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<2>(
+			{ XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_TIME_OUT },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_constraint_text(get(), h, i, w,
+								b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [by, time_out] = *t;
+		std::size_t k = 0;
+		auto c = condition(
+			k,
+			[&](std::size_t at, xtce_dyn_condition_info* o) {
+				return xtce_dyn_constraint_condition(get(), h,
+								     i, at, o);
+			},
+			[&](std::size_t at, xtce_dyn_text w, char* b,
+			    std::size_t n, std::size_t* l) {
+				return xtce_dyn_constraint_condition_text(
+					get(), h, i, at, w, b, n, l);
+			});
+		if (!c) return std::unexpected(c.error());
+		auto a = restrictions(
+			v.arguments,
+			[&](std::size_t j, char* n, std::size_t nc,
+			    std::size_t* nl, char* w, std::size_t wc,
+			    std::size_t* wl) {
+				return xtce_dyn_constraint_argument(
+					get(), h, i, j, n, nc, nl, w, wc, wl);
+			});
+		if (!a) return std::unexpected(a.error());
+		Constraint out{std::move(by), std::move(*c), std::move(*a),
+			       std::nullopt, v.suspendable};
+		if (v.has_time_out) out.time_out = std::move(time_out);
+		return out;
+	}
+
+	/** Gives an item of a parameter to set's derivation.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The parameter to set's place.
+	 * @param k  The item's place, in postfix order.
+	 * @return   The item, or why it can't be given. */
+	Result<Postfix> postfix_at(xtce_dyn_node h, std::size_t i,
+				   std::size_t k) const {
+		xtce_dyn_postfix_info v{};
+		xtce_dyn_result r =
+			xtce_dyn_parameter_to_set_postfix(get(), h, i, k, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<5>(
+			{ XTCE_DYN_TEXT_VALUE, XTCE_DYN_TEXT_OPERATOR,
+			  XTCE_DYN_TEXT_PARAMETER, XTCE_DYN_TEXT_PATH,
+			  XTCE_DYN_TEXT_ARGUMENT },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_parameter_to_set_postfix_text(
+					get(), h, i, k, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [value, op, parameter, path, argument] = *t;
+		return Postfix{v.kind,
+			       std::move(value),
+			       std::move(op),
+			       {std::move(parameter), std::move(path),
+				v.parameter.instance, v.parameter.calibrated},
+			       std::move(argument)};
+	}
+
+	/** Gives one of a meta-command's parameters to set.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The parameter to set's place.
+	 * @return   The parameter to set, or why it can't be given. */
+	Result<ParameterToSet> parameter_to_set_at(xtce_dyn_node h,
+						   std::size_t i) const {
+		xtce_dyn_parameter_to_set_info v{};
+		xtce_dyn_result r =
+			xtce_dyn_parameter_to_set(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<4>(
+			{ XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_PARAMETER,
+			  XTCE_DYN_TEXT_PATH, XTCE_DYN_TEXT_VALUE },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_parameter_to_set_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [by, parameter, path, value] = *t;
+		auto d = all<Postfix>(v.postfix, [&](std::size_t k) {
+			return postfix_at(h, i, k);
+		});
+		if (!d) return std::unexpected(d.error());
+		return ParameterToSet{std::move(by),
+				      {std::move(parameter), std::move(path),
+				       v.parameter.instance,
+				       v.parameter.calibrated},
+				      v.value,
+				      std::move(value),
+				      std::move(*d),
+				      v.set_on};
+	}
+
+	/** Gives one of a meta-command's alarm suspensions.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The suspension's place.
+	 * @return   The suspension, or why it can't be given. */
+	Result<AlarmSuspension> alarm_suspension_at(xtce_dyn_node h,
+						    std::size_t i) const {
+		xtce_dyn_suspension_info v{};
+		xtce_dyn_result r =
+			xtce_dyn_alarm_suspension(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<4>(
+			{ XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_PARAMETER,
+			  XTCE_DYN_TEXT_PATH, XTCE_DYN_TEXT_TIME },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_alarm_suspension_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [by, parameter, path, time] = *t;
+		return AlarmSuspension{std::move(by),
+				       {std::move(parameter), std::move(path),
+					v.parameter.instance,
+					v.parameter.calibrated},
+				       std::move(time),
+				       v.trigger_on};
 	}
 };
 

@@ -382,6 +382,18 @@ number leads to the issue itself.
      - An operand that isn't a number
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-56>`__
+   * - `57 <undefined 57_>`__
+     - Inheriting constraints, an Interlock and alarm suspensions
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-57>`__
+   * - `58 <undefined 58_>`__
+     - Which SpaceSystem an inherited Interlock holds back
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-58>`__
+   * - `59 <undefined 59_>`__
+     - What it is to interpret an element
+     - Conformance
+     - `reading <tcs-xtce.html#reading-undefined-59>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -768,9 +780,47 @@ number leads to the issue itself.
      - Whether a base meta-command's significance adds to its own
      - Commands
      - `reading <tcs-xtce.html#reading-contradictory-74>`__
+   * - `75 <contradictory 75_>`__
+     - Where a base meta-command's parameters to set go
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-75>`__
 
 Undefined
 =========
+
+Conformance
+-----------
+
+.. _undefined 59:
+
+Undefined 59: What it is to interpret an element
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The specification's conformance clause asks compliant software to
+"interpret and/or generate" the elements the schema requires, and fully
+compliant software any compliant database, but doesn't say what
+interpreting is. For an element that tells a ground system what to do,
+such as a transmission constraint or an interlock, it may mean acting on
+it, or only reading and understanding it, leaving the acting to other
+software.
+
+Locations:
+
+* XTCE 1.3 specification: clause 2, "Conformance", p. 1: "Fully compliant
+  implementing software will interpret and/or generate any databases
+  compliant with this specification. Compliant implementing software will
+  interpret and/or generate all database elements required by the
+  schema."
+* XTCE 1.3 schema: not addressed.
+* XTCE 1.2 specification: the same, clause 2, p. 1.
+* XTCE 1.2 schema: not addressed.
+* XTCE 1.1 specification: clause 2, "Conformance", p. 1.
+* XTCE 1.1 schema: not addressed.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: not addressed.
+
+tcs-xtce's reading: `undefined 59 in the manual
+<tcs-xtce.html#reading-undefined-59>`__.
 
 Bit layout
 ----------
@@ -2487,6 +2537,73 @@ Locations:
 
 tcs-xtce's reading: `undefined 54 in the manual
 <tcs-xtce.html#reading-undefined-54>`__.
+
+.. _undefined 57:
+
+Undefined 57: Inheriting constraints, an Interlock and alarm suspensions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The specification and the schemas say what a derived meta-command does
+with a base's arguments, verifiers and parameters to set, but not with
+its ``TransmissionConstraintList``, ``Interlock`` or
+``ParametersToSuspendAlarmsOnSet``. Only the Element Description says:
+the derived command's constraints are "prefixed to" the base's; its
+Interlock "will override" the base's, which it otherwise inherits; and
+its alarm suspensions are prefixed to the base's, one for the same
+parameter overriding the base's.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.3.2.4, 6.1.3.2.6 and
+  6.1.3.2.7, p. 15, describe each without inheritance.
+* XTCE 1.3 schema: not addressed; ``MetaCommandType``'s
+  ``TransmissionConstraintList`` (line 2064), ``Interlock`` (line 2079)
+  and ``ParametersToSuspendAlarmsOnSet`` (line 2094).
+* XTCE 1.2 specification: not addressed; the same sections, p. 15.
+* XTCE 1.2 schema: not addressed; lines 2000, 2015 and 2030.
+* XTCE 1.1 specification: not addressed; 7.1.3.2.4 to 7.1.3.2.6, p. 17.
+* XTCE 1.1 schema: not addressed; lines 1011, 1064 and 1214.
+* 660.1-G-2: 4.4.5.2.3.4, Table 4-20, "MetaCommand Inheritance Rules",
+  pp. 4-164 and 4-165: ``TransmissionConstraintList``, "Child's content
+  prefixed to parent's content if present"; ``Interlock``, "Child's
+  content will override parent's content if present; otherwise, child
+  gets parent's content if specified"; ``ParameterToSuspendAlarmsOnSet``,
+  "Child's content prefixed to parent's content if present. If the
+  @parameterRef is the same, the child's overrides the parent's."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 57 in the manual
+<tcs-xtce.html#reading-undefined-57>`__.
+
+.. _undefined 58:
+
+Undefined 58: Which SpaceSystem an inherited Interlock holds back
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``Interlock`` without ``scopeToSpaceSystem`` applies to "the
+SpaceSystem that contains this MetaCommand". Where a meta-command
+inherits the Interlock of a base meta-command in another SpaceSystem,
+"this MetaCommand" may be the base, which gives the Interlock, or the
+derived one, whose sending sets it. See also `undefined 54`_, the same
+question for a significance.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.3.2.7, p. 15: "Interlocks
+  are scoped to a SpaceSystem basis."
+* XTCE 1.3 schema: ``InterlockType``'s ``scopeToSpaceSystem`` (lines 2232
+  and 2234): "By default, it only applies to the SpaceSystem that
+  contains this MetaCommand."
+* XTCE 1.2 specification: not addressed; 6.1.3.2.7, p. 15.
+* XTCE 1.2 schema: the same, lines 2168 and 2170.
+* XTCE 1.1 specification: not addressed; 7.1.3.2.6, p. 17.
+* XTCE 1.1 schema: the same, lines 1069 and 1071.
+* 660.1-G-2: 4.4.5.3.5.2, "scopeToSpaceSystem Attribute", p. 4-173: "If
+  none is specified, this SpaceSystem is assumed."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 58 in the manual
+<tcs-xtce.html#reading-undefined-58>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -6064,6 +6181,37 @@ Locations:
 
 tcs-xtce's reading: `contradictory 74 in the manual
 <tcs-xtce.html#reading-contradictory-74>`__.
+
+.. _contradictory 75:
+
+Contradictory 75: Where a base meta-command's parameters to set go
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The specification and the schemas say a derived meta-command's
+parameters to set are "appended to the Base Command list", after the
+base's, and say nothing of two for the same parameter. The Element
+Description says they are "prefixed to" the base's, and that the derived
+command's for the same parameter "overrides the parent's". The two give
+a different order, and a different list where both set one parameter.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.3.2.9, "ParameterToSetList", p. 15: "New
+  Parameters to Set are appended to the Base Command list."
+* XTCE 1.3 schema: ``ParameterToSetListType`` (lines 2280 and 2282):
+  "Appended to the Base Command list".
+* XTCE 1.2 specification: the same, 6.1.3.2.9, p. 15.
+* XTCE 1.2 schema: the same, lines 2216 and 2218.
+* XTCE 1.1 specification: the same, 7.1.3.2.8, p. 17.
+* XTCE 1.1 schema: the same, lines 1179 and 1181.
+* 660.1-G-2: 4.4.5.2.3.4, Table 4-20, "MetaCommand Inheritance Rules",
+  p. 4-165: ``ParameterToSetList``, "Child's content prefixed to parent's
+  content if present. If the @parameterRef is the same, the child's
+  overrides the parent's."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 75 in the manual
+<tcs-xtce.html#reading-contradictory-75>`__.
 
 Alarms, algorithms and names
 ----------------------------
