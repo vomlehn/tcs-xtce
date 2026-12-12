@@ -719,6 +719,39 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Checks a comment's text as XML 1.0 requires (production 15): it may
+    /// not hold `--`, which XML keeps for the `-->` that ends it, nor end
+    /// in `-`, which would make `--->`.
+    ///
+    /// # Arguments
+    ///
+    /// * `from` - The byte offset of its first character, past `<!--`.
+    /// * `to`   - The byte offset of the `-->` that ends it.
+    ///
+    /// # Errors
+    ///
+    /// Fails at the first `--` it holds, or at a `-` it ends in.
+    fn check_comment(&self, from: usize, to: usize) -> Result<()> {
+        let text = &self.src[from..to];
+        if let Some(i) = text.find("--") {
+            return Err(self.error_at(
+                from + i,
+                "a comment holds \"--\", which XML allows only in the \
+                 \"-->\" that ends it; take one of the dashes out, or put \
+                 a space between them",
+            ));
+        }
+        if text.ends_with('-') {
+            return Err(self.error_at(
+                to - 1,
+                "a comment ends in \"-\", which makes \"--->\", and XML \
+                 allows \"--\" only in the \"-->\" that ends it; put a \
+                 space before the \"-->\"",
+            ));
+        }
+        Ok(())
+    }
+
     /// Reads the next token, skipping processing instructions, comments
     /// and DOCTYPE declarations.
     ///
@@ -760,7 +793,9 @@ impl<'a> Reader<'a> {
                     }
                 }
             } else if rest.starts_with("<!--") {
-                self.pos = self.skip_past(start + 4, "-->")?;
+                let end = self.skip_past(start + 4, "-->")?;
+                self.pos = end;
+                self.check_comment(start + 4, end - 3)?;
             } else if rest.starts_with("<![CDATA[") {
                 let end = self.skip_past(start, "]]>")?;
                 self.pos = end;
@@ -1422,6 +1457,72 @@ mod tests {
             std::str::from_utf8(buf.as_bytes()).unwrap(),
             "<A v=\"1&lt;&quot;2&quot;&#10;\">\n  <B>x&amp;y</B>\n  <C/>\n</A>"
         );
+    }
+
+    /// Reads a whole document, its root and everything in it, as a
+    /// document is read for its digest.
+    ///
+    /// # Arguments
+    ///
+    /// * `src` - The document.
+    ///
+    /// # Errors
+    ///
+    /// The first thing in it that is not well-formed.
+    fn read_all(src: &[u8]) -> Result<()> {
+        let mut r = Reader::new(src)?;
+        r.root()?;
+        // Elements whose end is still to come, the root's among them: an
+        // empty element's end comes as an event too.
+        let mut open = 1;
+        while open > 0 {
+            match r.next_event()? {
+                Event::Start(_) => open += 1,
+                Event::End => open -= 1,
+                _ => {}
+            }
+        }
+        r.finish()
+    }
+
+    /// A comment that holds `--`, or ends in `-`, is not XML (production
+    /// 15), wherever it is: before the root, inside it, after it.
+    #[test]
+    fn a_malformed_comment_is_refused() {
+        for (src, line, column) in [
+            (&b"<!-- a -- b --><A/>"[..], 1, 8),
+            (b"<A>\n  <!-- a -- b -->\n</A>", 2, 10),
+            (b"<A><B/><!-- x---></A>", 1, 14),
+            (b"<A/><!-- a -- b -->", 1, 12),
+            (b"<A><!-- a ---></A>", 1, 11),
+        ] {
+            let e = read_all(src)
+                .expect_err(std::str::from_utf8(src).expect("UTF-8"));
+            let shown = std::str::from_utf8(src).expect("UTF-8");
+            assert!(e.message.contains("comment"), "{shown}: {}", e.message);
+            assert_eq!(
+                (e.line, e.column),
+                (line, column),
+                "{shown}: {}",
+                e.message
+            );
+        }
+    }
+
+    /// Dashes a comment may hold: one at a time, one first, and none.
+    #[test]
+    fn a_comment_with_single_dashes_is_read() {
+        for src in [
+            &b"<A><!-- a - b --></A>"[..],
+            b"<A><!---a--></A>",
+            b"<A><!----></A>",
+            b"<A><!-- - - - --></A>",
+            b"<A><!-- x--></A>",
+        ] {
+            read_all(src).unwrap_or_else(|e| {
+                panic!("{}: {}", std::str::from_utf8(src).unwrap(), e.message)
+            });
+        }
     }
 
     #[test]
