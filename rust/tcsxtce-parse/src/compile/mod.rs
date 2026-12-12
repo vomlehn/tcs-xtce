@@ -1593,22 +1593,89 @@ impl<'a> Compiler<'a> {
         def: &str,
         where_: &str,
     ) -> Result<()> {
-        match self.defined.get(name) {
-            None => {
-                self.defined.insert(
-                    name.to_string(),
-                    (def.to_string(), where_.to_string()),
-                );
-                Ok(())
-            }
-            Some((d, _)) if *d == def => Ok(()),
-            Some((_, first)) => unsupported(format!(
+        match self.defined_before(name, def, where_) {
+            None => Ok(()),
+            Some(first) => unsupported(format!(
                 "{where_}: algorithm {name} is defined again, as it is \
                  at {first}; XTCE doesn't say whether algorithms of one \
                  name are one algorithm or several, so tcs-xtce takes \
                  one definition of each name: give each algorithm a name \
                  of its own"
             )),
+        }
+    }
+
+    /// Checks that a transform, checksum or stream algorithm has one
+    /// definition of its name, as [`Compiler::one_definition`] does for
+    /// one given inputs, unless `--resolve-open algorithm-names:share`
+    /// lets every definition of a name share one function: these all
+    /// take the same bytes or seconds, so one function can serve them.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The algorithm's name, as its function is named by.
+    /// * `def`    - What tells its defining element from any other, as
+    ///              for [`Compiler::one_definition`].
+    /// * `where_` - Where it is defined, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, under `algorithm-names:reject`, if another element
+    /// defines an algorithm of the name.
+    pub fn one_shared_definition(
+        &mut self,
+        name: &str,
+        def: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let first = self.defined_before(name, def, where_);
+        match first {
+            Some(first) if !self.resolve.is("algorithm-names", "share") => {
+                crate::resolve::rejected(
+                    "algorithm-names",
+                    where_,
+                    &format!(
+                        "algorithm {name} is defined again, as it is at \
+                         {first}, and whether algorithms of one name are \
+                         one algorithm or several is read both ways \
+                         (ambiguous 15): give each algorithm a name of its \
+                         own"
+                    ),
+                )
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Records the first definition of an algorithm's name, and gives
+    /// where another element defined it first.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The algorithm's name.
+    /// * `def`    - What tells its defining element from any other.
+    /// * `where_` - Where it is defined, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Where the name's first definition is, if another element made it;
+    /// `None` for the first definition, or the same element again.
+    fn defined_before(
+        &mut self,
+        name: &str,
+        def: &str,
+        where_: &str,
+    ) -> Option<String> {
+        match self.defined.get(name) {
+            None => {
+                self.defined.insert(
+                    name.to_string(),
+                    (def.to_string(), where_.to_string()),
+                );
+                None
+            }
+            Some((d, _)) if *d == def => None,
+            Some((_, first)) => Some(first.clone()),
         }
     }
 

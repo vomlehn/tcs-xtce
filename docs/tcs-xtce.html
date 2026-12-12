@@ -5097,7 +5097,7 @@ unsupported.</p>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
 <h3>Alarms, algorithms and names</h3>
-<ol class="arabic simple" start="13">
+<ol class="arabic" start="13">
 <li><p id="reading-ambiguous-13"><strong>Inclusive bounds of alarm ranges</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). tcs-xtce
 follows the Element Description: outside, an inclusive bound is in
 alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt> takes a range as <tt class="docutils literal">[min,
@@ -5115,8 +5115,18 @@ given one set of inputs, of one type. Another definition of the name,
 anywhere in the SpaceSystem, is refused as unsupported; give each
 algorithm a name of its own. One definition reached many times, as a
 base container's criterion is for each container derived from it, or
-a type's alarm for each type that inherits it, is one algorithm.
-Transforms and checksums of one name share one function, as before.</p>
+a type's alarm for each type that inherits it, is one algorithm.</p>
+<p>Transforms, custom checksums, a <tt class="docutils literal">CustomStream</tt>'s
+<tt class="docutils literal">DecodingAlgorithm</tt> and an <tt class="docutils literal">InvertAlgorithm</tt> take bytes or
+seconds, whatever their definition, so one function can serve every
+definition of a name. Still, by default a second definition of the
+name of one is refused as an issue, as for the others, even one
+alike in all but where it is; a type's transform that other types
+inherit is one definition. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-names:share</span></tt>
+lets every definition of such a name share one function. A
+transform's or stream algorithm's function is named by the
+algorithm's name alone, so definitions of one name in two
+SpaceSystems are two definitions of it.</p>
 </li>
 </ol>
 </div>
@@ -6234,6 +6244,18 @@ search for a name alone, work as for names. An alias with <tt class="docutils li
 or <tt class="docutils literal">:</tt> can't be named this way. Two items of the kind referred
 to with the same alias are refused as ambiguous. Arguments, named
 within their meta-command, aren't named through aliases.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">algorithm-names</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A transform, custom checksum, <tt class="docutils literal">DecodingAlgorithm</tt> or
+<tt class="docutils literal">InvertAlgorithm</tt> whose name another element defines too is
+refused as an issue (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>): give each a name of its
+own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">share</tt></td>
+<td>Every definition of such a name is one algorithm, whose one
+function serves them all.</td>
 </tr>
 </tbody>
 </table>

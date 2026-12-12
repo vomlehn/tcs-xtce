@@ -219,6 +219,12 @@ impl<'a> Compiler<'a> {
                             pkey.rsplit('/').next().unwrap_or("")
                         ),
                     };
+                    let q = qname(&child(path, &n));
+                    let def = match &c.input_algorithm {
+                        Some(a) => format!("element {:p}", a),
+                        None => format!("element {:p}", c),
+                    };
+                    self.one_shared_definition(&q, &def, where_)?;
                     Spec::Custom(self.hook(
                         "checksum",
                         &qname(&child(path, &n)),

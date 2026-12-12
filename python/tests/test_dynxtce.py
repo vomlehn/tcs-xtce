@@ -151,6 +151,14 @@ def set_algorithms(m: Mission, calls: list) -> None:
     m.set_algorithm("Shrink", shrink)
     m.set_algorithm("Mask", lambda b: bytes(x ^ 0x5A for x in b))
     m.set_algorithm("Unmask", unmask)
+    # The demo's other definitions of the same transforms, each with a
+    # name of its own as tcs-xtce asks (ambiguous 15).
+    for k in range(2, 11):
+        m.set_algorithm(f"Expand{k}",
+                        lambda b: bytes(x for x in b for _ in "ab"))
+        m.set_algorithm(f"Shrink{k}", shrink)
+    m.set_algorithm("Mask2", lambda b: bytes(x ^ 0x5A for x in b))
+    m.set_algorithm("Unmask2", unmask)
     m.set_algorithm("Stuff",
                     lambda b: bytes([len(b)]) + b if len(b) < 256 else None)
     m.set_algorithm("Unstuff", unstuff)

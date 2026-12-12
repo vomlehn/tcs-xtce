@@ -101,6 +101,9 @@ impl Compiler<'_> {
         if let S::CustomStream(s) = st {
             // Its input is bytes of the encoded stream, which the
             // application's DecodingAlgorithm decodes; it has no frames.
+            let alg = &s.decoding_algorithm;
+            let def = format!("element {:p}", alg);
+            self.one_shared_definition(&alg.name, &def, &where_)?;
             let out = Stream {
                 key: qname(key),
                 pcm,
@@ -220,6 +223,8 @@ impl Compiler<'_> {
                      doesn't invert"
                 ));
             }
+            let def = format!("element {:p}", alg);
+            self.one_shared_definition(&alg.name, &def, &where_)?;
             out.inverter = alg.name.clone();
         }
         let s = match st {

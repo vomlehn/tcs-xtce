@@ -5,7 +5,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
-use xtce::{assert_invalid, assert_loop, compile, mission};
+use xtce::{assert_invalid, assert_loop, assert_rejected, compile, mission};
 
 /// Builds telemetry with a container F and a StreamSet.
 ///
@@ -262,4 +262,25 @@ fn stream_issues_are_never_skipped() {
     for (stream, why) in cases {
         assert_invalid(&stream_mission(&stream), why);
     }
+}
+
+#[test]
+fn a_decoding_and_an_invert_algorithm_of_one_name_are_refused() {
+    // One name, two definitions: a CustomStream's DecodingAlgorithm and
+    // a fixed stream's InvertAlgorithm (ambiguous 15).
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="C" "#,
+        r#"decodedStreamRef="S"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="I"/></CustomStream>"#,
+    );
+    let inverted = fixed(
+        r#"pattern="1ACF" patternLengthInBits="16""#,
+        r#"<AutoInvert><InvertAlgorithm name="I"/></AutoInvert>"#,
+        "",
+        64,
+    );
+    assert_rejected(
+        &stream_mission(&format!("{inverted}{custom}")),
+        "algorithm-names:reject",
+    );
 }

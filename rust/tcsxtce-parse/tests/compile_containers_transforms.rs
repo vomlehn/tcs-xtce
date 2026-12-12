@@ -9,8 +9,8 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
-    agg, assert_unsupported, compile, field, first, kind, local_names, mission,
-    node,
+    agg, assert_rejected, assert_unsupported, compile, compile_with, field,
+    first, kind, local_names, mission, node, Options,
 };
 
 // --- documents ----------------------------------------------------------
@@ -762,4 +762,83 @@ fn size_from_an_entry_of_each_copy() {
         .dyn_size()
         .expect("a dynamic size");
     assert_eq!((d.member.as_deref(), d.max), (Some("l"), 255));
+}
+
+// --- one definition of each name (ambiguous 15) ---------------------------
+
+/// Builds transform_mission with a second binary type, Blob2, whose
+/// parameter B2 follows B in P, and P's own `encoding`.
+///
+/// # Arguments
+///
+/// * `blob2`    - Blob2's attributes after its name, and its contents.
+/// * `encoding` - P's BinaryEncoding element, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn two_blobs(blob2: &str, encoding: &str) -> String {
+    let entries = concat!(
+        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="B2"/>"#,
+    );
+    transform_mission(encoding, entries, 32)
+        .replace(
+            "</ParameterTypeSet>",
+            &format!(
+                r#"<BinaryParameterType name="Blob2" {blob2}
+                </BinaryParameterType></ParameterTypeSet>"#
+            ),
+        )
+        .replace(
+            "</ParameterSet>",
+            r#"<Parameter name="B2" parameterTypeRef="Blob2"/>
+            </ParameterSet>"#,
+        )
+}
+
+/// Blob's binary data encoding, with its transforms F and T, as a second
+/// type writes it again.
+const BLOB_AGAIN: &str = concat!(
+    r#"><BinaryDataEncoding><SizeInBits><FixedValue>32</FixedValue>"#,
+    r#"</SizeInBits><FromBinaryTransformAlgorithm name="F"/>"#,
+    r#"<ToBinaryTransformAlgorithm name="T"/></BinaryDataEncoding>"#,
+);
+
+#[test]
+fn a_transform_written_again_by_a_second_type_is_refused() {
+    // One name, two definitions alike in all but where they are.
+    assert_rejected(&two_blobs(BLOB_AGAIN, ""), "algorithm-names:reject");
+}
+
+#[test]
+fn a_transform_written_again_shares_its_function_on_request() {
+    let opts = Options::resolving("algorithm-names:share");
+    let m = compile_with(&[&two_blobs(BLOB_AGAIN, "")], &opts);
+    let n = node(&m, "P");
+    let hooks: Vec<_> = n
+        .items
+        .iter()
+        .map(|it| xform(&m, it).decode.clone())
+        .collect();
+    assert_eq!(hook_name(&m, &hooks[0]), Some("F"));
+    assert_eq!(hook_name(&m, &hooks[1]), Some("F"));
+}
+
+#[test]
+fn an_inherited_transform_is_its_base_types_definition() {
+    // Blob2 inherits Blob's encoding, and with it F and T: one
+    // definition each, however many types inherit it.
+    let m = compile(&two_blobs(r#"baseType="Blob">"#, ""));
+    assert_eq!(node(&m, "P").items.len(), 2);
+}
+
+#[test]
+fn a_types_transform_named_again_by_a_container_is_refused() {
+    let encoding = concat!(
+        "<BinaryEncoding><FromBinaryTransformAlgorithm name='F'/>",
+        "<ToBinaryTransformAlgorithm name='Zip'/></BinaryEncoding>",
+    );
+    let doc = transform_mission(encoding, B_A, 32);
+    assert_rejected(&doc, "algorithm-names:reject");
 }

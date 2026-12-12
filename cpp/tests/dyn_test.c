@@ -713,6 +713,22 @@ static void set_algorithms(xtce_dyn_mission *m)
 				  NULL, 0, NULL), m, "Mask");
 	ok(xtce_dyn_set_binary_from(m, "Unmask", unmask, NULL, NULL,
 				    NULL, 0, NULL), m, "Unmask");
+	/* The demo's other definitions of the same transforms, each with a
+	 * name of its own as tcs-xtce asks (ambiguous 15). */
+	for (int k = 2; k <= 10; k++) {
+		char name[16];
+
+		snprintf(name, sizeof name, "Expand%d", k);
+		ok(xtce_dyn_set_binary_to(m, name, expand, NULL, NULL,
+					  NULL, 0, NULL), m, name);
+		snprintf(name, sizeof name, "Shrink%d", k);
+		ok(xtce_dyn_set_binary_from(m, name, shrink, NULL, NULL,
+					    NULL, 0, NULL), m, name);
+	}
+	ok(xtce_dyn_set_binary_to(m, "Mask2", mask, NULL, NULL,
+				  NULL, 0, NULL), m, "Mask2");
+	ok(xtce_dyn_set_binary_from(m, "Unmask2", unmask, NULL, NULL,
+				    NULL, 0, NULL), m, "Unmask2");
 	ok(xtce_dyn_set_binary_to(m, "Stuff", stuff, NULL, NULL,
 				  NULL, 0, NULL), m, "Stuff");
 	ok(xtce_dyn_set_binary_from(m, "Unstuff", unstuff, NULL, NULL,
