@@ -3726,10 +3726,15 @@ Custom algorithms
      them; a ``ToBinaryTransformAlgorithm``: the bytes it makes of the
      bytes, or the seconds, given (see Transform algorithms).
 
-   Inputs are the ``InputSet``'s values of the packet (integers, floats,
-   enumerations and booleans, which must be present, but for a
-   ``CustomAlarm``'s own value, see Alarms) and ``Constant``\ s, in
-   order, as doubles. The generated code has a place for each hook:
+   A criterion's, a ``CustomAlgorithm``'s and a ``CustomAlarm``'s hook is
+   given its inputs as the packet holds them, each named in snake case
+   from its ``inputName`` (or its parameter's name): an integer, a
+   float, an enumeration's value, a boolean, a string, binary data, an
+   array's elements or an aggregate, the raw value where the input asks
+   for it, and each ``Constant`` as its text. An input that may be
+   absent (one with an ``IncludeCondition``, or a ``CustomAlarm``'s own
+   value, see Alarms) says so. There is no limit on how many inputs an
+   algorithm has. The generated code has a place for each hook:
 
    .. list-table:: The algorithm hooks
       :header-rows: 1
@@ -3740,17 +3745,17 @@ Custom algorithms
         - C/C++ (``P_hook_is_even = f``)
         - Python (``HOOKS["is_even"] = f``)
       * - criterion
-        - ``fn(&[f64]) -> bool``
-        - ``bool f(xtce_pk_inputs)``
-        - ``f(inputs) -> bool``
+        - ``fn(&IsEvenInputs) -> bool``
+        - ``bool f(const P_is_even_inputs*)``
+        - ``f(**inputs) -> bool``
       * - algorithm
-        - ``fn(&[f64], &mut [f64]) -> bool``
-        - ``bool f(xtce_pk_inputs, double* out)``
-        - ``f(inputs) -> outputs or None``
+        - ``fn(&IsEvenInputs, &mut [f64]) -> bool``
+        - ``bool f(const P_is_even_inputs*, double* out)``
+        - ``f(**inputs) -> outputs or None``
       * - alarm
-        - ``fn(&[f64]) -> u8``
-        - ``int f(xtce_pk_inputs)``
-        - ``f(inputs) -> int``
+        - ``fn(&IsEvenInputs) -> u8``
+        - ``int f(const P_is_even_inputs*)``
+        - ``f(**inputs) -> int``
       * - checksum
         - ``fn(&[u8], usize, usize) -> u64``
         - ``uint64_t f(const uint8_t*, size_t, size_t)``
@@ -3779,8 +3784,14 @@ Custom algorithms
 
    A checksum hook gets the packet's bytes and the range of bits, from
    ``start`` to ``end``; an algorithm hook returns false (or None) when it
-   has no outputs. In C, ``xtce_pk_inputs`` holds ``n`` inputs in ``v``,
-   and the hooks are variables that one file defines: define
+   has no outputs. Each algorithm's inputs have a type of their own
+   (``IsEvenInputs`` in Rust, ``P_is_even_inputs`` in C), with a field
+   for each input: in Rust an ``Option`` for one that may be absent, and
+   a borrowed ``&str``, ``&[u8]``, slice or aggregate for text, binary
+   data, an array or an aggregate; in C a ``has_x`` beside an ``x`` that
+   may be absent, and a pointer with ``x_len`` for text, binary data or
+   an array. In Python each input is a keyword argument, ``None`` when
+   absent. In C the hooks are variables that one file defines: define
    ``P_HOOKS`` (``DEMO_HOOKS`` for a prefix ``demo_``) before it includes
    the generated header. Decoding or encoding a packet whose criteria or
    checksums need a hook that isn't set fails with ``NoAlgorithm``;
@@ -4014,12 +4025,10 @@ High priority
    None left.
 
 Medium priority
-   * A ``CustomAlgorithm`` with more inputs than its hook takes, an
-     input with an ``IncludeCondition`` or that is a string, binary
-     data, a time, an array or an aggregate, an input that is the raw
-     value of a calibrated one, and a constant that isn't a number; the
-     same for a ``MathOperationCalibrator``'s operands. Large: the hooks
-     change in every language.
+   * A ``MathOperationCalibrator``'s or ``MathOperation``'s operand
+     that isn't a number: a string, binary data, a time, an array, an
+     aggregate, or a constant that isn't a number. Large: XTCE's
+     operators are defined on numbers only.
 
 Low priority
    * A string type's ``SizeRangeInCharacters``. Weak evidence: the
@@ -4847,6 +4856,17 @@ Alarms, algorithms and names
     disabled context alarm disables the parameter's alarm only when it is
     the one chosen, as an empty definition; ``--resolve-open
     alarm-disabled:reached`` disables it whenever it is reached.
+15. .. _reading-ambiguous-15:
+
+    **Algorithms of one name defined in place** (`ambiguous 15`_).
+    tcs-xtce takes one definition for each name of a criterion's,
+    ``CustomAlgorithm``'s or ``CustomAlarm``'s algorithm: its function is
+    given one set of inputs, of one type. Another definition of the name,
+    anywhere in the SpaceSystem, is refused as unsupported; give each
+    algorithm a name of its own. One definition reached many times, as a
+    base container's criterion is for each container derived from it, or
+    a type's alarm for each type that inherits it, is one algorithm.
+    Transforms and checksums of one name share one function, as before.
 
 Contradictory
 -------------
@@ -5370,6 +5390,7 @@ Alarms, algorithms and names
 .. _ambiguous 12: xtce-issues.html#ambiguous-12
 .. _ambiguous 13: xtce-issues.html#ambiguous-13
 .. _ambiguous 14: xtce-issues.html#ambiguous-14
+.. _ambiguous 15: xtce-issues.html#ambiguous-15
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3

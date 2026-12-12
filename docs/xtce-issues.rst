@@ -3274,6 +3274,34 @@ Locations:
 tcs-xtce's reading: `ambiguous 14 in the manual
 <tcs-xtce.html#reading-ambiguous-14>`__.
 
+.. _ambiguous 15:
+
+Ambiguous 15: Algorithms of one name defined in place
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm may be defined where it is used: a ``CustomAlgorithm`` in a
+criterion, a ``CustomAlarm``'s ``InputAlgorithm``, a transform's or a
+checksum's algorithm. The schema keeps the names of an ``AlgorithmSet``'s
+algorithms unique in a SpaceSystem, but not those of algorithms defined in
+place, so two of them, in one SpaceSystem, may have one name. Whether they
+are then one algorithm, whose code is supplied once, or two that happen to
+share a name, nothing says; nor whether one defined in place may share a
+name with one of the ``AlgorithmSet``'s.
+
+Locations:
+
+* XTCE 1.3 schema: ``algorithmNameKey`` (line 60), whose selector (line
+  64) is ``AlgorithmSet/*`` alone; ``CustomAlgorithm`` in criteria (lines
+  1913, 5270) and in an argument's criteria (line 1659), and
+  ``CustomAlarmType``'s ``InputAlgorithm`` (line 4727), outside it.
+* XTCE 1.2 schema: the same key (line 60), selector (line 64).
+* XTCE 1.1 schema: the same key (line 61), selector (line 65).
+* XTCE 1.3, 1.2 and 1.1 specifications, 660.1-G-2 and 660.0-B-2: not yet
+  checked for this point.
+
+tcs-xtce's reading: `ambiguous 15 in the manual
+<tcs-xtce.html#reading-ambiguous-15>`__.
+
 Contradictory
 =============
 
