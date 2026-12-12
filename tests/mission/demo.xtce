@@ -5183,6 +5183,20 @@
           <Member name="Second" typeRef="PresetCountType"/>
         </MemberList>
       </AggregateArgumentType>
+      <!-- No initialValue of its own: each element starts as its type's,
+           {"First": 9, "Second": 7}. -->
+      <ArrayArgumentType name="PresetFillType" arrayTypeRef="PresetPairType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
       <ArrayArgumentType name="PresetListType" arrayTypeRef="PresetU8Type"
                          initialValue="[1, 2, 3]">
         <DimensionList>
@@ -5797,6 +5811,7 @@
           <Argument name="PresetPairOwn" argumentTypeRef="PresetPairType"
                     initialValue='{"Second": 4}'/>
           <Argument name="PresetList" argumentTypeRef="PresetListType"/>
+          <Argument name="PresetFill" argumentTypeRef="PresetFillType"/>
         </ArgumentList>
         <CommandContainer name="PresetContainer">
           <EntryList>
@@ -5810,6 +5825,7 @@
             <ArgumentRefEntry argumentRef="PresetPair"/>
             <ArgumentRefEntry argumentRef="PresetPairOwn"/>
             <ArgumentRefEntry argumentRef="PresetList"/>
+            <ArgumentRefEntry argumentRef="PresetFill"/>
           </EntryList>
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>

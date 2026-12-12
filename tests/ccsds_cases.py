@@ -72,14 +72,14 @@ def cuc_time(rng, coarse: int) -> str:
         Its seconds and fraction in hex, as the tool reads them.
     """
     top = (1 << (8 * coarse)) - 1
-    secs = rng.choice([0, 1, top, top - 1, rng.randrange(top + 1),
-                       rng.randrange(1 << 64)])
+    secs = rng.choice(
+        [0, 1, top, top - 1, rng.randrange(top + 1), rng.randrange(1 << 64)])
     f = rng.randint(1, 10)
     half = 1 << (80 - 8 * f - 1) if f < 10 else 1
-    frac = rng.choice([0, (1 << 80) - 1, half, half - 1, half + 1,
-                       rng.randrange(1 << 80),
-                       (rng.randrange(1 << (8 * f)) << (80 - 8 * f))
-                       | rng.choice([0, half, half - 1])])
+    frac = rng.choice(
+        [0, (1 << 80) - 1, half, half - 1, half + 1, rng.randrange(1 << 80),
+         (rng.randrange(1 << (8 * f)) << (80 - 8 * f))
+         | rng.choice([0, half, half - 1])])
     return f"{secs:016x} {frac:020x}"
 
 
@@ -127,9 +127,9 @@ def calendar(rng) -> str:
         # The end of a June or December, where leap seconds go.
         month, day, hour, minute = rng.choice([(6, 30), (12, 31)]) + (23, 59)
         second = rng.choice([59, 60])
-    picos = rng.choice([0, 999_999_999_999, 500_000_000_000, 499_999_999_999,
-                        10**12, rng.randrange(10**12),
-                        rng.randrange(10**6) * 10**6])
+    picos = rng.choice(
+        [0, 999_999_999_999, 500_000_000_000, 499_999_999_999, 10**12,
+         rng.randrange(10**12), rng.randrange(10**6) * 10**6])
     return f"{year} {month} {day} {hour} {minute} {second} {picos}"
 
 
@@ -246,9 +246,9 @@ def main() -> None:
         else:
             # Around the table's first change, a leap second, its expiry,
             # and anywhere.
-            s = rng.choice([5113 * 86400 + 10, 5113 * 86400 + 9, 1861920035,
-                            1861920036, 1861920037, 2192832037, 2192832036,
-                            rng.randrange(2**34)])
+            s = rng.choice(
+                [5113 * 86400 + 10, 5113 * 86400 + 9, 1861920035, 1861920036,
+                 1861920037, 2192832037, 2192832036, rng.randrange(2**34)])
             picos = rng.choice([0, 10**12 - 1, 10**12, rng.randrange(10**12)])
             out.append(f"tai_to_utc {s} {picos}")
     print("\n".join(out))

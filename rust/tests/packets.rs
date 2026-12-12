@@ -147,13 +147,20 @@ fn initial_values_are_the_defaults() {
     assert_eq!((p.preset_pair.first, p.preset_pair.second), (9, 7));
     assert_eq!((p.preset_pair_own.first, p.preset_pair_own.second), (9, 4));
     assert_eq!(p.preset_list, [1, 2, 3]);
+    // A fixed-size array whose elements have starting values starts full;
+    // one whose elements have none starts empty, to be filled.
+    assert_eq!(p.preset_fill.len(), 2);
+    for e in &p.preset_fill {
+        assert_eq!((e.first, e.second), (9, 7));
+    }
+    assert!(Samples::default().valid.is_empty());
     let bytes = p.to_bytes().unwrap();
     assert_eq!(
         &bytes[7..],
         &[
             0x05, 0x06, 0x40, 0x20, 0x00, 0x00, 0x01, 0x00, 0x04, b'a', b'b',
             0x09, b'c', 0x01, 0x00, 0xbe, 0xef, 0x09, 0x07, 0x09, 0x04, 0x01,
-            0x02, 0x03
+            0x02, 0x03, 0x09, 0x07, 0x09, 0x07
         ]
     );
 }

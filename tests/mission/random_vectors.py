@@ -321,10 +321,10 @@ def reply(rng) -> bytes:
     Returns:
         The body's bytes.
     """
-    answer = rng.choice([b"yes\0", b"yes\0", b"no\0\0", b"no\0z", b"yes!",
-                         rng.randbytes(4)])
-    code = rng.choice([b"ABC", b"ABC", b"\xc3\xa9a", b"a\xff\0",
-                       rng.randbytes(3)])
+    answer = rng.choice(
+        [b"yes\0", b"yes\0", b"no\0\0", b"no\0z", b"yes!", rng.randbytes(4)])
+    code = rng.choice(
+        [b"ABC", b"ABC", b"\xc3\xa9a", b"a\xff\0", rng.randbytes(3)])
     size = rng.choice([0, 2, 8, rng.randrange(12)])
     note = b"".join(rng.choice([b"h", b"i", b"\xc3\xa9"])
                     for _ in range(size))[: min(size, 8)]
@@ -634,9 +634,9 @@ def upload(rng) -> bytes:
 def wide_value(rng, n: int) -> int:
     """A raw field of ``n`` bits: zero, all ones, its sign bit alone (-0 or
     the most negative value), small, or random."""
-    return rng.choice([0, (1 << n) - 1, 1 << (n - 1), (1 << (n - 1)) - 1,
-                       rng.randrange(1000), rng.getrandbits(n),
-                       rng.getrandbits(n)])
+    return rng.choice(
+        [0, (1 << n) - 1, 1 << (n - 1), (1 << (n - 1)) - 1, rng.randrange(1000),
+         rng.getrandbits(n), rng.getrandbits(n)])
 
 
 def bcd_digits(rng, digits: int, width: int) -> int:
@@ -940,9 +940,9 @@ def main() -> None:
             elif apid == 320 and rng.random() < 0.8:
                 data += frame(rng)
             elif apid == 360 and rng.random() < 0.8:
-                data += bits([(4, rng.choice([7, 7, rng.randrange(16)]))
-                              if i == 1 else (4, rng.randrange(16))
-                              for i in range(4)])
+                data += bits(
+                    [(4, rng.choice([7, 7, rng.randrange(16)])) if i == 1
+                     else (4, rng.randrange(16)) for i in range(4)])
                 data += rng.randbytes(rng.choice([0, 1]))
             elif apid == 350 and rng.random() < 0.8:
                 data += probe(rng)
@@ -971,9 +971,9 @@ def main() -> None:
                 keep = whole
             elif apid == 390 and rng.random() < 0.9:
                 # A calibration context mode, mostly 1 or 2, and the flag.
-                data += bits([(8, rng.choice([1, 2, 2, rng.randrange(256)])),
-                              (1, rng.randrange(2)),
-                              (16, rng.randrange(1 << 16))])
+                data += bits(
+                    [(8, rng.choice([1, 2, 2, rng.randrange(256)])),
+                     (1, rng.randrange(2)), (16, rng.randrange(1 << 16))])
             elif apid == 395 and rng.random() < 0.9:
                 # Steps beyond 40 fail without extrapolation, now and then.
                 steps = rng.choice([rng.randrange(41), rng.randrange(256)])
@@ -1074,8 +1074,8 @@ def main() -> None:
                 data += rng.randbytes(5)
             elif apid == 589 and rng.random() < 0.9:
                 # WideRawCal's 96-bit raw value about 2^64, then WideRawHigh.
-                raw = rng.choice([1 << 64, 1 << 63, (1 << 64) - 1,
-                                  rng.getrandbits(96)])
+                raw = rng.choice(
+                    [1 << 64, 1 << 63, (1 << 64) - 1, rng.getrandbits(96)])
                 data += raw.to_bytes(12, "big") + bytes([7])
                 # WideRawSigned's signed 136-bit raw value about -2^128,
                 # then WideRawLow.
@@ -1139,10 +1139,10 @@ def main() -> None:
             kind = "tm"
         else:
             data = header(rng, 1, rng.choice([300, 301, 302]))
-            opcode = rng.choice([1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12,
-                                 12, 13, 13, 14, 15, 16, 17, 17, 18, 18, 19, 19,
-                                 20, 20, 21, 21, 22, 22, 24, 24,
-                                 rng.randrange(256)])
+            opcode = rng.choice(
+                [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12, 12, 13, 13, 14,
+                 15, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 24, 24,
+                 rng.randrange(256)])
             data += bytes([opcode])
             if opcode == 24 and rng.random() < 0.8:
                 # Beacon: Beats, then a 76-bit pattern Beats times, 4 bits
@@ -1152,8 +1152,8 @@ def main() -> None:
                 for i in range(n):
                     if i:
                         val, nbits = val << 4, nbits + 4
-                    beat = rng.choice([0x123456789ABCDEF0123,
-                                       rng.getrandbits(76)])
+                    beat = rng.choice(
+                        [0x123456789ABCDEF0123, rng.getrandbits(76)])
                     val, nbits = (val << 76) | beat, nbits + 76
                 val, nbits = (val << 8) | rng.randrange(256), nbits + 8
                 data += val.to_bytes((nbits + 7) // 8, "big")
@@ -1194,8 +1194,8 @@ def main() -> None:
             elif opcode == 22 and rng.random() < 0.9:
                 # Tailed: data, mostly whole bytes, and a float.
                 data += rng.randbytes(rng.choice([0, 1, 3, 4, 9]))
-                data += rng.choice([bytes.fromhex("3fc00000"),
-                                    rng.randbytes(4)])
+                data += rng.choice(
+                    [bytes.fromhex("3fc00000"), rng.randbytes(4)])
             elif opcode == 20 and rng.random() < 0.9:
                 # Forward: a SetMode command, its length mostly right.
                 data += (bytes.fromhex("112cc000")

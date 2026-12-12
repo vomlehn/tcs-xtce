@@ -236,12 +236,37 @@ fn fits(items: Vec<Item<'_>>, rest: &[Item<'_>], rem: isize) -> bool {
             Doc::Nest(_, x) | Doc::AlignPlus(_, x) => {
                 items.push(item(ind, mode, x));
             }
+            // What follows can break right after a parenthesis that
+            // opens, as its hanging layout does, so in break mode that is
+            // its next break; a subscript's or a display's bracket is
+            // looked through aligned, as it is rarely broken after.
             Doc::Choose(a, h) => {
-                items.push(item(ind, mode, a.as_deref().unwrap_or(h)));
+                let d = if mode == Mode::Break && opens_paren(h) {
+                    h
+                } else {
+                    a.as_deref().unwrap_or(h)
+                };
+                items.push(item(ind, mode, d));
             }
         }
     }
     false
+}
+
+/// Says whether a bracket's layout opens with a parenthesis.
+///
+/// # Arguments
+///
+/// * `d` - The layout, starting with the bracket's opener.
+///
+/// # Returns
+///
+/// Whether its opener is `(`.
+fn opens_paren(d: &Doc) -> bool {
+    let Doc::Cat(v) = d else {
+        return false;
+    };
+    matches!(v.first(), Some(Doc::Text(t)) if t == "(")
 }
 
 /// Takes text from the room left on a line, for [`fits`].
@@ -578,15 +603,16 @@ fn measure(doc: &Doc, col: usize, ind: usize, tail: usize) -> Measure {
     let text = format!("{}{}", " ".repeat(col), render_stack(stack, col));
     let lines: Vec<&str> = text.split('\n').collect();
     let hung = lines[..lines.len() - 1].iter().filter(|x| hangs(x)).count();
-    // A first continuation line that starts right of a later one: the
-    // first break is inside an inner bracket, a staircase.
+    // A first continuation line that starts right of a later one, or
+    // right of the column just past the layout's own opening bracket:
+    // the first break is inside an inner bracket, a staircase.
     let cols: Vec<usize> = lines[1..]
         .iter()
         .map(|x| x.len() - x.trim_start_matches(' ').len())
         .collect();
-    let deep = usize::from(
-        cols.len() > 1 && cols[0] > *cols[1..].iter().min().unwrap_or(&0),
-    );
+    let deep = usize::from(cols.first().is_some_and(|&c| {
+        c > col + 1 || cols[1..].iter().any(|&later| later < c)
+    }));
     let widest = lines.iter().map(|x| pystr::len(x)).max().unwrap_or(0);
     (lines.len(), widest, hung, deep)
 }

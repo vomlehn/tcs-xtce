@@ -4280,9 +4280,15 @@ precedence over its aggregate type's JSON, and a parameter's or
 argument's own over both, for the members it gives. An array type's
 <tt class="docutils literal">initialValue</tt> makes its element type's ignored; without one, each
 element of a run-time codec <tt class="docutils literal">Store</tt>'s array starts with its element
-type's. A generated struct's or class's array starts empty unless it
-has an <tt class="docutils literal">initialValue</tt>. One of binary data or an array whose size
-varies is unsupported.</p>
+type's, and an element whose type has none starts unset, which
+<tt class="docutils literal">pack</tt> refuses with <tt class="docutils literal">Unset</tt>. A generated struct's or class's array of a fixed
+size likewise starts with every element its element type's, where
+its elements have starting values (their type's <tt class="docutils literal">initialValue</tt>, or
+a member's of an aggregate); where they have none, it starts empty,
+so that encoding it before the program fills it fails with
+<tt class="docutils literal">BadSize</tt> rather than sending zeros. An array whose size varies
+starts empty unless it has an <tt class="docutils literal">initialValue</tt>. One of binary data
+or an array whose size varies is unsupported.</p>
 <p class="last">A field that an <tt class="docutils literal">IncludeCondition</tt> makes optional still starts
 absent. The demo's <tt class="docutils literal">Preset</tt> command has an argument of each kind
 with one.</p>

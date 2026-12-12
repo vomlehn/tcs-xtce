@@ -493,6 +493,13 @@ int main(void) {
 		      pre.preset_list.data[0] == 1 &&
 		      pre.preset_list.data[1] == 2 &&
 		      pre.preset_list.data[2] == 3);
+		/* A fixed-size array whose elements have starting values
+		 * starts full. */
+		CHECK(pre.preset_fill.len == 2 &&
+		      pre.preset_fill.data[0].first == 9 &&
+		      pre.preset_fill.data[0].second == 7 &&
+		      pre.preset_fill.data[1].first == 9 &&
+		      pre.preset_fill.data[1].second == 7);
 		CHECK(pre.preset_name.len == 4 &&
 		      memcmp(pre.preset_name.data, "ab\tc", 4) == 0);
 		CHECK(memcmp(pre.preset_tag.data, "\x00\xbe\xef", 3) == 0);
@@ -500,7 +507,14 @@ int main(void) {
 		t = xtce_pk_text_init(hex, sizeof hex);
 		xtce_pk_text_bytes(&t, buf + 7, len - 7);
 		CHECK(strcmp(hex, "0x050640200000010004616209630100beef0907"
-				  "0904010203") == 0);
+				  "090401020309070907") == 0);
+	}
+
+	/* One whose elements have no starting values starts empty. */
+	{
+		static demo_Samples sam;
+		demo_Samples_init(&sam);
+		CHECK(sam.valid.len == 0);
 	}
 
 	/* Commands. */

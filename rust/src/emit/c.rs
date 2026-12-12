@@ -35,16 +35,16 @@ use super::codec_plan::{
 };
 use super::common::{
     binary_cap, chars_outside, check_unused, checks_hooks, checksum_mask,
-    doc_header, empty, eng_bounds, field_range, flt, header_lines, hex_items,
-    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
-    int_width, invertible, items_hooks, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    patched_at, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, region, rounding, seek_call, site_level_summary, site_state,
-    size_args, str_cap, stream_doc, stream_fn, string_spec, takes_inputs,
-    terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole, IntWidth,
-    Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    doc_header, empty, eng_bounds, field_range, fixed_array, flt, header_lines,
+    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
+    int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
+    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
+    num_lit, patched_at, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, rounding, seek_call, site_level_summary,
+    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    takes_inputs, terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole,
+    IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -838,6 +838,26 @@ impl<'m> Cx<'m> {
             }
         }
         let Some(v) = v else {
+            // A fixed-size array whose elements have starting values starts
+            // full, each element with its type's starting value.
+            if let (Encoding::Array(a), true) = (&vt.enc, fixed_array(vt)) {
+                let Count::Int(n) = a.count else {
+                    unreachable!("a fixed count")
+                };
+                out.push(format!("{x}.len = {n};"));
+                let mut each = Vec::new();
+                self.initial(
+                    &a.elem,
+                    a.elem.initial.as_ref(),
+                    &format!("{x}.data[i]"),
+                    &mut each,
+                );
+                if !each.is_empty() {
+                    out.push(format!("for (size_t i = 0; i < {n}; i++) {{"));
+                    out.extend(each.into_iter().map(|e| format!("\t{e}")));
+                    out.push("}".into());
+                }
+            }
             return;
         };
         match vt.kind.as_str() {

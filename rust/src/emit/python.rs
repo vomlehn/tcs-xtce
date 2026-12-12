@@ -24,11 +24,11 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
-    checksum_mask, copy_struct, doc_header, eng_bounds, field_range, flt,
-    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    monitor_summary, notes, num_str, patched_at, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, region, rounding, seek_call,
+    checksum_mask, copy_struct, doc_header, eng_bounds, field_range,
+    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
+    invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, region, rounding, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
     stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
     IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
@@ -178,7 +178,8 @@ pub fn field_type(vt: &VType) -> String {
 ///
 /// The expression: the initialValue, or zero, empty or the enumeration's
 /// value 0, and a `dataclasses.field` factory for an array or an
-/// aggregate.
+/// aggregate; a fixed-size array whose elements have starting values
+/// starts full, each element its type's starting value.
 fn default(vt: &VType, initial: Option<&Lit>) -> String {
     let k = vt.kind.as_str();
     if let Some(v) = initial {
@@ -191,6 +192,13 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
         );
     }
     match k {
+        // A fixed-size array whose elements have starting values starts full,
+        // each element with its type's starting value, a new one for each;
+        // any other starts empty.
+        "array" if fixed_array(vt) => format!(
+            "dataclasses.field(default_factory=lambda: {})",
+            start_value(vt, None)
+        ),
         "array" => "dataclasses.field(default_factory=list)".into(),
         "aggregate" => {
             format!("dataclasses.field(default_factory={})", ident(vt))
@@ -242,7 +250,16 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
         }
         (_, Some(v)) => literal(vt, v),
         (_, None) => match vt.kind.as_str() {
-            "array" => "[]".into(),
+            "array" => match &vt.enc {
+                Encoding::Array(a) => match a.count {
+                    Count::Int(n) if fixed_array(vt) => format!(
+                        "[{} for _ in range({n})]",
+                        start_value(&a.elem, a.elem.initial.as_ref())
+                    ),
+                    _ => "[]".into(),
+                },
+                _ => "[]".into(),
+            },
             "aggregate" => format!("{}()", ident(vt)),
             _ => default(vt, None),
         },

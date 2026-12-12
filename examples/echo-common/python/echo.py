@@ -197,11 +197,9 @@ def space_system(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    p = (new(space_system).attr("shortDescription",
-                                v.short_description).attr("name",
-                                                          v.name).attr(
-             "type", v.system_type).attr("assetType",
-                                         v.asset_type).attr(
+    p = (new(space_system).attr("shortDescription", v.short_description).attr(
+             "name", v.name).attr("type", v.system_type).attr(
+             "assetType", v.asset_type).attr(
              "operationalStatus", v.operational_status).attr(
              "xml:base", v.xml_base).text_child("LongDescription",
                                                 v.long_description))
@@ -224,10 +222,8 @@ def header(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    return (new(header).attr("version", v.version).attr(
-                "date", v.date).attr(
-                "classification",
-                v.classification).attr(
+    return (new(header).attr("version", v.version).attr("date", v.date).attr(
+                "classification", v.classification).attr(
                 "classificationInstructions",
                 v.classification_instructions).attr("validationStatus",
                                                     v.validation_status))
@@ -304,10 +300,9 @@ def unit(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    return (new(unit).attr("power", v.power).attr("factor",
-                                                  v.factor).attr(
-                "description", v.description).attr("form",
-                                                   v.form).set_text(v.value))
+    return (new(unit).attr("power", v.power).attr("factor", v.factor).attr(
+                "description", v.description).attr("form", v.form).set_text(
+                v.value))
 
 
 def encoding(p: Piece, choice: Any, c: Any) -> Piece:
@@ -345,8 +340,7 @@ def integer_type(v: Any, c: Any) -> Piece:
         The element's piece.
     """
     p = (
-        new(integer_type).attr("shortDescription",
-                               v.short_description).attr(
+        new(integer_type).attr("shortDescription", v.short_description).attr(
             "name", v.name).attr("baseType", v.base_type).attr(
             "initialValue", v.initial_value).attr("sizeInBits",
                                                   v.size_in_bits).attr(
@@ -367,11 +361,9 @@ def float_type(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    p = (new(float_type).attr("shortDescription",
-                              v.short_description).attr("name",
-                                                        v.name).attr(
-             "baseType", v.base_type).attr("initialValue",
-                                           v.initial_value).attr(
+    p = (new(float_type).attr("shortDescription", v.short_description).attr(
+             "name", v.name).attr("baseType", v.base_type).attr(
+             "initialValue", v.initial_value).attr(
              "sizeInBits", v.size_in_bits).text_child("LongDescription",
                                                       v.long_description))
     if v.unit_set is not None:
@@ -389,11 +381,11 @@ def enumerated_type(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    p = (new(enumerated_type).attr("shortDescription",
-                                   v.short_description).attr(
-             "name", v.name).attr("baseType", v.base_type).attr(
-             "initialValue", v.initial_value).text_child("LongDescription",
-                                                         v.long_description))
+    p = (
+        new(enumerated_type).attr("shortDescription", v.short_description).attr(
+            "name", v.name).attr("baseType", v.base_type).attr(
+            "initialValue", v.initial_value).text_child("LongDescription",
+                                                        v.long_description))
     if v.unit_set is not None:
         p.child("UnitSet", c.child(v.unit_set, units))
     p = encoding(p, v.choice, c)
@@ -410,12 +402,10 @@ def integer_encoding(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    return (
-        new(integer_encoding).attr("bitOrder", v.bit_order).attr(
-            "byteOrder", v.byte_order).attr("encoding",
-                                            v.encoding).attr(
-            "sizeInBits", v.size_in_bits).attr("changeThreshold",
-                                               v.change_threshold))
+    return (new(integer_encoding).attr("bitOrder", v.bit_order).attr(
+                "byteOrder", v.byte_order).attr("encoding", v.encoding).attr(
+                "sizeInBits", v.size_in_bits).attr("changeThreshold",
+                                                   v.change_threshold))
 
 
 def float_encoding(v: Any, c: Any) -> Piece:
@@ -429,8 +419,7 @@ def float_encoding(v: Any, c: Any) -> Piece:
         The element's piece.
     """
     return (new(float_encoding).attr("bitOrder", v.bit_order).attr(
-                "byteOrder", v.byte_order).attr("encoding",
-                                                v.encoding).attr(
+                "byteOrder", v.byte_order).attr("encoding", v.encoding).attr(
                 "sizeInBits", v.size_in_bits).attr("changeThreshold",
                                                    v.change_threshold))
 
@@ -498,12 +487,11 @@ def parameter(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    p = (new(parameter).attr("shortDescription",
-                             v.short_description).attr(
-             "name", v.name).attr("parameterTypeRef",
-                                  v.parameter_type_ref).attr(
-             "initialValue", v.initial_value).text_child("LongDescription",
-                                                         v.long_description))
+    p = (
+        new(parameter).attr("shortDescription", v.short_description).attr(
+            "name", v.name).attr("parameterTypeRef", v.parameter_type_ref).attr(
+            "initialValue", v.initial_value).text_child("LongDescription",
+                                                        v.long_description))
     if v.parameter_properties is not None:
         p.child("ParameterProperties",
                 c.child(v.parameter_properties, properties))
@@ -550,10 +538,8 @@ def container(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    p = (new(container).attr("shortDescription",
-                             v.short_description).attr("name",
-                                                       v.name).attr(
-             "abstract", v.abstract).attr(
+    p = (new(container).attr("shortDescription", v.short_description).attr(
+             "name", v.name).attr("abstract", v.abstract).attr(
              "idlePattern", v.idle_pattern).text_child("LongDescription",
                                                        v.long_description))
     return p.child("EntryList", c.child(v.entry_list, entries))
@@ -590,9 +576,8 @@ def entry(v: Any, c: Any) -> Piece:
     Returns:
         The element's piece.
     """
-    return (new(entry).attr("shortDescription",
-                            v.short_description).attr("parameterRef",
-                                                      v.parameter_ref))
+    return (new(entry).attr("shortDescription", v.short_description).attr(
+                "parameterRef", v.parameter_ref))
 
 
 def document(root: Piece) -> str:

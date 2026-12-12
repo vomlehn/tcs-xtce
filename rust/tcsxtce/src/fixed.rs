@@ -96,6 +96,23 @@ impl<T, const N: usize> FixedVec<T, N> {
 }
 
 impl<T: Clone, const N: usize> FixedVec<T, N> {
+    /// Makes a full vector: `N` copies of `v`, as a fixed-size array
+    /// starts with its element type's starting value.
+    ///
+    /// # Arguments
+    ///
+    /// * `v` - The value of every element.
+    ///
+    /// # Returns
+    ///
+    /// The vector, holding `N` values.
+    pub fn filled(v: T) -> Self {
+        Self {
+            len: N,
+            data: core::array::from_fn(|_| v.clone()),
+        }
+    }
+
     /// Appends a copy of each of `values`; on failure the vector is unchanged.
     ///
     /// # Arguments

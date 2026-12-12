@@ -172,11 +172,20 @@ class PacketTests(unittest.TestCase):
              p.preset_pair_own.second, p.preset_list),
             (5, 6, 2.5, "Nominal", "ab\tc", True, b"\x00\xbe\xef", 9, 7, 9, 4,
              [1, 2, 3]))
-        self.assertEqual(bytes(p.to_bytes()[7:]).hex(),
-                         "050640200000010004616209630100beef09070904010203")
+        self.assertEqual(
+            bytes(p.to_bytes()[7:]).hex(),
+            "050640200000010004616209630100beef0907090401020309070907")
         # Each object gets lists and members of its own.
         p.preset_list.append(4)
         self.assertEqual(demo.Preset().preset_list, [1, 2, 3])
+        # A fixed-size array whose elements have starting values starts
+        # full, each element an object of its own; one whose elements
+        # have none starts empty, to be filled.
+        self.assertEqual([(e.first, e.second) for e in p.preset_fill],
+                         [(9, 7), (9, 7)])
+        p.preset_fill[0].first = 1
+        self.assertEqual(p.preset_fill[1].first, 9)
+        self.assertEqual(demo.Samples().valid, [])
 
     def test_packet_length_field(self):
         # The CCSDS length is an ordinary field: encoding writes what the
@@ -291,8 +300,8 @@ class PacketTests(unittest.TestCase):
         # Aggregates are not shared between instances.
         self.assertIsNot(demo.Targets().start, demo.Targets().start)
 
-        g = demo.Goto(waypoint=demo.WaypointType(north=1.5, east=2.0,
-                                                 hold=True))
+        g = demo.Goto(
+            waypoint=demo.WaypointType(north=1.5, east=2.0, hold=True))
         self.assertEqual(demo.Goto.decode(g.to_bytes()), g)
 
     def test_calibrated_integers_and_sizes_from_the_packet_length(self):
@@ -330,10 +339,9 @@ class PacketTests(unittest.TestCase):
         self.assertEqual((cm.exception.kind, cm.exception.what),
                          ("Truncated", ("/Demo/Log",)))
         # LogCount's ValidRange allows 6 records.
-        self.assertEqual(
-            self.kind(dataclasses.replace(log,
-                                          log_record=[demo.LogRecord()] * 7)),
-            "BadSize")
+        self.assertEqual(self.kind(dataclasses.replace(
+                                       log, log_record=[demo.LogRecord()] * 7)),
+                         "BadSize")
 
     def test_a_repeat_count_of_zero_is_refused(self):
         # XTCE: a RepeatEntry Count "must be positive".

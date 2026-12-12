@@ -310,8 +310,8 @@ class DynamicTest(unittest.TestCase):
                     if w == "none":
                         self.assertIsNone(x, v)
                     else:
-                        self.assertTrue(math.isclose(x, number(w),
-                                                     rel_tol=1e-15), v)
+                        self.assertTrue(
+                            math.isclose(x, number(w), rel_tol=1e-15), v)
             matched += 1
         self.assertGreater(matched, 290)
         self.assertTrue(self.calls, "Unmask, a function with state")
@@ -407,8 +407,8 @@ class DynamicTest(unittest.TestCase):
         for i in range(2):
             self.assertEqual(required("/Demo/SetManyLimits",
                                       f"LimitsContainer[{i}].LimitKind"), 7)
-        self.assertIsNone(required("/Demo/SetManyLimits",
-                                   "LimitsContainer[0].Lo"))
+        self.assertIsNone(
+            required("/Demo/SetManyLimits", "LimitsContainer[0].Lo"))
         self.assertEqual(required("/Demo/SetLimits", "LimitKind"), 7)
         self.assertIsNone(required("/Demo/SetLimits", "Lo"))
         self.assertEqual(required("/Demo/SetMode", "APID"), 0x12c)
@@ -585,8 +585,8 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "another type"):
             m.decode(mode, bytes([0]), space=space)
         other = Mission([(MISSION / "demo.xtce").read_bytes()])
-        foreign = other.value_space(other.parameter_type(other.top,
-                                                         "/Demo/ProbesType"))
+        foreign = other.value_space(
+            other.parameter_type(other.top, "/Demo/ProbesType"))
         with self.assertRaises(ValueError):
             m.encode(probes, [1, 2, 3, 4, 5, 6], space=foreign)
         with self.assertRaises(ValueError):
