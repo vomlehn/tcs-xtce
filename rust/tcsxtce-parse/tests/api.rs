@@ -1825,12 +1825,14 @@ fn a_string_has_the_characters_its_size_range_allows() {
         assert_eq!(pack(&m, cmd, &store).unwrap(), packet(s), "{s}");
         m.unpack(cmd, &packet(s), &mut scratch).unwrap();
     }
-    // Too few, and too many in only ten bytes.
+    // Too few, and too many in only ten bytes: refused as soon as they
+    // are set, as a number outside its valid range is, not only when
+    // packed.
     for s in ["a", "ééééé"] {
         let mut store = m.store();
-        store.set(slot, Datum::Str(s)).unwrap();
-        let e = pack(&m, cmd, &store).unwrap_err();
-        assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
+        let e = store.set(slot, Datum::Str(s)).unwrap_err();
+        assert_eq!(e, SetError::OutOfRange, "{s}");
+        assert!(e.to_string().contains("number of characters"), "{e}");
         let e = m.unpack(cmd, &packet(s), &mut scratch).unwrap_err();
         assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
     }

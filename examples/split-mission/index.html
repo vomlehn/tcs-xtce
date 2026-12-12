@@ -584,7 +584,7 @@ set digest: the stream's matches
 decode at 16: 23 bytes -&gt; Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=1, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=1, battery=28.5, motor_temp=41.25, left_turns=120, right_turns=118}
 decode at 39: 14 bytes -&gt; Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, ccsds_length=7, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
 decode at 53: 23 bytes -&gt; Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=3, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=3, battery=27.75, motor_temp=38.5, left_turns=0, right_turns=3}
-encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=4, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=4, battery=27.5, motor_temp=30.0, left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range or encoding)
+encode Hk{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=4, ccsds_length=16, pus_version=2, pus_time_ref=0, pus_counter=4, battery=27.5, motor_temp=30.0, left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
 split-mission: Rust, C, C++ and Python output identical
 </pre>
 <p><a class="reference internal" href="#makefile-targets">Makefile targets</a> lists the other targets.</p>

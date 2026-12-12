@@ -336,7 +336,11 @@ fn arrays_and_sizes_from_other_fields() {
     s.label_size = 11; // beyond its ValidRange, which bounds the label
     assert_eq!(
         bad(&s),
-        Err("value of LabelSize is outside its valid range or encoding".into())
+        Err(
+            "value of LabelSize is outside its valid range, its encoding or \
+             its allowed number of characters"
+                .into()
+        )
     );
     s.label_size = 4;
     s.label_ = "abcde".into();

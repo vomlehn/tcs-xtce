@@ -1415,7 +1415,9 @@ formats the message.
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
        ``ValidRange`` (or an argument's ``ValidRangeSet``; `contradictory 34`_),
-       or a binary value is too short
+       or a binary value is too short, or a string has fewer or more
+       characters than its ``SizeRangeInCharacters`` allows (under
+       ``--resolve-open size-range:characters``)
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -2314,7 +2316,7 @@ documents, records three packets after it, and decodes them again as a
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
    decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range or encoding)
+   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
 
 See the `split-mission README <../examples/split-mission/index.html>`__
 for more.
