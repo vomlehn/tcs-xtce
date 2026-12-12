@@ -404,6 +404,13 @@ custom checksums and transforms are set with
 <tt class="docutils literal">Algorithm</tt> of the kind its use needs: any closure of the signature
 the generated code's <tt class="docutils literal">hooks</tt> module takes, so that it can carry what
 it needs, as a C function and its context or a Python callable does.
+A criterion's, <tt class="docutils literal">CustomAlgorithm</tt>'s or <tt class="docutils literal">CustomAlarm</tt>'s closure takes
+<tt class="docutils literal">&amp;Inputs</tt> in place of the generated inputs struct, since the run-time
+codec has no type per algorithm: each input by name, as a <tt class="docutils literal">Datum</tt>,
+with <tt class="docutils literal">InputView</tt> reaching an array's elements and an aggregate's
+members. C reads the same through <tt class="docutils literal">xtce_dyn_inputs_*</tt> and
+<tt class="docutils literal">xtce_dyn_input_*</tt>, each returning a result; Python's callable gets
+keyword arguments, a list for an array and a dict for an aggregate.
 Where the runtime takes a plain function pointer, the codec passes an
 adapter that calls the closure installed for that one call;
 <tt class="docutils literal"><span class="pre">Mission::algorithms</span></tt> lists them, and a packet that needs one not

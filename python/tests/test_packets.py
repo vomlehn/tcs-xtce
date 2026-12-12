@@ -863,7 +863,7 @@ class HookTests(unittest.TestCase):
             self.assertEqual(cm.exception.kind, "NoAlgorithm")
 
     def test_supplied(self):
-        demo.HOOKS.update(is_even=lambda v: v[0] % 2 == 0,
+        demo.HOOKS.update(is_even=lambda hk_a: hk_a % 2 == 0,
                           twice=lambda d, a, b: 2 * sum(d[a // 8:b // 8]))
         p = demo.Hooked.decode(self.DATA)
         self.assertEqual((p.hk_a, p.hk_c, p.hk_b), (100, 3, 7))
@@ -871,7 +871,7 @@ class HookTests(unittest.TestCase):
         # Alarms and algorithms without their functions give nothing.
         self.assertEqual(p.alarms(), [("hk_a", AlarmLevel.NORMAL)])
         self.assertEqual(p.algorithms(), [("hk_min", None), ("hk_max", None)])
-        demo.HOOKS.update(bands=lambda v: 9, min_max=lambda v: None)
+        demo.HOOKS.update(bands=lambda a: 9, min_max=lambda **_: None)
         self.assertEqual(p.alarms(), [("hk_a", AlarmLevel.SEVERE)])
         self.assertEqual(p.algorithms(), [("hk_min", None), ("hk_max", None)])
 

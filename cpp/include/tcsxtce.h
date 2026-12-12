@@ -3641,36 +3641,10 @@ typedef double xtce_doubles_[];
 				    sizeof(double)})
 #endif
 
-/* The most inputs of a custom algorithm that xtce_pk_inputs keeps. */
-#define XTCE_PK_MAX_INPUTS 32
-
-/* The inputs of a custom algorithm, for the functions the application
- * supplies (see the generated header's hooks). */
-typedef struct xtce_pk_inputs {
-	/* How many inputs there are; only the first XTCE_PK_MAX_INPUTS are
-	 * kept. */
-	size_t n;
-	/* The inputs, zeros after them. */
-	double v[XTCE_PK_MAX_INPUTS];
-} xtce_pk_inputs;
-
-/** Makes the inputs of a custom algorithm; called as (n, ...), with `n`
- * doubles after `n`.
- *
- * @param args  `n`, then the inputs.
- * @return      The inputs. */
-xtce_pk_inputs xtce_pk_inputs_of(xtce_doubles_ref args);
-#define xtce_pk_inputs_of(...) xtce_pk_inputs_of(XTCE_DOUBLES_(__VA_ARGS__))
-
-/* A CustomAlgorithm criterion: whether it holds. */
-typedef bool (*xtce_pk_criterion_fn)(xtce_pk_inputs in);
-
-/* A CustomAlgorithm of an AlgorithmSet: stores its outputs in `out` and
- * returns true, or returns false when it gives none. */
-typedef bool (*xtce_pk_algorithm_fn)(xtce_pk_inputs in, double* out);
-
-/* A CustomAlarm: the level, XTCE_PK_NORMAL to XTCE_PK_SEVERE. */
-typedef int (*xtce_pk_alarm_fn)(xtce_pk_inputs in);
+/* The functions the application supplies for a mission's custom
+ * criteria, CustomAlgorithms and CustomAlarms are of types each generated
+ * header declares, one for each algorithm, given a struct of its typed
+ * inputs (see the generated header's hooks). */
 
 /* --- alarms ------------------------------------------------------------- */
 
@@ -12668,6 +12642,10 @@ typedef struct xtce_dyn_monitor xtce_dyn_monitor;
 typedef struct xtce_dyn_deframer xtce_dyn_deframer;
 /* Storage for encoding and decoding lone values of one type. */
 typedef struct xtce_dyn_value_space xtce_dyn_value_space;
+/* The inputs of a custom algorithm, as its function is given them: valid
+ * only during the call, and read with the xtce_dyn_inputs_ and
+ * xtce_dyn_input_ functions. */
+typedef struct xtce_dyn_inputs xtce_dyn_inputs;
 
 /* A SpaceSystem of a mission. */
 typedef struct xtce_dyn_space {
@@ -12906,6 +12884,8 @@ typedef struct xtce_dyn_result {
 /* A --match-implementation value given to xtce_dyn_mission_read_match
  * isn't known, or names a departure the --resolve-open value names too. */
 #define XTCE_DYN_ERROR_MATCH 37
+/* An xtce_dyn_input whose `depth` is more than XTCE_DYN_INPUT_DEPTH. */
+#define XTCE_DYN_ERROR_INPUT_DEPTH 38
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -13480,34 +13460,154 @@ size_t xtce_dyn_unsupported(const xtce_dyn_mission* m, xtce_bytes_mut buf);
  * @param ctx  The context. */
 typedef void (*xtce_dyn_free_fn)(void* ctx);
 
-/** A boolean MathAlgorithm of a criterion.
+/* The most steps an xtce_dyn_input takes into an input. */
+#define XTCE_DYN_INPUT_DEPTH 16
+
+/* Where a value is among a custom algorithm's inputs: an input, or an
+ * element or member inside it. It holds no pointer, so it can be kept and
+ * used for each call's inputs. */
+typedef struct xtce_dyn_input {
+	/* The input's place, from 0, in its InputSet's order. */
+	size_t index;
+	/* How many of `steps` are taken. */
+	size_t depth;
+	/* Each step: the place, from 0, of an array's element (in encoding
+	 * order) or an aggregate's member (in its type's order). */
+	size_t steps[XTCE_DYN_INPUT_DEPTH];
+} xtce_dyn_input;
+
+/** A custom algorithm's criterion.
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @param n       How many.
  * @return        Whether they meet it. */
-typedef bool (*xtce_dyn_criterion_fn)(void* ctx, const double* inputs,
-				      size_t n);
+typedef bool (*xtce_dyn_criterion_fn)(void* ctx,
+				      const xtce_dyn_inputs* inputs);
 
-/** A MathAlgorithm of several outputs.
+/** A CustomAlgorithm of several outputs.
  *
  * @param ctx      The context.
  * @param inputs   The inputs.
- * @param n        How many.
  * @param outputs  Where the outputs go.
  * @param m        How many.
  * @return         Whether it could make them. */
-typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const double* inputs,
-				    size_t n, double* outputs, size_t m);
+typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const xtce_dyn_inputs* inputs,
+				    double* outputs, size_t m);
 
-/** An alarm's algorithm.
+/** A CustomAlarm's algorithm.
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @param n       How many.
  * @return        Their xtce_pk_level. */
-typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx, const double* inputs,
-				     size_t n);
+typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx,
+				     const xtce_dyn_inputs* inputs);
+
+/** Gives how many inputs a custom algorithm has.
+ *
+ * @param inputs  The inputs its function was given.
+ * @return        The number, absent ones included. */
+size_t xtce_dyn_inputs_len(const xtce_dyn_inputs* inputs);
+
+/** Gives the name of one of a custom algorithm's inputs: its inputName,
+ * else the name of the parameter, argument or constant it is.
+ *
+ * @param inputs  The inputs its function was given.
+ * @param index   The input's place, from 0.
+ * @param out     Where the name goes, as UTF-8 that is not NUL-terminated,
+ *                valid while the mission lives; empty if there is none.
+ * @param has     Where whether there is such an input goes, or NULL.
+ * @return        Success. */
+xtce_dyn_result xtce_dyn_inputs_name(const xtce_dyn_inputs* inputs,
+				     size_t index, xtce_bytes_ref* out,
+				     bool* has);
+
+/** Finds one of a custom algorithm's inputs by its name.
+ *
+ * @param inputs  The inputs its function was given.
+ * @param name    The name, as xtce_dyn_inputs_name gives it.
+ * @param out     Where the input's place goes; 0 if there is none.
+ * @param has     Where whether there is such an input goes, or NULL.
+ * @return        Success, or XTCE_DYN_STATUS_ARGUMENT with
+ *                XTCE_DYN_ERROR_BAD_NAME for a NULL or non-UTF-8 name. */
+xtce_dyn_result xtce_dyn_inputs_index(const xtce_dyn_inputs* inputs,
+				      const char* name, size_t* out,
+				      bool* has);
+
+/** Makes the place of one of a custom algorithm's inputs, as a whole.
+ *
+ * @param index  The input's place, from 0.
+ * @return       The place, with no steps into it. */
+xtce_dyn_input xtce_dyn_input_at(size_t index);
+
+/** Makes the place of an element or member inside a value among a custom
+ * algorithm's inputs.
+ *
+ * @param at   The value's place.
+ * @param k    The place, from 0, of an array's element (in encoding
+ *             order) or an aggregate's member (in its type's order).
+ * @param out  Where the new place goes; `at` itself on failure.
+ * @return     Success, or XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_INPUT_DEPTH if `at` already takes
+ *             XTCE_DYN_INPUT_DEPTH steps. */
+xtce_dyn_result xtce_dyn_input_child(const xtce_dyn_input* at, size_t k,
+				     xtce_dyn_input* out);
+
+/** Gives how many elements an array, or members an aggregate, among a
+ * custom algorithm's inputs has.
+ *
+ * @param inputs  The inputs its function was given.
+ * @param at      The array's or aggregate's place.
+ * @param out     Where the number goes; 0 for a single value or one that
+ *                is absent.
+ * @param has     Where whether the value is there goes, or NULL.
+ * @return        Success, or XTCE_DYN_STATUS_ARGUMENT with
+ *                XTCE_DYN_ERROR_INPUT_DEPTH for a place with too many
+ *                steps. */
+xtce_dyn_result xtce_dyn_input_len(const xtce_dyn_inputs* inputs,
+				   const xtce_dyn_input* at, size_t* out,
+				   bool* has);
+
+/** Gives the name of a member of an aggregate among a custom algorithm's
+ * inputs.
+ *
+ * @param inputs  The inputs its function was given.
+ * @param at      The aggregate's place.
+ * @param k       The member's place, from 0, in its type's order.
+ * @param out     Where the name goes, as UTF-8 that is not NUL-terminated,
+ *                valid while the mission lives; empty if there is none.
+ * @param has     Where whether there is such a member goes, or NULL.
+ * @return        Success, or XTCE_DYN_STATUS_ARGUMENT with
+ *                XTCE_DYN_ERROR_INPUT_DEPTH for a place with too many
+ *                steps. */
+xtce_dyn_result xtce_dyn_input_member_name(const xtce_dyn_inputs* inputs,
+					   const xtce_dyn_input* at, size_t k,
+					   xtce_bytes_ref* out, bool* has);
+
+/** Gives a single value among a custom algorithm's inputs: a number,
+ * boolean, enumeration value, time, string or binary value; a Constant as
+ * a string.
+ *
+ * @param inputs  The inputs its function was given.
+ * @param at      The value's place.
+ * @param wide    Where a wide integer's bytes go, little-endian; touched
+ *                only for such an integer.
+ * @param out     Where the value goes; its bytes are the inputs' or
+ *                `wide`'s, valid during the call the inputs were given to.
+ * @param has     Where whether the value is there goes, or NULL.
+ * @return        Success; XTCE_DYN_STATUS_ARGUMENT with
+ *                XTCE_DYN_ERROR_NO_SCALAR for an array or aggregate, whose
+ *                elements and members xtce_dyn_input_child reaches, with
+ *                XTCE_DYN_ERROR_INPUT_DEPTH for a place with too many
+ *                steps, or with XTCE_DYN_ERROR_NO_ROOM_WIDE if a wide
+ *                integer doesn't fit in `wide`.
+ * Called as (inputs, at, wide, wide_cap, out, has). */
+xtce_dyn_result xtce_dyn_input_get(const xtce_dyn_inputs* inputs,
+				   const xtce_dyn_input* at,
+				   xtce_bytes_mut wide, xtce_dyn_datum* out,
+				   bool* has);
+#define xtce_dyn_input_get(inputs, at, wide, wide_cap, out, has)     \
+	xtce_dyn_input_get((inputs), (at), XTCE_MUTN_(wide, wide_cap), \
+			   (out), (has))
 
 /** A custom checksum.
  *
@@ -13630,7 +13730,7 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
  * if the mission has no such algorithm, or XTCE_DYN_STATUS_ARGUMENT.
  * Each is called as (m, name, f, ctx, free, why, why_cap, why_len). */
 
-/** Sets the function of a boolean MathAlgorithm of a criterion.
+/** Sets the function of a custom algorithm's criterion.
  *
  * @param m        The mission.
  * @param name     The algorithm's qualified name.
@@ -13650,7 +13750,7 @@ xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
 	xtce_dyn_set_criterion((m), (name), (f), (ctx), (free),              \
 			       XTCE_MUTN_(why, why_cap), (why_len))
 
-/** Sets the function of a MathAlgorithm of several outputs.
+/** Sets the function of a CustomAlgorithm of several outputs.
  *
  * @param m        The mission.
  * @param name     The algorithm's qualified name.
@@ -14147,8 +14247,9 @@ xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					xtce_dyn_monitor* mon, double t,
 					xtce_dyn_level_fn f, void* ctx);
 
-/** Gives each output of the MathAlgorithms of the packet last unpacked
- * into a scratch.
+/** Gives each output of the MathAlgorithms and CustomAlgorithms of the
+ * packet last unpacked into a scratch: a CustomAlgorithm's from the
+ * function xtce_dyn_set_outputs set, none if none is set.
  *
  * @param m        The mission.
  * @param scratch  The scratch.
@@ -15241,7 +15342,7 @@ public:
 		return check(r, std::move(a));
 	}
 
-	/** Sets the function of a boolean MathAlgorithm of a criterion.
+	/** Sets the function of a custom algorithm's criterion.
 	 *
 	 * @param name  The algorithm's qualified name.
 	 * @param f     The function.
@@ -15258,7 +15359,7 @@ public:
 		});
 	}
 
-	/** Sets the function of a MathAlgorithm of several outputs.
+	/** Sets the function of a CustomAlgorithm of several outputs.
 	 *
 	 * @param name  The algorithm's qualified name.
 	 * @param f     The function.
@@ -15810,8 +15911,8 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
 		const_cast<void*>(static_cast<const void*>(&f))));
 }
 
-/** Gives each output of the MathAlgorithms of the packet last unpacked
- * into a scratch.
+/** Gives each output of the MathAlgorithms and CustomAlgorithms of the
+ * packet last unpacked into a scratch.
  *
  * @param m        The mission.
  * @param scratch  The scratch.

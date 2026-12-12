@@ -20,10 +20,10 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, walk, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Index, Input,
-    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
-    Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
-    NARROW_MAX_BYTES,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
+    Index, Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -41,9 +41,9 @@ use super::common::{
     lsb_bytes, mark, mask_hex, math_value, notes, num_lit, patched_at, py_opt,
     raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
     rounding, seek_call, site_level_summary, site_state, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, terms_hooks, tf, validity_inputs,
-    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
+    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -183,24 +183,26 @@ fn float_format(fmt: &str) -> &'static str {
     }
 }
 
-/// Names the C type of a kind of hook.
+/// Names the C type of a hook's function.
 ///
 /// # Arguments
 ///
-/// * `kind` - The kind, such as `checksum`.
+/// * `p` - The generated code's prefix.
+/// * `h` - The hook.
 ///
 /// # Returns
 ///
-/// The function pointer type.
+/// The function pointer type: one the header declares for a hook given
+/// a custom algorithm's inputs, the runtime's otherwise.
 ///
 /// # Panics
 ///
 /// For a kind of hook the parser doesn't make.
-fn hook_type(kind: &str) -> &'static str {
-    match kind {
-        "criterion" => "xtce_pk_criterion_fn",
-        "algorithm" => "xtce_pk_algorithm_fn",
-        "alarm" => "xtce_pk_alarm_fn",
+fn hook_type(p: &str, h: &Hook) -> String {
+    if takes_inputs(&h.kind) {
+        return format!("{p}{}_fn", h.ident);
+    }
+    match h.kind.as_str() {
         "checksum" => "xtce_pk_checksum_fn",
         "binary_from" => "xtce_pk_binary_from_fn",
         "binary_to" => "xtce_pk_binary_to_fn",
@@ -208,6 +210,7 @@ fn hook_type(kind: &str) -> &'static str {
         "time_to" => "xtce_pk_time_to_fn",
         k => panic!("unknown kind of hook {k}"),
     }
+    .into()
 }
 
 /// Says whether the C value of an integer or an enumeration is signed: an
@@ -996,29 +999,167 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Builds the xtce_pk_inputs of a custom algorithm's inputs.
+    /// Lists the fields of a custom algorithm's inputs that one input
+    /// has, which are also the parameters of the call that fills them in.
     ///
     /// # Arguments
     ///
-    /// * `inputs` - Each input: a constant, or a value given by its Local,
-    ///              path and type.
-    /// * `place`  - Gives the Acc of a Local.
+    /// * `hi` - The input, as the hook has it.
     ///
     /// # Returns
     ///
-    /// The xtce_pk_inputs_of call, each input as a double.
-    fn hook_inputs(&self, inputs: &[Input], place: Place<'_>) -> String {
-        let args: String = inputs
-            .iter()
-            .map(|i| match i {
-                Input::Const(x) => format!(", {}", flt(lit_f64(x))),
-                Input::Value(lc, path, vt) => format!(
-                    ", (double){}",
-                    math_value(vt, &access(&place(lc).expr, path), Lang::C)
-                ),
-            })
-            .collect();
-        format!("xtce_pk_inputs_of({}{args})", inputs.len())
+    /// Each field's C type and name: `has_<name>` first for one that may
+    /// be absent; a pointer and `<name>_len` for text (UTF-8, not
+    /// NUL-terminated), binary data and an array's elements; a pointer
+    /// for an aggregate; the value itself otherwise.
+    fn input_fields(&self, hi: &HookInput) -> Vec<(String, String)> {
+        let n = &hi.ident;
+        let mut out = Vec::new();
+        if hi.optional {
+            out.push(("bool".to_string(), format!("has_{n}")));
+        }
+        let len = (String::from("size_t"), format!("{n}_len"));
+        match (&hi.vtype, hi.raw) {
+            (None, _) | (_, Some(RawInput::Text)) => {
+                out.extend([("const char*".into(), n.clone()), len]);
+            }
+            (_, Some(RawInput::Bytes)) => {
+                out.extend([("const uint8_t*".into(), n.clone()), len]);
+            }
+            (Some(vt), _) => match (vt.kind.as_str(), &vt.enc) {
+                ("string", _) => {
+                    out.extend([("const char*".into(), n.clone()), len]);
+                }
+                ("binary", _) => {
+                    out.extend([("const uint8_t*".into(), n.clone()), len]);
+                }
+                ("array", Encoding::Array(e)) => out.extend([
+                    (format!("const {}*", self.ctype(&e.elem)), n.clone()),
+                    len,
+                ]),
+                ("aggregate", _) => {
+                    out.push((format!("const {}*", self.ctype(vt)), n.clone()))
+                }
+                _ => out.push((self.ctype(vt), n.clone())),
+            },
+        }
+        out
+    }
+
+    /// Gives the call of a custom algorithm's function, through the
+    /// header's `<prefix>call_<algorithm>`, which fills in its inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `h`      - The algorithm's hook.
+    /// * `inputs` - This use's inputs, in the hook's order.
+    /// * `place`  - Gives the Acc of a Local.
+    /// * `out`    - For an algorithm, where its outputs go.
+    ///
+    /// # Returns
+    ///
+    /// The call, which the caller makes only when the function is set.
+    fn hook_call(
+        &self,
+        h: &Shared<Hook>,
+        inputs: &[Input],
+        place: Place<'_>,
+        out: Option<&str>,
+    ) -> String {
+        let hk = h.get(self.recs);
+        let mut args: Vec<String> = out.into_iter().map(String::from).collect();
+        for (hi, i) in hk.inputs.iter().zip(inputs) {
+            args.extend(self.input_args(hi, i, place));
+        }
+        format!("{}call_{}({})", self.p, hk.ident, args.join(", "))
+    }
+
+    /// Gives the arguments of the call of a custom algorithm's function
+    /// that one input gives, as [`Cx::input_fields`] lists them.
+    ///
+    /// # Arguments
+    ///
+    /// * `hi`    - The input, as the hook has it.
+    /// * `i`     - The input, as this use binds it.
+    /// * `place` - Gives the Acc of a Local.
+    ///
+    /// # Returns
+    ///
+    /// The arguments. An absent value's storage is still there, so it is
+    /// given as it is, with `has_<name>` false.
+    fn input_args(
+        &self,
+        hi: &HookInput,
+        i: &Input,
+        place: Place<'_>,
+    ) -> Vec<String> {
+        let Input::Value(lc, path, vt, raw) = i else {
+            let Input::Const(text) = i else {
+                unreachable!()
+            };
+            return vec![cs(text), text.len().to_string()];
+        };
+        let a = place(lc);
+        let mut out = Vec::new();
+        if hi.optional {
+            out.push(a.present.clone().unwrap_or_else(|| "true".into()));
+        }
+        let x = access(&a.expr, path);
+        match raw {
+            Some(RawInput::Kept) => out.push(self.raw_at(lc, path)),
+            Some(RawInput::Text) => {
+                let (one, zero) = (&vt.one_string, &vt.zero_string);
+                out.push(format!("({x} ? {} : {})", cs(one), cs(zero)));
+                out.push(format!(
+                    "({x} ? (size_t){} : (size_t){})",
+                    one.len(),
+                    zero.len()
+                ));
+            }
+            Some(RawInput::Bytes) => {
+                out.push(format!("(const uint8_t*){x}.data"));
+                out.push(format!("{x}.len"));
+            }
+            None => match vt.kind.as_str() {
+                "string" | "array" => {
+                    out.push(format!("{x}.data"));
+                    out.push(format!("{x}.len"));
+                }
+                "binary" if variable(vt) => {
+                    out.push(format!("{x}.data"));
+                    out.push(format!("{x}.len"));
+                }
+                "binary" => {
+                    let Encoding::Binary(e) = &vt.enc else {
+                        unreachable!("binary data")
+                    };
+                    out.push(format!("{x}.data"));
+                    out.push(format!("(size_t){}", e.bytes()));
+                }
+                "aggregate" => out.push(format!("&{x}")),
+                _ => out.push(x),
+            },
+        }
+        out
+    }
+
+    /// Gives where a raw value a value keeps is: `raw<id>`, or a member's
+    /// or element's `raw<id>_<n>`.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`   - The value's Local.
+    /// * `path` - The member and element steps into it.
+    ///
+    /// # Returns
+    ///
+    /// The variable.
+    fn raw_at(&self, lc: &Shared<Local>, path: &[PathStep]) -> String {
+        let l = self.local(lc);
+        match l.raw_member(path) {
+            Some(n) => format!("raw{}_{n}", l.id),
+            None => format!("raw{}", l.id),
+        }
     }
 
     /// Says how encoding code reaches a value.
@@ -1272,7 +1413,10 @@ impl Exprs for Cx<'_> {
 
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let f = self.hook(&c.hook);
-        format!("({f} && {f}({}))", self.hook_inputs(&c.inputs, place))
+        format!(
+            "({f} && {})",
+            self.hook_call(&c.hook, &c.inputs, place, None)
+        )
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
@@ -1281,13 +1425,8 @@ impl Exprs for Cx<'_> {
         let reach = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
             let a = place(lc);
             if raw {
-                let l = self.local(lc);
-                let expr = match l.raw_member(path) {
-                    Some(n) => format!("raw{}_{n}", l.id),
-                    None => format!("raw{}", l.id),
-                };
                 Acc {
-                    expr,
+                    expr: self.raw_at(lc, path),
                     present: a.present,
                 }
             } else {
@@ -3542,6 +3681,12 @@ impl<'m> CEmitter<'m> {
         }
         self.declare_composites();
         self.declare_consts();
+        for h in &m.hooks {
+            let h = h.get(self.cx.recs);
+            if takes_inputs(&h.kind) {
+                self.declare_inputs(h);
+            }
+        }
         self.declare_hooks();
         self.declare_monitor();
         for n in &m.nodes {
@@ -5534,8 +5679,8 @@ impl<'m> CEmitter<'m> {
                 self.line(&format!("double o[{}];", h.get(recs).outputs), 2);
                 self.line(
                     &format!(
-                        "out[{i}].present = {f} && {f}({}, o);",
-                        cx.hook_inputs(&alg.inputs, &place)
+                        "out[{i}].present = {f} && {};",
+                        cx.hook_call(h, &alg.inputs, &place, Some("o"))
                     ),
                     2,
                 );
@@ -6144,8 +6289,8 @@ impl<'m> CEmitter<'m> {
                     self.line(&format!("if ({f}) {{"), depth);
                     self.line(
                         &format!(
-                            "int l = {f}({});",
-                            cx.hook_inputs(ins, place)
+                            "int l = {};",
+                            cx.hook_call(h, ins, place, None)
                         ),
                         depth + 1,
                     );
@@ -6594,10 +6739,187 @@ impl<'m> CEmitter<'m> {
             }
             self.line(" */", 0);
             self.line(
-                &format!("{up}HOOK {} {};", hook_type(&hk.kind), cx.hook(h)),
+                &format!("{up}HOOK {} {};", hook_type(cx.p, hk), cx.hook(h)),
                 0,
             );
         }
+        for h in &cx.m.hooks {
+            if takes_inputs(&h.get(cx.recs).kind) {
+                self.declare_caller(h);
+            }
+        }
+    }
+
+    /// Writes a comment, wrapped to fit.
+    ///
+    /// # Arguments
+    ///
+    /// * `text`  - What it says.
+    /// * `depth` - The indentation level.
+    fn comment(&mut self, text: &str, depth: usize) {
+        let width = 74 - 8 * depth;
+        let lines = tcs_xtce_format::textwrap::wrap(text, width, "", "");
+        let last = lines.len() - 1;
+        for (k, t) in lines.iter().enumerate() {
+            let lead = if k == 0 { "/* " } else { " * " };
+            let end = if k == last { " */" } else { "" };
+            self.line(&format!("{lead}{t}{end}"), depth);
+        }
+    }
+
+    /// Declares a custom algorithm's inputs and its function's type.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The algorithm's hook.
+    fn declare_inputs(&mut self, h: &Hook) {
+        let cx = self.cx;
+        let t = format!("{}{}_inputs", cx.p, h.ident);
+        self.blank();
+        let text = format!(
+            "The inputs of {}, in its InputSet's order, as its function is \
+             given them.",
+            h.name
+        );
+        self.comment(&text, 0);
+        self.line(&format!("typedef struct {t} {{"), 0);
+        for hi in &h.inputs {
+            let what = match (&hi.vtype, hi.raw) {
+                (None, _) => "a Constant".to_string(),
+                (Some(vt), None) => vt.key.clone(),
+                (Some(vt), Some(_)) => format!("the raw value, {}", vt.key),
+            };
+            let absent = if hi.optional {
+                format!("; has_{} says whether it is there", hi.ident)
+            } else {
+                String::new()
+            };
+            self.comment(&format!("{}: {what}{absent}.", hi.name), 1);
+            for (ty, name) in cx.input_fields(hi) {
+                self.line(&format!("{ty} {name};"), 1);
+            }
+        }
+        if h.inputs.is_empty() {
+            self.comment("None: the algorithm has no inputs.", 1);
+            self.line("char none;", 1);
+        }
+        self.line(&format!("}} {t};"), 0);
+        let f = format!("{}{}_fn", cx.p, h.ident);
+        let sig = match h.kind.as_str() {
+            "criterion" => format!("bool (*{f})(const {t}* in)"),
+            "algorithm" => {
+                format!("bool (*{f})(const {t}* in, double* out)")
+            }
+            _ => format!("int (*{f})(const {t}* in)"),
+        };
+        let doc = match h.kind.as_str() {
+            "criterion" => "Whether the criterion holds for the inputs.",
+            "algorithm" => {
+                "Stores the algorithm's outputs in `out` and returns true, \
+                 or returns false when it gives none."
+            }
+            _ => "The alarm's level, XTCE_PK_NORMAL to XTCE_PK_SEVERE.",
+        };
+        self.comment(doc, 0);
+        self.line(&format!("typedef {sig};"), 0);
+    }
+
+    /// Defines the call of a custom algorithm's function that fills in
+    /// its inputs from its parameters, one for each field, so that a use
+    /// of the function is an expression in C and C++ alike.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The algorithm's hook.
+    fn declare_caller(&mut self, h: &Shared<Hook>) {
+        let cx = self.cx;
+        let hk = h.get(cx.recs);
+        let t = format!("{}{}_inputs", cx.p, hk.ident);
+        let mut params = Vec::new();
+        let mut sets = Vec::new();
+        if hk.kind == "algorithm" {
+            params.push("double* out".to_string());
+        }
+        for hi in &hk.inputs {
+            for (ty, name) in cx.input_fields(hi) {
+                params.push(format!("{ty} {name}"));
+                sets.push(format!("in.{name} = {name};"));
+            }
+        }
+        let ret = match hk.kind.as_str() {
+            "criterion" | "algorithm" => "bool",
+            _ => "int",
+        };
+        let call = if hk.kind == "algorithm" {
+            format!("{}(&in, out)", cx.hook(h))
+        } else {
+            format!("{}(&in)", cx.hook(h))
+        };
+        let params = if params.is_empty() {
+            "void".to_string()
+        } else {
+            params.join(", ")
+        };
+        let mut docs: Vec<(String, String)> = Vec::new();
+        if hk.kind == "algorithm" {
+            docs.push(("out".into(), "Where its outputs go.".into()));
+        }
+        for hi in &hk.inputs {
+            for (_, name) in cx.input_fields(hi) {
+                let d = if name == format!("has_{}", hi.ident) {
+                    format!("Whether {} is there.", hi.name)
+                } else if name == format!("{}_len", hi.ident) {
+                    format!("How many of {} there are.", hi.name)
+                } else {
+                    format!("{}, as the inputs hold it.", hi.name)
+                };
+                docs.push((name, d));
+            }
+        }
+        let w = docs.iter().map(|d| d.0.len()).max().unwrap_or(0).max(6);
+        self.blank();
+        self.line(
+            &format!(
+                "/** Calls {}'s function, which must be set, with the \
+                 inputs given.",
+                hk.name
+            ),
+            0,
+        );
+        self.line(" *", 0);
+        for (name, d) in &docs {
+            let lead = format!(" * @param {name:<w$}  ");
+            let pad = " ".repeat(lead.len() - 2);
+            for (k, t) in
+                tcs_xtce_format::textwrap::wrap(d, 77 - lead.len(), "", "")
+                    .iter()
+                    .enumerate()
+            {
+                if k == 0 {
+                    self.line(&format!("{lead}{t}"), 0);
+                } else {
+                    self.line(&format!(" *{pad}{t}"), 0);
+                }
+            }
+        }
+        self.line(
+            &format!(" * @return {:<w$} What the function returns. */", ""),
+            0,
+        );
+        self.line(
+            &format!(
+                "static inline {ret} {}call_{}({params}) {{",
+                cx.p, hk.ident
+            ),
+            0,
+        );
+        self.line(&format!("{t} in;"), 1);
+        self.line("memset(&in, 0, sizeof in);", 1);
+        for x in sets {
+            self.line(&x, 1);
+        }
+        self.line(&format!("return {call};"), 1);
+        self.line("}", 0);
     }
 
     /// Writes the AlarmMonitor struct, which keeps the state of each

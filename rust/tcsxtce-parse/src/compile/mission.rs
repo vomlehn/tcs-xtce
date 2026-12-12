@@ -496,7 +496,7 @@ fn input_locals(inputs: &[Input]) -> Vec<Shared<Local>> {
     inputs
         .iter()
         .filter_map(|i| match i {
-            Input::Value(l, _, _) => Some(*l),
+            Input::Value(l, ..) => Some(*l),
             Input::Const(_) => None,
         })
         .collect()
@@ -511,7 +511,7 @@ fn input_locals(inputs: &[Input]) -> Vec<Shared<Local>> {
 /// # Returns
 ///
 /// What follows its last `/`.
-fn last(key: &str) -> &str {
+pub(super) fn last(key: &str) -> &str {
     key.rsplit('/').next().unwrap_or(key)
 }
 
@@ -1667,6 +1667,7 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 let inputs = self.hook_inputs(
+                    *h,
                     &refs,
                     &a.path,
                     scope,
@@ -1675,7 +1676,7 @@ impl<'a> Compiler<'a> {
                     Some(own.local),
                 )?;
                 let reads = inputs.iter().any(|i| match i {
-                    Input::Value(l, p, _) => own.same_instance(l, p),
+                    Input::Value(l, p, ..) => own.same_instance(l, p),
                     Input::Const(_) => false,
                 });
                 if reads {
@@ -1909,8 +1910,17 @@ impl<'a> Compiler<'a> {
         names: &mut Namer,
         where_: &str,
     ) -> Result<()> {
+        let outputs = alg
+            .output_set
+            .iter()
+            .flat_map(|s| s.output_parameter_ref.iter())
+            .count();
+        let def = format!("element {:p}", alg);
+        self.one_definition(&qname(key), &def, where_)?;
+        let hook = self.hook("algorithm", &qname(key), outputs as i64);
         let got: Result<(Vec<Input>, Vec<String>)> = (|| {
             let inputs = self.hook_inputs(
+                hook,
                 &set_inputs(alg.input_set.as_ref()),
                 path,
                 scope,
@@ -1953,7 +1963,6 @@ impl<'a> Compiler<'a> {
                 return Ok(());
             }
         };
-        let hook = self.hook("algorithm", &qname(key), outs.len() as i64);
         for (i, out) in outs.into_iter().enumerate() {
             let name = names.take(&[&snake(last(&out)), &snake(&out)]);
             n.get_mut(&mut self.recs).algorithms.push(Algorithm {

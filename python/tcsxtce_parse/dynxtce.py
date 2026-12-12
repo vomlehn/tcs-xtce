@@ -60,9 +60,9 @@ several threads at once, one call at a time:
 ``Mission.set_algorithm`` supplies a function for one of the algorithms
 ``Mission.algorithms`` lists, of the kind it gives:
 
-- ``criterion``: ``f(inputs) -> bool``
-- ``algorithm``: ``f(inputs) -> list[float] | None``
-- ``alarm``: ``f(inputs) -> int``, 0 (normal) to 5 (severe)
+- ``criterion``: ``f(**inputs) -> bool``
+- ``algorithm``: ``f(**inputs) -> list[float] | None``
+- ``alarm``: ``f(**inputs) -> int``, 0 (normal) to 5 (severe)
 - ``checksum``: ``f(data, start_bit, end_bit) -> int``
 - ``binary_from``: ``f(data) -> (bytes_taken, decoded) | None``
 - ``binary_to``: ``f(data) -> encoded | None``
@@ -71,9 +71,15 @@ several threads at once, one call at a time:
 - ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``
 - ``bit_invert``: ``f(bit) -> int``
 
-where ``inputs`` is a list of floats and ``data`` bytes.  ``None`` means
-the data doesn't decode or encode; an exception a function raises is
-raised from the call of the codec that called it.
+where ``data`` is bytes, and each input is given as a keyword argument:
+its name in snake case, as the code tcs-xtce generates names it
+(``HkA`` is ``hk_a``).  An input is what the packet holds: an ``int``,
+``float``, ``bool``, ``str`` or ``bytes``, an enumeration's label, a
+time's seconds, a ``list`` for an array and a ``dict`` by member name for
+an aggregate; a Constant is its text, a ``str``; and an input that is
+absent is ``None``.  A function that returns ``None`` means the data
+doesn't decode or encode; an exception a function raises is raised from
+the call of the codec that called it.
 """
 
 from ._native import dynxtce as _dynxtce

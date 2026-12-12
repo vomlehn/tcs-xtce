@@ -7,6 +7,7 @@
  *
  * Usage: packet_tool VECTORS
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,29 +136,80 @@ static char text[8192];
 
 /* The demo mission's custom algorithms, the same in every version of this
  * tool. */
-static bool is_even(xtce_pk_inputs in) {
-	return fmod(in.v[0], 2.0) == 0.0;
+
+/** The IsEven criterion: whether HkA is even.
+ *
+ * @param in  The inputs.
+ * @return    Whether it is. */
+static bool is_even(const demo_is_even_inputs* in) {
+	return in->hk_a % 2 == 0;
+}
+
+/** Reads a Constant's text as a number.
+ *
+ * @param s  The text, not NUL-terminated.
+ * @param n  Its bytes.
+ * @return   The number, or NaN if the text is no number or too long. */
+static double constant(const char* s, size_t n) {
+	char buf[64];
+	char* end;
+	double x;
+	if (n >= sizeof buf) return NAN;
+	memcpy(buf, s, n);
+	buf[n] = 0;
+	x = strtod(buf, &end);
+	/* All of the text must be the number: 10O is no number. */
+	return n > 0 && *end == 0 && !isspace((unsigned char)buf[0]) ? x
+								      : NAN;
 }
 
 /** The MinMax algorithm: the smallest and largest of its inputs.
  *
- * @param in   The inputs.
- * @param out  Filled in with the smallest, then the largest; HUGE_VAL and
- *             -HUGE_VAL when there are no inputs.
+ * @param in   The inputs: HkA, HkC and the Constant ten.
+ * @param out  Filled in with the smallest, then the largest.
  * @return     True: it always succeeds. */
-static bool min_max(xtce_pk_inputs in, double* out) {
+static bool min_max(const demo_min_max_inputs* in, double* out) {
+	double v[3];
 	size_t i;
+	v[0] = in->hk_a;
+	v[1] = in->hk_c;
+	v[2] = constant(in->ten, in->ten_len);
 	out[0] = HUGE_VAL;
 	out[1] = -HUGE_VAL;
-	for (i = 0; i < in.n; ++i) {
-		if (in.v[i] < out[0]) out[0] = in.v[i];
-		if (in.v[i] > out[1]) out[1] = in.v[i];
+	for (i = 0; i < 3; ++i) {
+		if (v[i] < out[0]) out[0] = v[i];
+		if (v[i] > out[1]) out[1] = v[i];
 	}
 	return true;
 }
 
-static int bands(xtce_pk_inputs in) {
-	return (int)(in.v[0] / 50.0);
+/** The Bands alarm: HkA's level, in bands of 50.
+ *
+ * @param in  The inputs.
+ * @return    The level. */
+static int bands(const demo_bands_inputs* in) {
+	return in->a / 50;
+}
+
+/** The Total algorithm: the sum of its inputs, b as 1000 when it is
+ * absent, the answer as the length of its text and the code as its bytes'
+ * sum.
+ *
+ * @param in   The inputs.
+ * @param out  Where the sum goes.
+ * @return     Whether the Constant two is a number, which it is. */
+static bool total(const demo_total_inputs* in, double* out) {
+	double two = constant(in->two, in->two_len);
+	double sum;
+	size_t i;
+	if (isnan(two)) return false;
+	sum = in->a + (in->has_b ? in->b : 1000) + in->probe->id_
+	      + in->probe->gain0 + in->probe->gain1 + (double)in->answer_len
+	      + two;
+	for (i = 0; i < in->items_len; ++i) sum += in->items[i];
+	for (i = 0; i < in->code_len; ++i) sum += in->code[i];
+	*out = sum;
+	return true;
 }
 
 /** The Twice checksum algorithm: twice the sum of the bytes checked.
@@ -486,6 +538,7 @@ int main(int argc, char** argv) {
 	demo_hook_is_even = is_even;
 	demo_hook_min_max = min_max;
 	demo_hook_bands = bands;
+	demo_hook_total = total;
 	demo_hook_twice = twice;
 	demo_hook_expand = expand;
 	demo_hook_shrink = shrink;

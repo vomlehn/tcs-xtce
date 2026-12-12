@@ -7,13 +7,11 @@
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
-    DynSize, Expr, Fixed, Input, Local, Mission, PathStep, Records, Seek, Span,
+    DynSize, Expr, Fixed, Local, Mission, PathStep, Records, Seek, Span,
     Spline, TailSeek, Term,
 };
 
-use super::common::{
-    flt, lit_f64, math_value, poly_rounds_correctly, Lang, Ref,
-};
+use super::common::{flt, math_value, poly_rounds_correctly, Lang, Ref};
 
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
@@ -482,35 +480,6 @@ pub trait ValueExprs: Exprs<Acc = String> {
     ///
     /// The operand.
     fn operand(&self, x: String) -> String;
-
-    /// Gives the inputs of a custom algorithm, as doubles.
-    ///
-    /// # Arguments
-    ///
-    /// * `inputs` - Each input: a constant, or a Local with the path to
-    ///              its member or element and its type.
-    /// * `place`  - Gives the expression for a Local.
-    ///
-    /// # Returns
-    ///
-    /// The inputs' expressions.
-    fn hook_values(
-        &self,
-        inputs: &[Input],
-        place: PlaceOf<'_, String>,
-    ) -> Vec<String> {
-        inputs
-            .iter()
-            .map(|i| match i {
-                Input::Const(x) => self.double(lit_f64(x)),
-                Input::Value(lc, path, vt) => math_value(
-                    vt,
-                    &self.member(lc, &place(lc), path),
-                    self.lang(),
-                ),
-            })
-            .collect()
-    }
 
     /// Gives a spline's points.
     ///

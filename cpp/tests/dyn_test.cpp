@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -91,6 +93,134 @@ bool to_ms(double s, std::uint32_t& ms) {
 	return true;
 }
 
+/** Gives an input as a number, as the demo's algorithms take them.
+ *
+ * @param in  The inputs.
+ * @param i   The input's place.
+ * @return    The number: a Constant's text read as one, a boolean as 0 or
+ *            1, and NaN for an absent input or one that is no number. */
+double number(const xtce_dyn_inputs* in, std::size_t i) {
+	xtce_dyn_input at = xtce_dyn_input_at(i);
+	xtce_dyn_datum d;
+	std::uint8_t wide[16];
+	bool has = false;
+	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status !=
+		    XTCE_DYN_STATUS_OK ||
+	    !has)
+		return NAN;
+	switch (d.kind) {
+	case XTCE_DYN_KIND_INT:
+	case XTCE_DYN_KIND_ENUM:
+		return double(d.i);
+	case XTCE_DYN_KIND_FLOAT:
+	case XTCE_DYN_KIND_TIME:
+		return d.f;
+	case XTCE_DYN_KIND_BOOL:
+		return d.b ? 1.0 : 0.0;
+	case XTCE_DYN_KIND_STR: {
+		// Not std::stod: an exception must not leave a function the
+		// codec calls.
+		std::string t(reinterpret_cast<const char*>(d.bytes), d.len);
+		char* end = nullptr;
+		double x = std::strtod(t.c_str(), &end);
+		// All of the text must be the number: 10O is no number.
+		return !t.empty() && *end == 0 &&
+				       !std::isspace((unsigned char)t[0])
+			       ? x
+			       : NAN;
+	}
+	default:
+		return NAN;
+	}
+}
+
+/** Adds up the integers at a place among the inputs and every place
+ * inside it: an array's elements and an aggregate's members.
+ *
+ * @param in   The inputs.
+ * @param at   The place.
+ * @param sum  Where the sum is added to.
+ * @return     Whether every value there is an integer. */
+bool add_ints(const xtce_dyn_inputs* in, const xtce_dyn_input& at,
+	      double& sum) {
+	xtce_dyn_datum d;
+	std::uint8_t wide[16];
+	std::size_t n = 0;
+	bool has = false;
+	xtce_dyn_result r =
+		xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has);
+	if (r.status == XTCE_DYN_STATUS_OK) {
+		if (!has || d.kind != XTCE_DYN_KIND_INT) return false;
+		sum += double(d.i);
+		return true;
+	}
+	if (r.error != XTCE_DYN_ERROR_NO_SCALAR ||
+	    xtce_dyn_input_len(in, &at, &n, &has).status !=
+		    XTCE_DYN_STATUS_OK)
+		return false;
+	for (std::size_t k = 0; k < n; k++) {
+		xtce_dyn_input child;
+		if (xtce_dyn_input_child(&at, k, &child).status !=
+			    XTCE_DYN_STATUS_OK ||
+		    !add_ints(in, child, sum))
+			return false;
+	}
+	return true;
+}
+
+/** Gives one of the inputs, by name.
+ *
+ * @param in    The inputs.
+ * @param name  The input's name.
+ * @param d     Where its value goes.
+ * @return      Whether it is there and has a value. */
+bool named(const xtce_dyn_inputs* in, const char* name,
+	   xtce_dyn_datum& d) {
+	std::uint8_t wide[16];
+	std::size_t i = 0;
+	bool has = false;
+	if (xtce_dyn_inputs_index(in, name, &i, &has).status !=
+		    XTCE_DYN_STATUS_OK ||
+	    !has)
+		return false;
+	xtce_dyn_input at = xtce_dyn_input_at(i);
+	return xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has)
+			       .status == XTCE_DYN_STATUS_OK &&
+	       has;
+}
+
+/** The demo's Total: the sum of its inputs, b as 1000 when it is absent,
+ * the answer as the length of its text and the code as its bytes' sum.
+ *
+ * @param in   The inputs: a, b, items, probe, answer, code and two.
+ * @param out  Where the sum goes.
+ * @return     Whether every input is as Total expects. */
+bool total(const xtce_dyn_inputs* in, double* out) {
+	double sum = 0.0;
+	xtce_dyn_datum d;
+	for (const char* name : {"a", "items", "probe"}) {
+		std::size_t i = 0;
+		bool has = false;
+		if (xtce_dyn_inputs_index(in, name, &i, &has).status !=
+			    XTCE_DYN_STATUS_OK ||
+		    !has || !add_ints(in, xtce_dyn_input_at(i), sum))
+			return false;
+	}
+	sum += named(in, "b", d) ? double(d.i) : 1000.0;
+	if (!named(in, "answer", d) || d.kind != XTCE_DYN_KIND_STR)
+		return false;
+	sum += double(d.len);
+	if (!named(in, "code", d) || d.kind != XTCE_DYN_KIND_BINARY)
+		return false;
+	for (std::size_t k = 0; k < d.len; k++) sum += d.bytes[k];
+	std::size_t two = 0;
+	bool has = false;
+	xtce_dyn_inputs_index(in, "two", &two, &has);
+	sum += number(in, two);
+	*out = sum;
+	return !std::isnan(sum);
+}
+
 /** Supplies the demo mission's custom algorithms, as lambdas.
  *
  * @param m      The mission.
@@ -98,31 +228,42 @@ bool to_ms(double s, std::uint32_t& ms) {
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	auto none = m.set_criterion(
 		"/Demo/Nothing",
-		[](void*, const double*, std::size_t) { return true; });
+		[](void*, const xtce_dyn_inputs*) { return true; });
 	check(!none && none.error().message().find("/Demo/Nothing") !=
 				std::string::npos,
 	      "an algorithm the mission lacks, named in its message");
 	expect(m.set_criterion(
 		      "/Demo/IsEven",
-		      [](void*, const double* v, std::size_t) {
-			      return std::fmod(v[0], 2.0) == 0.0;
+		      [](void*, const xtce_dyn_inputs* in) {
+			      return std::fmod(number(in, 0), 2.0) == 0.0;
 		      },
 		      nullptr, nullptr),
 	      "IsEven", &m);
 	expect(m.set_outputs(
 		      "/Demo/MinMax",
-		      [](void*, const double* v, std::size_t n, double* o,
+		      [](void*, const xtce_dyn_inputs* in, double* o,
 			 std::size_t) {
-			      o[0] = *std::min_element(v, v + n);
-			      o[1] = *std::max_element(v, v + n);
+			      std::size_t n = xtce_dyn_inputs_len(in);
+			      o[0] = HUGE_VAL;
+			      o[1] = -HUGE_VAL;
+			      for (std::size_t i = 0; i < n; i++) {
+				      o[0] = std::min(o[0], number(in, i));
+				      o[1] = std::max(o[1], number(in, i));
+			      }
 			      return true;
 		      },
 		      nullptr, nullptr),
 	      "MinMax", &m);
+	expect(m.set_outputs(
+		      "/Demo/Total",
+		      [](void*, const xtce_dyn_inputs* in, double* o,
+			 std::size_t) { return total(in, o); },
+		      nullptr, nullptr),
+	      "Total", &m);
 	expect(m.set_alarm(
 		      "/Demo/Bands",
-		      [](void*, const double* v, std::size_t) {
-			      return std::uint8_t(v[0] / 50.0);
+		      [](void*, const xtce_dyn_inputs* in) {
+			      return std::uint8_t(number(in, 0) / 50.0);
 		      },
 		      nullptr, nullptr),
 	      "Bands", &m);
@@ -491,6 +632,44 @@ void run_interface(const tcsxtce::Mission& m) {
 		check(valid == false, "AlTemp isn't valid");
 		check(level == -1, "AlTemp has no alarm level");
 		check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
+		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+		       &m);
+	}
+	{
+		// Hooked: HkA 100, HkC 3, so MinMax, of them and the Constant
+		// ten, gives 3 and 100.
+		auto hooked = unhex("0a1cc02a0003640307dc");
+		expect(tcsxtce::unpack(m, *root, hooked, *scratch),
+		       "unpack Hooked", &m);
+		std::optional<double> lo, hi;
+		int count = 0;
+		expect(tcsxtce::derived(m, *scratch,
+					[&](std::string_view n,
+					    std::optional<double> v) {
+						count++;
+						if (n == "hk_min") lo = v;
+						if (n == "hk_max") hi = v;
+					}),
+		       "derived", &m);
+		check(count == 2 && lo == 3.0 && hi == 100.0,
+		      "Hooked's MinMax gives 3 and 100");
+		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+		       &m);
+	}
+	{
+		// Typed, whose Total walks an array and an aggregate:
+		// 1+5+6+6+3+294+2.
+		auto typed = unhex("0ab3c02a000d0105010203123079657300616263");
+		expect(tcsxtce::unpack(m, *root, typed, *scratch),
+		       "unpack Typed", &m);
+		std::optional<double> got;
+		expect(tcsxtce::derived(m, *scratch,
+					[&](std::string_view n,
+					    std::optional<double> v) {
+						if (n == "ty_total") got = v;
+					}),
+		       "derived", &m);
+		check(got == 317.0, "Typed's Total gives 317");
 		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
 		       &m);
 	}

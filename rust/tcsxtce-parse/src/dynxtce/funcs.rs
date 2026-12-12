@@ -14,15 +14,16 @@ use std::fmt;
 use std::sync::Arc;
 use std::thread::LocalKey;
 
+use crate::dynxtce::Inputs;
 use crate::packet as pk;
 
 /// A custom algorithm in a criterion: whether it holds, from its inputs.
-pub type CriterionFn = dyn Fn(&[f64]) -> bool + Send + Sync;
+pub type CriterionFn = dyn Fn(&Inputs<'_>) -> bool + Send + Sync;
 /// A CustomAlgorithm's outputs, from its inputs, into the slice given;
 /// false if it gives none.
-pub type OutputsFn = dyn Fn(&[f64], &mut [f64]) -> bool + Send + Sync;
+pub type OutputsFn = dyn Fn(&Inputs<'_>, &mut [f64]) -> bool + Send + Sync;
 /// A custom alarm's level, 0 (normal) to 5 (severe), from its inputs.
-pub type AlarmFn = dyn Fn(&[f64]) -> u8 + Send + Sync;
+pub type AlarmFn = dyn Fn(&Inputs<'_>) -> u8 + Send + Sync;
 /// A checksum of the bits from `start` to `end` of the data.
 pub type ChecksumFn = dyn Fn(&[u8], usize, usize) -> u64 + Send + Sync;
 /// Decodes a value's bytes into the slice given: the bytes it took and
@@ -91,7 +92,7 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn criterion(
-        f: impl Fn(&[f64]) -> bool + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>) -> bool + Send + Sync + 'static,
     ) -> Self {
         Algorithm::Criterion(Arc::new(f))
     }
@@ -106,7 +107,7 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn outputs(
-        f: impl Fn(&[f64], &mut [f64]) -> bool + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>, &mut [f64]) -> bool + Send + Sync + 'static,
     ) -> Self {
         Algorithm::Outputs(Arc::new(f))
     }
@@ -120,7 +121,9 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn alarm(f: impl Fn(&[f64]) -> u8 + Send + Sync + 'static) -> Self {
+    pub fn alarm(
+        f: impl Fn(&Inputs<'_>) -> u8 + Send + Sync + 'static,
+    ) -> Self {
         Algorithm::Alarm(Arc::new(f))
     }
 

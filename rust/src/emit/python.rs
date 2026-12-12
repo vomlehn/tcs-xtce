@@ -11,8 +11,8 @@ use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
     Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
     IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType,
+    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -1279,25 +1279,108 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Gives the inputs of a custom algorithm, as tuple items.
+    /// Gives the dict of a custom algorithm's inputs, by name, which
+    /// its function is given as keyword arguments.
     ///
     /// # Arguments
     ///
-    /// * `inputs` - Each input: a constant, or a Local with the path to its
-    ///              member or element and its type.
-    /// * `place`  - Gives the expression for a Local.
+    /// * `h`      - The algorithm's hook.
+    /// * `inputs` - This use's inputs, in the hook's order.
+    /// * `place`  - Gives the expression for a Local, None when absent.
     ///
     /// # Returns
     ///
-    /// The inputs' expressions as floats, each followed by a comma, so that
-    /// they make a tuple even when there is one.
-    fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        let out: String = self
-            .hook_values(inputs, place)
+    /// The dict expression: a number, boolean, enumeration value,
+    /// string, bytes, list or aggregate as the packet holds it, text for
+    /// a Constant, and None for an absent value.
+    fn hook_inputs(
+        &self,
+        h: &Hook,
+        inputs: &[Input],
+        place: Place<'_>,
+    ) -> String {
+        let items: Vec<String> = h
+            .inputs
             .iter()
-            .map(|a| format!("{a}, "))
+            .zip(inputs)
+            .map(|(hi, i)| {
+                format!("{}: {}", pstr(&hi.ident), self.input_value(i, place))
+            })
             .collect();
-        out.trim_end().to_string()
+        format!("{{{}}}", items.join(", "))
+    }
+
+    /// Gives the expression for one of a custom algorithm's inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`     - The input, as this use binds it.
+    /// * `place` - Gives the expression for a Local.
+    ///
+    /// # Returns
+    ///
+    /// The expression; None where the value is absent.
+    fn input_value(&self, i: &Input, place: Place<'_>) -> String {
+        let Input::Value(lc, path, vt, raw) = i else {
+            let Input::Const(text) = i else {
+                unreachable!()
+            };
+            return pstr(text);
+        };
+        let l = self.local(lc);
+        let f = self.name(lc);
+        let x = place(lc);
+        let one = |base: &str| match raw {
+            Some(RawInput::Kept) => self.raw_at(lc, path, base),
+            Some(RawInput::Text) => format!(
+                "({} if {} else {})",
+                pstr(&vt.one_string),
+                reach(base, path, &f),
+                pstr(&vt.zero_string)
+            ),
+            Some(RawInput::Bytes) => {
+                format!("{}.encode()", reach(base, path, &f))
+            }
+            None => reach(base, path, &f),
+        };
+        if l.optional && !is_literal(&x) {
+            format!("(None if {x} is None else {})", one(&x))
+        } else {
+            one(&x)
+        }
+    }
+
+    /// Gives the expression for a raw value a value keeps: `raw<id>`,
+    /// there when its value is; a member's or element's in `raws<id>`,
+    /// there when the element is, which reaching it in the value checks.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`   - The value's Local.
+    /// * `path` - The member and element steps into it.
+    /// * `base` - The expression for the value, which an element is
+    ///            reached in.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn raw_at(
+        &self,
+        lc: &Shared<Local>,
+        path: &[PathStep],
+        base: &str,
+    ) -> String {
+        let l = self.local(lc);
+        let Some(n) = l.raw_member(path) else {
+            return format!("raw{}", l.id);
+        };
+        let k = format!("raws{}[{n}]", l.id);
+        if may_be_missing(path) {
+            let x = reach(base, path, &self.name(lc));
+            format!("({x}, {k})[1]")
+        } else {
+            k
+        }
     }
 
     /// Gives the comparison of a criterion.
@@ -1460,10 +1543,11 @@ impl Exprs for Cx<'_> {
     }
 
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        let h = c.hook.get(self.recs);
         format!(
-            "pk.criterion_hook(HOOKS, {}, ({}))",
-            pstr(&c.hook.get(self.recs).ident),
-            self.hook_args(&c.inputs, place)
+            "pk.criterion_hook(HOOKS, {}, {})",
+            pstr(&h.ident),
+            self.hook_inputs(h, &c.inputs, place)
         )
     }
 
@@ -1475,17 +1559,7 @@ impl Exprs for Cx<'_> {
             if !raw {
                 return place(lc);
             }
-            let l = self.local(lc);
-            let Some(n) = l.raw_member(path) else {
-                return format!("raw{}", l.id);
-            };
-            let k = format!("raws{}[{n}]", l.id);
-            if may_be_missing(path) {
-                let x = reach(&place(lc), path, &self.name(lc));
-                format!("({x}, {k})[1]")
-            } else {
-                k
-            }
+            self.raw_at(lc, path, &place(lc))
         };
         let x = place(&c.local);
         // A value a copy is fixed at is its literal, never absent.
@@ -3403,9 +3477,9 @@ impl<'m> PythonEmitter<'m> {
                 let h = h.get(recs);
                 self.line(
                     &format!(
-                        "({name}, pk.algorithm_hook(HOOKS, {}, ({}), {}, {})),",
+                        "({name}, pk.algorithm_hook(HOOKS, {}, {}, {}, {})),",
                         pstr(&h.ident),
-                        cx.hook_args(&alg.inputs, place),
+                        cx.hook_inputs(h, &alg.inputs, place),
                         h.outputs,
                         alg.index
                     ),
@@ -3523,9 +3597,13 @@ impl<'m> PythonEmitter<'m> {
                 Raise::Custom(h, ins) => {
                     self.line(
                         &format!(
-                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, ({})))",
+                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, {}))",
                             pstr(&h.get(self.cx.recs).ident),
-                            self.cx.hook_args(ins, place)
+                            self.cx.hook_inputs(
+                                h.get(self.cx.recs),
+                                ins,
+                                place
+                            )
                         ),
                         depth,
                     );

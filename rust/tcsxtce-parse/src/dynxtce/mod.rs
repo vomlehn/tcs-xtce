@@ -15,6 +15,7 @@
 mod alarms;
 pub mod api;
 mod funcs;
+mod inputs;
 pub mod interp;
 mod streams;
 mod values;
@@ -31,6 +32,7 @@ pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
 };
+pub use inputs::{InputView, Inputs};
 pub use streams::{Deframer, OwnedDeframer};
 pub use values::ValueSpace;
 

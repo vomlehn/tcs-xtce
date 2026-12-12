@@ -169,15 +169,20 @@ fn ms(s: f64) -> Option<u32> {
 /// The demo mission's custom algorithms, the same in every version of this
 /// tool.
 fn set_hooks() {
-    demo::hooks::IS_EVEN.set(|v| v[0] % 2.0 == 0.0).ok();
+    demo::hooks::IS_EVEN.set(|v| v.hk_a % 2 == 0).ok();
     demo::hooks::MIN_MAX
         .set(|v, out| {
-            out[0] = v.iter().copied().fold(f64::INFINITY, f64::min);
-            out[1] = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            // The Constant `ten` is text, which the algorithm reads as a
+            // number.
+            let ten = v.ten.parse().unwrap_or(f64::NAN);
+            let all = [f64::from(v.hk_a), f64::from(v.hk_c), ten];
+            out[0] = all.iter().copied().fold(f64::INFINITY, f64::min);
+            out[1] = all.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             true
         })
         .ok();
-    demo::hooks::BANDS.set(|v| (v[0] / 50.0) as u8).ok();
+    demo::hooks::BANDS.set(|v| v.a / 50).ok();
+    demo::hooks::TOTAL.set(total).ok();
     demo::hooks::TWICE
         .set(|d, start, end| {
             2 * d[start / 8..end / 8]
@@ -307,6 +312,35 @@ fn set_hooks() {
             Some(n)
         })
         .ok();
+}
+
+/// The demo's Total: the sum of its inputs, b as 1000 when it is absent,
+/// the answer as the length of its text and the code as its bytes' sum.
+///
+/// # Arguments
+///
+/// * `v`   - The inputs.
+/// * `out` - Where the sum goes.
+///
+/// # Returns
+///
+/// Whether the Constant two is a number, which it is.
+fn total(v: &demo::hooks::TotalInputs<'_>, out: &mut [f64]) -> bool {
+    let Ok(two) = v.two.parse::<u32>() else {
+        return false;
+    };
+    let p = v.probe;
+    let sum = u32::from(v.a)
+        + v.b.map_or(1000, u32::from)
+        + v.items.iter().map(|&x| u32::from(x)).sum::<u32>()
+        + u32::from(p.id_)
+        + u32::from(p.gain0)
+        + u32::from(p.gain1)
+        + v.answer.len() as u32
+        + v.code.iter().map(|&x| u32::from(x)).sum::<u32>()
+        + two;
+    out[0] = f64::from(sum);
+    true
 }
 
 /// Prints the line for each vector in the file on the command line.

@@ -1,4 +1,4 @@
-//! Custom algorithms' inputs and alarms, as the C interface gives them.
+//! Custom algorithms' alarms, as the C interface gives them.
 //! String alarms' patterns are [`crate::packet::dfa_match`]'s.
 //!
 //! An alarm level here is C's `int`: `XTCE_PK_NORMAL` (0) to
@@ -9,33 +9,8 @@ use core::ffi::CStr;
 
 use crate::packet::AlarmLevel;
 
-/// The most inputs of a custom algorithm: `XTCE_PK_MAX_INPUTS`.
-pub const MAX_INPUTS: usize = 32;
-
 /// A field that is absent: `XTCE_PK_ABSENT`.
 pub const ABSENT: i32 = -1;
-
-/// Fills in the inputs of a custom algorithm.
-///
-/// # Arguments
-///
-/// * `args` - How many inputs there are, then the inputs.
-/// * `v`    - Filled in with the inputs, at most [`MAX_INPUTS`] of them,
-///            and zeros after them.
-///
-/// # Returns
-///
-/// How many inputs there are, as `args` gives it, even if more than are
-/// kept.
-pub fn inputs_of(args: &[f64], v: &mut [f64; MAX_INPUTS]) -> usize {
-    let n = args.first().map_or(0, |&n| n as usize);
-    let given = args.get(1..).unwrap_or(&[]);
-    *v = [0.0; MAX_INPUTS];
-    for (o, &x) in v.iter_mut().zip(given).take(n) {
-        *o = x;
-    }
-    n
-}
 
 /// Names a concern level as XTCE does.
 ///
@@ -225,19 +200,6 @@ pub fn enum_alarm(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn inputs() {
-        let mut v = [1.0; MAX_INPUTS];
-        assert_eq!(inputs_of(&[0.0], &mut v), 0);
-        assert_eq!(v, [0.0; MAX_INPUTS]);
-        assert_eq!(inputs_of(&[2.0, 1.5, -3.0], &mut v), 2);
-        assert_eq!(&v[..3], &[1.5, -3.0, 0.0]);
-        let mut many = [7.0; 40];
-        many[0] = 39.0;
-        assert_eq!(inputs_of(&many, &mut v), 39);
-        assert_eq!(v, [7.0; MAX_INPUTS]);
-    }
 
     #[test]
     fn names() {

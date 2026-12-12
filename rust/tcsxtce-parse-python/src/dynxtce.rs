@@ -13,7 +13,7 @@ use pyo3::exceptions::{
 };
 use pyo3::prelude::*;
 use pyo3::sync::MutexExt;
-use pyo3::types::{PyBytes, PyList};
+use pyo3::types::{PyBytes, PyDict, PyList};
 
 use tcsxtce_parse::dynxtce as xd;
 use xd::{Algorithm, Datum};
@@ -416,6 +416,78 @@ fn attach<T>(
     })
 }
 
+/// Gives a custom algorithm's inputs as the keyword arguments of its
+/// Python function.
+///
+/// # Arguments
+///
+/// * `py` - The interpreter.
+/// * `x`  - The inputs.
+///
+/// # Returns
+///
+/// Each input by its identifier, as [`xd::Inputs::ident`] gives it,
+/// and as [`py_input`] gives it.
+///
+/// # Errors
+///
+/// Fails if Python can't make a value.
+fn py_inputs<'py>(
+    py: Python<'py>,
+    x: &xd::Inputs<'_>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    for i in 0..x.len() {
+        let key = x.ident(i).unwrap_or_default();
+        d.set_item(key, py_input(py, x.view(i))?)?;
+    }
+    Ok(d)
+}
+
+/// Gives one of a custom algorithm's inputs, or an element or member of
+/// one, as Python holds it.
+///
+/// # Arguments
+///
+/// * `py` - The interpreter.
+/// * `v`  - The value, or `None` if it is absent.
+///
+/// # Returns
+///
+/// `None` for an absent value, a list for an array, a dict by member
+/// name for an aggregate (an absent member is left out), and otherwise
+/// what [`to_py`] gives, an enumeration's value as its label.
+///
+/// # Errors
+///
+/// Fails if Python can't make a value.
+fn py_input(
+    py: Python<'_>,
+    v: Option<xd::InputView<'_>>,
+) -> PyResult<Py<PyAny>> {
+    let Some(v) = v else {
+        return Ok(py.None());
+    };
+    if let Some(d) = v.datum() {
+        return to_py(py, d, v.label());
+    }
+    // An aggregate has a member: XTCE's MemberList needs one.
+    if v.member_name(0).is_some() {
+        let d = PyDict::new(py);
+        for k in 0..v.len() {
+            if let (Some(n), Some(m)) = (v.member_name(k), v.child(k)) {
+                d.set_item(n, py_input(py, Some(m))?)?;
+            }
+        }
+        return Ok(d.into_any().unbind());
+    }
+    let l = PyList::empty(py);
+    for k in 0..v.len() {
+        l.append(py_input(py, v.child(k))?)?;
+    }
+    Ok(l.into_any().unbind())
+}
+
 /// Makes the codec's closure for a Python function supplied for an
 /// algorithm of a kind.
 ///
@@ -434,11 +506,12 @@ fn attach<T>(
 fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
     Ok(match kind {
         "criterion" => Algorithm::criterion(move |x| {
-            attach(&f, |g| g.call1((x.to_vec(),))?.extract()).unwrap_or(false)
+            attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
+                .unwrap_or(false)
         }),
         "algorithm" => Algorithm::outputs(move |x, out| {
             let got = attach(&f, |g| {
-                let r = g.call1((x.to_vec(),))?;
+                let r = g.call((), Some(&py_inputs(g.py(), x)?))?;
                 if r.is_none() {
                     return Ok(None);
                 }
@@ -455,7 +528,8 @@ fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
             }
         }),
         "alarm" => Algorithm::alarm(move |x| {
-            attach(&f, |g| g.call1((x.to_vec(),))?.extract()).unwrap_or(0)
+            attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
+                .unwrap_or(0)
         }),
         "checksum" => Algorithm::checksum(move |d, s, e| {
             attach(&f, |g| {

@@ -458,28 +458,57 @@ def need_hooks(hooks: dict, names: tuple) -> None:
             raise PacketError("NoAlgorithm", name)
 
 
-def criterion_hook(hooks: dict, name: str, inputs: tuple) -> bool:
-    """Whether the CustomAlgorithm criterion ``name`` holds for ``inputs``;
-    False without a function for it."""
+def criterion_hook(hooks: dict, name: str, inputs: dict) -> bool:
+    """Whether the CustomAlgorithm criterion ``name`` holds for ``inputs``.
+
+    Args:
+        hooks:  The application's functions, by name.
+        name:   The algorithm's name among them.
+        inputs: Its inputs, by name, which its function is given as
+                keyword arguments; None for one that is absent.
+
+    Returns:
+        What its function says; False without a function for it.
+    """
     f = hooks.get(name)
-    return f is not None and bool(f(inputs))
+    return f is not None and bool(f(**inputs))
 
 
-def algorithm_hook(hooks: dict, name: str, inputs: tuple, outputs: int,
+def algorithm_hook(hooks: dict, name: str, inputs: dict, outputs: int,
                    index: int) -> Optional[float]:
-    """Output ``index`` of the CustomAlgorithm ``name``, whose function
-    returns its ``outputs`` outputs for ``inputs``, or None; None without a
-    function for it."""
+    """One output of the CustomAlgorithm ``name``.
+
+    Args:
+        hooks:   The application's functions, by name.
+        name:    The algorithm's name among them.
+        inputs:  Its inputs, by name, which its function is given as
+                 keyword arguments; None for one that is absent.
+        outputs: How many outputs its function returns.
+        index:   Which of them to give.
+
+    Returns:
+        The output, or None if its function returns None or there is no
+        function for it.
+    """
     f = hooks.get(name)
-    out = f(inputs) if f is not None else None
+    out = f(**inputs) if f is not None else None
     return None if out is None else float(out[index])
 
 
-def alarm_hook(hooks: dict, name: str, inputs: tuple) -> int:
-    """The level, 0 to 5, that the CustomAlarm ``name`` gives ``inputs``; 0
-    without a function for it."""
+def alarm_hook(hooks: dict, name: str, inputs: dict) -> int:
+    """The level that the CustomAlarm ``name`` gives ``inputs``.
+
+    Args:
+        hooks:  The application's functions, by name.
+        name:   The algorithm's name among them.
+        inputs: Its inputs, by name, which its function is given as
+                keyword arguments; None for one that is absent.
+
+    Returns:
+        The level, 0 (normal) to 5 (severe); 0 without a function for it.
+    """
     f = hooks.get(name)
-    return 0 if f is None else min(max(int(f(inputs)), 0), 5)
+    return 0 if f is None else min(max(int(f(**inputs)), 0), 5)
 
 
 def describe_optional(v, describe) -> str:

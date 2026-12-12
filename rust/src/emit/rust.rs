@@ -4,16 +4,16 @@
 //!
 //! The text is written before rustfmt: the command line formats it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, Watched, NARROW_MAX_BYTES,
+    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
+    Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
+    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
@@ -26,16 +26,17 @@ use super::codec_plan::{
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
     checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    flt, header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invertible, items_hooks, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, monitor_summary, notes, num_lit, num_str, patched_at, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
-    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, str_cap, stream_doc, stream_fn, string_spec, terms_hooks, tf,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    flt, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
+    int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
+    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, monitor_summary, notes, num_lit, num_str,
+    patched_at, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, region, rounding, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
+    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -164,11 +165,13 @@ fn rflt(x: f64) -> String {
     flt(x) + "_f64"
 }
 
-/// Names the Rust type of a kind of hook.
+/// Names the Rust type of a hook's function.
 ///
 /// # Arguments
 ///
-/// * `kind` - The kind, such as `checksum`.
+/// * `h`     - The hook.
+/// * `alloc` - Whether the code may allocate, which the types of its
+///             inputs' fields depend on.
 ///
 /// # Returns
 ///
@@ -177,17 +180,134 @@ fn rflt(x: f64) -> String {
 /// # Panics
 ///
 /// For a kind of hook the parser doesn't make.
-fn hook_type(kind: &str) -> &'static str {
-    match kind {
-        "criterion" => "fn(&[f64]) -> bool",
-        "algorithm" => "fn(&[f64], &mut [f64]) -> bool",
-        "alarm" => "fn(&[f64]) -> u8",
-        "checksum" => "fn(&[u8], usize, usize) -> u64",
-        "binary_from" => "fn(&[u8], &mut [u8]) -> Option<(usize, usize)>",
-        "binary_to" => "fn(&[u8], &mut [u8]) -> Option<usize>",
-        "time_from" => "fn(&[u8]) -> Option<(usize, f64)>",
-        "time_to" => "fn(f64, &mut [u8]) -> Option<usize>",
+fn hook_type(h: &Hook, alloc: bool) -> String {
+    let ins = || {
+        let lt = if inputs_borrow(h, alloc) { "<'_>" } else { "" };
+        format!("&{}{lt}", inputs_type(h))
+    };
+    match h.kind.as_str() {
+        "criterion" => format!("fn({}) -> bool", ins()),
+        "algorithm" => format!("fn({}, &mut [f64]) -> bool", ins()),
+        "alarm" => format!("fn({}) -> u8", ins()),
+        "checksum" => "fn(&[u8], usize, usize) -> u64".into(),
+        "binary_from" => {
+            "fn(&[u8], &mut [u8]) -> Option<(usize, usize)>".into()
+        }
+        "binary_to" => "fn(&[u8], &mut [u8]) -> Option<usize>".into(),
+        "time_from" => "fn(&[u8]) -> Option<(usize, f64)>".into(),
+        "time_to" => "fn(f64, &mut [u8]) -> Option<usize>".into(),
         k => panic!("unknown kind of hook {k}"),
+    }
+}
+
+/// Names the Rust type of a field of a custom algorithm's inputs: a
+/// number, boolean or enumeration by value, as the packet's field holds
+/// it; a string, binary data or an array borrowed as a slice; an
+/// aggregate by reference; text for a Constant or a boolean's raw value
+/// held as text. One that some use may lack is an `Option`.
+///
+/// # Arguments
+///
+/// * `i`     - The input.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The type, borrowing for `'a`.
+fn input_type(i: &HookInput, alloc: bool) -> String {
+    let t = match (&i.vtype, i.raw) {
+        (None, _) | (_, Some(RawInput::Text)) => "&'a str".to_string(),
+        (_, Some(RawInput::Bytes)) => "&'a [u8]".to_string(),
+        (Some(vt), _) => match (vt.kind.as_str(), &vt.enc) {
+            ("string", _) => "&'a str".into(),
+            ("binary", _) => "&'a [u8]".into(),
+            ("array", Encoding::Array(e)) => {
+                format!("&'a [{}]", field_type(&e.elem, alloc, false))
+            }
+            ("aggregate", _) => format!("&'a {}", ident(vt)),
+            _ => field_type(vt, alloc, false),
+        },
+    };
+    if i.optional {
+        format!("Option<{t}>")
+    } else {
+        t
+    }
+}
+
+/// Lists the names of the generated module that the types of custom
+/// algorithms' inputs use, which the `hooks` module inside it imports:
+/// the runtime's `pk` and the module's own types, named in CamelCase.
+///
+/// # Arguments
+///
+/// * `types` - The types, as [`input_type`] writes them.
+///
+/// # Returns
+///
+/// The names, sorted, each once: `pk` first, then the types.
+fn outer_names(types: &[String]) -> Vec<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for t in types {
+        let mut after_path = false;
+        let mut word = String::new();
+        // Each identifier, and whether a path's `::` comes before it.
+        for c in t.chars().chain([' ']) {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                word.push(c);
+                continue;
+            }
+            if !word.is_empty() && !after_path {
+                let std = ["Option", "Vec", "String"].contains(&&*word);
+                let upper = word.starts_with(|c: char| c.is_ascii_uppercase());
+                if word == "pk" || (upper && !std) {
+                    out.insert(word.clone());
+                }
+            }
+            if !word.is_empty() || c != ':' {
+                after_path = c == ':';
+            }
+            word.clear();
+        }
+    }
+    let pk = out.remove("pk");
+    pk.then(|| "pk".to_string())
+        .into_iter()
+        .chain(out)
+        .collect()
+}
+
+/// Says whether a custom algorithm's inputs borrow from the packet, and
+/// so their type has a lifetime.
+///
+/// # Arguments
+///
+/// * `h`     - The algorithm's hook.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// Whether a field's type borrows.
+fn inputs_borrow(h: &Hook, alloc: bool) -> bool {
+    h.inputs.iter().any(|i| input_type(i, alloc).contains("'a"))
+}
+
+/// Gives a value as a field of a custom algorithm's inputs holds it,
+/// borrowing a string, binary data, an array or an aggregate.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+/// * `x`  - The expression for the value, a place.
+///
+/// # Returns
+///
+/// The expression.
+fn input_borrow(vt: &VType, x: &str) -> String {
+    match vt.kind.as_str() {
+        "string" | "binary" | "array" => format!("&*{x}"),
+        "aggregate" => format!("&{x}"),
+        _ => x.to_string(),
     }
 }
 
@@ -2134,30 +2254,119 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Writes the items of a slice of a custom algorithm's inputs.
+    /// Gives the expression making a custom algorithm's inputs, of the
+    /// type [`RustEmitter::inputs_struct`] writes.
     ///
     /// # Arguments
     ///
-    /// * `inputs` - Each input: a constant, or a Local, its member path and
-    ///              its type.
-    /// * `place`  - Gives the expression for a Local.
+    /// * `h`      - The algorithm's hook.
+    /// * `inputs` - This use's inputs, in the hook's order.
+    /// * `place`  - Gives the expression for a Local, an `Option` for one
+    ///              that may be absent.
     ///
     /// # Returns
     ///
-    /// The f64 expressions, separated by commas. An input that may be
-    /// absent, which only an alarm of that value takes, ends the alarm's
-    /// method with none if it is.
-    fn hook_args(&self, inputs: &[Input], place: Place<'_>) -> String {
-        // An absent input ends the alarm's method with none.
-        let present = |lc: &Shared<Local>| {
-            let x = place(lc);
-            if self.local(lc).optional {
-                format!("{x}?")
-            } else {
-                x
-            }
+    /// The struct expression. An input absent here that the hook's
+    /// function always has, which only an alarm of that value takes, ends
+    /// the alarm's method with none if it is.
+    fn hook_inputs(
+        &self,
+        h: &Hook,
+        inputs: &[Input],
+        place: Place<'_>,
+    ) -> String {
+        let fields: Vec<String> = h
+            .inputs
+            .iter()
+            .zip(inputs)
+            .map(|(hi, i)| {
+                format!("{}: {}", hi.ident, self.input_value(hi, i, place))
+            })
+            .collect();
+        format!("hooks::{} {{ {} }}", inputs_type(h), fields.join(", "))
+    }
+
+    /// Gives the expression for one field of a custom algorithm's inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `hi`    - The input, as the hook has it.
+    /// * `i`     - The input, as this use binds it.
+    /// * `place` - Gives the expression for a Local.
+    ///
+    /// # Returns
+    ///
+    /// The expression, of the type [`input_type`] names.
+    fn input_value(
+        &self,
+        hi: &HookInput,
+        i: &Input,
+        place: Place<'_>,
+    ) -> String {
+        let Input::Value(lc, path, vt, raw) = i else {
+            let Input::Const(text) = i else {
+                unreachable!()
+            };
+            return rstr(text);
         };
-        self.hook_values(inputs, &present).join(", ")
+        let l = self.local(lc);
+        let f = rstr(&l.name);
+        let one = |base: &str| match raw {
+            Some(RawInput::Kept) => self.raw_at(lc, path, base),
+            Some(RawInput::Text) => format!(
+                "if {} {{ {} }} else {{ {} }}",
+                reach(base, path, &f),
+                rstr(&vt.one_string),
+                rstr(&vt.zero_string)
+            ),
+            Some(RawInput::Bytes) => {
+                format!("{}.as_bytes()", reach(base, path, &f))
+            }
+            None => input_borrow(vt, &reach(base, path, &f)),
+        };
+        match (l.optional, hi.optional) {
+            (true, true) => format!(
+                "match &{} {{ Some(o) => Some({}), None => None }}",
+                place(lc),
+                one("(*o)")
+            ),
+            (true, false) => one(&format!("(*{}.as_ref()?)", place(lc))),
+            (false, true) => format!("Some({})", one(&place(lc))),
+            (false, false) => one(&place(lc)),
+        }
+    }
+
+    /// Gives the expression for a raw value a value keeps: `raw<id>`,
+    /// there when its value is; a member's or element's `raw<id>_<n>`,
+    /// there when the element is, which reaching it in the value checks.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`   - The value's Local.
+    /// * `path` - The member and element steps into it.
+    /// * `base` - The expression for the value, which an element is
+    ///            reached in.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn raw_at(
+        &self,
+        lc: &Shared<Local>,
+        path: &[PathStep],
+        base: &str,
+    ) -> String {
+        let l = self.local(lc);
+        let Some(n) = l.raw_member(path) else {
+            return format!("raw{}", l.id);
+        };
+        let k = format!("raw{}_{n}", l.id);
+        if may_be_missing(path) {
+            let x = reach(base, path, &rstr(&l.name));
+            format!("{{ let _ = &{x}; {k} }}")
+        } else {
+            k
+        }
     }
 
     /// Writes the comparison of one criterion.
@@ -2337,29 +2546,17 @@ impl Exprs for Cx<'_> {
     }
 
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
+        let h = c.hook.get(self.recs);
         format!(
-            "hooks::{}.get().is_some_and(|f| f(&[{}]))",
-            c.hook.get(self.recs).ident.to_uppercase(),
-            self.hook_args(&c.inputs, place)
+            "{{ let ins = {}; hooks::{}.get().is_some_and(|f| f(&ins)) }}",
+            self.hook_inputs(h, &c.inputs, place),
+            h.ident.to_uppercase(),
         )
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
-        // A raw value is in `raw<id>`, there when its value is; a
-        // member's or element's in `raw<id>_<n>`, there when the element
-        // is, which reaching it in the value checks.
         let raw_at = |lc: &Shared<Local>, path: &[PathStep], base: &str| {
-            let l = self.local(lc);
-            let Some(n) = l.raw_member(path) else {
-                return format!("raw{}", l.id);
-            };
-            let k = format!("raw{}_{n}", l.id);
-            if may_be_missing(path) {
-                let x = reach(base, path, &rstr(&l.name));
-                format!("{{ let _ = &{x}; {k} }}")
-            } else {
-                k
-            }
+            self.raw_at(lc, path, base)
         };
         let at = |lc: &Shared<Local>, raw: bool, path: &[PathStep]| {
             if raw {
@@ -2983,11 +3180,26 @@ impl<'m> RustEmitter<'m> {
         );
         self.line("/// them, or it fails with `NoAlgorithm`.", 0);
         self.line("pub mod hooks {", 0);
+        let alloc = self.cx.alloc;
+        let types: Vec<String> = m
+            .hooks
+            .iter()
+            .map(|h| h.get(self.cx.recs))
+            .filter(|h| takes_inputs(&h.kind))
+            .flat_map(|h| h.inputs.iter().map(|i| input_type(i, alloc)))
+            .collect();
+        let outer = outer_names(&types);
+        if !outer.is_empty() {
+            self.line(&format!("use super::{{{}}};", outer.join(", ")), 1);
+        }
         if !m.hooks.is_empty() {
             self.line("use std::sync::OnceLock;", 1);
         }
         for h in &m.hooks {
             let h = h.get(self.cx.recs);
+            if takes_inputs(&h.kind) {
+                self.inputs_struct(h);
+            }
             self.blank();
             let text = format!("`{}`, {}", h.name, hook_doc(&h.kind));
             for t in tcs_xtce_format::textwrap::wrap(&text, 72, "", "") {
@@ -2997,12 +3209,55 @@ impl<'m> RustEmitter<'m> {
                 &format!(
                     "pub static {}: OnceLock<{}> = OnceLock::new();",
                     h.ident.to_uppercase(),
-                    hook_type(&h.kind)
+                    hook_type(h, alloc)
                 ),
                 1,
             );
         }
         self.line("}", 0);
+    }
+
+    /// Writes the type of a custom algorithm's inputs, as its function is
+    /// given them: a field for each input, in its InputSet's order.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The algorithm's hook.
+    fn inputs_struct(&mut self, h: &Hook) {
+        let alloc = self.cx.alloc;
+        let lt = if inputs_borrow(h, alloc) { "<'a>" } else { "" };
+        self.blank();
+        let text = format!(
+            "The inputs of `{}`, in its InputSet's order, as its function \
+             is given them.",
+            h.name
+        );
+        for t in tcs_xtce_format::textwrap::wrap(&text, 72, "", "") {
+            self.line(&format!("/// {t}"), 1);
+        }
+        self.line("#[derive(Debug, Clone, Copy, PartialEq)]", 1);
+        self.line(&format!("pub struct {}{lt} {{", inputs_type(h)), 1);
+        for i in &h.inputs {
+            let what = match (&i.vtype, i.raw) {
+                (None, _) => "a Constant".to_string(),
+                (Some(vt), None) => format!("`{}`", vt.key),
+                (Some(vt), Some(_)) => format!("the raw value, `{}`", vt.key),
+            };
+            let absent = if i.optional {
+                "; `None` where it is absent"
+            } else {
+                ""
+            };
+            let text = format!("`{}`: {what}{absent}.", i.name);
+            for t in tcs_xtce_format::textwrap::wrap(&text, 68, "", "") {
+                self.line(&format!("/// {t}"), 2);
+            }
+            self.line(
+                &format!("pub {}: {},", i.ident, input_type(i, alloc)),
+                2,
+            );
+        }
+        self.line("}", 1);
     }
 
     /// Writes `AlarmMonitor`: the state of each value whose alarms depend
@@ -4481,8 +4736,8 @@ impl<'m> RustEmitter<'m> {
                 );
                 self.line(
                     &format!(
-                        "f(&[{}], &mut out).then_some(out[{}])",
-                        cx.hook_args(&alg.inputs, place),
+                        "f(&{}, &mut out).then_some(out[{}])",
+                        cx.hook_inputs(h, &alg.inputs, place),
                         alg.index
                     ),
                     3,
@@ -4606,8 +4861,12 @@ impl<'m> RustEmitter<'m> {
                     // none.
                     self.line(
                         &format!(
-                            "let ins = [{}];",
-                            self.cx.hook_args(ins, place)
+                            "let ins = {};",
+                            self.cx.hook_inputs(
+                                h.get(self.cx.recs),
+                                ins,
+                                place
+                            )
                         ),
                         depth,
                     );
@@ -5619,5 +5878,23 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         }
         self.e.line("}", at.depth + 1);
         self.e.line("}", at.depth);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outer_names;
+
+    #[test]
+    fn the_hooks_module_imports_the_outer_names_its_inputs_use() {
+        let types = [
+            "&'a [ProbeType]".to_string(),
+            "Option<pk::Uint<16>>".to_string(),
+            "&'a [pk::FixedVec<Mode, 3>]".to_string(),
+            "Option<&'a str>".to_string(),
+            "Vec<u8>".to_string(),
+        ];
+        assert_eq!(outer_names(&types), ["pk", "Mode", "ProbeType"]);
+        assert!(outer_names(&["u8".to_string()]).is_empty());
     }
 }

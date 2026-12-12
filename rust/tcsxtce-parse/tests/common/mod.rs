@@ -2,7 +2,7 @@
 //! the same as the generated codecs' tests supply in
 //! `examples/packet_tool.rs`.
 
-use tcsxtce_parse::dynxtce::{Algorithm, Mission};
+use tcsxtce_parse::dynxtce::{Algorithm, Datum, InputView, Inputs, Mission};
 
 /// Gives seconds as whole milliseconds.
 ///
@@ -18,32 +18,54 @@ fn ms(s: f64) -> Option<u32> {
     (0.0..4294967296.0).contains(&v).then_some(v as u32)
 }
 
+/// Gives an input as a number, as the demo's algorithms take them.
+///
+/// # Arguments
+///
+/// * `x` - The inputs.
+/// * `i` - The input's place.
+///
+/// # Returns
+///
+/// The number: a Constant's text read as one, a boolean as 0 or 1, and
+/// NaN for an absent input or one that is no number.
+fn number(x: &Inputs<'_>, i: usize) -> f64 {
+    match x.get(i) {
+        Some(Datum::Int(v) | Datum::Enum(v)) => v as f64,
+        Some(Datum::Float(v) | Datum::Time(v)) => v,
+        Some(Datum::Bool(b)) => f64::from(u8::from(b)),
+        Some(Datum::Str(s)) => s.parse().unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    }
+}
+
 /// Gives whether the first input is even, IsEven's criterion.
 ///
 /// # Arguments
 ///
-/// * `v` - The inputs.
+/// * `x` - The inputs.
 ///
 /// # Returns
 ///
 /// Whether it is.
-fn is_even(v: &[f64]) -> bool {
-    v[0] % 2.0 == 0.0
+fn is_even(x: &Inputs<'_>) -> bool {
+    number(x, 0) % 2.0 == 0.0
 }
 
 /// Gives the least and greatest inputs, MinMax's outputs.
 ///
 /// # Arguments
 ///
-/// * `v`   - The inputs.
+/// * `x`   - The inputs.
 /// * `out` - Where the least and greatest go.
 ///
 /// # Returns
 ///
 /// True: it always gives them.
-fn min_max(v: &[f64], out: &mut [f64]) -> bool {
-    out[0] = v.iter().copied().fold(f64::INFINITY, f64::min);
-    out[1] = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+fn min_max(x: &Inputs<'_>, out: &mut [f64]) -> bool {
+    let v = (0..x.len()).map(|i| number(x, i));
+    out[0] = v.clone().fold(f64::INFINITY, f64::min);
+    out[1] = v.fold(f64::NEG_INFINITY, f64::max);
     true
 }
 
@@ -51,13 +73,62 @@ fn min_max(v: &[f64], out: &mut [f64]) -> bool {
 ///
 /// # Arguments
 ///
-/// * `v` - The inputs.
+/// * `x` - The inputs.
 ///
 /// # Returns
 ///
 /// The level.
-fn bands(v: &[f64]) -> u8 {
-    (v[0] / 50.0) as u8
+fn bands(x: &Inputs<'_>) -> u8 {
+    (number(x, 0) / 50.0) as u8
+}
+
+/// Gives the demo's Total: the sum of its inputs, b as 1000 when it is
+/// absent, the answer as the length of its text and the code as its
+/// bytes' sum.
+///
+/// # Arguments
+///
+/// * `x`   - The inputs.
+/// * `out` - Where the sum goes.
+///
+/// # Returns
+///
+/// Whether every input is as Total expects.
+fn total(x: &Inputs<'_>, out: &mut [f64]) -> bool {
+    let int = |v: Option<InputView<'_>>| match v.and_then(|v| v.datum()) {
+        Some(Datum::Int(i)) => Some(i as f64),
+        _ => None,
+    };
+    let at = |name: &str| x.view(x.index(name)?);
+    let (Some(items), Some(probe)) = (at("items"), at("probe")) else {
+        return false;
+    };
+    let mut sum = 0.0;
+    for k in 0..items.len() {
+        sum += int(items.child(k)).unwrap_or(f64::NAN);
+    }
+    for m in ["Id", "Gain0", "Gain1"] {
+        sum += int(probe.member(m)).unwrap_or(f64::NAN);
+    }
+    sum += int(at("a")).unwrap_or(f64::NAN);
+    sum += if at("b").is_none() {
+        1000.0
+    } else {
+        int(at("b")).unwrap_or(f64::NAN)
+    };
+    match (x.named("answer"), x.named("code"), x.named("two")) {
+        (Some(Datum::Str(a)), Some(Datum::Binary(c)), Some(Datum::Str(t))) => {
+            let Ok(two) = t.parse::<u32>() else {
+                return false;
+            };
+            sum += a.len() as f64;
+            sum += c.iter().map(|&b| f64::from(b)).sum::<f64>();
+            sum += f64::from(two);
+        }
+        _ => return false,
+    }
+    out[0] = sum;
+    !sum.is_nan()
 }
 
 /// Gives twice the sum of the bytes covered, Twice's checksum.
@@ -321,6 +392,7 @@ pub fn set_algorithms(m: &mut Mission) {
         ("/Demo/IsEven", Algorithm::criterion(is_even)),
         ("/Demo/MinMax", Algorithm::outputs(min_max)),
         ("/Demo/Bands", Algorithm::alarm(bands)),
+        ("/Demo/Total", Algorithm::outputs(total)),
         ("/Demo/Twice", Algorithm::checksum(twice)),
         ("Expand", Algorithm::binary_to(expand)),
         ("Shrink", Algorithm::binary_from(shrink)),

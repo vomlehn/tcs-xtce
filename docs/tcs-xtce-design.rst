@@ -749,10 +749,14 @@ Decoding a kind checks a member's hooks only when it gets to that member
 custom algorithm doesn't keep the others from decoding. The calls
 themselves then can't fail. ``alarms()`` and ``algorithms()``
 return values, not errors, so for them a missing hook raises nothing and
-gives nothing. C's hooks take their inputs as a fixed-size struct by
-value (``xtce_pk_inputs``, built by a variadic function), because C++ has
-no compound literals to pass an array in an expression; that caps the
-inputs at 32. C has no inline variables, so one file defines the hook
+gives nothing. Each criterion, ``CustomAlgorithm`` and ``CustomAlarm``
+has an inputs type of its own, so a hook gets every input as the packet
+holds it (text, bytes, arrays and aggregates borrowed, not copied, so
+nothing allocates) rather than as doubles. In C a ``static inline``
+caller per algorithm (``P_call_is_even``) fills the struct and calls the
+hook, because a criterion is called in the middle of an expression and
+C++ has no compound literals to build the struct there. C has no inline
+variables, so one file defines the hook
 variables, the way single-header libraries define their implementation.
 
 Streams

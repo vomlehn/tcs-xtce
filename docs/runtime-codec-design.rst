@@ -42,6 +42,13 @@ these differences:
   ``Algorithm`` of the kind its use needs: any closure of the signature
   the generated code's ``hooks`` module takes, so that it can carry what
   it needs, as a C function and its context or a Python callable does.
+  A criterion's, ``CustomAlgorithm``'s or ``CustomAlarm``'s closure takes
+  ``&Inputs`` in place of the generated inputs struct, since the run-time
+  codec has no type per algorithm: each input by name, as a ``Datum``,
+  with ``InputView`` reaching an array's elements and an aggregate's
+  members. C reads the same through ``xtce_dyn_inputs_*`` and
+  ``xtce_dyn_input_*``, each returning a result; Python's callable gets
+  keyword arguments, a list for an array and a dict for an aggregate.
   Where the runtime takes a plain function pointer, the codec passes an
   adapter that calls the closure installed for that one call;
   ``Mission::algorithms`` lists them, and a packet that needs one not

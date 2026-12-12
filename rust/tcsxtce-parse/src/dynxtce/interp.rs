@@ -17,7 +17,7 @@ use crate::model::{
     copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
     CopyBody, CopyField, Count, Criterion, DynSize, Encoding, Expr, Fixed,
     Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order, PathStep,
-    Records, Require, Spec, Term, Transform, VType,
+    RawInput, Records, Require, Spec, Term, Transform, VType,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -32,6 +32,7 @@ const F: &str = "field";
 
 use crate::dynxtce::funcs;
 pub use crate::dynxtce::funcs::Algorithm;
+use crate::dynxtce::Inputs;
 
 /// The functions an application has supplied for a mission's
 /// algorithms, by the name each has in the generated code; and the
@@ -302,15 +303,13 @@ hook_fn!(
     "encoding function of a time"
 );
 
-/// The most inputs of a custom algorithm the interpreter gathers on the
-/// stack; one with more gathers them on the heap.
-const INPUTS: usize = 32;
-
-/// Gathers a custom algorithm's inputs and calls a function with them.
+/// Calls a custom algorithm's function with its inputs, once each value
+/// that must be there is.
 ///
 /// # Arguments
 ///
-/// * `inputs` - The inputs.
+/// * `hook`   - The algorithm's hook, which names its inputs.
+/// * `inputs` - This use's inputs.
 /// * `vals`   - The values of the packet, which they read.
 /// * `f`      - What is called with them.
 ///
@@ -320,58 +319,30 @@ const INPUTS: usize = 32;
 ///
 /// # Errors
 ///
-/// Missing, if a value it reads isn't there; BadSize, if an element it
-/// reads isn't.
+/// Missing, if a value it reads that has no IncludeCondition isn't
+/// there; BadSize, if an element it reads isn't.
 pub(crate) fn with_inputs<T>(
+    hook: &Hook,
     inputs: &[Input],
     vals: &dyn Look,
-    f: impl FnOnce(&[f64]) -> T,
+    f: impl FnOnce(&Inputs<'_>) -> T,
 ) -> pk::Result<T> {
-    let one = |i: &Input| -> pk::Result<f64> {
-        match i {
-            Input::Const(x) => Ok(lit_f64(x)),
-            Input::Value(l, path, _) => {
-                let l = l.get(vals.recs());
-                let v =
-                    vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
-                let (v, _) = reach(v, l.vt(), path)?;
-                math_value(v)
+    for i in inputs {
+        let Input::Value(l, path, vt, raw) = i else {
+            continue;
+        };
+        let l = l.get(vals.recs());
+        let kept = *raw == Some(RawInput::Kept);
+        let v = if kept { vals.raw(l.id) } else { vals.val(l.id) };
+        match v {
+            Some(v) => {
+                compared(v, l.vt(), vt, kept, path)?;
             }
+            None if l.optional => {}
+            None => return Err(PacketError::Missing { field: F }),
         }
-    };
-    if inputs.len() <= INPUTS {
-        let mut a = [0.0; INPUTS];
-        for (d, i) in a.iter_mut().zip(inputs) {
-            *d = one(i)?;
-        }
-        return Ok(f(&a[..inputs.len()]));
     }
-    let a = inputs.iter().map(one).collect::<pk::Result<Vec<f64>>>()?;
-    Ok(f(&a))
-}
-
-/// Gives a literal as a float, as an algorithm's constant input.
-///
-/// # Arguments
-///
-/// * `x` - The literal.
-///
-/// # Returns
-///
-/// The float; a boolean is 1 or 0, and anything else not a number.
-fn lit_f64(x: &Lit) -> f64 {
-    match x {
-        Lit::Int(i) => i.to_f64().unwrap_or(f64::NAN),
-        Lit::Float(f) => *f,
-        Lit::Bool(b) => {
-            if *b {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        _ => f64::NAN,
-    }
+    Ok(f(&Inputs::new(&hook.inputs, inputs, vals)))
 }
 
 /// Finds the first construct of a type that the interpreter can't run.
@@ -2522,7 +2493,7 @@ const OUTER: Inner<'static> = (&[], &[]);
 /// # Errors
 ///
 /// BadSize, if an element of an array whose count varies isn't there.
-fn reach<'v, 't>(
+pub(crate) fn reach<'v, 't>(
     v: &'v Val,
     vt: &'t VType,
     path: &[PathStep],
@@ -2705,7 +2676,8 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             let f = vals.hooks().get(c.hook.get(vals.recs()))?;
             match f {
                 Algorithm::Criterion(f) => {
-                    with_inputs(&c.inputs, vals, |x| f(x))
+                    let h = c.hook.get(vals.recs());
+                    with_inputs(h, &c.inputs, vals, |x| f(x))
                 }
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
@@ -2733,7 +2705,7 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
 /// # Errors
 ///
 /// BadSize, if the path reaches an element that isn't there.
-fn compared<'v, 't>(
+pub(crate) fn compared<'v, 't>(
     v: &'v Val,
     nav: &'t VType,
     vt: &'t VType,
@@ -5837,7 +5809,7 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
             field(&c.local) || c.other.as_ref().is_some_and(field)
         }
         Term::Custom(c) => c.get(fz).inputs.iter().any(|i| match i {
-            Input::Value(l, _, _) => field(l),
+            Input::Value(l, ..) => field(l),
             Input::Const(_) => false,
         }),
         Term::AllOf(a) => a.get(fz).terms.iter().any(|x| reads_field(x, n, fz)),

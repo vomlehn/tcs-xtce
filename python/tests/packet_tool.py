@@ -14,6 +14,7 @@ Usage: python3 packet_tool.py VECTORS
 """
 
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -27,12 +28,51 @@ DECODERS = {"tm": demo.CCSDSPacketKind, "tc": demo.CCSDSCommandKind,
             "hk": demo.Housekeeping}
 
 
+def number(text: str) -> float:
+    """Reads a Constant's text as a number, all of it: ``10O`` is none.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The number, or NaN if the text is not one.
+    """
+    if re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", text) is None:
+        return math.nan
+    return float(text)
+
+
+def total(a, b, items, probe, answer, code, two):
+    """The demo's Total: the sum of its inputs.
+
+    Args:
+        a:      TyA.
+        b:      TyB, or None when it is absent, which counts as 1000.
+        items:  TyList's elements.
+        probe:  TyProbe.
+        answer: TyAnswer's raw text, which counts as its length.
+        code:   TyCode's raw bytes, which count as their sum.
+        two:    The Constant two, as text.
+
+    Returns:
+        The sum, as the one output; None if two is not a number.
+    """
+    n = number(two)
+    if math.isnan(n):
+        return None
+    return (a + (1000 if b is None else b) + sum(items) + probe.id_
+            + probe.gain0 + probe.gain1 + len(answer) + sum(code) + n,)
+
+
 MONITOR = demo.AlarmMonitor()
 # The demo mission's custom algorithms, the same in every version of this
-# tool.
-demo.HOOKS.update(is_even=lambda v: v[0] % 2.0 == 0.0,
-                  min_max=lambda v: (min(v), max(v)),
-                  bands=lambda v: int(v[0] / 50.0),
+# tool. Each is given its inputs as keyword arguments; MinMax's Constant
+# ten is text, which it reads as a number.
+demo.HOOKS.update(is_even=lambda hk_a: hk_a % 2 == 0,
+                  min_max=lambda hk_a, hk_c, ten: (min(hk_a, hk_c, number(ten)),
+                                                   max(hk_a, hk_c,
+                                                       number(ten))),
+                  bands=lambda a: int(a / 50.0), total=total,
                   twice=lambda d, start, end: 2 * sum(d[start // 8:end // 8]))
 # The demo's transforms: Expand doubles every byte, Shrink takes every
 # other one (and gives nothing when a pair differs); Mask and Unmask are XOR

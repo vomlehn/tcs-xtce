@@ -4,7 +4,9 @@
 
 mod xtce;
 
-use tcsxtce_parse::model::{CustomAlarm, Input, Item, Lit, Spec, Term};
+use tcsxtce_parse::model::{
+    CustomAlarm, Hook, Input, Item, Mission, Spec, Term,
+};
 use xtce::{assert_unsupported, compile, mission};
 
 /// Builds telemetry for hook tests: U8 A (whose type has `alarm`), U8 B,
@@ -104,7 +106,7 @@ fn a_criterion_is_a_hook() {
         .collect();
     assert_eq!(kinds, ["value", "const"]);
     assert!(
-        matches!(&t.inputs[1], Input::Const(Lit::Float(x)) if *x == 2.5),
+        matches!(&t.inputs[1], Input::Const(x) if x == "2.5"),
         "{:?}",
         t.inputs[1]
     );
@@ -178,8 +180,30 @@ fn a_checksum_is_a_hook() {
     assert_eq!(n.hooks, vec![*h]);
 }
 
+/// Finds a mission's hook by its algorithm's name.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The algorithm's name.
+///
+/// # Returns
+///
+/// The hook.
+///
+/// # Panics
+///
+/// If the mission has no such hook.
+fn hook<'m>(m: &'m Mission, name: &str) -> &'m Hook {
+    m.hooks
+        .iter()
+        .map(|h| h.get(&m.recs))
+        .find(|h| h.name.ends_with(name))
+        .unwrap_or_else(|| panic!("no hook {name}"))
+}
+
 #[test]
-fn optional_inputs_are_refused() {
+fn optional_inputs_are_taken() {
     let optional = format!(
         "{A}{}",
         concat!(
@@ -191,51 +215,152 @@ fn optional_inputs_are_refused() {
             r#"</CustomAlgorithm></IncludeCondition></ParameterRefEntry>"#,
         )
     );
+    let m = compile(&hook_mission(&optional, "", "", ""));
+    let h = hook(&m, "X");
+    assert_eq!(h.inputs.len(), 1);
+    assert_eq!(h.inputs[0].name, "B");
+    assert!(h.inputs[0].optional, "B may be absent: {:?}", h.inputs[0]);
+}
+
+#[test]
+fn inputs_identifiers_and_c_names_made_of_them_are_distinct() {
+    let entries = format!(
+        "{A}{}",
+        concat!(
+            r#"<ParameterRefEntry parameterRef="B"/>"#,
+            r#"<ParameterRefEntry parameterRef="O"><IncludeCondition>"#,
+            r#"<CustomAlgorithm name="X"><InputSet>"#,
+            r#"<InputParameterInstanceRef parameterRef="A" inputName="x"/>"#,
+            r#"<InputParameterInstanceRef parameterRef="B" "#,
+            r#"inputName="x_len"/>"#,
+            r#"<Constant constantName="out" value="1"/>"#,
+            r#"<Constant constantName="type" value="2"/>"#,
+            r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+            r#"</ParameterRefEntry>"#,
+        )
+    );
+    let m = compile(&hook_mission(&entries, "", "", ""));
+    let idents: Vec<&str> = hook(&m, "X")
+        .inputs
+        .iter()
+        .map(|i| i.ident.as_str())
+        .collect();
+    // x takes x, has_x and x_len, which C's struct has for it; out is
+    // the C caller's parameter; type is reserved.
+    assert_eq!(idents, ["x", "x_len2", "out2", "type_"]);
+}
+
+#[test]
+fn two_algorithms_of_one_name_are_refused() {
+    // Two definitions alike in all but where they are.
+    let entries = format!(
+        "{A}{}",
+        concat!(
+            r#"<ParameterRefEntry parameterRef="O"><IncludeCondition>"#,
+            r#"<CustomAlgorithm name="X"><InputSet>"#,
+            r#"<InputParameterInstanceRef parameterRef="A"/>"#,
+            r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+            r#"</ParameterRefEntry>"#,
+            r#"<ParameterRefEntry parameterRef="P"><IncludeCondition>"#,
+            r#"<CustomAlgorithm name="X"><InputSet>"#,
+            r#"<InputParameterInstanceRef parameterRef="A"/>"#,
+            r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+            r#"</ParameterRefEntry>"#,
+        )
+    );
     assert_unsupported(
-        &hook_mission(&optional, "", "", ""),
-        "custom algorithm input /Sat/B has an IncludeCondition",
+        &hook_mission(&entries, "", "", ""),
+        "algorithm /Sat/X is defined again, as it is at",
     );
 }
 
-/// What refusing each alarm of tests/custom-alarm/inputs.xtce says, by
-/// packet.
-const REFUSED_INPUTS: [(&str, &str); 4] = [
-    (
-        "PAbsent",
-        "alarm of A: custom algorithm input /Sat/Other has an \
-         IncludeCondition",
-    ),
-    (
-        "PText",
-        "alarm of B: custom algorithm input /Sat/S is a string",
-    ),
-    ("PConstant", "alarm of C: constant k 'high' is not a number"),
-    (
-        "PMany",
-        "alarm of D: a custom algorithm with more than 32 inputs",
-    ),
-];
+/// Builds telemetry whose parameter B is of type BT, which `bt` defines
+/// after the type's name, A's type AT having `alarm`.
+///
+/// # Arguments
+///
+/// * `alarm` - The XML after AT's encoding.
+/// * `bt`    - The XML of BT's attributes after its name, and contents.
+///
+/// # Returns
+///
+/// The XTCE document, with A and B in container C.
+fn two_types(alarm: &str, bt: &str) -> String {
+    let entries = format!("{A}{}", r#"<ParameterRefEntry parameterRef="B"/>"#);
+    hook_mission(&entries, alarm, "", "")
+        .replace(
+            r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+            r#"<Parameter name="B" parameterTypeRef="BT"/>"#,
+        )
+        .replace(
+            "</ParameterTypeSet>",
+            &format!(
+                r#"<IntegerParameterType name="BT" {bt}</IntegerParameterType>
+        </ParameterTypeSet>"#
+            ),
+        )
+}
+
+/// A DefaultAlarm whose CustomAlarm is algorithm L of A.
+const ALARM_L: &str = concat!(
+    r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="L">"#,
+    r#"<InputSet><InputParameterInstanceRef parameterRef="A"/>"#,
+    r#"</InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>"#,
+);
 
 #[test]
-fn custom_alarm_inputs_that_cannot_be_taken_are_refused() {
+fn an_inherited_alarm_is_its_base_types_definition() {
+    let text = two_types(ALARM_L, r#"baseType="AT">"#);
+    let m = compile(&text);
+    assert_eq!(hook(&m, "L").inputs.len(), 1);
+}
+
+#[test]
+fn one_alarm_name_in_two_types_is_refused() {
+    let bt = format!(
+        r#"signed="false"><IntegerDataEncoding sizeInBits="8"/>{ALARM_L}"#
+    );
+    assert_unsupported(
+        &two_types(ALARM_L, &bt),
+        "algorithm /Sat/L is defined again, as it is at type /Sat/",
+    );
+}
+
+#[test]
+fn one_algorithm_reached_twice_is_one_definition() {
+    // A's type's alarm, for A and for B, a second parameter of the type.
+    let alarm = concat!(
+        r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="L">"#,
+        r#"<InputSet><InputParameterInstanceRef parameterRef="A"/>"#,
+        r#"</InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>"#,
+    );
+    let text = hook_mission(A, alarm, "", "").replace(
+        r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="B" parameterTypeRef="AT"/>"#,
+    );
+    let entries = format!("{A}{}", r#"<ParameterRefEntry parameterRef="B"/>"#);
+    let text = text.replace(A, &entries);
+    let m = compile(&text);
+    assert_eq!(hook(&m, "L").inputs.len(), 1);
+}
+
+#[test]
+fn custom_alarm_inputs_of_every_kind_are_taken() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/custom-alarm/inputs.xtce");
     let text = std::fs::read_to_string(path).expect("the test document");
-    let e = xtce::unsupported(&text);
-    for (_, why) in REFUSED_INPUTS {
-        assert!(e.contains(why), "{why}: {e}");
-    }
-    // Skipping drops each alarm alone, and keeps each packet and value.
-    let m = xtce::compile_skipping(&text);
-    assert_eq!(m.skipped.len(), REFUSED_INPUTS.len(), "{:?}", m.skipped);
-    for (packet, why) in REFUSED_INPUTS {
-        let n = xtce::node(&m, packet);
-        assert!(n.alarms.is_empty(), "{packet}: {:?}", n.alarms);
-        assert!(!n.fields.is_empty(), "{packet}: its values are kept");
-        assert!(
-            m.skipped.iter().any(|s| s.contains(why)),
-            "{why}: {:?}",
-            m.skipped
-        );
-    }
+    let m = compile(&text);
+    let absent = &hook(&m, "LevelAbsent").inputs;
+    assert!(absent[0].optional, "{absent:?}");
+    let text_in = &hook(&m, "LevelText").inputs;
+    let kind = text_in[0].vtype.as_ref().map(|t| t.kind.as_str());
+    assert_eq!(kind, Some("string"), "{text_in:?}");
+    let constant = &hook(&m, "LevelConstant").inputs;
+    assert_eq!(constant[0].name, "k");
+    assert!(constant[0].vtype.is_none(), "{constant:?}");
+    let many = &hook(&m, "LevelMany").inputs;
+    assert_eq!(many.len(), 33);
+    let idents: std::collections::HashSet<&str> =
+        many.iter().map(|i| i.ident.as_str()).collect();
+    assert_eq!(idents.len(), 33, "each input has its own name: {many:?}");
 }

@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- CustomAlarm inputs that tcs-xtce refuses: another parameter that may
-     be absent (Other, included only when Flag is 1), a value that isn't a
-     number (S), a constant that isn't a number, and more inputs than a
-     hook takes (33 of D). Each alarm is unsupported: the run fails, or
-     with skip-unsupported only that alarm is dropped. An alarm may read
-     its own value, though it may be absent; that the demo covers. -->
+<!-- CustomAlarm inputs of each kind a hook takes: another parameter that
+     may be absent (Other, included only when Flag is 1), a value that isn't
+     a number (S), a constant that isn't a number, and many inputs (33 of
+     D). Before typed inputs tcs-xtce refused each of these. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -24,7 +22,7 @@
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
           <CustomAlarm>
-            <InputAlgorithm name="Level">
+            <InputAlgorithm name="LevelAbsent">
               <InputSet>
                 <InputParameterInstanceRef parameterRef="Other"/>
               </InputSet>
@@ -36,7 +34,7 @@
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
           <CustomAlarm>
-            <InputAlgorithm name="Level">
+            <InputAlgorithm name="LevelText">
               <InputSet>
                 <InputParameterInstanceRef parameterRef="S"/>
               </InputSet>
@@ -48,7 +46,7 @@
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
           <CustomAlarm>
-            <InputAlgorithm name="Level">
+            <InputAlgorithm name="LevelConstant">
               <InputSet>
                 <Constant constantName="k" value="high"/>
               </InputSet>
@@ -60,7 +58,7 @@
         <IntegerDataEncoding sizeInBits="8"/>
         <DefaultAlarm>
           <CustomAlarm>
-            <InputAlgorithm name="Level">
+            <InputAlgorithm name="LevelMany">
               <InputSet>
                 <InputParameterInstanceRef parameterRef="D"/>
                 <InputParameterInstanceRef parameterRef="D"/>

@@ -6,6 +6,7 @@
  *
  * Usage: dyn_test MISSION_DIR */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,54 +95,264 @@ static size_t unhex(const char *h, unsigned char *out, size_t cap)
 
 /* --- the demo's custom algorithms, as examples/packet_tool.rs has them */
 
-/** Whether the first input is even.
+/** Gives an input as a number, as the demo's algorithms take them.
+ *
+ * @param in  The inputs.
+ * @param i   The input's place.
+ * @return    The number: a Constant's text read as one, a boolean as 0
+ *            or 1, and NaN for an absent input or one that is no
+ *            number. */
+static double number(const xtce_dyn_inputs *in, size_t i)
+{
+	xtce_dyn_input at = xtce_dyn_input_at(i);
+	xtce_dyn_datum d;
+	uint8_t wide[16];
+	char text[64], *end;
+	double x;
+	bool has = false;
+
+	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status
+		    != XTCE_DYN_STATUS_OK
+	    || !has)
+		return NAN;
+	switch (d.kind) {
+	case XTCE_DYN_KIND_INT:
+	case XTCE_DYN_KIND_ENUM:
+		return (double)d.i;
+	case XTCE_DYN_KIND_FLOAT:
+	case XTCE_DYN_KIND_TIME:
+		return d.f;
+	case XTCE_DYN_KIND_BOOL:
+		return d.b ? 1.0 : 0.0;
+	case XTCE_DYN_KIND_STR:
+		/* All of the text must be the number: 10O is no number. */
+		if (d.len == 0 || d.len >= sizeof text)
+			return NAN;
+		memcpy(text, d.bytes, d.len);
+		text[d.len] = 0;
+		x = strtod(text, &end);
+		return *end == 0 && !isspace((unsigned char)text[0]) ? x : NAN;
+	default:
+		return NAN;
+	}
+}
+
+
+/** Whether check_inputs has run, on IsEven's first call. */
+static int inputs_checked;
+
+/** Checks what the calls that read a custom algorithm's inputs give for
+ * IsEven's: HkA alone.
+ *
+ * @param in  The inputs. */
+static void check_inputs(const xtce_dyn_inputs *in)
+{
+	xtce_dyn_input at = xtce_dyn_input_at(0), deep;
+	xtce_dyn_datum d;
+	xtce_bytes_ref name;
+	xtce_dyn_result r;
+	uint8_t wide[16];
+	size_t i = 1, n = 1;
+	bool has = false;
+
+	check(xtce_dyn_inputs_len(in) == 1, "IsEven has one input");
+	ok(xtce_dyn_inputs_name(in, 0, &name, &has), NULL, "an input's name");
+	check(has && name.len == 3 && memcmp(name.ptr, "HkA", 3) == 0,
+	      "IsEven's input is HkA");
+	ok(xtce_dyn_inputs_name(in, 1, &name, &has), NULL, "no input's name");
+	check(!has && name.len == 0, "IsEven has no second input");
+	ok(xtce_dyn_inputs_index(in, "HkA", &i, &has), NULL, "an input found");
+	check(has && i == 0, "IsEven's input HkA is its first");
+	r = xtce_dyn_inputs_index(in, NULL, &i, &has);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_BAD_NAME,
+	      "no input is found by a NULL name");
+	ok(xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has), NULL,
+	   "an input's value");
+	check(has && d.kind == XTCE_DYN_KIND_INT, "HkA is given as an integer");
+	ok(xtce_dyn_input_len(in, &at, &n, &has), NULL, "a single value's len");
+	check(has && n == 0, "a single value has no elements");
+	deep = at;
+	deep.depth = XTCE_DYN_INPUT_DEPTH;
+	r = xtce_dyn_input_child(&deep, 0, &deep);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_INPUT_DEPTH,
+	      "a place can take no more than XTCE_DYN_INPUT_DEPTH steps");
+	ok(xtce_dyn_input_child(&at, 0, &deep), NULL, "a step into a value");
+	r = xtce_dyn_input_get(in, &deep, wide, sizeof wide, &d, &has);
+	check(r.status == XTCE_DYN_STATUS_OK && !has,
+	      "a single value has no element to give");
+}
+
+/** Whether the first input is even; on its first call, checks its
+ * inputs with check_inputs.
  *
  * @param ctx  Unused.
- * @param v    The inputs.
- * @param n    How many.
+ * @param in   The inputs.
  * @return     Whether it is. */
-static bool is_even(void *ctx, const double *v, size_t n)
+static bool is_even(void *ctx, const xtce_dyn_inputs *in)
 {
 	(void)ctx;
-	(void)n;
-	return (long long)v[0] % 2 == 0;
+	if (!inputs_checked) {
+		inputs_checked = 1;
+		check_inputs(in);
+	}
+	return (long long)number(in, 0) % 2 == 0;
+}
+
+/** Whether MinMax has been called, and its inputs checked. */
+static int min_max_checked;
+
+/** Checks what the calls that read a custom algorithm's inputs give for
+ * MinMax's: HkA, HkC and the Constant ten, "10".
+ *
+ * @param in  The inputs. */
+static void check_min_max_inputs(const xtce_dyn_inputs *in)
+{
+	xtce_dyn_input at = xtce_dyn_input_at(2);
+	xtce_dyn_datum d;
+	xtce_bytes_ref name;
+	uint8_t wide[16];
+	size_t i = 0;
+	bool has = false;
+
+	check(xtce_dyn_inputs_len(in) == 3, "MinMax has three inputs");
+	ok(xtce_dyn_inputs_name(in, 1, &name, &has), NULL, "an input's name");
+	check(has && name.len == 3 && memcmp(name.ptr, "HkC", 3) == 0,
+	      "MinMax's second input is HkC");
+	ok(xtce_dyn_inputs_index(in, "ten", &i, &has), NULL, "an input found");
+	check(has && i == 2, "MinMax's input ten is its third");
+	ok(xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has), NULL,
+	   "a Constant's value");
+	check(has && d.kind == XTCE_DYN_KIND_STR && d.len == 2
+		      && memcmp(d.bytes, "10", 2) == 0,
+	      "a Constant is given as its text");
 }
 
 /** The least and greatest inputs.
  *
  * @param ctx  Unused.
- * @param v    The inputs.
- * @param n    How many.
+ * @param in   The inputs.
  * @param out  Where the two go.
  * @param m    The room there.
  * @return     True. */
-static bool min_max(void *ctx, const double *v, size_t n, double *out,
+static bool min_max(void *ctx, const xtce_dyn_inputs *in, double *out,
 		    size_t m)
 {
-	size_t i;
+	size_t i, n = xtce_dyn_inputs_len(in);
 
 	(void)ctx;
 	(void)m;
-	out[0] = v[0];
-	out[1] = v[0];
+	if (!min_max_checked) {
+		min_max_checked = 1;
+		check_min_max_inputs(in);
+	}
+	out[0] = number(in, 0);
+	out[1] = out[0];
 	for (i = 1; i < n; i++) {
-		out[0] = v[i] < out[0] ? v[i] : out[0];
-		out[1] = v[i] > out[1] ? v[i] : out[1];
+		double v = number(in, i);
+
+		out[0] = v < out[0] ? v : out[0];
+		out[1] = v > out[1] ? v : out[1];
 	}
 	return true;
+}
+
+/** Adds up the integers at a place among the inputs and every place
+ * inside it: an array's elements and an aggregate's members.
+ *
+ * @param in   The inputs.
+ * @param at   The place.
+ * @param sum  Where the sum is added to.
+ * @return     Whether every value there is an integer. */
+static bool add_ints(const xtce_dyn_inputs *in, const xtce_dyn_input *at,
+		     double *sum)
+{
+	xtce_dyn_input child;
+	xtce_dyn_datum d;
+	uint8_t wide[16];
+	size_t k, n = 0;
+	bool has = false;
+	xtce_dyn_result r;
+
+	r = xtce_dyn_input_get(in, at, wide, sizeof wide, &d, &has);
+	if (r.status == XTCE_DYN_STATUS_OK)
+		return has && d.kind == XTCE_DYN_KIND_INT
+		       && (*sum += (double)d.i, true);
+	if (r.error != XTCE_DYN_ERROR_NO_SCALAR
+	    || xtce_dyn_input_len(in, at, &n, &has).status
+		       != XTCE_DYN_STATUS_OK)
+		return false;
+	for (k = 0; k < n; k++)
+		if (xtce_dyn_input_child(at, k, &child).status
+			    != XTCE_DYN_STATUS_OK
+		    || !add_ints(in, &child, sum))
+			return false;
+	return true;
+}
+
+/** The demo's Total: the sum of its inputs, b as 1000 when it is absent,
+ * the answer as the length of its text and the code as its bytes' sum.
+ *
+ * @param ctx  Unused.
+ * @param in   The inputs: a, b, items, probe, answer, code and two.
+ * @param out  Where the sum goes.
+ * @param m    The room there.
+ * @return     Whether every input is as Total expects. */
+static bool total(void *ctx, const xtce_dyn_inputs *in, double *out,
+		  size_t m)
+{
+	static const char *const ints[] = {"a", "items", "probe"};
+	xtce_dyn_input at;
+	xtce_dyn_datum d;
+	uint8_t wide[16];
+	double sum = 0.0;
+	size_t i, k;
+	bool has = false;
+
+	(void)ctx;
+	(void)m;
+	for (k = 0; k < 3; k++) {
+		if (xtce_dyn_inputs_index(in, ints[k], &i, &has).status
+			    != XTCE_DYN_STATUS_OK
+		    || !has)
+			return false;
+		at = xtce_dyn_input_at(i);
+		if (!add_ints(in, &at, &sum))
+			return false;
+	}
+	xtce_dyn_inputs_index(in, "b", &i, &has);
+	at = xtce_dyn_input_at(i);
+	xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has);
+	sum += has ? (double)d.i : 1000.0;
+	xtce_dyn_inputs_index(in, "answer", &i, &has);
+	at = xtce_dyn_input_at(i);
+	xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has);
+	if (!has || d.kind != XTCE_DYN_KIND_STR)
+		return false;
+	sum += (double)d.len;
+	xtce_dyn_inputs_index(in, "code", &i, &has);
+	at = xtce_dyn_input_at(i);
+	xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has);
+	if (!has || d.kind != XTCE_DYN_KIND_BINARY)
+		return false;
+	for (k = 0; k < d.len; k++)
+		sum += d.bytes[k];
+	xtce_dyn_inputs_index(in, "two", &i, &has);
+	sum += number(in, i);
+	*out = sum;
+	return !isnan(sum);
 }
 
 /** The first input's alarm level, in bands of 50.
  *
  * @param ctx  Unused.
- * @param v    The inputs.
- * @param n    How many.
+ * @param in   The inputs.
  * @return     The level. */
-static uint8_t bands(void *ctx, const double *v, size_t n)
+static uint8_t bands(void *ctx, const xtce_dyn_inputs *in)
 {
 	(void)ctx;
-	(void)n;
-	return (uint8_t)(v[0] / 50.0);
+	return (uint8_t)(number(in, 0) / 50.0);
 }
 
 /** Twice the sum of the bytes covered.
@@ -490,6 +701,8 @@ static void set_algorithms(xtce_dyn_mission *m)
 				NULL, 0, NULL), m, "MinMax");
 	ok(xtce_dyn_set_alarm(m, "/Demo/Bands", bands, NULL, NULL,
 			      NULL, 0, NULL), m, "Bands");
+	ok(xtce_dyn_set_outputs(m, "/Demo/Total", total, NULL, NULL,
+				NULL, 0, NULL), m, "Total");
 	ok(xtce_dyn_set_checksum(m, "/Demo/Twice", twice, NULL, NULL,
 				 NULL, 0, NULL), m, "Twice");
 	ok(xtce_dyn_set_binary_to(m, "Expand", expand, NULL, NULL,
@@ -687,6 +900,7 @@ static void run_vectors(xtce_dyn_mission *m, const char *dir)
 		matched += same;
 	}
 	printf("dyn_test: %d vectors unpack and pack as expected\n", matched);
+	check(inputs_checked, "IsEven was called, and its inputs checked");
 	check(matched > 290, "the vectors");
 	free(vectors);
 	free(expected);
@@ -711,6 +925,61 @@ static void count_level(void *ctx, const char *pattern, size_t len,
 	(void)rank;
 	(void)level;
 	(*(int *)ctx)++;
+}
+
+/* The outputs of Hooked's algorithms, as xtce_dyn_derived gives them. */
+struct outputs {
+	/* How many outputs were given. */
+	int count;
+	/* Whether hk_min has a value. */
+	bool has_min;
+	/* hk_min's value. */
+	double min;
+	/* Whether hk_max has a value. */
+	bool has_max;
+	/* hk_max's value. */
+	double max;
+};
+
+/** Keeps the outputs of Hooked's algorithms.
+ *
+ * @param ctx      The outputs.
+ * @param name     The output's name, without a NUL.
+ * @param len      Its bytes.
+ * @param present  Whether it has a value.
+ * @param value    The value. */
+static void keep_output(void *ctx, const char *name, size_t len,
+			bool present, double value)
+{
+	struct outputs *o = ctx;
+
+	o->count++;
+	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
+		o->has_min = present;
+		o->min = value;
+	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
+		o->has_max = present;
+		o->max = value;
+	}
+}
+
+/** Keeps the output of Typed's Total, in `min`.
+ *
+ * @param ctx      The outputs.
+ * @param name     The output's name, without a NUL.
+ * @param len      Its bytes.
+ * @param present  Whether it has a value.
+ * @param value    The value. */
+static void keep_total(void *ctx, const char *name, size_t len,
+		       bool present, double value)
+{
+	struct outputs *o = ctx;
+
+	o->count++;
+	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
+		o->has_min = present;
+		o->min = value;
+	}
 }
 
 /* A field's name and the value a callback gave it. */
@@ -967,6 +1236,39 @@ static void run_interface(xtce_dyn_mission *m)
 			check(l.level == level[i], "AlTemp's alarm");
 			check(e.level == second[i], "AlSamples[1]'s alarm");
 		}
+	}
+	{
+		/* Hooked: HkA 100, HkC 3, so MinMax, of them and the
+		 * Constant ten, gives 3 and 100. */
+		unsigned char hooked[16];
+		size_t hn = unhex("0a1cc02a0003640307dc", hooked,
+				  sizeof hooked);
+		struct outputs o = {0};
+
+		ok(xtce_dyn_unpack(m, root, hooked, hn, scratch, &got), m,
+		   "unpack Hooked");
+		ok(xtce_dyn_derived(m, scratch, keep_output, &o), m,
+		   "derived");
+		check(o.count == 2 && o.has_min && o.min == 3.0 && o.has_max
+			      && o.max == 100.0,
+		      "Hooked's MinMax gives 3 and 100");
+		check(min_max_checked,
+		      "MinMax was called, and its inputs checked");
+	}
+	{
+		/* Typed, whose Total walks an array and an aggregate:
+		 * 1+5+6+6+3+294+2. */
+		unsigned char typed[32];
+		size_t tn = unhex("0ab3c02a000d0105010203123079657300616263",
+				  typed, sizeof typed);
+		struct outputs o = {0};
+
+		ok(xtce_dyn_unpack(m, root, typed, tn, scratch, &got), m,
+		   "unpack Typed");
+		ok(xtce_dyn_derived(m, scratch, keep_total, &o), m,
+		   "derived");
+		check(o.count == 1 && o.has_min && o.min == 317.0,
+		      "Typed's Total gives 317");
 	}
 	ok(xtce_dyn_stream(m, "/Demo/Downlink", &dl, NULL, 0, NULL), m,
 	   "Downlink");

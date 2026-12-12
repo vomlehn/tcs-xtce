@@ -4034,10 +4034,15 @@ takes and the bytes, or for a time type the seconds, it makes of
 them; a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: the bytes it makes of the
 bytes, or the seconds, given (see Transform algorithms).</li>
 </ul>
-<p>Inputs are the <tt class="docutils literal">InputSet</tt>'s values of the packet (integers, floats,
-enumerations and booleans, which must be present, but for a
-<tt class="docutils literal">CustomAlarm</tt>'s own value, see Alarms) and <tt class="docutils literal">Constant</tt>s, in
-order, as doubles. The generated code has a place for each hook:</p>
+<p>A criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s and a <tt class="docutils literal">CustomAlarm</tt>'s hook is
+given its inputs as the packet holds them, each named in snake case
+from its <tt class="docutils literal">inputName</tt> (or its parameter's name): an integer, a
+float, an enumeration's value, a boolean, a string, binary data, an
+array's elements or an aggregate, the raw value where the input asks
+for it, and each <tt class="docutils literal">Constant</tt> as its text. An input that may be
+absent (one with an <tt class="docutils literal">IncludeCondition</tt>, or a <tt class="docutils literal">CustomAlarm</tt>'s own
+value, see Alarms) says so. There is no limit on how many inputs an
+algorithm has. The generated code has a place for each hook:</p>
 <table border="1" class="docutils">
 <caption>The algorithm hooks</caption>
 <thead valign="bottom">
@@ -4049,19 +4054,19 @@ order, as doubles. The generated code has a place for each hook:</p>
 </thead>
 <tbody valign="top">
 <tr><td>criterion</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;[f64])</span> <span class="pre">-&gt;</span> bool</tt></td>
-<td><tt class="docutils literal">bool f(xtce_pk_inputs)</tt></td>
-<td><tt class="docutils literal">f(inputs) <span class="pre">-&gt;</span> bool</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> bool</tt></td>
+<td><tt class="docutils literal">bool f(const P_is_even_inputs*)</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> bool</tt></td>
 </tr>
 <tr><td>algorithm</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;[f64],</span> &amp;mut [f64]) <span class="pre">-&gt;</span> bool</tt></td>
-<td><tt class="docutils literal">bool f(xtce_pk_inputs, double* out)</tt></td>
-<td><tt class="docutils literal">f(inputs) <span class="pre">-&gt;</span> outputs or None</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs,</span> &amp;mut [f64]) <span class="pre">-&gt;</span> bool</tt></td>
+<td><tt class="docutils literal">bool f(const P_is_even_inputs*, double* out)</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> outputs or None</tt></td>
 </tr>
 <tr><td>alarm</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;[f64])</span> <span class="pre">-&gt;</span> u8</tt></td>
-<td><tt class="docutils literal">int f(xtce_pk_inputs)</tt></td>
-<td><tt class="docutils literal">f(inputs) <span class="pre">-&gt;</span> int</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> u8</tt></td>
+<td><tt class="docutils literal">int f(const P_is_even_inputs*)</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> int</tt></td>
 </tr>
 <tr><td>checksum</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> usize, usize) <span class="pre">-&gt;</span> u64</tt></td>
@@ -4097,8 +4102,14 @@ double* s)</tt></td>
 </table>
 <p class="last">A checksum hook gets the packet's bytes and the range of bits, from
 <tt class="docutils literal">start</tt> to <tt class="docutils literal">end</tt>; an algorithm hook returns false (or None) when it
-has no outputs. In C, <tt class="docutils literal">xtce_pk_inputs</tt> holds <tt class="docutils literal">n</tt> inputs in <tt class="docutils literal">v</tt>,
-and the hooks are variables that one file defines: define
+has no outputs. Each algorithm's inputs have a type of their own
+(<tt class="docutils literal">IsEvenInputs</tt> in Rust, <tt class="docutils literal">P_is_even_inputs</tt> in C), with a field
+for each input: in Rust an <tt class="docutils literal">Option</tt> for one that may be absent, and
+a borrowed <tt class="docutils literal">&amp;str</tt>, <tt class="docutils literal">&amp;[u8]</tt>, slice or aggregate for text, binary
+data, an array or an aggregate; in C a <tt class="docutils literal">has_x</tt> beside an <tt class="docutils literal">x</tt> that
+may be absent, and a pointer with <tt class="docutils literal">x_len</tt> for text, binary data or
+an array. In Python each input is a keyword argument, <tt class="docutils literal">None</tt> when
+absent. In C the hooks are variables that one file defines: define
 <tt class="docutils literal">P_HOOKS</tt> (<tt class="docutils literal">DEMO_HOOKS</tt> for a prefix <tt class="docutils literal">demo_</tt>) before it includes
 the generated header. Decoding or encoding a packet whose criteria or
 checksums need a hook that isn't set fails with <tt class="docutils literal">NoAlgorithm</tt>;
@@ -4322,12 +4333,10 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li>A <tt class="docutils literal">CustomAlgorithm</tt> with more inputs than its hook takes, an
-input with an <tt class="docutils literal">IncludeCondition</tt> or that is a string, binary
-data, a time, an array or an aggregate, an input that is the raw
-value of a calibrated one, and a constant that isn't a number; the
-same for a <tt class="docutils literal">MathOperationCalibrator</tt>'s operands. Large: the hooks
-change in every language.</li>
+<li>A <tt class="docutils literal">MathOperationCalibrator</tt>'s or <tt class="docutils literal">MathOperation</tt>'s operand
+that isn't a number: a string, binary data, a time, an array, an
+aggregate, or a constant that isn't a number. Large: XTCE's
+operators are defined on numbers only.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -5098,6 +5107,16 @@ max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
 disabled context alarm disables the parameter's alarm only when it is
 the one chosen, as an empty definition; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
+</li>
+<li><p id="reading-ambiguous-15"><strong>Algorithms of one name defined in place</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>).
+tcs-xtce takes one definition for each name of a criterion's,
+<tt class="docutils literal">CustomAlgorithm</tt>'s or <tt class="docutils literal">CustomAlarm</tt>'s algorithm: its function is
+given one set of inputs, of one type. Another definition of the name,
+anywhere in the SpaceSystem, is refused as unsupported; give each
+algorithm a name of its own. One definition reached many times, as a
+base container's criterion is for each container derived from it, or
+a type's alarm for each type that inherits it, is one algorithm.
+Transforms and checksums of one name share one function, as before.</p>
 </li>
 </ol>
 </div>
