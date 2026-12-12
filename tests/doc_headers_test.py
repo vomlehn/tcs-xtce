@@ -100,8 +100,7 @@ class RustHeaderTest(unittest.TestCase):
     def test_headers_run_together_are_found(self) -> None:
         """A heading twice in one header is reported."""
         got = found(RUN_TOGETHER)
-        self.assertTrue(any("# Arguments appears twice" in g for g in got),
-                        got)
+        self.assertTrue(any("# Arguments appears twice" in g for g in got), got)
 
     def test_a_spread_attribute_ends_the_header(self) -> None:
         """An attribute over several lines doesn't take in earlier code."""

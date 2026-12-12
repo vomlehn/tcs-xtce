@@ -456,12 +456,11 @@ def check_rust(probs: Problems, text: str) -> None:
         secs = rust_sections(doc)
         # A heading twice is two items' headers run together, as when
         # an item is put between another's header and the item itself.
-        heads = [m.group(1) for d in doc
-                 if (m := re.match(r"\s*#\s+(\w+)", d))]
+        heads = [m.group(1) for d in doc if (m := re.match(r"\s*#\s+(\w+)", d))]
         for h in sorted({h for h in heads if heads.count(h) > 1}):
             probs.add(lineno, name,
-                      f"# {h} appears twice: is another item's header "
-                      f"run into this one?")
+                      f"# {h} appears twice: is another item's header run into "
+                      "this one?")
         if not any(s.strip() for s in secs[""]):
             probs.add(lineno, name, "no description")
         if params:
