@@ -180,3 +180,26 @@ fn entries_after_one_located_from_the_end_fit_before_it() {
     // A packet one byte shorter leaves A no room.
     assert!(round_trip(&m, &data[..3], "A").is_err());
 }
+
+#[test]
+fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
+    // Each copy of Rec would place B on the packet's last byte.
+    let text = doc(r#"<ContainerRefEntry containerRef="Rec">
+        <RepeatEntry><Count><FixedValue>2</FixedValue></Count>
+        </RepeatEntry></ContainerRefEntry>"#);
+    let opts = Options {
+        resolve: Resolutions::parse(["end-unsized-container:packet-end"])
+            .unwrap(),
+        ..Options::default()
+    };
+    // Refused as invalid, so the mission is not read at all, rather
+    // than read with P listed as unsupported.
+    let Err(e) = Mission::read_from_opts([text.as_bytes()], &opts) else {
+        panic!("read, where it should be refused as invalid");
+    };
+    let e = e.to_string();
+    assert!(
+        e.contains("every copy would place it on the same bits"),
+        "{e}"
+    );
+}

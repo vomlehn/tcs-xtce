@@ -4,7 +4,7 @@
 //!
 //! The text is written before rustfmt: the command line formats it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
@@ -19,9 +19,9 @@ use tcsxtce_parse::model::{
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
-    walk_write, At, Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source,
-    Store, WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource,
-    WriteValue,
+    walk_write, At, Copies, CopyEntry, KeepAt, ReadCond, ReadItems, ReadValue,
+    Source, Store, WriteCond, WriteCopies, WriteItems, WriteSegment,
+    WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
@@ -710,6 +710,36 @@ fn written_place(
         Some(x) => x.clone(),
         None => cx.place(n, lc, names),
     }
+}
+
+/// Gives the expression for a value of a copy of a repeated container
+/// that encoding writes: the copy's member holding it, which after a
+/// member that may be absent is an Option of a reference to it.
+///
+/// # Arguments
+///
+/// * `copy` - The expression for the copy.
+/// * `en`   - The value and the members leading to it.
+///
+/// # Returns
+///
+/// The expression, and whether it passes a member that may be absent.
+fn member_path(copy: &str, en: &CopyEntry<'_>) -> (String, bool) {
+    let (mut x, mut through) = (copy.to_string(), false);
+    let last = en.path.len() - 1;
+    for (i, m) in en.path.iter().enumerate() {
+        let id = &m.ident;
+        x = match (through, m.optional && i < last) {
+            (false, false) => format!("{x}.{id}"),
+            (false, true) => format!("{x}.{id}.as_ref()"),
+            (true, _) if m.optional => {
+                format!("{x}.and_then(|q| q.{id}.as_ref())")
+            }
+            (true, _) => format!("{x}.map(|q| &q.{id})"),
+        };
+        through |= m.optional && i < last;
+    }
+    (x, through)
 }
 
 /// Gives the statement keeping the bytes on the wire of data a transform
@@ -3296,6 +3326,7 @@ impl<'m> RustEmitter<'m> {
             n,
             names,
             copied: HashMap::new(),
+            through: HashSet::new(),
         };
         walk_write(&mut w, n, recs, items, &at);
     }
@@ -5259,6 +5290,9 @@ pub(super) struct RustWrite<'e, 'm> {
     /// repeated container being written: its member of the copy, or what
     /// the copy is fixed at.
     copied: HashMap<Shared<Local>, String>,
+    /// The values among `copied` reached through a member that may be
+    /// absent, whose expressions are already an Option of a reference.
+    through: HashSet<Shared<Local>>,
 }
 
 impl<'m> RustWrite<'_, 'm> {
@@ -5319,8 +5353,13 @@ impl<'m> RustWrite<'_, 'm> {
                 );
                 self.e.line(
                     &format!(
-                        "let o{id} = {place}.as_ref().ok_or(\
+                        "let o{id} = {place}{}.ok_or(\
                          PacketError::Missing {{ field: {} }})?;",
+                        if self.through.contains(src.local) {
+                            ""
+                        } else {
+                            ".as_ref()"
+                        },
                         rstr(&lc.name)
                     ),
                     depth,
@@ -5562,9 +5601,9 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             let x = match &last.fixed {
                 Some(fx) => fixed_literal(&last.vtype, &fx.value),
                 None => {
-                    let mut x = format!("c{id}");
-                    for m in &en.path {
-                        x = format!("{x}.{}", m.ident);
+                    let (x, through) = member_path(&format!("c{id}"), en);
+                    if through {
+                        self.through.insert(en.local);
                     }
                     x
                 }
@@ -5576,6 +5615,7 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     fn close_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {
         for en in &c.entries {
             self.copied.remove(&en.local);
+            self.through.remove(&en.local);
         }
         self.e.line("}", at.depth + 1);
         self.e.line("}", at.depth);

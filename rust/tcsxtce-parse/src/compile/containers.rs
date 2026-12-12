@@ -2283,7 +2283,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the items have something an aggregate can't hold.
+    /// Unsupported, if the items have something an aggregate can't hold;
+    /// Invalid, if they have an entry located from the end of the packet,
+    /// which every copy would place on the same bits, or an assignment
+    /// fixes a size or count at a value no copy could have.
     #[allow(clippy::too_many_arguments)]
     pub fn aggregate_of(
         &mut self,
@@ -2438,13 +2441,9 @@ impl<'a> Compiler<'a> {
                 Item::Transform(t) => {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
-                    // is. A copy, as making the member changes the model.
-                    if optional {
-                        return unsupported(format!(
-                            "{what} has transformed data that an \
-                             IncludeCondition holds"
-                        ));
-                    }
+                    // is, and absent from a copy whose IncludeCondition
+                    // doesn't hold. A copy, as making the member changes
+                    // the model.
                     let t = t.get(&self.recs).clone();
                     let raw = t.raw.unwrap_or(0);
                     let short = t
@@ -2531,11 +2530,17 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 // What --resolve-open end-unsized-container:packet-end
-                // places from the end of the packet, which each copy
-                // would place again.
+                // places from the end of the packet: every copy would
+                // place its entry on the same bits: refused as an issue
+                // with the document's content, not as something unbuilt.
                 _ => {
-                    return unsupported(format!(
-                        "{what} has a location from the end of the packet"
+                    return invalid(format!(
+                        "{what} has an entry located from the end of the \
+                         packet, under --resolve-open \
+                         end-unsized-container:packet-end, so every copy \
+                         would place it on the same bits: locate it within \
+                         the container, or move it out of the repeated \
+                         container"
                     ))
                 }
             }
@@ -2554,13 +2559,19 @@ impl<'a> Compiler<'a> {
             });
             if let Some(by) = by {
                 let fix = by.fixed.as_ref().expect("fixed");
+                // A size or count no copy could have: refused as an issue
+                // with the document's content, not as something unbuilt.
                 let vt = sized_by_fixed(&members[i].vtype, d, &fix.value)
                     .map_err(|why| {
-                        Error::Unsupported(
+                        Error::Invalid(
                             format!(
                                 "{what}: {}, fixed by {}, gives the size or \
-                                 count of {}: {why}",
-                                by.name, fix.check.text, members[i].name
+                                 count of {}: {why}; change the assignment, \
+                                 or how {} gives the size or count",
+                                by.name,
+                                fix.check.text,
+                                members[i].name,
+                                by.name
                             )
                             .into(),
                         )
