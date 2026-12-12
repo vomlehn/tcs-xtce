@@ -2939,6 +2939,93 @@ pub struct Significance {
     pub at_risk: String,
 }
 
+/// One of a meta-command's transmission constraints, as data: a
+/// condition that must hold before the command may be sent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Constraint {
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// The condition.
+    pub condition: Condition,
+    /// Its ArgumentRestrictionList: (argument, value) pairs, the values
+    /// as written; empty when it applies whatever the arguments.
+    pub arguments: Vec<(String, String)>,
+    /// Its timeOut, an `xs:duration` as written, if given.
+    pub time_out: Option<String>,
+    /// Whether it may be suspended.
+    pub suspendable: bool,
+}
+
+/// A meta-command's Interlock, as data: it holds back the next command
+/// until this one reaches a stage of verification.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Interlock {
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// The qualified name of the SpaceSystem whose next command it holds
+    /// back.
+    pub scope: String,
+    /// Its verificationToWaitFor, as the schema names it (`complete` when
+    /// not given).
+    pub wait_for: String,
+    /// Its verificationProgressPercentage, if given.
+    pub percent: Option<f64>,
+    /// Whether it may be suspended.
+    pub suspendable: bool,
+}
+
+/// One item of a postfix expression reported as data.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Postfix {
+    /// A ValueOperand, as written.
+    Value(String),
+    /// A ThisParameterOperand: the value of the parameter being set.
+    This,
+    /// An Operator, as the schema names it.
+    Operator(String),
+    /// A ParameterInstanceRefOperand.
+    Parameter(ParamRef),
+    /// An ArgumentInstanceRefOperand: the argument's name.
+    Argument(String),
+}
+
+/// The value a ParameterToSet gives its parameter.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SetValue {
+    /// A NewValue, as written; it fits the parameter's type.
+    Value(String),
+    /// A Derivation: its postfix expression, in order.
+    Derivation(Vec<Postfix>),
+}
+
+/// One of a meta-command's parameters to set, as data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParameterToSet {
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// The parameter.
+    pub parameter: ParamRef,
+    /// Its value.
+    pub value: SetValue,
+    /// Its setOnVerification, as the schema names it (`complete` when not
+    /// given).
+    pub set_on: String,
+}
+
+/// One of a meta-command's parameters whose alarms it suspends, as data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlarmSuspension {
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// The parameter.
+    pub parameter: ParamRef,
+    /// Its suspenseTime, an `xs:duration` as written.
+    pub time: String,
+    /// Its verifierToTriggerOn, as the schema names it (`release` when
+    /// not given).
+    pub trigger_on: String,
+}
+
 /// A sequence container or meta-command, with its inheritance links.
 #[derive(Debug, Default)]
 pub struct Node {
@@ -3001,6 +3088,20 @@ pub struct Node {
     /// `--resolve-open verifier-inheritance` reads them. Not part of the
     /// canonical text.
     pub verifiers: Vec<Verifier>,
+    /// A meta-command's transmission constraints, its own first and then
+    /// each base's in turn. Not part of the canonical text.
+    pub constraints: Vec<Constraint>,
+    /// A meta-command's Interlock, its own or its nearest base's. Not
+    /// part of the canonical text.
+    pub interlock: Option<Interlock>,
+    /// A meta-command's parameters to set, its bases' combined with its
+    /// own as `--resolve-open parameter-to-set-inheritance` reads them.
+    /// Not part of the canonical text.
+    pub to_set: Vec<ParameterToSet>,
+    /// A meta-command's parameters whose alarms it suspends, its own
+    /// first, each replacing a base's for the same parameter. Not part of
+    /// the canonical text.
+    pub suspensions: Vec<AlarmSuspension>,
     /// While compiling: whether it is being built, to find loops.
     pub building: bool,
 }

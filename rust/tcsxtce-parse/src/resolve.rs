@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 50] = [
+pub const ISSUES: [Issue; 52] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -178,6 +178,18 @@ pub const ISSUES: [Issue; 50] = [
     // (undefined 56): refused, or its seconds since its own type's
     // reference time.
     issue("time-operand", &["reject", "type-epoch"], &[]),
+    // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
+    // holds back (undefined 58): refused where the base is in another
+    // SpaceSystem, or the base's or the derived command's.
+    issue("interlock-scope", &["reject", "defining", "issuing"], &[]),
+    // How a meta-command's parameters to set combine with its base's
+    // (contradictory 75): refused where both give some, or as the
+    // specification or the Element Description says.
+    issue(
+        "parameter-to-set-inheritance",
+        &["reject", "specification", "green-book"],
+        &[],
+    ),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

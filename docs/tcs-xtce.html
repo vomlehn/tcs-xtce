@@ -475,7 +475,15 @@ currently 1.3. Where those documents leave a point undefined, ambiguous
 or contradictory, <a class="reference external" href="xtce-issues.html">Issues in the XTCE specifications</a> says so and where, and <a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined,
 ambiguous or contradictory</a> says what tcs-xtce does; where other tools
 that read XTCE depart from those documents, <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE
-implementations</a> says how. An XTCE
+implementations</a> says how.</p>
+<p>tcs-xtce aims to be fully compliant, as the specification's conformance
+clause puts it: to interpret any database that complies with XTCE.
+<a class="reference internal" href="#not-implemented">Not implemented</a> lists what stands between it and that. tcs-xtce
+interprets an element that tells a ground system what to do, such as a
+verifier or a transmission constraint, by reading it, checking it and
+reporting it as data; acting on it is the commanding system's work (see
+<a class="reference internal" href="#reading-undefined-59">reading-undefined-59</a>).</p>
+<p>An XTCE
 document is a mission database. It describes each message's
 parameters, their types, units and encodings, and how they are laid
 out in packets. XTCE describes the messages, not the code that handles
@@ -3618,6 +3626,27 @@ positive <tt class="docutils literal">instance</tt> (a value yet to come), or a 
 change from a value that isn't a number, is refused. The C bridge
 (<tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutils literal">xtce_dyn_significance</tt>) and the Python
 one (<tt class="docutils literal">verifiers</tt> and <tt class="docutils literal">significance</tt>) give the same.</dd>
+<dt>Sending a command</dt>
+<dd>A meta-command's <tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">Interlock</tt>,
+<tt class="docutils literal">ParameterToSetList</tt> and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>,
+reported as data by the run-time codec as verifiers are: resolved and
+checked, never acted on. <tt class="docutils literal"><span class="pre">Mission::constraints</span></tt> gives each
+transmission constraint's condition, <tt class="docutils literal">ArgumentRestrictionList</tt>,
+<tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspendable</tt>, its own first and then each base's;
+<tt class="docutils literal"><span class="pre">Mission::interlock</span></tt> the <tt class="docutils literal">Interlock</tt> of the command or its
+nearest base, with the SpaceSystem it holds back (see
+<a class="reference internal" href="#reading-undefined-58">reading-undefined-58</a>), the stage to wait for, the percentage and
+<tt class="docutils literal">suspendable</tt>; <tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> each parameter to set,
+with its <tt class="docutils literal">NewValue</tt>, checked against the parameter's type, or its
+<tt class="docutils literal">Derivation</tt>'s postfix items, which must be numbers as a
+<tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), and its stage
+(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>); and
+<tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
+suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> given
+with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
+says it doesn't apply to, is reported as given, with a warning. The C
+and Python bridges give the same.</dd>
 <dt>Segments</dt>
 <dd><p class="first"><tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> and
 <tt class="docutils literal">StreamSegmentEntry</tt>, in telemetry and command containers. When the
@@ -4419,15 +4448,13 @@ or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segment
 wider than 64 bits.</li>
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 computes.</li>
-<li>Ignored, with a warning that names each and where it is, as they
-change none of a command's bits and are a commanding system's
-work: a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>,
-<tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
-<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and a <tt class="docutils literal">MetaCommandSet</tt>'s
-<tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A reference that would
-resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved. A
-meta-command's verifiers and significances are reported as data
-(see Verifiers and significance under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</li>
+<li>Ignored, with a warning that names each and where it is: a
+<tt class="docutils literal">MetaCommandSet</tt>'s <tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A
+reference that would resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is
+unresolved. A meta-command's verifiers, significances, transmission
+constraints, <tt class="docutils literal">Interlock</tt>, parameters to set and alarm suspensions
+are reported as data (see Verifiers and significance, and Sending a
+command, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</li>
 <li>A <tt class="docutils literal">StringAlarmList</tt> pattern too large to compile.</li>
 <li>A stream <tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
 <tt class="docutils literal">BiPhaseL</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>.</li>
@@ -4737,6 +4764,18 @@ says which readings can be changed, and the section after it how to
 read documents written for other implementations.</p>
 <div class="section" id="undefined">
 <h2><a class="toc-backref" href="#toc-entry-43">Undefined</a></h2>
+<div class="section" id="conformance">
+<h3>Conformance</h3>
+<ol class="arabic simple" start="59">
+<li><p id="reading-undefined-59"><strong>What it is to interpret an element</strong> (<a class="reference external" href="xtce-issues.html#undefined-59">undefined 59</a>). tcs-xtce
+interprets an element by reading it, checking it and either using it
+to lay out, encode and decode packets or reporting it as data. An
+element that tells a ground system what to do, such as a verifier, a
+transmission constraint or an interlock, is reported as data, and
+acting on it is the commanding system's work.</p>
+</li>
+</ol>
+</div>
 <div class="section" id="bit-layout">
 <h3>Bit layout</h3>
 <ol class="arabic simple">
@@ -5072,6 +5111,23 @@ from a base meta-command in another SpaceSystem is rejected;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">space-system-at-risk:defining</span></tt> takes the base's
 SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-command's. A base in
 the same SpaceSystem needs neither.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="57">
+<li><p id="reading-undefined-57"><strong>Inheriting constraints, an Interlock and alarm suspensions</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). tcs-xtce follows the Element Description's Table
+4-20: a meta-command's transmission constraints come first, then each
+base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bases', and it has its
+nearest base's when it gives none; and its alarm suspensions come
+first, each replacing a base's for the same parameter.</p>
+</li>
+<li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
+<tt class="docutils literal">scopeToSpaceSystem</tt> holds back its own SpaceSystem. One inherited
+from a base meta-command in another SpaceSystem is rejected;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-scope:defining</span></tt> takes the base's
+SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-command's, as for
+<a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>.</p>
 </li>
 </ol>
 </div>
@@ -5617,6 +5673,15 @@ marked with the meta-command that gives it, so the application may
 read either way. <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> gives the Element
 Description's reading of the default: the command's own
 <tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's.</p>
+</li>
+<li><p id="reading-contradictory-75"><strong>Where a base meta-command's parameters to set go</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>). Where only one meta-command along the chain
+gives parameters to set, they are taken as they are. Where more than
+one does, the document is rejected; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">parameter-to-set-inheritance:specification</span></tt> appends each derived
+command's to its base's, keeping all, and <tt class="docutils literal"><span class="pre">green-book</span></tt> puts the
+derived command's first, each replacing a base's for the same
+parameter.</p>
 </li>
 </ol>
 </div>
@@ -6554,6 +6619,38 @@ for a point in time (<a class="reference external" href="xtce-issues.html#undefi
 <td><tt class="docutils literal"><span class="pre">type-epoch</span></tt></td>
 <td>Its seconds since its own type's reference time, its <tt class="docutils literal">Epoch</tt> or
 <tt class="docutils literal">OffsetFrom</tt>, as its value is given elsewhere.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">interlock-scope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that inherits an <tt class="docutils literal">Interlock</tt> without
+<tt class="docutils literal">scopeToSpaceSystem</tt> from a base meta-command in another
+SpaceSystem is rejected, as which SpaceSystem &quot;contains this
+MetaCommand&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">defining</tt></td>
+<td>The base's SpaceSystem, which gives the <tt class="docutils literal">Interlock</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">issuing</tt></td>
+<td>The derived meta-command's SpaceSystem, whose sending sets it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that gives parameters to set, and whose base
+meta-commands give some too, is rejected, as the specification
+and the Element Description combine them differently
+(<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">specification</tt></td>
+<td>The base's come first and the derived command's are appended to
+them, all kept, as the specification and the schemas say.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>The derived command's come first, each replacing a base's for the
+same parameter, as the Element Description's Table 4-20 says.</td>
 </tr>
 </tbody>
 </table>

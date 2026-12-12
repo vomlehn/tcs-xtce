@@ -551,13 +551,10 @@ fn commanding_behaviour_is_ignored_with_a_warning() {
     .as_bytes()])
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
-    // A significance is reported as data, not ignored.
+    // A significance and an Interlock are reported as data, not ignored.
     assert_eq!(
         m.warnings(),
-        [
-            "meta-command /Sat/Go: its Interlock is ignored",
-            "SpaceSystem /Sat: MetaCommandRef Go is ignored",
-        ]
+        ["SpaceSystem /Sat: MetaCommandRef Go is ignored"]
     );
 }
 

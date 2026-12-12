@@ -1,0 +1,499 @@
+//! Reads a meta-command's transmission constraints, Interlock, parameters
+//! to set and parameters whose alarms it suspends, as data: resolved and
+//! checked, but never acted on, which is a commanding system's work.
+//!
+//! How each combines with a base meta-command's: transmission constraints
+//! and alarm suspensions as the Element Description's Table 4-20 says
+//! (undefined 57), the derived command's first, a suspension replacing a
+//! base's for the same parameter; the Interlock the nearest one's; and
+//! parameters to set as `--resolve-open parameter-to-set-inheritance`
+//! reads them (contradictory 75).
+
+use crate::generated as x;
+use crate::model::{
+    AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
+    SetValue,
+};
+use crate::resolve::rejected;
+
+use super::commanding::{check_value, duration};
+use super::criteria::CritRef;
+use super::types::MItem;
+use super::{prefixed, qname, Compiler, Key, Result};
+
+/// What a meta-command gives about sending it, with its bases'.
+#[derive(Debug, Default)]
+pub(super) struct Sending {
+    /// Its transmission constraints, its own first.
+    pub constraints: Vec<Constraint>,
+    /// Its Interlock, its own or its nearest base's.
+    pub interlock: Option<Interlock>,
+    /// Its parameters to set.
+    pub to_set: Vec<ParameterToSet>,
+    /// Its parameters whose alarms it suspends.
+    pub suspensions: Vec<AlarmSuspension>,
+}
+
+/// The stages verificationProgressPercentage applies to, as the schema's
+/// annotation names them.
+const PERCENT_STAGES: [x::VerifierEnumerationType; 2] = [
+    x::VerifierEnumerationType::Queued,
+    x::VerifierEnumerationType::Executing,
+];
+
+impl<'a> Compiler<'a> {
+    /// Reads what a meta-command gives about sending it, with its bases'.
+    ///
+    /// # Arguments
+    ///
+    /// * `chain` - The meta-command's key, then each base's in turn.
+    ///
+    /// # Returns
+    ///
+    /// Its constraints, Interlock, parameters to set and alarm
+    /// suspensions.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or a value doesn't fit its
+    /// type; Rejected, where `--resolve-open interlock-scope` or
+    /// `parameter-to-set-inheritance` is left to refuse what the document
+    /// gives.
+    pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
+        let mut out = Sending::default();
+        for k in chain {
+            out.constraints.extend(self.constraints(k)?);
+        }
+        out.interlock = self.interlock(chain)?;
+        let mut lists = Vec::new();
+        for k in chain {
+            lists.push(self.own_to_set(k)?);
+        }
+        out.to_set = self.inherit_to_set(&chain[0], lists)?;
+        for k in chain {
+            for s in self.own_suspensions(k)? {
+                if !out
+                    .suspensions
+                    .iter()
+                    .any(|o| same(&o.parameter, &s.parameter))
+                {
+                    out.suspensions.push(s);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Reads a meta-command's own transmission constraints.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// Each, in order.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve, a value doesn't fit its type,
+    /// or a timeOut isn't a duration.
+    fn constraints(&mut self, key: &Key) -> Result<Vec<Constraint>> {
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let Some(list) = &mc.transmission_constraint_list else {
+            return Ok(Vec::new());
+        };
+        let scope = self.arg_scope(key, &[])?;
+        let mut out = Vec::new();
+        for (i, c) in list.transmission_constraint.iter().enumerate() {
+            let where_ = format!(
+                "meta-command {}: TransmissionConstraint {}",
+                qname(key),
+                i + 1
+            );
+            let condition =
+                self.condition(CritRef::transmission(c), &path, &where_)?;
+            if let Some(d) = &c.time_out {
+                duration(d, &where_)?;
+            }
+            let mut arguments = Vec::new();
+            for a in c
+                .argument_restriction_list
+                .iter()
+                .flat_map(|l| l.argument_assignment.iter())
+            {
+                self.check_argument(
+                    &scope,
+                    &a.argument_name,
+                    &a.argument_value,
+                    &where_,
+                )?;
+                arguments
+                    .push((a.argument_name.clone(), a.argument_value.clone()));
+            }
+            out.push(Constraint {
+                by: qname(key),
+                condition,
+                arguments,
+                time_out: c.time_out.clone(),
+                suspendable: c.suspendable.unwrap_or(false),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reads the Interlock of a meta-command or its nearest base that
+    /// gives one, which the Element Description's Table 4-20 says a
+    /// derived command's replaces.
+    ///
+    /// # Arguments
+    ///
+    /// * `chain` - The meta-command's key, then each base's in turn.
+    ///
+    /// # Returns
+    ///
+    /// The Interlock, if any gives one.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if scopeToSpaceSystem names no SpaceSystem; Rejected, for
+    /// an inherited one without it from another SpaceSystem, under
+    /// `--resolve-open interlock-scope:reject`, the default.
+    fn interlock(&mut self, chain: &[Key]) -> Result<Option<Interlock>> {
+        let key = &chain[0];
+        let Some((k, il)) = chain.iter().find_map(|k| {
+            let mc = &self.mcs.get(k).unwrap().1;
+            mc.interlock.clone().map(|il| (k.clone(), il))
+        }) else {
+            return Ok(None);
+        };
+        let kpath = self.mcs.get(&k).unwrap().0.clone();
+        let path = self.mcs.get(key).unwrap().0.clone();
+        let where_ = format!("meta-command {}: Interlock", qname(&k));
+        let scope = match &il.scope_to_space_system {
+            Some(r) => {
+                let has = |s: &[String]| self.space_systems.contains(s);
+                let s = self
+                    .resolve(r, &kpath, &has, "SpaceSystem")
+                    .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
+                qname(&s)
+            }
+            None if kpath == path => qname(&path),
+            None if self.resolve.is("interlock-scope", "issuing") => {
+                qname(&path)
+            }
+            None if self.resolve.is("interlock-scope", "defining") => {
+                qname(&kpath)
+            }
+            None => {
+                return rejected(
+                    "interlock-scope",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "it inherits an Interlock without scopeToSpaceSystem \
+                         from meta-command {} in SpaceSystem {}, and which \
+                         SpaceSystem \"this SpaceSystem\" is there, the \
+                         base's or this command's {}, XTCE doesn't say \
+                         (undefined 58)",
+                        qname(&k),
+                        qname(&kpath),
+                        qname(&path)
+                    ),
+                )
+            }
+        };
+        let wait = il
+            .verification_to_wait_for
+            .unwrap_or(x::VerifierEnumerationType::Complete);
+        if il.verification_progress_percentage.is_some()
+            && !PERCENT_STAGES.contains(&wait)
+        {
+            self.warn(format!(
+                "{where_}: verificationProgressPercentage with \
+                 verificationToWaitFor {}, where the schema says it applies \
+                 only to queued or executing; it is reported as given",
+                wait.as_str()
+            ));
+        }
+        Ok(Some(Interlock {
+            by: qname(&k),
+            scope,
+            wait_for: wait.as_str().to_string(),
+            percent: il.verification_progress_percentage,
+            suspendable: il.suspendable.unwrap_or(false),
+        }))
+    }
+
+    /// Reads a meta-command's own parameters to set.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// Each, in order.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
+    /// parameter's type, or a Derivation is malformed or uses a value
+    /// that isn't a number.
+    fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let Some(list) = &mc.parameter_to_set_list else {
+            return Ok(Vec::new());
+        };
+        let scope = self.arg_scope(key, &[])?;
+        let mut out = Vec::new();
+        for p in &list.parameter_to_set {
+            let where_ = format!(
+                "meta-command {}: ParameterToSet {}",
+                qname(key),
+                p.parameter_ref.trim()
+            );
+            let (parameter, vt) =
+                self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            let value = match &p.choice {
+                x::ParameterToSetChoice::NewValue(v) => {
+                    if let Some(vt) = &vt {
+                        let here = format!("{where_}: NewValue");
+                        check_value(vt, true, v, &parameter, &here, self)?;
+                    }
+                    SetValue::Value(v.clone())
+                }
+                x::ParameterToSetChoice::Derivation(d) => {
+                    let here = format!("{where_}: Derivation");
+                    SetValue::Derivation(self.derivation(
+                        d,
+                        (&parameter, vt.as_deref()),
+                        &scope,
+                        &path,
+                        &here,
+                    )?)
+                }
+            };
+            out.push(ParameterToSet {
+                by: qname(key),
+                parameter,
+                value,
+                set_on: p
+                    .set_on_verification
+                    .unwrap_or(x::VerifierEnumerationType::Complete)
+                    .as_str()
+                    .to_string(),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reads a ParameterToSet's Derivation, checking its shape as a
+    /// MathOperation's is checked and that each value it uses is a number
+    /// (undefined 56).
+    ///
+    /// # Arguments
+    ///
+    /// * `d`      - The Derivation.
+    /// * `set`    - The parameter being set, and its type, which a
+    ///              ThisParameterOperand uses.
+    /// * `scope`  - The meta-command's arguments, with its bases'.
+    /// * `path`   - The SpaceSystem it is written in.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Its items, in order.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it is malformed, a name doesn't resolve, or a value
+    /// isn't a number.
+    fn derivation(
+        &mut self,
+        d: &x::ArgumentMathOperationType,
+        set: (&ParamRef, Option<&crate::model::VType>),
+        scope: &super::commands::ArgScope<'a>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Vec<Postfix>> {
+        use x::ArgumentMathOperationChoice as A;
+        let mut shape = Vec::new();
+        let mut out = Vec::new();
+        for item in &d.items {
+            match item {
+                A::ValueOperand(v) => {
+                    shape.push(MItem::Value(v));
+                    out.push(Postfix::Value(v.clone()));
+                }
+                A::ThisParameterOperand(_) => {
+                    if let Some(vt) = set.1 {
+                        self.math_operand(vt, true, &set.0.parameter, where_)?;
+                    }
+                    shape.push(MItem::Operand);
+                    out.push(Postfix::This);
+                }
+                A::Operator(o) => {
+                    shape.push(MItem::Op(o.as_str()));
+                    out.push(Postfix::Operator(o.as_str().to_string()));
+                }
+                A::ParameterInstanceRefOperand(r) => {
+                    let calibrated = r.use_calibrated_value.unwrap_or(true);
+                    let (pref, vt) = self.param_data(
+                        &r.parameter_ref,
+                        r.instance.unwrap_or(0),
+                        calibrated,
+                        path,
+                        where_,
+                    )?;
+                    if let Some(vt) = &vt {
+                        self.math_operand(
+                            vt,
+                            calibrated,
+                            &pref.parameter,
+                            where_,
+                        )?;
+                    }
+                    shape.push(MItem::Operand);
+                    out.push(Postfix::Parameter(pref));
+                }
+                A::ArgumentInstanceRefOperand(r) => {
+                    let name = r.argument_ref.trim();
+                    let vt = self.arg_type(scope, name, where_)?;
+                    let calibrated = r.use_calibrated_value.unwrap_or(true);
+                    self.math_operand(&vt, calibrated, name, where_)?;
+                    shape.push(MItem::Operand);
+                    out.push(Postfix::Argument(name.to_string()));
+                }
+            }
+        }
+        self.math_operation(&shape, path, where_)?;
+        Ok(out)
+    }
+
+    /// Combines the parameters to set along a meta-command's chain, as
+    /// `--resolve-open parameter-to-set-inheritance` reads them where
+    /// more than one gives some (contradictory 75).
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The meta-command's key.
+    /// * `lists` - Each one's own, the meta-command's first and then each
+    ///             base's in turn.
+    ///
+    /// # Returns
+    ///
+    /// The combined list.
+    ///
+    /// # Errors
+    ///
+    /// Rejected, under `reject`, the default, where more than one gives
+    /// some.
+    fn inherit_to_set(
+        &self,
+        key: &Key,
+        lists: Vec<Vec<ParameterToSet>>,
+    ) -> Result<Vec<ParameterToSet>> {
+        let givers: Vec<&String> = lists
+            .iter()
+            .filter(|l| !l.is_empty())
+            .map(|l| &l[0].by)
+            .collect();
+        if givers.len() < 2 {
+            return Ok(lists.into_iter().flatten().collect());
+        }
+        if self
+            .resolve
+            .is("parameter-to-set-inheritance", "specification")
+        {
+            // "New Parameters to Set are appended to the Base Command
+            // list": the root's first.
+            return Ok(lists.into_iter().rev().flatten().collect());
+        }
+        if self
+            .resolve
+            .is("parameter-to-set-inheritance", "green-book")
+        {
+            // The derived command's first, each replacing a base's for
+            // the same parameter.
+            let mut out: Vec<ParameterToSet> = Vec::new();
+            for p in lists.into_iter().flatten() {
+                if !out.iter().any(|o| same(&o.parameter, &p.parameter)) {
+                    out.push(p);
+                }
+            }
+            return Ok(out);
+        }
+        rejected(
+            "parameter-to-set-inheritance",
+            &format!("meta-command {}", qname(key)),
+            &format!(
+                "it and its base {} both give parameters to set, which the \
+                 specification appends to the base's and the Element \
+                 Description puts first, replacing the base's for the same \
+                 parameter (contradictory 75)",
+                givers[1..]
+                    .iter()
+                    .map(|g| g.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+    }
+
+    /// Reads a meta-command's own parameters whose alarms it suspends.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// Each, in order.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or suspenseTime isn't a
+    /// duration.
+    fn own_suspensions(&mut self, key: &Key) -> Result<Vec<AlarmSuspension>> {
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let Some(list) = &mc.parameters_to_suspend_alarms_on_set else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for p in &list.parameter_to_suspend_alarms_on {
+            let where_ = format!(
+                "meta-command {}: ParameterToSuspendAlarmsOn {}",
+                qname(key),
+                p.parameter_ref.trim()
+            );
+            let (parameter, _) =
+                self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            duration(&p.suspense_time, &where_)?;
+            out.push(AlarmSuspension {
+                by: qname(key),
+                parameter,
+                time: p.suspense_time.clone(),
+                trigger_on: p
+                    .verifier_to_trigger_on
+                    .unwrap_or_default()
+                    .as_str()
+                    .to_string(),
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// Tells whether two references name the same value.
+///
+/// # Arguments
+///
+/// * `a` - One.
+/// * `b` - The other.
+///
+/// # Returns
+///
+/// Whether they name the same parameter and member path.
+fn same(a: &ParamRef, b: &ParamRef) -> bool {
+    a.parameter == b.parameter && a.path == b.path
+}

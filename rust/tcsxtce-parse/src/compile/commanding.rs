@@ -223,10 +223,11 @@ impl<'a> Compiler<'a> {
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
     /// type; Rejected, where `--resolve-open verifier-inheritance` or
     /// `space-system-at-risk` is left to refuse what the document gives.
-    pub fn commanding(
+    pub(super) fn commanding(
         &mut self,
         key: &Key,
-    ) -> Result<(Vec<Significance>, Vec<Verifier>)> {
+    ) -> Result<(Vec<Significance>, Vec<Verifier>, super::sending::Sending)>
+    {
         let (path, _) = self.mcs.get(key).unwrap().clone();
         let mut chain = vec![key.clone()];
         loop {
@@ -259,7 +260,8 @@ impl<'a> Compiler<'a> {
             let own = self.own_verifiers(k)?;
             verifiers = self.inherit_verifiers(key, verifiers, own)?;
         }
-        Ok((significance, verifiers))
+        let sending = self.sending(&chain)?;
+        Ok((significance, verifiers, sending))
     }
 
     /// Gives the SpaceSystem an inherited Significance without
@@ -642,28 +644,14 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it has no such argument or the value doesn't fit.
-    fn check_argument(
+    pub(super) fn check_argument(
         &mut self,
         scope: &super::commands::ArgScope<'a>,
         name: &str,
         value: &str,
         where_: &str,
     ) -> Result<()> {
-        let Some((owner, a)) = scope.get(name).cloned() else {
-            return invalid(format!(
-                "{where_}: ArgumentRestrictionList names argument {}, which \
-                 the meta-command hasn't",
-                repr(name)
-            ));
-        };
-        let opath = self.mcs.get(&owner).unwrap().0.clone();
-        let tkey = self.resolve_type(
-            &a.argument_type_ref,
-            &opath,
-            TypeTable::Arg,
-            "argument type",
-        )?;
-        let vt = self.vtype(&tkey, TypeTable::Arg)?;
+        let vt = self.arg_type(scope, name, where_)?;
         literal(
             &vt,
             value,
@@ -675,6 +663,44 @@ impl<'a> Compiler<'a> {
             },
         )?;
         Ok(())
+    }
+
+    /// Gives the type of one of a meta-command's arguments.
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`  - The meta-command's arguments, with its bases'.
+    /// * `name`   - The argument's name.
+    /// * `where_` - Where it is named, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Its type.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the meta-command has no such argument, or its type
+    /// doesn't resolve.
+    pub(super) fn arg_type(
+        &mut self,
+        scope: &super::commands::ArgScope<'a>,
+        name: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        let Some((owner, a)) = scope.get(name).cloned() else {
+            return invalid(format!(
+                "{where_}: names argument {}, which the meta-command hasn't",
+                repr(name)
+            ));
+        };
+        let opath = self.mcs.get(&owner).unwrap().0.clone();
+        let tkey = self.resolve_type(
+            &a.argument_type_ref,
+            &opath,
+            TypeTable::Arg,
+            "argument type",
+        )?;
+        self.vtype(&tkey, TypeTable::Arg)
     }
 
     /// Reads a condition as data.
@@ -693,7 +719,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
     /// type.
-    fn condition(
+    pub(super) fn condition(
         &mut self,
         c: CritRef<'_>,
         path: &Key,
@@ -920,7 +946,7 @@ impl<'a> Compiler<'a> {
 /// # Errors
 ///
 /// Invalid, if it doesn't fit.
-fn check_value(
+pub(super) fn check_value(
     vt: &VType,
     calibrated: bool,
     v: &str,
@@ -968,7 +994,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
     /// yet to come.
-    fn param_data(
+    pub(super) fn param_data(
         &mut self,
         r: &str,
         instance: i64,
@@ -1036,7 +1062,7 @@ enum Right<'b> {
 /// # Errors
 ///
 /// Invalid, if it isn't one.
-fn duration(d: &str, where_: &str) -> Result<()> {
+pub(super) fn duration(d: &str, where_: &str) -> Result<()> {
     if xs_duration(d).is_none() {
         return invalid(format!(
             "{where_}: CheckWindow time {} is not an xs:duration, such as \

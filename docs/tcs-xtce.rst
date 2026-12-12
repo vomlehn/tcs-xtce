@@ -36,7 +36,17 @@ or contradictory, `Issues in the XTCE specifications
 <xtce-issues.html>`__ says so and where, and `Where XTCE is undefined,
 ambiguous or contradictory`_ says what tcs-xtce does; where other tools
 that read XTCE depart from those documents, `Issues with other XTCE
-implementations <xtce-implementation-issues.html>`__ says how. An XTCE
+implementations <xtce-implementation-issues.html>`__ says how.
+
+tcs-xtce aims to be fully compliant, as the specification's conformance
+clause puts it: to interpret any database that complies with XTCE.
+`Not implemented`_ lists what stands between it and that. tcs-xtce
+interprets an element that tells a ground system what to do, such as a
+verifier or a transmission constraint, by reading it, checking it and
+reporting it as data; acting on it is the commanding system's work (see
+`reading-undefined-59`_).
+
+An XTCE
 document is a mission database. It describes each message's
 parameters, their types, units and encodings, and how they are laid
 out in packets. XTCE describes the messages, not the code that handles
@@ -3307,6 +3317,28 @@ Verifiers and significance
    (``xtce_dyn_verifier`` and ``xtce_dyn_significance``) and the Python
    one (``verifiers`` and ``significance``) give the same.
 
+Sending a command
+   A meta-command's ``TransmissionConstraintList``, ``Interlock``,
+   ``ParameterToSetList`` and ``ParametersToSuspendAlarmsOnSet``,
+   reported as data by the run-time codec as verifiers are: resolved and
+   checked, never acted on. ``Mission::constraints`` gives each
+   transmission constraint's condition, ``ArgumentRestrictionList``,
+   ``timeOut`` and ``suspendable``, its own first and then each base's;
+   ``Mission::interlock`` the ``Interlock`` of the command or its
+   nearest base, with the SpaceSystem it holds back (see
+   `reading-undefined-58`_), the stage to wait for, the percentage and
+   ``suspendable``; ``Mission::parameters_to_set`` each parameter to set,
+   with its ``NewValue``, checked against the parameter's type, or its
+   ``Derivation``'s postfix items, which must be numbers as a
+   ``MathOperation``'s are (see `reading-undefined-56`_), and its stage
+   (see `reading-contradictory-75`_); and
+   ``Mission::alarm_suspensions`` each parameter whose alarms it
+   suspends, with the ``suspenseTime`` and the stage that starts it (see
+   `reading-undefined-57`_). A ``verificationProgressPercentage`` given
+   with a stage other than ``queued`` or ``executing``, which the schema
+   says it doesn't apply to, is reported as given, with a warning. The C
+   and Python bridges give the same.
+
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
    ``StreamSegmentEntry``, in telemetry and command containers. When the
@@ -4116,15 +4148,13 @@ Low priority
      wider than 64 bits.
    * A criterion or ``IncludeCondition`` on a value the packet
      computes.
-   * Ignored, with a warning that names each and where it is, as they
-     change none of a command's bits and are a commanding system's
-     work: a ``MetaCommand``'s ``TransmissionConstraintList``,
-     ``Interlock``, ``ParameterToSetList`` and
-     ``ParametersToSuspendAlarmsOnSet``, and a ``MetaCommandSet``'s
-     ``BlockMetaCommand`` and ``MetaCommandRef``. A reference that would
-     resolve only through a ``MetaCommandRef`` is unresolved. A
-     meta-command's verifiers and significances are reported as data
-     (see Verifiers and significance under `Supported XTCE`_).
+   * Ignored, with a warning that names each and where it is: a
+     ``MetaCommandSet``'s ``BlockMetaCommand`` and ``MetaCommandRef``. A
+     reference that would resolve only through a ``MetaCommandRef`` is
+     unresolved. A meta-command's verifiers, significances, transmission
+     constraints, ``Interlock``, parameters to set and alarm suspensions
+     are reported as data (see Verifiers and significance, and Sending a
+     command, under `Supported XTCE`_).
    * A ``StringAlarmList`` pattern too large to compile.
    * A stream ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``,
      ``BiPhaseL``, ``BiPhaseM`` and ``BiPhaseS``.
@@ -4434,6 +4464,17 @@ read documents written for other implementations.
 Undefined
 ---------
 
+Conformance
+~~~~~~~~~~~
+
+59. .. _reading-undefined-59:
+
+    **What it is to interpret an element** (`undefined 59`_). tcs-xtce
+    interprets an element by reading it, checking it and either using it
+    to lay out, encode and decode packets or reporting it as data. An
+    element that tells a ground system what to do, such as a verifier, a
+    transmission constraint or an interlock, is reported as data, and
+    acting on it is the commanding system's work.
 
 Bit layout
 ~~~~~~~~~~
@@ -4809,6 +4850,24 @@ Commands
     ``--resolve-open space-system-at-risk:defining`` takes the base's
     SpaceSystem, and ``issuing`` the derived meta-command's. A base in
     the same SpaceSystem needs neither.
+
+57. .. _reading-undefined-57:
+
+    **Inheriting constraints, an Interlock and alarm suspensions**
+    (`undefined 57`_). tcs-xtce follows the Element Description's Table
+    4-20: a meta-command's transmission constraints come first, then each
+    base's in turn; its ``Interlock`` replaces its bases', and it has its
+    nearest base's when it gives none; and its alarm suspensions come
+    first, each replacing a base's for the same parameter.
+58. .. _reading-undefined-58:
+
+    **Which SpaceSystem an inherited Interlock holds back**
+    (`undefined 58`_). A meta-command's own ``Interlock`` without
+    ``scopeToSpaceSystem`` holds back its own SpaceSystem. One inherited
+    from a base meta-command in another SpaceSystem is rejected;
+    ``--resolve-open interlock-scope:defining`` takes the base's
+    SpaceSystem, and ``issuing`` the derived meta-command's, as for
+    `reading-undefined-54`_.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5421,6 +5480,16 @@ Commands
     read either way. ``Mission::default_significance`` gives the Element
     Description's reading of the default: the command's own
     ``DefaultSignificance``, else its nearest base's.
+75. .. _reading-contradictory-75:
+
+    **Where a base meta-command's parameters to set go**
+    (`contradictory 75`_). Where only one meta-command along the chain
+    gives parameters to set, they are taken as they are. Where more than
+    one does, the document is rejected; ``--resolve-open
+    parameter-to-set-inheritance:specification`` appends each derived
+    command's to its base's, keeping all, and ``green-book`` puts the
+    derived command's first, each replacing a base's for the same
+    parameter.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5578,6 +5647,9 @@ Alarms, algorithms and names
 .. _undefined 54: xtce-issues.html#undefined-54
 .. _undefined 55: xtce-issues.html#undefined-55
 .. _undefined 56: xtce-issues.html#undefined-56
+.. _undefined 57: xtce-issues.html#undefined-57
+.. _undefined 58: xtce-issues.html#undefined-58
+.. _undefined 59: xtce-issues.html#undefined-59
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -5681,6 +5753,7 @@ Alarms, algorithms and names
 .. _contradictory 72: xtce-issues.html#contradictory-72
 .. _contradictory 73: xtce-issues.html#contradictory-73
 .. _contradictory 74: xtce-issues.html#contradictory-74
+.. _contradictory 75: xtce-issues.html#contradictory-75
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -6389,6 +6462,32 @@ The issues, each with its resolutions, the default first:
      - ``type-epoch``
      - Its seconds since its own type's reference time, its ``Epoch`` or
        ``OffsetFrom``, as its value is given elsewhere.
+   * - ``interlock-scope``
+     - ``reject``
+     - A meta-command that inherits an ``Interlock`` without
+       ``scopeToSpaceSystem`` from a base meta-command in another
+       SpaceSystem is rejected, as which SpaceSystem "contains this
+       MetaCommand" there XTCE doesn't say (`undefined 58`_).
+   * -
+     - ``defining``
+     - The base's SpaceSystem, which gives the ``Interlock``.
+   * -
+     - ``issuing``
+     - The derived meta-command's SpaceSystem, whose sending sets it.
+   * - ``parameter-to-set-inheritance``
+     - ``reject``
+     - A meta-command that gives parameters to set, and whose base
+       meta-commands give some too, is rejected, as the specification
+       and the Element Description combine them differently
+       (`contradictory 75`_).
+   * -
+     - ``specification``
+     - The base's come first and the derived command's are appended to
+       them, all kept, as the specification and the schemas say.
+   * -
+     - ``green-book``
+     - The derived command's come first, each replacing a base's for the
+       same parameter, as the Element Description's Table 4-20 says.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

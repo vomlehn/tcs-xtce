@@ -2938,6 +2938,8 @@ impl Compiler<'_> {
                     }
                 },
                 MItem::This => stack.push(Expr::Raw),
+                // Only the shape of a reported expression is checked.
+                MItem::Operand => stack.push(Expr::Const(0.0)),
                 MItem::Ref(v) => stack.push(Expr::Value(Shared::new(
                     &mut self.recs,
                     ValueRef {
@@ -3710,6 +3712,9 @@ pub enum MItem<'b> {
     Op(&'static str),
     /// A ParameterInstanceRefOperand.
     Ref(&'b x::ParameterInstanceRefType),
+    /// An operand whose value is checked elsewhere, of an expression that
+    /// is only reported as data, whose shape alone is checked here.
+    Operand,
 }
 
 /// Lists the items of a MathOperationCalibrator.

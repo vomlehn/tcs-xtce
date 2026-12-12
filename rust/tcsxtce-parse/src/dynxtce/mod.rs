@@ -21,7 +21,8 @@ mod streams;
 mod values;
 mod wide;
 pub use crate::model::{
-    Condition, Operand, ParamRef, Percent, Significance, Verifier, Window,
+    AlarmSuspension, Condition, Constraint, Interlock, Operand, ParamRef,
+    ParameterToSet, Percent, Postfix, SetValue, Significance, Verifier, Window,
 };
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
@@ -3276,11 +3277,7 @@ impl Mission {
     ///
     /// If the handle is another mission's.
     pub fn significance(&self, node: NodeId) -> &[Significance] {
-        assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        &self.nodes[node.index]
-            .node
-            .get(self.plan.recs())
-            .significance
+        &self.command_data(node).significance
     }
 
     /// Gives the significance a meta-command has when no context's holds,
@@ -3322,8 +3319,109 @@ impl Mission {
     ///
     /// If the handle is another mission's.
     pub fn verifiers(&self, node: NodeId) -> &[Verifier] {
+        &self.command_data(node).verifiers
+    }
+
+    /// Gives a meta-command's transmission constraints, as data: its own
+    /// first, then each base's in turn, as the Element Description's
+    /// Table 4-20 says (undefined 57). Checking them before sending the
+    /// command is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The constraints; none for a container.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn constraints(&self, node: NodeId) -> &[Constraint] {
+        &self.command_data(node).constraints
+    }
+
+    /// Gives a meta-command's Interlock, as data: its own, or its nearest
+    /// base's (undefined 57). Holding back the next command is the
+    /// application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The Interlock, if it or a base gives one.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn interlock(&self, node: NodeId) -> Option<&Interlock> {
+        self.command_data(node).interlock.as_ref()
+    }
+
+    /// Gives a meta-command's parameters to set, as data: its bases'
+    /// combined with its own as `--resolve-open
+    /// parameter-to-set-inheritance` reads them (contradictory 75).
+    /// Setting them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The parameters to set; none for a container.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn parameters_to_set(&self, node: NodeId) -> &[ParameterToSet] {
+        &self.command_data(node).to_set
+    }
+
+    /// Gives the parameters whose alarms a meta-command suspends, as data:
+    /// its own first, each replacing a base's for the same parameter, as
+    /// the Element Description's Table 4-20 says (undefined 57).
+    /// Suspending them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The suspensions; none for a container.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn alarm_suspensions(&self, node: NodeId) -> &[AlarmSuspension] {
+        &self.command_data(node).suspensions
+    }
+
+    /// Gives the model of a meta-command or container, for the accessors
+    /// of what a meta-command gives as data.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Its model node.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    fn command_data(&self, node: NodeId) -> &crate::model::Node {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
-        &self.nodes[node.index].node.get(self.plan.recs()).verifiers
+        self.nodes[node.index].node.get(self.plan.recs())
     }
 
     /// Gives a handle as numbers, for an interface to another language
