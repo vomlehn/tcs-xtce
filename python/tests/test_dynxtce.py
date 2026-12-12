@@ -855,10 +855,10 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(v[3]["returns"], param("T"))
         self.assertIsNone(v[3]["percent"])
         self.assertIsNone(v[0]["returns"])
-        self.assertEqual(v[4]["condition"],
-                         {"kind": "all",
-                          "conditions": [compare(param("T"), ">=",
-                                                 value("9"))]})
+        self.assertEqual(
+            v[4]["condition"],
+            {"kind": "all",
+             "conditions": [compare(param("T"), ">=", value("9"))]})
 
     def test_significances_along_the_chain_its_own_first(self):
         s = self.m.significance(self.cmd)

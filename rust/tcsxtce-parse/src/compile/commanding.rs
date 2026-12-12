@@ -63,7 +63,14 @@ struct VerifierView<'b> {
 /// Views a verifier of one stage, whose element has choice types of its
 /// own with the same variants as every other stage's.
 macro_rules! view {
-    ($v:expr, $stage:literal, $c1:ident, $c2:ident, $ret:expr, $pct:expr $(,)?) => {{
+    (
+        $v:expr,
+        $stage:literal,
+        $c1:ident,
+        $c2:ident,
+        $ret:expr,
+        $pct:expr $(,)?
+    ) => {{
         let v = $v;
         VerifierView {
             stage: $stage,
@@ -1067,9 +1074,11 @@ fn numeric(vt: &VType, p: &ParamRef, where_: &str) -> Result<()> {
 ///
 /// # Arguments
 ///
-/// * `a`, `b`   - The types of their values.
-/// * `ar`, `br` - The parameters, for error messages.
-/// * `where_`   - Where they are, for error messages.
+/// * `a`      - The type of the first one's value.
+/// * `b`      - The type of the second one's value.
+/// * `ar`     - The first parameter, for error messages.
+/// * `br`     - The second parameter, for error messages.
+/// * `where_` - Where they are, for error messages.
 ///
 /// # Errors
 ///

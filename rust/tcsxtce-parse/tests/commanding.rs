@@ -126,7 +126,11 @@ fn simple(stage: &str, name: &str, value: u8) -> String {
 ///
 /// # Returns
 ///
-/// The mission, and `Cmd`'s handle, or the error's text.
+/// The mission, and `Cmd`'s handle.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
     let opts = Options {
         resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
