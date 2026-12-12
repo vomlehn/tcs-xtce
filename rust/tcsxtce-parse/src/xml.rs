@@ -1274,6 +1274,19 @@ impl<'a> Reader<'a> {
                 self.current()
             ));
         }
+        if name == "ArgumentList" && self.current() == "MetaCommandStep" {
+            // The Element Description's example (660.1-G-2, 4.4.5.4.3)
+            // gives a step's values so, which no schema allows
+            // (contradictory 76).
+            return self.error(
+                "unexpected element <ArgumentList> in <MetaCommandStep>: \
+                 that is the form of the Element Description's example \
+                 (CCSDS 660.1-G-2, 4.4.5.4.3), which the XTCE schemas don't \
+                 allow; give each value as <ArgumentAssignment \
+                 argumentName=\"...\" argumentValue=\"...\"/> in an \
+                 <ArgumentAssignmentList> instead",
+            );
+        }
         self.error(format!("unexpected element <{name}>"))
     }
 

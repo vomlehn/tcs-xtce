@@ -538,7 +538,7 @@ fn string_constraints_are_refused() {
 }
 
 #[test]
-fn commanding_behaviour_is_ignored_with_a_warning() {
+fn commanding_behaviour_is_reported_without_a_warning() {
     let m = Mission::read_from([mission(
         "",
         r#"<MetaCommandSet><MetaCommand name="Go">
@@ -546,16 +546,17 @@ fn commanding_behaviour_is_ignored_with_a_warning() {
              <DefaultSignificance consequenceLevel="vital"/>
              <Interlock/>
            </MetaCommand>
-           <MetaCommandRef>Go</MetaCommandRef></MetaCommandSet>"#,
+           <BlockMetaCommand name="Twice"><MetaCommandStepList>
+             <MetaCommandStep metaCommandRef="Go"/>
+             <MetaCommandStep metaCommandRef="Go"/>
+           </MetaCommandStepList></BlockMetaCommand></MetaCommandSet>"#,
     )
     .as_bytes()])
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
-    // A significance and an Interlock are reported as data, not ignored.
-    assert_eq!(
-        m.warnings(),
-        ["SpaceSystem /Sat: MetaCommandRef Go is ignored"]
-    );
+    // A significance, an Interlock and a block are reported as data, not
+    // ignored.
+    assert_eq!(m.warnings(), Vec::<String>::new());
 }
 
 /// A mission whose container P has a relative time R and an 8-bit

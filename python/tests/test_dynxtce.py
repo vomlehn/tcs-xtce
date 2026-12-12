@@ -919,6 +919,27 @@ class CommandingTest(unittest.TestCase):
                           {"by": "/Sat/Sub/Cmd", "parameter": param("F"),
                            "time": "PT1S", "trigger_on": "release"}])
 
+    def test_a_meta_command_by_the_name_a_reference_gives(self):
+        self.assertEqual(self.m.meta_command(self.m.top, "/Sat/Sub/Ping"),
+                         self.m.meta_command(self.m.top, "/Sat/Ping"))
+
+    def test_a_blocks_steps(self):
+        seq = self.m.block(self.m.top, "/Sat/Sub/Seq")
+        sub = self.m.space_system(self.m.top, "/Sat/Sub")
+        self.assertEqual(self.m.block(sub, "Seq"), seq)
+        self.assertEqual(self.m.block_path(seq), "/Sat/Sub/Seq")
+        ping = self.m.meta_command(self.m.top, "/Sat/Ping")
+        self.assertEqual(self.m.block_steps(seq),
+                         [{"command": self.cmd, "arguments": [("Op", "5")]},
+                          {"command": ping, "arguments": []},
+                          {"command": self.cmd, "arguments": [("Op", "6")]}])
+        with self.assertRaises(LookupError):
+            self.m.block(self.m.top, "/Sat/Sub/Cmd")
+        other = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        for f in (other.block_path, other.block_steps):
+            with self.assertRaises(ValueError):
+                f(seq)
+
     def test_a_container_has_none(self):
         ack = self.m.container(self.m.top, "/Sat/Ack")
         self.assertEqual(self.m.verifiers(ack), [])

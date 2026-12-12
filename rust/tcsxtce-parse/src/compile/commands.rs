@@ -519,14 +519,18 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The meta-command's key.
+    /// The meta-command's key; a name a MetaCommandRef gives is followed
+    /// to the meta-command it imports.
     ///
     /// # Errors
     ///
     /// Unsupported, if it names none.
     pub fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
-        let has = |k: &[String]| self.mcs.contains(k);
-        self.resolve(ref_, path, &has, "meta-command")
+        let has = |k: &[String]| {
+            self.mcs.contains(k) || self.mc_imports.contains_key(k)
+        };
+        let key = self.resolve(ref_, path, &has, "meta-command")?;
+        Ok(self.mc_imports.get(&key).cloned().unwrap_or(key))
     }
 
     /// Resolves a reference to a container a command may include: one of
@@ -1774,7 +1778,11 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if one assigns an argument that isn't visible; Cycle,
     /// if the inheritance chain is a loop.
-    fn chain_assigned(&self, key: &Key, where_: &str) -> Result<Assigned> {
+    pub(super) fn chain_assigned(
+        &self,
+        key: &Key,
+        where_: &str,
+    ) -> Result<Assigned> {
         let scope = self.arg_scope(key, &[])?;
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let inherited = match &mc.base_meta_command {

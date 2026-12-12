@@ -3647,6 +3647,19 @@ suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage 
 with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
 says it doesn't apply to, is reported as given, with a warning. The C
 and Python bridges give the same.</dd>
+<dt>Block commands and imported meta-commands</dt>
+<dd>A <tt class="docutils literal">BlockMetaCommand</tt>, reported as data by the run-time codec:
+<tt class="docutils literal"><span class="pre">Mission::block</span></tt> finds one by its path, <tt class="docutils literal"><span class="pre">Mission::block_steps</span></tt>
+gives each step's meta-command and the argument values the step
+gives, in order, and <tt class="docutils literal"><span class="pre">Mission::block_step_command</span></tt> the step's
+meta-command's handle. Each step names a concrete meta-command, and
+each of its arguments has a value, from the step, an
+<tt class="docutils literal">ArgumentAssignment</tt> or an <tt class="docutils literal">initialValue</tt> (see
+<a class="reference internal" href="#reading-undefined-60">reading-undefined-60</a>). Sending the steps is the application's. A
+<tt class="docutils literal">MetaCommandRef</tt> gives the meta-command it names a second name in
+its SpaceSystem, which references and <tt class="docutils literal"><span class="pre">Mission::meta_command</span></tt>
+follow to it (see <a class="reference internal" href="#reading-undefined-61">reading-undefined-61</a>). The C and Python bridges
+give the same.</dd>
 <dt>Segments</dt>
 <dd><p class="first"><tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> and
 <tt class="docutils literal">StreamSegmentEntry</tt>, in telemetry and command containers. When the
@@ -4448,13 +4461,6 @@ or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segment
 wider than 64 bits.</li>
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 computes.</li>
-<li>Ignored, with a warning that names each and where it is: a
-<tt class="docutils literal">MetaCommandSet</tt>'s <tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A
-reference that would resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is
-unresolved. A meta-command's verifiers, significances, transmission
-constraints, <tt class="docutils literal">Interlock</tt>, parameters to set and alarm suspensions
-are reported as data (see Verifiers and significance, and Sending a
-command, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</li>
 <li>A <tt class="docutils literal">StringAlarmList</tt> pattern too large to compile.</li>
 <li>A stream <tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
 <tt class="docutils literal">BiPhaseL</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>.</li>
@@ -5130,6 +5136,28 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="60">
+<li><p id="reading-undefined-60"><strong>What a block's step may name, and the values it needs</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). A step names a concrete <tt class="docutils literal">MetaCommand</tt>, or a
+<tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports;
+one naming an abstract meta-command or a <tt class="docutils literal">BlockMetaCommand</tt> is an
+issue. Each argument of its meta-command needs a value: one the step
+gives, one an <tt class="docutils literal">ArgumentAssignment</tt> of the meta-command or its bases
+fixes, or its <tt class="docutils literal">initialValue</tt>; one with none is an issue, and so is
+a step value for an argument an <tt class="docutils literal">ArgumentAssignment</tt> fixes, or two
+for one argument. The step's values are checked against the
+arguments' types.</p>
+</li>
+<li><p id="reading-undefined-61"><strong>What a MetaCommandRef imports</strong> (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>). A
+<tt class="docutils literal">MetaCommandRef</tt> gives the meta-command it names a second name, its
+own, in the SpaceSystem that holds it; the meta-command is compiled
+once, where it is defined. The name must be free there, as a
+meta-command's own would; a <tt class="docutils literal">MetaCommandRef</tt> naming another is
+followed to the meta-command at the end of the chain, and a chain
+that loops is refused, naming each link. One naming a
+<tt class="docutils literal">BlockMetaCommand</tt> is not implemented.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h3>Alarms, algorithms and names</h3>
@@ -5283,6 +5311,15 @@ whichever kind it is. A telemetry container can't hold a command's
 container, and a <tt class="docutils literal">CommandContainerSet</tt> container can't extend a
 meta-command's (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as
 unsupported.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="19">
+<li><p id="reading-ambiguous-19"><strong>Whether a block and a meta-command may share a name</strong>
+(<a class="reference external" href="xtce-issues.html#ambiguous-19">ambiguous 19</a>). By default a <tt class="docutils literal">BlockMetaCommand</tt> with the name of
+a meta-command in its SpaceSystem, its own or one a
+<tt class="docutils literal">MetaCommandRef</tt> gives, is rejected; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-names:separate</span></tt> allows it, and a step or reference with the
+name then means the meta-command.</p>
 </li>
 </ol>
 </div>
@@ -5682,6 +5719,12 @@ one does, the document is rejected; <tt class="docutils literal"><span class="pr
 command's to its base's, keeping all, and <tt class="docutils literal"><span class="pre">green-book</span></tt> puts the
 derived command's first, each replacing a base's for the same
 parameter.</p>
+</li>
+<li><p id="reading-contradictory-76"><strong>How a block's step gives argument values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-76">contradictory 76</a>).
+tcs-xtce follows the schemas: a step's values are in an
+<tt class="docutils literal">ArgumentAssignmentList</tt>. A step with the Element Description's
+<tt class="docutils literal">ArgumentList</tt> is refused, with a message that says it is that
+example's form and what to write instead.</p>
 </li>
 </ol>
 </div>
@@ -6651,6 +6694,17 @@ them, all kept, as the specification and the schemas say.</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>The derived command's come first, each replacing a base's for the
 same parameter, as the Element Description's Table 4-20 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-names</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt> with the name of a meta-command in its
+SpaceSystem is rejected, as XTCE may give them one set of names
+(<a class="reference external" href="xtce-issues.html#ambiguous-19">ambiguous 19</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">separate</tt></td>
+<td>Their names are kept apart; a step or reference with the name
+means the meta-command.</td>
 </tr>
 </tbody>
 </table>

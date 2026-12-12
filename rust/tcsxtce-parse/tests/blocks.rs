@@ -1,0 +1,342 @@
+//! BlockMetaCommands, reported as data by the run-time codec, and the
+//! names MetaCommandRefs give meta-commands.
+
+use tcsxtce_parse::dynxtce::{Mission, Options};
+use tcsxtce_parse::resolve::Resolutions;
+
+/// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
+/// argument `State` with no value), `Noop` (no arguments), an abstract
+/// `Base` (an argument `Op`) and `Set`, derived from it, which assigns
+/// `Op` and has an argument `Level` with an initialValue; and
+/// SpaceSystem `Sat/Sub`, which imports `Valve` with a MetaCommandRef.
+///
+/// # Arguments
+///
+/// * `sat` - More of `Sat`'s MetaCommandSet.
+/// * `sub` - More of `Sat/Sub`'s MetaCommandSet.
+///
+/// # Returns
+///
+/// The document's XML.
+fn doc(sat: &str, sub: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Valve">
+        <ArgumentList><Argument name="State" argumentTypeRef="A8"/>
+        </ArgumentList>
+        <CommandContainer name="ValveC"><EntryList>
+          <ArgumentRefEntry argumentRef="State"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Noop">
+        <CommandContainer name="NoopC"><EntryList>
+          <FixedValueEntry binaryValue="00" sizeInBits="8"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Base" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="A8"/>
+        </ArgumentList>
+        <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Set">
+        <BaseMetaCommand metaCommandRef="Base">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Op" argumentValue="7"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="Level" argumentTypeRef="A8" initialValue="3"/>
+        </ArgumentList>
+        <CommandContainer name="SetC"><EntryList>
+          <ArgumentRefEntry argumentRef="Level"/>
+        </EntryList><BaseContainer containerRef="BaseC"/></CommandContainer>
+      </MetaCommand>
+      {sat}
+    </MetaCommandSet>
+  </CommandMetaData>
+  <SpaceSystem name="Sub">
+    <CommandMetaData>
+      <MetaCommandSet>
+        <MetaCommandRef>/Sat/Valve</MetaCommandRef>
+        {sub}
+      </MetaCommandSet>
+    </CommandMetaData>
+  </SpaceSystem>
+</SpaceSystem>
+"#
+    )
+}
+
+/// Makes a BlockMetaCommand.
+///
+/// # Arguments
+///
+/// * `name`  - Its name.
+/// * `steps` - Its MetaCommandSteps.
+///
+/// # Returns
+///
+/// The XML.
+fn block(name: &str, steps: &str) -> String {
+    format!(
+        r#"<BlockMetaCommand name="{name}">
+          <MetaCommandStepList>{steps}</MetaCommandStepList>
+        </BlockMetaCommand>"#
+    )
+}
+
+/// Makes a MetaCommandStep.
+///
+/// # Arguments
+///
+/// * `command` - The meta-command it names.
+/// * `values`  - `(argument, value)` for each value it gives.
+///
+/// # Returns
+///
+/// The XML.
+fn step(command: &str, values: &[(&str, &str)]) -> String {
+    if values.is_empty() {
+        return format!(r#"<MetaCommandStep metaCommandRef="{command}"/>"#);
+    }
+    let list: String = values
+        .iter()
+        .map(|(n, v)| {
+            format!(
+                r#"<ArgumentAssignment argumentName="{n}"
+                     argumentValue="{v}"/>"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<MetaCommandStep metaCommandRef="{command}">
+          <ArgumentAssignmentList>{list}</ArgumentAssignmentList>
+        </MetaCommandStep>"#
+    )
+}
+
+/// Reads a document, resolving open issues as given.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
+fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
+    let opts = Options {
+        resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
+        ..Options::default()
+    };
+    Mission::read_from_opts([text.as_bytes()], &opts).map_err(|e| e.to_string())
+}
+
+/// Reads a document that must be refused.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The error's text.
+///
+/// # Panics
+///
+/// If the document is read.
+fn refused(text: &str) -> String {
+    match read(text, &[]) {
+        Ok(_) => panic!("the document was read"),
+        Err(e) => e,
+    }
+}
+
+#[test]
+fn a_blocks_steps_are_reported_in_order() {
+    let steps = [
+        step("/Sat/Sub/Valve", &[("State", "1")]),
+        step("/Sat/Noop", &[]),
+        step("/Sat/Noop", &[]),
+        step("/Sat/Set", &[("Level", "9")]),
+        step("/Sat/Set", &[]),
+    ]
+    .concat();
+    let m = read(&doc("", &block("Timed", &steps)), &[]).unwrap();
+    assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    let b = m.block(m.top(), "/Sat/Sub/Timed").unwrap();
+    assert_eq!(m.block_path(b), "/Sat/Sub/Timed");
+    let got: Vec<(String, Vec<(String, String)>)> = m
+        .block_steps(b)
+        .iter()
+        .map(|s| (s.command.join("/"), s.arguments.clone()))
+        .collect();
+    let v = |n: &str, x: &str| (n.to_string(), x.to_string());
+    assert_eq!(
+        got,
+        vec![
+            ("Sat/Valve".to_string(), vec![v("State", "1")]),
+            ("Sat/Noop".to_string(), vec![]),
+            ("Sat/Noop".to_string(), vec![]),
+            ("Sat/Set".to_string(), vec![v("Level", "9")]),
+            ("Sat/Set".to_string(), vec![]),
+        ]
+    );
+    let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
+    assert_eq!(m.block_step_command(b, 0), valve);
+    let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
+    assert_eq!(m.block_step_command(b, 2), noop);
+}
+
+#[test]
+fn a_meta_command_ref_names_the_meta_command_it_imports() {
+    // Sub's own meta-command extends Valve by the name Sub imports it as.
+    let sub = r#"<MetaCommand name="Open">
+          <BaseMetaCommand metaCommandRef="Valve">
+            <ArgumentAssignmentList>
+              <ArgumentAssignment argumentName="State" argumentValue="1"/>
+            </ArgumentAssignmentList>
+          </BaseMetaCommand>
+        </MetaCommand>"#;
+    let m = read(&doc("", sub), &[]).unwrap();
+    let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
+    assert_eq!(m.meta_command(m.top(), "/Sat/Sub/Valve").unwrap(), valve);
+    let sub_id = m.space_system(m.top(), "/Sat/Sub").unwrap();
+    assert_eq!(m.meta_command(sub_id, "Valve").unwrap(), valve);
+    assert!(m.meta_command(m.top(), "/Sat/Sub/Open").is_ok());
+}
+
+#[test]
+fn a_chain_of_meta_command_refs_is_followed() {
+    let sub = r#"<MetaCommandRef>/Sat/Sub/Valve</MetaCommandRef>"#;
+    // Far imports Sub's import of Valve.
+    let text = doc("", "").replace(
+        "</SpaceSystem>\n</SpaceSystem>",
+        &format!(
+            r#"</SpaceSystem>
+  <SpaceSystem name="Far"><CommandMetaData><MetaCommandSet>
+    {sub}
+  </MetaCommandSet></CommandMetaData></SpaceSystem>
+</SpaceSystem>"#
+        ),
+    );
+    let m = read(&text, &[]).unwrap();
+    let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
+    assert_eq!(m.meta_command(m.top(), "/Sat/Far/Valve").unwrap(), valve);
+}
+
+#[test]
+fn a_loop_of_meta_command_refs_is_refused_naming_each_link() {
+    let text = doc("", "<MetaCommandRef>/Sat/Far/Loop</MetaCommandRef>")
+        .replace(
+            "</SpaceSystem>\n</SpaceSystem>",
+            r#"</SpaceSystem>
+  <SpaceSystem name="Far"><CommandMetaData><MetaCommandSet>
+    <MetaCommandRef>/Sat/Sub/Loop</MetaCommandRef>
+  </MetaCommandSet></CommandMetaData></SpaceSystem>
+</SpaceSystem>"#,
+        );
+    let e = refused(&text);
+    assert!(e.contains("MetaCommandRef loop"), "{e}");
+    assert!(e.contains("/Sat/Sub/Loop names /Sat/Far/Loop names"), "{e}");
+}
+
+#[test]
+fn a_meta_command_ref_may_not_take_a_name_in_use() {
+    let e =
+        refused(&doc("<MetaCommandRef>/Sat/Sub/Valve</MetaCommandRef>", ""));
+    assert!(e.contains("two meta-commands are named 'Valve'"), "{e}");
+}
+
+#[test]
+fn importing_a_block_is_not_implemented() {
+    let sat = block("Twice", &step("Noop", &[]).repeat(2));
+    let e = refused(&doc(&sat, "<MetaCommandRef>/Sat/Twice</MetaCommandRef>"));
+    assert!(e.contains("importing a block is not implemented"), "{e}");
+}
+
+#[test]
+fn a_step_gives_a_value_to_every_argument_left_open() {
+    let e = refused(&doc(&block("B", &step("Valve", &[])), ""));
+    assert!(
+        e.contains(
+            "BlockMetaCommand /Sat/B, step 1: the meta-command /Sat/Valve \
+             has no value for its argument 'State'"
+        ),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_step_may_not_give_a_value_an_assignment_fixes() {
+    let e = refused(&doc(&block("B", &step("Set", &[("Op", "1")])), ""));
+    assert!(e.contains("already assigns its argument 'Op'"), "{e}");
+}
+
+#[test]
+fn a_steps_values_are_checked() {
+    let e = refused(&doc(&block("B", &step("Valve", &[("State", "300")])), ""));
+    assert!(e.contains("argument 'State'"), "{e}");
+    let e = refused(&doc(&block("B", &step("Valve", &[("Nope", "1")])), ""));
+    assert!(e.contains("Nope"), "{e}");
+    let twice = step("Valve", &[("State", "1"), ("State", "2")]);
+    let e = refused(&doc(&block("B", &twice), ""));
+    assert!(e.contains("is given a value twice"), "{e}");
+}
+
+#[test]
+fn a_step_names_a_concrete_meta_command() {
+    let e = refused(&doc(&block("B", &step("Base", &[("Op", "1")])), ""));
+    assert!(
+        e.contains("names the abstract meta-command /Sat/Base"),
+        "{e}"
+    );
+    let sat = [
+        block("Inner", &step("Noop", &[])),
+        block("Outer", &step("Inner", &[])),
+    ]
+    .concat();
+    let e = refused(&doc(&sat, ""));
+    assert!(e.contains("names the BlockMetaCommand /Sat/Inner"), "{e}");
+}
+
+#[test]
+fn the_element_descriptions_step_form_is_refused_with_its_fix() {
+    let steps = r#"<MetaCommandStep metaCommandRef="Valve">
+          <ArgumentList><Argument value="1" name="State"/></ArgumentList>
+        </MetaCommandStep>"#;
+    let e = refused(&doc(&block("B", steps), ""));
+    assert!(e.contains("Element Description's example"), "{e}");
+    assert!(e.contains("<ArgumentAssignmentList>"), "{e}");
+}
+
+#[test]
+fn a_block_and_a_meta_command_share_a_name_only_on_request() {
+    let sat = block("Noop", &step("Valve", &[("State", "1")]));
+    let e = refused(&doc(&sat, ""));
+    assert!(e.contains("block-names"), "{e}");
+    assert!(e.contains("ambiguous 19"), "{e}");
+    let m = read(&doc(&sat, ""), &["block-names:separate"]).unwrap();
+    let b = m.block(m.top(), "/Sat/Noop").unwrap();
+    assert_eq!(m.block_steps(b).len(), 1);
+    // A step naming the shared name means the meta-command.
+    let sat = [sat, block("Other", &step("Noop", &[]))].concat();
+    let m = read(&doc(&sat, ""), &["block-names:separate"]).unwrap();
+    let b = m.block(m.top(), "/Sat/Other").unwrap();
+    let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
+    assert_eq!(m.block_step_command(b, 0), noop);
+}

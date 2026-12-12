@@ -3339,6 +3339,20 @@ Sending a command
    says it doesn't apply to, is reported as given, with a warning. The C
    and Python bridges give the same.
 
+Block commands and imported meta-commands
+   A ``BlockMetaCommand``, reported as data by the run-time codec:
+   ``Mission::block`` finds one by its path, ``Mission::block_steps``
+   gives each step's meta-command and the argument values the step
+   gives, in order, and ``Mission::block_step_command`` the step's
+   meta-command's handle. Each step names a concrete meta-command, and
+   each of its arguments has a value, from the step, an
+   ``ArgumentAssignment`` or an ``initialValue`` (see
+   `reading-undefined-60`_). Sending the steps is the application's. A
+   ``MetaCommandRef`` gives the meta-command it names a second name in
+   its SpaceSystem, which references and ``Mission::meta_command``
+   follow to it (see `reading-undefined-61`_). The C and Python bridges
+   give the same.
+
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
    ``StreamSegmentEntry``, in telemetry and command containers. When the
@@ -4148,13 +4162,6 @@ Low priority
      wider than 64 bits.
    * A criterion or ``IncludeCondition`` on a value the packet
      computes.
-   * Ignored, with a warning that names each and where it is: a
-     ``MetaCommandSet``'s ``BlockMetaCommand`` and ``MetaCommandRef``. A
-     reference that would resolve only through a ``MetaCommandRef`` is
-     unresolved. A meta-command's verifiers, significances, transmission
-     constraints, ``Interlock``, parameters to set and alarm suspensions
-     are reported as data (see Verifiers and significance, and Sending a
-     command, under `Supported XTCE`_).
    * A ``StringAlarmList`` pattern too large to compile.
    * A stream ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``,
      ``BiPhaseL``, ``BiPhaseM`` and ``BiPhaseS``.
@@ -4869,6 +4876,30 @@ Commands
     SpaceSystem, and ``issuing`` the derived meta-command's, as for
     `reading-undefined-54`_.
 
+60. .. _reading-undefined-60:
+
+    **What a block's step may name, and the values it needs**
+    (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
+    ``MetaCommandRef``, which is followed to the meta-command it imports;
+    one naming an abstract meta-command or a ``BlockMetaCommand`` is an
+    issue. Each argument of its meta-command needs a value: one the step
+    gives, one an ``ArgumentAssignment`` of the meta-command or its bases
+    fixes, or its ``initialValue``; one with none is an issue, and so is
+    a step value for an argument an ``ArgumentAssignment`` fixes, or two
+    for one argument. The step's values are checked against the
+    arguments' types.
+
+61. .. _reading-undefined-61:
+
+    **What a MetaCommandRef imports** (`undefined 61`_). A
+    ``MetaCommandRef`` gives the meta-command it names a second name, its
+    own, in the SpaceSystem that holds it; the meta-command is compiled
+    once, where it is defined. The name must be free there, as a
+    meta-command's own would; a ``MetaCommandRef`` naming another is
+    followed to the meta-command at the end of the chain, and a chain
+    that loops is refused, naming each link. One naming a
+    ``BlockMetaCommand`` is not implemented.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -5042,6 +5073,15 @@ Commands
     container, and a ``CommandContainerSet`` container can't extend a
     meta-command's (`contradictory 23`_); both are refused as
     unsupported.
+
+19. .. _reading-ambiguous-19:
+
+    **Whether a block and a meta-command may share a name**
+    (`ambiguous 19`_). By default a ``BlockMetaCommand`` with the name of
+    a meta-command in its SpaceSystem, its own or one a
+    ``MetaCommandRef`` gives, is rejected; ``--resolve-open
+    block-names:separate`` allows it, and a step or reference with the
+    name then means the meta-command.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5491,6 +5531,14 @@ Commands
     derived command's first, each replacing a base's for the same
     parameter.
 
+76. .. _reading-contradictory-76:
+
+    **How a block's step gives argument values** (`contradictory 76`_).
+    tcs-xtce follows the schemas: a step's values are in an
+    ``ArgumentAssignmentList``. A step with the Element Description's
+    ``ArgumentList`` is refused, with a message that says it is that
+    example's form and what to write instead.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -5650,6 +5698,8 @@ Alarms, algorithms and names
 .. _undefined 57: xtce-issues.html#undefined-57
 .. _undefined 58: xtce-issues.html#undefined-58
 .. _undefined 59: xtce-issues.html#undefined-59
+.. _undefined 60: xtce-issues.html#undefined-60
+.. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -5679,6 +5729,7 @@ Alarms, algorithms and names
 .. _ambiguous 16: xtce-issues.html#ambiguous-16
 .. _ambiguous 17: xtce-issues.html#ambiguous-17
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
+.. _ambiguous 19: xtce-issues.html#ambiguous-19
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -5754,6 +5805,7 @@ Alarms, algorithms and names
 .. _contradictory 73: xtce-issues.html#contradictory-73
 .. _contradictory 74: xtce-issues.html#contradictory-74
 .. _contradictory 75: xtce-issues.html#contradictory-75
+.. _contradictory 76: xtce-issues.html#contradictory-76
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -6488,6 +6540,15 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - The derived command's come first, each replacing a base's for the
        same parameter, as the Element Description's Table 4-20 says.
+   * - ``block-names``
+     - ``reject``
+     - A ``BlockMetaCommand`` with the name of a meta-command in its
+       SpaceSystem is rejected, as XTCE may give them one set of names
+       (`ambiguous 19`_).
+   * -
+     - ``separate``
+     - Their names are kept apart; a step or reference with the name
+       means the meta-command.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

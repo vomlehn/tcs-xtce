@@ -881,6 +881,12 @@ it:
   in the order of the schema's VerifierEnumerationType: the
   ``XTCE_DYN_STAGE_`` codes name a VerifierSet's elements, and have none
   for ``release``.
+  A BlockMetaCommand is looked up by path, as a meta-command is, by
+  ``xtce_dyn_block_meta_command``, into an ``xtce_dyn_block`` handle;
+  ``xtce_dyn_block_step`` gives each step's meta-command, as an
+  ``xtce_dyn_node``, and how many argument values it gives, which
+  ``xtce_dyn_block_step_argument`` writes, through the verifiers' code.
+  None of them allocates.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
@@ -929,8 +935,9 @@ it:
   the stack for its message, so that success allocates nothing, and asks
   again only for a message longer than that. ``Mission::verifiers``,
   ``significance``, ``default_significance``, ``constraints``,
-  ``interlock``, ``parameters_to_set`` and ``alarm_suspensions`` rebuild
-  the C calls' data as structs, each condition a tree again.
+  ``interlock``, ``parameters_to_set``, ``alarm_suspensions`` and
+  ``block_steps`` rebuild the C calls' data as structs, each condition a
+  tree again.
   ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
@@ -965,7 +972,8 @@ it:
   ``Mission.verifiers``, ``Mission.significance``,
   ``Mission.default_significance``, ``Mission.constraints``,
   ``Mission.interlock``, ``Mission.parameters_to_set`` and
-  ``Mission.alarm_suspensions`` give the Rust codec's data as
+  ``Mission.alarm_suspensions``, and ``Mission.block_steps`` for a
+  ``Block`` from ``Mission.block``, give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by
   ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.

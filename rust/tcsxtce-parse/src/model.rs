@@ -3892,6 +3892,32 @@ pub struct Kind {
 }
 shared_record!(Kind, "Kind", [ident, root, members, max_bytes]);
 
+/// One step of a BlockMetaCommand: a meta-command to send, with the
+/// argument values the step gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockStep {
+    /// The meta-command's key, its SpaceSystems' names and then its own;
+    /// a MetaCommandRef named in the step is followed to the meta-command
+    /// it imports.
+    pub command: Vec<String>,
+    /// The step's own argument values, as `(argument, value)` in the
+    /// order written; the meta-command's ArgumentAssignments and initial
+    /// values give the others.
+    pub arguments: Vec<(String, String)>,
+}
+
+/// A BlockMetaCommand: meta-commands to be sent as one unit, in order,
+/// reported as data; sending them is the application's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    /// Its key, its SpaceSystems' names and then its own.
+    pub key: Vec<String>,
+    /// Its path, from the top SpaceSystem, such as `/Sat/Valve`.
+    pub path: String,
+    /// Its steps, in order; a meta-command may appear in more than one.
+    pub steps: Vec<BlockStep>,
+}
+
 /// A mission's resolved model, which the code is generated from.
 #[derive(Debug)]
 pub struct Mission {
@@ -3935,6 +3961,12 @@ pub struct Mission {
     /// `departure:implementation`, which the generated code's header
     /// names.
     pub match_named: Vec<String>,
+    /// The BlockMetaCommands, in document order.
+    pub blocks: Vec<Block>,
+    /// The names MetaCommandRefs give meta-commands, as `(name, key)`:
+    /// the key a MetaCommandRef has in its SpaceSystem, and that of the
+    /// meta-command it imports, which is compiled only where defined.
+    pub command_refs: Vec<(Vec<String>, Vec<String>)>,
 }
 value_record!(
     Mission,

@@ -9,6 +9,7 @@
 
 mod alarms;
 pub mod bind;
+mod blocks;
 pub mod checks;
 pub mod commanding;
 pub mod commands;
@@ -489,6 +490,20 @@ pub struct Compiler<'a> {
     pub by_external: HashMap<String, (String, String)>,
     /// The meta-commands.
     pub mcs: Table<(Key, &'a x::MetaCommandType)>,
+    /// The BlockMetaCommands, each with its SpaceSystem's key.
+    pub blocks: Table<(Key, &'a x::BlockMetaCommandType)>,
+    /// The MetaCommandRefs, by the key each gives a name in its
+    /// SpaceSystem: its SpaceSystem's key, the reference as written, and
+    /// where its MetaCommandSet starts.
+    pub mc_refs: Table<(Key, &'a str, Pos)>,
+    /// Each MetaCommandRef's key -> the meta-command it imports, chains of
+    /// them followed.
+    pub mc_imports: HashMap<Key, Key>,
+    /// Each BlockMetaCommand with the name of a meta-command in its
+    /// SpaceSystem, its own or one a MetaCommandRef gives: its key and
+    /// where it starts, for `compile` to judge once the resolutions are
+    /// known.
+    pub block_clashes: Vec<(Key, Pos)>,
     /// What the documents allow that generated code can only guess at, a
     /// warning each, once, in the order found.
     pub warnings: Vec<String>,
@@ -666,6 +681,10 @@ impl<'a> Compiler<'a> {
             by_name: HashMap::new(),
             by_external: HashMap::new(),
             mcs: Table::default(),
+            blocks: Table::default(),
+            mc_refs: Table::default(),
+            mc_imports: HashMap::new(),
+            block_clashes: Vec::new(),
             warnings: Vec::new(),
             invalid: Vec::new(),
             mc_containers: HashMap::new(),
@@ -1180,26 +1199,34 @@ impl<'a> Compiler<'a> {
                     let mc = match ch {
                         x::MetaCommandSetChoice::MetaCommand(mc) => mc,
                         x::MetaCommandSetChoice::BlockMetaCommand(b) => {
-                            names.unique(
+                            let key = names.unique(
                                 self,
                                 &path,
                                 "block meta-commands",
                                 &b.name,
                                 b.at,
                             )?;
-                            self.warn(format!(
-                                "SpaceSystem {}: BlockMetaCommand {} is \
-                                 ignored",
-                                qname(&path),
-                                b.name
-                            ));
+                            self.alias(&key, b.alias_set.as_ref());
+                            self.blocks.insert(key, (path.clone(), b));
                             continue;
                         }
                         x::MetaCommandSetChoice::MetaCommandRef(r) => {
-                            self.warn(format!(
-                                "SpaceSystem {}: MetaCommandRef {r} is ignored",
-                                qname(&path)
-                            ));
+                            // The SpaceSystem "acts as if the MetaCommand
+                            // being referenced is in the MetaCommandSet"
+                            // (660.1-G-2, 4.4.5.4.2): it gives the
+                            // meta-command its own name there too.
+                            let name = r.trim().rsplit('/').next().unwrap();
+                            let key = names.unique(
+                                self,
+                                &path,
+                                "meta-commands",
+                                name,
+                                mcs.at,
+                            )?;
+                            self.mc_refs.insert(
+                                key,
+                                (path.clone(), r.as_str(), mcs.at),
+                            );
                             continue;
                         }
                     };
@@ -1248,10 +1275,130 @@ impl<'a> Compiler<'a> {
                         self.mc_containers.insert(ckey, key);
                     }
                 }
+                self.shared_block_names(&names, &path, mcs);
             }
         }
         for sub in &ss.space_system {
             self.index(sub, &path)?;
+        }
+        Ok(())
+    }
+
+    /// Notes each BlockMetaCommand that has the name of a meta-command in
+    /// its SpaceSystem, its own or one a MetaCommandRef gives, in
+    /// `block_clashes` (ambiguous 19).
+    ///
+    /// # Arguments
+    ///
+    /// * `names` - The names given in the SpaceSystem.
+    /// * `path`  - The SpaceSystem's key.
+    /// * `mcs`   - Its MetaCommandSet.
+    fn shared_block_names(
+        &mut self,
+        names: &Names,
+        path: &[String],
+        mcs: &x::MetaCommandSetType,
+    ) {
+        let Some(commands) = names.seen.get("meta-commands") else {
+            return;
+        };
+        for ch in &mcs.items {
+            if let x::MetaCommandSetChoice::BlockMetaCommand(b) = ch {
+                if commands.contains_key(&b.name) {
+                    self.block_clashes.push((child(path, &b.name), b.at));
+                }
+            }
+        }
+    }
+
+    /// Refuses a BlockMetaCommand that has the name of a meta-command in
+    /// its SpaceSystem, unless `--resolve-open block-names:separate` keeps
+    /// their names apart (ambiguous 19).
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the option, for the first block that does.
+    pub(super) fn refuse_block_clashes(&self) -> Result<()> {
+        if self.resolve.is("block-names", "separate") {
+            return Ok(());
+        }
+        let Some((key, at)) = self.block_clashes.first() else {
+            return Ok(());
+        };
+        let path = &key[..key.len() - 1];
+        crate::resolve::rejected(
+            "block-names",
+            &format!("SpaceSystem {}", qname(path)),
+            &format!(
+                "a BlockMetaCommand and a meta-command are both named {}, \
+                 which XTCE may forbid (ambiguous 19)",
+                repr(key.last().unwrap())
+            ),
+        )
+        .map_err(|e| self.locate(e, key, *at))
+    }
+
+    /// Follows each MetaCommandRef to the meta-command it imports, through
+    /// any chain of them, into `mc_imports`.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, naming each link, if a chain of them is a loop;
+    /// Unsupported, if one names nothing, or names a BlockMetaCommand
+    /// without `skip_unsupported`, which leaves that one out with a
+    /// warning.
+    pub(super) fn import_commands(&mut self) -> Result<()> {
+        for key in self.mc_refs.keys().to_vec() {
+            let mut chain = vec![key.clone()];
+            let mut cur = key.clone();
+            let target = loop {
+                let (path, r, at) = self.mc_refs.get(&cur).unwrap().clone();
+                let has = |k: &[String]| {
+                    self.mcs.contains(k)
+                        || self.mc_refs.contains(k)
+                        || self.blocks.contains(k)
+                };
+                let next = self
+                    .resolve(r, &path, &has, "meta-command")
+                    .map_err(|e| self.locate(e, &cur, at))?;
+                if self.mc_refs.contains(&next) {
+                    if chain.contains(&next) {
+                        chain.push(next);
+                        let links: Vec<String> =
+                            chain.iter().map(|k| qname(k)).collect();
+                        return Err(self.cycle(
+                            &key,
+                            at,
+                            &format!(
+                                "MetaCommandRef loop: {}",
+                                links.join(" names ")
+                            ),
+                        ));
+                    }
+                    chain.push(next.clone());
+                    cur = next;
+                } else if self.mcs.contains(&next) {
+                    break Some(next);
+                } else {
+                    let m = format!(
+                        "{}the MetaCommandRef {} in SpaceSystem {} names the \
+                         BlockMetaCommand {}: importing a block is not \
+                         implemented",
+                        self.place(&cur, at),
+                        repr(r),
+                        qname(&path),
+                        qname(&next)
+                    );
+                    if !self.skip_unsupported {
+                        return unsupported(m);
+                    }
+                    self.warn(format!("{m}; it is left out"));
+                    break None;
+                }
+            };
+            if let Some(t) = target {
+                self.mc_imports.insert(key, t);
+            }
         }
         Ok(())
     }

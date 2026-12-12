@@ -53,7 +53,9 @@ use crate::text::{put, put_chars};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
 
+mod blocks;
 mod commanding;
+pub use blocks::*;
 pub use commanding::*;
 
 /// It succeeded.
@@ -499,6 +501,10 @@ pub const XTCE_DYN_ERROR_NO_PARAMETER_TO_SET: i32 = 46;
 pub const XTCE_DYN_ERROR_NO_POSTFIX: i32 = 47;
 /// No alarm suspension of the meta-command is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_SUSPENSION: i32 = 48;
+/// No step of the BlockMetaCommand is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_STEP: i32 = 49;
+/// No argument value of the block's step is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_STEP_ARGUMENT: i32 = 50;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -530,7 +536,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 33] = [
+const MESSAGES: [(i32, &str); 35] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -630,6 +636,14 @@ const MESSAGES: [(i32, &str); 33] = [
     (
         XTCE_DYN_ERROR_NO_SUSPENSION,
         "no alarm suspension of the meta-command at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_STEP,
+        "no step of the BlockMetaCommand at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_STEP_ARGUMENT,
+        "no argument value of the block's step at the place asked for",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,

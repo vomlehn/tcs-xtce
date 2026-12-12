@@ -394,6 +394,14 @@ number leads to the issue itself.
      - What it is to interpret an element
      - Conformance
      - `reading <tcs-xtce.html#reading-undefined-59>`__
+   * - `60 <undefined 60_>`__
+     - What a block's step may name, and the values it needs
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-60>`__
+   * - `61 <undefined 61_>`__
+     - What a ``MetaCommandRef`` imports
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-61>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -475,6 +483,10 @@ number leads to the issue itself.
      - How the JSON ``initialValue`` of an array of several dimensions is laid out
      - Types and encodings
      - `reading <tcs-xtce.html#reading-ambiguous-18>`__
+   * - `19 <ambiguous 19_>`__
+     - Whether a block and a meta-command may share a name
+     - Commands
+     - `reading <tcs-xtce.html#reading-ambiguous-19>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -784,6 +796,10 @@ number leads to the issue itself.
      - Where a base meta-command's parameters to set go
      - Commands
      - `reading <tcs-xtce.html#reading-contradictory-75>`__
+   * - `76 <contradictory 76_>`__
+     - How a block's step gives argument values
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-76>`__
 
 Undefined
 =========
@@ -2605,6 +2621,75 @@ Locations:
 tcs-xtce's reading: `undefined 58 in the manual
 <tcs-xtce.html#reading-undefined-58>`__.
 
+.. _undefined 60:
+
+Undefined 60: What a block's step may name, and the values it needs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``BlockMetaCommand``'s steps each name a meta-command to send, and the
+schema says the block "contains argument values fully specified", but
+not where a value may come from: the step only, or also the
+meta-command's ``ArgumentAssignment``\ s and its arguments'
+``initialValue``\ s. Nor does it say whether a step may give a value
+that an ``ArgumentAssignment`` already fixes, or name an abstract
+meta-command, which is "not instantiated", or another
+``BlockMetaCommand``, though its type is a reference to a meta-command.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BlockMetaCommandType`` (lines 1780 and 1782):
+  "Describe an ordered grouping of MetaCommands into a list, duplicates
+  are valid. The block contains argument values fully specified.";
+  ``MetaCommandStepListType`` (lines 2016 and 2018): "each step is a
+  MetaCommand with associated arguments"; ``MetaCommandStepType`` (line
+  2028); ``MetaCommandType``'s ``abstract`` attribute: "Abstract
+  MetaCommand definitions that are not instantiated".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 1721, 1952 and 1964.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``BlockMetaCommand`` (line 156): "simply a list of
+  individual MetaCommands"; ``MetaCommandStep`` (line 167).
+* 660.1-G-2: 4.4.5.4.3, "BlockMetaCommand Element", p. 4-180: "the
+  argument list and the necessary argument values may be specified as
+  well".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 60 in the manual
+<tcs-xtce.html#reading-undefined-60>`__.
+
+.. _undefined 61:
+
+Undefined 61: What a ``MetaCommandRef`` imports
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``MetaCommandRef`` includes "a MetaCommand defined in another
+sub-system in this sub-system", and the SpaceSystem holding it "acts as
+if the MetaCommand being referenced is in the MetaCommandSet". Neither
+says whether that makes a second meta-command, compiled again in its new
+SpaceSystem, or only gives the one meta-command a second name; whether
+the name may be one already used there; whether a ``MetaCommandRef``
+may name another, or a ``BlockMetaCommand``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MetaCommandSetType``'s ``MetaCommandRef`` (lines
+  2004 and 2006): "Used to include a MetaCommand defined in another
+  sub-system in this sub-system."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, line 1940.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, line 151.
+* 660.1-G-2: 4.4.5.4.2, "MetaCommandRef Element", p. 4-180: "allows for
+  the importation of a MetaCommand defined in another SpaceSystem. The
+  SpaceSystem containing the MetaCommandRef acts as if the MetaCommand
+  being referenced is in the MetaCommandSet."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 61 in the manual
+<tcs-xtce.html#reading-undefined-61>`__.
+
 Alarms, algorithms and names
 ----------------------------
 
@@ -3555,6 +3640,39 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 12 in the manual
 <tcs-xtce.html#reading-ambiguous-12>`__.
+
+.. _ambiguous 19:
+
+Ambiguous 19: Whether a block and a meta-command may share a name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The XTCE 1.2 and 1.3 schemas make the names of a SpaceSystem's
+``MetaCommand``\ s unique, and those of its ``BlockMetaCommand``\ s,
+with a key each, so a ``MetaCommand`` and a ``BlockMetaCommand`` may
+share a name. But the annotation of ``MetaCommandSetType`` says
+"Duplicates are invalid based on the name attribute of MetaCommand and
+BlockMetaCommand", which may mean one set of names for both, and the
+XTCE 1.1 schema's single key covers every element of the
+``MetaCommandSet``. A step's ``metaCommandRef`` then may find either.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``metaCommandNameKey`` (line 53) and
+  ``blockMetaCommandNameKey`` (line 99); ``MetaCommandSetType`` (lines
+  1990 and 1992): "Duplicates are invalid based on the name attribute of
+  MetaCommand and BlockMetaCommand."
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 53, 99, 1926 and 1928.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``metaCommandNameKey`` (line 54), whose selector (line
+  58) is ``xtce:MetaCommandData/MetaCommandSet/*``.
+* 660.1-G-2: not addressed; 3.3.2, "SHARED NameReference NAMESPACES",
+  p. 3-2, lists neither.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 19 in the manual
+<tcs-xtce.html#reading-ambiguous-19>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -6212,6 +6330,33 @@ Locations:
 
 tcs-xtce's reading: `contradictory 75 in the manual
 <tcs-xtce.html#reading-contradictory-75>`__.
+
+.. _contradictory 76:
+
+Contradictory 76: How a block's step gives argument values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schemas give a ``MetaCommandStep`` its values in an
+``ArgumentAssignmentList`` of ``ArgumentAssignment`` elements, each with
+``argumentName`` and ``argumentValue``. The Element Description's
+example gives them in an ``ArgumentList`` of ``Argument`` elements, each
+with ``name`` and ``value``, which no schema allows.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MetaCommandStepType`` (line 2028), whose only
+  element is ``ArgumentAssignmentList``.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, line 1964.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``MetaCommandStep`` (line 167), the same.
+* 660.1-G-2: 4.4.5.4.3, "BlockMetaCommand Element", pp. 4-180 and 4-181:
+  ``<xtce:ArgumentList><xtce:Argument value="ON" name="ValveState"/>``.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 76 in the manual
+<tcs-xtce.html#reading-contradictory-76>`__.
 
 Alarms, algorithms and names
 ----------------------------

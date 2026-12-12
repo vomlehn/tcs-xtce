@@ -21,8 +21,9 @@ mod streams;
 mod values;
 mod wide;
 pub use crate::model::{
-    AlarmSuspension, Condition, Constraint, Interlock, Operand, ParamRef,
-    ParameterToSet, Percent, Postfix, SetValue, Significance, Verifier, Window,
+    AlarmSuspension, BlockStep, Condition, Constraint, Interlock, Operand,
+    ParamRef, ParameterToSet, Percent, Postfix, SetValue, Significance,
+    Verifier, Window,
 };
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
@@ -187,6 +188,15 @@ pub struct SpaceSystemId {
     /// The mission's number.
     mission: u64,
     /// The SpaceSystem's place in the mission's list; 0 is the top.
+    index: usize,
+}
+
+/// A BlockMetaCommand of a mission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlockId {
+    /// The mission's number.
+    mission: u64,
+    /// The block's place in the mission's list.
     index: usize,
 }
 
@@ -2234,6 +2244,17 @@ impl Mission {
         let what = if command { "meta-command" } else { "container" };
         let b = self.base(base, what, path)?;
         let index = self.find(b, path, what, |k| {
+            // A name a MetaCommandRef gives means the meta-command it
+            // imports.
+            let k = match command {
+                true => self
+                    .model
+                    .command_refs
+                    .iter()
+                    .find(|(name, _)| name == k)
+                    .map_or(k, |(_, to)| to),
+                false => k,
+            };
             self.nodes
                 .iter()
                 .position(|n| n.command == command && !n.message && &n.key == k)
@@ -3405,6 +3426,121 @@ impl Mission {
         &self.command_data(node).suspensions
     }
 
+    /// Finds a BlockMetaCommand by its path, as
+    /// [`Mission::meta_command`] finds a meta-command.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem a relative path starts from.
+    /// * `path` - The block's path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// If no block has that path, or the base is another mission's.
+    pub fn block(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<BlockId, LookupError> {
+        let what = "BlockMetaCommand";
+        let b = self.base(base, what, path)?;
+        let index = self.find(b, path, what, |k| {
+            self.model.blocks.iter().position(|bl| &bl.key == k)
+        })?;
+        Ok(BlockId {
+            mission: self.id,
+            index,
+        })
+    }
+
+    /// Gives a BlockMetaCommand's path.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Its path, from the top SpaceSystem, such as `/Sat/Valve`, kept
+    /// since the mission was read, so nothing is allocated.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn block_path(&self, block: BlockId) -> &str {
+        &self.block_data(block).path
+    }
+
+    /// Gives a BlockMetaCommand's steps, as data: each meta-command to
+    /// send, in order, with the argument values the step gives it.
+    /// Sending them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The steps.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn block_steps(&self, block: BlockId) -> &[BlockStep] {
+        &self.block_data(block).steps
+    }
+
+    /// Gives the meta-command a step of a BlockMetaCommand sends.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle, which must be this mission's.
+    /// * `step`  - The step's place, from 0.
+    ///
+    /// # Returns
+    ///
+    /// The meta-command's handle.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's or the block has no such step.
+    pub fn block_step_command(&self, block: BlockId, step: usize) -> NodeId {
+        let key = &self.block_data(block).steps[step].command;
+        // Each step's meta-command was checked as supported when the
+        // mission was read, so it is among the nodes.
+        let index = self
+            .nodes
+            .iter()
+            .position(|n| n.command && !n.message && &n.key == key)
+            .expect("a block step's meta-command is a node");
+        NodeId {
+            mission: self.id,
+            index,
+        }
+    }
+
+    /// Gives a block's model, after checking its handle.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle.
+    ///
+    /// # Returns
+    ///
+    /// The block.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    fn block_data(&self, block: BlockId) -> &crate::model::Block {
+        assert_eq!(block.mission, self.id, "a BlockId of another mission");
+        &self.model.blocks[block.index]
+    }
+
     /// Gives the model of a meta-command or container, for the accessors
     /// of what a meta-command gives as data.
     ///
@@ -3448,6 +3584,19 @@ impl Mission {
     ///
     /// Its mission's number and its place.
     pub fn node_raw(h: NodeId) -> (u64, usize) {
+        (h.mission, h.index)
+    }
+
+    /// Gives a handle as numbers (see [`Mission::space_system_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The handle.
+    ///
+    /// # Returns
+    ///
+    /// Its mission's number and its place.
+    pub fn block_raw(h: BlockId) -> (u64, usize) {
         (h.mission, h.index)
     }
 
@@ -3523,6 +3672,25 @@ impl Mission {
     pub fn node_from_raw(&self, mission: u64, index: usize) -> Option<NodeId> {
         (mission == self.id && index < self.nodes.len())
             .then_some(NodeId { mission, index })
+    }
+
+    /// Makes a handle of this mission from numbers, checking them.
+    ///
+    /// # Arguments
+    ///
+    /// * `mission` - Its mission's number.
+    /// * `index`   - Its place.
+    ///
+    /// # Returns
+    ///
+    /// The handle, or none if the numbers aren't one of this mission's.
+    pub fn block_from_raw(
+        &self,
+        mission: u64,
+        index: usize,
+    ) -> Option<BlockId> {
+        (mission == self.id && index < self.model.blocks.len())
+            .then_some(BlockId { mission, index })
     }
 
     /// Makes a handle of this mission from numbers, checking them.
