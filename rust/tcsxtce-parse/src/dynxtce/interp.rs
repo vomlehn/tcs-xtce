@@ -1406,6 +1406,7 @@ fn read_into(
     } else {
         read_plain(r, vt, dst, vals, inner, bufs)?;
     }
+    check_chars(vt, dst)?;
     let rules = vals.rules();
     if !rules.accept_out_of_range {
         check_valid(vt, dst)?;
@@ -4671,6 +4672,28 @@ fn unset(l: &Local) -> PacketError {
     }
 }
 
+/// Checks a string against the characters its type's
+/// SizeRangeInCharacters allows, as decoding and encoding both do.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `v`  - The value.
+///
+/// # Errors
+///
+/// OutOfRange, if it has fewer or more characters (Unicode code points).
+pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
+    let (Some((lo, hi)), Val::Str(s)) = (vt.chars, v) else {
+        return Ok(());
+    };
+    let n = s.chars().count() as i64;
+    if n < lo || n > hi {
+        return Err(PacketError::OutOfRange { field: F });
+    }
+    Ok(())
+}
+
 /// Checks a value against its type's valid ranges, as encoding does.
 ///
 /// # Arguments
@@ -4752,6 +4775,7 @@ fn write_val(
         return write_raw(w, vt, v);
     }
     check_valid(vt, v)?;
+    check_chars(vt, v)?;
     if !vals.rules().accept_unlisted {
         check_listed(vt, v)?;
     }

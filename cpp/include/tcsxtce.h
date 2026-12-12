@@ -3402,6 +3402,14 @@ xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
 bool xtce_pk_valid_utf8(xtce_bytes_ref s);
 #define xtce_pk_valid_utf8(s, n) xtce_pk_valid_utf8(XTCE_REF(s, n))
 
+/** Counts the characters (Unicode code points) of a UTF-8 string, as a
+ * SizeRangeInCharacters limits them; called as (s, n).
+ *
+ * @param s  The string's bytes, well-formed UTF-8.
+ * @return   How many characters it has. */
+size_t xtce_pk_utf8_chars(xtce_bytes_ref s);
+#define xtce_pk_utf8_chars(s, n) xtce_pk_utf8_chars(XTCE_REF(s, n))
+
 /** Finds a string's terminator where a code unit starts; called as (b, n,
  * term, t, unit).
  *

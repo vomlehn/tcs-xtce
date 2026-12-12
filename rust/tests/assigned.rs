@@ -193,3 +193,48 @@ fn a_decoding_algorithm_says_how_much_of_the_rest_it_takes() {
     assert_eq!(bytes, [2, 0xaa, 0xbb, 7]);
     assert_eq!(SetCounted::decode(&bytes).unwrap(), counted);
 }
+
+/// A call sign as its packet holds it: a 32-bit length, then the UTF-8.
+///
+/// # Arguments
+///
+/// * `s` - The call sign.
+///
+/// # Returns
+///
+/// The packet.
+fn call_sign_packet(s: &str) -> Vec<u8> {
+    let mut b = (s.len() as u32).to_be_bytes().to_vec();
+    b.extend_from_slice(s.as_bytes());
+    b
+}
+
+#[test]
+fn a_string_has_the_characters_its_size_range_allows() {
+    // Characters, not bytes: three in six bytes, and four in twelve.
+    for s in ["ab", "é€x", "€€€€"] {
+        let p = SetCallSign {
+            call_sign: s.into(),
+        };
+        let bytes = p.to_bytes().unwrap();
+        assert_eq!(bytes, call_sign_packet(s), "{s}");
+        assert_eq!(SetCallSign::decode(&bytes).unwrap(), p, "{s}");
+    }
+    // Too few, and too many in only ten bytes.
+    for s in ["a", "ééééé"] {
+        let p = SetCallSign {
+            call_sign: s.into(),
+        };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{s}"
+        );
+        assert!(
+            matches!(
+                SetCallSign::decode(&call_sign_packet(s)),
+                Err(PacketError::OutOfRange { .. })
+            ),
+            "{s}"
+        );
+    }
+}

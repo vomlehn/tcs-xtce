@@ -170,6 +170,21 @@ pub fn xtce_pk_valid_utf8(s: c_slice::Ref<'_, u8>) -> bool {
     string::valid_utf8(s.as_slice())
 }
 
+/// Counts the characters (Unicode code points) of a UTF-8 string, as a
+/// SizeRangeInCharacters limits them.
+///
+/// # Arguments
+///
+/// * `s` - The string's bytes, well-formed UTF-8.
+///
+/// # Returns
+///
+/// How many characters it has: the bytes that start one.
+#[ffi_export]
+pub fn xtce_pk_utf8_chars(s: c_slice::Ref<'_, u8>) -> usize {
+    s.as_slice().iter().filter(|b| (**b & 0xC0) != 0x80).count()
+}
+
 /// Finds a string's terminator where a code unit starts.
 ///
 /// # Arguments

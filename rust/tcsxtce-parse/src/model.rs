@@ -1423,6 +1423,10 @@ pub struct VType {
     pub origin: Option<Arc<VType>>,
     /// The type's initialValue.
     pub initial: Option<Lit>,
+    /// A string's least and most characters (Unicode code points), from
+    /// its SizeRangeInCharacters under `--resolve-open
+    /// size-range:characters`; `i64::MAX` where it gives no most.
+    pub chars: Option<(i64, i64)>,
 }
 value_record!(
     VType,
@@ -1443,7 +1447,8 @@ value_record!(
         alarm,
         valid,
         origin,
-        initial
+        initial,
+        chars
     ]
 );
 
@@ -1478,6 +1483,7 @@ impl VType {
             valid: Vec::new(),
             origin: None,
             initial: None,
+            chars: None,
         }
     }
 

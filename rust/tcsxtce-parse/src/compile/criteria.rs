@@ -1157,6 +1157,24 @@ fn c_unescape(
     Ok(out)
 }
 
+/// Says in words how many characters a SizeRangeInCharacters allows.
+///
+/// # Arguments
+///
+/// * `lo` - The least.
+/// * `hi` - The most; `i64::MAX` for no most.
+///
+/// # Returns
+///
+/// The words, such as "1 to 256 characters".
+pub fn chars_text(lo: i64, hi: i64) -> String {
+    if hi == i64::MAX {
+        format!("{lo} or more characters")
+    } else {
+        format!("{lo} to {hi} characters")
+    }
+}
+
 /// Reads an initialValue, the value a field starts with, in the forms
 /// `literal` reads. A string may have C's escapes, as XTCE says, and must
 /// fit its field; binary data is fitted to its fixed size, its extra bits
@@ -1213,6 +1231,20 @@ pub fn initial(
                 repr(&text),
                 vt.key
             ));
+        }
+        if let Some((lo, hi)) = vt.chars {
+            let n = s.chars().count() as i64;
+            if n < lo || n > hi {
+                return invalid(format!(
+                    "{here}: value {} has {n} character{}, outside the {} \
+                     that type {}'s SizeRangeInCharacters allows: give one \
+                     whose length is in that range",
+                    repr(&text),
+                    if n == 1 { "" } else { "s" },
+                    chars_text(lo, hi),
+                    vt.key
+                ));
+            }
         }
         return Ok(Lit::Str(s));
     }

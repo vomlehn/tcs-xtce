@@ -82,6 +82,33 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(p.to_bytes(), bytes([5, 0, 6]))
         self.assertEqual(asg.SetGapped.decode(bytes([5, 0xff, 6])), p)
 
+    def test_a_string_has_the_characters_its_size_range_allows(self):
+        def packet(s):
+            """Gives a call sign as its packet holds it.
+
+            Args:
+                s: The call sign.
+
+            Returns:
+                A 32-bit length, then the UTF-8.
+            """
+            b = s.encode()
+            return len(b).to_bytes(4, "big") + b
+
+        # Characters, not bytes: three in six bytes, and four in twelve.
+        for s in ["ab", "\u00e9\u20acx", "\u20ac" * 4]:
+            p = asg.SetCallSign(call_sign=s)
+            self.assertEqual(p.to_bytes(), packet(s))
+            self.assertEqual(asg.SetCallSign.decode(packet(s)), p)
+        # Too few, and too many in only ten bytes.
+        for s in ["a", "\u00e9" * 5]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetCallSign(call_sign=s).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+            with self.assertRaises(PacketError) as e:
+                asg.SetCallSign.decode(packet(s))
+            self.assertEqual(e.exception.kind, "OutOfRange")
+
     def test_binary_data_of_size_minus_one_is_the_rest_of_the_packet(self):
         p = asg.SetRest(head=9, rest=bytes([1, 2, 3]))
         data = p.to_bytes()

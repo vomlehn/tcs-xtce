@@ -13,8 +13,8 @@ use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_invalid, assert_loop, command, compile, compile_skipping,
-    compile_with, invalid, mission, node, try_compile_with, unsupported,
-    Options, U8_ARG,
+    compile_with, field_vt, invalid, mission, node, try_compile_with,
+    unsupported, Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -606,38 +606,134 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 }
 
 #[test]
-fn string_constraints_are_refused() {
-    // A restrictionPattern or SizeRangeInCharacters makes other strings
-    // invalid, which the codecs don't check.
-    for (attrs, inner, tag) in [
-        (r#" restrictionPattern="^A""#, "", "restrictionPattern"),
+fn a_restriction_pattern_is_refused() {
+    // It makes other strings invalid, which the codecs don't check.
+    let text = one_param(&sized_string(r#" restrictionPattern="^A""#, ""), "S");
+    let why = "type /Sat/S: its restrictionPattern is not supported";
+    refused(&text, why, "restrictionPattern");
+    let m = compile_skipping(&text);
+    assert!(m.nodes.is_empty());
+    assert!(
+        m.skipped.contains(&format!("/Sat/P: {why}")),
+        "{:?}",
+        m.skipped
+    );
+}
+
+/// A string type S of up to 4 bytes ending at a zero byte.
+///
+/// # Arguments
+///
+/// * `attrs` - XML attributes after its name.
+/// * `inner` - XML after its encoding, such as a SizeRangeInCharacters.
+///
+/// # Returns
+///
+/// The type's XML.
+fn sized_string(attrs: &str, inner: &str) -> String {
+    format!(
+        r#"<StringParameterType name="S"{attrs}>
+          <StringDataEncoding><SizeInBits><Fixed>
+            <FixedValue>32</FixedValue></Fixed>
+            <TerminationChar>00</TerminationChar></SizeInBits>
+          </StringDataEncoding>{inner}
+        </StringParameterType>"#
+    )
+}
+
+/// A mission whose parameter X is of type S, with a SizeRangeInCharacters.
+///
+/// # Arguments
+///
+/// * `range` - The SizeRangeInCharacters' attributes.
+/// * `attrs` - More XML attributes of S, such as an initialValue.
+///
+/// # Returns
+///
+/// The document.
+fn size_ranged(range: &str, attrs: &str) -> String {
+    let inner = format!("<SizeRangeInCharacters {range}/>");
+    one_param(&sized_string(attrs, &inner), "S")
+}
+
+#[test]
+fn a_size_range_in_characters_is_refused_by_default() {
+    // Its documents read it three ways (contradictory 8).
+    let text = size_ranged(r#"minInclusive="1" maxInclusive="3""#, "");
+    let got = invalid(&text);
+    assert!(
+        got.contains("type /Sat/S: a SizeRangeInCharacters"),
+        "{got}"
+    );
+    assert!(got.contains("(contradictory 8)"), "{got}");
+    assert!(got.contains("size-range:reject rejects it"), "{got}");
+    assert!(got.contains("its other resolution, characters"), "{got}");
+}
+
+/// Compiles a document under `--resolve-open size-range:characters`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The mission.
+fn by_characters(text: &str) -> tcsxtce_parse::model::Mission {
+    compile_with(&[text], &Options::resolving("size-range:characters"))
+}
+
+#[test]
+fn a_size_range_in_characters_limits_characters_on_request() {
+    for (range, want) in [
+        (r#"minInclusive="1" maxInclusive="3""#, (1, 3)),
+        (r#"maxInclusive="3""#, (0, 3)),
+        (r#"minInclusive="2""#, (2, i64::MAX)),
+    ] {
+        let m = by_characters(&size_ranged(range, ""));
+        assert_eq!(field_vt(&m, 0).chars, Some(want), "{range}");
+    }
+}
+
+#[test]
+fn a_size_range_in_characters_that_allows_nothing_is_refused() {
+    for (range, want) in [
         (
-            "",
-            r#"<SizeRangeInCharacters minInclusive="1" maxInclusive="3"/>"#,
-            "SizeRangeInCharacters",
+            r#"minInclusive="-1""#,
+            "minInclusive -1, but a string can't",
+        ),
+        (
+            r#"minInclusive="3" maxInclusive="2""#,
+            "minInclusive 3 above maxInclusive 2, so no string fits",
         ),
     ] {
-        let text = one_param(
-            &format!(
-                r#"<StringParameterType name="S"{attrs}>
-                  <StringDataEncoding><SizeInBits><Fixed>
-                    <FixedValue>32</FixedValue></Fixed>
-                    <TerminationChar>00</TerminationChar></SizeInBits>
-                  </StringDataEncoding>{inner}
-                </StringParameterType>"#
-            ),
-            "S",
-        );
-        let why = format!("type /Sat/S: its {tag} is not supported");
-        refused(&text, &why, tag);
-        let m = compile_skipping(&text);
-        assert!(m.nodes.is_empty(), "{tag}");
-        assert!(
-            m.skipped.contains(&format!("/Sat/P: {why}")),
-            "{tag}: {:?}",
-            m.skipped
-        );
+        let text = size_ranged(range, "");
+        let got = try_compile_with(
+            &[&text],
+            &Options::resolving("size-range:characters"),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(got.contains(want), "{range}: {got}");
     }
+}
+
+#[test]
+fn an_initial_value_outside_the_size_range_is_refused() {
+    let range = r#"minInclusive="2" maxInclusive="3""#;
+    // Characters, not bytes: two characters in four bytes are taken.
+    by_characters(&size_ranged(range, r#" initialValue="éé""#));
+    let text = size_ranged(range, r#" initialValue="a""#);
+    let got = try_compile_with(
+        &[&text],
+        &Options::resolving("size-range:characters"),
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        got.contains("has 1 character, outside the 2 to 3 characters"),
+        "{got}"
+    );
 }
 
 /// A mission's parameter types for `values_in_xtces_forms`: an integer, an

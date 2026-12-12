@@ -2796,6 +2796,10 @@ Strings
    UTF-8. In the demo, ``Reply`` has ``Code`` (3 bytes) and ``Note``
    (``NoteSize`` bytes).
 
+   A ``SizeRangeInCharacters`` is taken under ``--resolve-open
+   size-range:characters`` only, as the least and most characters a
+   value may have (see `contradictory 8`_).
+
 Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
    ``StringDataEncoding`` in any of the layouts above, which holds
@@ -4036,8 +4040,6 @@ Medium priority
      operators are defined on numbers only.
 
 Low priority
-   * A string type's ``SizeRangeInCharacters``. Weak evidence: the
-     BogusSAT documents.
    * An ``initialValue`` of an array or an aggregate, which XTCE gives
      in JSON; and one of binary data whose size varies.
    * Locations from the next entry: where other values give the
@@ -4966,8 +4968,15 @@ Types and encodings
 8. .. _reading-contradictory-8:
 
    **What** ``SizeRangeInCharacters`` **restricts** (`contradictory 8`_).
-   tcs-xtce refuses it as unsupported (see `Not implemented`_), as it
-   can't tell which of the three readings is meant.
+   By default tcs-xtce rejects it, as an issue, as it can't tell which
+   of the three readings is meant. ``--resolve-open
+   size-range:characters`` reads it as its name does, and as the public
+   documents that use it (the BogusSAT documents, with ``minInclusive="1"
+   maxInclusive="256"``) seem to: the least and most characters a value
+   may have, counting Unicode code points, so that a character of
+   several bytes is one. Decoding and encoding refuse a value outside it
+   with ``OutOfRange``. A length in bits and a range of character codes
+   aren't offered.
 9. .. _reading-contradictory-9:
 
    **Inheriting a type through** ``baseType`` (`contradictory 9`_).
@@ -5780,6 +5789,17 @@ The issues, each with its resolutions, the default first:
        is rejected: worked out for an integer, and for a float held as
        an integer without a calibrator; a float encoding, which holds
        NaN, and a calibrated float always are.
+   * - ``size-range``
+     - ``reject``
+     - A string type's ``SizeRangeInCharacters`` is rejected, as XTCE's
+       documents read it as a length in characters, a length in bits or
+       a range of character codes (`contradictory 8`_).
+   * -
+     - ``characters``
+     - It is the least and most characters (Unicode code points, not
+       bytes) a value may have: decoding and encoding both refuse one
+       with fewer or more with ``OutOfRange``, and an ``initialValue``
+       outside it is refused.
    * - ``unlisted-enum``
      - ``runtime-error``
      - Decoding and encoding refuse an enumerated value that no label

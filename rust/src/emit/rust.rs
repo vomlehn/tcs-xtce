@@ -1961,6 +1961,18 @@ impl<'m> Cx<'m> {
                      Err(PacketError::InvalidValue {{ field: {f} }}); }}"
                 );
             }
+            Some(Refusal::Chars(lo, hi)) => {
+                let range = match (lo > 0, hi != i64::MAX) {
+                    (_, true) => format!("{lo}..={hi}"),
+                    (true, false) => format!("{lo}.."),
+                    (false, false) => return String::new(),
+                };
+                return format!(
+                    "if !({range}).contains(&(({x}).chars().count() as i64)) \
+                     {{ return Err(PacketError::OutOfRange {{ field: {f} \
+                     }}); }}"
+                );
+            }
             Some(Refusal::OutOfRange) => {}
         }
         let tests: Vec<String> = vt

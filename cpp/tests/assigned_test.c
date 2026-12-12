@@ -236,6 +236,44 @@ static void rest_of_packet(void) {
 	      && memcmp(cback.counted.data, counted + 1, 2) == 0);
 }
 
+/** Checks a call sign of the characters its SizeRangeInCharacters
+ * allows, 2 to 4, which encoding and decoding both refuse otherwise: as
+ * characters, not bytes.
+ *
+ * @param s   The call sign, UTF-8.
+ * @param ok  Whether it is allowed. */
+static void call_sign(const char* s, bool ok) {
+	static uint8_t buf[asg_SetCallSign_MAX_BYTES];
+	static uint8_t want[asg_SetCallSign_MAX_BYTES];
+	static asg_SetCallSign c, back;
+	size_t n = strlen(s);
+	size_t len = 0;
+	xtce_pk_error err;
+	int code = ok ? XTCE_PK_OK : XTCE_PK_OUT_OF_RANGE;
+	want[0] = want[1] = want[2] = 0;
+	want[3] = (uint8_t)n;
+	memcpy(want + 4, s, n);
+	c.call_sign.len = n;
+	memcpy(c.call_sign.data, s, n);
+	CHECK(asg_SetCallSign_encode(&c, buf, sizeof buf, &len, &err) == code);
+	if (ok)
+		CHECK(len == 4 + n && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetCallSign_decode(&back, want, 4 + n, &err) == code);
+	if (ok)
+		CHECK(back.call_sign.len == n
+		      && memcmp(back.call_sign.data, s, n) == 0);
+}
+
+/** Checks call signs of 2 to 4 characters, three in six bytes and four
+ * in twelve, and refuses too few and too many in only ten bytes. */
+static void size_range(void) {
+	call_sign("ab", true);
+	call_sign("\xc3\xa9\xe2\x82\xacx", true);
+	call_sign("\xe2\x82\xac\xe2\x82\xac\xe2\x82\xac\xe2\x82\xac", true);
+	call_sign("a", false);
+	call_sign("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", false);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -246,6 +284,7 @@ int main(void) {
 	nested_condition();
 	gap();
 	rest_of_packet();
+	size_range();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

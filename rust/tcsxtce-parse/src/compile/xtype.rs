@@ -857,23 +857,25 @@ impl XType {
         }
     }
 
-    /// Says whether a string type has a restrictionPattern and a
-    /// SizeRangeInCharacters.
+    /// Gives a string type's restrictionPattern, whether it has one, and
+    /// its SizeRangeInCharacters.
     ///
     /// # Returns
     ///
-    /// Each; false for other kinds.
-    pub fn string_constraints(&self) -> (bool, bool) {
+    /// Whether it has a restrictionPattern, and its
+    /// SizeRangeInCharacters if it has one; false and `None` for other
+    /// kinds.
+    pub fn string_constraints(&self) -> (bool, Option<&x::IntegerRangeType>) {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::StringParameterType(t)) => (
                 t.restriction_pattern.is_some(),
-                t.size_range_in_characters.is_some(),
+                t.size_range_in_characters.as_ref(),
             ),
             XRef::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => (
                 t.restriction_pattern.is_some(),
-                t.size_range_in_characters.is_some(),
+                t.size_range_in_characters.as_ref(),
             ),
-            _ => (false, false),
+            _ => (false, None),
         }
     }
 
