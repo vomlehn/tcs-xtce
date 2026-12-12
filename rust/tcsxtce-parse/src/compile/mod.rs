@@ -475,13 +475,15 @@ pub struct Compiler<'a> {
     /// The hooks whose inputs a use has given, which later uses must
     /// match.
     pub shaped: HashSet<Shared<Hook>>,
-    /// The definition of each algorithm given inputs (a criterion's,
-    /// CustomAlgorithm's or CustomAlarm's), by qualified name: its
-    /// definition's identity (see [`Compiler::one_definition`]), and
-    /// where it is, for messages. XTCE doesn't say whether two
-    /// definitions of one name are one algorithm, so one name may have
-    /// one definition.
-    pub defined: HashMap<String, (String, String)>,
+    /// The first definition of each algorithm written in place, by the
+    /// name [`Compiler::algorithm`] gives it.
+    pub in_place: HashMap<String, Defined>,
+    /// The first definition of each algorithm name as written, whatever
+    /// SpaceSystem it is in.
+    pub by_name: HashMap<String, Defined>,
+    /// Each external algorithm, as [`external_names`] writes it, with
+    /// the algorithm it is given for and where.
+    pub by_external: HashMap<String, (String, String)>,
     /// The meta-commands.
     pub mcs: Table<(Key, &'a x::MetaCommandType)>,
     /// What the documents allow that generated code can only guess at, a
@@ -654,7 +656,9 @@ impl<'a> Compiler<'a> {
             hooks: HashMap::new(),
             hook_order: Vec::new(),
             shaped: HashSet::new(),
-            defined: HashMap::new(),
+            in_place: HashMap::new(),
+            by_name: HashMap::new(),
+            by_external: HashMap::new(),
             mcs: Table::default(),
             warnings: Vec::new(),
             invalid: Vec::new(),
@@ -1568,115 +1572,159 @@ impl<'a> Compiler<'a> {
         h
     }
 
-    /// Checks that an algorithm given inputs has one definition of its
-    /// name: the same element may be reached many times, as a base
-    /// container's criterion is for each container derived from it, but
-    /// no other element may define an algorithm of the name. XTCE
-    /// doesn't say whether algorithms of one name are one algorithm, with
-    /// one function, or several.
+    /// Takes one definition of an algorithm written in place (a
+    /// criterion's, CustomAlgorithm's, CustomAlarm's, transform's,
+    /// checksum's or stream's), and gives the name its function is known
+    /// by. XTCE's schemas say an algorithm's name "may be ... some other
+    /// reference to an outside algorithm", so by default every
+    /// definition of one name is one algorithm, with one function
+    /// (ambiguous 15); which SpaceSystems a name spans (ambiguous 16) and
+    /// what an ExternalAlgorithmSet says of it (ambiguous 17) are read as
+    /// `--resolve-open` says.
     ///
     /// # Arguments
     ///
-    /// * `name`   - The algorithm's qualified name.
-    /// * `def`    - What tells its defining element from any other: its
-    ///              address, for one in the documents as read, or for an
-    ///              alarm, which types copy as they inherit, the type that
-    ///              declares it and which of its alarms it is.
-    /// * `where_` - Where it is defined, for messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if another element defines an algorithm of the name.
-    pub fn one_definition(
-        &mut self,
-        name: &str,
-        def: &str,
-        where_: &str,
-    ) -> Result<()> {
-        match self.defined_before(name, def, where_) {
-            None => Ok(()),
-            Some(first) => unsupported(format!(
-                "{where_}: algorithm {name} is defined again, as it is \
-                 at {first}; XTCE doesn't say whether algorithms of one \
-                 name are one algorithm or several, so tcs-xtce takes \
-                 one definition of each name: give each algorithm a name \
-                 of its own"
-            )),
-        }
-    }
-
-    /// Checks that a transform, checksum or stream algorithm has one
-    /// definition of its name, as [`Compiler::one_definition`] does for
-    /// one given inputs, unless `--resolve-open algorithm-names:share`
-    /// lets every definition of a name share one function: these all
-    /// take the same bytes or seconds, so one function can serve them.
-    ///
-    /// # Arguments
-    ///
-    /// * `name`   - The algorithm's name, as its function is named by.
-    /// * `def`    - What tells its defining element from any other, as
-    ///              for [`Compiler::one_definition`].
-    /// * `where_` - Where it is defined, for messages.
-    ///
-    /// # Errors
-    ///
-    /// Invalid, under `algorithm-names:reject`, if another element
-    /// defines an algorithm of the name.
-    pub fn one_shared_definition(
-        &mut self,
-        name: &str,
-        def: &str,
-        where_: &str,
-    ) -> Result<()> {
-        let first = self.defined_before(name, def, where_);
-        match first {
-            Some(first) if !self.resolve.is("algorithm-names", "share") => {
-                crate::resolve::rejected(
-                    "algorithm-names",
-                    where_,
-                    &format!(
-                        "algorithm {name} is defined again, as it is at \
-                         {first}, and whether algorithms of one name are \
-                         one algorithm or several is read both ways \
-                         (ambiguous 15): give each algorithm a name of its \
-                         own"
-                    ),
-                )
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Records the first definition of an algorithm's name, and gives
-    /// where another element defined it first.
-    ///
-    /// # Arguments
-    ///
-    /// * `name`   - The algorithm's name.
-    /// * `def`    - What tells its defining element from any other.
-    /// * `where_` - Where it is defined, for messages.
+    /// * `d` - The definition.
     ///
     /// # Returns
     ///
-    /// Where the name's first definition is, if another element made it;
-    /// `None` for the first definition, or the same element again.
-    fn defined_before(
-        &mut self,
-        name: &str,
-        def: &str,
-        where_: &str,
-    ) -> Option<String> {
-        match self.defined.get(name) {
-            None => {
-                self.defined.insert(
-                    name.to_string(),
-                    (def.to_string(), where_.to_string()),
-                );
-                None
+    /// The algorithm's name: the name as written, or under
+    /// `algorithm-scope:space-system` its qualified name.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, where an issue's `reject` (the default for ambiguous 16
+    /// and 17) finds the readings differ; Unsupported, if one algorithm
+    /// would be used as two kinds, such as a transform and a criterion.
+    pub fn algorithm(&mut self, d: AlgorithmDef<'_>) -> Result<String> {
+        let external = external_names(d.external);
+        let qualified = qname(&child(d.path, d.name));
+        let key = if self.resolve.is("algorithm-scope", "space-system") {
+            qualified.clone()
+        } else {
+            d.name.to_string()
+        };
+        let here = Defined {
+            kind: d.kind.to_string(),
+            def: d.def.clone(),
+            path: d.path.clone(),
+            external: external.clone(),
+            where_: d.where_.to_string(),
+        };
+        if self.resolve.is("algorithm-scope", "reject") {
+            if let Some(f) = self.by_name.get(d.name) {
+                if f.path != *d.path {
+                    return crate::resolve::rejected(
+                        "algorithm-scope",
+                        d.where_,
+                        &format!(
+                            "algorithm {} is written in SpaceSystem {}, and \
+                             one of its name in {} at {}; whether \
+                             algorithms of one name in two SpaceSystems \
+                             are one algorithm is read both ways \
+                             (ambiguous 16)",
+                            d.name,
+                            qname(d.path),
+                            qname(&f.path),
+                            f.where_
+                        ),
+                    );
+                }
             }
-            Some((d, _)) if *d == def => None,
-            Some((_, first)) => Some(first.clone()),
         }
+        self.by_name
+            .entry(d.name.to_string())
+            .or_insert_with(|| here.clone());
+        if self.resolve.is("external-algorithms", "reject") {
+            self.external_agrees(&key, &here)?;
+        }
+        match self.in_place.get(&key) {
+            None => {
+                self.in_place.insert(key.clone(), here);
+            }
+            Some(f) if f.def == here.def => {}
+            Some(f) if f.kind != here.kind => {
+                return unsupported(format!(
+                    "{}: algorithm {key} is used as {}, and also as {} at \
+                     {}; algorithms of one name are one algorithm, whose \
+                     one function can't be both: give them names of their \
+                     own",
+                    d.where_,
+                    kind_text(&here.kind),
+                    kind_text(&f.kind),
+                    f.where_
+                ));
+            }
+            Some(f) if self.resolve.is("algorithm-names", "reject") => {
+                return crate::resolve::rejected(
+                    "algorithm-names",
+                    d.where_,
+                    &format!(
+                        "algorithm {key} is defined again, as it is at {}, \
+                         and whether algorithms of one name are one \
+                         algorithm or several is read both ways (ambiguous \
+                         15): give each algorithm a name of its own",
+                        f.where_
+                    ),
+                );
+            }
+            Some(_) => {}
+        }
+        Ok(key)
+    }
+
+    /// Checks, under `--resolve-open external-algorithms:reject`, that
+    /// reading an algorithm by its name and by its ExternalAlgorithmSet
+    /// agree: every definition of a name has the same external
+    /// algorithms, and no implementation is given for two names.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`  - The algorithm's name, as [`Compiler::algorithm`] gives.
+    /// * `here` - This definition.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, where the two readings would differ (ambiguous 17).
+    fn external_agrees(&mut self, key: &str, here: &Defined) -> Result<()> {
+        let why = "whether an ExternalAlgorithmSet or the name says which \
+                   code an algorithm is is read both ways (ambiguous 17)";
+        if let Some(f) = self.in_place.get(key) {
+            if f.external != here.external {
+                return crate::resolve::rejected(
+                    "external-algorithms",
+                    &here.where_,
+                    &format!(
+                        "algorithm {key} has external algorithms that \
+                         differ from those it has at {}; {why}",
+                        f.where_
+                    ),
+                );
+            }
+        }
+        for e in &here.external {
+            match self.by_external.get(e) {
+                Some((other, at)) if other != key => {
+                    return crate::resolve::rejected(
+                        "external-algorithms",
+                        &here.where_,
+                        &format!(
+                            "algorithm {key} has the external algorithm \
+                             {e}, which algorithm {other} has too, at \
+                             {at}; {why}"
+                        ),
+                    );
+                }
+                Some(_) => {}
+                None => {
+                    self.by_external.insert(
+                        e.clone(),
+                        (key.to_string(), here.where_.clone()),
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Notes a warning, once however often it is found.
@@ -1791,5 +1839,89 @@ pub fn prefixed(e: Error, place: &str) -> Error {
         }
         Error::Invalid(m) => Error::Invalid(format!("{place}{m}").into()),
         e => e,
+    }
+}
+
+/// One definition of an algorithm written in place, for
+/// [`Compiler::algorithm`].
+pub struct AlgorithmDef<'d> {
+    /// What its function computes, as [`Compiler::hook`]'s kind, such as
+    /// `criterion` or `binary_from`.
+    pub kind: &'d str,
+    /// Its name, as written.
+    pub name: &'d str,
+    /// The key of the SpaceSystem it is written in.
+    pub path: &'d Key,
+    /// What tells its defining element from any other: the element's
+    /// address, for one in the documents as read, or for one types copy
+    /// as they inherit, the type that writes it and where in it.
+    pub def: String,
+    /// Its ExternalAlgorithmSet, if it has one.
+    pub external: Option<&'d x::ExternalAlgorithmSetType>,
+    /// Where it is, for messages.
+    pub where_: &'d str,
+}
+
+/// What [`Compiler::algorithm`] keeps of an algorithm's first definition.
+#[derive(Debug, Clone)]
+pub struct Defined {
+    /// What its function computes, as [`AlgorithmDef::kind`].
+    pub kind: String,
+    /// What tells its defining element from any other.
+    pub def: String,
+    /// The key of the SpaceSystem it is written in.
+    pub path: Key,
+    /// Its external algorithms, as [`external_names`] writes them.
+    pub external: Vec<String>,
+    /// Where it is, for messages.
+    pub where_: String,
+}
+
+/// Writes an ExternalAlgorithmSet as text to compare: each external
+/// algorithm's implementationName and algorithmLocation.
+///
+/// # Arguments
+///
+/// * `set` - The set, if there is one.
+///
+/// # Returns
+///
+/// One text for each, sorted, as the set is unordered; none for no set.
+pub fn external_names(
+    set: Option<&x::ExternalAlgorithmSetType>,
+) -> Vec<String> {
+    let mut v: Vec<String> = set
+        .iter()
+        .flat_map(|s| s.external_algorithm.iter())
+        .map(|e| {
+            format!("{} (at {})", e.implementation_name, e.algorithm_location)
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+/// Says in words what a kind of algorithm is, for messages.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, as [`Compiler::hook`] takes it.
+///
+/// # Returns
+///
+/// The words, such as "a criterion".
+fn kind_text(kind: &str) -> &'static str {
+    match kind {
+        "algorithm" => "a CustomAlgorithm",
+        "alarm" => "a CustomAlarm",
+        "binary_from" => "a FromBinaryTransformAlgorithm",
+        "binary_to" => "a ToBinaryTransformAlgorithm",
+        "bit_invert" => "an InvertAlgorithm",
+        "checksum" => "a checksum",
+        "criterion" => "a criterion",
+        "stream_decode" => "a DecodingAlgorithm",
+        "time_from" => "a time's FromBinaryTransformAlgorithm",
+        "time_to" => "a time's ToBinaryTransformAlgorithm",
+        _ => "an algorithm",
     }
 }

@@ -18,7 +18,7 @@ use super::layout::{
     static_end,
 };
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
-use super::{qname, Bin, Compiler, Included};
+use super::{qname, AlgorithmDef, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
 use crate::model::Lit;
 use crate::model::Records;
@@ -2196,34 +2196,48 @@ impl<'a> Compiler<'a> {
         Ok(vt)
     }
 
-    /// Checks that each transform algorithm a container's BinaryEncoding
-    /// has is the one definition of its name, as the element it is.
+    /// Takes the transform algorithms a container's BinaryEncoding
+    /// defines, each as [`Compiler::algorithm`] takes a definition.
     ///
     /// # Arguments
     ///
     /// * `be`     - The BinaryEncoding.
+    /// * `path`   - The key of the SpaceSystem the container is written in.
     /// * `where_` - What the container is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The names of its from-binary and to-binary algorithms' functions,
+    /// each `None` where it has none.
     ///
     /// # Errors
     ///
-    /// Invalid, under `--resolve-open algorithm-names:reject`, if
-    /// another element defines an algorithm of the name.
-    fn container_transform_definitions(
+    /// As [`Compiler::algorithm`].
+    fn container_transform_names(
         &mut self,
         be: &x::ContainerBinaryDataEncodingType,
+        path: &Key,
         where_: &str,
-    ) -> Result<()> {
-        for a in [
-            &be.from_binary_transform_algorithm,
-            &be.to_binary_transform_algorithm,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let def = format!("element {:p}", a);
-            self.one_shared_definition(&a.name, &def, where_)?;
+    ) -> Result<(Option<String>, Option<String>)> {
+        let mut names = [None, None];
+        let algs = [
+            ("binary_from", &be.from_binary_transform_algorithm),
+            ("binary_to", &be.to_binary_transform_algorithm),
+        ];
+        for (n, (kind, a)) in names.iter_mut().zip(algs) {
+            if let Some(a) = a {
+                *n = Some(self.algorithm(AlgorithmDef {
+                    kind,
+                    name: &a.name,
+                    path,
+                    def: format!("element {:p}", a),
+                    external: a.external_algorithm_set.as_ref(),
+                    where_,
+                })?);
+            }
         }
-        Ok(())
+        let [fa, ta] = names;
+        Ok((fa, ta))
     }
 
     /// Compiles the transform of each copy of a repeated container, if its
@@ -2254,10 +2268,10 @@ impl<'a> Compiler<'a> {
         let Some(be) = bin else {
             return Ok(None);
         };
-        let Some((fa, ta)) = container_transform(be) else {
+        if container_transform(be).is_none() {
             return Ok(None);
-        };
-        self.container_transform_definitions(be, what)?;
+        }
+        let (fa, ta) = self.container_transform_names(be, path, what)?;
         if !edc_items(bin).is_empty() {
             return unsupported(format!(
                 "{what} has ErrorDetectCorrect and transform algorithms"
@@ -2825,10 +2839,10 @@ impl<'a> Compiler<'a> {
         let Some(be) = bin else {
             return Ok(items);
         };
-        let Some((fa, ta)) = container_transform(be) else {
+        if container_transform(be).is_none() {
             return Ok(items);
-        };
-        self.container_transform_definitions(be, where_)?;
+        }
+        let (fa, ta) = self.container_transform_names(be, path, where_)?;
         let mut items = items;
         let marks: Vec<i64> = walk(&items, true, &self.recs)
             .iter()

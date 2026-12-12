@@ -3726,6 +3726,11 @@ Custom algorithms
      them; a ``ToBinaryTransformAlgorithm``: the bytes it makes of the
      bytes, or the seconds, given (see Transform algorithms).
 
+   Algorithms of one name are one algorithm, with one hook, however many
+   places define them (see `ambiguous 15`_, `ambiguous 16`_ and
+   `ambiguous 17`_ under `Where XTCE is undefined, ambiguous or
+   contradictory`_).
+
    A criterion's, a ``CustomAlgorithm``'s and a ``CustomAlarm``'s hook is
    given its inputs as the packet holds them, each named in snake case
    from its ``inputName`` (or its parameter's name): an integer, a
@@ -4859,25 +4864,45 @@ Alarms, algorithms and names
 15. .. _reading-ambiguous-15:
 
     **Algorithms of one name defined in place** (`ambiguous 15`_).
-    tcs-xtce takes one definition for each name of a criterion's,
-    ``CustomAlgorithm``'s or ``CustomAlarm``'s algorithm: its function is
-    given one set of inputs, of one type. Another definition of the name,
-    anywhere in the SpaceSystem, is refused as unsupported; give each
-    algorithm a name of its own. One definition reached many times, as a
-    base container's criterion is for each container derived from it, or
-    a type's alarm for each type that inherits it, is one algorithm.
+    tcs-xtce takes the reading the schema's note on algorithms supports,
+    which all three versions of the schema give: an algorithm's name may
+    be its reference to the code outside the document, so algorithms of
+    one name are one algorithm, the same code, with one function however
+    many places define it. The definitions must agree in what that
+    function is: a criterion's, ``CustomAlgorithm``'s or
+    ``CustomAlarm``'s definitions of one name must give it the same
+    inputs (names and types), and a ``CustomAlgorithm``'s the same number
+    of outputs; one name used as two kinds of algorithm, such as a
+    transform and a criterion, is refused too, as one function can't be
+    both. Each is refused as unsupported; give the algorithms names of
+    their own. An ``AlgorithmText``, which tcs-xtce never runs, may
+    differ. ``--resolve-open algorithm-names:reject`` refuses a second
+    definition of a name, even one alike in all but where it is; one
+    definition reached many times, as a base container's criterion is
+    for each container derived from it, or a type's transform or alarm
+    for each type that inherits it, is still one definition.
+16. .. _reading-ambiguous-16:
 
-    Transforms, custom checksums, a ``CustomStream``'s
-    ``DecodingAlgorithm`` and an ``InvertAlgorithm`` take bytes or
-    seconds, whatever their definition, so one function can serve every
-    definition of a name. Still, by default a second definition of the
-    name of one is refused as an issue, as for the others, even one
-    alike in all but where it is; a type's transform that other types
-    inherit is one definition. ``--resolve-open algorithm-names:share``
-    lets every definition of such a name share one function. A
-    transform's or stream algorithm's function is named by the
-    algorithm's name alone, so definitions of one name in two
-    SpaceSystems are two definitions of it.
+    **Which SpaceSystems an algorithm's name spans** (`ambiguous 16`_).
+    By default, tcs-xtce refuses algorithms of one name defined in two
+    SpaceSystems, where the readings differ, as an issue; in one
+    SpaceSystem the two readings agree. ``--resolve-open
+    algorithm-scope:mission`` takes them as one algorithm across the
+    mission, and ``algorithm-scope:space-system`` as one in each
+    SpaceSystem. The application supplies a function by the algorithm's
+    name, as ``algorithms()`` lists it: the name alone, or under
+    ``algorithm-scope:space-system`` its qualified name, such as
+    ``/Sat/Sub/X``.
+17. .. _reading-ambiguous-17:
+
+    **Whether the name or an** ``ExternalAlgorithmSet`` **says which code
+    an algorithm is** (`ambiguous 17`_). tcs-xtce knows an algorithm's
+    function by its name. By default it refuses, as an issue, where
+    reading the ``ExternalAlgorithmSet`` would differ: definitions of one
+    name whose external algorithms differ (in ``implementationName`` or
+    ``algorithmLocation``), and an external algorithm given for two
+    names. ``--resolve-open external-algorithms:name`` goes by the name
+    alone, as the external algorithms are for other ground systems.
 
 Contradictory
 -------------
@@ -5402,6 +5427,8 @@ Alarms, algorithms and names
 .. _ambiguous 13: xtce-issues.html#ambiguous-13
 .. _ambiguous 14: xtce-issues.html#ambiguous-14
 .. _ambiguous 15: xtce-issues.html#ambiguous-15
+.. _ambiguous 16: xtce-issues.html#ambiguous-16
+.. _ambiguous 17: xtce-issues.html#ambiguous-17
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -6085,15 +6112,33 @@ The issues, each with its resolutions, the default first:
        to with the same alias are refused as ambiguous. Arguments, named
        within their meta-command, aren't named through aliases.
    * - ``algorithm-names``
-     - ``reject``
-     - A transform, custom checksum, ``DecodingAlgorithm`` or
-       ``InvertAlgorithm`` whose name another element defines too is
-       refused as an issue (`ambiguous 15`_): give each a name of its
-       own.
-   * -
      - ``share``
-     - Every definition of such a name is one algorithm, whose one
-       function serves them all.
+     - Every definition of an algorithm's name is one algorithm, whose
+       one function serves them all (`ambiguous 15`_).
+   * -
+     - ``reject``
+     - An algorithm whose name another element defines too is refused as
+       an issue: give each a name of its own.
+   * - ``algorithm-scope``
+     - ``reject``
+     - Algorithms of one name in two SpaceSystems are refused as an issue
+       (`ambiguous 16`_).
+   * -
+     - ``mission``
+     - They are one algorithm, known by the name alone.
+   * -
+     - ``space-system``
+     - They are one algorithm in each SpaceSystem, known by the
+       qualified name.
+   * - ``external-algorithms``
+     - ``reject``
+     - Definitions of one name whose ``ExternalAlgorithmSet`` differs,
+       and an external algorithm given for two names, are refused as an
+       issue (`ambiguous 17`_).
+   * -
+     - ``name``
+     - An algorithm is known by its name; its ``ExternalAlgorithmSet``
+       is ignored.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

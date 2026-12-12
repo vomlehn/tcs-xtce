@@ -9,7 +9,7 @@ use num_traits::ToPrimitive;
 use super::bind::plain_order;
 use super::layout::{conds, fixed_bits, max_bits};
 use super::types::hex_bytes;
-use super::{child, qname, Bin, Compiler};
+use super::{qname, AlgorithmDef, Bin, Compiler};
 
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
@@ -219,17 +219,23 @@ impl<'a> Compiler<'a> {
                             pkey.rsplit('/').next().unwrap_or("")
                         ),
                     };
-                    let q = qname(&child(path, &n));
                     let def = match &c.input_algorithm {
                         Some(a) => format!("element {:p}", a),
                         None => format!("element {:p}", c),
                     };
-                    self.one_shared_definition(&q, &def, where_)?;
-                    Spec::Custom(self.hook(
-                        "checksum",
-                        &qname(&child(path, &n)),
-                        0,
-                    ))
+                    let external = c
+                        .input_algorithm
+                        .as_ref()
+                        .and_then(|a| a.external_algorithm_set.as_ref());
+                    let q = self.algorithm(AlgorithmDef {
+                        kind: "checksum",
+                        name: &n,
+                        path,
+                        def,
+                        external,
+                        where_,
+                    })?;
+                    Spec::Custom(self.hook("checksum", &q, 0))
                 } else {
                     let (head, digits) = ["sum", "fletcher"]
                         .iter()

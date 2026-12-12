@@ -431,6 +431,18 @@ number leads to the issue itself.
      - What ``disabled`` cuts short
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-14>`__
+   * - `15 <ambiguous 15_>`__
+     - Algorithms of one name defined in place
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-15>`__
+   * - `16 <ambiguous 16_>`__
+     - Which SpaceSystems an algorithm's name spans
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-16>`__
+   * - `17 <ambiguous 17_>`__
+     - Whether the name or an ``ExternalAlgorithmSet`` says which code an algorithm is
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-ambiguous-17>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -3286,21 +3298,123 @@ algorithms unique in a SpaceSystem, but not those of algorithms defined in
 place, so two of them, in one SpaceSystem, may have one name. Whether they
 are then one algorithm, whose code is supplied once, or two that happen to
 share a name, nothing says; nor whether one defined in place may share a
-name with one of the ``AlgorithmSet``'s.
+name with one of the ``AlgorithmSet``'s. The schema's note on algorithms
+says that "the name of the algorithm may be a java class, a function in a
+shared library, an external program or some other reference to an outside
+algorithm": where the name is that reference, algorithms of one name are
+one algorithm, the same code; but the note doesn't say that a name always
+is one.
 
 Locations:
 
+* XTCE 1.3 specification: 6.1.2.6, "AlgorithmSet", p. 11: "An
+  AlgorithmSet is an unordered collection of Algorithms"; nothing on
+  algorithms defined in place, or on their names.
 * XTCE 1.3 schema: ``algorithmNameKey`` (line 60), whose selector (line
   64) is ``AlgorithmSet/*`` alone; ``CustomAlgorithm`` in criteria (lines
   1913, 5270) and in an argument's criteria (line 1659), and
-  ``CustomAlarmType``'s ``InputAlgorithm`` (line 4727), outside it.
-* XTCE 1.2 schema: the same key (line 60), selector (line 64).
-* XTCE 1.1 schema: the same key (line 61), selector (line 65).
-* XTCE 1.3, 1.2 and 1.1 specifications, 660.1-G-2 and 660.0-B-2: not yet
-  checked for this point.
+  ``CustomAlarmType``'s ``InputAlgorithm`` (line 4727), outside it; the
+  annotation on algorithms (line 2471), "the name of the algorithm may be
+  ... some other reference to an outside algorithm".
+* XTCE 1.2 specification: 6.1.2.6, "AlgorithmSet", p. 11: the same.
+* XTCE 1.2 schema: the same key (line 60), selector (line 64), and
+  annotation (line 2361).
+* XTCE 1.1 specification: 7.1.2.6, "AlgorithmSet", p. 12: the same; the
+  schema's annotation on algorithms, which the specification reproduces,
+  p. 47.
+* XTCE 1.1 schema: the same key (line 61), selector (line 65), and
+  annotation (line 1444).
+* 660.1-G-2: 3.3.2, "Shared NameReference Namespaces", p. 3-2: the
+  namespaces the schema's keys share, among which algorithms aren't;
+  Annex B, "Keys", p. B-1: ``algorithmNameKey``, selecting
+  ``AlgorithmSet/*`` alone. Nothing on algorithms defined in place.
+* 660.0-B-2: 6.1.2.6, "AlgorithmSet", p. 21: XTCE 1.2's text.
 
 tcs-xtce's reading: `ambiguous 15 in the manual
 <tcs-xtce.html#reading-ambiguous-15>`__.
+
+.. _ambiguous 16:
+
+Ambiguous 16: Which SpaceSystems an algorithm's name spans
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Where algorithms of one name are one algorithm, the same code (see
+`ambiguous 15`_), two SpaceSystems may each define an algorithm of that
+name in place. If the name is the reference to the code outside the
+document, as the schema's note on algorithms allows, the two are one
+algorithm wherever they are: the name spans the mission. If the name is
+a name within its SpaceSystem, as every other name in a document is, and
+as the schema's key on the ``AlgorithmSet``'s names is, they are two
+algorithms. Nothing says which.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6, "AlgorithmSet", p. 11: nothing on
+  algorithms defined in place, or on their names.
+* XTCE 1.3 schema: ``algorithmNameKey`` (line 60), which keeps the
+  ``AlgorithmSet``'s names unique within one SpaceSystem only; the
+  annotation on algorithms (line 2471), "the name of the algorithm may be
+  ... some other reference to an outside algorithm".
+* XTCE 1.2 specification: as XTCE 1.3, p. 11.
+* XTCE 1.2 schema: the same key (line 60) and annotation (line 2361).
+* XTCE 1.1 specification: 7.1.2.6, "AlgorithmSet", p. 12; the schema's
+  annotation, which the specification reproduces, p. 47.
+* XTCE 1.1 schema: the same key (line 61) and annotation (line 1444).
+* 660.1-G-2: 3.3.2, "Shared NameReference Namespaces", p. 3-2: names are
+  unique within their SpaceSystem; Annex B, "Keys", p. B-1:
+  ``algorithmNameKey``. Nothing on a name that refers outside the
+  document.
+* 660.0-B-2: 6.1.2.6, "AlgorithmSet", p. 21: XTCE 1.2's text.
+
+tcs-xtce's reading: `ambiguous 16 in the manual
+<tcs-xtce.html#reading-ambiguous-16>`__.
+
+.. _ambiguous 17:
+
+Ambiguous 17: Whether the name or an ``ExternalAlgorithmSet`` says which code an algorithm is
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An algorithm may have an ``ExternalAlgorithmSet``, each of whose
+``ExternalAlgorithm`` elements has an ``implementationName`` and an
+``algorithmLocation``: a "Set of references to external algorithms",
+which "are usually unique to a ground system type", several "because
+XTCE documents may be used across multiple ground systems". The
+Element Description's example gives ``implementationName="Java"`` and
+an ``algorithmLocation`` that is a URL of the code. The schema's note
+on algorithms says the algorithm's name may be the reference to the
+code, too. Where both are given and disagree -- one name with different
+external algorithms, or one external algorithm under two names -- nothing
+says which tells what code the algorithm is.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.6.2, "SimpleAlgorithm", p. 11: "Set of
+  names to external algorithms (which be really be Java class files,
+  DLLs, scripts, etc.)", "so one XTCE file can be used across multiple
+  platforms".
+* XTCE 1.3 schema: ``ExternalAlgorithmType`` (line 2574), its
+  ``implementationName`` (line 2578) and ``algorithmLocation``;
+  ``SimpleAlgorithmType``'s annotation (line 2736) and its
+  ``ExternalAlgorithmSet`` (line 2742); the annotation on algorithms
+  (line 2471).
+* XTCE 1.2 specification: 6.1.2.6.2, "SimpleAlgorithm", p. 11: the same.
+* XTCE 1.2 schema: ``ExternalAlgorithmType`` (line 2439),
+  ``implementationName`` (line 2443); ``SimpleAlgorithmType``'s
+  annotation (line 2593) and ``ExternalAlgorithmSet`` (line 2599); the
+  annotation on algorithms (line 2361).
+* XTCE 1.1 specification: 7.1.2.6.2, "SimpleAlgorithm", p. 12: "Set of
+  names to external algorithms (Java class files, DLLs, scripts, etc.)";
+  the schema's annotations, which it reproduces, pp. 47-48.
+* XTCE 1.1 schema: ``SimpleAlgorithmType``'s annotation (line 1448), its
+  ``ExternalAlgorithmSet`` (line 1465) and ``implementationName`` (line
+  1473); the annotation on algorithms (line 1444).
+* 660.1-G-2: 3.4.3.5, "CustomAlgorithm Element", p. 3-16: the example,
+  an ``ExternalAlgorithm`` with ``implementationName="Java"`` and an
+  ``algorithmLocation`` URL.
+* 660.0-B-2: 6.1.2.6.2, "SimpleAlgorithm", p. 21: XTCE 1.2's text.
+
+tcs-xtce's reading: `ambiguous 17 in the manual
+<tcs-xtce.html#reading-ambiguous-17>`__.
 
 Contradictory
 =============

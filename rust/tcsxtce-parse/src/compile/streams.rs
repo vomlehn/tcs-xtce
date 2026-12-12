@@ -5,7 +5,7 @@
 use crate::generated as x;
 use num_bigint::BigInt;
 
-use super::{qname, unqname, Compiler};
+use super::{qname, unqname, AlgorithmDef, Compiler};
 use crate::dump::Mut;
 use crate::model::{
     invalid, stream_chain, stream_loop, unsupported, Error, Key, Result, Stream,
@@ -102,14 +102,20 @@ impl Compiler<'_> {
             // Its input is bytes of the encoded stream, which the
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
-            let def = format!("element {:p}", alg);
-            self.one_shared_definition(&alg.name, &def, &where_)?;
+            let decoder = self.algorithm(AlgorithmDef {
+                kind: "stream_decode",
+                name: &alg.name,
+                path: &path,
+                def: format!("element {:p}", alg),
+                external: alg.external_algorithm_set.as_ref(),
+                where_: &where_,
+            })?;
             let out = Stream {
                 key: qname(key),
                 pcm,
                 inverted,
                 custom: true,
-                decoder: s.decoding_algorithm.name.clone(),
+                decoder,
                 ..stream_defaults()
             };
             let refs = StreamRefs {
@@ -223,9 +229,14 @@ impl Compiler<'_> {
                      doesn't invert"
                 ));
             }
-            let def = format!("element {:p}", alg);
-            self.one_shared_definition(&alg.name, &def, &where_)?;
-            out.inverter = alg.name.clone();
+            out.inverter = self.algorithm(AlgorithmDef {
+                kind: "bit_invert",
+                name: &alg.name,
+                path: &path,
+                def: format!("element {:p}", alg),
+                external: alg.external_algorithm_set.as_ref(),
+                where_: &where_,
+            })?;
         }
         let s = match st {
             S::VariableFrameStream(v) => {

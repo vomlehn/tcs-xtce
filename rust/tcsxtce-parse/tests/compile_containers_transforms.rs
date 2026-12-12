@@ -9,8 +9,8 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
-    agg, assert_rejected, assert_unsupported, compile, compile_with, field,
-    first, kind, local_names, mission, node, Options,
+    agg, assert_rejected, assert_unsupported, compile, field, first, kind,
+    local_names, mission, node,
 };
 
 // --- documents ----------------------------------------------------------
@@ -806,15 +806,15 @@ const BLOB_AGAIN: &str = concat!(
 );
 
 #[test]
-fn a_transform_written_again_by_a_second_type_is_refused() {
+fn a_transform_written_again_by_a_second_type_is_refused_on_request() {
     // One name, two definitions alike in all but where they are.
     assert_rejected(&two_blobs(BLOB_AGAIN, ""), "algorithm-names:reject");
 }
 
 #[test]
-fn a_transform_written_again_shares_its_function_on_request() {
-    let opts = Options::resolving("algorithm-names:share");
-    let m = compile_with(&[&two_blobs(BLOB_AGAIN, "")], &opts);
+fn a_transform_written_again_shares_its_function() {
+    // By default, as algorithms of one name are one algorithm.
+    let m = compile(&two_blobs(BLOB_AGAIN, ""));
     let n = node(&m, "P");
     let hooks: Vec<_> = n.items.iter().map(|it| xform(&m, it).decode).collect();
     assert_eq!(hook_name(&m, &hooks[0]), Some("F"));
@@ -830,7 +830,7 @@ fn an_inherited_transform_is_its_base_types_definition() {
 }
 
 #[test]
-fn a_types_transform_named_again_by_a_container_is_refused() {
+fn a_types_transform_named_again_by_a_container_is_refused_on_request() {
     let encoding = concat!(
         "<BinaryEncoding><FromBinaryTransformAlgorithm name='F'/>",
         "<ToBinaryTransformAlgorithm name='Zip'/></BinaryEncoding>",

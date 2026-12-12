@@ -12,7 +12,7 @@ use num_bigint::BigInt;
 use super::mission::last;
 use super::types::{int_range, member_path, value_range};
 use super::xtype::InitialValue;
-use super::{child, qname, Compiler};
+use super::{qname, AlgorithmDef, Compiler};
 use crate::dump::Shared;
 use crate::leap::{civil_from_days, days_from_civil, LeapTable};
 use crate::names::snake;
@@ -1980,14 +1980,20 @@ impl Compiler<'_> {
         type Cmp<'c> = (XRef, Option<x::ComparisonOperatorsType>, &'c str);
         // A custom criterion's name, inputs and defining element's
         // address.
-        let (name, inputs, def) = match mc {
-            CritRef::Custom(alg) => {
-                (&alg.name, inputs_of(alg), alg as *const _ as usize)
-            }
-            CritRef::ACustom(alg) => {
-                (&alg.name, arg_inputs_of(alg), alg as *const _ as usize)
-            }
-            _ => (&String::new(), Vec::new(), 0),
+        let (name, inputs, def, external) = match mc {
+            CritRef::Custom(alg) => (
+                &alg.name,
+                inputs_of(alg),
+                alg as *const _ as usize,
+                alg.external_algorithm_set.as_ref(),
+            ),
+            CritRef::ACustom(alg) => (
+                &alg.name,
+                arg_inputs_of(alg),
+                alg as *const _ as usize,
+                alg.external_algorithm_set.as_ref(),
+            ),
+            _ => (&String::new(), Vec::new(), 0, None),
         };
         let comps: Vec<Cmp<'_>> = match mc {
             CritRef::Boolean(b) => {
@@ -2011,8 +2017,14 @@ impl Compiler<'_> {
                 );
             }
             CritRef::Custom(_) | CritRef::ACustom(_) => {
-                let q = qname(&child(path, name));
-                self.one_definition(&q, &format!("element {def:#x}"), where_)?;
+                let q = self.algorithm(AlgorithmDef {
+                    kind: "criterion",
+                    name,
+                    path,
+                    def: format!("element {def:#x}"),
+                    external,
+                    where_,
+                })?;
                 let hook = self.hook("criterion", &q, 0);
                 let inputs = self.hook_inputs(
                     hook, &inputs, path, scope, where_, arg_key, None,
@@ -3026,8 +3038,10 @@ impl Compiler<'_> {
         if !same {
             return unsupported(format!(
                 "{where_}: custom algorithm {} is given inputs that differ \
-                 from those of its first use, in number, name or type; its \
-                 function is given one set of inputs",
+                 from those of its first use, in number, name or type; \
+                 algorithms of one name are one algorithm, whose one \
+                 function is given one set of inputs: give them names of \
+                 their own",
                 h.name
             ));
         }

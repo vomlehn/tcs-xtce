@@ -3399,7 +3399,7 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each one's qualified name.
+    /// Each one's name.
     pub fn streams(&self) -> Vec<String> {
         self.model
             .streams
@@ -3545,7 +3545,7 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Each one's qualified name, the kind of function it needs (as
+    /// Each one's name, the kind of function it needs (as
     /// [`Algorithm::kind`] names it), and whether one is set.
     pub fn algorithms(&self) -> Vec<(&str, &str, bool)> {
         self.hooks
@@ -3561,7 +3561,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `name` - The algorithm's qualified name, as [`Mission::algorithms`]
+    /// * `name` - The algorithm's name, as [`Mission::algorithms`]
     ///            lists it.
     /// * `f`    - The function, of the kind its use needs.
     ///

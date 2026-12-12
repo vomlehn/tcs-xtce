@@ -15,7 +15,7 @@ use super::criteria::{
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
-use super::{issues_found, qname, Compiler, TypeTable};
+use super::{issues_found, qname, AlgorithmDef, Compiler, TypeTable};
 use crate::dump::{Dict, Shared};
 use crate::model::{
     copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
@@ -1915,9 +1915,24 @@ impl<'a> Compiler<'a> {
             .iter()
             .flat_map(|s| s.output_parameter_ref.iter())
             .count();
-        let def = format!("element {:p}", alg);
-        self.one_definition(&qname(key), &def, where_)?;
-        let hook = self.hook("algorithm", &qname(key), outputs as i64);
+        let q = self.algorithm(AlgorithmDef {
+            kind: "algorithm",
+            name: &alg.name,
+            path,
+            def: format!("element {:p}", alg),
+            external: alg.external_algorithm_set.as_ref(),
+            where_,
+        })?;
+        let hook = self.hook("algorithm", &q, outputs as i64);
+        let had = hook.get(&self.recs).outputs;
+        if had != outputs as i64 {
+            return unsupported(format!(
+                "{where_}: algorithm {q} gives {outputs} outputs here, and \
+                 {had} where it is defined first; algorithms of one name \
+                 are one algorithm, whose one function gives one set of \
+                 outputs: give them names of their own"
+            ));
+        }
         let got: Result<(Vec<Input>, Vec<String>)> = (|| {
             let inputs = self.hook_inputs(
                 hook,
