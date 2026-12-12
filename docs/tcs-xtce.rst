@@ -4668,7 +4668,7 @@ Containers and streams
     fixed size. A fixed value that gives no size the value allows -- not
     a whole, non-negative number of its units, or more than its largest
     -- is refused, naming both values, with or without
-    ``--skip-unsupported`` (see `Mistakes in the documents`_).
+    ``--skip-unsupported`` (see `Issues in the documents`_).
 
 51. .. _reading-undefined-51:
 
