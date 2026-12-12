@@ -849,6 +849,7 @@ Makefile or a CI job:
 .. code-block:: sh
 
    tcs-xtcee check FILE...
+   tcs-xtcee --check FILE...
    tcs-xtcee convert FILE --to 1.2 [--allow-loss] [--set KEY=VALUE]...
                  [-o OUT]
    tcs-xtcee sample VERSION SEED
@@ -864,6 +865,14 @@ refuses; it writes nothing if anything is refused or needed, or, without
 ``--allow-loss``, if anything would be lost.  Each need is printed with
 the ``--set`` that answers it.  ``sample`` prints a random valid document
 of a version, which the tests use.
+
+``--check`` reads each file as the editor opens one and holds it to its
+version's schema, as ``check`` does, if that schema is on this machine;
+if it is not, it prints ``FILE:1: note: ...``, saying the file was read
+but not held to the schema, and does not fail.  It never downloads
+anything, even given ``--download``.  It is what the package's
+installation check runs (``/opt/tcs/libexec/check/tcs-xtce``), where no
+schema has been downloaded yet and nothing may be.
 
 Testing
 =======

@@ -1090,6 +1090,7 @@ does nothing where its item is greyed.  In a field, Enter sets it
 Makefile or a CI job:</p>
 <pre class="code sh literal-block">
 tcs-xtcee<span class="whitespace"> </span>check<span class="whitespace"> </span>FILE...<span class="whitespace">
+</span>tcs-xtcee<span class="whitespace"> </span>--check<span class="whitespace"> </span>FILE...<span class="whitespace">
 </span>tcs-xtcee<span class="whitespace"> </span>convert<span class="whitespace"> </span>FILE<span class="whitespace"> </span>--to<span class="whitespace"> </span><span class="literal number">1</span>.2<span class="whitespace"> </span><span class="operator">[</span>--allow-loss<span class="operator">]</span><span class="whitespace"> </span><span class="operator">[</span>--set<span class="whitespace"> </span><span class="name variable">KEY</span><span class="operator">=</span>VALUE<span class="operator">]</span>...<span class="whitespace">
               </span><span class="operator">[</span>-o<span class="whitespace"> </span>OUT<span class="operator">]</span><span class="whitespace">
 </span>tcs-xtcee<span class="whitespace"> </span>sample<span class="whitespace"> </span>VERSION<span class="whitespace"> </span>SEED
@@ -1105,6 +1106,13 @@ refuses; it writes nothing if anything is refused or needed, or, without
 <tt class="docutils literal"><span class="pre">--allow-loss</span></tt>, if anything would be lost.  Each need is printed with
 the <tt class="docutils literal"><span class="pre">--set</span></tt> that answers it.  <tt class="docutils literal">sample</tt> prints a random valid document
 of a version, which the tests use.</p>
+<p><tt class="docutils literal"><span class="pre">--check</span></tt> reads each file as the editor opens one and holds it to its
+version's schema, as <tt class="docutils literal">check</tt> does, if that schema is on this machine;
+if it is not, it prints <tt class="docutils literal">FILE:1: note: ...</tt>, saying the file was read
+but not held to the schema, and does not fail.  It never downloads
+anything, even given <tt class="docutils literal"><span class="pre">--download</span></tt>.  It is what the package's
+installation check runs (<tt class="docutils literal"><span class="pre">/opt/tcs/libexec/check/tcs-xtce</span></tt>), where no
+schema has been downloaded yet and nothing may be.</p>
 </div>
 <div class="section" id="testing">
 <h1><a class="toc-backref" href="#toc-entry-23">Testing</a></h1>

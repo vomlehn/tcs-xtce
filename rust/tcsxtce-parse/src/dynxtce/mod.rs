@@ -69,7 +69,7 @@ pub enum Error {
     },
     /// The mission uses something that isn't supported.
     Unsupported(String),
-    /// The documents have a mistake in them.
+    /// The documents have an issue in them.
     Invalid(String),
     /// The documents define something in terms of itself.
     Cycle(String),

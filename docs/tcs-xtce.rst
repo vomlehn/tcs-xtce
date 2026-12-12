@@ -258,6 +258,26 @@ rest. A missing directory is not made. ``--remove`` removes only links to
 ``/opt/tcs/bin``. Installing the package never makes the links; removing it
 removes them from ``/usr/local/bin`` and ``/opt/bin``.
 
+Checking the installation
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The package installs a check of its programs, which anyone can run
+once it is installed, with no ``sudo``, network or display:
+
+.. code-block:: sh
+
+   /opt/tcs/libexec/check/tcs-xtce
+
+It parses a small document into C and Python, digests it, has the
+editor read it with ``tcs-xtcee --check``, and has each program refuse
+a broken document, in a few seconds and in a temporary directory it
+removes. Each check prints a line, ``ok: <program> <what>`` or ``FAIL:
+<program> <what>: <why>`` followed by the program's last lines of
+output; a summary ends it. It exits 0 if every check passed, 1 if any
+failed, and 2 if a program is missing. A failure usually means a library
+the programs need is missing or the package was damaged: install the
+package again with ``apt`` or ``dnf``, which brings what it needs.
+
 From crates.io
 --------------
 
@@ -441,8 +461,8 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        documents is never left out: a type, container or meta-command
        that inherits from or includes itself, an aggregate that contains
        itself, or streams that feed one another always fail the run,
-       naming what is in the loop. Nor is a mistake in the documents,
-       which always fails the run (see `Mistakes in the documents`_).
+       naming what is in the loop. Nor is an issue in the documents,
+       which always fails the run (see `Issues in the documents`_).
    * - ``--resolve-open ISSUE:RESOLUTION[,...]``
      - Resolve what XTCE leaves undefined, ambiguous or contradictory
        another way than the default, such as
@@ -558,13 +578,15 @@ else. Two programs agree on the mission's packets when they used the same
 set of documents, which the digest of the set checks (see `xtce-digest`_).
 
 
-Mistakes in the documents
--------------------------
+Issues in the documents
+-----------------------
 
-A document that breaks XTCE's rules is refused as wrong rather than as
-unsupported: ``--skip-unsupported`` skips only what tcs-xtce can't do,
-never a mistake, and a mistake fails the run with or without it, as a
-loop does. Mistakes are
+What tcs-xtce reads as going against XTCE's rules is refused as invalid
+rather than as unsupported: ``--skip-unsupported`` skips only what
+tcs-xtce can't do, never such an issue, and one fails the run with or
+without it, as a loop does. tcs-xtce's reading may be what is at fault:
+each message says what was found and what XTCE says, so that it can be
+judged. These issues are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
   trigger or anywhere else; two items of one name where XTCE says names
@@ -585,7 +607,7 @@ loop does. Mistakes are
   the same bits, an ``InvertAlgorithm`` on a
   ``VariableFrameStream``, which can't be inverted, or a sync pattern
   that lies outside its frame;
-* a value that is wrong in itself: text that isn't hexBinary, a size,
+* a value that is invalid in itself: text that isn't hexBinary, a size,
   count or offset that is negative or zero where it must be positive
   (a string ``SizeInBits`` of ``-1`` among them), two enumeration labels
   of one value or whose ``value`` to ``maxValue`` ranges overlap
@@ -596,19 +618,19 @@ loop does. Mistakes are
   isn't finite, a value a
   type or its encoding
   can't hold, a malformed spline or ``MathOperation``, or a
-  ``matchPattern`` whose syntax is wrong (one that uses what isn't
+  ``matchPattern`` whose syntax is invalid (one that uses what isn't
   supported, a backreference or look-around, is unsupported instead).
 
-``AncillaryData`` whose name starts ``tcs-xtce.`` is not a mistake but
+``AncillaryData`` whose name starts ``tcs-xtce.`` is not an issue but
 unsupported (see Ancillary data under `Supported XTCE`_).
 
 The parser checks every parameter type, argument type, parameter and
-algorithm, whether or not anything uses it: a mistake in one that nothing
+algorithm, whether or not anything uses it: an issue in one that nothing
 uses fails the run too, while what tcs-xtce can't do in one matters only
-where it is used. It lists every mistake it finds, under ``errors in the
+where it is used. It lists every issue it finds, under ``issues in the
 XTCE documents``, and writes nothing.
 
-Each mistake, each construct listed as unsupported and each loop starts
+Each issue, each construct listed as unsupported and each loop starts
 with where the definition it is in starts: the file, then the line and
 column of its start tag, as an error reading the XML gives them, such as
 ``app.xtce: 12:5: container /app/Status: ...``. The definition is the
@@ -627,7 +649,7 @@ and then ``(the other at app.xtce: 12:5)``. Two documents whose root
 SpaceSystems have one name are placed so too. Documents built in code,
 rather than read, have no places.
 
-Mistakes are their own class of error
+Issues are their own class of error
 everywhere: ``Error::Invalid`` in Rust, ``XTCE_DYN_ERROR_MODEL_INVALID``
 in C and ``InvalidError``, a ``ValueError``, in Python.
 
@@ -3053,7 +3075,7 @@ Criteria
    before the leap-second table expires (see `XTCE extensions`_). An
    ``xs:dateTime`` is refused for a time with no ``Epoch`` or an
    ``OffsetFrom``. A plain number for a time, which is neither form, is
-   refused as a mistake. A value outside what
+   refused as an issue. A value outside what
    its encoding holds, or outside its type's ``ValidRange`` (or every
    range of an argument type's ``ValidRangeSet``), is refused too: XTCE
    says the value "must be within the ValidRange specified for the
@@ -3292,7 +3314,7 @@ Indirect entries
    labels, or an integer or string whose values, are aliases in that name
    space, as Yamcs reads it. Each parameter the value can name gives an
    optional field, present when the value names it. An enumeration
-   label that names no parameter is a mistake, since the value must name
+   label that names no parameter is an issue, since the value must name
    one (Element Description 4.3.4.8.8), and so is a float selector. A
    value that is none of the enumeration's labels, or (for an integer or
    string) names no parameter, fails with ``Mismatch``, when decoding
@@ -3502,14 +3524,14 @@ Alarms
      backreference, look-around or flags other than a leading ``(?i)``)
      or is too large: only that field's alarm is dropped.
 
-   ``--skip-unsupported`` skips only what tcs-xtce can't do, never a
-   mistake in the documents. Mistakes in an alarm always fail the run,
+   ``--skip-unsupported`` skips only what tcs-xtce can't do, never an
+   issue in the documents. Issues in an alarm always fail the run,
    with or without it, as a loop does:
 
    * an ``enumerationLabel`` that is none of the type's labels;
    * ranges or ``ChangeAlarmRanges`` on a value that isn't a number;
    * a range with two minimums or two maximums;
-   * a ``matchPattern`` whose syntax is wrong;
+   * a ``matchPattern`` whose syntax is invalid;
    * a ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
      that names a parameter that doesn't exist, or compares a value with
      what it can't be (such as an integer with ``high``).
@@ -3555,7 +3577,7 @@ Validity conditions
 
    With ``--skip-unsupported`` the condition alone is dropped, with a
    warning, and the value has no validity; the packet keeps the rest,
-   and its generated documentation says why. A mistake in a condition,
+   and its generated documentation says why. An issue in a condition,
    one that names a parameter that doesn't exist or compares a value
    with what it can't be, always fails the run, as it does in an alarm.
 
@@ -3572,12 +3594,12 @@ Algorithms
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
 
-   A trigger or output that names no parameter or container is a
-   mistake, as XTCE allows "no dangling name references", and so are a
+   A trigger or output that names no parameter or container is an
+   issue, as XTCE allows "no dangling name references", and so are a
    ``ValueOperand`` that isn't a number, an operator without enough
    operands, a ``MathOperation`` that leaves other than one value, and
    an algorithm with no outputs: each always fails the run (see
-   `Mistakes in the documents`_).
+   `Issues in the documents`_).
 
    An algorithm a packet triggers but can't evaluate is unsupported: one
    whose inputs the packet doesn't hold, or computes, or that uses
@@ -3929,7 +3951,7 @@ Name references
    ``CommandContainerSet`` together, and, as the Element Description
    (3.3.2) adds, any of them and a meta-command's ``CommandContainer``
    (`ambiguous 12`_); or two arguments in one meta-command's
-   ``ArgumentList``, are mistakes (see `Mistakes in the documents`_), and
+   ``ArgumentList``, are issues (see `Issues in the documents`_), and
    the message names them. The keys leave other pairs apart, so a
    parameter type and an argument type, or a container and a
    meta-command, may share a name. A name must also be one the schema's
@@ -3951,7 +3973,7 @@ ambiguous or contradictory`_ and `Resolving open issues:
 --resolve-open`_); what is here is what tcs-xtce refuses because it has
 no reading of it yet. Nor are documents that break XTCE's rules, such as
 a duplicated enumeration value or a dangling reference, which are
-refused as wrong rather than as unsupported (see `Mistakes in the
+refused as invalid rather than as unsupported (see `Issues in the
 documents`_).
 
 Unless an item says otherwise, the parser refuses a document that uses
@@ -4125,7 +4147,7 @@ Low priority
      than its field; and criteria or assignments on a checksum field
      (`undefined 31`_).
    * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
-     integer, a string or an enumeration (a float is a mistake, as it
+     integer, a string or an enumeration (a float is an issue, as it
      can't be a name; see `undefined 33`_), or that selects a checksum
      field.
    * A criterion or ``IncludeCondition`` on a value decoded after it
@@ -4554,8 +4576,8 @@ Containers and streams
     `Resolving open issues: --resolve-open`_). Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
     where the size of the entry and the place of the next are fixed, and
-    refuses it where they vary, or with no entry after it, which is a
-    mistake.
+    refuses it where they vary, or with no entry after it, which is an
+    issue.
 29. .. _reading-undefined-29:
 
     **What a stream's settings mean** (`undefined 29`_). tcs-xtce inverts
@@ -4581,7 +4603,7 @@ Containers and streams
 
     **An enumeration or integer that chooses an indirect entry**
     (`undefined 33`_). tcs-xtce takes an enumeration's label as the name or
-    alias, a label that names no parameter being a mistake, and matches an
+    alias, a label that names no parameter being an issue, and matches an
     integer's decimal text against the names, or aliases, that are integer
     texts.
 34. .. _reading-undefined-34:
@@ -4803,7 +4825,7 @@ Commands
     **Which names share a namespace** (`ambiguous 12`_). tcs-xtce follows
     the Element Description (3.3.2): the containers of a ``ContainerSet``,
     of a ``CommandContainerSet`` and of every ``MetaCommand`` in a
-    SpaceSystem share one namespace, so two of one name are a mistake, and
+    SpaceSystem share one namespace, so two of one name are an issue, and
     a container reference names the nearest container of the name,
     whichever kind it is. A telemetry container can't hold a command's
     container, and a ``CommandContainerSet`` container can't extend a
@@ -4876,7 +4898,7 @@ Types and encodings
    (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40, all
    sizes the Element Description lists for every format (4.3.2.2.5.7.1);
    a format with another of those sizes is refused as unsupported, not as
-   a mistake, since the sources disagree on which sizes each format has.
+   an issue, since the sources disagree on which sizes each format has.
    The Element Description's ancillary data changes nothing.
 7. .. _reading-contradictory-7:
 
@@ -4909,7 +4931,7 @@ Types and encodings
     **A value too large for what it is compared with**
     (`contradictory 11`_). tcs-xtce follows the annotations of the value
     itself: a value outside what the type's encoding holds, or outside
-    its ``ValidRange``, is a mistake, so ``300`` compared with an 8-bit
+    its ``ValidRange``, is an issue, so ``300`` compared with an 8-bit
     unsigned value is refused (see Criteria under `Supported XTCE`_);
     ``--resolve-open compare-range:truncate`` cuts it to the field's bits,
     as the ``ComparisonType`` annotation says.
@@ -5212,7 +5234,7 @@ Alarms, algorithms and names
 
     **What a name may hold** (`contradictory 32`_). tcs-xtce follows the
     XTCE 1.2 and 1.3 schemas' ``NameType``: a name with ``.``, ``[``,
-    ``]``, ``:``, ``/`` or white space, or an empty one, is a mistake.
+    ``]``, ``:``, ``/`` or white space, or an empty one, is an issue.
 33. .. _reading-contradictory-33:
 
     **The default** ``rangeForm`` (`contradictory 33`_). tcs-xtce follows
@@ -5260,7 +5282,7 @@ Alarms, algorithms and names
 
     **Aliases in references** (`contradictory 70`_). tcs-xtce follows the
     Element Description: no reference names an item through an alias, and a
-    reference with ``:`` names nothing, which is a mistake;
+    reference with ``:`` names nothing, which is an issue;
     ``--resolve-open alias-refs:namespace`` reads it as
     ``namespace:alias``.
 71. .. _reading-contradictory-71:
@@ -5842,7 +5864,7 @@ The issues, each with its resolutions, the default first:
        as the schema allows (`contradictory 7`_).
    * -
      - ``reject``
-     - Either is refused as a mistake, as the Element Description says.
+     - Either is refused as an issue, as the Element Description says.
    * - ``enum-number``
      - ``label-first``
      - A value of an enumerated type, written in a comparison, an
@@ -5865,7 +5887,7 @@ The issues, each with its resolutions, the default first:
    * - ``compare-range``
      - ``reject``
      - A comparison's integer value outside what its field's encoding
-       holds is refused as a mistake, as the annotations of the value
+       holds is refused as an issue, as the annotations of the value
        itself say (`contradictory 11`_).
    * -
      - ``truncate``
@@ -5951,14 +5973,14 @@ The issues, each with its resolutions, the default first:
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say:
        with ``rangeForm="outside"`` each less severe range within each
        more severe one, with ``inside`` each more severe range within each
-       less severe one. Ranges that don't are refused as a mistake.
+       less severe one. Ranges that don't are refused as an issue.
    * - ``check-size``
      - ``low-bits``
      - A CRC's or checksum's value smaller than its field is held in the
        field's low bits, with zeros above them (`undefined 26`_).
    * -
      - ``reject``
-     - Such a field is refused as a mistake.
+     - Such a field is refused as an issue.
    * - ``signed-one-bit``
      - ``reject``
      - A 1-bit signed integer is refused as unsupported (`undefined 21`_).
@@ -5992,7 +6014,7 @@ The issues, each with its resolutions, the default first:
        the rest, and its decoding algorithm says how much it takes.
    * - ``enum-overlap``
      - ``reject``
-     - ``Enumeration`` ranges that overlap are refused as a mistake, as
+     - ``Enumeration`` ranges that overlap are refused as an issue, as
        the schema's "cannot be duplicated" may mean (`undefined 20`_).
    * -
      - ``first``
@@ -6017,7 +6039,7 @@ The issues, each with its resolutions, the default first:
    * - ``alias-refs``
      - ``reject``
      - No reference names an item through an alias, as the Element
-       Description says; a name with ``:`` names nothing, a mistake
+       Description says; a name with ``:`` names nothing, an issue
        (`contradictory 70`_).
    * -
      - ``namespace``

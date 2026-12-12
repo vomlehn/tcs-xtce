@@ -103,6 +103,8 @@ fi
 %dir /opt/tcs
 %dir /opt/tcs/bin
 %dir /opt/tcs/sbin
+%dir /opt/tcs/libexec
+%dir /opt/tcs/libexec/check
 %dir /opt/tcs/share
 %dir /opt/tcs/share/doc
 %dir /opt/tcs/share/examples
@@ -110,6 +112,7 @@ fi
 /opt/tcs/bin/xtce-digest
 /opt/tcs/bin/tcs-xtcee
 /opt/tcs/sbin/tcs-xtce-links
+/opt/tcs/libexec/check/tcs-xtce
 %doc /opt/tcs/share/doc/tcs-xtce/
 /opt/tcs/share/examples/tcs-xtce/
 %config(noreplace) /etc/profile.d/tcs-xtce.sh

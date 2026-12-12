@@ -31,7 +31,7 @@ pub const XML: &str = "http://www.w3.org/XML/1998/namespace";
 pub enum Severity {
     /// The document breaks a rule of its version's schema.
     Error,
-    /// The schema allows it, but it is very likely a mistake, such as a
+    /// The schema allows it, but it is very likely an issue, such as a
     /// reference that names nothing.
     Warning,
 }

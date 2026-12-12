@@ -171,7 +171,7 @@ class DynamicTest(unittest.TestCase):
                     leap_seconds=published.replace("3692217600      37",
                                                    "3692217600      38"))
 
-    def test_a_mistake_says_where_it_is(self):
+    def test_an_issue_says_where_it_is(self):
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
                b"<TelemetryMetaData><ContainerSet>\n"

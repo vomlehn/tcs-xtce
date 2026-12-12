@@ -897,7 +897,7 @@ it:
   any callable (an exception one raises is raised from the codec's call
   that called it), and failures are raised as ``LookupError``,
   ``PacketError``, ``UnsupportedError``, ``InvalidError`` (a
-  ``ValueError``, for documents with a mistake in them) and
+  ``ValueError``, for documents with an issue in them) and
   ``SetError``. A ``Type``,
   from ``Mission.slot_type``, is a handle as a ``Slot`` is, and
   ``kind``, ``time``, ``labels``, ``calibrated`` and ``valid_range`` take

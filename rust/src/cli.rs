@@ -78,9 +78,9 @@ is 1.
 
 A loop in the document -- a type, container or meta-command that inherits
 from or includes itself, or streams that feed one another -- is always an
-error, which ``--skip-unsupported`` does not skip.  Nor does it skip a
-mistake in the documents, such as a reference that names nothing or a type
-that doesn't fit what uses it: the run fails, listing each under ``errors in
+error, which ``--skip-unsupported`` does not skip.  Nor does it skip an
+issue in the documents, such as a reference that names nothing or a type
+that doesn't fit what uses it: the run fails, listing each under ``issues in
 the XTCE documents``.
 
 ``tcs-xtce INPUT... [OUTPUT] --size-report`` instead reports, for each
@@ -496,7 +496,7 @@ pub fn write(
 /// # Returns
 ///
 /// The exit status: 0 on success, 1 if a document can't be read, has a
-/// loop or a mistake in it or uses something unsupported, or there was a
+/// loop or an issue in it or uses something unsupported, or there was a
 /// warning and `--fatal-warnings` was given. Bad arguments give 2.
 pub fn run(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match main(argv, out, err) {

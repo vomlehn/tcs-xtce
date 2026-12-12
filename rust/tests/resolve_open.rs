@@ -1058,7 +1058,7 @@ fn repeat_count() {
             assert_eq!(got, [dynamic_x], "{flags}: dynamic");
         }
     }
-    // A Count of 0: a mistake, as XTCE 1.3 says it "must be positive", or
+    // A Count of 0: an issue, as XTCE 1.3 says it "must be positive", or
     // a single X.
     let zero = doc("<FixedValue>0</FixedValue>");
     match try_compile_with(&[&zero], &Options::skipping()) {

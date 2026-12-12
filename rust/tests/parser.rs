@@ -252,8 +252,8 @@ fn several_documents() {
     args.extend(["-", "--lang", "rust"]);
     let (status, _, err) = tcs_xtce(&args);
     assert_eq!(status, 1);
-    assert!(err.starts_with("tcs-xtce: errors in the XTCE"), "{err}");
-    // Each mistake says where in which file its definition is.
+    assert!(err.starts_with("tcs-xtce: issues in the XTCE"), "{err}");
+    // Each issue says where in which file its definition is.
     let hdr = format!("{}: 2:14: unresolved parameter type", names[1]);
     assert!(err.contains(&hdr), "{err}");
 }
@@ -789,7 +789,7 @@ const SAT: &str =
 ///
 /// # Panics
 ///
-/// If the command doesn't fail as for a mistake or something unsupported.
+/// If the command doesn't fail as for an issue or something unsupported.
 fn refused(dir: &Path, docs: &[(&str, &str)]) -> (Vec<String>, String) {
     let mut paths = Vec::new();
     for (name, text) in docs {
@@ -855,7 +855,7 @@ fn two_roots_of_one_name_say_where_both_are() {
 }
 
 #[test]
-fn mistakes_and_refusals_say_where_they_are() {
+fn issues_and_refusals_say_where_they_are() {
     // Each document, and where in it its message must say it is.
     let cases = [
         (

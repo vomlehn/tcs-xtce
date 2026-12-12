@@ -180,7 +180,7 @@ Binary data of size ``-1``
    ``LeadingSize`` or ``TerminationChar`` alone gives the size; Yamcs's
    test document calls it a workaround for XTCE's mandating a dynamic
    value. In XTCE 1.3 the ``DynamicValue`` is simply left out. A
-   reference to a name no parameter has is a mistake in XTCE; tcs-xtce
+   reference to a name no parameter has is an issue in XTCE; tcs-xtce
    refuses ``_yamcs_ignore`` as unsupported, naming it, when no
    parameter has that name.
 

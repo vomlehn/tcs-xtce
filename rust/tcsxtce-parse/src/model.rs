@@ -21,7 +21,7 @@ pub type Key = Vec<String>;
 /// An integer of any size, as Python's are.
 pub type Int = BigInt;
 
-/// An error: a construct the parser does not support, a mistake in the
+/// An error: a construct the parser does not support, an issue in the
 /// documents, or a loop in what it follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -29,7 +29,7 @@ pub enum Error {
     /// An XTCE construct the parser does not handle;
     /// `--skip-unsupported` skips what has one.
     Unsupported(Reason),
-    /// A mistake in the documents: a reference that names nothing, a type
+    /// An issue in the documents: a reference that names nothing, a type
     /// that doesn't fit, a contradiction or a bad value. Always fatal,
     /// whatever `--skip-unsupported` says.
     Invalid(Reason),

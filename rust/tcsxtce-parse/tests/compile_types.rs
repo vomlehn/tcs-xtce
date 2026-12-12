@@ -33,7 +33,7 @@ fn refused(text: &str, want: &str, case: &str) {
     assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
 }
 
-/// Checks that a document is refused as a mistake in it, with and
+/// Checks that a document is refused as an issue in it, with and
 /// without `--skip-unsupported`, saying something.
 ///
 /// # Arguments
@@ -1088,7 +1088,7 @@ fn duplicate_names_are_refused() {
 }
 
 #[test]
-fn mistakes_in_what_nothing_uses_are_refused() {
+fn issues_in_what_nothing_uses_are_refused() {
     let u8 = "<IntegerParameterType name='U8' signed='false'>\
               <IntegerDataEncoding sizeInBits='8'/></IntegerParameterType>";
     // A type no parameter has, with two labels of one value.
@@ -1140,7 +1140,7 @@ fn mistakes_in_what_nothing_uses_are_refused() {
 }
 
 #[test]
-fn integers_of_no_bits_are_mistakes() {
+fn integers_of_no_bits_are_issues() {
     let zero = "<IntegerParameterType name='Z' signed='false'>\
                 <IntegerDataEncoding sizeInBits='0'/></IntegerParameterType>";
     wrong(&one_param(zero, "Z"), "0-bit integers", "an encoding");

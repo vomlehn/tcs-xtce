@@ -188,7 +188,7 @@ If it prints an error instead, `Troubleshooting
 <troubleshooting.html#generating-code>`__ says what each kind means. An
 error names the file, the line and what is wrong, such as::
 
-   tcs-xtce: thermometer.xtce: errors in the XTCE documents:
+   tcs-xtce: thermometer.xtce: issues in the XTCE documents:
      thermometer.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
 
 4. Encode and decode
