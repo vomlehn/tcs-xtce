@@ -458,9 +458,9 @@ pub const XTCE_DYN_ERROR_FLAGS: i32 = 33;
 /// a type that doesn't fit, a contradiction or a bad value.
 pub const XTCE_DYN_ERROR_MODEL_INVALID: i32 = 34;
 /// An error of a kind this interface doesn't know, or a verifier's stage,
-/// a window's origin, a comparison's operator or a significance's level
-/// that it has no code for, from a newer codec library than the interface
-/// was built for.
+/// a window's origin, a comparison's operator, a significance's level, a
+/// stage of verification or an item of a derivation that it has no code
+/// for, from a newer codec library than the interface was built for.
 pub const XTCE_DYN_ERROR_UNKNOWN: i32 = 35;
 /// The leap-seconds.list given to `xtce_dyn_mission_read_leap` isn't
 /// usable: not in the published form, or its hash doesn't match.
@@ -476,14 +476,29 @@ pub const XTCE_DYN_ERROR_INPUT_DEPTH: i32 = 38;
 pub const XTCE_DYN_ERROR_NO_VERIFIER: i32 = 39;
 /// No significance of the meta-command is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_SIGNIFICANCE: i32 = 40;
-/// No argument restriction of the verifier is at the place asked for.
+/// No argument restriction of the verifier or transmission constraint is
+/// at the place asked for.
 pub const XTCE_DYN_ERROR_NO_RESTRICTION: i32 = 41;
 /// No node of the condition is at the place asked for, or the
 /// significance has no context, and so no condition.
 pub const XTCE_DYN_ERROR_NO_CONDITION: i32 = 42;
 /// An `XTCE_DYN_TEXT_` code that isn't one of the texts of what was asked
-/// about: a verifier, a significance or a condition's node.
+/// about: a verifier, a significance, a condition's node, a transmission
+/// constraint, an Interlock, a parameter to set, an item of its
+/// derivation or an alarm suspension.
 pub const XTCE_DYN_ERROR_NO_TEXT: i32 = 43;
+/// No transmission constraint of the meta-command is at the place asked
+/// for.
+pub const XTCE_DYN_ERROR_NO_CONSTRAINT: i32 = 44;
+/// The meta-command has no Interlock, of its own or from a base.
+pub const XTCE_DYN_ERROR_NO_INTERLOCK: i32 = 45;
+/// No parameter to set of the meta-command is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_PARAMETER_TO_SET: i32 = 46;
+/// No item of the parameter to set's derivation is at the place asked
+/// for, or it is set to a NewValue, and so has no derivation.
+pub const XTCE_DYN_ERROR_NO_POSTFIX: i32 = 47;
+/// No alarm suspension of the meta-command is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_SUSPENSION: i32 = 48;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -515,7 +530,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 28] = [
+const MESSAGES: [(i32, &str); 33] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -581,7 +596,8 @@ const MESSAGES: [(i32, &str); 28] = [
     ),
     (
         XTCE_DYN_ERROR_NO_RESTRICTION,
-        "no argument restriction of the verifier at the place asked for",
+        "no argument restriction of the verifier or transmission \
+         constraint at the place asked for",
     ),
     (
         XTCE_DYN_ERROR_NO_CONDITION,
@@ -590,8 +606,30 @@ const MESSAGES: [(i32, &str); 28] = [
     ),
     (
         XTCE_DYN_ERROR_NO_TEXT,
-        "an XTCE_DYN_TEXT_ code that isn't one of the texts of the \
-         verifier, significance or condition asked about",
+        "an XTCE_DYN_TEXT_ code that isn't one of the texts of what was \
+         asked about",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_CONSTRAINT,
+        "no transmission constraint of the meta-command at the place \
+         asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_INTERLOCK,
+        "the meta-command has no Interlock, of its own or from a base",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
+        "no parameter to set of the meta-command at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_POSTFIX,
+        "no item of the derivation at the place asked for, or a parameter \
+         to set to a NewValue",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_SUSPENSION,
+        "no alarm suspension of the meta-command at the place asked for",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,

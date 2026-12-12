@@ -81,10 +81,14 @@ absent is ``None``.  A function that returns ``None`` means the data
 doesn't decode or encode; an exception a function raises is raised from
 the call of the codec that called it.
 
-``Mission.verifiers(node)``, ``Mission.significance(node)`` and
-``Mission.default_significance(node)`` give a meta-command's verifiers
-and significances as data, which tcs-xtce checks and doesn't evaluate.
-Each is a ``dict`` keyed by the Rust codec's field names:
+``Mission.verifiers(node)``, ``Mission.significance(node)``,
+``Mission.default_significance(node)``, ``Mission.constraints(node)``,
+``Mission.interlock(node)``, ``Mission.parameters_to_set(node)`` and
+``Mission.alarm_suspensions(node)`` give a meta-command's verifiers,
+significances, transmission constraints, Interlock (``None`` when it has
+none), parameters to set and alarm suspensions as data, which tcs-xtce
+checks and doesn't evaluate.  Each is a ``dict`` keyed by the Rust
+codec's field names:
 
 - a verifier: ``stage`` (``"Accepted"`` and so on), ``name``, ``by`` (the
   meta-command that gives it), ``condition``, ``window``, ``arguments``
@@ -93,6 +97,16 @@ Each is a ``dict`` keyed by the Rust codec's field names:
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
   default), ``reason``, ``level`` (``"normal"`` and so on) and
   ``at_risk``;
+- a transmission constraint: ``by``, ``condition``, ``arguments`` (a
+  list of ``(argument, value)``), ``time_out`` (``None`` when not given)
+  and ``suspendable``;
+- an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
+  on, as the schema's VerifierEnumerationType names them), ``percent``
+  (``None`` when not given) and ``suspendable``;
+- a parameter to set: ``by``, ``parameter``, ``value`` and ``set_on`` (a
+  stage, as ``wait_for`` is);
+- an alarm suspension: ``by``, ``parameter``, ``time`` and
+  ``trigger_on`` (a stage, as ``wait_for`` is);
 - a parameter read: ``parameter``, ``path``, ``instance`` and
   ``calibrated``;
 - a condition, by its ``kind``: ``compare``, with ``left``, ``op`` and
@@ -104,7 +118,14 @@ Each is a ``dict`` keyed by the Rust codec's field names:
   given), ``stop`` and ``relative_to``; or ``algorithms``, with ``start``
   and ``stop``;
 - a percentage, by its ``kind``: ``fixed``, with ``value``; or
-  ``parameter``, with ``parameter``, ``slope`` and ``intercept``.
+  ``parameter``, with ``parameter``, ``slope`` and ``intercept``;
+- a parameter to set's value, by its ``kind``: ``value``, with ``value``,
+  the NewValue as written; or ``derivation``, with ``postfix``, the list
+  of its items in postfix order;
+- an item of a derivation, by its ``kind``: ``value``, with ``value``;
+  ``this``, the value of the parameter being set; ``operator``, with
+  ``operator`` (``"+"`` and so on); ``parameter``, with ``parameter``;
+  or ``argument``, with ``argument``, the argument's name.
 """
 
 from ._native import dynxtce as _dynxtce

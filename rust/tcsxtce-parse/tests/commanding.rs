@@ -1,8 +1,10 @@
-//! A meta-command's verifiers and significances, reported as data by the
-//! run-time codec.
+//! A meta-command's verifiers, significances, transmission constraints,
+//! Interlock, parameters to set and alarm suspensions, reported as data by
+//! the run-time codec.
 
 use tcsxtce_parse::dynxtce::{
-    Condition, Mission, NodeId, Operand, Options, ParamRef, Percent, Window,
+    Condition, Mission, NodeId, Operand, Options, ParamRef, Percent, Postfix,
+    SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
 
@@ -512,6 +514,61 @@ fn the_bridges_fixture_reads_as_they_expect() {
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
     assert_eq!(m.significance(cmd).len(), 3);
     assert_eq!(m.default_significance(cmd).unwrap().reason, "own");
+    // Its own constraint, then its base's.
+    let c = m.constraints(cmd);
+    assert_eq!(c.len(), 2);
+    assert_eq!(
+        (c[0].by.as_str(), c[0].time_out.as_deref(), c[0].suspendable),
+        ("/Sat/Sub/Cmd", Some("PT3S"), true)
+    );
+    assert_eq!(c[0].arguments, [("Op".to_string(), "7".to_string())]);
+    let Condition::All(both) = &c[0].condition else {
+        panic!("{:?}", c[0].condition);
+    };
+    assert_eq!(both.len(), 2);
+    assert_eq!(
+        (c[1].by.as_str(), c[1].time_out.as_deref(), c[1].suspendable),
+        ("/Sat/Base", None, false)
+    );
+    let il = m.interlock(cmd).unwrap();
+    assert_eq!(
+        (il.scope.as_str(), il.wait_for.as_str(), il.percent),
+        ("/Sat", "executing", Some(75.0))
+    );
+    assert!(il.suspendable);
+    let s = m.parameters_to_set(cmd);
+    assert_eq!(s.len(), 2);
+    assert_eq!(
+        (&s[0].parameter, &s[0].value, s[0].set_on.as_str()),
+        (&p("Mode"), &SetValue::Value("On".into()), "accepted")
+    );
+    let f = ParamRef {
+        instance: -1,
+        calibrated: false,
+        ..p("F")
+    };
+    assert_eq!(
+        s[1].value,
+        SetValue::Derivation(vec![
+            Postfix::This,
+            Postfix::Parameter(f),
+            Postfix::Operator("+".into()),
+            Postfix::Argument("Op".into()),
+            Postfix::Operator("*".into()),
+            Postfix::Value("2".into()),
+            Postfix::Operator("-".into()),
+        ])
+    );
+    assert_eq!(s[1].set_on, "complete");
+    let got: Vec<_> = m
+        .alarm_suspensions(cmd)
+        .iter()
+        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [(p("T"), "PT10S", "complete"), (p("F"), "PT1S", "release")]
+    );
 }
 
 #[test]
@@ -553,4 +610,182 @@ fn yamcs_system_parameters_are_names_on_request() {
         .unwrap()
         .to_string();
     assert!(e.contains("Nope"), "{e}");
+}
+
+#[test]
+fn transmission_constraints_are_listed_its_own_first() {
+    let base = r#"<TransmissionConstraintList>
+        <TransmissionConstraint timeOut="PT5S">
+          <Comparison parameterRef="/Sat/T" value="1"/>
+        </TransmissionConstraint></TransmissionConstraintList>"#;
+    let cmd = r#"<TransmissionConstraintList>
+        <TransmissionConstraint suspendable="true">
+          <Comparison parameterRef="/Sat/On" value="true"/>
+          <ArgumentRestrictionList>
+            <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+          </ArgumentRestrictionList>
+        </TransmissionConstraint></TransmissionConstraintList>"#;
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let got: Vec<_> = m
+        .constraints(c)
+        .iter()
+        .map(|k| {
+            (
+                k.by.as_str(),
+                k.time_out.as_deref(),
+                k.suspendable,
+                k.arguments.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("/Sat/Sub/Cmd", None, true, vec![("Op".into(), "3".into())]),
+            ("/Sat/Base", Some("PT5S"), false, vec![]),
+        ]
+    );
+    // A value that doesn't fit, and a timeOut that isn't a duration.
+    let bad = cmd.replace(r#"value="true""#, r#"value="maybe""#);
+    assert!(read(&doc(base, &bad), &[]).is_err());
+    let bad = base.replace("PT5S", "5 seconds");
+    let e = read(&doc(&bad, ""), &[]).err().unwrap();
+    assert!(e.contains("5 seconds"), "{e}");
+}
+
+#[test]
+fn an_inherited_interlock_scope_is_read_on_request() {
+    let base = r#"<Interlock verificationToWaitFor="queued"
+        verificationProgressPercentage="50"/>"#;
+    let e = read(&doc(base, ""), &[]).err().unwrap();
+    assert!(e.contains("interlock-scope:reject rejects it"), "{e}");
+    for (how, scope) in [("defining", "/Sat"), ("issuing", "/Sat/Sub")] {
+        let opt = format!("interlock-scope:{how}");
+        let (m, c) = read(&doc(base, ""), &[&opt]).unwrap();
+        let il = m.interlock(c).unwrap();
+        assert_eq!(
+            (il.by.as_str(), il.scope.as_str(), il.wait_for.as_str()),
+            ("/Sat/Base", scope, "queued")
+        );
+        assert_eq!(il.percent, Some(50.0));
+    }
+    // Its own replaces the base's, in its own SpaceSystem by default.
+    let (m, c) = read(&doc(base, "<Interlock/>"), &[]).unwrap();
+    let il = m.interlock(c).unwrap();
+    assert_eq!(
+        (il.by.as_str(), il.scope.as_str(), il.wait_for.as_str()),
+        ("/Sat/Sub/Cmd", "/Sat/Sub", "complete")
+    );
+    assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+}
+
+#[test]
+fn a_percentage_for_another_stage_is_warned_of() {
+    let cmd = r#"<Interlock scopeToSpaceSystem="/Sat"
+        verificationProgressPercentage="100"/>"#;
+    let (m, c) = read(&doc("", cmd), &[]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().percent, Some(100.0));
+    let w = m.warnings().join("\n");
+    assert!(w.contains("applies only to queued or executing"), "{w}");
+}
+
+#[test]
+fn parameters_to_set_follow_the_reading() {
+    let base = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T"><NewValue>5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let cmd = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="release">
+          <Derivation>
+            <ThisParameterOperand/>
+            <ArgumentInstanceRefOperand argumentRef="Op"/>
+            <Operator>+</Operator>
+          </Derivation></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let e = read(&doc(base, cmd), &[]).err().unwrap();
+    assert!(e.contains("parameter-to-set-inheritance:reject"), "{e}");
+    let order = |how: &str| {
+        let opt = format!("parameter-to-set-inheritance:{how}");
+        let (m, c) = read(&doc(base, cmd), &[&opt]).unwrap();
+        m.parameters_to_set(c)
+            .iter()
+            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order("specification"),
+        [
+            "/Sat/Base:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/F"
+        ]
+    );
+    assert_eq!(
+        order("green-book"),
+        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    // One alone needs no reading.
+    let (m, c) = read(&doc("", cmd), &[]).unwrap();
+    let set = &m.parameters_to_set(c)[0];
+    assert_eq!(set.set_on, "release");
+    assert_eq!(
+        set.value,
+        SetValue::Derivation(vec![
+            Postfix::This,
+            Postfix::Argument("Op".into()),
+            Postfix::Operator("+".into()),
+        ])
+    );
+    assert_eq!(m.parameters_to_set(c)[1].set_on, "complete");
+}
+
+#[test]
+fn parameters_to_set_are_checked() {
+    let one = |inner: &str| {
+        format!(
+            r#"<ParameterToSetList><ParameterToSet parameterRef="/Sat/T">
+            {inner}</ParameterToSet></ParameterToSetList>"#
+        )
+    };
+    for (inner, says) in [
+        ("<NewValue>x</NewValue>", "NewValue"),
+        (
+            r#"<Derivation><ArgumentInstanceRefOperand argumentRef="No"/>
+            </Derivation>"#,
+            "'No'",
+        ),
+        (
+            "<Derivation><ValueOperand>1</ValueOperand>\
+             <ValueOperand>2</ValueOperand></Derivation>",
+            "not one",
+        ),
+    ] {
+        let e = read(&doc("", &one(inner)), &[]).err().unwrap();
+        assert!(e.contains(says), "{inner}: {e}");
+    }
+}
+
+#[test]
+fn alarm_suspensions_replace_the_bases_for_a_parameter() {
+    let base = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T" suspenseTime="PT30S"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let cmd = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T" suspenseTime="PT10S"
+          verifierToTriggerOn="complete"/>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/F" suspenseTime="PT1S"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let got: Vec<_> = m
+        .alarm_suspensions(c)
+        .iter()
+        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [(p("T"), "PT10S", "complete"), (p("F"), "PT1S", "release")]
+    );
+    let bad = cmd.replace("PT1S", "soon");
+    assert!(read(&doc(base, &bad), &[]).is_err());
 }

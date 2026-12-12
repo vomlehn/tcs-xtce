@@ -710,9 +710,84 @@ void run_interface(const tcsxtce::Mission& m) {
 	      "too little room");
 }
 
+/** Checks what the C++ interface gives of commanding.xtce's transmission
+ * constraints, Interlock, parameters to set and alarm suspensions: those
+ * of Sat/Sub/Cmd, and that a container has none.
+ *
+ * @param m    The mission.
+ * @param cmd  Sat/Sub/Cmd.
+ * @param ack  The container Sat/Ack. */
+void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
+		   xtce_dyn_node ack) {
+	auto c = m.constraints(cmd);
+	if (!expect(c, "the constraints", &m)) return;
+	check(c->size() == 2, "two constraints");
+	if (c->size() == 2) {
+		const auto& own = (*c)[0];
+		check(own.by == "/Sat/Sub/Cmd" && own.time_out == "PT3S" &&
+			      own.suspendable &&
+			      own.condition.kind == XTCE_DYN_CONDITION_ALL &&
+			      own.condition.children.size() == 2 &&
+			      own.condition.children[1].value == "2" &&
+			      own.arguments.size() == 1 &&
+			      own.arguments[0].first == "Op" &&
+			      own.arguments[0].second == "7",
+		      "its own constraint");
+		const auto& base = (*c)[1];
+		check(base.by == "/Sat/Base" && !base.time_out &&
+			      !base.suspendable && base.arguments.empty() &&
+			      base.condition.kind ==
+				      XTCE_DYN_CONDITION_COMPARE &&
+			      base.condition.left.parameter == "/Sat/On",
+		      "the base's constraint");
+	}
+	auto il = m.interlock(cmd);
+	check(il && *il && (*il)->scope == "/Sat" &&
+		      (*il)->wait_for == XTCE_DYN_VERIFICATION_EXECUTING &&
+		      (*il)->percent == 75.0 && (*il)->suspendable,
+	      "the Interlock");
+	auto s = m.parameters_to_set(cmd);
+	if (!expect(s, "the parameters to set", &m)) return;
+	check(s->size() == 2, "two parameters to set");
+	if (s->size() == 2) {
+		const auto& mode = (*s)[0];
+		check(mode.parameter.parameter == "/Sat/Mode" &&
+			      mode.kind == XTCE_DYN_SET_VALUE &&
+			      mode.value == "On" && mode.derivation.empty() &&
+			      mode.set_on == XTCE_DYN_VERIFICATION_ACCEPTED,
+		      "Mode set to On");
+		const auto& d = (*s)[1].derivation;
+		check((*s)[1].kind == XTCE_DYN_SET_DERIVATION &&
+			      d.size() == 7 &&
+			      d[0].kind == XTCE_DYN_POSTFIX_THIS &&
+			      d[1].parameter.parameter == "/Sat/F" &&
+			      d[1].parameter.instance == -1 &&
+			      d[2].op == "+" && d[3].argument == "Op" &&
+			      d[5].kind == XTCE_DYN_POSTFIX_VALUE &&
+			      d[5].value == "2",
+		      "T set by a derivation");
+	}
+	auto a = m.alarm_suspensions(cmd);
+	if (!expect(a, "the alarm suspensions", &m)) return;
+	check(a->size() == 2 && (*a)[0].parameter.parameter == "/Sat/T" &&
+		      (*a)[0].time == "PT10S" &&
+		      (*a)[0].trigger_on == XTCE_DYN_VERIFICATION_COMPLETE &&
+		      (*a)[1].trigger_on == XTCE_DYN_VERIFICATION_RELEASE,
+	      "the alarm suspensions");
+	auto nc = m.constraints(ack);
+	auto ni = m.interlock(ack);
+	auto ns = m.parameters_to_set(ack);
+	auto na = m.alarm_suspensions(ack);
+	check(nc && nc->empty() && ni && !*ni && ns && ns->empty() && na &&
+		      na->empty(),
+	      "a container has no constraints, Interlock, parameters to set "
+	      "or alarm suspensions");
+}
+
 /** Checks what the C++ interface gives of commanding.xtce's meta-command
- * Sat/Sub/Cmd: its verifiers, each condition rebuilt as a tree, and its
- * significances; and that a container has none.
+ * Sat/Sub/Cmd: its verifiers, each condition rebuilt as a tree, its
+ * significances, and the rest check_sending checks; and that a container
+ * has none.
  *
  * @param dir  The directory of the demo mission's files. */
 void run_commanding(const std::string& dir) {
@@ -803,6 +878,7 @@ void run_commanding(const std::string& dir) {
 	auto nv = m->verifiers(*ack);
 	check(none && !*none && nv && nv->empty(),
 	      "a container has no verifiers or default significance");
+	check_sending(*m, *cmd, *ack);
 	xtce_dyn_node other{0, 0};
 	auto foreign = m->default_significance(other);
 	check(!foreign &&

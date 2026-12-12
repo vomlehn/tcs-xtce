@@ -1227,6 +1227,26 @@ flattened in pre-order, each node with its number of children, by
 restrictions, and <tt class="docutils literal">xtce_dyn_default_significance</tt> the place of the
 default significance among them all, so that nothing is copied twice
 and nothing allocates.
+A meta-command's transmission constraints, parameters to set and
+alarm suspensions, from <tt class="docutils literal"><span class="pre">Mission::constraints</span></tt>,
+<tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> and <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt>, are
+given by index in the same way, by <tt class="docutils literal">xtce_dyn_constraint</tt>,
+<tt class="docutils literal">xtce_dyn_parameter_to_set</tt> and <tt class="docutils literal">xtce_dyn_alarm_suspension</tt>, with
+their <tt class="docutils literal">_count</tt> and <tt class="docutils literal">_text</tt> partners; a constraint's condition and
+argument restrictions come through <tt class="docutils literal">xtce_dyn_constraint_condition</tt>
+and <tt class="docutils literal">xtce_dyn_constraint_argument</tt>, which share the verifiers' code.
+<tt class="docutils literal">xtce_dyn_interlock</tt> fills an <tt class="docutils literal">xtce_dyn_interlock_info</tt> and says
+through <tt class="docutils literal">has</tt> whether there is one, as
+<tt class="docutils literal">xtce_dyn_default_significance</tt> does. A parameter to set's
+derivation is given as its items in postfix order, by
+<tt class="docutils literal">xtce_dyn_parameter_to_set_postfix</tt> and its <tt class="docutils literal">_text</tt> partner: each
+a value, the parameter being set, an operator, a parameter or an
+argument, as an <tt class="docutils literal">XTCE_DYN_POSTFIX_</tt> code. A stage of verification
+-- an Interlock's <tt class="docutils literal">verificationToWaitFor</tt>, a <tt class="docutils literal">setOnVerification</tt>
+or a <tt class="docutils literal">verifierToTriggerOn</tt> -- is an <tt class="docutils literal">XTCE_DYN_VERIFICATION_</tt> code,
+in the order of the schema's VerifierEnumerationType: the
+<tt class="docutils literal">XTCE_DYN_STAGE_</tt> codes name a VerifierSet's elements, and have none
+for <tt class="docutils literal">release</tt>.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
 last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
@@ -1274,8 +1294,9 @@ without allocating or as a string; for a lookup or a read, the string
 is the whole message the call gave. A lookup gives the C call room on
 the stack for its message, so that success allocates nothing, and asks
 again only for a message longer than that. <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>,
-<tt class="docutils literal">significance</tt> and <tt class="docutils literal">default_significance</tt> rebuild the C calls'
-verifiers and significances as structs, each condition a tree again.
+<tt class="docutils literal">significance</tt>, <tt class="docutils literal">default_significance</tt>, <tt class="docutils literal">constraints</tt>,
+<tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt> and <tt class="docutils literal">alarm_suspensions</tt> rebuild
+the C calls' data as structs, each condition a tree again.
 <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
 supplies the demo's algorithms as lambdas, one keeping a count
 through its context, and packs and unpacks every vector through
@@ -1307,8 +1328,10 @@ share it, one call at a time. Rust's <tt class="docutils literal"><span class="p
 each enumeration's label, as <tt class="docutils literal"><span class="pre">Type::label</span></tt> does, for the Python
 interface to give. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
 mission alive through <tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, as C's stream does.
-<tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt> and
-<tt class="docutils literal">Mission.default_significance</tt> give the Rust codec's data as
+<tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt>,
+<tt class="docutils literal">Mission.default_significance</tt>, <tt class="docutils literal">Mission.constraints</tt>,
+<tt class="docutils literal">Mission.interlock</tt>, <tt class="docutils literal">Mission.parameters_to_set</tt> and
+<tt class="docutils literal">Mission.alarm_suspensions</tt> give the Rust codec's data as
 <tt class="docutils literal">dict</tt> objects keyed by its field names, each enum's variant named by
 <tt class="docutils literal">&quot;kind&quot;</tt>. <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
 Python and checks every vector's bytes and alarm levels.</li>

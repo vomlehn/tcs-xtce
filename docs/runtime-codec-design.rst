@@ -861,6 +861,26 @@ it:
   restrictions, and ``xtce_dyn_default_significance`` the place of the
   default significance among them all, so that nothing is copied twice
   and nothing allocates.
+  A meta-command's transmission constraints, parameters to set and
+  alarm suspensions, from ``Mission::constraints``,
+  ``Mission::parameters_to_set`` and ``Mission::alarm_suspensions``, are
+  given by index in the same way, by ``xtce_dyn_constraint``,
+  ``xtce_dyn_parameter_to_set`` and ``xtce_dyn_alarm_suspension``, with
+  their ``_count`` and ``_text`` partners; a constraint's condition and
+  argument restrictions come through ``xtce_dyn_constraint_condition``
+  and ``xtce_dyn_constraint_argument``, which share the verifiers' code.
+  ``xtce_dyn_interlock`` fills an ``xtce_dyn_interlock_info`` and says
+  through ``has`` whether there is one, as
+  ``xtce_dyn_default_significance`` does. A parameter to set's
+  derivation is given as its items in postfix order, by
+  ``xtce_dyn_parameter_to_set_postfix`` and its ``_text`` partner: each
+  a value, the parameter being set, an operator, a parameter or an
+  argument, as an ``XTCE_DYN_POSTFIX_`` code. A stage of verification
+  -- an Interlock's ``verificationToWaitFor``, a ``setOnVerification``
+  or a ``verifierToTriggerOn`` -- is an ``XTCE_DYN_VERIFICATION_`` code,
+  in the order of the schema's VerifierEnumerationType: the
+  ``XTCE_DYN_STAGE_`` codes name a VerifierSet's elements, and have none
+  for ``release``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
@@ -908,8 +928,9 @@ it:
   is the whole message the call gave. A lookup gives the C call room on
   the stack for its message, so that success allocates nothing, and asks
   again only for a message longer than that. ``Mission::verifiers``,
-  ``significance`` and ``default_significance`` rebuild the C calls'
-  verifiers and significances as structs, each condition a tree again.
+  ``significance``, ``default_significance``, ``constraints``,
+  ``interlock``, ``parameters_to_set`` and ``alarm_suspensions`` rebuild
+  the C calls' data as structs, each condition a tree again.
   ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
@@ -941,8 +962,10 @@ it:
   each enumeration's label, as ``Type::label`` does, for the Python
   interface to give. A ``Deframer``, from ``Mission.stream``, keeps its
   mission alive through ``Mission::owned_stream``, as C's stream does.
-  ``Mission.verifiers``, ``Mission.significance`` and
-  ``Mission.default_significance`` give the Rust codec's data as
+  ``Mission.verifiers``, ``Mission.significance``,
+  ``Mission.default_significance``, ``Mission.constraints``,
+  ``Mission.interlock``, ``Mission.parameters_to_set`` and
+  ``Mission.alarm_suspensions`` give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by
   ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.

@@ -1,4 +1,6 @@
-//! A meta-command's verifiers and significances, as Python data: each a
+//! A meta-command's verifiers, significances, transmission constraints,
+//! Interlock, parameters to set and alarm suspensions, as Python data:
+//! each a
 //! `dict` whose keys are the Rust codec's field names, and each of the
 //! Rust codec's enums a `dict` whose `"kind"` names the variant, as
 //! `tcsxtce_parse.dynxtce` describes.
@@ -7,7 +9,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
 use tcsxtce_parse::dynxtce::{
-    Condition, Operand, ParamRef, Percent, Significance, Verifier, Window,
+    AlarmSuspension, Condition, Constraint, Interlock, Operand, ParamRef,
+    ParameterToSet, Percent, Postfix, SetValue, Significance, Verifier, Window,
 };
 
 /// Gives a reference to a parameter as a `dict`.
@@ -257,5 +260,170 @@ pub fn significance<'py>(
     d.set_item("reason", &s.reason)?;
     d.set_item("level", &s.level)?;
     d.set_item("at_risk", &s.at_risk)?;
+    Ok(d)
+}
+
+/// Gives a transmission constraint as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `c`  - The constraint.
+///
+/// # Returns
+///
+/// Its `by`, `condition`, `arguments` (a list of (argument, value)
+/// tuples), `time_out` (`None` if not given) and `suspendable`.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+pub fn constraint<'py>(
+    py: Python<'py>,
+    c: &Constraint,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("by", &c.by)?;
+    d.set_item("condition", condition(py, &c.condition)?)?;
+    d.set_item("arguments", c.arguments.clone())?;
+    d.set_item("time_out", &c.time_out)?;
+    d.set_item("suspendable", c.suspendable)?;
+    Ok(d)
+}
+
+/// Gives an Interlock as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `il` - The Interlock.
+///
+/// # Returns
+///
+/// Its `by`, `scope`, `wait_for`, `percent` (`None` if not given) and
+/// `suspendable`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+pub fn interlock<'py>(
+    py: Python<'py>,
+    il: &Interlock,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("by", &il.by)?;
+    d.set_item("scope", &il.scope)?;
+    d.set_item("wait_for", &il.wait_for)?;
+    d.set_item("percent", il.percent)?;
+    d.set_item("suspendable", il.suspendable)?;
+    Ok(d)
+}
+
+/// Gives an item of a derivation as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `p`  - The item.
+///
+/// # Returns
+///
+/// Its `kind`: `value`, with `value`; `this`; `operator`, with
+/// `operator`; `parameter`, with `parameter`; or `argument`, with
+/// `argument`.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+fn postfix<'py>(py: Python<'py>, p: &Postfix) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    match p {
+        Postfix::Value(v) => {
+            d.set_item("kind", "value")?;
+            d.set_item("value", v)?;
+        }
+        Postfix::This => d.set_item("kind", "this")?,
+        Postfix::Operator(o) => {
+            d.set_item("kind", "operator")?;
+            d.set_item("operator", o)?;
+        }
+        Postfix::Parameter(r) => {
+            d.set_item("kind", "parameter")?;
+            d.set_item("parameter", param(py, r)?)?;
+        }
+        Postfix::Argument(a) => {
+            d.set_item("kind", "argument")?;
+            d.set_item("argument", a)?;
+        }
+    }
+    Ok(d)
+}
+
+/// Gives a parameter to set as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `s`  - The parameter to set.
+///
+/// # Returns
+///
+/// Its `by`, `parameter`, `value` and `set_on`; `value` is `{"kind":
+/// "value", "value": ...}` for a NewValue, or `{"kind": "derivation",
+/// "postfix": [...]}`, its items in postfix order.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+pub fn parameter_to_set<'py>(
+    py: Python<'py>,
+    s: &ParameterToSet,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("by", &s.by)?;
+    d.set_item("parameter", param(py, &s.parameter)?)?;
+    let v = PyDict::new(py);
+    match &s.value {
+        SetValue::Value(x) => {
+            v.set_item("kind", "value")?;
+            v.set_item("value", x)?;
+        }
+        SetValue::Derivation(items) => {
+            v.set_item("kind", "derivation")?;
+            let list = PyList::empty(py);
+            for p in items {
+                list.append(postfix(py, p)?)?;
+            }
+            v.set_item("postfix", list)?;
+        }
+    }
+    d.set_item("value", v)?;
+    d.set_item("set_on", &s.set_on)?;
+    Ok(d)
+}
+
+/// Gives an alarm suspension as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `a`  - The suspension.
+///
+/// # Returns
+///
+/// Its `by`, `parameter`, `time` and `trigger_on`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+pub fn alarm_suspension<'py>(
+    py: Python<'py>,
+    a: &AlarmSuspension,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("by", &a.by)?;
+    d.set_item("parameter", param(py, &a.parameter)?)?;
+    d.set_item("time", &a.time)?;
+    d.set_item("trigger_on", &a.trigger_on)?;
     Ok(d)
 }
