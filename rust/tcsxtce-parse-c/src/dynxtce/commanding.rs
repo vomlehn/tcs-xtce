@@ -524,7 +524,7 @@ const UNKNOWN: xtce_dyn_result =
 /// # Returns
 ///
 /// Success, or the failure.
-fn answer(r: Result<(), xtce_dyn_result>) -> xtce_dyn_result {
+pub(super) fn answer(r: Result<(), xtce_dyn_result>) -> xtce_dyn_result {
     r.err().unwrap_or(OK)
 }
 
@@ -534,7 +534,7 @@ fn answer(r: Result<(), xtce_dyn_result>) -> xtce_dyn_result {
 ///
 /// * `out` - Where it goes, or `None` for C's NULL.
 /// * `v`   - The value.
-fn give<T>(out: Option<&mut T>, v: T) {
+pub(super) fn give<T>(out: Option<&mut T>, v: T) {
     if let Some(out) = out {
         *out = v;
     }
@@ -714,7 +714,7 @@ fn count<'a, T>(
 /// # Returns
 ///
 /// Success, or why the text wasn't found.
-fn write_text(
+pub(super) fn write_text(
     r: Result<&str, xtce_dyn_result>,
     buf: c_slice::Mut<'_, u8>,
     len: Option<&mut usize>,
@@ -722,13 +722,15 @@ fn write_text(
     answer(r.map(|t| tell_bytes(Told::new(buf, len), t.as_bytes())))
 }
 
-/// Writes one of an ArgumentRestrictionList's restrictions, of a
-/// verifier or a transmission constraint, where a caller asked for it.
+/// Writes one of a list of (argument, value) pairs where a caller asked
+/// for it: a verifier's or a transmission constraint's argument
+/// restrictions, or the argument values a block's step gives.
 ///
 /// # Arguments
 ///
-/// * `args`      - The restrictions, or why they weren't found.
-/// * `j`         - The restriction's place.
+/// * `args`      - The pairs, or why they weren't found.
+/// * `j`         - The pair's place.
+/// * `missing`   - The error code past the last pair.
 /// * `name`      - Where the argument's name goes.
 /// * `name_len`  - Where the bytes the name takes go, or `None`.
 /// * `value`     - Where the value goes.
@@ -736,22 +738,19 @@ fn write_text(
 ///
 /// # Returns
 ///
-/// Success; why they weren't found; or `XTCE_DYN_ERROR_NO_RESTRICTION`
-/// past the last restriction.
-fn write_restriction(
+/// Success; why they weren't found; or `missing`, with
+/// `XTCE_DYN_STATUS_ARGUMENT`, past the last pair.
+pub(super) fn write_assignment(
     args: Result<&[(String, String)], xtce_dyn_result>,
     j: usize,
+    missing: i32,
     name: c_slice::Mut<'_, u8>,
     name_len: Option<&mut usize>,
     value: c_slice::Mut<'_, u8>,
     value_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
-    let found = args.and_then(|a| {
-        a.get(j).ok_or(fail(
-            XTCE_DYN_STATUS_ARGUMENT,
-            XTCE_DYN_ERROR_NO_RESTRICTION,
-        ))
-    });
+    let found = args
+        .and_then(|a| a.get(j).ok_or(fail(XTCE_DYN_STATUS_ARGUMENT, missing)));
     answer(found.map(|(n, v)| {
         tell_bytes(Told::new(name, name_len), n.as_bytes());
         tell_bytes(Told::new(value, value_len), v.as_bytes());
@@ -1177,7 +1176,15 @@ pub fn xtce_dyn_verifier_argument(
     value_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let args = verifier_at(m, h, i).map(|v| v.arguments.as_slice());
-    write_restriction(args, j, name, name_len, value, value_len)
+    write_assignment(
+        args,
+        j,
+        XTCE_DYN_ERROR_NO_RESTRICTION,
+        name,
+        name_len,
+        value,
+        value_len,
+    )
 }
 
 /// Gives the numbers of a node of a verifier's condition.
@@ -1884,7 +1891,15 @@ pub fn xtce_dyn_constraint_argument(
     value_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let args = constraint_at(m, h, i).map(|c| c.arguments.as_slice());
-    write_restriction(args, j, name, name_len, value, value_len)
+    write_assignment(
+        args,
+        j,
+        XTCE_DYN_ERROR_NO_RESTRICTION,
+        name,
+        name_len,
+        value,
+        value_len,
+    )
 }
 
 /// Gives the numbers of a node of a transmission constraint's condition.

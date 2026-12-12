@@ -12923,6 +12923,10 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NO_POSTFIX 47
 /* No alarm suspension of the meta-command is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_SUSPENSION 48
+/* No step of the BlockMetaCommand is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_STEP 49
+/* No argument value of the block's step is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_STEP_ARGUMENT 50
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -14672,6 +14676,126 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
 #define xtce_dyn_alarm_suspension_text(m, h, i, which, buf, cap, len) \
 	xtce_dyn_alarm_suspension_text((m), (h), (i), (which),        \
 				       XTCE_MUTN_(buf, cap), (len))
+
+/* A mission's BlockMetaCommands, as data: each is looked up by path, as a
+ * meta-command is, and gives its steps by index, in the order they are
+ * sent, each with the meta-command it sends and the argument values it
+ * gives.  Sending them is the application's.  Nothing allocates. */
+
+/* A BlockMetaCommand of a mission. */
+typedef struct xtce_dyn_block {
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list of blocks. */
+	size_t index;
+} xtce_dyn_block;
+
+/* One step of a BlockMetaCommand: its numbers.  The argument values it
+ * gives are written by xtce_dyn_block_step_argument. */
+typedef struct xtce_dyn_block_step_info {
+	/* The meta-command it sends; a MetaCommandRef it names is followed
+	 * to the meta-command it imports. */
+	xtce_dyn_node command;
+	/* The number of argument values the step gives of its own; the
+	 * meta-command's ArgumentAssignments and initial values give the
+	 * others. */
+	size_t arguments;
+} xtce_dyn_block_step_info;
+
+/** Looks a BlockMetaCommand up from a base, as xtce_dyn_meta_command looks
+ * a meta-command up; called as (m, base, path, out, why, why_cap,
+ * why_len).
+ *
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The path.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_block_meta_command(const xtce_dyn_mission* m,
+					    xtce_dyn_space base,
+					    const char* path,
+					    xtce_dyn_block* out,
+					    xtce_bytes_mut why,
+					    size_t* why_len);
+#define xtce_dyn_block_meta_command(m, base, path, out, why, why_cap,   \
+				    why_len)                            \
+	xtce_dyn_block_meta_command((m), (base), (path), (out),         \
+				    XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Writes a BlockMetaCommand's path, such as /Sat/Sub/Seq; called as (m,
+ * h, buf, cap, len).
+ *
+ * @param m    The mission.
+ * @param h    The block.
+ * @param buf  Where the path goes.
+ * @param len  Where the bytes the path takes go, without its NUL, or
+ *             NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's. */
+xtce_dyn_result xtce_dyn_block_path(const xtce_dyn_mission* m,
+				    xtce_dyn_block h, xtce_bytes_mut buf,
+				    size_t* len);
+#define xtce_dyn_block_path(m, h, buf, cap, len) \
+	xtce_dyn_block_path((m), (h), XTCE_MUTN_(buf, cap), (len))
+
+/** Gives how many steps a BlockMetaCommand has.
+ *
+ * @param m  The mission.
+ * @param h  The block.
+ * @return   The count; 0 for a handle that isn't the mission's. */
+size_t xtce_dyn_block_step_count(const xtce_dyn_mission* m,
+				 xtce_dyn_block h);
+
+/** Gives the numbers of one of a BlockMetaCommand's steps, which are in
+ * the order they are sent.
+ *
+ * @param m    The mission.
+ * @param h    The block.
+ * @param i    The step's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_STEP past the last
+ *             step. */
+xtce_dyn_result xtce_dyn_block_step(const xtce_dyn_mission* m,
+				    xtce_dyn_block h, size_t i,
+				    xtce_dyn_block_step_info* out);
+
+/** Writes one of the argument values a BlockMetaCommand's step gives: an
+ * argument, and its value, as written; called as (m, h, i, j, name,
+ * name_cap, name_len, value, value_cap, value_len).
+ *
+ * @param m          The mission.
+ * @param h          The block.
+ * @param i          The step's place.
+ * @param j          The value's place.
+ * @param name       Where the argument's name goes.
+ * @param name_len   Where the bytes the name takes go, without its NUL,
+ *                   or NULL.
+ * @param value      Where the value goes.
+ * @param value_len  Where the bytes the value takes go, or NULL.
+ * @return           Success; XTCE_DYN_STATUS_ARGUMENT with
+ *                   XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_STEP, or
+ *                   XTCE_DYN_ERROR_NO_STEP_ARGUMENT past the step's last
+ *                   value. */
+xtce_dyn_result xtce_dyn_block_step_argument(const xtce_dyn_mission* m,
+					     xtce_dyn_block h, size_t i,
+					     size_t j, xtce_bytes_mut name,
+					     size_t* name_len,
+					     xtce_bytes_mut value,
+					     size_t* value_len);
+#define xtce_dyn_block_step_argument(m, h, i, j, name, name_cap,           \
+				     name_len, value, value_cap,           \
+				     value_len)                            \
+	xtce_dyn_block_step_argument((m), (h), (i), (j),                   \
+				     XTCE_MUTN_(name, name_cap), (name_len), \
+				     XTCE_MUTN_(value, value_cap),           \
+				     (value_len))
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -16475,6 +16599,15 @@ public:
 		xtce_dyn_verification trigger_on;
 	};
 
+	/* One step of a BlockMetaCommand, as data. */
+	struct BlockStep {
+		/* The meta-command it sends. */
+		xtce_dyn_node command;
+		/* The argument values it gives of its own: each argument
+		 * and its value, as written. */
+		std::vector<std::pair<std::string, std::string>> arguments;
+	};
+
 	/** Gives a meta-command's verifiers, as data: its bases' combined
 	 * with its own as --resolve-open verifier-inheritance reads them,
 	 * in the schema's order of stages.
@@ -16591,6 +16724,48 @@ public:
 			[&](std::size_t i) {
 				return alarm_suspension_at(h, i);
 			});
+	}
+
+	/** Looks a BlockMetaCommand up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The path.
+	 * @return      Its handle, or why there is none. */
+	Result<xtce_dyn_block> block(xtce_dyn_space base,
+				     const char* path) const {
+		return look<xtce_dyn_block>(
+			[&](xtce_dyn_block* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_block_meta_command(
+					get(), base, path, o, w, room, l);
+			});
+	}
+
+	/** Gives a BlockMetaCommand's path.
+	 *
+	 * @param h  The block.
+	 * @return   Its path, or why it can't be given. */
+	Result<std::string> block_path(xtce_dyn_block h) const {
+		std::size_t len = 0;
+		xtce_dyn_result r = xtce_dyn_block_path(get(), h, nullptr, 0,
+							&len);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		std::string out(len, '\0');
+		r = xtce_dyn_block_path(get(), h, out.data(), len + 1,
+					nullptr);
+		return check(r, std::move(out));
+	}
+
+	/** Gives a BlockMetaCommand's steps, as data, in the order they
+	 * are sent.
+	 *
+	 * @param h  The block.
+	 * @return   The steps, or why they can't be given. */
+	Result<std::vector<BlockStep>> block_steps(xtce_dyn_block h) const {
+		return all<BlockStep>(
+			xtce_dyn_block_step_count(get(), h),
+			[&](std::size_t i) { return block_step_at(h, i); });
 	}
 
 	/** Sets the function of a custom algorithm's criterion.
@@ -17009,10 +17184,10 @@ private:
 	}
 
 	/** Gives the argument restrictions of a verifier or a transmission
-	 * constraint.
+	 * constraint, or the argument values a block's step gives.
 	 *
 	 * @param n  How many there are.
-	 * @param f  Writes the restriction at the place it is given: called
+	 * @param f  Writes the pair at the place it is given: called
 	 *           as (j, name, name_cap, name_len, value, value_cap,
 	 *           value_len).
 	 * @return   Each argument and its value, as written, or why one
@@ -17150,6 +17325,29 @@ private:
 				      std::move(value),
 				      std::move(*d),
 				      v.set_on};
+	}
+
+	/** Gives one of a BlockMetaCommand's steps.
+	 *
+	 * @param h  The block.
+	 * @param i  The step's place.
+	 * @return   The step, or why it can't be given. */
+	Result<BlockStep> block_step_at(xtce_dyn_block h,
+					std::size_t i) const {
+		xtce_dyn_block_step_info v{};
+		xtce_dyn_result r = xtce_dyn_block_step(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto a = restrictions(
+			v.arguments,
+			[&](std::size_t j, char* n, std::size_t nc,
+			    std::size_t* nl, char* w, std::size_t wc,
+			    std::size_t* wl) {
+				return xtce_dyn_block_step_argument(
+					get(), h, i, j, n, nc, nl, w, wc, wl);
+			});
+		if (!a) return std::unexpected(a.error());
+		return BlockStep{v.command, std::move(*a)};
 	}
 
 	/** Gives one of a meta-command's alarm suspensions.

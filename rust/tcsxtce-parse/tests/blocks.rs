@@ -112,7 +112,8 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
         .iter()
         .map(|(n, v)| {
             format!(
-                r#"<ArgumentAssignment argumentName="{n}" argumentValue="{v}"/>"#
+                r#"<ArgumentAssignment argumentName="{n}"
+                     argumentValue="{v}"/>"#
             )
         })
         .collect();

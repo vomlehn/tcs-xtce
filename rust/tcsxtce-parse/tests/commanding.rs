@@ -569,6 +569,20 @@ fn the_bridges_fixture_reads_as_they_expect() {
         got,
         [(p("T"), "PT10S", "complete"), (p("F"), "PT1S", "release")]
     );
+    // Sat/Sub imports Sat/Ping with a MetaCommandRef, and its block Seq
+    // sends Cmd, Ping by that name, and Cmd again.
+    let ping = m.meta_command(m.top(), "/Sat/Ping").unwrap();
+    assert_eq!(m.meta_command(m.top(), "/Sat/Sub/Ping").unwrap(), ping);
+    let seq = m.block(m.top(), "/Sat/Sub/Seq").unwrap();
+    assert_eq!(m.block_path(seq), "/Sat/Sub/Seq");
+    let steps = m.block_steps(seq);
+    assert_eq!(steps.len(), 3);
+    let op = |v: &str| vec![("Op".to_string(), v.to_string())];
+    assert_eq!(steps[0].arguments, op("5"));
+    assert!(steps[1].arguments.is_empty());
+    assert_eq!(steps[2].arguments, op("6"));
+    let sent: Vec<_> = (0..3).map(|i| m.block_step_command(seq, i)).collect();
+    assert_eq!(sent, [cmd, ping, cmd]);
 }
 
 #[test]

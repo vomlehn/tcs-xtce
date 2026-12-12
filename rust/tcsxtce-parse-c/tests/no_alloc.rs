@@ -686,6 +686,71 @@ fn verifiers_and_significances_are_given_without_allocating() {
 }
 
 #[test]
+fn block_steps_are_given_without_allocating() {
+    let (m, _) = commanding();
+    let mut seq = xtce_dyn_block {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_block_meta_command(
+        &m,
+        xtce_dyn_top(&m),
+        path(c"/Sat/Sub/Seq"),
+        Some(&mut seq),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut name = [0u8; 64];
+    let mut value = [0u8; 64];
+    let mut seen = 0;
+    let before = allocs();
+    let mut len = 0;
+    let r = xtce_dyn_block_path(
+        &m,
+        seq,
+        c_slice::Mut::from(&mut name[..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    assert_eq!(&name[..len], b"/Sat/Sub/Seq");
+    let steps = xtce_dyn_block_step_count(&m, seq);
+    for i in 0..steps {
+        let mut s = xtce_dyn_block_step_info {
+            command: xtce_dyn_node {
+                mission: 0,
+                index: 0,
+            },
+            arguments: 0,
+        };
+        let r = xtce_dyn_block_step(&m, seq, i, Some(&mut s));
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+        for j in 0..s.arguments {
+            let mut len = 0;
+            let r = xtce_dyn_block_step_argument(
+                &m,
+                seq,
+                i,
+                j,
+                c_slice::Mut::from(&mut name[..]),
+                Some(&mut len),
+                c_slice::Mut::from(&mut value[..]),
+                None,
+            );
+            assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+            seen += len;
+        }
+    }
+    // A failure, and its message, allocates nothing either.
+    let r = xtce_dyn_block_step(&m, seq, steps, None);
+    assert_eq!(r.error, XTCE_DYN_ERROR_NO_STEP);
+    xtce_dyn_describe(&r, Some(&m), c_slice::Mut::from(&mut name[..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    assert!(steps == 3 && seen > 0);
+}
+
+#[test]
 fn constraints_interlocks_settings_and_suspensions_allocate_nothing() {
     let (m, cmd) = commanding();
     let mut buf = [0u8; 64];

@@ -101,6 +101,7 @@ impl Compiler<'_> {
         }
         Ok(Block {
             key: key.clone(),
+            path: qname(key),
             steps,
         })
     }

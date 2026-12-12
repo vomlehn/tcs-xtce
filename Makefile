@@ -272,6 +272,7 @@ test: test-rust test-cpp tcsxtce-h-check test-python \
 # for the same reason.
 .PHONY: doc-headers
 doc-headers:
+	$(PYTHON) -I tests/doc_headers_test.py
 	$(PYTHON) -I tests/doc_headers.py
 
 # Every line of code, hand-written or generated, fits in 80 columns.  It comes

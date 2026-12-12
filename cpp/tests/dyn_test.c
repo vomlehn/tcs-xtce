@@ -1638,62 +1638,88 @@ static int wrote(xtce_dyn_result r, const char *buf, size_t len,
 	       && len == strlen(want);
 }
 
-/** Says whether a verifier's text is the one expected.
+/* Which of a meta-command's items says() asks a text of. */
+enum item {
+	/* A verifier. */
+	VERIFIER,
+	/* A node of a verifier's condition. */
+	VERIFIER_NODE,
+	/* A significance. */
+	SIGNIFICANCE,
+	/* A transmission constraint. */
+	CONSTRAINT,
+	/* A node of a transmission constraint's condition. */
+	CONSTRAINT_NODE,
+	/* The Interlock. */
+	INTERLOCK,
+	/* A parameter to set. */
+	TO_SET,
+	/* An item of a parameter to set's derivation. */
+	POSTFIX,
+	/* An alarm suspension. */
+	SUSPENSION
+};
+
+/** Says whether a text of one of a meta-command's verifiers, nodes of a
+ * verifier's condition, significances, transmission constraints,
+ * Interlock, parameters to set, items of a derivation or alarm
+ * suspensions is the one expected.
  *
  * @param m      The mission.
  * @param h      The meta-command.
- * @param i      The verifier's place.
+ * @param of     Which kind of item.
+ * @param i      Its place, or its owner's; ignored for the Interlock.
+ * @param k      The place of a node or an item of a derivation in its
+ *               owner; ignored for the others.
  * @param which  Which text: an XTCE_DYN_TEXT_ code.
  * @param want   The text expected.
  * @return       Whether it is. */
-static int verifier_says(const xtce_dyn_mission *m, xtce_dyn_node h,
-			 size_t i, xtce_dyn_text which, const char *want)
+static int says(const xtce_dyn_mission *m, xtce_dyn_node h, enum item of,
+		size_t i, size_t k, xtce_dyn_text which, const char *want)
 {
 	char buf[64];
 	size_t len = 0;
-	xtce_dyn_result r = xtce_dyn_verifier_text(m, h, i, which, buf,
-						   sizeof buf, &len);
+	xtce_dyn_result r = { 0 };
 
-	return wrote(r, buf, len, want);
-}
-
-/** Says whether a significance's text is the one expected.
- *
- * @param m      The mission.
- * @param h      The meta-command.
- * @param i      The significance's place.
- * @param which  Which text: an XTCE_DYN_TEXT_ code.
- * @param want   The text expected.
- * @return       Whether it is. */
-static int significance_says(const xtce_dyn_mission *m, xtce_dyn_node h,
-			     size_t i, xtce_dyn_text which, const char *want)
-{
-	char buf[64];
-	size_t len = 0;
-	xtce_dyn_result r = xtce_dyn_significance_text(m, h, i, which, buf,
+	switch (of) {
+	case VERIFIER:
+		r = xtce_dyn_verifier_text(m, h, i, which, buf, sizeof buf,
+					   &len);
+		break;
+	case VERIFIER_NODE:
+		r = xtce_dyn_verifier_condition_text(m, h, i, k, which, buf,
+						     sizeof buf, &len);
+		break;
+	case SIGNIFICANCE:
+		r = xtce_dyn_significance_text(m, h, i, which, buf,
+					       sizeof buf, &len);
+		break;
+	case CONSTRAINT:
+		r = xtce_dyn_constraint_text(m, h, i, which, buf, sizeof buf,
+					     &len);
+		break;
+	case CONSTRAINT_NODE:
+		r = xtce_dyn_constraint_condition_text(m, h, i, k, which, buf,
 						       sizeof buf, &len);
-
-	return wrote(r, buf, len, want);
-}
-
-/** Says whether a text of a node of a verifier's condition is the one
- * expected.
- *
- * @param m      The mission.
- * @param h      The meta-command.
- * @param i      The verifier's place.
- * @param k      The node's place in pre-order.
- * @param which  Which text: an XTCE_DYN_TEXT_ code.
- * @param want   The text expected.
- * @return       Whether it is. */
-static int node_says(const xtce_dyn_mission *m, xtce_dyn_node h, size_t i,
-		     size_t k, xtce_dyn_text which, const char *want)
-{
-	char buf[64];
-	size_t len = 0;
-	xtce_dyn_result r = xtce_dyn_verifier_condition_text(
-		m, h, i, k, which, buf, sizeof buf, &len);
-
+		break;
+	case INTERLOCK:
+		r = xtce_dyn_interlock_text(m, h, which, buf, sizeof buf,
+					    &len);
+		break;
+	case TO_SET:
+		r = xtce_dyn_parameter_to_set_text(m, h, i, which, buf,
+						   sizeof buf, &len);
+		break;
+	case POSTFIX:
+		r = xtce_dyn_parameter_to_set_postfix_text(m, h, i, k, which,
+							   buf, sizeof buf,
+							   &len);
+		break;
+	case SUSPENSION:
+		r = xtce_dyn_alarm_suspension_text(m, h, i, which, buf,
+						   sizeof buf, &len);
+		break;
+	}
 	return wrote(r, buf, len, want);
 }
 
@@ -1724,24 +1750,27 @@ static void check_done_condition(const xtce_dyn_mission *m,
 	xtce_dyn_verifier_condition(m, cmd, i, 1, &c);
 	check(c.op == XTCE_DYN_OP_EQ && c.operand == XTCE_DYN_OPERAND_VALUE
 	      && c.left.instance == 0 && c.left.calibrated
-	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_LEFT_PARAMETER,
-			   "/Sat/Mode")
-	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_VALUE, "On")
-	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_RIGHT_PARAMETER, ""),
+	      && says(m, cmd, VERIFIER_NODE, i, 1, XTCE_DYN_TEXT_LEFT_PARAMETER,
+		      "/Sat/Mode")
+	      && says(m, cmd, VERIFIER_NODE, i, 1, XTCE_DYN_TEXT_VALUE, "On")
+	      && says(m, cmd, VERIFIER_NODE, i, 1,
+		      XTCE_DYN_TEXT_RIGHT_PARAMETER, ""),
 	      "Mode == On");
 	xtce_dyn_verifier_condition(m, cmd, i, 3, &c);
 	check(c.op == XTCE_DYN_OP_LT && c.operand == XTCE_DYN_OPERAND_PARAMETER
 	      && c.left.instance == -1 && !c.left.calibrated
 	      && c.right.instance == 0 && c.right.calibrated
-	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_LEFT_PARAMETER,
-			   "/Sat/T")
-	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_RIGHT_PARAMETER,
+	      && says(m, cmd, VERIFIER_NODE, i, 3, XTCE_DYN_TEXT_LEFT_PARAMETER,
+		      "/Sat/T")
+	      && says(m, cmd, VERIFIER_NODE, i, 3,
+		      XTCE_DYN_TEXT_RIGHT_PARAMETER,
 			   "/Sat/F")
-	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_VALUE, ""),
+	      && says(m, cmd, VERIFIER_NODE, i, 3, XTCE_DYN_TEXT_VALUE, ""),
 	      "the raw T before < F");
 	xtce_dyn_verifier_condition(m, cmd, i, 4, &c);
 	check(c.op == XTCE_DYN_OP_NE
-	      && node_says(m, cmd, i, 4, XTCE_DYN_TEXT_VALUE, "false"),
+	      && says(m, cmd, VERIFIER_NODE, i, 4, XTCE_DYN_TEXT_VALUE,
+		      "false"),
 	      "On != false");
 	check(xtce_dyn_verifier_condition(m, cmd, i, 5, &c).error
 	      == XTCE_DYN_ERROR_NO_CONDITION, "past the last node");
@@ -1771,31 +1800,32 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      && v.relative_to == XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED
 	      && v.conditions == 1 && v.arguments == 0 && !v.has_returns
 	      && v.percent == XTCE_DYN_PERCENT_NONE
-	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_NAME, "")
-	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
-	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_START, "PT1S")
-	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_STOP, "PT5S"),
+	      && says(m, cmd, VERIFIER, 0, 0, XTCE_DYN_TEXT_NAME, "")
+	      && says(m, cmd, VERIFIER, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
+	      && says(m, cmd, VERIFIER, 0, 0, XTCE_DYN_TEXT_START, "PT1S")
+	      && says(m, cmd, VERIFIER, 0, 0, XTCE_DYN_TEXT_STOP, "PT5S"),
 	      "the accepted verifier");
 	check(ok(xtce_dyn_verifier_condition(m, cmd, 0, 0, &c), m,
 		 "its condition")
 	      && c.kind == XTCE_DYN_CONDITION_CONTAINER && c.children == 0
-	      && node_says(m, cmd, 0, 0, XTCE_DYN_TEXT_NAME, "/Sat/Ack"),
+	      && says(m, cmd, VERIFIER_NODE, 0, 0, XTCE_DYN_TEXT_NAME,
+		      "/Sat/Ack"),
 	      "a container's arrival");
 	check(ok(xtce_dyn_verifier(m, cmd, 1, &v), m, "the second verifier")
 	      && v.stage == XTCE_DYN_STAGE_EXECUTION && !v.has_start
 	      && v.relative_to == XTCE_DYN_RELATIVE_COMMAND_RELEASE
 	      && v.percent == XTCE_DYN_PERCENT_PARAMETER && v.slope == 0.5
 	      && v.intercept == 0.0 && v.percent_parameter.calibrated
-	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_NAME, "Going")
-	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_START, "")
-	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_PERCENT_PARAMETER,
-			       "/Sat/T"),
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_NAME, "Going")
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "")
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_PERCENT_PARAMETER,
+		      "/Sat/T"),
 	      "an execution verifier with a percentage from a parameter");
 	check(ok(xtce_dyn_verifier_condition(m, cmd, 1, 0, &c), m,
 		 "its condition")
 	      && c.kind == XTCE_DYN_CONDITION_CHANGE && c.delta == 2.5
-	      && node_says(m, cmd, 1, 0, XTCE_DYN_TEXT_LEFT_PARAMETER,
-			   "/Sat/F"),
+	      && says(m, cmd, VERIFIER_NODE, 1, 0, XTCE_DYN_TEXT_LEFT_PARAMETER,
+		      "/Sat/F"),
 	      "a change in a parameter");
 	check(ok(xtce_dyn_verifier(m, cmd, 2, &v), m, "the third verifier")
 	      && v.percent == XTCE_DYN_PERCENT_FIXED
@@ -1803,18 +1833,19 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      && ok(xtce_dyn_verifier_condition(m, cmd, 2, 0, &c), m,
 		    "its condition")
 	      && c.kind == XTCE_DYN_CONDITION_ALGORITHM
-	      && node_says(m, cmd, 2, 0, XTCE_DYN_TEXT_NAME, "Halfway"),
+	      && says(m, cmd, VERIFIER_NODE, 2, 0, XTCE_DYN_TEXT_NAME,
+		      "Halfway"),
 	      "a fixed percentage and an algorithm");
 	check(ok(xtce_dyn_verifier(m, cmd, 3, &v), m, "the fourth verifier")
 	      && v.stage == XTCE_DYN_STAGE_COMPLETE
 	      && v.window == XTCE_DYN_WINDOW_ALGORITHMS
 	      && v.relative_to == XTCE_DYN_RELATIVE_NONE && v.conditions == 5
 	      && v.arguments == 1 && v.has_returns
-	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_START, "StartAt")
-	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_STOP, "StopAt")
-	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_RETURNS_PARAMETER,
-			       "/Sat/T")
-	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_RETURNS_PATH, ""),
+	      && says(m, cmd, VERIFIER, 3, 0, XTCE_DYN_TEXT_START, "StartAt")
+	      && says(m, cmd, VERIFIER, 3, 0, XTCE_DYN_TEXT_STOP, "StopAt")
+	      && says(m, cmd, VERIFIER, 3, 0, XTCE_DYN_TEXT_RETURNS_PARAMETER,
+		      "/Sat/T")
+	      && says(m, cmd, VERIFIER, 3, 0, XTCE_DYN_TEXT_RETURNS_PATH, ""),
 	      "the complete verifier");
 	r = xtce_dyn_verifier_argument(m, cmd, 3, 0, name, sizeof name,
 				       &name_len, value, sizeof value,
@@ -1830,7 +1861,7 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      && ok(xtce_dyn_verifier_condition(m, cmd, 4, 1, &c), m,
 		    "its comparison")
 	      && c.op == XTCE_DYN_OP_GE
-	      && node_says(m, cmd, 4, 1, XTCE_DYN_TEXT_VALUE, "9"),
+	      && says(m, cmd, VERIFIER_NODE, 4, 1, XTCE_DYN_TEXT_VALUE, "9"),
 	      "a ComparisonList");
 	/* Measured without room, as snprintf does. */
 	check(ok(xtce_dyn_verifier_text(m, cmd, 0, XTCE_DYN_TEXT_BY, NULL, 0,
@@ -1874,10 +1905,13 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_significance_count(m, cmd) == 3, "three significances");
 	for (i = 0; i < 3; i++) {
 		int texts =
-			significance_says(m, cmd, i, XTCE_DYN_TEXT_BY, by[i])
-			&& significance_says(m, cmd, i, XTCE_DYN_TEXT_REASON,
+			says(m, cmd, SIGNIFICANCE, i, 0, XTCE_DYN_TEXT_BY,
+			     by[i])
+			&& says(m, cmd, SIGNIFICANCE, i, 0,
+				XTCE_DYN_TEXT_REASON,
 					     reasons[i])
-			&& significance_says(m, cmd, i, XTCE_DYN_TEXT_AT_RISK,
+			&& says(m, cmd, SIGNIFICANCE, i, 0,
+				XTCE_DYN_TEXT_AT_RISK,
 					     at_risk[i]);
 
 		check(ok(xtce_dyn_significance(m, cmd, i, &s), m,
@@ -1906,72 +1940,6 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(ok(xtce_dyn_default_significance(m, cmd, &i, &has), m,
 		 "the default significance")
 	      && has && i == 0, "its own default");
-}
-
-/* Which of a meta-command's items says() asks a text of. */
-enum item {
-	/* A transmission constraint. */
-	CONSTRAINT,
-	/* A node of a transmission constraint's condition. */
-	CONSTRAINT_NODE,
-	/* The Interlock. */
-	INTERLOCK,
-	/* A parameter to set. */
-	TO_SET,
-	/* An item of a parameter to set's derivation. */
-	POSTFIX,
-	/* An alarm suspension. */
-	SUSPENSION
-};
-
-/** Says whether a text of one of a meta-command's transmission
- * constraints, Interlock, parameters to set, items of a derivation or
- * alarm suspensions is the one expected.
- *
- * @param m      The mission.
- * @param h      The meta-command.
- * @param of     Which kind of item.
- * @param i      Its place, or its owner's; ignored for the Interlock.
- * @param k      The place of a node or an item of a derivation in its
- *               owner; ignored for the others.
- * @param which  Which text: an XTCE_DYN_TEXT_ code.
- * @param want   The text expected.
- * @return       Whether it is. */
-static int says(const xtce_dyn_mission *m, xtce_dyn_node h, enum item of,
-		size_t i, size_t k, xtce_dyn_text which, const char *want)
-{
-	char buf[64];
-	size_t len = 0;
-	xtce_dyn_result r = { 0 };
-
-	switch (of) {
-	case CONSTRAINT:
-		r = xtce_dyn_constraint_text(m, h, i, which, buf, sizeof buf,
-					     &len);
-		break;
-	case CONSTRAINT_NODE:
-		r = xtce_dyn_constraint_condition_text(m, h, i, k, which, buf,
-						       sizeof buf, &len);
-		break;
-	case INTERLOCK:
-		r = xtce_dyn_interlock_text(m, h, which, buf, sizeof buf,
-					    &len);
-		break;
-	case TO_SET:
-		r = xtce_dyn_parameter_to_set_text(m, h, i, which, buf,
-						   sizeof buf, &len);
-		break;
-	case POSTFIX:
-		r = xtce_dyn_parameter_to_set_postfix_text(m, h, i, k, which,
-							   buf, sizeof buf,
-							   &len);
-		break;
-	case SUSPENSION:
-		r = xtce_dyn_alarm_suspension_text(m, h, i, which, buf,
-						   sizeof buf, &len);
-		break;
-	}
-	return wrote(r, buf, len, want);
 }
 
 /** Checks a meta-command's transmission constraints, as commanding.xtce
@@ -2150,10 +2118,82 @@ static void check_suspensions(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
 }
 
+/** Says whether two handles are of the same node.
+ *
+ * @param a  One.
+ * @param b  The other.
+ * @return   Whether they are. */
+static int same_node(xtce_dyn_node a, xtce_dyn_node b)
+{
+	return a.mission == b.mission && a.index == b.index;
+}
+
+/** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
+ * Cmd, Ping by the name Sat/Sub's MetaCommandRef gives it, and Cmd again;
+ * and that Ping is found by that name.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command Sat/Sub/Cmd. */
+static void check_blocks(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	static const char *const ops[3] = { "5", NULL, "6" };
+	xtce_dyn_node ping, by_ref;
+	xtce_dyn_block seq, other = { 0, 0 };
+	xtce_dyn_block_step_info st;
+	char name[16], value[16], path[32];
+	size_t i, name_len = 0, value_len = 0, len = 0;
+	xtce_dyn_result r;
+
+	if (!ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Ping", &ping,
+				      NULL, 0, NULL),
+		m, "Ping")
+	    || !ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Ping",
+					 &by_ref, NULL, 0, NULL),
+		   m, "Ping by the name a MetaCommandRef gives it"))
+		return;
+	check(same_node(ping, by_ref), "a MetaCommandRef names Ping");
+	if (!ok(xtce_dyn_block_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Seq",
+					    &seq, NULL, 0, NULL),
+		m, "the block"))
+		return;
+	r = xtce_dyn_block_path(m, seq, path, sizeof path, &len);
+	check(wrote(r, path, len, "/Sat/Sub/Seq"), "the block's path");
+	check(xtce_dyn_block_step_count(m, seq) == 3, "three steps");
+	for (i = 0; i < 3; i++) {
+		check(ok(xtce_dyn_block_step(m, seq, i, &st), m, "a step")
+		      && same_node(st.command, i == 1 ? ping : cmd)
+		      && st.arguments == (ops[i] == NULL ? 0u : 1u),
+		      "Cmd, Ping, Cmd");
+		if (ops[i] == NULL)
+			continue;
+		r = xtce_dyn_block_step_argument(m, seq, i, 0, name,
+						 sizeof name, &name_len, value,
+						 sizeof value, &value_len);
+		check(wrote(r, name, name_len, "Op")
+		      && wrote(r, value, value_len, ops[i]),
+		      "a step's value of Op");
+	}
+	check(xtce_dyn_block_step_argument(m, seq, 1, 0, NULL, 0, NULL, NULL,
+					   0, NULL).error
+	      == XTCE_DYN_ERROR_NO_STEP_ARGUMENT, "past a step's last value");
+	check(xtce_dyn_block_step(m, seq, 3, &st).error
+	      == XTCE_DYN_ERROR_NO_STEP, "past the last step");
+	check(xtce_dyn_block_step(m, other, 0, &st).error
+	      == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_block_path(m, other, NULL, 0, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_block_step_count(m, other) == 0,
+	      "a block handle of no mission");
+	check(xtce_dyn_block_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
+					  &seq, NULL, 0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP, "a meta-command isn't a block");
+}
+
 /** Checks what the C interface gives of commanding.xtce's meta-command
  * Sat/Sub/Cmd: its verifiers, significances, transmission constraints,
- * Interlock, parameters to set and alarm suspensions, as data; and that a
- * container has none, and a handle of no mission is refused.
+ * Interlock, parameters to set and alarm suspensions, as data, and the
+ * block that sends it; and that a container has none, and a handle of no
+ * mission is refused.
  *
  * @param dir  The directory of the demo mission's files. */
 static void run_commanding(const char *dir)
@@ -2188,6 +2228,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
 				  0, NULL),

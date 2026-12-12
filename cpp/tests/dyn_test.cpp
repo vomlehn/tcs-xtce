@@ -710,6 +710,50 @@ void run_interface(const tcsxtce::Mission& m) {
 	      "too little room");
 }
 
+/** Says whether two handles are of the same node.
+ *
+ * @param a  One.
+ * @param b  The other.
+ * @return   Whether they are. */
+bool same_node(xtce_dyn_node a, xtce_dyn_node b) {
+	return a.mission == b.mission && a.index == b.index;
+}
+
+/** Checks what the C++ interface gives of commanding.xtce's
+ * BlockMetaCommand Sat/Sub/Seq, which sends Cmd, Ping by the name
+ * Sat/Sub's MetaCommandRef gives it, and Cmd again.
+ *
+ * @param m    The mission.
+ * @param cmd  Sat/Sub/Cmd. */
+void check_blocks(const tcsxtce::Mission& m, xtce_dyn_node cmd) {
+	auto ping = m.meta_command(m.top(), "/Sat/Ping");
+	auto by_ref = m.meta_command(m.top(), "/Sat/Sub/Ping");
+	if (!expect(ping, "Ping", &m) ||
+	    !expect(by_ref, "Ping by the name a MetaCommandRef gives it", &m))
+		return;
+	check(same_node(*ping, *by_ref), "a MetaCommandRef names Ping");
+	auto seq = m.block(m.top(), "/Sat/Sub/Seq");
+	if (!expect(seq, "the block", &m)) return;
+	auto path = m.block_path(*seq);
+	check(path && *path == "/Sat/Sub/Seq", "the block's path");
+	auto steps = m.block_steps(*seq);
+	if (!expect(steps, "the block's steps", &m)) return;
+	using Values = std::vector<std::pair<std::string, std::string>>;
+	check(steps->size() == 3 && same_node((*steps)[0].command, cmd) &&
+		      same_node((*steps)[1].command, *ping) &&
+		      same_node((*steps)[2].command, cmd) &&
+		      (*steps)[0].arguments == Values{{"Op", "5"}} &&
+		      (*steps)[1].arguments.empty() &&
+		      (*steps)[2].arguments == Values{{"Op", "6"}},
+	      "Cmd with Op 5, Ping, Cmd with Op 6");
+	xtce_dyn_block other{0, 0};
+	auto foreign = m.block_steps(other);
+	auto none = m.block(m.top(), "/Sat/Sub/Cmd");
+	check(!m.block_path(other) && foreign && foreign->empty() && !none,
+	      "a block handle of no mission, and a meta-command isn't a "
+	      "block");
+}
+
 /** Checks what the C++ interface gives of commanding.xtce's transmission
  * constraints, Interlock, parameters to set and alarm suspensions: those
  * of Sat/Sub/Cmd, and that a container has none.
@@ -879,6 +923,7 @@ void run_commanding(const std::string& dir) {
 	check(none && !*none && nv && nv->empty(),
 	      "a container has no verifiers or default significance");
 	check_sending(*m, *cmd, *ack);
+	check_blocks(*m, *cmd);
 	xtce_dyn_node other{0, 0};
 	auto foreign = m->default_significance(other);
 	check(!foreign &&

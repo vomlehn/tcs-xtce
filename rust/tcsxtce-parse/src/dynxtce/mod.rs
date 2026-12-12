@@ -3426,20 +3426,6 @@ impl Mission {
         &self.command_data(node).suspensions
     }
 
-    /// Gives the model of a meta-command or container, for the accessors
-    /// of what a meta-command gives as data.
-    ///
-    /// # Arguments
-    ///
-    /// * `node` - Its handle, which must be this mission's.
-    ///
-    /// # Returns
-    ///
-    /// Its model node.
-    ///
-    /// # Panics
-    ///
-    /// If the handle is another mission's.
     /// Finds a BlockMetaCommand by its path, as
     /// [`Mission::meta_command`] finds a meta-command.
     ///
@@ -3479,13 +3465,14 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// Its path, from the top SpaceSystem, such as `/Sat/Valve`.
+    /// Its path, from the top SpaceSystem, such as `/Sat/Valve`, kept
+    /// since the mission was read, so nothing is allocated.
     ///
     /// # Panics
     ///
     /// If the handle is another mission's.
-    pub fn block_path(&self, block: BlockId) -> String {
-        qname(&self.block_data(block).key)
+    pub fn block_path(&self, block: BlockId) -> &str {
+        &self.block_data(block).path
     }
 
     /// Gives a BlockMetaCommand's steps, as data: each meta-command to
@@ -3554,6 +3541,20 @@ impl Mission {
         &self.model.blocks[block.index]
     }
 
+    /// Gives the model of a meta-command or container, for the accessors
+    /// of what a meta-command gives as data.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - Its handle, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// Its model node.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
     fn command_data(&self, node: NodeId) -> &crate::model::Node {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
         self.nodes[node.index].node.get(self.plan.recs())

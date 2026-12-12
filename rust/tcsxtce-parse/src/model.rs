@@ -3912,6 +3912,8 @@ pub struct BlockStep {
 pub struct Block {
     /// Its key, its SpaceSystems' names and then its own.
     pub key: Vec<String>,
+    /// Its path, from the top SpaceSystem, such as `/Sat/Valve`.
+    pub path: String,
     /// Its steps, in order; a meta-command may appear in more than one.
     pub steps: Vec<BlockStep>,
 }

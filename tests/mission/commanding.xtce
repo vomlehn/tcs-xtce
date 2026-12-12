@@ -6,7 +6,10 @@
      and a DefaultSignificance; Cmd gives a constraint of its own, its own
      DefaultSignificance, a ContextSignificance, an Interlock, a verifier
      of each kind of condition, a parameter to set by value and one by
-     derivation, and two alarm suspensions. -->
+     derivation, and two alarm suspensions.  Sat gives a meta-command
+     Ping, with no arguments, which Sat/Sub imports with a MetaCommandRef;
+     Sat/Sub's BlockMetaCommand Seq sends Cmd, Ping by that name, and Cmd
+     again, each Cmd given its argument Op. -->
 <SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -52,6 +55,11 @@
         </TransmissionConstraint></TransmissionConstraintList>
         <DefaultSignificance consequenceLevel="vital"
             reasonForWarning="base" spaceSystemAtRisk="/Sat"/>
+      </MetaCommand>
+      <MetaCommand name="Ping">
+        <CommandContainer name="PingC"><EntryList>
+          <FixedValueEntry binaryValue="00" sizeInBits="8"/>
+        </EntryList></CommandContainer>
       </MetaCommand>
     </MetaCommandSet>
   </CommandMetaData>
@@ -161,6 +169,18 @@
                 suspenseTime="PT1S"/>
           </ParametersToSuspendAlarmsOnSet>
         </MetaCommand>
+        <MetaCommandRef>/Sat/Ping</MetaCommandRef>
+        <BlockMetaCommand name="Seq"><MetaCommandStepList>
+          <MetaCommandStep metaCommandRef="Cmd">
+            <ArgumentAssignmentList>
+              <ArgumentAssignment argumentName="Op" argumentValue="5"/>
+            </ArgumentAssignmentList></MetaCommandStep>
+          <MetaCommandStep metaCommandRef="Ping"/>
+          <MetaCommandStep metaCommandRef="/Sat/Sub/Cmd">
+            <ArgumentAssignmentList>
+              <ArgumentAssignment argumentName="Op" argumentValue="6"/>
+            </ArgumentAssignmentList></MetaCommandStep>
+        </MetaCommandStepList></BlockMetaCommand>
       </MetaCommandSet>
     </CommandMetaData>
   </SpaceSystem>

@@ -184,6 +184,16 @@ pub struct Node {
     index: usize,
 }
 
+/// A BlockMetaCommand of a mission.
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Block {
+    /// The mission's number.
+    mission: u64,
+    /// Its place in the mission's list of blocks.
+    index: usize,
+}
+
 /// One scalar value of a mission.
 #[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -230,6 +240,20 @@ fn py_space(h: xd::SpaceSystemId) -> Space {
 fn py_node(h: xd::NodeId) -> Node {
     let (mission, index) = xd::Mission::node_raw(h);
     Node { mission, index }
+}
+
+/// Gives a block's Python handle.
+///
+/// # Arguments
+///
+/// * `h` - The Rust handle.
+///
+/// # Returns
+///
+/// The Python handle.
+fn py_block(h: xd::BlockId) -> Block {
+    let (mission, index) = xd::Mission::block_raw(h);
+    Block { mission, index }
 }
 
 /// Gives a slot's Python handle.
@@ -297,6 +321,25 @@ impl Mission {
     fn node(&self, h: &Node) -> PyResult<xd::NodeId> {
         self.m
             .node_from_raw(h.mission, h.index)
+            .ok_or_else(|| PyValueError::new_err(FOREIGN))
+    }
+
+    /// Gives the Rust handle of a block.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The Python handle.
+    ///
+    /// # Returns
+    ///
+    /// The Rust handle.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, if it isn't the mission's.
+    fn block_id(&self, h: &Block) -> PyResult<xd::BlockId> {
+        self.m
+            .block_from_raw(h.mission, h.index)
             .ok_or_else(|| PyValueError::new_err(FOREIGN))
     }
 
@@ -1747,6 +1790,80 @@ impl Mission {
             .collect()
     }
 
+    /// Looks a BlockMetaCommand up from a base, as `meta_command` looks a
+    /// meta-command up.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// `LookupError`, if there is none; `ValueError`, for another
+    /// mission's base.
+    fn block(&self, base: &Space, path: &str) -> PyResult<Block> {
+        let b = self.space(base)?;
+        self.m.block(b, path).map(py_block).map_err(lookup_error)
+    }
+
+    /// Gives a BlockMetaCommand's path.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block.
+    ///
+    /// # Returns
+    ///
+    /// Its path, such as `/Sat/Sub/Seq`.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's block.
+    fn block_path(&self, block: &Block) -> PyResult<String> {
+        Ok(self.m.block_path(self.block_id(block)?).to_string())
+    }
+
+    /// Gives a BlockMetaCommand's steps, as data, in the order they are
+    /// sent. Sending them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `block` - The block.
+    ///
+    /// # Returns
+    ///
+    /// Each step, as a `dict` that `tcsxtce_parse.dynxtce` describes.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's block; fails if Python can't
+    /// make a `dict`.
+    fn block_steps<'py>(
+        &self,
+        py: Python<'py>,
+        block: &Block,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let b = self.block_id(block)?;
+        self.m
+            .block_steps(b)
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let d = PyDict::new(py);
+                let c = py_node(self.m.block_step_command(b, i));
+                d.set_item("command", c)?;
+                d.set_item("arguments", s.arguments.clone())?;
+                Ok(d)
+            })
+            .collect()
+    }
+
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
@@ -2369,6 +2486,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<ValueSpace>()?;
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;
+    m.add_class::<Block>()?;
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
     m.add("PacketError", py.get_type::<PacketError>())?;

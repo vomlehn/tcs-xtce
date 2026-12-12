@@ -126,6 +126,15 @@ codec's field names:
   ``this``, the value of the parameter being set; ``operator``, with
   ``operator`` (``"+"`` and so on); ``parameter``, with ``parameter``;
   or ``argument``, with ``argument``, the argument's name.
+
+``Mission.block(base, path)`` looks a BlockMetaCommand up, as
+``Mission.meta_command`` looks a meta-command up, giving a ``Block``;
+``Mission.block_path(block)`` gives its path, and
+``Mission.block_steps(block)`` its steps, in the order they are sent,
+each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
+(a MetaCommandRef it names followed to the meta-command it imports), and
+``arguments``, the argument values the step gives of its own, a list of
+``(argument, value)``.  Sending them is the application's.
 """
 
 from ._native import dynxtce as _dynxtce
@@ -137,6 +146,7 @@ Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 Space = _dynxtce.Space
 Node = _dynxtce.Node
+Block = _dynxtce.Block
 Slot = _dynxtce.Slot
 Type = _dynxtce.Type
 ValueSpace = _dynxtce.ValueSpace
@@ -145,6 +155,6 @@ UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
 
-__all__ = ["Deframer", "InvalidError", "Mission", "Monitor", "Node",
+__all__ = ["Block", "Deframer", "InvalidError", "Mission", "Monitor", "Node",
            "PacketError", "Scratch", "SetError", "Slot", "Space", "Store",
            "Type", "UnsupportedError", "ValueSpace"]
