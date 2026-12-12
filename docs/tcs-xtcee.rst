@@ -646,7 +646,7 @@ three seconds after it.
 
 With autosave on, a changed document is then written to its file.
 File > Autosave turns it off and on, and the setting is kept in
-``~/.config/tcs-xtcee/settings`` (``$XDG_CONFIG_HOME`` if set), with
+``~/.tcs/tcs-xtcee/settings``, where every TCS program keeps its own, with
 the list File > Open Recent offers (`Opening again, and leaving`_).  With it
 off, a changed document that has not been saved is kept in a recovery
 copy in ``~/.local/state/tcs-xtcee/`` (``$XDG_STATE_HOME`` if set), so

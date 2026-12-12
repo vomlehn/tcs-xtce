@@ -436,7 +436,7 @@ fn screenshots() {
     let dir = std::env::temp_dir().join("tcs-xtcee-shots");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
+    std::env::set_var("HOME", dir.join("home"));
     std::env::set_var("XDG_STATE_HOME", dir.join("state"));
     opening(&dir.join("open"));
     problems(&dir.join("problems"));

@@ -2,8 +2,9 @@
 //! the files opened or saved most recently, which File > Open Recent
 //! offers.
 //!
-//! They are kept in one file, `$XDG_CONFIG_HOME/tcs-xtcee/settings` or
-//! `~/.config/tcs-xtcee/settings`, a line each: `autosave=on` or
+//! They are kept in one file, `~/.tcs/tcs-xtcee/settings` -- in `~/.tcs`,
+//! which holds every TCS program's settings, each in a directory of its
+//! own, as tcspecial's `tcsos::home` says -- a line each: `autosave=on` or
 //! `autosave=off`, and `recent=` and a path for each recent file, the most
 //! recent first.  Every change reads the file again, changes it and writes
 //! it whole, as [`crate::save`] writes, so that two editors running at
@@ -122,18 +123,35 @@ impl Settings {
     }
 }
 
-/// Where the settings are kept: `$XDG_CONFIG_HOME/tcs-xtcee/settings` or
-/// `~/.config/tcs-xtcee/settings`.
+/// Where the settings are kept: `~/.tcs/tcs-xtcee/settings`.
 ///
 /// # Returns
 ///
 /// The settings file's path, or `None` without a home directory.
 pub fn path() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CONFIG_HOME") {
-        Some(d) if !d.is_empty() => PathBuf::from(d),
-        _ => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
-    };
-    Some(base.join("tcs-xtcee").join("settings"))
+    path_of(std::env::var_os("HOME"))
+}
+
+/// Where the settings are kept, from the value of `HOME`: apart from
+/// [`path`] so that it can be checked without setting the environment,
+/// which is the process's.
+///
+/// # Arguments
+///
+/// * `home` - The value of `HOME`, if it is set.
+///
+/// # Returns
+///
+/// `<home>/.tcs/tcs-xtcee/settings`, or `None` where `home` is unset or
+/// empty.
+pub fn path_of(home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let home = home.filter(|home| !home.is_empty())?;
+    Some(
+        PathBuf::from(home)
+            .join(".tcs")
+            .join("tcs-xtcee")
+            .join("settings"),
+    )
 }
 
 /// Reads the settings kept in a file.  A file that is not there, or
@@ -204,6 +222,18 @@ mod tests {
     /// The path.
     fn p(name: &str) -> PathBuf {
         PathBuf::from(format!("/m/{name}.xtce"))
+    }
+
+    /// The settings are in tcs-xtcee's directory under `~/.tcs`, whatever
+    /// `XDG_CONFIG_HOME` says; with no home directory there are none.
+    #[test]
+    fn the_settings_are_in_the_tcs_directory() {
+        assert_eq!(
+            path_of(Some("/h".into())),
+            Some(PathBuf::from("/h/.tcs/tcs-xtcee/settings"))
+        );
+        assert_eq!(path_of(Some("".into())), None);
+        assert_eq!(path_of(None), None);
     }
 
     #[test]
