@@ -830,6 +830,16 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-54">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-55">55</a></td>
+<td><tt class="docutils literal">nextEntry</tt> before an entry whose size varies</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-55">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-56">56</a></td>
+<td>An operand that isn't a number</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-56">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2764,6 +2774,37 @@ details may need to be stored in AncillaryData.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-51">undefined 51 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-55-nextentry-before-an-entry-whose-size-varies">
+<span id="undefined-55"></span><h3>Undefined 55: <tt class="docutils literal">nextEntry</tt> before an entry whose size varies</h3>
+<p>A <tt class="docutils literal">nextEntry</tt> location places the end of an entry, so its start is that
+end less its size. The Element Description makes its use depend on &quot;a
+known fixed size or range&quot;, which allows a size that varies within a
+range, such as one a value decoded earlier gives, but nothing says where
+an entry starts whose size only decoding it tells, such as a terminated
+string. See also <a class="reference internal" href="#undefined-28">undefined 28</a>, on <tt class="docutils literal">containerEnd</tt>, which the same
+sentence covers, and which also has the deprecation of <tt class="docutils literal">nextEntry</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ReferenceLocationType</tt> (lines 828 and 830): &quot;If
+going backwards (containerEnd and nextEntry) then, the location refers
+to the end of the entry&quot;; <tt class="docutils literal">LocationInContainerInBitsType</tt> (line 585),
+its annotation (line 587): &quot;The &quot;nextEntry&quot; attribute value is proposed
+for deprecation and should be avoided&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same annotations, <tt class="docutils literal">ReferenceLocationType</tt> (lines
+791 and 793) and <tt class="docutils literal">LocationInContainerInBitsType</tt> (lines 548 and 550).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">SequenceEntryType</tt>'s
+<tt class="docutils literal">LocationInContainerInBits</tt> (line 361) and its <tt class="docutils literal">referenceLocation</tt>
+(lines 368 and 370).</li>
+<li>660.1-G-2: 4.3.4.8.10.2.2, &quot;referenceLocation Attribute&quot;, p. 4-148: &quot;The
+use of both containerEnd and nextEntry depends on a known fixed size or
+range&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-55">undefined 55 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="commands">
 <h2><a class="toc-backref" href="#toc-entry-10">Commands</a></h2>
@@ -3090,6 +3131,47 @@ with the label&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-50">undefined 50 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-56-an-operand-that-isn-t-a-number">
+<span id="undefined-56"></span><h3>Undefined 56: An operand that isn't a number</h3>
+<p>The math operators are defined on numbers, and a <tt class="docutils literal">MathOperation</tt> pushes
+&quot;either fixed values or ParameterInstances&quot; as operands, but a parameter
+may be of any type, and nothing says what number an enumeration, a
+boolean, a time, a string, binary data, an array or an aggregate is. An
+absolute time is a point in time, whose number depends on the epoch it is
+counted from, and types may have different epochs, or none. A
+<tt class="docutils literal">ValueOperand</tt> is a string in the 1.2 and 1.3 schemas, where 1.1 made it
+a <tt class="docutils literal">double</tt>, and nothing says which strings are numbers.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MathOperatorsType</tt> (line 4973), its annotation (line
+4975), each operator's annotation giving numbers, such as &quot;addition (x1
+x2 -- x1+x2)&quot;; <tt class="docutils literal">MathOperationType</tt> (line 5312) and
+<tt class="docutils literal">MathOperationCalibratorType</tt> (line 2849), their annotations (lines
+5283 and 2857): &quot;operands (either fixed values or ParameterInstances)&quot;;
+<tt class="docutils literal">ValueOperand</tt> (lines 2859 and 5285), <tt class="docutils literal"><span class="pre">type=&quot;string&quot;</span></tt>;
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> (lines 2874 and 5300) and
+<tt class="docutils literal">ArgumentInstanceRefOperand</tt> (line 5305), references to a parameter or
+argument of any type.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">MathOperatorsType</tt> (line 4677),
+<tt class="docutils literal">MathOperationCalibratorType</tt> (line 2706), its <tt class="docutils literal">ValueOperand</tt> (line
+2716), <tt class="docutils literal"><span class="pre">type=&quot;string&quot;</span></tt>, and <tt class="docutils literal">ParameterInstanceRefOperand</tt> (line
+2731); <tt class="docutils literal">MathOperationType</tt> (line 4981) extends it.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">MathOperationType</tt> (line 2714), its annotation (line
+2716): &quot;operands (either fixed values or ParameterInstances)&quot;; its
+<tt class="docutils literal">ValueOperand</tt> (line 2719) is a <tt class="docutils literal">double</tt>, and its
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> (line 2729) a reference to a parameter
+of any type.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.6.4, &quot;MathOperationCalibrator&quot;, p.
+4-44, and 4.3.7.3, &quot;MathAlgorithm Element&quot;, p. 4-158: &quot;The various
+available operands and operations are documented in the annotation of
+the element.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-56">undefined 56 in the manual</a>.</p>
 </div>
 </div>
 </div>

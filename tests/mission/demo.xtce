@@ -3351,7 +3351,7 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- TailFlag ends 4 bits before TailData starts, and TailSum ends a
+      <!-- TailData starts 4 bits after TailFlag ends, and TailSum ends a
            byte before the end of the packet, whose size varies. -->
       <!-- Its own entries are transformed: every byte is doubled on the
            wire, which the application's Shrink undoes when decoding and
@@ -4122,12 +4122,11 @@
       <SequenceContainer name="Tail">
         <EntryList>
           <ParameterRefEntry parameterRef="TailCount"/>
-          <ParameterRefEntry parameterRef="TailFlag">
-            <LocationInContainerInBits referenceLocation="nextEntry">
+          <ParameterRefEntry parameterRef="TailFlag"/>
+          <ParameterRefEntry parameterRef="TailData">
+            <LocationInContainerInBits referenceLocation="previousEntry">
               <FixedValue>4</FixedValue>
             </LocationInContainerInBits>
-          </ParameterRefEntry>
-          <ParameterRefEntry parameterRef="TailData">
             <RepeatEntry>
               <Count>
                 <DynamicValue>

@@ -1,6 +1,7 @@
 //! Checks, through the run-time codec, the `--resolve-open` choices for
 //! entries located from the end of their container where XTCE leaves
-//! that undefined (undefined 28).
+//! that undefined (undefined 28), and for entries located from the next
+//! entry whose size varies (undefined 55).
 
 mod xtce;
 
@@ -10,8 +11,9 @@ use tcsxtce_parse::resolve::Resolutions;
 use xtce::mission;
 
 /// Gives a mission whose packet P holds `entries`, with parameters N, A
-/// and B of 8 bits and Text, a string ended by a zero byte, and an
-/// abstract container Rec of Text then B, B located from Rec's end.
+/// and B of 8 bits, Text, a string ended by a zero byte, and Blob, binary
+/// data of as many bits as N gives, and an abstract container Rec of Text
+/// then B, B located from Rec's end.
 ///
 /// # Arguments
 ///
@@ -31,12 +33,18 @@ fn doc(entries: &str) -> String {
           <Variable maxSizeInBits="64">
             <TerminationChar>00</TerminationChar></Variable>
             </StringDataEncoding></StringParameterType>
+          <BinaryParameterType name="Bits"><BinaryDataEncoding>
+            <SizeInBits><DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></SizeInBits></BinaryDataEncoding>
+          </BinaryParameterType>
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="N" parameterTypeRef="U8"/>
           <Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="B" parameterTypeRef="U8"/>
           <Parameter name="Text" parameterTypeRef="S"/>
+          <Parameter name="Blob" parameterTypeRef="Bits"/>
         </ParameterSet>
         <ContainerSet>
           <SequenceContainer name="P"><EntryList>{entries}
@@ -67,6 +75,27 @@ fn doc(entries: &str) -> String {
 fn from_end(name: &str, bits: i64) -> String {
     format!(r#"<ParameterRefEntry parameterRef="{name}">"#)
         + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + &format!("<FixedValue>{bits}</FixedValue>")
+        + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Gives a ParameterRefEntry located from the start of its container or
+/// from the next entry.
+///
+/// # Arguments
+///
+/// * `name`      - The parameter.
+/// * `reference` - `containerStart` or `nextEntry`.
+/// * `bits`      - The bits from there.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn located(name: &str, reference: &str, bits: i64) -> String {
+    format!(r#"<ParameterRefEntry parameterRef="{name}">"#)
+        + &format!(
+            r#"<LocationInContainerInBits referenceLocation="{reference}">"#
+        )
         + &format!("<FixedValue>{bits}</FixedValue>")
         + "</LocationInContainerInBits></ParameterRefEntry>"
 }
@@ -202,4 +231,56 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
         e.contains("every copy would place it on the same bits"),
         "{e}"
     );
+}
+
+#[test]
+fn an_entry_sized_by_a_value_goes_back_from_the_next_entry() {
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &located("Blob", "nextEntry", 0)
+        + &located("B", "containerStart", 32)));
+    let m = read(&text, "").unwrap();
+    // Blob, 16 bits as N says, ends at bit 32, where B starts.
+    let data = [16, 0, 0xbb, 0xcc, 0x33];
+    let (got, packed) = round_trip(&m, &data, "B").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(51)"));
+    assert_eq!(packed, data);
+    let (blob, _) = round_trip(&m, &data, "Blob").unwrap();
+    assert!(blob.unwrap().contains("187, 204"), "Blob is BB CC");
+    // Too big a Blob would start before the bits already read.
+    assert!(round_trip(&m, &[32, 0, 0, 0, 0x33], "B").is_err());
+}
+
+#[test]
+fn a_self_sized_entry_before_the_next_is_read_on_request() {
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &located("Text", "nextEntry", 8)
+        + &located("B", "containerStart", 48)));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("next-self-sized:after-previous"), "{why}");
+    let m = read(&text, "next-self-sized:after-previous").unwrap();
+    // Text follows N, and ends with 8 bits to spare before B at bit 48.
+    let data = [1, b'h', b'i', 0, 0, 0, 0x33];
+    let (got, packed) = round_trip(&m, &data, "Text").unwrap();
+    assert_eq!(got.as_deref(), Some("hi"));
+    assert_eq!(packed, data);
+    // A Text that leaves no 8 bits before B is refused.
+    let late = [1, b'h', b'i', b'y', b'a', 0, 0x33];
+    let e = round_trip(&m, &late, "Text").unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+#[test]
+fn a_next_entry_location_is_warned_of() {
+    let text = doc(&(located("A", "nextEntry", 0)
+        + r#"<ParameterRefEntry parameterRef="N"/>"#
+        + &located("B", "nextEntry", 0)
+        + r#"<ParameterRefEntry parameterRef="Text"/>"#));
+    let m = read(&text, "").unwrap();
+    let w: Vec<_> = m
+        .warnings()
+        .iter()
+        .filter(|w| w.contains("propose for deprecation"))
+        .collect();
+    // Once for the container, however many of its entries.
+    assert_eq!(w.len(), 1, "{:?}", m.warnings());
 }

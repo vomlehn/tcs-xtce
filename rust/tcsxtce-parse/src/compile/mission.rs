@@ -2032,22 +2032,21 @@ impl<'a> Compiler<'a> {
                 // A copy, as binding it adds to the model.
                 let r = r.get(&self.recs).clone();
                 let xr = XRef::param(&r.ref_.value);
+                // A whole array or aggregate is found, for math_operand to
+                // refuse.
                 let (local, member, vt, name) =
-                    self.value_ref(&xr, &r.path, scope, where_, None)?;
+                    self.value_ref_whole(&xr, &r.path, scope, where_, None)?;
                 if !holds(known, &local) {
                     return unsupported(format!(
                         "{where_}: input {name} is computed by the packet"
                     ));
                 }
-                if !matches!(
-                    vt.kind.as_str(),
-                    "int" | "float" | "enum" | "bool"
-                ) {
-                    return unsupported(format!(
-                        "{where_}: input {name} is a {} value",
-                        vt.kind
-                    ));
-                }
+                self.math_operand(
+                    &vt,
+                    r.ref_.value.use_calibrated_value != Some(false),
+                    &name,
+                    where_,
+                )?;
                 if r.ref_.value.use_calibrated_value == Some(false)
                     && vt.calibrator.is_some()
                 {

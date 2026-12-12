@@ -617,7 +617,9 @@ judged. These issues are
   its units, or more than its largest -- a ``LinearAdjustment`` that
   isn't finite, a value a
   type or its encoding
-  can't hold, a malformed spline or ``MathOperation``, or a
+  can't hold, a malformed spline or ``MathOperation``, an operand of one
+  that is a string, binary data, an array or an aggregate
+  (`undefined 56`_), or a
   ``matchPattern`` whose syntax is invalid (one that uses what isn't
   supported, a backreference or look-around, is unsupported instead).
 
@@ -2672,7 +2674,10 @@ Calibrators
    ordinary code in each language: ``ThisParameterOperand`` is the raw
    value, ``ValueOperand`` a constant, and ``ParameterInstanceRefOperand``
    another value of the packet decoded before this one (a number, an
-   enumeration's value or a boolean as 1 or 0), as for a criterion. Every
+   enumeration's value or a boolean as 1 or 0), as for a criterion; an
+   absolute time only under ``--resolve-open time-operand:type-epoch``,
+   and never a string, binary data, an array or an aggregate
+   (`undefined 56`_). Every
    operator is supported, with the operands from the bottom of the stack
    first:
 
@@ -3108,9 +3113,9 @@ Locations
    values decoded before it give, so that its start is known before it is
    read: an array of fixed-size elements whose count or ``RepeatEntry``
    ``Offset`` another value gives, or a string or binary value whose size
-   one gives. A ``nextEntry`` location needs a fixed size: an included
-   container's is all its entries take, its ``SizeInBits`` padding too,
-   and one with an entry included under a condition has none.
+   one gives. An included container located from the next entry needs a
+   fixed size: all its entries take, its ``SizeInBits`` padding too, and
+   one with an entry included under a condition has none.
 
    A ``containerEnd`` location puts the end of the entry that many bits
    before the end of its container: a ``FixedValue``, or a
@@ -3166,11 +3171,19 @@ Locations
    A ``nextEntry`` location puts the end of the entry that many bits
    before the start of the entry after it in the same entry list. When
    that entry is located from its container's start, this one goes back
-   from there; otherwise the offset is the gap between them, and the next
-   entry's own ``previousEntry`` offset, if it gives one, must be the
-   same. The demo's ``Tail`` packet has ``TailFlag`` 4 bits before
-   ``TailData``, and ``TailSum`` a byte before the end of a packet whose
-   size varies.
+   from there, by its size: a fixed one, or one that values decoded
+   before it give (failing with ``BadPosition`` if that is before the
+   previous entry's end); otherwise the offset is the gap between them,
+   and the next entry's own ``previousEntry`` offset, if it gives one,
+   must be the same. An entry whose size only decoding it tells, such as
+   a terminated string, has no start to go back to (`undefined 55`_),
+   and is refused, unless ``--resolve-open
+   next-self-sized:after-previous`` reads it after the entry before it,
+   where it must end the offset's bits before the next entry starts. As
+   XTCE 1.2 and 1.3 propose ``nextEntry`` for deprecation and say it
+   "should be avoided", a container that uses it draws a warning. The
+   demo's ``Tail`` packet has ``TailSum`` a byte before the end of a
+   packet whose size varies.
 
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
@@ -3632,7 +3645,8 @@ Algorithms
    ``ValueOperand`` that isn't a number, an operator without enough
    operands, a ``MathOperation`` that leaves other than one value, and
    an algorithm with no outputs: each always fails the run (see
-   `Issues in the documents`_).
+   `Issues in the documents`_). Its inputs are taken as a
+   ``MathOperationCalibrator``'s operands are (see Calibrators).
 
    An algorithm a packet triggers but can't evaluate is unsupported: one
    whose inputs the packet doesn't hold, or computes, or that uses
@@ -4089,17 +4103,14 @@ High priority
    None left.
 
 Medium priority
-   * A ``MathOperationCalibrator``'s or ``MathOperation``'s operand
-     that isn't a number: a string, binary data, a time, an array, an
-     aggregate, or a constant that isn't a number. Large: XTCE's
-     operators are defined on numbers only.
+   None left.
 
 Low priority
    * An ``initialValue`` of binary data, or of an array, whose size
      varies.
    * Locations from the next entry: where other values give the
-     distance, for an entry whose size varies, and for one that is
-     located from another.
+     distance, for an included container or segment whose size varies,
+     and for one that is located from another.
    * A checksum field with an ``IncludeCondition`` in transformed data,
      or split into ``ParameterSegmentRefEntry`` segments, and a CRC
      wider than 64 bits.
@@ -4136,6 +4147,12 @@ Medium priority
      reading (``end-self-sized``, ``end-unsized-container``,
      ``end-not-last``). Weak evidence: the BogusSAT documents locate
      entries from the container's end.
+   * Locations from the next entry for an entry whose size only decoding
+     it tells (`undefined 55`_), refused by default, with the
+     ``--resolve-open`` reading ``next-self-sized:after-previous``.
+   * An absolute time as a ``MathOperation``'s operand (`undefined 56`_),
+     refused by default, with the ``--resolve-open`` reading
+     ``time-operand:type-epoch``.
 
 Low priority
    * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
@@ -4665,10 +4682,10 @@ Containers and streams
     end-not-last:fit``, ``end-self-sized:after-previous`` and
     ``end-unsized-container:packet-end`` read each of these instead (see
     `Resolving open issues: --resolve-open`_). Though
-    ``nextEntry`` is proposed for deprecation, tcs-xtce still reads one
-    where the size of the entry and the place of the next are fixed, and
-    refuses it where they vary, or with no entry after it, which is an
-    issue.
+    ``nextEntry`` is proposed for deprecation, tcs-xtce still reads it,
+    with a warning, and refuses it with no entry after it, which is an
+    issue; an entry before the next whose size varies is
+    `undefined 55`_.
 29. .. _reading-undefined-29:
 
     **What a stream's settings mean** (`undefined 29`_). tcs-xtce inverts
@@ -4769,6 +4786,17 @@ Containers and streams
     under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
     crc-direction`` chooses otherwise.
 
+55. .. _reading-undefined-55:
+
+    ``nextEntry`` **before an entry whose size varies**
+    (`undefined 55`_). tcs-xtce follows the Element Description's "known
+    fixed size or range": an entry whose size values decoded before it
+    give goes back that size from the next entry. One whose size only
+    decoding it tells is refused; ``--resolve-open
+    next-self-sized:after-previous`` reads it after the entry before it,
+    and it must end by the place the location gives (see Locations under
+    `Supported XTCE`_).
+
 Commands
 ~~~~~~~~
 
@@ -4844,6 +4872,18 @@ Alarms, algorithms and names
     one raw value by that value, and refuses ``<``, ``<=``, ``>`` and
     ``>=`` with a label of several; ``--resolve-open
     enum-order:first-value`` orders that one by its first value.
+
+56. .. _reading-undefined-56:
+
+    **An operand that isn't a number** (`undefined 56`_). tcs-xtce takes
+    an enumeration as its integer value and a boolean as 1 or 0, and a
+    relative time as its seconds. An absolute time is rejected;
+    ``--resolve-open time-operand:type-epoch`` takes its seconds since its
+    own type's reference time (its ``Epoch`` or ``OffsetFrom``), which
+    differs from type to type. A string, binary data, an array or an
+    aggregate is an issue, as is a ``ValueOperand`` that isn't a decimal
+    number (XTCE 1.1 made it a ``double``). A raw value, under
+    ``useCalibratedValue="false"``, is the number encoded.
 
 Ambiguous
 ---------
@@ -5536,6 +5576,8 @@ Alarms, algorithms and names
 .. _undefined 52: xtce-issues.html#undefined-52
 .. _undefined 53: xtce-issues.html#undefined-53
 .. _undefined 54: xtce-issues.html#undefined-54
+.. _undefined 55: xtce-issues.html#undefined-55
+.. _undefined 56: xtce-issues.html#undefined-56
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -6030,6 +6072,16 @@ The issues, each with its resolutions, the default first:
        they leave are zeros. Entries of a container derived from that
        one still may not follow it. Under an ``IncludeCondition`` it
        must still be last.
+   * - ``next-self-sized``
+     - ``reject``
+     - An entry located from the next entry whose size only decoding it
+       tells, such as a terminated string, is refused, as its start
+       can't be found from its end (`undefined 55`_).
+   * -
+     - ``after-previous``
+     - It is read after the entry before it, and must end the location's
+       bits before the next entry starts, or decoding and encoding fail
+       with ``BadPosition``.
    * - ``multi-range-outside``
      - ``watch``
      - A value in no range of an ``AlarmMultiRanges``, which the schema
@@ -6328,6 +6380,15 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``time-operand``
+     - ``reject``
+     - An absolute time as an operand of a ``MathOperation`` or
+       ``MathOperationCalibrator`` is rejected, as XTCE gives no number
+       for a point in time (`undefined 56`_).
+   * -
+     - ``type-epoch``
+     - Its seconds since its own type's reference time, its ``Epoch`` or
+       ``OffsetFrom``, as its value is given elsewhere.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

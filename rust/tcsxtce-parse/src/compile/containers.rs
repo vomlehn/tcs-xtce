@@ -517,8 +517,10 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             let refuse = self.resolve.is("overlap", "runtime-error");
-            let mut out =
-                Self::next_seek(&mut items, loc, &where_, refuse, &self.recs)?;
+            let after = self.resolve.is("next-self-sized", "after-previous");
+            let mut out = Self::next_seek(
+                &mut items, loc, &where_, refuse, after, &self.recs,
+            )?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)

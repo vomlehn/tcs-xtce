@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 48] = [
+pub const ISSUES: [Issue; 50] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -105,6 +105,9 @@ pub const ISSUES: [Issue; 48] = [
     issue("end-self-sized", &["reject", "after-previous"], &[]),
     issue("end-unsized-container", &["reject", "packet-end"], &[]),
     issue("end-not-last", &["reject", "fit"], &[]),
+    // A nextEntry location for an entry whose size only decoding it tells
+    // (undefined 55): refused, or read after the entry before it.
+    issue("next-self-sized", &["reject", "after-previous"], &[]),
     issue(
         "multi-range-outside",
         &[
@@ -171,6 +174,10 @@ pub const ISSUES: [Issue; 48] = [
         &["reject", "defining", "issuing"],
         &[],
     ),
+    // What number an absolute time is as a MathOperation's operand
+    // (undefined 56): refused, or its seconds since its own type's
+    // reference time.
+    issue("time-operand", &["reject", "type-epoch"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
