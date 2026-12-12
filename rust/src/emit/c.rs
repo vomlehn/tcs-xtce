@@ -4628,8 +4628,44 @@ impl<'m> CEmitter<'m> {
                     }
                 }
                 CopyField::Members(fs) => {
+                    if m.optional {
+                        // There, as the run-time codec has it, when any
+                        // of its values was read.
+                        let mut flags = Vec::new();
+                        self.copy_flags(fs, &mut flags);
+                        let any = if flags.is_empty() {
+                            "false".to_string()
+                        } else {
+                            flags.join(" || ")
+                        };
+                        self.line(
+                            &format!("{dst}.has_{} = {any};", m.ident),
+                            depth,
+                        );
+                    }
                     self.copy_members(&m.vtype, fs, &at, depth)
                 }
+            }
+        }
+    }
+
+    /// Lists the flags saying whether the values of a copy's members were
+    /// read, for a member holding them that may be absent.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields` - Where each of the members is among the values.
+    /// * `flags`  - Gets the flag of each value that has one.
+    fn copy_flags(&self, fields: &[CopyField], flags: &mut Vec<String>) {
+        for f in fields {
+            match f {
+                CopyField::Value(lc) => {
+                    let l = self.cx.local(lc);
+                    if l.optional {
+                        flags.push(format!("h{}", l.id));
+                    }
+                }
+                CopyField::Members(fs) => self.copy_flags(fs, flags),
             }
         }
     }
@@ -8194,17 +8230,23 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             let acc = match &last.fixed {
                 Some(fx) => Acc::new(cx.literal(&last.vtype, &fx.value)),
                 None => {
-                    let mut x = format!("{x}.data[{i}]");
-                    for m in &en.path[..en.path.len() - 1] {
+                    // There when every member leading to it that a copy
+                    // may lack, which an IncludeCondition holds, is.
+                    let (mut x, mut has) =
+                        (format!("{x}.data[{i}]"), Vec::new());
+                    for m in &en.path {
+                        if m.optional {
+                            has.push(format!("{x}.has_{}", m.ident));
+                        }
                         x = format!("{x}.{}", m.ident);
                     }
                     Acc {
-                        expr: format!("{x}.{}", last.ident),
-                        // One a copy may lack, which an IncludeCondition
-                        // holds.
-                        present: last
-                            .optional
-                            .then(|| format!("{x}.has_{}", last.ident)),
+                        expr: x,
+                        present: match has.len() {
+                            0 => None,
+                            1 => has.pop(),
+                            _ => Some(format!("({})", has.join(" && "))),
+                        },
                     }
                 }
             };

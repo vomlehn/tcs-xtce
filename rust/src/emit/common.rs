@@ -2329,6 +2329,104 @@ pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
     (ranged && (encode || checks_range(mission))).then_some(Refusal::OutOfRange)
 }
 
+/// Gives the expression building a member of a copy of a repeated
+/// container that holds an included container's values and may be absent,
+/// in Rust or Python: there, as the run-time codec has it, when any of its
+/// values was decoded, which is when the IncludeCondition holding them did.
+///
+/// # Arguments
+///
+/// * `vt`     - The member's aggregate type.
+/// * `fields` - Where each of its members is among the values.
+/// * `lang`   - The language.
+/// * `value`  - Gives the expression for a value the entries decoded, a
+///              Rust Option or a Python value or None, as the values are
+///              in a condition; a Rust one is a variable's name.
+///
+/// # Returns
+///
+/// The expression: an Option in Rust, a value or None in Python.
+fn optional_copy(
+    vt: &VType,
+    fields: &[CopyField],
+    lang: Lang,
+    value: &dyn Fn(&Shared<Local>) -> String,
+) -> String {
+    let (mut need, mut all) = (Vec::new(), Vec::new());
+    copy_leaves(vt, fields, true, value, &mut need, &mut all);
+    if all.is_empty() {
+        return "None".to_string();
+    }
+    let x = copy_struct(vt, fields, lang, value);
+    match lang {
+        // The values every copy has are unwrapped under their own names.
+        Lang::Rust if !need.is_empty() => {
+            let some: Vec<_> =
+                need.iter().map(|v| format!("Some({v}),")).collect();
+            format!(
+                "if let ({}) = ({},) {{ Some({x}) }} else {{ None }}",
+                some.join(" "),
+                need.join(", ")
+            )
+        }
+        Lang::Rust => {
+            let any: Vec<_> =
+                all.iter().map(|v| format!("{v}.is_some()")).collect();
+            format!("if {} {{ Some({x}) }} else {{ None }}", any.join(" || "))
+        }
+        Lang::Python => {
+            let any: Vec<_> =
+                all.iter().map(|v| format!("{v} is not None")).collect();
+            format!("({x} if {} else None)", any.join(" or "))
+        }
+        Lang::C => unreachable!("C builds no copy as an expression"),
+    }
+}
+
+/// Lists the expressions for the values of an aggregate's members, for
+/// [`optional_copy`].
+///
+/// # Arguments
+///
+/// * `vt`     - The aggregate type.
+/// * `fields` - Where each of its members is among the values.
+/// * `held`   - Whether the aggregate is there whenever the member holding
+///              it is.
+/// * `value`  - Gives the expression for a value.
+/// * `need`   - Gets those of members there whenever the member holding
+///              them all is.
+/// * `all`    - Gets those of every member.
+fn copy_leaves(
+    vt: &VType,
+    fields: &[CopyField],
+    held: bool,
+    value: &dyn Fn(&Shared<Local>) -> String,
+    need: &mut Vec<String>,
+    all: &mut Vec<String>,
+) {
+    let Encoding::Aggregate(a) = &vt.enc else {
+        unreachable!("a copy is an aggregate")
+    };
+    for (m, f) in a.members.iter().zip(fields) {
+        if m.fixed.is_some() {
+            continue;
+        }
+        let held = held && !m.optional;
+        match f {
+            CopyField::Value(lc) => {
+                let v = value(lc);
+                if held {
+                    need.push(v.clone());
+                }
+                all.push(v);
+            }
+            CopyField::Members(fs) => {
+                copy_leaves(&m.vtype, fs, held, value, need, all)
+            }
+        }
+    }
+}
+
 /// Gives the expression building a copy of a repeated container from the
 /// values its entries decoded, in Rust or Python.
 ///
@@ -2364,6 +2462,9 @@ pub fn copy_struct(
         }
         let x = match f {
             CopyField::Value(lc) => value(lc),
+            CopyField::Members(fs) if m.optional => {
+                optional_copy(&m.vtype, fs, lang, value)
+            }
             CopyField::Members(fs) => copy_struct(&m.vtype, fs, lang, value),
         };
         parts.push(match lang {

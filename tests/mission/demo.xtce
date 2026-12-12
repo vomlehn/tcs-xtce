@@ -3486,6 +3486,39 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <!-- A repeated container that includes a transformed one only when
+           its condition holds: each copy is ZipTag, then, when ZipTag is
+           1, ZipC doubled as in ZipCopy. -->
+      <SequenceContainer name="ZipGatedCopy">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipTag"/>
+          <ContainerRefEntry containerRef="ZipCopy">
+            <IncludeCondition>
+              <Comparison parameterRef="ZipTag" value="1"/>
+            </IncludeCondition>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ZipGated">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipCount"/>
+          <ContainerRefEntry containerRef="ZipGatedCopy">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="ZipCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="OptEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="657"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <!-- A transformed packet whose check covers its bytes before the
            transform: ZipSum is the sum of ZipA's two bytes, and the three
            are doubled on the wire. -->
