@@ -264,7 +264,7 @@ that they print the same thing:
    decode at 28: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
    decode at 35: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
    encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
-   encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range or encoding)
+   encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range, its encoding or its allowed number of characters)
    decode 0005125c (cut short) -> error:Truncated (packet too short for BusVoltage)
    decode 00040478e200 (PacketLength one too many) -> PacketLength is 4, but the fields after it take 3 bytes
    housekeeping: Rust, C, C++ and Python output identical

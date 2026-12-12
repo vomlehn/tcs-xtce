@@ -4684,14 +4684,28 @@ fn unset(l: &Local) -> PacketError {
 ///
 /// OutOfRange, if it has fewer or more characters (Unicode code points).
 pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
-    let (Some((lo, hi)), Val::Str(s)) = (vt.chars, v) else {
-        return Ok(());
-    };
-    let n = s.chars().count() as i64;
-    if n < lo || n > hi {
-        return Err(PacketError::OutOfRange { field: F });
+    match v {
+        Val::Str(s) if !chars_allowed(vt, s) => {
+            Err(PacketError::OutOfRange { field: F })
+        }
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+/// Tells whether a string has a number of characters its type's
+/// SizeRangeInCharacters allows; any string does where it gives none.
+///
+/// # Arguments
+///
+/// * `vt` - The string's type.
+/// * `s`  - The string.
+///
+/// # Returns
+///
+/// Whether its count of characters (Unicode code points) is in range.
+pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
+    vt.chars
+        .is_none_or(|(lo, hi)| (lo..=hi).contains(&(s.chars().count() as i64)))
 }
 
 /// Checks a value against its type's valid ranges, as encoding does.

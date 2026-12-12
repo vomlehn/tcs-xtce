@@ -418,7 +418,7 @@ pub const XTCE_DYN_ERROR_NO_ROOM_WIDE: i32 = 19;
 pub const XTCE_DYN_ERROR_PANIC: i32 = 20;
 /// The value is of another kind than the slot's, which `n` names.
 pub const XTCE_DYN_ERROR_SET_KIND: i32 = 21;
-/// The value is out of range.
+/// The value is out of range, or has characters its type doesn't allow.
 pub const XTCE_DYN_ERROR_SET_OUT_OF_RANGE: i32 = 22;
 /// A slot or store of another mission.
 pub const XTCE_DYN_ERROR_SET_FOREIGN: i32 = 23;

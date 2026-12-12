@@ -616,9 +616,11 @@ When you update one, update the other and generate the code again.</p>
 packet. Every language gives the same kinds; <a class="reference external" href="tcs-xtce.html#errors">Errors</a> in the manual lists them all.</p>
 <div class="section" id="outofrange">
 <h2><a class="toc-backref" href="#toc-entry-20"><tt class="docutils literal">OutOfRange</tt></a></h2>
-<p>A value doesn't fit its encoding or its valid range, such as:</p>
+<p>A value doesn't fit its encoding or its valid range, or a string has
+fewer or more characters than its <tt class="docutils literal">SizeRangeInCharacters</tt> allows
+(under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>), such as:</p>
 <pre class="literal-block">
-value of Sequence is outside its valid range or encoding
+value of Sequence is outside its valid range, its encoding or its allowed number of characters
 </pre>
 <p>for a <tt class="docutils literal">Sequence</tt> of 70000 in 16 bits. Check the value, or widen the
 encoding in the XTCE file and generate again.</p>
