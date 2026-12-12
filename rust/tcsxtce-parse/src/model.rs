@@ -2060,6 +2060,13 @@ pub enum Lit {
     Str(String),
     /// Bytes.
     Bytes(Vec<u8>),
+    /// An array's elements, one for each, the last index fastest, as
+    /// XTCE lays arrays out: an initialValue XTCE gives in JSON.
+    Array(Vec<Lit>),
+    /// An aggregate's members, one for each of its type's, in order;
+    /// `None` for one that starts with no value: an initialValue XTCE
+    /// gives in JSON.
+    Aggregate(Vec<Option<Lit>>),
 }
 
 impl ToTree for Lit {
@@ -2070,6 +2077,8 @@ impl ToTree for Lit {
             Lit::Bool(b) => b.tree(cx),
             Lit::Str(s) => s.tree(cx),
             Lit::Bytes(b) => b.tree(cx),
+            Lit::Array(v) => v.tree(cx),
+            Lit::Aggregate(v) => v.tree(cx),
         }
     }
 }

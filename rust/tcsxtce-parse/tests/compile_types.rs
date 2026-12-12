@@ -1515,3 +1515,363 @@ fn all_of_cs_escapes_are_read_on_request() {
     let e = got(r"\x141", "UTF-8").unwrap_err();
     assert!(e.contains("isn't one 8-bit UTF-8 code unit"), "{e}");
 }
+
+/// Argument types for JSON initialValues: an 8-bit unsigned E, a float
+/// F, a boolean B, a 32-bit string S, an enumeration N, 16-bit binary
+/// data Y, an absolute time W, and an aggregate R of an E, an S and a B.
+const JSON_TYPES: &str = r#"
+    <IntegerArgumentType name="E" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    <FloatArgumentType name="F"><FloatDataEncoding sizeInBits="32"/>
+      </FloatArgumentType>
+    <BooleanArgumentType name="B"><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanArgumentType>
+    <StringArgumentType name="S"><StringDataEncoding><SizeInBits><Fixed>
+      <FixedValue>32</FixedValue></Fixed><TerminationChar>00
+      </TerminationChar></SizeInBits></StringDataEncoding>
+      </StringArgumentType>
+    <EnumeratedArgumentType name="N"><IntegerDataEncoding sizeInBits="8"/>
+      <EnumerationList><Enumeration value="0" label="Off"/>
+      <Enumeration value="1" label="On"/></EnumerationList>
+      </EnumeratedArgumentType>
+    <BinaryArgumentType name="Y"><BinaryDataEncoding><SizeInBits>
+      <FixedValue>16</FixedValue></SizeInBits></BinaryDataEncoding>
+      </BinaryArgumentType>
+    <AbsoluteTimeArgumentType name="W"><Encoding>
+      <IntegerDataEncoding sizeInBits="32"/></Encoding><ReferenceTime>
+      <Epoch>TAI</Epoch></ReferenceTime></AbsoluteTimeArgumentType>
+    <AggregateArgumentType name="R"><MemberList>
+      <Member name="M" typeRef="E"/><Member name="Q" typeRef="S"/>
+      <Member name="K" typeRef="B"/></MemberList></AggregateArgumentType>"#;
+
+/// Gives an array argument type T of a type's elements.
+///
+/// # Arguments
+///
+/// * `elem`  - The elements' type.
+/// * `dims`  - Each dimension's last index; each starts at 0.
+/// * `attrs` - T's attributes, with a space before.
+///
+/// # Returns
+///
+/// The types' XML: [`JSON_TYPES`] and T.
+fn json_array(elem: &str, dims: &[i64], attrs: &str) -> String {
+    let dims: String = dims
+        .iter()
+        .map(|d| {
+            format!(
+                "<Dimension><StartingIndex><FixedValue>0</FixedValue>\
+                 </StartingIndex><EndingIndex><FixedValue>{d}</FixedValue>\
+                 </EndingIndex></Dimension>"
+            )
+        })
+        .collect();
+    format!(
+        r#"{JSON_TYPES}<ArrayArgumentType name="T" arrayTypeRef="{elem}"{attrs}>
+        <DimensionList>{dims}</DimensionList></ArrayArgumentType>"#
+    )
+}
+
+/// Gives the initial value of an array argument of three elements.
+///
+/// # Arguments
+///
+/// * `elem` - The elements' type.
+/// * `json` - The array's initialValue.
+///
+/// # Returns
+///
+/// The initial value.
+fn three(elem: &str, json: &str) -> Option<Lit> {
+    initial(
+        &json_array(elem, &[2], ""),
+        &format!(" initialValue='{json}'"),
+    )
+}
+
+#[test]
+fn json_values_take_json_forms() {
+    // Numbers as JSON numbers, booleans as true and false, and the rest
+    // as strings in the forms XTCE gives each kind's value (undefined
+    // 53).
+    let ints = |v: &[i64]| {
+        Some(Lit::Array(
+            v.iter().map(|i| Lit::Int(Int::from(*i))).collect(),
+        ))
+    };
+    assert_eq!(three("E", "[1, 2, 255]"), ints(&[1, 2, 255]));
+    assert_eq!(
+        three("F", "[1, 2.5, -1e2]"),
+        Some(Lit::Array(vec![
+            Lit::Float(1.0),
+            Lit::Float(2.5),
+            Lit::Float(-100.0)
+        ]))
+    );
+    assert_eq!(
+        three("B", "[true, false, true]"),
+        Some(Lit::Array(vec![
+            Lit::Bool(true),
+            Lit::Bool(false),
+            Lit::Bool(true)
+        ]))
+    );
+    // JSON's escapes, not C's: \t is a tab, and \\x41 a backslash, x, 4
+    // and 1.
+    assert_eq!(
+        three("S", r#"["a\tb", "é", "\\x41"]"#),
+        Some(Lit::Array(vec![
+            Lit::Str("a\tb".into()),
+            Lit::Str("é".into()),
+            Lit::Str("\\x41".into())
+        ]))
+    );
+    assert_eq!(three("N", r#"["On", "Off", "On"]"#), ints(&[1, 0, 1]));
+    assert_eq!(
+        three("Y", r#"["BEEF", "0A", "ABCDEF"]"#),
+        Some(Lit::Array(vec![
+            Lit::Bytes(vec![0xbe, 0xef]),
+            Lit::Bytes(vec![0x00, 0x0a]),
+            Lit::Bytes(vec![0xcd, 0xef])
+        ]))
+    );
+    let Some(Lit::Array(w)) = three(
+        "W",
+        r#"["2000-01-01T00:00:00Z", "2000-01-01T00:00:10Z",
+            "2000-01-01T00:01:00Z"]"#,
+    ) else {
+        panic!("an array")
+    };
+    let secs: Vec<f64> = w
+        .iter()
+        .map(|x| match x {
+            Lit::Float(x) => *x,
+            _ => panic!("seconds, not {x:?}"),
+        })
+        .collect();
+    assert_eq!((secs[1] - secs[0], secs[2] - secs[0]), (10.0, 60.0));
+    for (elem, json, why) in [
+        (
+            "E",
+            "[1, 2.5, 3]",
+            "initialValue, element [1]: found a number \
+          where int type /Sat/E takes a number without a fraction or \
+          exponent",
+        ),
+        ("E", "[1, 2, 256]", "value '256' is outside"),
+        (
+            "E",
+            r#"[1, 2, "3"]"#,
+            "found a string where int type /Sat/E",
+        ),
+        (
+            "B",
+            r#"[true, false, "True"]"#,
+            "found a string where bool type \
+          /Sat/B takes true or false",
+        ),
+        (
+            "N",
+            "[1, 0, 1]",
+            "found a number where enum type /Sat/N takes a \
+          string, one of its labels",
+        ),
+        ("S", r#"["a", "b", "abcde"]"#, "value 'abcde' does not fit"),
+        (
+            "W",
+            "[1, 2, 3]",
+            "takes a string, in XTCE's form for a time",
+        ),
+    ] {
+        let text = go(
+            &json_array(elem, &[2], ""),
+            &format!(" initialValue='{json}'"),
+        );
+        wrong(&text, why, json);
+    }
+}
+
+#[test]
+fn json_is_read_strictly() {
+    // RFC 8259 and nothing looser: no single quotes, trailing commas,
+    // comments or text after the value (undefined 53).
+    for json in [
+        "[1, 2, 3,]",
+        "[1, 2, 3] x",
+        "[1, 2, /* c */ 3]",
+        "[1, 2, 03]",
+        r#"{"M": 1}"#,
+    ] {
+        let text = go(
+            &json_array("E", &[2], ""),
+            &format!(" initialValue='{json}'"),
+        );
+        wrong(&text, "argument /Sat/Go#A's initialValue", json);
+    }
+    let text = go(&json_array("E", &[2], ""), r#" initialValue="['1', 2, 3]""#);
+    wrong(&text, "is not JSON as RFC 8259 defines it", "single quotes");
+}
+
+#[test]
+fn a_json_array_has_one_value_for_each_element() {
+    // XTCE: values "must not exceed the characteristics for the data
+    // type" (undefined 53).
+    for json in ["[1, 2]", "[1, 2, 3, 4]"] {
+        let text = go(
+            &json_array("E", &[2], ""),
+            &format!(" initialValue='{json}'"),
+        );
+        wrong(&text, "where the array's dimension has 3", json);
+    }
+    // An array whose size another value gives has no size to fill.
+    let varying = format!(
+        r#"{JSON_TYPES}<ArrayArgumentType name="T" arrayTypeRef="E"
+        initialValue="[1]"><DimensionList><Dimension><StartingIndex>
+        <FixedValue>0</FixedValue></StartingIndex><EndingIndex>
+        <DynamicValue><ArgumentInstanceRef argumentRef="L"/></DynamicValue>
+        </EndingIndex></Dimension></DimensionList></ArrayArgumentType>"#
+    );
+    let text = mission(
+        "",
+        &(format!("<ArgumentTypeSet>{varying}</ArgumentTypeSet>")
+            + "<MetaCommandSet>"
+            + &command(
+                "Go",
+                r#"<Argument name="L" argumentTypeRef="E"/>
+                   <Argument name="A" argumentTypeRef="T"/>"#,
+                r#"<ArgumentRefEntry argumentRef="L"/>
+                   <ArgumentRefEntry argumentRef="A"/>"#,
+            )
+            + "</MetaCommandSet>"),
+    );
+    refused(
+        &text,
+        "an initialValue of an array whose size varies",
+        "dyn",
+    );
+}
+
+#[test]
+fn a_json_array_of_several_dimensions_is_read_on_request() {
+    // XTCE: "the sequence matches the sequence of the Dimension
+    // elements", which doesn't say whether as arrays inside arrays or as
+    // one array (ambiguous 18).
+    let types = json_array("E", &[1, 2], "");
+    let nested = " initialValue='[[1, 2, 3], [4, 5, 6]]'";
+    let got = invalid(&go(&types, nested));
+    for want in [
+        "(ambiguous 18)",
+        "json-dimensions:reject rejects it",
+        "its other resolution, nested",
+    ] {
+        assert!(got.contains(want), "{got:?} does not say {want:?}");
+    }
+    let m = compile_with(
+        &[&go(&types, nested)],
+        &Options::resolving("json-dimensions:nested"),
+    );
+    let n = m.nodes[0].get(&m.recs);
+    let got = n.fields[0].1.get(&m.recs).initial.clone();
+    let want: Vec<Lit> = (1..=6).map(|i| Lit::Int(Int::from(i))).collect();
+    // The last index fastest, as XTCE lays an array out.
+    assert_eq!(got, Some(Lit::Array(want)));
+    for (json, why) in [
+        (
+            "[1, 2, 3, 4, 5, 6]",
+            "an array of 6 elements where the array's \
+          dimension has 2",
+        ),
+        ("[[1, 2, 3], [4, 5]]", "element [1]: an array of 2 elements"),
+        (
+            "[[1, 2, 3], 4]",
+            "element [1]: found a number where an array of \
+          3 elements",
+        ),
+        (
+            "[[1, 2, 3], [4, 5, true]]",
+            "element [1][2]: found true or false \
+          where int type /Sat/E",
+        ),
+        (
+            "[[1, 2, 3]]",
+            "an array of 1 element where the array's dimension \
+          has 2",
+        ),
+        (
+            "[[1, 2], [3, 4]]",
+            "an array of 2 elements where the array's \
+          dimension has 3",
+        ),
+    ] {
+        let text = go(&types, &format!(" initialValue='{json}'"));
+        let got = try_compile_with(
+            &[&text],
+            &Options::resolving("json-dimensions:nested"),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(got.contains(why), "{json}: {got:?} does not say {why:?}");
+    }
+}
+
+#[test]
+fn a_json_object_gives_members_and_leaves_the_rest_theirs() {
+    // Members the JSON leaves out start with their own; a name the type
+    // hasn't, or one given twice, is refused (undefined 53).
+    let member = |m: &str| {
+        JSON_TYPES.replace(
+            r#"<Member name="M" typeRef="E"/>"#,
+            &format!(r#"<Member name="M" typeRef="E"{m}/>"#),
+        )
+    };
+    let r = |types: &str, rtype: &str, arg: &str| {
+        let types =
+            types.replace(r#"name="R""#, &format!(r#"name="T"{rtype}"#));
+        initial(&types, arg)
+    };
+    let agg = |m: Option<i64>, q: Option<&str>, k: Option<bool>| {
+        Some(Lit::Aggregate(vec![
+            m.map(|i| Lit::Int(Int::from(i))),
+            q.map(|s| Lit::Str(s.into())),
+            k.map(Lit::Bool),
+        ]))
+    };
+    assert_eq!(
+        r(JSON_TYPES, r#" initialValue='{"M": 1, "K": true}'"#, ""),
+        agg(Some(1), None, Some(true))
+    );
+    // A Member's own takes precedence over its type's JSON, and an
+    // argument's own over both for what it gives.
+    let with_m = member(r#" initialValue="5""#);
+    assert_eq!(
+        r(&with_m, r#" initialValue='{"M": 1, "Q": "ab"}'"#, ""),
+        agg(Some(5), Some("ab"), None)
+    );
+    assert_eq!(
+        r(
+            &with_m,
+            r#" initialValue='{"M": 1, "Q": "ab"}'"#,
+            r#" initialValue='{"M": 2, "K": false}'"#
+        ),
+        agg(Some(2), Some("ab"), Some(false))
+    );
+    for (json, why) in [
+        (
+            r#"{"M": 1, "X": 2}"#,
+            "aggregate type /Sat/T has no member 'X'; \
+          its members are M, Q, K",
+        ),
+        (r#"{"M": 1, "M": 2}"#, "member 'M' is given twice"),
+        (
+            r#"{"M": "1"}"#,
+            "member M: found a string where int type /Sat/E",
+        ),
+        (
+            "[1]",
+            "found an array where aggregate type /Sat/T takes an object",
+        ),
+    ] {
+        let types = JSON_TYPES.replace(r#"name="R""#, r#"name="T""#);
+        wrong(&go(&types, &format!(" initialValue='{json}'")), why, json);
+    }
+}

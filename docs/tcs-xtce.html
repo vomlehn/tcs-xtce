@@ -4249,7 +4249,7 @@ says (&quot;the first value in a container&quot;; <a class="reference external" 
 holds <tt class="docutils literal">HistVal</tt> twice, and the first decides whether <tt class="docutils literal">HistPrev</tt> is
 there and gives <tt class="docutils literal">HistData</tt>'s size.</dd>
 <dt>Initial values</dt>
-<dd>An <tt class="docutils literal">initialValue</tt> is the value a field starts with: the default of
+<dd><p class="first">An <tt class="docutils literal">initialValue</tt> is the value a field starts with: the default of
 the generated struct's or class's field in Rust, C (its <tt class="docutils literal">_init</tt>),
 C++ and Python, and the value a run-time codec <tt class="docutils literal">Store</tt> starts with, so
 <tt class="docutils literal">get</tt> gives it before anything is set or unpacked and <tt class="docutils literal">pack</tt>
@@ -4261,13 +4261,32 @@ valid value of its type. A string's may have C's simple escapes
 (<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
 <tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>),
-and the string must fit its field. Binary data is fitted to its fixed size: as the
-binary types' annotation says, &quot;extra bits are truncated from the MSB
-(leftmost)&quot;, and missing ones are zeros there. An <tt class="docutils literal">initialValue</tt> of
-an array or aggregate, which XTCE gives in JSON, or of binary data
-whose size varies, is unsupported. A field that an
-<tt class="docutils literal">IncludeCondition</tt> makes optional still starts absent. The demo's
-<tt class="docutils literal">Preset</tt> command has an argument of each kind with one.</dd>
+and the string must fit its field. Binary data is fitted to its fixed
+size: as the binary types' annotation says, &quot;extra bits are truncated
+from the MSB (leftmost)&quot;, and missing ones are zeros there.</p>
+<p>An array's or an aggregate's <tt class="docutils literal">initialValue</tt> is JSON, as XTCE 1.3
+gives it, such as <tt class="docutils literal">[1, 2, 3]</tt> or <tt class="docutils literal">{&quot;First&quot;: 1, &quot;Second&quot;: 7}</tt>,
+read strictly as RFC 8259 defines it (see <a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): a number
+for an integer, which may have no fraction or exponent, or a float;
+<tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt> for a boolean; and a string for a string (with
+JSON's escapes, not C's), for an enumeration's label, for binary
+data's hexadecimal digits and for a time in XTCE's form. An array's
+gives each of its elements; one of several dimensions is refused
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-dimensions:nested</span></tt> reads it as arrays
+inside arrays (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). An aggregate's may leave members out,
+which then start with their own; a name the aggregate hasn't, or one
+given twice, is refused. A <tt class="docutils literal">Member</tt>'s own <tt class="docutils literal">initialValue</tt> takes
+precedence over its aggregate type's JSON, and a parameter's or
+argument's own over both, for the members it gives. An array type's
+<tt class="docutils literal">initialValue</tt> makes its element type's ignored; without one, each
+element of a run-time codec <tt class="docutils literal">Store</tt>'s array starts with its element
+type's. A generated struct's or class's array starts empty unless it
+has an <tt class="docutils literal">initialValue</tt>. One of binary data or an array whose size
+varies is unsupported.</p>
+<p class="last">A field that an <tt class="docutils literal">IncludeCondition</tt> makes optional still starts
+absent. The demo's <tt class="docutils literal">Preset</tt> command has an argument of each kind
+with one.</p>
+</dd>
 <dt>Name references</dt>
 <dd><p class="first">Absolute (<tt class="docutils literal">/Root/Sub/name</tt>), relative (<tt class="docutils literal">Sub/name</tt>, <tt class="docutils literal"><span class="pre">../name</span></tt>),
 and unqualified names. An unqualified name is looked up from the
@@ -4350,8 +4369,8 @@ operators are defined on numbers only.</li>
 </dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
-in JSON; and one of binary data whose size varies.</li>
+<li>An <tt class="docutils literal">initialValue</tt> of binary data, or of an array, whose size
+varies.</li>
 <li>Locations from the next entry: where other values give the
 distance, for an entry whose size varies, and for one that is
 located from another.</li>
@@ -4834,6 +4853,26 @@ it. Its <tt class="docutils literal">Yamcs:EmbeddedTc</tt> form is still refused
 string, an array element, an aggregate member or a container's
 <tt class="docutils literal">BinaryEncoding</tt>.</p>
 </li>
+<li><p id="reading-undefined-53"><strong>How an array's or an aggregate's JSON</strong> <tt class="docutils literal">initialValue</tt> <strong>is
+read</strong> (<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>). tcs-xtce reads it strictly as RFC 8259
+defines JSON: no single quotes, trailing commas, comments or text
+after the value. Inside it, an integer is a JSON number without a
+fraction or exponent, a float any JSON number, a boolean <tt class="docutils literal">true</tt> or
+<tt class="docutils literal">false</tt>, and a string, an enumeration's label, binary data's
+hexadecimal digits and a time in XTCE's form are JSON strings, with
+JSON's escapes. An array's gives exactly one value for each element;
+one whose size varies is unsupported. An aggregate's may leave
+members out, which start with their own <tt class="docutils literal">initialValue</tt>, else their
+type's; a name the aggregate hasn't, or one given twice, is refused.
+Each member takes the first of these that gives it a value: the
+parameter's or argument's own JSON, the <tt class="docutils literal">Member</tt>'s own
+<tt class="docutils literal">initialValue</tt>, the aggregate type's JSON, the member type's
+<tt class="docutils literal">initialValue</tt>. Yamcs, the one implementation found that reads
+this JSON, agrees on missing and unknown members; it also takes a
+boolean as the strings <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, a number as an
+enumeration's label, and an array of any length, which tcs-xtce
+refuses.</p>
+</li>
 </ol>
 </div>
 <div class="section" id="containers-and-streams">
@@ -5064,6 +5103,14 @@ from <tt class="docutils literal">StartingIndex</tt>.</p>
 <li><p id="reading-ambiguous-8"><strong>Boolean values written in a document</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>). tcs-xtce
 accepts both <tt class="docutils literal">xs:boolean</tt>'s values and the type's <tt class="docutils literal">oneStringValue</tt>
 and <tt class="docutils literal">zeroStringValue</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="18">
+<li><p id="reading-ambiguous-18"><strong>How the JSON</strong> <tt class="docutils literal">initialValue</tt> <strong>of an array of several
+dimensions is laid out</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). By default, tcs-xtce
+refuses one as an issue. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-dimensions:nested</span></tt>
+reads it as Yamcs does: arrays inside arrays, the first dimension
+outermost, each with as many values as its dimension has.</p>
 </li>
 </ol>
 </div>
@@ -5879,6 +5926,17 @@ argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docu
 is rejected: worked out for an integer, and for a float held as
 an integer without a calibrator; a float encoding, which holds
 NaN, and a calibrated float always are.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">json-dimensions</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>The JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is
+rejected, as XTCE doesn't say whether it is arrays inside arrays
+or one array of every element (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">nested</tt></td>
+<td>It is arrays inside arrays, the first dimension outermost, as
+Yamcs reads it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

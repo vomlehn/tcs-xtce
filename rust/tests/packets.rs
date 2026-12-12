@@ -142,13 +142,18 @@ fn initial_values_are_the_defaults() {
     assert_eq!(p.preset_name, "ab\tc");
     assert!(p.preset_flag);
     assert_eq!(p.preset_tag, [0x00, 0xbe, 0xef]);
-    assert_eq!((p.preset_pair.first, p.preset_pair.second), (9, 5));
+    // An aggregate's and an array's are JSON: a Member's own takes
+    // precedence over its type's, and an argument's own over both.
+    assert_eq!((p.preset_pair.first, p.preset_pair.second), (9, 7));
+    assert_eq!((p.preset_pair_own.first, p.preset_pair_own.second), (9, 4));
+    assert_eq!(p.preset_list, [1, 2, 3]);
     let bytes = p.to_bytes().unwrap();
     assert_eq!(
         &bytes[7..],
         &[
             0x05, 0x06, 0x40, 0x20, 0x00, 0x00, 0x01, 0x00, 0x04, b'a', b'b',
-            0x09, b'c', 0x01, 0x00, 0xbe, 0xef, 0x09, 0x05
+            0x09, b'c', 0x01, 0x00, 0xbe, 0xef, 0x09, 0x07, 0x09, 0x04, 0x01,
+            0x02, 0x03
         ]
     );
 }

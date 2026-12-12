@@ -3949,13 +3949,33 @@ Initial values
    (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
    ``\0``), as XTCE says; other escapes are unsupported, unless
    ``--resolve-open string-escapes:c`` reads them (see `undefined 23`_),
-   and the string must fit its field. Binary data is fitted to its fixed size: as the
-   binary types' annotation says, "extra bits are truncated from the MSB
-   (leftmost)", and missing ones are zeros there. An ``initialValue`` of
-   an array or aggregate, which XTCE gives in JSON, or of binary data
-   whose size varies, is unsupported. A field that an
-   ``IncludeCondition`` makes optional still starts absent. The demo's
-   ``Preset`` command has an argument of each kind with one.
+   and the string must fit its field. Binary data is fitted to its fixed
+   size: as the binary types' annotation says, "extra bits are truncated
+   from the MSB (leftmost)", and missing ones are zeros there.
+
+   An array's or an aggregate's ``initialValue`` is JSON, as XTCE 1.3
+   gives it, such as ``[1, 2, 3]`` or ``{"First": 1, "Second": 7}``,
+   read strictly as RFC 8259 defines it (see `undefined 53`_): a number
+   for an integer, which may have no fraction or exponent, or a float;
+   ``true`` or ``false`` for a boolean; and a string for a string (with
+   JSON's escapes, not C's), for an enumeration's label, for binary
+   data's hexadecimal digits and for a time in XTCE's form. An array's
+   gives each of its elements; one of several dimensions is refused
+   unless ``--resolve-open json-dimensions:nested`` reads it as arrays
+   inside arrays (`ambiguous 18`_). An aggregate's may leave members out,
+   which then start with their own; a name the aggregate hasn't, or one
+   given twice, is refused. A ``Member``'s own ``initialValue`` takes
+   precedence over its aggregate type's JSON, and a parameter's or
+   argument's own over both, for the members it gives. An array type's
+   ``initialValue`` makes its element type's ignored; without one, each
+   element of a run-time codec ``Store``'s array starts with its element
+   type's. A generated struct's or class's array starts empty unless it
+   has an ``initialValue``. One of binary data or an array whose size
+   varies is unsupported.
+
+   A field that an ``IncludeCondition`` makes optional still starts
+   absent. The demo's ``Preset`` command has an argument of each kind
+   with one.
 
 Name references
    Absolute (``/Root/Sub/name``), relative (``Sub/name``, ``../name``),
@@ -4042,8 +4062,8 @@ Medium priority
      operators are defined on numbers only.
 
 Low priority
-   * An ``initialValue`` of an array or an aggregate, which XTCE gives
-     in JSON; and one of binary data whose size varies.
+   * An ``initialValue`` of binary data, or of an array, whose size
+     varies.
    * Locations from the next entry: where other values give the
      distance, for an entry whose size varies, and for one that is
      located from another.
@@ -4549,6 +4569,27 @@ Types and encodings
     it. Its ``Yamcs:EmbeddedTc`` form is still refused, as is ``-1`` on a
     string, an array element, an aggregate member or a container's
     ``BinaryEncoding``.
+53. .. _reading-undefined-53:
+
+    **How an array's or an aggregate's JSON** ``initialValue`` **is
+    read** (`undefined 53`_). tcs-xtce reads it strictly as RFC 8259
+    defines JSON: no single quotes, trailing commas, comments or text
+    after the value. Inside it, an integer is a JSON number without a
+    fraction or exponent, a float any JSON number, a boolean ``true`` or
+    ``false``, and a string, an enumeration's label, binary data's
+    hexadecimal digits and a time in XTCE's form are JSON strings, with
+    JSON's escapes. An array's gives exactly one value for each element;
+    one whose size varies is unsupported. An aggregate's may leave
+    members out, which start with their own ``initialValue``, else their
+    type's; a name the aggregate hasn't, or one given twice, is refused.
+    Each member takes the first of these that gives it a value: the
+    parameter's or argument's own JSON, the ``Member``'s own
+    ``initialValue``, the aggregate type's JSON, the member type's
+    ``initialValue``. Yamcs, the one implementation found that reads
+    this JSON, agrees on missing and unknown members; it also takes a
+    boolean as the strings ``True`` and ``False``, a number as an
+    enumeration's label, and an array of any length, which tcs-xtce
+    refuses.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -4812,6 +4853,14 @@ Types and encodings
    **Boolean values written in a document** (`ambiguous 8`_). tcs-xtce
    accepts both ``xs:boolean``'s values and the type's ``oneStringValue``
    and ``zeroStringValue``.
+
+18. .. _reading-ambiguous-18:
+
+    **How the JSON** ``initialValue`` **of an array of several
+    dimensions is laid out** (`ambiguous 18`_). By default, tcs-xtce
+    refuses one as an issue. ``--resolve-open json-dimensions:nested``
+    reads it as Yamcs does: arrays inside arrays, the first dimension
+    outermost, each with as many values as its dimension has.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5412,6 +5461,7 @@ Alarms, algorithms and names
 .. _undefined 39: xtce-issues.html#undefined-39
 .. _undefined 51: xtce-issues.html#undefined-51
 .. _undefined 52: xtce-issues.html#undefined-52
+.. _undefined 53: xtce-issues.html#undefined-53
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -5440,6 +5490,7 @@ Alarms, algorithms and names
 .. _ambiguous 15: xtce-issues.html#ambiguous-15
 .. _ambiguous 16: xtce-issues.html#ambiguous-16
 .. _ambiguous 17: xtce-issues.html#ambiguous-17
+.. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -5791,6 +5842,15 @@ The issues, each with its resolutions, the default first:
        is rejected: worked out for an integer, and for a float held as
        an integer without a calibrator; a float encoding, which holds
        NaN, and a calibrated float always are.
+   * - ``json-dimensions``
+     - ``reject``
+     - The JSON ``initialValue`` of an array of several dimensions is
+       rejected, as XTCE doesn't say whether it is arrays inside arrays
+       or one array of every element (`ambiguous 18`_).
+   * -
+     - ``nested``
+     - It is arrays inside arrays, the first dimension outermost, as
+       Yamcs reads it.
    * - ``size-range``
      - ``reject``
      - A string type's ``SizeRangeInCharacters`` is rejected, as XTCE's

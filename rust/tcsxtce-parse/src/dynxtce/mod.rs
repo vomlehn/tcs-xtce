@@ -1278,7 +1278,7 @@ fn no_largest(vt: &VType) -> bool {
 /// * `path`    - The path of the value.
 /// * `steps`   - The steps to it from the parameter or argument.
 /// * `vt`      - Its type.
-/// * `initial` - The value it starts with, for a scalar, if it has one.
+/// * `initial` - The value it starts with, if it has one.
 /// * `all`     - Whether to name the members a repeated container's copy
 ///               is fixed at too, which have no slots, as errors do.
 /// * `out`     - Where the slots go.
@@ -1311,7 +1311,16 @@ fn expand(
                 st.push(Step::Name(m.name.clone()));
                 p.push_str(&format!(".{}", m.name));
                 let from = out.len();
-                expand(&p, &st, &m.vtype, m.initial.as_ref(), all, out)?;
+                // The aggregate's own value gives the member's, where it
+                // gives one; it holds each member's, the member's own
+                // where the JSON leaves it out.
+                let mi = match initial {
+                    Some(Lit::Aggregate(v)) => {
+                        v.get(i).and_then(Option::as_ref)
+                    }
+                    _ => m.initial.as_ref(),
+                };
+                expand(&p, &st, &m.vtype, mi, all, out)?;
                 // The first member of its name answers to it alone too.
                 if !m.copy.is_empty()
                     && !a.members[..i].iter().any(|o| o.name == m.name)
@@ -1340,7 +1349,13 @@ fn expand(
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));
                 }
-                expand(&p, &st, &a.elem, None, all, out)?;
+                // An array's own value gives each element's, else the
+                // element type's does.
+                let ei = match initial {
+                    Some(Lit::Array(v)) => v.get(place),
+                    _ => a.elem.initial.as_ref(),
+                };
+                expand(&p, &st, &a.elem, ei, all, out)?;
             }
             Ok(())
         }

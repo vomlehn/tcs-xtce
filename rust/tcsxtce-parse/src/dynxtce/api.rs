@@ -1948,6 +1948,9 @@ impl Mission {
                 Lit::Bool(b) => Datum::Bool(*b),
                 Lit::Str(s) => Datum::Str(s),
                 Lit::Bytes(b) => Datum::Binary(b),
+                Lit::Array(_) | Lit::Aggregate(_) => {
+                    unreachable!("a slot is a scalar's, given its own value")
+                }
             };
             let slot = SlotId {
                 mission: self.id,
