@@ -544,16 +544,18 @@ fn commanding_behaviour_is_ignored_with_a_warning() {
         r#"<MetaCommandSet><MetaCommand name="Go">
              <CommandContainer name="GoC"><EntryList/></CommandContainer>
              <DefaultSignificance consequenceLevel="vital"/>
+             <Interlock/>
            </MetaCommand>
            <MetaCommandRef>Go</MetaCommandRef></MetaCommandSet>"#,
     )
     .as_bytes()])
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
+    // A significance is reported as data, not ignored.
     assert_eq!(
         m.warnings(),
         [
-            "meta-command /Sat/Go: its DefaultSignificance is ignored",
+            "meta-command /Sat/Go: its Interlock is ignored",
             "SpaceSystem /Sat: MetaCommandRef Go is ignored",
         ]
     );

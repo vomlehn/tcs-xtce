@@ -1,0 +1,556 @@
+//! A meta-command's verifiers and significances, reported as data by the
+//! run-time codec.
+
+use tcsxtce_parse::dynxtce::{
+    Condition, Mission, NodeId, Operand, Options, ParamRef, Percent, Window,
+};
+use tcsxtce_parse::resolve::Resolutions;
+
+/// Makes a document: SpaceSystem `Sat`, with telemetry parameters `T`
+/// (an integer), `F` (a float), `On` (a boolean) and `Mode` (an
+/// enumeration), a container `Ack`, and an abstract meta-command `Base`;
+/// and SpaceSystem `Sat/Sub`, with a meta-command `Cmd` that extends it.
+///
+/// # Arguments
+///
+/// * `base` - What `Base` gives after its CommandContainer: its
+///            significances and VerifierSet.
+/// * `cmd`  - What `Cmd` gives after its CommandContainer.
+///
+/// # Returns
+///
+/// The document's XML.
+fn doc(base: &str, cmd: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+      <FloatParameterType name="F32">
+        <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
+      <BooleanParameterType name="Flag">
+        <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
+      <EnumeratedParameterType name="ModeType">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="Off"/>
+          <Enumeration value="1" label="On"/>
+        </EnumerationList></EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="T" parameterTypeRef="U8"/>
+      <Parameter name="F" parameterTypeRef="F32"/>
+      <Parameter name="On" parameterTypeRef="Flag"/>
+      <Parameter name="Mode" parameterTypeRef="ModeType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Ack"><EntryList>
+        <ParameterRefEntry parameterRef="T"/>
+      </EntryList></SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Base" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="A8"/>
+        </ArgumentList>
+        <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+        {base}
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+  <SpaceSystem name="Sub">
+    <CommandMetaData>
+      <MetaCommandSet>
+        <MetaCommand name="Cmd">
+          <BaseMetaCommand metaCommandRef="/Sat/Base"/>
+          <CommandContainer name="CmdC"><EntryList/>
+            <BaseContainer containerRef="/Sat/BaseC"/>
+          </CommandContainer>
+          {cmd}
+        </MetaCommand>
+      </MetaCommandSet>
+    </CommandMetaData>
+  </SpaceSystem>
+</SpaceSystem>
+"#
+    )
+}
+
+/// Makes a VerifierSet.
+///
+/// # Arguments
+///
+/// * `inner` - Its verifiers.
+///
+/// # Returns
+///
+/// The XML.
+fn set(inner: &str) -> String {
+    format!("<VerifierSet>{inner}</VerifierSet>")
+}
+
+/// Makes a verifier of a stage that passes when `T` equals a value.
+///
+/// # Arguments
+///
+/// * `stage` - The element's name without `Verifier`.
+/// * `name`  - Its name.
+/// * `value` - The value of `T` that passes it.
+///
+/// # Returns
+///
+/// The XML.
+fn simple(stage: &str, name: &str, value: u8) -> String {
+    format!(
+        r#"<{stage}Verifier name="{name}">
+          <Comparison parameterRef="/Sat/T" value="{value}"/>
+          <CheckWindow timeToStopChecking="PT10S"/></{stage}Verifier>"#
+    )
+}
+
+/// Reads a document, resolving open issues as given.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+///
+/// # Returns
+///
+/// The mission, and `Cmd`'s handle.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
+fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
+    let opts = Options {
+        resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
+        ..Options::default()
+    };
+    let m = Mission::read_from_opts([text.as_bytes()], &opts)
+        .map_err(|e| e.to_string())?;
+    let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
+    Ok((m, cmd))
+}
+
+/// Gives the stage and name of each of `Cmd`'s verifiers.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cmd` - `Cmd`'s handle.
+///
+/// # Returns
+///
+/// `stage:name` of each.
+fn names(m: &Mission, cmd: NodeId) -> Vec<String> {
+    m.verifiers(cmd)
+        .iter()
+        .map(|v| format!("{}:{}", v.stage, v.name))
+        .collect()
+}
+
+/// A reference to a parameter of `Sat`, read calibrated.
+///
+/// # Arguments
+///
+/// * `name` - The parameter's name.
+///
+/// # Returns
+///
+/// The reference.
+fn p(name: &str) -> ParamRef {
+    ParamRef {
+        parameter: format!("/Sat/{name}"),
+        path: String::new(),
+        instance: 0,
+        calibrated: true,
+    }
+}
+
+#[test]
+fn each_kind_of_verifier_is_reported_as_data() {
+    let verifiers = set(r#"
+      <AcceptedVerifier>
+        <ContainerRef containerRef="/Sat/Ack"/>
+        <CheckWindow timeToStartChecking="PT1S" timeToStopChecking="PT5S"
+                     timeWindowIsRelativeTo="timeLastVerifierPassed"/>
+      </AcceptedVerifier>
+      <ExecutionVerifier name="Going">
+        <ParameterValueChange><ParameterRef parameterRef="/Sat/F"/>
+          <Change value="2.5"/></ParameterValueChange>
+        <CheckWindow timeToStopChecking="PT1M"/>
+        <PercentComplete><DynamicValue>
+          <ParameterInstanceRef parameterRef="/Sat/T"/>
+          <LinearAdjustment slope="0.5"/></DynamicValue></PercentComplete>
+      </ExecutionVerifier>
+      <CompleteVerifier name="Done">
+        <BooleanExpression><ORedConditions>
+          <Condition><ParameterInstanceRef parameterRef="/Sat/Mode"/>
+            <ComparisonOperator>==</ComparisonOperator>
+            <Value>On</Value></Condition>
+          <ANDedConditions>
+            <Condition><ParameterInstanceRef parameterRef="/Sat/T"
+                instance="-1" useCalibratedValue="false"/>
+              <ComparisonOperator>&lt;</ComparisonOperator>
+              <ParameterInstanceRef parameterRef="/Sat/F"/></Condition>
+            <Condition><ParameterInstanceRef parameterRef="/Sat/On"/>
+              <ComparisonOperator>!=</ComparisonOperator>
+              <Value>false</Value></Condition>
+          </ANDedConditions>
+        </ORedConditions></BooleanExpression>
+        <CheckWindowAlgorithms>
+          <StartCheck name="StartAt"/><StopTime name="StopAt"/>
+        </CheckWindowAlgorithms>
+        <ArgumentRestrictionList>
+          <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+        </ArgumentRestrictionList>
+        <ReturnParmRef parameterRef="/Sat/T"/>
+      </CompleteVerifier>
+      <FailedVerifier>
+        <ComparisonList>
+          <Comparison parameterRef="/Sat/T" value="9"
+                      comparisonOperator="&gt;="/>
+        </ComparisonList>
+        <CheckWindow timeToStopChecking="PT2S"/>
+      </FailedVerifier>"#);
+    let (m, cmd) = read(&doc("", &verifiers), &[]).unwrap();
+    let v = m.verifiers(cmd);
+    assert_eq!(
+        names(&m, cmd),
+        ["Accepted:", "Execution:Going", "Complete:Done", "Failed:"]
+    );
+    assert!(v.iter().all(|v| v.by == "/Sat/Sub/Cmd"));
+    assert_eq!(v[0].condition, Condition::Container("/Sat/Ack".into()));
+    assert_eq!(
+        v[0].window,
+        Window::Times {
+            start: Some("PT1S".into()),
+            stop: "PT5S".into(),
+            relative_to: "timeLastVerifierPassed".into(),
+        }
+    );
+    assert_eq!(
+        v[1].condition,
+        Condition::Change {
+            parameter: p("F"),
+            delta: 2.5
+        }
+    );
+    assert_eq!(
+        v[1].percent,
+        Some(Percent::Parameter {
+            parameter: p("T"),
+            slope: 0.5,
+            intercept: 0.0
+        })
+    );
+    let raw_previous = ParamRef {
+        instance: -1,
+        calibrated: false,
+        ..p("T")
+    };
+    assert_eq!(
+        v[2].condition,
+        Condition::Any(vec![
+            Condition::Compare {
+                left: p("Mode"),
+                op: "==".into(),
+                right: Operand::Value("On".into()),
+            },
+            Condition::All(vec![
+                Condition::Compare {
+                    left: raw_previous,
+                    op: "<".into(),
+                    right: Operand::Parameter(p("F")),
+                },
+                Condition::Compare {
+                    left: p("On"),
+                    op: "!=".into(),
+                    right: Operand::Value("false".into()),
+                },
+            ]),
+        ])
+    );
+    assert_eq!(
+        v[2].window,
+        Window::Algorithms {
+            start: "StartAt".into(),
+            stop: "StopAt".into()
+        }
+    );
+    assert_eq!(v[2].arguments, [("Op".to_string(), "3".to_string())]);
+    assert_eq!(v[2].returns, Some(p("T")));
+    assert_eq!(
+        v[3].condition,
+        Condition::All(vec![Condition::Compare {
+            left: p("T"),
+            op: ">=".into(),
+            right: Operand::Value("9".into()),
+        }])
+    );
+}
+
+#[test]
+fn a_verifier_of_one_stage_replaces_its_bases() {
+    let base = set(&simple("Accepted", "Old", 1));
+    let cmd = set(&simple("Accepted", "New", 2));
+    let (m, c) = read(&doc(&base, &cmd), &[]).unwrap();
+    assert_eq!(names(&m, c), ["Accepted:New"]);
+    // Stages only one of them gives are kept, in the schema's order.
+    let base = set(&simple("Failed", "F", 1));
+    let cmd = set(&simple("Queued", "Q", 2));
+    let (m, c) = read(&doc(&base, &cmd), &[]).unwrap();
+    assert_eq!(names(&m, c), ["Queued:Q", "Failed:F"]);
+    assert_eq!(m.verifiers(c)[1].by, "/Sat/Base");
+}
+
+#[test]
+fn complete_verifiers_of_both_are_refused_unless_read_on_request() {
+    let base = set(&format!(
+        "{}{}",
+        simple("Complete", "A", 1),
+        simple("Complete", "Shared", 2)
+    ));
+    let cmd = set(&format!(
+        "{}{}",
+        simple("Complete", "Shared", 3),
+        simple("Complete", "B", 4)
+    ));
+    let text = doc(&base, &cmd);
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("both give Complete verifiers"), "{e}");
+    assert!(e.contains("verifier-inheritance"), "{e}");
+    let order = |r: &str| {
+        let (m, c) = read(&text, &[r]).unwrap();
+        names(&m, c)
+    };
+    // The base's, then its own.
+    let appended = [
+        "Complete:A",
+        "Complete:Shared",
+        "Complete:Shared",
+        "Complete:B",
+    ];
+    assert_eq!(order("verifier-inheritance:schema"), appended);
+    assert_eq!(order("verifier-inheritance:specification"), appended);
+    // Its own first; the base's of the same name is overridden.
+    assert_eq!(
+        order("verifier-inheritance:green-book"),
+        ["Complete:Shared", "Complete:B", "Complete:A"]
+    );
+}
+
+#[test]
+fn execution_verifiers_of_both_follow_the_reading() {
+    let base = set(&simple("Execution", "A", 1));
+    let cmd = set(&simple("Execution", "B", 2));
+    let text = doc(&base, &cmd);
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("both give Execution verifiers"), "{e}");
+    let order = |r: &str| {
+        let (m, c) = read(&text, &[r]).unwrap();
+        names(&m, c)
+    };
+    assert_eq!(
+        order("verifier-inheritance:schema"),
+        ["Execution:A", "Execution:B"]
+    );
+    assert_eq!(order("verifier-inheritance:specification"), ["Execution:B"]);
+    assert_eq!(order("verifier-inheritance:green-book"), ["Execution:B"]);
+}
+
+#[test]
+fn significances_are_listed_along_the_chain_its_own_first() {
+    let base = r#"<DefaultSignificance consequenceLevel="vital"
+        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
+    let cmd = r#"<DefaultSignificance reasonForWarning="own"/>
+      <ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
+        </ContextMatch>
+        <Significance consequenceLevel="critical"/>
+      </ContextSignificance></ContextSignificanceList>"#;
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let s = m.significance(c);
+    let seen: Vec<(&str, &str, &str, &str, bool)> = s
+        .iter()
+        .map(|s| {
+            (
+                s.by.as_str(),
+                s.level.as_str(),
+                s.reason.as_str(),
+                s.at_risk.as_str(),
+                s.context.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub", false),
+            ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub", true),
+            ("/Sat/Base", "vital", "base", "/Sat", false),
+        ]
+    );
+    assert_eq!(
+        s[1].context,
+        Some(Condition::Compare {
+            left: p("T"),
+            op: "==".into(),
+            right: Operand::Value("4".into()),
+        })
+    );
+    assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    // Without its own, the nearest base's is the default.
+    let (m, c) = read(&doc(base, ""), &[]).unwrap();
+    assert_eq!(m.default_significance(c).unwrap().reason, "base");
+}
+
+#[test]
+fn an_inherited_space_system_at_risk_is_read_on_request() {
+    // Base is in /Sat, Cmd in /Sat/Sub: which is "the current
+    // SpaceSystem" for Base's Significance, as Cmd inherits it?
+    let base = r#"<DefaultSignificance consequenceLevel="vital"/>"#;
+    let text = doc(base, "");
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("undefined 54"), "{e}");
+    assert!(e.contains("space-system-at-risk"), "{e}");
+    let at = |r: &str| {
+        let (m, c) = read(&text, &[r]).unwrap();
+        m.significance(c)[0].at_risk.clone()
+    };
+    assert_eq!(at("space-system-at-risk:defining"), "/Sat");
+    assert_eq!(at("space-system-at-risk:issuing"), "/Sat/Sub");
+}
+
+#[test]
+fn values_and_names_are_checked() {
+    let bad = |verifier: &str, says: &str| {
+        let e = read(&doc("", &set(verifier)), &[]).err().unwrap();
+        assert!(e.contains(says), "{e}");
+    };
+    bad(
+        &simple("Accepted", "A", 1).replace("/Sat/T", "/Sat/Nope"),
+        "Nope",
+    );
+    bad(
+        &simple("Accepted", "A", 1).replace("value=\"1\"", "value=\"256\""),
+        "256",
+    );
+    bad(
+        &simple("Accepted", "A", 1).replace("PT10S", "10 seconds"),
+        "xs:duration",
+    );
+    bad(
+        &simple("Accepted", "A", 1).replace(
+            "parameterRef=\"/Sat/T\"",
+            "parameterRef=\"/Sat/T\" instance=\"1\"",
+        ),
+        "yet to come",
+    );
+    bad(
+        r#"<AcceptedVerifier><ContainerRef containerRef="Nope"/>
+          <CheckWindow timeToStopChecking="PT1S"/></AcceptedVerifier>"#,
+        "Nope",
+    );
+    bad(
+        &simple("Complete", "A", 1).replace(
+            "</CompleteVerifier>",
+            r#"<ArgumentRestrictionList><ArgumentAssignment
+               argumentName="Nope" argumentValue="1"/>
+               </ArgumentRestrictionList></CompleteVerifier>"#,
+        ),
+        "Nope",
+    );
+    bad(
+        r#"<ExecutionVerifier><ParameterValueChange>
+          <ParameterRef parameterRef="/Sat/On"/><Change value="1"/>
+          </ParameterValueChange><CheckWindow timeToStopChecking="PT1S"/>
+          </ExecutionVerifier>"#,
+        "a number is needed",
+    );
+    let e = read(
+        &doc("", r#"<DefaultSignificance spaceSystemAtRisk="Nope"/>"#),
+        &[],
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("Nope"), "{e}");
+}
+
+#[test]
+fn the_bridges_fixture_reads_as_they_expect() {
+    // tests/mission/commanding.xtce, which the C, C++ and Python tests of
+    // the bridges read.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/mission/commanding.xtce"
+    );
+    let text = std::fs::read_to_string(path).unwrap();
+    let (m, cmd) = read(&text, &[]).unwrap();
+    assert_eq!(
+        names(&m, cmd),
+        [
+            "Accepted:",
+            "Execution:Going",
+            "Execution:Half",
+            "Complete:Done",
+            "Failed:"
+        ]
+    );
+    let v = m.verifiers(cmd);
+    assert_eq!(v[2].condition, Condition::Algorithm("Halfway".into()));
+    assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
+    assert_eq!(m.significance(cmd).len(), 3);
+    assert_eq!(m.default_significance(cmd).unwrap().reason, "own");
+}
+
+#[test]
+fn yamcs_system_parameters_are_names_on_request() {
+    // `/yamcs/cmd/arg/Op` is how Yamcs publishes a command's argument as
+    // a parameter; XTCE defines no such parameter.
+    let verifier = simple("Accepted", "A", 1).replace(
+        r#"parameterRef="/Sat/T" value="1""#,
+        r#"parameterRef="/yamcs/cmd/arg/Op" value="anything""#,
+    );
+    let text = doc("", &set(&verifier));
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("/yamcs/cmd/arg/Op"), "{e}");
+    let mut resolve = Resolutions::default();
+    resolve
+        .match_implementations(["system-parameters:yamcs"])
+        .unwrap();
+    let opts = Options {
+        resolve,
+        ..Options::default()
+    };
+    let m = Mission::read_from_opts([text.as_bytes()], &opts).unwrap();
+    let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
+    assert_eq!(
+        m.verifiers(cmd)[0].condition,
+        Condition::Compare {
+            left: ParamRef {
+                parameter: "/yamcs/cmd/arg/Op".into(),
+                ..p("T")
+            },
+            op: "==".into(),
+            right: Operand::Value("anything".into()),
+        }
+    );
+    // A name outside /yamcs/ is still unresolved.
+    let other = simple("Accepted", "A", 1).replace("/Sat/T", "/Sat/Nope");
+    let e = Mission::read_from_opts([doc("", &set(&other)).as_bytes()], &opts)
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(e.contains("Nope"), "{e}");
+}

@@ -2791,6 +2791,150 @@ value_record!(
     [key, name, expr, hook, inputs, index]
 );
 
+// --- commanding data ------------------------------------------------------
+
+/// A parameter that a verifier's or a significance's condition reads, as
+/// the document names it: reported, not evaluated.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParamRef {
+    /// The parameter's qualified name.
+    pub parameter: String,
+    /// The members and indexes after its name, as `.Member[2]`, or empty
+    /// for the whole value.
+    pub path: String,
+    /// Which instance: 0 the latest, -1 the one before, and so on.
+    pub instance: i64,
+    /// Whether its calibrated value is read, rather than its raw value.
+    pub calibrated: bool,
+}
+
+/// What a comparison compares its parameter with.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Operand {
+    /// A value, as written, checked to be one of the parameter's type
+    /// (of its raw value, when the raw value is compared).
+    Value(String),
+    /// Another parameter's value.
+    Parameter(ParamRef),
+}
+
+/// A condition that a verifier or a context significance gives, as data:
+/// tcs-xtce reports it and doesn't evaluate it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Condition {
+    /// A parameter compared with a value or another parameter, by one of
+    /// `==`, `!=`, `<`, `<=`, `>` and `>=`.
+    Compare {
+        /// The parameter compared.
+        left: ParamRef,
+        /// The operator.
+        op: String,
+        /// What it is compared with.
+        right: Operand,
+    },
+    /// Holds when all of its conditions do (a ComparisonList, or
+    /// ANDedConditions).
+    All(Vec<Condition>),
+    /// Holds when any of its conditions does (ORedConditions).
+    Any(Vec<Condition>),
+    /// A verifier's ContainerRef: the container's qualified name. Whether
+    /// its arrival passes the verifier or starts its check is left to the
+    /// application (contradictory 68).
+    Container(String),
+    /// A verifier's ParameterValueChange: the parameter, and the change
+    /// in its value that passes the verifier.
+    Change {
+        /// The parameter.
+        parameter: ParamRef,
+        /// The change.
+        delta: f64,
+    },
+    /// A CustomAlgorithm: its name, which the application evaluates.
+    Algorithm(String),
+}
+
+/// When a verifier checks its condition.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Window {
+    /// A CheckWindow: durations as written (xs:duration), checked.
+    Times {
+        /// When checking starts, if given.
+        start: Option<String>,
+        /// When checking stops.
+        stop: String,
+        /// What the times count from: `commandRelease` or
+        /// `timeLastVerifierPassed`.
+        relative_to: String,
+    },
+    /// CheckWindowAlgorithms: the names of the algorithms that give when
+    /// checking starts and when it stops.
+    Algorithms {
+        /// The start's algorithm.
+        start: String,
+        /// The stop's algorithm.
+        stop: String,
+    },
+}
+
+/// How far an execution verifier says a command has got.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Percent {
+    /// A fixed percentage.
+    Fixed(f64),
+    /// A parameter's value, times `slope`, plus `intercept`.
+    Parameter {
+        /// The parameter.
+        parameter: ParamRef,
+        /// The slope, 1 when not given.
+        slope: f64,
+        /// The intercept, 0 when not given.
+        intercept: f64,
+    },
+}
+
+/// One verifier of a meta-command, as data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Verifier {
+    /// Its stage, the element's name without `Verifier`:
+    /// `TransferredToRange`, `SentFromRange`, `Received`, `Accepted`,
+    /// `Queued`, `Execution`, `Complete` or `Failed`.
+    pub stage: String,
+    /// Its name, or empty.
+    pub name: String,
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// What passes it.
+    pub condition: Condition,
+    /// When it is checked.
+    pub window: Window,
+    /// Its ArgumentRestrictionList: the argument values for which it
+    /// applies, as (argument, value as written); empty for every value.
+    pub arguments: Vec<(String, String)>,
+    /// A complete verifier's ReturnParmRef: the parameter that gives
+    /// what the command returns.
+    pub returns: Option<ParamRef>,
+    /// An execution verifier's PercentComplete.
+    pub percent: Option<Percent>,
+}
+
+/// One significance of a meta-command, as data: its DefaultSignificance or
+/// one of its ContextSignificances.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Significance {
+    /// The qualified name of the meta-command that gives it.
+    pub by: String,
+    /// The context in which it holds, or None for a default.
+    pub context: Option<Condition>,
+    /// Its reasonForWarning, or empty.
+    pub reason: String,
+    /// Its consequenceLevel, as the schema names it: `normal` (when not
+    /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
+    /// meaning is attached to it (contradictory 63).
+    pub level: String,
+    /// The qualified name of the SpaceSystem at risk.
+    pub at_risk: String,
+}
+
 /// A sequence container or meta-command, with its inheritance links.
 #[derive(Debug, Default)]
 pub struct Node {
@@ -2845,6 +2989,14 @@ pub struct Node {
     pub algorithms: Vec<Algorithm>,
     /// The hooks decoding or encoding it calls.
     pub hooks: Vec<Shared<Hook>>,
+    /// A meta-command's significances: its own, then each base's in
+    /// turn, each marked with the meta-command that gives it. Not part
+    /// of the canonical text.
+    pub significance: Vec<Significance>,
+    /// A meta-command's verifiers, its bases' combined with its own as
+    /// `--resolve-open verifier-inheritance` reads them. Not part of the
+    /// canonical text.
+    pub verifiers: Vec<Verifier>,
     /// While compiling: whether it is being built, to find loops.
     pub building: bool,
 }

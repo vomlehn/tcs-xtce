@@ -1,0 +1,1102 @@
+//! A meta-command's verifiers and significances, read as data: what the
+//! document gives, with its names resolved and its values checked, for
+//! the application to evaluate. tcs-xtce evaluates none of it.
+
+use std::sync::Arc;
+
+use crate::generated as x;
+use crate::pyfmt::repr;
+
+use super::criteria::{
+    literal, raw_form, raw_literal, walk_members, xs_duration, CritRef,
+    ValueRules,
+};
+use super::types::member_path;
+use super::{prefixed, qname, Compiler, TypeTable};
+use crate::model::{
+    invalid, unsupported, Condition, Key, Operand, ParamRef, Percent, Result,
+    Significance, VType, Verifier, Window,
+};
+
+/// What a verifier's condition is, whatever its stage's element.
+enum CondView<'b> {
+    /// A ComparisonList.
+    List(&'b x::ComparisonListType),
+    /// A ContainerRef.
+    Container(&'b x::ContainerRefType),
+    /// A ParameterValueChange.
+    Change(&'b x::ParameterValueChangeType),
+    /// A CustomAlgorithm.
+    Custom(&'b x::InputAlgorithmType),
+    /// A BooleanExpression.
+    Boolean(&'b x::BooleanExpressionType),
+    /// A Comparison.
+    Comparison(&'b x::ComparisonType),
+}
+
+/// When a verifier is checked, whatever its stage's element.
+enum WindowView<'b> {
+    /// A CheckWindow.
+    Times(&'b x::CheckWindowType),
+    /// CheckWindowAlgorithms.
+    Algorithms(&'b x::CheckWindowAlgorithmsType),
+}
+
+/// One verifier of a VerifierSet, whatever its stage's element.
+struct VerifierView<'b> {
+    /// Its stage, as [`Verifier::stage`] names it.
+    stage: &'static str,
+    /// Its name, if it has one.
+    name: Option<&'b String>,
+    /// Its condition.
+    cond: CondView<'b>,
+    /// Its window.
+    window: WindowView<'b>,
+    /// Its ArgumentRestrictionList.
+    args: Option<&'b x::ArgumentAssignmentListType>,
+    /// A complete verifier's ReturnParmRef.
+    returns: Option<&'b x::ParameterRefType>,
+    /// An execution verifier's PercentComplete.
+    percent: Option<&'b x::PercentCompleteType>,
+}
+
+/// Views a verifier of one stage, whose element has choice types of its
+/// own with the same variants as every other stage's.
+macro_rules! view {
+    (
+        $v:expr,
+        $stage:literal,
+        $c1:ident,
+        $c2:ident,
+        $ret:expr,
+        $pct:expr $(,)?
+    ) => {{
+        let v = $v;
+        VerifierView {
+            stage: $stage,
+            name: v.name.as_ref(),
+            cond: match &v.choice1 {
+                x::$c1::ComparisonList(c) => CondView::List(c),
+                x::$c1::ContainerRef(c) => CondView::Container(c),
+                x::$c1::ParameterValueChange(c) => CondView::Change(c),
+                x::$c1::CustomAlgorithm(c) => CondView::Custom(c),
+                x::$c1::BooleanExpression(c) => CondView::Boolean(c),
+                x::$c1::Comparison(c) => CondView::Comparison(c),
+            },
+            window: match &v.choice2 {
+                x::$c2::CheckWindow(w) => WindowView::Times(w),
+                x::$c2::CheckWindowAlgorithms(w) => WindowView::Algorithms(w),
+            },
+            args: v.argument_restriction_list.as_ref(),
+            returns: $ret,
+            percent: $pct,
+        }
+    }};
+}
+
+/// Lists the verifiers of a VerifierSet in the schema's order of stages.
+///
+/// # Arguments
+///
+/// * `set` - The VerifierSet.
+///
+/// # Returns
+///
+/// A view of each.
+fn views(set: &x::VerifierSetType) -> Vec<VerifierView<'_>> {
+    let mut out = Vec::new();
+    if let Some(v) = &set.transferred_to_range_verifier {
+        out.push(view!(
+            v,
+            "TransferredToRange",
+            TransferredToRangeVerifierChoice1,
+            TransferredToRangeVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    if let Some(v) = &set.sent_from_range_verifier {
+        out.push(view!(
+            v,
+            "SentFromRange",
+            SentFromRangeVerifierChoice1,
+            SentFromRangeVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    if let Some(v) = &set.received_verifier {
+        out.push(view!(
+            v,
+            "Received",
+            ReceivedVerifierChoice1,
+            ReceivedVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    if let Some(v) = &set.accepted_verifier {
+        out.push(view!(
+            v,
+            "Accepted",
+            AcceptedVerifierChoice1,
+            AcceptedVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    if let Some(v) = &set.queued_verifier {
+        out.push(view!(
+            v,
+            "Queued",
+            QueuedVerifierChoice1,
+            QueuedVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    for v in &set.execution_verifier {
+        out.push(view!(
+            v,
+            "Execution",
+            ExecutionVerifierChoice1,
+            ExecutionVerifierChoice2,
+            None,
+            v.percent_complete.as_ref()
+        ));
+    }
+    for v in &set.complete_verifier {
+        out.push(view!(
+            v,
+            "Complete",
+            CompleteVerifierChoice1,
+            CompleteVerifierChoice2,
+            v.return_parm_ref.as_ref(),
+            None
+        ));
+    }
+    if let Some(v) = &set.failed_verifier {
+        out.push(view!(
+            v,
+            "Failed",
+            FailedVerifierChoice1,
+            FailedVerifierChoice2,
+            None,
+            None
+        ));
+    }
+    out
+}
+
+/// The stages a meta-command may give several verifiers of, which
+/// `--resolve-open verifier-inheritance` combines with its base's.
+const LISTED: [&str; 2] = ["Execution", "Complete"];
+
+/// The order of the stages, as the schema gives them.
+const STAGES: [&str; 8] = [
+    "TransferredToRange",
+    "SentFromRange",
+    "Received",
+    "Accepted",
+    "Queued",
+    "Execution",
+    "Complete",
+    "Failed",
+];
+
+impl<'a> Compiler<'a> {
+    /// Reads a meta-command's significances and verifiers, with its
+    /// bases'.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key; its bases' have been read
+    ///           already, as `tc_node` builds them first.
+    ///
+    /// # Returns
+    ///
+    /// Its significances, its own first and then each base's in turn,
+    /// and its verifiers, its bases' combined with its own.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or a value doesn't fit its
+    /// type; Rejected, where `--resolve-open verifier-inheritance` or
+    /// `space-system-at-risk` is left to refuse what the document gives.
+    pub fn commanding(
+        &mut self,
+        key: &Key,
+    ) -> Result<(Vec<Significance>, Vec<Verifier>)> {
+        let (path, _) = self.mcs.get(key).unwrap().clone();
+        let mut chain = vec![key.clone()];
+        loop {
+            let last = chain.last().unwrap().clone();
+            let (lpath, mc) = self.mcs.get(&last).unwrap().clone();
+            let Some(b) = &mc.base_meta_command else {
+                break;
+            };
+            let bkey = self.mc_key(&b.meta_command_ref, &lpath)?;
+            if chain.contains(&bkey) {
+                return invalid(format!(
+                    "meta-command inheritance loop through {}",
+                    qname(&bkey)
+                ));
+            }
+            chain.push(bkey);
+        }
+        let mut significance = Vec::new();
+        for k in &chain {
+            let (kpath, _) = self.mcs.get(k).unwrap().clone();
+            for (mut s, given) in self.own_significance(k)? {
+                if !given && kpath != path {
+                    s.at_risk = self.inherited_at_risk(key, k, &s)?;
+                }
+                significance.push(s);
+            }
+        }
+        let mut verifiers: Vec<Verifier> = Vec::new();
+        for k in chain.iter().rev() {
+            let own = self.own_verifiers(k)?;
+            verifiers = self.inherit_verifiers(key, verifiers, own)?;
+        }
+        Ok((significance, verifiers))
+    }
+
+    /// Gives the SpaceSystem an inherited Significance without
+    /// spaceSystemAtRisk puts at risk, its base being in another
+    /// SpaceSystem, as `--resolve-open space-system-at-risk` reads it
+    /// (undefined 54).
+    ///
+    /// # Arguments
+    ///
+    /// * `key`  - The meta-command whose significances are being read.
+    /// * `base` - The base meta-command that gives it.
+    /// * `s`    - The Significance, with the base's SpaceSystem at risk.
+    ///
+    /// # Returns
+    ///
+    /// The qualified name of the SpaceSystem at risk.
+    ///
+    /// # Errors
+    ///
+    /// Rejected, with `reject`, the default.
+    fn inherited_at_risk(
+        &self,
+        key: &Key,
+        base: &Key,
+        s: &Significance,
+    ) -> Result<String> {
+        let (path, _) = self.mcs.get(key).unwrap().clone();
+        if self.resolve.is("space-system-at-risk", "issuing") {
+            return Ok(qname(&path));
+        }
+        if self.resolve.is("space-system-at-risk", "defining") {
+            return Ok(s.at_risk.clone());
+        }
+        crate::resolve::rejected(
+            "space-system-at-risk",
+            &format!("meta-command {}", qname(key)),
+            &format!(
+                "it inherits a Significance without spaceSystemAtRisk from \
+                 meta-command {} in SpaceSystem {}, and which SpaceSystem \
+                 is \"the current SpaceSystem\" there, the base's or this \
+                 command's {}, XTCE doesn't say (undefined 54)",
+                qname(base),
+                s.at_risk,
+                qname(&path)
+            ),
+        )
+    }
+
+    /// Reads a meta-command's own DefaultSignificance and
+    /// ContextSignificances.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// Each, default first, with whether it gives spaceSystemAtRisk;
+    /// without one, its SpaceSystem at risk is the meta-command's.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or a value doesn't fit its
+    /// type.
+    fn own_significance(
+        &mut self,
+        key: &Key,
+    ) -> Result<Vec<(Significance, bool)>> {
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let where_ = format!("meta-command {}", qname(key));
+        let mut out = Vec::new();
+        if let Some(s) = &mc.default_significance {
+            out.push(self.significance(s, None, key, &path, &where_)?);
+        }
+        for c in mc
+            .context_significance_list
+            .iter()
+            .flat_map(|l| l.context_significance.iter())
+        {
+            let here = format!("{where_}: ContextSignificance");
+            let cond = self.condition(
+                CritRef::context(&c.context_match),
+                &path,
+                &here,
+            )?;
+            out.push(self.significance(
+                &c.significance,
+                Some(cond),
+                key,
+                &path,
+                &here,
+            )?);
+        }
+        Ok(out)
+    }
+
+    /// Reads one Significance.
+    ///
+    /// # Arguments
+    ///
+    /// * `s`       - The Significance.
+    /// * `context` - The condition it holds in, for a context's.
+    /// * `key`     - The meta-command that gives it.
+    /// * `path`    - The SpaceSystem it is written in.
+    /// * `where_`  - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// It, and whether it gives spaceSystemAtRisk.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if spaceSystemAtRisk names no SpaceSystem.
+    fn significance(
+        &self,
+        s: &x::SignificanceType,
+        context: Option<Condition>,
+        key: &Key,
+        path: &Key,
+        where_: &str,
+    ) -> Result<(Significance, bool)> {
+        let at_risk = match &s.space_system_at_risk {
+            Some(r) => {
+                let has = |k: &[String]| self.space_systems.contains(k);
+                let k = self
+                    .resolve(r, path, &has, "SpaceSystem")
+                    .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
+                qname(&k)
+            }
+            None => qname(path),
+        };
+        Ok((
+            Significance {
+                by: qname(key),
+                context,
+                reason: s.reason_for_warning.clone().unwrap_or_default(),
+                level: s
+                    .consequence_level
+                    .unwrap_or_default()
+                    .as_str()
+                    .to_string(),
+                at_risk,
+            },
+            s.space_system_at_risk.is_some(),
+        ))
+    }
+
+    /// Reads a meta-command's own verifiers.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// Each, in the schema's order of stages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or a value doesn't fit its
+    /// type.
+    fn own_verifiers(&mut self, key: &Key) -> Result<Vec<Verifier>> {
+        let (path, mc) = self.mcs.get(key).unwrap().clone();
+        let Some(set) = &mc.verifier_set else {
+            return Ok(Vec::new());
+        };
+        let scope = self.arg_scope(key, &[])?;
+        let mut out = Vec::new();
+        for v in views(set) {
+            let where_ = format!(
+                "meta-command {}: {}Verifier{}",
+                qname(key),
+                v.stage,
+                v.name.map(|n| format!(" {}", repr(n))).unwrap_or_default()
+            );
+            let condition = match v.cond {
+                CondView::List(c) => {
+                    self.condition(CritRef::List(c), &path, &where_)?
+                }
+                CondView::Comparison(c) => {
+                    self.condition(CritRef::Comparison(c), &path, &where_)?
+                }
+                CondView::Boolean(c) => {
+                    self.condition(CritRef::Boolean(c), &path, &where_)?
+                }
+                CondView::Custom(c) => {
+                    self.condition(CritRef::Custom(c), &path, &where_)?
+                }
+                CondView::Container(c) => Condition::Container(qname(
+                    &self
+                        .container_key(&c.container_ref, &path)
+                        .map_err(|e| prefixed(e, &format!("{where_}: ")))?,
+                )),
+                CondView::Change(c) => {
+                    let (parameter, vt) = self.param_data(
+                        &c.parameter_ref.parameter_ref,
+                        0,
+                        true,
+                        &path,
+                        &where_,
+                    )?;
+                    if let Some(vt) = &vt {
+                        numeric(vt, &parameter, &where_)?;
+                    }
+                    Condition::Change {
+                        parameter,
+                        delta: c.change.value,
+                    }
+                }
+            };
+            let window = match v.window {
+                WindowView::Times(w) => {
+                    let start = w.time_to_start_checking.clone();
+                    for d in start.iter().chain([&w.time_to_stop_checking]) {
+                        duration(d, &where_)?;
+                    }
+                    Window::Times {
+                        start,
+                        stop: w.time_to_stop_checking.clone(),
+                        relative_to: w
+                            .time_window_is_relative_to
+                            .unwrap_or_default()
+                            .as_str()
+                            .to_string(),
+                    }
+                }
+                WindowView::Algorithms(w) => Window::Algorithms {
+                    start: w.start_check.name.clone(),
+                    stop: w.stop_time.name.clone(),
+                },
+            };
+            let mut arguments = Vec::new();
+            for a in v.args.iter().flat_map(|l| l.argument_assignment.iter()) {
+                self.check_argument(
+                    &scope,
+                    &a.argument_name,
+                    &a.argument_value,
+                    &where_,
+                )?;
+                arguments
+                    .push((a.argument_name.clone(), a.argument_value.clone()));
+            }
+            let returns = match v.returns {
+                Some(r) => Some(
+                    self.param_data(&r.parameter_ref, 0, true, &path, &where_)?
+                        .0,
+                ),
+                None => None,
+            };
+            let percent = match v.percent.map(|p| &p.choice) {
+                None => None,
+                Some(x::PercentCompleteChoice::FixedValue(f)) => {
+                    Some(Percent::Fixed(*f))
+                }
+                Some(x::PercentCompleteChoice::DynamicValue(d)) => {
+                    let r = &d.parameter_instance_ref;
+                    let (parameter, vt) = self.param_data(
+                        &r.parameter_ref,
+                        r.instance.unwrap_or(0),
+                        r.use_calibrated_value.unwrap_or(true),
+                        &path,
+                        &where_,
+                    )?;
+                    if let Some(vt) = &vt {
+                        numeric(vt, &parameter, &where_)?;
+                    }
+                    let adj = d.linear_adjustment.as_ref();
+                    Some(Percent::Parameter {
+                        parameter,
+                        slope: adj.and_then(|a| a.slope).unwrap_or(1.0),
+                        intercept: adj.and_then(|a| a.intercept).unwrap_or(0.0),
+                    })
+                }
+            };
+            out.push(Verifier {
+                stage: v.stage.to_string(),
+                name: v.name.cloned().unwrap_or_default(),
+                by: qname(key),
+                condition,
+                window,
+                arguments,
+                returns,
+                percent,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Combines a meta-command's own verifiers with its base's, as
+    /// `--resolve-open verifier-inheritance` reads it (contradictory
+    /// 66). A stage of one verifier takes the meta-command's own over its
+    /// base's, as every reading does.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`  - The meta-command whose verifiers are being read.
+    /// * `base` - The base's verifiers, combined with its own bases'.
+    /// * `own`  - The meta-command's own.
+    ///
+    /// # Returns
+    ///
+    /// The verifiers, in the schema's order of stages.
+    ///
+    /// # Errors
+    ///
+    /// Rejected, with `reject`, the default, where both give Complete
+    /// verifiers or both give Execution verifiers.
+    fn inherit_verifiers(
+        &self,
+        key: &Key,
+        base: Vec<Verifier>,
+        own: Vec<Verifier>,
+    ) -> Result<Vec<Verifier>> {
+        let r = |s: &str| self.resolve.is("verifier-inheritance", s);
+        let mut out = Vec::new();
+        for stage in STAGES {
+            let b: Vec<&Verifier> =
+                base.iter().filter(|v| v.stage == stage).collect();
+            let o: Vec<&Verifier> =
+                own.iter().filter(|v| v.stage == stage).collect();
+            let picked: Vec<&Verifier> = if b.is_empty() || o.is_empty() {
+                b.into_iter().chain(o).collect()
+            } else if !LISTED.contains(&stage) {
+                o
+            } else if r("schema") || (r("specification") && stage == "Complete")
+            {
+                // "added to" the base's, its own after them.
+                b.into_iter().chain(o).collect()
+            } else if r("specification") {
+                o
+            } else if r("green-book") && stage == "Complete" {
+                // Its own first; a base's of the same name is overridden.
+                let named = |v: &Verifier| {
+                    !v.name.is_empty() && o.iter().any(|w| w.name == v.name)
+                };
+                o.iter()
+                    .copied()
+                    .chain(b.into_iter().filter(|v| !named(v)))
+                    .collect()
+            } else if r("green-book") {
+                o
+            } else {
+                return crate::resolve::rejected(
+                    "verifier-inheritance",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "it and its base meta-command {} both give {stage} \
+                         verifiers, which the schema adds to the base's, \
+                         the specification {} and the Green Book {} \
+                         (contradictory 66)",
+                        b[0].by,
+                        if stage == "Complete" {
+                            "adds to the base's"
+                        } else {
+                            "puts in place of the base's"
+                        },
+                        if stage == "Complete" {
+                            "puts first, overriding those of the same name"
+                        } else {
+                            "puts in place of the base's"
+                        }
+                    ),
+                );
+            };
+            out.extend(picked.into_iter().cloned());
+        }
+        Ok(out)
+    }
+
+    /// Checks a verifier's argument restriction: that the meta-command has
+    /// the argument and the value fits its type.
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`  - The meta-command's arguments, with its bases'.
+    /// * `name`   - The argument's name.
+    /// * `value`  - The value, as written.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it has no such argument or the value doesn't fit.
+    fn check_argument(
+        &mut self,
+        scope: &super::commands::ArgScope<'a>,
+        name: &str,
+        value: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let Some((owner, a)) = scope.get(name).cloned() else {
+            return invalid(format!(
+                "{where_}: ArgumentRestrictionList names argument {}, which \
+                 the meta-command hasn't",
+                repr(name)
+            ));
+        };
+        let opath = self.mcs.get(&owner).unwrap().0.clone();
+        let tkey = self.resolve_type(
+            &a.argument_type_ref,
+            &opath,
+            TypeTable::Arg,
+            "argument type",
+        )?;
+        let vt = self.vtype(&tkey, TypeTable::Arg)?;
+        literal(
+            &vt,
+            value,
+            false,
+            &format!("{where_}: argument {}", repr(name)),
+            ValueRules {
+                leap: &self.leap,
+                resolve: &self.resolve,
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Reads a condition as data.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The condition.
+    /// * `path`   - The SpaceSystem it is written in.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve or a value doesn't fit its
+    /// type.
+    fn condition(
+        &mut self,
+        c: CritRef<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Condition> {
+        match c {
+            CritRef::Comparison(c) => self.compare(
+                (&c.parameter_ref, c.instance, c.use_calibrated_value),
+                c.comparison_operator.unwrap_or_default().as_str(),
+                Right::Value(&c.value),
+                path,
+                where_,
+            ),
+            CritRef::List(l) => Ok(Condition::All(
+                l.comparison
+                    .iter()
+                    .map(|c| {
+                        self.condition(CritRef::Comparison(c), path, where_)
+                    })
+                    .collect::<Result<_>>()?,
+            )),
+            CritRef::Boolean(b) => match &b.choice {
+                x::BooleanExpressionChoice::Condition(c) => {
+                    self.comparison_check(c, path, where_)
+                }
+                x::BooleanExpressionChoice::ANDedConditions(a) => {
+                    self.anded(a, path, where_)
+                }
+                x::BooleanExpressionChoice::ORedConditions(o) => {
+                    self.ored(o, path, where_)
+                }
+            },
+            CritRef::Custom(a) => Ok(Condition::Algorithm(a.name.clone())),
+            _ => unreachable!("a parameter's criteria"),
+        }
+    }
+
+    /// Reads ANDedConditions.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The conditions.
+    /// * `path`   - The SpaceSystem they are written in.
+    /// * `where_` - Where they are, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::condition`].
+    fn anded(
+        &mut self,
+        a: &x::ANDedConditionsType,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Condition> {
+        let mut all = Vec::new();
+        for i in &a.items {
+            all.push(match i {
+                x::ANDedConditionsChoice::Condition(c) => {
+                    self.comparison_check(c, path, where_)?
+                }
+                x::ANDedConditionsChoice::ORedConditions(o) => {
+                    self.ored(o, path, where_)?
+                }
+            });
+        }
+        Ok(Condition::All(all))
+    }
+
+    /// Reads ORedConditions.
+    ///
+    /// # Arguments
+    ///
+    /// * `o`      - The conditions.
+    /// * `path`   - The SpaceSystem they are written in.
+    /// * `where_` - Where they are, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::condition`].
+    fn ored(
+        &mut self,
+        o: &x::ORedConditionsType,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Condition> {
+        let mut any = Vec::new();
+        for i in &o.items {
+            any.push(match i {
+                x::ORedConditionsChoice::Condition(c) => {
+                    self.comparison_check(c, path, where_)?
+                }
+                x::ORedConditionsChoice::ANDedConditions(a) => {
+                    self.anded(a, path, where_)?
+                }
+            });
+        }
+        Ok(Condition::Any(any))
+    }
+
+    /// Reads a BooleanExpression's Condition.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The Condition.
+    /// * `path`   - The SpaceSystem it is written in.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::condition`].
+    fn comparison_check(
+        &mut self,
+        c: &x::ComparisonCheckType,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Condition> {
+        let l = &c.parameter_instance_ref;
+        let right = match &c.choice {
+            x::ComparisonCheckChoice::Value(v) => Right::Value(v),
+            x::ComparisonCheckChoice::ParameterInstanceRef(r) => {
+                Right::Param(r)
+            }
+        };
+        self.compare(
+            (&l.parameter_ref, l.instance, l.use_calibrated_value),
+            c.comparison_operator.as_str(),
+            right,
+            path,
+            where_,
+        )
+    }
+
+    /// Reads a comparison, checking its value against the parameter's
+    /// type, or that two parameters' types can be compared.
+    ///
+    /// # Arguments
+    ///
+    /// * `left`   - The parameter compared: its reference, instance and
+    ///              useCalibratedValue.
+    /// * `op`     - The operator.
+    /// * `right`  - What it is compared with.
+    /// * `path`   - The SpaceSystem it is written in.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a name doesn't resolve, the value doesn't fit or the
+    /// two types can't be compared.
+    fn compare(
+        &mut self,
+        left: (&String, Option<i64>, Option<bool>),
+        op: &str,
+        right: Right<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Condition> {
+        let calibrated = left.2.unwrap_or(true);
+        let (lref, lvt) = self.param_data(
+            left.0,
+            left.1.unwrap_or(0),
+            calibrated,
+            path,
+            where_,
+        )?;
+        let right = match right {
+            Right::Value(v) => {
+                let here =
+                    format!("{where_}: comparison with {}", lref.parameter);
+                if let Some(lvt) = &lvt {
+                    check_value(lvt, calibrated, v, &lref, &here, self)?;
+                }
+                Operand::Value(v.clone())
+            }
+            Right::Param(r) => {
+                let (rref, rvt) = self.param_data(
+                    &r.parameter_ref,
+                    r.instance.unwrap_or(0),
+                    r.use_calibrated_value.unwrap_or(true),
+                    path,
+                    where_,
+                )?;
+                if let (Some(a), Some(b)) = (&lvt, &rvt) {
+                    comparable(a, b, &lref, &rref, where_)?;
+                }
+                Operand::Parameter(rref)
+            }
+        };
+        Ok(Condition::Compare {
+            left: lref,
+            op: op.to_string(),
+            right,
+        })
+    }
+}
+
+/// Checks that a value written in a comparison fits the parameter's type,
+/// or its raw value's when the raw value is compared.
+///
+/// # Arguments
+///
+/// * `vt`         - The parameter's type.
+/// * `calibrated` - Whether its calibrated value is compared.
+/// * `v`          - The value, as written.
+/// * `p`          - The parameter, for error messages.
+/// * `here`       - Where the value is, for error messages.
+/// * `c`          - The compiler, for its leap seconds and resolutions.
+///
+/// # Errors
+///
+/// Invalid, if it doesn't fit.
+fn check_value(
+    vt: &VType,
+    calibrated: bool,
+    v: &str,
+    p: &ParamRef,
+    here: &str,
+    c: &Compiler<'_>,
+) -> Result<()> {
+    if calibrated {
+        literal(
+            vt,
+            v,
+            false,
+            here,
+            ValueRules {
+                leap: &c.leap,
+                resolve: &c.resolve,
+            },
+        )?;
+    } else {
+        let form = raw_form(vt, &p.parameter, here)?;
+        raw_literal(vt, &form, v, here)?;
+    }
+    Ok(())
+}
+
+impl<'a> Compiler<'a> {
+    /// Resolves a parameter reference of a condition.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`          - The reference, perhaps with members and indexes.
+    /// * `instance`   - Its instance.
+    /// * `calibrated` - Whether its calibrated value is read.
+    /// * `path`       - The SpaceSystem it is written in.
+    /// * `where_`     - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The reference, and the type of the value it reads (the raw
+    /// value's, when its raw value is read): none for one of Yamcs's
+    /// system parameters, which `--match-implementation
+    /// system-parameters:yamcs` reports by its name alone.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it names nothing, or its instance is positive, a value
+    /// yet to come.
+    fn param_data(
+        &mut self,
+        r: &str,
+        instance: i64,
+        calibrated: bool,
+        path: &Key,
+        where_: &str,
+    ) -> Result<(ParamRef, Option<Arc<VType>>)> {
+        if instance > 0 {
+            return unsupported(format!(
+                "{where_}: instance {instance} of {}, a value yet to come",
+                r.trim()
+            ));
+        }
+        // `--match-implementation system-parameters:yamcs`: a name under
+        // `/yamcs/` that the documents don't define is one of Yamcs's own
+        // system parameters, reported by its name alone.
+        if self.resolve.departs("system-parameters").is_some()
+            && r.trim().starts_with("/yamcs/")
+            && self.param_ref(r, path).is_err()
+        {
+            return Ok((
+                ParamRef {
+                    parameter: r.trim().to_string(),
+                    path: String::new(),
+                    instance,
+                    calibrated,
+                },
+                None,
+            ));
+        }
+        let (pkey, members) = self
+            .param_ref(r, path)
+            .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
+        let (vt, _) = self.param_parts(&pkey)?;
+        let (_, at) = walk_members(&vt, &members, where_)?;
+        let (base, _) = member_path(r)?;
+        let rest = r.trim()[base.trim().len()..].to_string();
+        Ok((
+            ParamRef {
+                parameter: qname(&pkey),
+                path: rest,
+                instance,
+                calibrated,
+            },
+            Some(at),
+        ))
+    }
+}
+
+/// What a comparison compares its parameter with, as written.
+enum Right<'b> {
+    /// A value.
+    Value(&'b String),
+    /// Another parameter.
+    Param(&'b x::ParameterInstanceRefType),
+}
+
+/// Checks that a duration is an xs:duration.
+///
+/// # Arguments
+///
+/// * `d`      - The duration, as written.
+/// * `where_` - Where it is, for error messages.
+///
+/// # Errors
+///
+/// Invalid, if it isn't one.
+fn duration(d: &str, where_: &str) -> Result<()> {
+    if xs_duration(d).is_none() {
+        return invalid(format!(
+            "{where_}: CheckWindow time {} is not an xs:duration, such as \
+             PT10S or PT1M30.5S",
+            repr(d)
+        ));
+    }
+    Ok(())
+}
+
+/// Checks that a parameter's value is a number, as a change in it or a
+/// percentage from it needs.
+///
+/// # Arguments
+///
+/// * `vt`     - The type of its value.
+/// * `p`      - The parameter.
+/// * `where_` - Where it is, for error messages.
+///
+/// # Errors
+///
+/// Invalid, if it isn't an integer or a float.
+fn numeric(vt: &VType, p: &ParamRef, where_: &str) -> Result<()> {
+    if !matches!(vt.kind.as_str(), "int" | "float") {
+        return invalid(format!(
+            "{where_}: {}{} is a {} value, where a number is needed",
+            p.parameter, p.path, vt.kind
+        ));
+    }
+    Ok(())
+}
+
+/// Checks that two parameters' values can be compared: numbers with
+/// numbers, and otherwise values of one kind.
+///
+/// # Arguments
+///
+/// * `a`      - The type of the first one's value.
+/// * `b`      - The type of the second one's value.
+/// * `ar`     - The first parameter, for error messages.
+/// * `br`     - The second parameter, for error messages.
+/// * `where_` - Where they are, for error messages.
+///
+/// # Errors
+///
+/// Invalid, if they can't.
+fn comparable(
+    a: &VType,
+    b: &VType,
+    ar: &ParamRef,
+    br: &ParamRef,
+    where_: &str,
+) -> Result<()> {
+    let num = |k: &str| matches!(k, "int" | "float");
+    if a.kind == b.kind || (num(&a.kind) && num(&b.kind)) {
+        return Ok(());
+    }
+    invalid(format!(
+        "{where_}: {}{} is a {} value and {}{} a {} value, which can't be \
+         compared",
+        ar.parameter, ar.path, a.kind, br.parameter, br.path, b.kind
+    ))
+}

@@ -533,6 +533,19 @@ that follows the Element Description.</dd>
 container, and a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
 encoded at all, where the Element Description says the container is
 inherited only through that <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>).</dd>
+<dt>A base meta-command's verifier of a stage is kept</dt>
+<dd>When Yamcs verifies a command, <tt class="docutils literal">CommandVerificationHandler</tt> collects
+the base meta-command's verifiers first, then adds each of the
+derived command's only if no verifier of its stage is there yet: the
+base's verifier of a stage is kept, the derived command's of the same
+stage is dropped, and of several Complete verifiers on one command
+only the first is used. Its own <tt class="docutils literal">MetaCommand</tt> class says otherwise,
+quoting the Element Description (&quot;Same verifiers are overridden by
+the child&quot;) and the schema (&quot;All others will override a verifier
+defined in a Base MetaCommand&quot;), and so do the schema, the
+specification and the Element Description, which differ only on how
+Complete and Execution verifiers combine (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory 66</a>). tcs-xtce offers each of
+those three readings, not Yamcs's.</dd>
 </dl>
 </div>
 <div class="section" id="alarms">

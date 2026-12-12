@@ -416,9 +416,13 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
         The packet and unsupported counts, then each unsupported construct
         and each build failure; or only that it wasn't compiled.
     """
+    # The documents are Yamcs's: it reads elements by their names alone,
+    # has system parameters under /yamcs/, and documents the Element
+    # Description's rule for combining a base's verifiers.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
-              "element-namespace:yamcs"])
+              "element-namespace:yamcs,system-parameters:yamcs",
+              "--resolve-open", "verifier-inheritance:green-book"])
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:

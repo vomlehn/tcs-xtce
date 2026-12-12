@@ -20,6 +20,9 @@ pub mod interp;
 mod streams;
 mod values;
 mod wide;
+pub use crate::model::{
+    Condition, Operand, ParamRef, Percent, Significance, Verifier, Window,
+};
 pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
 pub use crate::packet::AlarmLevel;
@@ -3252,6 +3255,75 @@ impl Mission {
         assert_eq!(node.mission, self.id, "a NodeId of another mission");
         let n = self.nodes[node.index].node.get(self.plan.recs());
         (!n.abstract_).then_some(n.max_bytes as usize)
+    }
+
+    /// Gives a meta-command's significances, as data: its own
+    /// DefaultSignificance and ContextSignificances, then each base's in
+    /// turn, each marked with the meta-command that gives it. Which holds
+    /// is the application's to decide; [`Mission::default_significance`]
+    /// gives the Green Book's reading of the default.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The significances; none for a container.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn significance(&self, node: NodeId) -> &[Significance] {
+        assert_eq!(node.mission, self.id, "a NodeId of another mission");
+        &self.nodes[node.index]
+            .node
+            .get(self.plan.recs())
+            .significance
+    }
+
+    /// Gives the significance a meta-command has when no context's holds,
+    /// as the Green Book reads inheritance: its own DefaultSignificance,
+    /// else its nearest base's. The specifications' text may instead mean
+    /// that a base's adds to its own (contradictory 74);
+    /// [`Mission::significance`] gives them all.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The significance, or `None` if neither it nor a base gives one.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn default_significance(&self, node: NodeId) -> Option<&Significance> {
+        self.significance(node).iter().find(|s| s.context.is_none())
+    }
+
+    /// Gives a meta-command's verifiers, as data: its bases' combined with
+    /// its own as `--resolve-open verifier-inheritance` reads them, in the
+    /// schema's order of stages. Evaluating them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The verifiers; none for a container.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn verifiers(&self, node: NodeId) -> &[Verifier] {
+        assert_eq!(node.mission, self.id, "a NodeId of another mission");
+        &self.nodes[node.index].node.get(self.plan.recs()).verifiers
     }
 
     /// Gives a handle as numbers, for an interface to another language

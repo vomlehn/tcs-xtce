@@ -1621,6 +1621,352 @@ static void run_algorithms(const xtce_dyn_mission *m)
 	      == XTCE_DYN_ERROR_NO_ALGORITHM, "past the last algorithm");
 }
 
+/* --- verifiers and significances, from commanding.xtce ------------- */
+
+/** Says whether a call that wrote a text succeeded and wrote the one
+ * expected, its length given rightly.
+ *
+ * @param r     What the call gave.
+ * @param buf   The text it wrote.
+ * @param len   The bytes it said the text takes.
+ * @param want  The text expected.
+ * @return      Whether it did. */
+static int wrote(xtce_dyn_result r, const char *buf, size_t len,
+		 const char *want)
+{
+	return r.status == XTCE_DYN_STATUS_OK && strcmp(buf, want) == 0
+	       && len == strlen(want);
+}
+
+/** Says whether a verifier's text is the one expected.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param which  Which text: an XTCE_DYN_TEXT_ code.
+ * @param want   The text expected.
+ * @return       Whether it is. */
+static int verifier_says(const xtce_dyn_mission *m, xtce_dyn_node h,
+			 size_t i, xtce_dyn_text which, const char *want)
+{
+	char buf[64];
+	size_t len = 0;
+	xtce_dyn_result r = xtce_dyn_verifier_text(m, h, i, which, buf,
+						   sizeof buf, &len);
+
+	return wrote(r, buf, len, want);
+}
+
+/** Says whether a significance's text is the one expected.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The significance's place.
+ * @param which  Which text: an XTCE_DYN_TEXT_ code.
+ * @param want   The text expected.
+ * @return       Whether it is. */
+static int significance_says(const xtce_dyn_mission *m, xtce_dyn_node h,
+			     size_t i, xtce_dyn_text which, const char *want)
+{
+	char buf[64];
+	size_t len = 0;
+	xtce_dyn_result r = xtce_dyn_significance_text(m, h, i, which, buf,
+						       sizeof buf, &len);
+
+	return wrote(r, buf, len, want);
+}
+
+/** Says whether a text of a node of a verifier's condition is the one
+ * expected.
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param k      The node's place in pre-order.
+ * @param which  Which text: an XTCE_DYN_TEXT_ code.
+ * @param want   The text expected.
+ * @return       Whether it is. */
+static int node_says(const xtce_dyn_mission *m, xtce_dyn_node h, size_t i,
+		     size_t k, xtce_dyn_text which, const char *want)
+{
+	char buf[64];
+	size_t len = 0;
+	xtce_dyn_result r = xtce_dyn_verifier_condition_text(
+		m, h, i, k, which, buf, sizeof buf, &len);
+
+	return wrote(r, buf, len, want);
+}
+
+/** Checks the nodes of the complete verifier's condition, an OR of a
+ * comparison with a value and an AND of a comparison with a parameter
+ * and one with a value, given in pre-order.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command.
+ * @param i    The complete verifier's place. */
+static void check_done_condition(const xtce_dyn_mission *m,
+				 xtce_dyn_node cmd, size_t i)
+{
+	static const xtce_dyn_condition_kind kinds[5] = {
+		XTCE_DYN_CONDITION_ANY, XTCE_DYN_CONDITION_COMPARE,
+		XTCE_DYN_CONDITION_ALL, XTCE_DYN_CONDITION_COMPARE,
+		XTCE_DYN_CONDITION_COMPARE
+	};
+	static const size_t children[5] = { 2, 0, 2, 0, 0 };
+	xtce_dyn_condition_info c;
+	size_t k;
+
+	for (k = 0; k < 5; k++)
+		check(ok(xtce_dyn_verifier_condition(m, cmd, i, k, &c), m,
+			 "a node of the complete verifier's condition")
+		      && c.kind == kinds[k] && c.children == children[k],
+		      "the complete verifier's condition, in pre-order");
+	xtce_dyn_verifier_condition(m, cmd, i, 1, &c);
+	check(c.op == XTCE_DYN_OP_EQ && c.operand == XTCE_DYN_OPERAND_VALUE
+	      && c.left.instance == 0 && c.left.calibrated
+	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_LEFT_PARAMETER,
+			   "/Sat/Mode")
+	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_VALUE, "On")
+	      && node_says(m, cmd, i, 1, XTCE_DYN_TEXT_RIGHT_PARAMETER, ""),
+	      "Mode == On");
+	xtce_dyn_verifier_condition(m, cmd, i, 3, &c);
+	check(c.op == XTCE_DYN_OP_LT && c.operand == XTCE_DYN_OPERAND_PARAMETER
+	      && c.left.instance == -1 && !c.left.calibrated
+	      && c.right.instance == 0 && c.right.calibrated
+	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_LEFT_PARAMETER,
+			   "/Sat/T")
+	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_RIGHT_PARAMETER,
+			   "/Sat/F")
+	      && node_says(m, cmd, i, 3, XTCE_DYN_TEXT_VALUE, ""),
+	      "the raw T before < F");
+	xtce_dyn_verifier_condition(m, cmd, i, 4, &c);
+	check(c.op == XTCE_DYN_OP_NE
+	      && node_says(m, cmd, i, 4, XTCE_DYN_TEXT_VALUE, "false"),
+	      "On != false");
+	check(xtce_dyn_verifier_condition(m, cmd, i, 5, &c).error
+	      == XTCE_DYN_ERROR_NO_CONDITION, "past the last node");
+	check(xtce_dyn_verifier_condition_text(m, cmd, i, 0,
+					       XTCE_DYN_TEXT_REASON, NULL, 0,
+					       NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "a significance's text of a node");
+}
+
+/** Checks a meta-command's verifiers, as commanding.xtce gives them: one
+ * of each kind of condition.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_verifier_info v;
+	xtce_dyn_condition_info c;
+	char name[16], value[16];
+	size_t name_len = 0, value_len = 0;
+	xtce_dyn_result r;
+
+	check(xtce_dyn_verifier_count(m, cmd) == 5, "five verifiers");
+	check(ok(xtce_dyn_verifier(m, cmd, 0, &v), m, "the first verifier")
+	      && v.stage == XTCE_DYN_STAGE_ACCEPTED
+	      && v.window == XTCE_DYN_WINDOW_TIMES && v.has_start
+	      && v.relative_to == XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED
+	      && v.conditions == 1 && v.arguments == 0 && !v.has_returns
+	      && v.percent == XTCE_DYN_PERCENT_NONE
+	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_NAME, "")
+	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
+	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_START, "PT1S")
+	      && verifier_says(m, cmd, 0, XTCE_DYN_TEXT_STOP, "PT5S"),
+	      "the accepted verifier");
+	check(ok(xtce_dyn_verifier_condition(m, cmd, 0, 0, &c), m,
+		 "its condition")
+	      && c.kind == XTCE_DYN_CONDITION_CONTAINER && c.children == 0
+	      && node_says(m, cmd, 0, 0, XTCE_DYN_TEXT_NAME, "/Sat/Ack"),
+	      "a container's arrival");
+	check(ok(xtce_dyn_verifier(m, cmd, 1, &v), m, "the second verifier")
+	      && v.stage == XTCE_DYN_STAGE_EXECUTION && !v.has_start
+	      && v.relative_to == XTCE_DYN_RELATIVE_COMMAND_RELEASE
+	      && v.percent == XTCE_DYN_PERCENT_PARAMETER && v.slope == 0.5
+	      && v.intercept == 0.0 && v.percent_parameter.calibrated
+	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_NAME, "Going")
+	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_START, "")
+	      && verifier_says(m, cmd, 1, XTCE_DYN_TEXT_PERCENT_PARAMETER,
+			       "/Sat/T"),
+	      "an execution verifier with a percentage from a parameter");
+	check(ok(xtce_dyn_verifier_condition(m, cmd, 1, 0, &c), m,
+		 "its condition")
+	      && c.kind == XTCE_DYN_CONDITION_CHANGE && c.delta == 2.5
+	      && node_says(m, cmd, 1, 0, XTCE_DYN_TEXT_LEFT_PARAMETER,
+			   "/Sat/F"),
+	      "a change in a parameter");
+	check(ok(xtce_dyn_verifier(m, cmd, 2, &v), m, "the third verifier")
+	      && v.percent == XTCE_DYN_PERCENT_FIXED
+	      && v.percent_fixed == 50.0
+	      && ok(xtce_dyn_verifier_condition(m, cmd, 2, 0, &c), m,
+		    "its condition")
+	      && c.kind == XTCE_DYN_CONDITION_ALGORITHM
+	      && node_says(m, cmd, 2, 0, XTCE_DYN_TEXT_NAME, "Halfway"),
+	      "a fixed percentage and an algorithm");
+	check(ok(xtce_dyn_verifier(m, cmd, 3, &v), m, "the fourth verifier")
+	      && v.stage == XTCE_DYN_STAGE_COMPLETE
+	      && v.window == XTCE_DYN_WINDOW_ALGORITHMS
+	      && v.relative_to == XTCE_DYN_RELATIVE_NONE && v.conditions == 5
+	      && v.arguments == 1 && v.has_returns
+	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_START, "StartAt")
+	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_STOP, "StopAt")
+	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_RETURNS_PARAMETER,
+			       "/Sat/T")
+	      && verifier_says(m, cmd, 3, XTCE_DYN_TEXT_RETURNS_PATH, ""),
+	      "the complete verifier");
+	r = xtce_dyn_verifier_argument(m, cmd, 3, 0, name, sizeof name,
+				       &name_len, value, sizeof value,
+				       &value_len);
+	check(wrote(r, name, name_len, "Op")
+	      && wrote(r, value, value_len, "3"), "an argument restriction");
+	check(xtce_dyn_verifier_argument(m, cmd, 3, 1, NULL, 0, NULL, NULL,
+					 0, NULL).error
+	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
+	check_done_condition(m, cmd, 3);
+	check(ok(xtce_dyn_verifier(m, cmd, 4, &v), m, "the last verifier")
+	      && v.stage == XTCE_DYN_STAGE_FAILED && v.conditions == 2
+	      && ok(xtce_dyn_verifier_condition(m, cmd, 4, 1, &c), m,
+		    "its comparison")
+	      && c.op == XTCE_DYN_OP_GE
+	      && node_says(m, cmd, 4, 1, XTCE_DYN_TEXT_VALUE, "9"),
+	      "a ComparisonList");
+	/* Measured without room, as snprintf does. */
+	check(ok(xtce_dyn_verifier_text(m, cmd, 0, XTCE_DYN_TEXT_BY, NULL, 0,
+					&name_len),
+		 m, "a text measured")
+	      && name_len == strlen("/Sat/Sub/Cmd"), "a text's length");
+	r = xtce_dyn_verifier(m, cmd, 5, &v);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_VERIFIER,
+	      "past the last verifier");
+	check(xtce_dyn_verifier_text(m, cmd, 0, XTCE_DYN_TEXT_REASON, NULL,
+				     0, NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "a significance's text of a verifier");
+}
+
+/** Checks a meta-command's significances, as commanding.xtce gives them:
+ * its own default and context ones, then its base's default.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	static const xtce_dyn_level levels[3] = {
+		XTCE_DYN_LEVEL_NORMAL, XTCE_DYN_LEVEL_CRITICAL,
+		XTCE_DYN_LEVEL_VITAL
+	};
+	static const char *const by[3] = {
+		"/Sat/Sub/Cmd", "/Sat/Sub/Cmd", "/Sat/Base"
+	};
+	static const char *const reasons[3] = { "own", "", "base" };
+	static const char *const at_risk[3] = {
+		"/Sat/Sub", "/Sat/Sub", "/Sat"
+	};
+	xtce_dyn_significance_info s;
+	xtce_dyn_condition_info c;
+	char buf[64];
+	size_t i, len = 0;
+	bool has = false;
+	xtce_dyn_result r;
+
+	check(xtce_dyn_significance_count(m, cmd) == 3, "three significances");
+	for (i = 0; i < 3; i++) {
+		int texts =
+			significance_says(m, cmd, i, XTCE_DYN_TEXT_BY, by[i])
+			&& significance_says(m, cmd, i, XTCE_DYN_TEXT_REASON,
+					     reasons[i])
+			&& significance_says(m, cmd, i, XTCE_DYN_TEXT_AT_RISK,
+					     at_risk[i]);
+
+		check(ok(xtce_dyn_significance(m, cmd, i, &s), m,
+			 "a significance")
+		      && s.level == levels[i] && s.has_context == (i == 1)
+		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
+		      "a significance's numbers and texts");
+	}
+	r = xtce_dyn_significance_condition_text(m, cmd, 1, 0,
+						 XTCE_DYN_TEXT_VALUE, buf,
+						 sizeof buf, &len);
+	check(ok(xtce_dyn_significance_condition(m, cmd, 1, 0, &c), m,
+		 "a context's condition")
+	      && c.kind == XTCE_DYN_CONDITION_COMPARE && c.op == XTCE_DYN_OP_EQ
+	      && wrote(r, buf, len, "4"),
+	      "T == 4");
+	check(xtce_dyn_significance_condition(m, cmd, 0, 0, &c).error
+	      == XTCE_DYN_ERROR_NO_CONDITION, "a default has no condition");
+	check(xtce_dyn_significance(m, cmd, 3, &s).error
+	      == XTCE_DYN_ERROR_NO_SIGNIFICANCE,
+	      "past the last significance");
+	check(xtce_dyn_significance_text(m, cmd, 0, XTCE_DYN_TEXT_NAME, NULL,
+					 0, NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "a verifier's text of a significance");
+	i = 99;
+	check(ok(xtce_dyn_default_significance(m, cmd, &i, &has), m,
+		 "the default significance")
+	      && has && i == 0, "its own default");
+}
+
+/** Checks what the C interface gives of commanding.xtce's meta-command
+ * Sat/Sub/Cmd: its verifiers and its significances, as data; and that a
+ * container has none, and a handle of no mission is refused.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_commanding(const char *dir)
+{
+	char path[4096], msg[128];
+	size_t len, i = 99;
+	unsigned char *doc;
+	xtce_bytes_ref docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node cmd, ack, other = { 0, 0 };
+	xtce_dyn_verifier_info v;
+	xtce_dyn_result r;
+	bool has = true;
+
+	snprintf(path, sizeof path, "%s/commanding.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_REF(doc, len);
+	if (!ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+		"read commanding.xtce")) {
+		free(doc);
+		return;
+	}
+	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd", &cmd,
+				     NULL, 0, NULL),
+	       m, "the meta-command")) {
+		check_verifiers(m, cmd);
+		check_significance(m, cmd);
+	}
+	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
+				  0, NULL),
+	       m, "the container")) {
+		check(xtce_dyn_verifier_count(m, ack) == 0
+		      && xtce_dyn_significance_count(m, ack) == 0,
+		      "a container has no verifiers or significances");
+		check(ok(xtce_dyn_default_significance(m, ack, &i, &has), m,
+			 "a container's default significance")
+		      && !has && i == 99, "a container has none");
+	}
+	r = xtce_dyn_verifier(m, other, 0, &v);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_verifier_count(m, other) == 0
+	      && xtce_dyn_default_significance(m, other, NULL, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN,
+	      "a handle of no mission");
+	r = xtce_dyn_verifier(m, ack, 0, &v);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(strstr(msg, "no verifier of the meta-command") != NULL, msg);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
 /** Runs the tests.
  *
  * @param argc  The arguments' count.
@@ -1735,6 +2081,7 @@ int main(int argc, char **argv)
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);
+	run_commanding(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

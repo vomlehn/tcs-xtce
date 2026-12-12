@@ -18,6 +18,8 @@ use pyo3::types::{PyBytes, PyDict, PyList};
 use tcsxtce_parse::dynxtce as xd;
 use xd::{Algorithm, Datum};
 
+mod commanding;
+
 create_exception!(
     dynxtce,
     PacketError,
@@ -1526,6 +1528,99 @@ impl Mission {
             .algorithms()
             .into_iter()
             .map(|(n, k, s)| (n.to_string(), k.to_string(), s))
+            .collect()
+    }
+
+    /// Gives a meta-command's significances, as data: its own
+    /// DefaultSignificance and ContextSignificances, then each base's in
+    /// turn, each marked with the meta-command that gives it. Which holds
+    /// is the application's to decide.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each significance, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn significance<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .significance(n)
+            .iter()
+            .map(|s| commanding::significance(py, s))
+            .collect()
+    }
+
+    /// Gives the significance a meta-command has when no context's holds,
+    /// as the Green Book reads inheritance: its own DefaultSignificance,
+    /// else its nearest base's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// The significance, as `significance` gives each, or `None` if
+    /// neither it nor a base gives one.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn default_significance<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .default_significance(n)
+            .map(|s| commanding::significance(py, s))
+            .transpose()
+    }
+
+    /// Gives a meta-command's verifiers, as data: its bases' combined with
+    /// its own as `--resolve-open verifier-inheritance` reads them, in the
+    /// schema's order of stages. Evaluating them is the application's.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each verifier, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn verifiers<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .verifiers(n)
+            .iter()
+            .map(|v| commanding::verifier(py, v))
             .collect()
     }
 

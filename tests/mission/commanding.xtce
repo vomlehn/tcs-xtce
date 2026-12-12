@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A meta-command's verifiers and significances, which the run-time
+     codec's C, C++ and Python bridges report as data: Sat/Sub/Cmd extends
+     Sat/Base, which gives a DefaultSignificance; Cmd gives its own, a
+     ContextSignificance, and a verifier of each kind of condition. -->
+<SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+      <FloatParameterType name="F32">
+        <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
+      <BooleanParameterType name="Flag">
+        <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
+      <EnumeratedParameterType name="ModeType">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="Off"/>
+          <Enumeration value="1" label="On"/>
+        </EnumerationList></EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="T" parameterTypeRef="U8"/>
+      <Parameter name="F" parameterTypeRef="F32"/>
+      <Parameter name="On" parameterTypeRef="Flag"/>
+      <Parameter name="Mode" parameterTypeRef="ModeType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Ack"><EntryList>
+        <ParameterRefEntry parameterRef="T"/>
+      </EntryList></SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Base" abstract="true">
+        <ArgumentList><Argument name="Op" argumentTypeRef="A8"/>
+        </ArgumentList>
+        <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+        </EntryList></CommandContainer>
+        <DefaultSignificance consequenceLevel="vital"
+            reasonForWarning="base" spaceSystemAtRisk="/Sat"/>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+  <SpaceSystem name="Sub">
+    <CommandMetaData>
+      <MetaCommandSet>
+        <MetaCommand name="Cmd">
+          <BaseMetaCommand metaCommandRef="/Sat/Base"/>
+          <CommandContainer name="CmdC"><EntryList/>
+            <BaseContainer containerRef="/Sat/BaseC"/>
+          </CommandContainer>
+          <DefaultSignificance reasonForWarning="own"/>
+          <ContextSignificanceList><ContextSignificance>
+            <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
+            </ContextMatch>
+            <Significance consequenceLevel="critical"/>
+          </ContextSignificance></ContextSignificanceList>
+          <VerifierSet>
+            <AcceptedVerifier>
+              <ContainerRef containerRef="/Sat/Ack"/>
+              <CheckWindow timeToStartChecking="PT1S"
+                  timeToStopChecking="PT5S"
+                  timeWindowIsRelativeTo="timeLastVerifierPassed"/>
+            </AcceptedVerifier>
+            <ExecutionVerifier name="Going">
+              <ParameterValueChange><ParameterRef parameterRef="/Sat/F"/>
+                <Change value="2.5"/></ParameterValueChange>
+              <CheckWindow timeToStopChecking="PT1M"/>
+              <PercentComplete><DynamicValue>
+                <ParameterInstanceRef parameterRef="/Sat/T"/>
+                <LinearAdjustment slope="0.5"/></DynamicValue>
+              </PercentComplete>
+            </ExecutionVerifier>
+            <ExecutionVerifier name="Half">
+              <CustomAlgorithm name="Halfway"/>
+              <CheckWindow timeToStopChecking="PT1M"/>
+              <PercentComplete><FixedValue>50</FixedValue>
+              </PercentComplete>
+            </ExecutionVerifier>
+            <CompleteVerifier name="Done">
+              <BooleanExpression><ORedConditions>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="/Sat/Mode"/>
+                  <ComparisonOperator>==</ComparisonOperator>
+                  <Value>On</Value></Condition>
+                <ANDedConditions>
+                  <Condition><ParameterInstanceRef parameterRef="/Sat/T"
+                      instance="-1" useCalibratedValue="false"/>
+                    <ComparisonOperator>&lt;</ComparisonOperator>
+                    <ParameterInstanceRef parameterRef="/Sat/F"/>
+                  </Condition>
+                  <Condition><ParameterInstanceRef parameterRef="/Sat/On"/>
+                    <ComparisonOperator>!=</ComparisonOperator>
+                    <Value>false</Value></Condition>
+                </ANDedConditions>
+              </ORedConditions></BooleanExpression>
+              <CheckWindowAlgorithms>
+                <StartCheck name="StartAt"/><StopTime name="StopAt"/>
+              </CheckWindowAlgorithms>
+              <ArgumentRestrictionList>
+                <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+              </ArgumentRestrictionList>
+              <ReturnParmRef parameterRef="/Sat/T"/>
+            </CompleteVerifier>
+            <FailedVerifier>
+              <ComparisonList>
+                <Comparison parameterRef="/Sat/T" value="9"
+                    comparisonOperator="&gt;="/>
+              </ComparisonList>
+              <CheckWindow timeToStopChecking="PT2S"/>
+            </FailedVerifier>
+          </VerifierSet>
+        </MetaCommand>
+      </MetaCommandSet>
+    </CommandMetaData>
+  </SpaceSystem>
+</SpaceSystem>

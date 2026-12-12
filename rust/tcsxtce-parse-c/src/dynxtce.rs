@@ -53,6 +53,9 @@ use crate::text::{put, put_chars};
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::VType;
 
+mod commanding;
+pub use commanding::*;
+
 /// It succeeded.
 pub const XTCE_DYN_STATUS_OK: c_int = 0;
 /// A document couldn't be read, or isn't XTCE the codec resolves.
@@ -454,8 +457,10 @@ pub const XTCE_DYN_ERROR_FLAGS: i32 = 33;
 /// The documents have an issue in them: a reference that names nothing,
 /// a type that doesn't fit, a contradiction or a bad value.
 pub const XTCE_DYN_ERROR_MODEL_INVALID: i32 = 34;
-/// An error of a kind this interface doesn't know, from a newer codec
-/// library than the interface was built for.
+/// An error of a kind this interface doesn't know, or a verifier's stage,
+/// a window's origin, a comparison's operator or a significance's level
+/// that it has no code for, from a newer codec library than the interface
+/// was built for.
 pub const XTCE_DYN_ERROR_UNKNOWN: i32 = 35;
 /// The leap-seconds.list given to `xtce_dyn_mission_read_leap` isn't
 /// usable: not in the published form, or its hash doesn't match.
@@ -467,6 +472,18 @@ pub const XTCE_DYN_ERROR_MATCH: i32 = 37;
 /// An `xtce_dyn_input` whose `depth` is more than
 /// `XTCE_DYN_INPUT_DEPTH`.
 pub const XTCE_DYN_ERROR_INPUT_DEPTH: i32 = 38;
+/// No verifier of the meta-command is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_VERIFIER: i32 = 39;
+/// No significance of the meta-command is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_SIGNIFICANCE: i32 = 40;
+/// No argument restriction of the verifier is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_RESTRICTION: i32 = 41;
+/// No node of the condition is at the place asked for, or the
+/// significance has no context, and so no condition.
+pub const XTCE_DYN_ERROR_NO_CONDITION: i32 = 42;
+/// An `XTCE_DYN_TEXT_` code that isn't one of the texts of what was asked
+/// about: a verifier, a significance or a condition's node.
+pub const XTCE_DYN_ERROR_NO_TEXT: i32 = 43;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -498,7 +515,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 23] = [
+const MESSAGES: [(i32, &str); 28] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -555,8 +572,31 @@ const MESSAGES: [(i32, &str); 23] = [
         "an input path with more steps than XTCE_DYN_INPUT_DEPTH",
     ),
     (
+        XTCE_DYN_ERROR_NO_VERIFIER,
+        "no verifier of the meta-command at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_SIGNIFICANCE,
+        "no significance of the meta-command at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_RESTRICTION,
+        "no argument restriction of the verifier at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_CONDITION,
+        "no node of the condition at the place asked for, or a \
+         significance with no context",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_TEXT,
+        "an XTCE_DYN_TEXT_ code that isn't one of the texts of the \
+         verifier, significance or condition asked about",
+    ),
+    (
         XTCE_DYN_ERROR_UNKNOWN,
-        "an error of a kind this interface doesn't know (a newer library)",
+        "an error or value of a kind this interface doesn't know (a newer \
+         library)",
     ),
 ];
 

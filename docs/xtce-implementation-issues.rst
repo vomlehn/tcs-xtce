@@ -183,6 +183,21 @@ A meta-command always extends its base's container
    inherited only through that ``BaseContainer`` (`contradictory 25
    <xtce-issues.html#contradictory-25>`__).
 
+A base meta-command's verifier of a stage is kept
+   When Yamcs verifies a command, ``CommandVerificationHandler`` collects
+   the base meta-command's verifiers first, then adds each of the
+   derived command's only if no verifier of its stage is there yet: the
+   base's verifier of a stage is kept, the derived command's of the same
+   stage is dropped, and of several Complete verifiers on one command
+   only the first is used. Its own ``MetaCommand`` class says otherwise,
+   quoting the Element Description ("Same verifiers are overridden by
+   the child") and the schema ("All others will override a verifier
+   defined in a Base MetaCommand"), and so do the schema, the
+   specification and the Element Description, which differ only on how
+   Complete and Execution verifiers combine (`contradictory 66
+   <xtce-issues.html#contradictory-66>`__). tcs-xtce offers each of
+   those three readings, not Yamcs's.
+
 Alarms
 ------
 

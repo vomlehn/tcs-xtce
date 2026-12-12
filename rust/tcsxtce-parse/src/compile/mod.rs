@@ -10,6 +10,7 @@
 mod alarms;
 pub mod bind;
 pub mod checks;
+pub mod commanding;
 pub mod commands;
 pub mod containers;
 pub mod criteria;
@@ -495,6 +496,9 @@ pub struct Compiler<'a> {
     pub invalid: Vec<String>,
     /// Each CommandContainer's meta-command.
     pub mc_containers: HashMap<Key, Key>,
+    /// The key of every SpaceSystem, for a Significance's
+    /// spaceSystemAtRisk to name one.
+    pub space_systems: HashSet<Key>,
     /// The containers a CommandContainer may include or extend: those of
     /// CommandContainerSets, then telemetry's.
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
@@ -664,6 +668,7 @@ impl<'a> Compiler<'a> {
             warnings: Vec::new(),
             invalid: Vec::new(),
             mc_containers: HashMap::new(),
+            space_systems: HashSet::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),
             ids: 0,
@@ -991,6 +996,7 @@ impl<'a> Compiler<'a> {
         let path = child(parent, &ss.name);
         check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))
             .map_err(|e| self.locate(e, &path, ss.at))?;
+        self.space_systems.insert(path.clone());
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
@@ -1203,22 +1209,14 @@ impl<'a> Compiler<'a> {
                         &mc.name,
                         mc.at,
                     )?;
-                    // What changes none of its bits, in the schema's order.
+                    // What changes none of its bits and isn't reported as
+                    // data, in the schema's order.
                     let ignored = [
                         (
                             mc.transmission_constraint_list.is_some(),
                             "TransmissionConstraintList",
                         ),
-                        (
-                            mc.default_significance.is_some(),
-                            "DefaultSignificance",
-                        ),
-                        (
-                            mc.context_significance_list.is_some(),
-                            "ContextSignificanceList",
-                        ),
                         (mc.interlock.is_some(), "Interlock"),
-                        (mc.verifier_set.is_some(), "VerifierSet"),
                         (
                             mc.parameter_to_set_list.is_some(),
                             "ParameterToSetList",
