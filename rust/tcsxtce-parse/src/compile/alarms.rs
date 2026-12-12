@@ -492,6 +492,8 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
+    /// * `key`    - The type's key, which names the type whose own XML
+    ///              holds a `CustomAlarm` it inherits.
     /// * `t`      - The XTCE parameter type, with what it inherits.
     /// * `vt`     - Its compiled type.
     /// * `path`   - The key of the SpaceSystem it is defined in.

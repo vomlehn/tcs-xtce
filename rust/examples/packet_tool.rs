@@ -259,11 +259,6 @@ fn set_hooks() {
         .ok();
 }
 
-/// Prints the line for each vector in the file on the command line.
-///
-/// # Panics
-///
-/// Without a vectors file, or if it can't be read or holds bad hex.
 /// The demo's Total: the sum of its inputs, b as 1000 when it is absent,
 /// the answer as the length of its text and the code as its bytes' sum.
 ///
@@ -293,6 +288,11 @@ fn total(v: &demo::hooks::TotalInputs<'_>, out: &mut [f64]) -> bool {
     true
 }
 
+/// Prints the line for each vector in the file on the command line.
+///
+/// # Panics
+///
+/// Without a vectors file, or if it can't be read or holds bad hex.
 fn main() {
     set_hooks();
     let path = std::env::args().nth(1).expect("usage: packet_tool VECTORS");

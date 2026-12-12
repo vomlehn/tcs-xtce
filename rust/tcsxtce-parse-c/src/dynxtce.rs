@@ -2535,7 +2535,7 @@ pub struct xtce_dyn_inputs<'a> {
 ///
 /// The pointer.
 fn inputs_ptr(x: &xtce_dyn_inputs<'_>) -> *const xtce_dyn_inputs<'static> {
-    x as *const xtce_dyn_inputs<'_> as *const xtce_dyn_inputs<'static>
+    std::ptr::from_ref(x).cast::<xtce_dyn_inputs<'static>>()
 }
 
 /// The most steps an `xtce_dyn_input` takes into an input.

@@ -134,6 +134,93 @@ double number(const xtce_dyn_inputs* in, std::size_t i) {
 	}
 }
 
+/** Adds up the integers at a place among the inputs and every place
+ * inside it: an array's elements and an aggregate's members.
+ *
+ * @param in   The inputs.
+ * @param at   The place.
+ * @param sum  Where the sum is added to.
+ * @return     Whether every value there is an integer. */
+bool add_ints(const xtce_dyn_inputs* in, const xtce_dyn_input& at,
+	      double& sum) {
+	xtce_dyn_datum d;
+	std::uint8_t wide[16];
+	std::size_t n = 0;
+	bool has = false;
+	xtce_dyn_result r =
+		xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has);
+	if (r.status == XTCE_DYN_STATUS_OK) {
+		if (!has || d.kind != XTCE_DYN_KIND_INT) return false;
+		sum += double(d.i);
+		return true;
+	}
+	if (r.error != XTCE_DYN_ERROR_NO_SCALAR ||
+	    xtce_dyn_input_len(in, &at, &n, &has).status !=
+		    XTCE_DYN_STATUS_OK)
+		return false;
+	for (std::size_t k = 0; k < n; k++) {
+		xtce_dyn_input child;
+		if (xtce_dyn_input_child(&at, k, &child).status !=
+			    XTCE_DYN_STATUS_OK ||
+		    !add_ints(in, child, sum))
+			return false;
+	}
+	return true;
+}
+
+/** Gives one of the inputs, by name.
+ *
+ * @param in    The inputs.
+ * @param name  The input's name.
+ * @param d     Where its value goes.
+ * @return      Whether it is there and has a value. */
+bool named(const xtce_dyn_inputs* in, const char* name,
+	   xtce_dyn_datum& d) {
+	std::uint8_t wide[16];
+	std::size_t i = 0;
+	bool has = false;
+	if (xtce_dyn_inputs_index(in, name, &i, &has).status !=
+		    XTCE_DYN_STATUS_OK ||
+	    !has)
+		return false;
+	xtce_dyn_input at = xtce_dyn_input_at(i);
+	return xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has)
+			       .status == XTCE_DYN_STATUS_OK &&
+	       has;
+}
+
+/** The demo's Total: the sum of its inputs, b as 1000 when it is absent,
+ * the answer as the length of its text and the code as its bytes' sum.
+ *
+ * @param in   The inputs: a, b, items, probe, answer, code and two.
+ * @param out  Where the sum goes.
+ * @return     Whether every input is as Total expects. */
+bool total(const xtce_dyn_inputs* in, double* out) {
+	double sum = 0.0;
+	xtce_dyn_datum d;
+	for (const char* name : {"a", "items", "probe"}) {
+		std::size_t i = 0;
+		bool has = false;
+		if (xtce_dyn_inputs_index(in, name, &i, &has).status !=
+			    XTCE_DYN_STATUS_OK ||
+		    !has || !add_ints(in, xtce_dyn_input_at(i), sum))
+			return false;
+	}
+	sum += named(in, "b", d) ? double(d.i) : 1000.0;
+	if (!named(in, "answer", d) || d.kind != XTCE_DYN_KIND_STR)
+		return false;
+	sum += double(d.len);
+	if (!named(in, "code", d) || d.kind != XTCE_DYN_KIND_BINARY)
+		return false;
+	for (std::size_t k = 0; k < d.len; k++) sum += d.bytes[k];
+	std::size_t two = 0;
+	bool has = false;
+	xtce_dyn_inputs_index(in, "two", &two, &has);
+	sum += number(in, two);
+	*out = sum;
+	return !std::isnan(sum);
+}
+
 /** Supplies the demo mission's custom algorithms, as lambdas.
  *
  * @param m      The mission.
@@ -167,6 +254,12 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      },
 		      nullptr, nullptr),
 	      "MinMax", &m);
+	expect(m.set_outputs(
+		      "/Demo/Total",
+		      [](void*, const xtce_dyn_inputs* in, double* o,
+			 std::size_t) { return total(in, o); },
+		      nullptr, nullptr),
+	      "Total", &m);
 	expect(m.set_alarm(
 		      "/Demo/Bands",
 		      [](void*, const xtce_dyn_inputs* in) {
@@ -560,6 +653,23 @@ void run_interface(const tcsxtce::Mission& m) {
 		       "derived", &m);
 		check(count == 2 && lo == 3.0 && hi == 100.0,
 		      "Hooked's MinMax gives 3 and 100");
+		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+		       &m);
+	}
+	{
+		// Typed, whose Total walks an array and an aggregate:
+		// 1+5+6+6+3+294+2.
+		auto typed = unhex("0ab3c02a000d0105010203123079657300616263");
+		expect(tcsxtce::unpack(m, *root, typed, *scratch),
+		       "unpack Typed", &m);
+		std::optional<double> got;
+		expect(tcsxtce::derived(m, *scratch,
+					[&](std::string_view n,
+					    std::optional<double> v) {
+						if (n == "ty_total") got = v;
+					}),
+		       "derived", &m);
+		check(got == 317.0, "Typed's Total gives 317");
 		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
 		       &m);
 	}

@@ -2608,9 +2608,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't decoded before, is an array or
-    /// aggregate without `whole`, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
-    /// refuses, or one past the [`RAW_MEMBERS`] members and elements of
-    /// one value whose raw values it keeps.
+    /// aggregate without `whole`, or is a raw value tcs-xtce doesn't
+    /// keep: one [`raw_form`] refuses, or one past the [`RAW_MEMBERS`]
+    /// members and elements of one value whose raw values it keeps.
     fn side(
         &mut self,
         r: &XRef,

@@ -69,11 +69,10 @@ MONITOR = demo.AlarmMonitor()
 # tool. Each is given its inputs as keyword arguments; MinMax's Constant
 # ten is text, which it reads as a number.
 demo.HOOKS.update(is_even=lambda hk_a: hk_a % 2 == 0,
-                  min_max=lambda hk_a, hk_c, ten: (
-                      min(hk_a, hk_c, number(ten)),
-                      max(hk_a, hk_c, number(ten))),
-                  bands=lambda a: int(a / 50.0),
-                  total=total,
+                  min_max=lambda hk_a, hk_c, ten: (min(hk_a, hk_c, number(ten)),
+                                                   max(hk_a, hk_c,
+                                                       number(ten))),
+                  bands=lambda a: int(a / 50.0), total=total,
                   twice=lambda d, start, end: 2 * sum(d[start // 8:end // 8]))
 # The demo's transforms: Expand doubles every byte, Shrink takes every
 # other one (and gives nothing when a pair differs); Mask and Unmask are XOR
