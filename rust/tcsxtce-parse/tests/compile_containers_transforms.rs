@@ -816,11 +816,7 @@ fn a_transform_written_again_shares_its_function_on_request() {
     let opts = Options::resolving("algorithm-names:share");
     let m = compile_with(&[&two_blobs(BLOB_AGAIN, "")], &opts);
     let n = node(&m, "P");
-    let hooks: Vec<_> = n
-        .items
-        .iter()
-        .map(|it| xform(&m, it).decode.clone())
-        .collect();
+    let hooks: Vec<_> = n.items.iter().map(|it| xform(&m, it).decode).collect();
     assert_eq!(hook_name(&m, &hooks[0]), Some("F"));
     assert_eq!(hook_name(&m, &hooks[1]), Some("F"));
 }

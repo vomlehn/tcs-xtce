@@ -3140,17 +3140,6 @@ pub fn byte_order(
     Ok((lsb, Order::List(sig)))
 }
 
-/// Reads the names of the algorithms that transform the bits of a binary
-/// encoding.
-///
-/// # Arguments
-///
-/// * `e` - A BinaryDataEncoding.
-///
-/// # Returns
-///
-/// The names of the from-binary and to-binary algorithms, either `None`
-/// if missing, or `None` if it has neither.
 /// Gives the name of a transform algorithm a type's own XML has, in its
 /// binary data encoding or its time's.
 ///
@@ -3188,6 +3177,17 @@ fn own_transform(t: &XType, to: bool) -> Option<String> {
     }
 }
 
+/// Reads the names of the algorithms that transform the bits of a binary
+/// encoding.
+///
+/// # Arguments
+///
+/// * `e` - A BinaryDataEncoding.
+///
+/// # Returns
+///
+/// The names of the from-binary and to-binary algorithms, either `None`
+/// if missing, or `None` if it has neither.
 pub fn transform_names(
     e: EncRef<'_>,
 ) -> Option<(Option<String>, Option<String>)> {
