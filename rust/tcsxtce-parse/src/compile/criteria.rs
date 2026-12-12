@@ -1411,7 +1411,7 @@ fn digits(s: &str) -> (&str, &str) {
 /// Whether it is negative, the digits of its years, months, days, hours
 /// and minutes, and those of its seconds, or `None` if it isn't one.
 #[allow(clippy::type_complexity)]
-fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
+pub fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
     if s.ends_with('P') || s.ends_with('T') {
         return None;
     }

@@ -80,6 +80,31 @@ an aggregate; a Constant is its text, a ``str``; and an input that is
 absent is ``None``.  A function that returns ``None`` means the data
 doesn't decode or encode; an exception a function raises is raised from
 the call of the codec that called it.
+
+``Mission.verifiers(node)``, ``Mission.significance(node)`` and
+``Mission.default_significance(node)`` give a meta-command's verifiers
+and significances as data, which tcs-xtce checks and doesn't evaluate.
+Each is a ``dict`` keyed by the Rust codec's field names:
+
+- a verifier: ``stage`` (``"Accepted"`` and so on), ``name``, ``by`` (the
+  meta-command that gives it), ``condition``, ``window``, ``arguments``
+  (a list of ``(argument, value)``), ``returns`` and ``percent``, these
+  two ``None`` when not given;
+- a significance: ``by``, ``context`` (a condition, or ``None`` for a
+  default), ``reason``, ``level`` (``"normal"`` and so on) and
+  ``at_risk``;
+- a parameter read: ``parameter``, ``path``, ``instance`` and
+  ``calibrated``;
+- a condition, by its ``kind``: ``compare``, with ``left``, ``op`` and
+  ``right`` (``{"kind": "value", "value": ...}`` or ``{"kind":
+  "parameter", "parameter": ...}``); ``all`` or ``any``, with
+  ``conditions``; ``container`` or ``algorithm``, with ``name``; and
+  ``change``, with ``parameter`` and ``delta``;
+- a window, by its ``kind``: ``times``, with ``start`` (``None`` when not
+  given), ``stop`` and ``relative_to``; or ``algorithms``, with ``start``
+  and ``stop``;
+- a percentage, by its ``kind``: ``fixed``, with ``value``; or
+  ``parameter``, with ``parameter``, ``slope`` and ``intercept``.
 """
 
 from ._native import dynxtce as _dynxtce

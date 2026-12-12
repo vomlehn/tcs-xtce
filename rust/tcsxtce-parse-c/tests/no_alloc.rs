@@ -577,6 +577,103 @@ fn the_c_interface_deframes_without_allocating() {
     assert!(FRAMES.load(Ordering::Relaxed) > 0);
 }
 
+#[test]
+fn verifiers_and_significances_are_given_without_allocating() {
+    let path_of = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/commanding.xtce");
+    let m = read(&fs::read(path_of).unwrap());
+    let mut cmd = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_meta_command(
+        &m,
+        xtce_dyn_top(&m),
+        path(c"/Sat/Sub/Cmd"),
+        Some(&mut cmd),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut buf = [0u8; 64];
+    let mut value = [0u8; 64];
+    let mut seen = 0;
+    let before = allocs();
+    for i in 0..xtce_dyn_verifier_count(&m, cmd) {
+        let mut v = xtce_dyn_verifier_info::default();
+        let r = xtce_dyn_verifier(&m, cmd, i, Some(&mut v));
+        assert_eq!(r.status, 0);
+        for which in XTCE_DYN_TEXT_NAME..=XTCE_DYN_TEXT_PERCENT_PATH {
+            let mut len = 0;
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r =
+                xtce_dyn_verifier_text(&m, cmd, i, which, b, Some(&mut len));
+            assert_eq!(r.status, 0);
+            seen += len;
+        }
+        for j in 0..v.arguments {
+            let r = xtce_dyn_verifier_argument(
+                &m,
+                cmd,
+                i,
+                j,
+                c_slice::Mut::from(&mut buf[..]),
+                None,
+                c_slice::Mut::from(&mut value[..]),
+                None,
+            );
+            assert_eq!(r.status, 0);
+        }
+        for k in 0..v.conditions {
+            let r = xtce_dyn_verifier_condition(&m, cmd, i, k, None);
+            assert_eq!(r.status, 0);
+            for which in XTCE_DYN_TEXT_LEFT_PARAMETER..=XTCE_DYN_TEXT_RIGHT_PATH
+            {
+                let b = c_slice::Mut::from(&mut buf[..]);
+                let r = xtce_dyn_verifier_condition_text(
+                    &m, cmd, i, k, which, b, None,
+                );
+                assert_eq!(r.status, 0);
+            }
+        }
+        // Failures, and their messages, allocate nothing either.
+        let r = xtce_dyn_verifier_condition(&m, cmd, i, v.conditions, None);
+        assert_eq!(r.error, XTCE_DYN_ERROR_NO_CONDITION);
+        xtce_dyn_describe(&r, Some(&m), c_slice::Mut::from(&mut buf[..]));
+    }
+    for i in 0..xtce_dyn_significance_count(&m, cmd) {
+        let mut s = xtce_dyn_significance_info::default();
+        let r = xtce_dyn_significance(&m, cmd, i, Some(&mut s));
+        assert_eq!(r.status, 0);
+        for which in XTCE_DYN_TEXT_REASON..=XTCE_DYN_TEXT_AT_RISK {
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r = xtce_dyn_significance_text(&m, cmd, i, which, b, None);
+            assert_eq!(r.status, 0);
+        }
+        for k in 0..s.conditions {
+            let r = xtce_dyn_significance_condition(&m, cmd, i, k, None);
+            assert_eq!(r.status, 0);
+            let b = c_slice::Mut::from(&mut buf[..]);
+            let r = xtce_dyn_significance_condition_text(
+                &m,
+                cmd,
+                i,
+                k,
+                XTCE_DYN_TEXT_VALUE,
+                b,
+                None,
+            );
+            assert_eq!(r.status, 0);
+        }
+    }
+    let mut has = false;
+    let r = xtce_dyn_default_significance(&m, cmd, None, Some(&mut has));
+    assert_eq!(r.status, 0);
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    assert!(has && seen > 0);
+}
+
 /// Gives no room for a message, for a call given none.
 ///
 /// # Returns

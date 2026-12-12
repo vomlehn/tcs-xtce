@@ -12883,8 +12883,10 @@ typedef struct xtce_dyn_result {
 /* The documents have an issue in them: a reference that names nothing, a
  * type that doesn't fit, a contradiction or a bad value. */
 #define XTCE_DYN_ERROR_MODEL_INVALID 34
-/* An error of a kind this interface doesn't know, from a newer codec
- * library than the interface was built for. */
+/* An error of a kind this interface doesn't know, or a verifier's stage, a
+ * window's origin, a comparison's operator or a significance's level that
+ * it has no code for, from a newer codec library than the interface was
+ * built for. */
 #define XTCE_DYN_ERROR_UNKNOWN 35
 /* The leap-seconds.list given to xtce_dyn_mission_read_leap isn't usable:
  * not in the published form, or its hash doesn't match. */
@@ -12894,6 +12896,18 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_MATCH 37
 /* An xtce_dyn_input whose `depth` is more than XTCE_DYN_INPUT_DEPTH. */
 #define XTCE_DYN_ERROR_INPUT_DEPTH 38
+/* No verifier of the meta-command is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_VERIFIER 39
+/* No significance of the meta-command is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_SIGNIFICANCE 40
+/* No argument restriction of the verifier is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_RESTRICTION 41
+/* No node of the condition is at the place asked for, or the significance
+ * has no context, and so no condition. */
+#define XTCE_DYN_ERROR_NO_CONDITION 42
+/* An XTCE_DYN_TEXT_ code that isn't one of the texts of what was asked
+ * about: a verifier, a significance or a condition's node. */
+#define XTCE_DYN_ERROR_NO_TEXT 43
 
 /* A flag of xtce_dyn_mission_read_opts: values whose size has no largest
  * value may allocate while the mission runs.  Strings and binary values
@@ -13727,6 +13741,494 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
 			   kind_len, set)                                    \
 	xtce_dyn_algorithm((m), (i), XTCE_MUTN_(name, name_cap), (name_len), \
 			   XTCE_MUTN_(kind, kind_cap), (kind_len), (set))
+
+/* A meta-command's verifiers and significances, as data: tcs-xtce resolves
+ * their names and checks their values, and evaluates none of them, which
+ * is the commanding system's work.  A verifier's, significance's or
+ * condition node's numbers go into a struct the caller gives; each of its
+ * texts is written into the caller's buffer, as snprintf does, by the
+ * matching _text function, which an XTCE_DYN_TEXT_ code tells which to
+ * write.  A condition, a tree, is given flattened in pre-order: node 0 is
+ * the root, and each node says how many children it has, which are the
+ * nodes after it, each followed by its own.  Nothing allocates.  Every
+ * call fails with XTCE_DYN_STATUS_ARGUMENT and XTCE_DYN_ERROR_FOREIGN for
+ * a handle that isn't the mission's. */
+
+/* A verifier's stage: an XTCE_DYN_STAGE_ constant, in the schema's order
+ * of a VerifierSet's elements. */
+typedef int32_t xtce_dyn_stage;
+
+/* TransferredToRangeVerifier. */
+#define XTCE_DYN_STAGE_TRANSFERRED_TO_RANGE 0
+/* SentFromRangeVerifier. */
+#define XTCE_DYN_STAGE_SENT_FROM_RANGE 1
+/* ReceivedVerifier. */
+#define XTCE_DYN_STAGE_RECEIVED 2
+/* AcceptedVerifier. */
+#define XTCE_DYN_STAGE_ACCEPTED 3
+/* QueuedVerifier. */
+#define XTCE_DYN_STAGE_QUEUED 4
+/* ExecutionVerifier. */
+#define XTCE_DYN_STAGE_EXECUTION 5
+/* CompleteVerifier. */
+#define XTCE_DYN_STAGE_COMPLETE 6
+/* FailedVerifier. */
+#define XTCE_DYN_STAGE_FAILED 7
+
+/* How a verifier's window of checking is given: an XTCE_DYN_WINDOW_
+ * constant. */
+typedef int32_t xtce_dyn_window;
+
+/* A CheckWindow: durations, from what `relative_to` says. */
+#define XTCE_DYN_WINDOW_TIMES 0
+/* CheckWindowAlgorithms: the names of the algorithms that give when
+ * checking starts and stops. */
+#define XTCE_DYN_WINDOW_ALGORITHMS 1
+
+/* What a CheckWindow's times count from: an XTCE_DYN_RELATIVE_ constant,
+ * in the schema's order of timeWindowIsRelativeTo's values. */
+typedef int32_t xtce_dyn_relative;
+
+/* Nothing: the window is given by algorithms. */
+#define XTCE_DYN_RELATIVE_NONE 0
+/* commandRelease. */
+#define XTCE_DYN_RELATIVE_COMMAND_RELEASE 1
+/* timeLastVerifierPassed. */
+#define XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED 2
+
+/* How an execution verifier gives how far a command has got: an
+ * XTCE_DYN_PERCENT_ constant. */
+typedef int32_t xtce_dyn_percent;
+
+/* It gives none. */
+#define XTCE_DYN_PERCENT_NONE 0
+/* A fixed percentage, in `percent_fixed`. */
+#define XTCE_DYN_PERCENT_FIXED 1
+/* A parameter's value, `percent_parameter`, times `slope`, plus
+ * `intercept`. */
+#define XTCE_DYN_PERCENT_PARAMETER 2
+
+/* What a node of a condition is: an XTCE_DYN_CONDITION_ constant, in the
+ * order the Rust codec's Condition gives them. */
+typedef int32_t xtce_dyn_condition_kind;
+
+/* A parameter, `left`, compared by `op` with a value or another
+ * parameter, as `operand` says. */
+#define XTCE_DYN_CONDITION_COMPARE 0
+/* Holds when all of its children do. */
+#define XTCE_DYN_CONDITION_ALL 1
+/* Holds when any of its children does. */
+#define XTCE_DYN_CONDITION_ANY 2
+/* A verifier's ContainerRef: the container's name is its text
+ * XTCE_DYN_TEXT_NAME. */
+#define XTCE_DYN_CONDITION_CONTAINER 3
+/* A verifier's ParameterValueChange: the parameter, `left`, and the change
+ * in its value that passes the verifier, `delta`. */
+#define XTCE_DYN_CONDITION_CHANGE 4
+/* A CustomAlgorithm, which the application evaluates: its name is its
+ * text XTCE_DYN_TEXT_NAME. */
+#define XTCE_DYN_CONDITION_ALGORITHM 5
+
+/* A comparison's operator: an XTCE_DYN_OP_ constant, in the schema's order
+ * of ComparisonOperatorsType's values. */
+typedef int32_t xtce_dyn_op;
+
+/* None: the node isn't a comparison. */
+#define XTCE_DYN_OP_NONE 0
+/* ==. */
+#define XTCE_DYN_OP_EQ 1
+/* !=. */
+#define XTCE_DYN_OP_NE 2
+/* <. */
+#define XTCE_DYN_OP_LT 3
+/* <=. */
+#define XTCE_DYN_OP_LE 4
+/* >. */
+#define XTCE_DYN_OP_GT 5
+/* >=. */
+#define XTCE_DYN_OP_GE 6
+
+/* What a comparison compares its parameter with: an XTCE_DYN_OPERAND_
+ * constant. */
+typedef int32_t xtce_dyn_operand;
+
+/* Nothing: the node isn't a comparison. */
+#define XTCE_DYN_OPERAND_NONE 0
+/* A value, as written: the text XTCE_DYN_TEXT_VALUE. */
+#define XTCE_DYN_OPERAND_VALUE 1
+/* Another parameter's value, `right`. */
+#define XTCE_DYN_OPERAND_PARAMETER 2
+
+/* A significance's consequenceLevel: an XTCE_DYN_LEVEL_ constant, in the
+ * schema's order of its values.  No meaning is attached to it
+ * (contradictory 63). */
+typedef int32_t xtce_dyn_level;
+
+/* normal, which is also the level when none is given. */
+#define XTCE_DYN_LEVEL_NORMAL 0
+/* vital. */
+#define XTCE_DYN_LEVEL_VITAL 1
+/* critical. */
+#define XTCE_DYN_LEVEL_CRITICAL 2
+/* forbidden. */
+#define XTCE_DYN_LEVEL_FORBIDDEN 3
+/* user1. */
+#define XTCE_DYN_LEVEL_USER1 4
+/* user2. */
+#define XTCE_DYN_LEVEL_USER2 5
+
+/* Which text of a verifier, a significance or a condition's node to write:
+ * an XTCE_DYN_TEXT_ constant, a verifier's first, then a significance's,
+ * then a node's, each in the order of its fields.  A text the object may
+ * lack, such as a verifier's name, is empty when it lacks it. */
+typedef int32_t xtce_dyn_text;
+
+/* A verifier's name; a container's or algorithm's node's name. */
+#define XTCE_DYN_TEXT_NAME 0
+/* The qualified name of the meta-command that gives a verifier or a
+ * significance. */
+#define XTCE_DYN_TEXT_BY 1
+/* When a verifier's checking starts: a CheckWindow's timeToStartChecking,
+ * as written (an xs:duration), or the name of its start's algorithm. */
+#define XTCE_DYN_TEXT_START 2
+/* When a verifier's checking stops: a CheckWindow's timeToStopChecking, or
+ * the name of its stop's algorithm. */
+#define XTCE_DYN_TEXT_STOP 3
+/* The qualified name of the parameter of a complete verifier's
+ * ReturnParmRef. */
+#define XTCE_DYN_TEXT_RETURNS_PARAMETER 4
+/* The members and indexes after that parameter's name, as `.Member[2]`. */
+#define XTCE_DYN_TEXT_RETURNS_PATH 5
+/* The qualified name of the parameter an execution verifier's
+ * PercentComplete reads. */
+#define XTCE_DYN_TEXT_PERCENT_PARAMETER 6
+/* The members and indexes after that parameter's name. */
+#define XTCE_DYN_TEXT_PERCENT_PATH 7
+/* A significance's reasonForWarning. */
+#define XTCE_DYN_TEXT_REASON 8
+/* The qualified name of the SpaceSystem a significance puts at risk. */
+#define XTCE_DYN_TEXT_AT_RISK 9
+/* The qualified name of the parameter a comparison compares, or whose
+ * change a change's node checks. */
+#define XTCE_DYN_TEXT_LEFT_PARAMETER 10
+/* The members and indexes after that parameter's name. */
+#define XTCE_DYN_TEXT_LEFT_PATH 11
+/* The value a comparison compares it with, as written. */
+#define XTCE_DYN_TEXT_VALUE 12
+/* The qualified name of the parameter a comparison compares it with. */
+#define XTCE_DYN_TEXT_RIGHT_PARAMETER 13
+/* The members and indexes after that parameter's name. */
+#define XTCE_DYN_TEXT_RIGHT_PATH 14
+
+/* The numbers of a reference to a parameter that a condition, a
+ * ReturnParmRef or a PercentComplete reads; its name and path are
+ * texts. */
+typedef struct xtce_dyn_param_ref {
+	/* Which instance: 0 the latest, -1 the one before, and so on. */
+	int64_t instance;
+	/* Whether its calibrated value is read, rather than its raw
+	 * value. */
+	bool calibrated;
+} xtce_dyn_param_ref;
+
+/* One verifier of a meta-command: its numbers.  Its texts are written by
+ * xtce_dyn_verifier_text, its argument restrictions by
+ * xtce_dyn_verifier_argument, and the nodes of its condition by
+ * xtce_dyn_verifier_condition. */
+typedef struct xtce_dyn_verifier_info {
+	/* Its stage: an XTCE_DYN_STAGE_ code. */
+	xtce_dyn_stage stage;
+	/* The number of nodes of its condition, 1 or more. */
+	size_t conditions;
+	/* How its window of checking is given: an XTCE_DYN_WINDOW_
+	 * code. */
+	xtce_dyn_window window;
+	/* Whether a CheckWindow gives when checking starts. */
+	bool has_start;
+	/* What a CheckWindow's times count from: an XTCE_DYN_RELATIVE_
+	 * code, XTCE_DYN_RELATIVE_NONE for algorithms. */
+	xtce_dyn_relative relative_to;
+	/* The number of its argument restrictions: 0 when it applies for
+	 * every value. */
+	size_t arguments;
+	/* Whether a complete verifier gives a ReturnParmRef. */
+	bool has_returns;
+	/* That ReturnParmRef's numbers; zero when there is none. */
+	xtce_dyn_param_ref returns;
+	/* How an execution verifier gives how far the command has got: an
+	 * XTCE_DYN_PERCENT_ code. */
+	xtce_dyn_percent percent;
+	/* A fixed percentage; 0 for the others. */
+	double percent_fixed;
+	/* The numbers of the parameter whose value gives the percentage;
+	 * zero for the others. */
+	xtce_dyn_param_ref percent_parameter;
+	/* The parameter's slope, 1 when not given; 0 for the others. */
+	double slope;
+	/* The parameter's intercept, 0 when not given or for the
+	 * others. */
+	double intercept;
+} xtce_dyn_verifier_info;
+
+/* One significance of a meta-command: its numbers.  Its texts are written
+ * by xtce_dyn_significance_text, and the nodes of its context's condition
+ * by xtce_dyn_significance_condition. */
+typedef struct xtce_dyn_significance_info {
+	/* Its consequenceLevel: an XTCE_DYN_LEVEL_ code. */
+	xtce_dyn_level level;
+	/* Whether it holds in a context, rather than being a default. */
+	bool has_context;
+	/* The number of nodes of its context's condition; 0 for a
+	 * default. */
+	size_t conditions;
+} xtce_dyn_significance_info;
+
+/* One node of a condition, as xtce_dyn_verifier_condition and
+ * xtce_dyn_significance_condition give it: its numbers.  Its texts are
+ * written by the matching _condition_text function. */
+typedef struct xtce_dyn_condition_info {
+	/* What it is: an XTCE_DYN_CONDITION_ code. */
+	xtce_dyn_condition_kind kind;
+	/* How many children it has, the nodes that follow it in
+	 * pre-order: 0 for any but XTCE_DYN_CONDITION_ALL and _ANY. */
+	size_t children;
+	/* The numbers of the parameter a comparison compares, or whose
+	 * change a change's node checks; zero for the others. */
+	xtce_dyn_param_ref left;
+	/* A comparison's operator: an XTCE_DYN_OP_ code, XTCE_DYN_OP_NONE
+	 * for the others. */
+	xtce_dyn_op op;
+	/* What a comparison compares with: an XTCE_DYN_OPERAND_ code,
+	 * XTCE_DYN_OPERAND_NONE for the others. */
+	xtce_dyn_operand operand;
+	/* The numbers of the parameter compared with, for
+	 * XTCE_DYN_OPERAND_PARAMETER; zero for the others. */
+	xtce_dyn_param_ref right;
+	/* The change a change's node looks for; 0 for the others. */
+	double delta;
+} xtce_dyn_condition_info;
+
+/** Gives how many verifiers a meta-command has: its bases' combined with
+ * its own as --resolve-open verifier-inheritance reads them.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_verifier_count(const xtce_dyn_mission* m, xtce_dyn_node h);
+
+/** Gives the numbers of one of a meta-command's verifiers, which are in
+ * the schema's order of stages.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The verifier's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_VERIFIER past the last verifier;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             stage this interface doesn't know. */
+xtce_dyn_result xtce_dyn_verifier(const xtce_dyn_mission* m,
+				  xtce_dyn_node h, size_t i,
+				  xtce_dyn_verifier_info* out);
+
+/** Writes one of the texts of one of a meta-command's verifiers; called
+ * as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param which  Which text: XTCE_DYN_TEXT_NAME, _BY, _START, _STOP,
+ *               _RETURNS_PARAMETER, _RETURNS_PATH, _PERCENT_PARAMETER or
+ *               _PERCENT_PATH.
+ * @param buf    Where the text goes, empty if the verifier lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_VERIFIER, or XTCE_DYN_ERROR_NO_TEXT for
+ *               a `which` that isn't a verifier's. */
+xtce_dyn_result xtce_dyn_verifier_text(const xtce_dyn_mission* m,
+				       xtce_dyn_node h, size_t i,
+				       xtce_dyn_text which,
+				       xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_verifier_text(m, h, i, which, buf, cap, len)        \
+	xtce_dyn_verifier_text((m), (h), (i), (which),               \
+			       XTCE_MUTN_(buf, cap), (len))
+
+/** Writes one of a verifier's argument restrictions: an argument, and the
+ * value, as written, for which the verifier applies; called as (m, h, i,
+ * j, name, name_cap, name_len, value, value_cap, value_len).
+ *
+ * @param m          The mission.
+ * @param h          The meta-command.
+ * @param i          The verifier's place.
+ * @param j          The restriction's place.
+ * @param name       Where the argument's name goes.
+ * @param name_len   Where the bytes the name takes go, without its NUL,
+ *                   or NULL.
+ * @param value      Where the value goes.
+ * @param value_len  Where the bytes the value takes go, or NULL.
+ * @return           Success; XTCE_DYN_STATUS_ARGUMENT with
+ *                   XTCE_DYN_ERROR_NO_VERIFIER, or
+ *                   XTCE_DYN_ERROR_NO_RESTRICTION past the last
+ *                   restriction. */
+xtce_dyn_result xtce_dyn_verifier_argument(const xtce_dyn_mission* m,
+					   xtce_dyn_node h, size_t i,
+					   size_t j, xtce_bytes_mut name,
+					   size_t* name_len,
+					   xtce_bytes_mut value,
+					   size_t* value_len);
+#define xtce_dyn_verifier_argument(m, h, i, j, name, name_cap, name_len,  \
+				   value, value_cap, value_len)            \
+	xtce_dyn_verifier_argument((m), (h), (i), (j),                    \
+				   XTCE_MUTN_(name, name_cap), (name_len), \
+				   XTCE_MUTN_(value, value_cap),           \
+				   (value_len))
+
+/** Gives the numbers of a node of a verifier's condition.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The verifier's place.
+ * @param k    The node's place in pre-order: 0 for the root, below the
+ *             verifier's `conditions`.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_VERIFIER, or XTCE_DYN_ERROR_NO_CONDITION
+ *             past the last node; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for an operator this interface
+ *             doesn't know. */
+xtce_dyn_result xtce_dyn_verifier_condition(const xtce_dyn_mission* m,
+					    xtce_dyn_node h, size_t i,
+					    size_t k,
+					    xtce_dyn_condition_info* out);
+
+/** Writes one of the texts of a node of a verifier's condition; called as
+ * (m, h, i, k, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The verifier's place.
+ * @param k      The node's place in pre-order.
+ * @param which  Which text: XTCE_DYN_TEXT_NAME, _LEFT_PARAMETER,
+ *               _LEFT_PATH, _VALUE, _RIGHT_PARAMETER or _RIGHT_PATH.
+ * @param buf    Where the text goes, empty if the node lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_NO_CONDITION,
+ *               or XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               node's. */
+xtce_dyn_result xtce_dyn_verifier_condition_text(const xtce_dyn_mission* m,
+						 xtce_dyn_node h, size_t i,
+						 size_t k, xtce_dyn_text which,
+						 xtce_bytes_mut buf,
+						 size_t* len);
+#define xtce_dyn_verifier_condition_text(m, h, i, k, which, buf, cap, len) \
+	xtce_dyn_verifier_condition_text((m), (h), (i), (k), (which),      \
+					 XTCE_MUTN_(buf, cap), (len))
+
+/** Gives how many significances a meta-command has: its own
+ * DefaultSignificance and ContextSignificances, then each base's in turn.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_significance_count(const xtce_dyn_mission* m,
+				   xtce_dyn_node h);
+
+/** Gives the numbers of one of a meta-command's significances.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The significance's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_SIGNIFICANCE past the last significance;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             level this interface doesn't know. */
+xtce_dyn_result xtce_dyn_significance(const xtce_dyn_mission* m,
+				      xtce_dyn_node h, size_t i,
+				      xtce_dyn_significance_info* out);
+
+/** Writes one of the texts of one of a meta-command's significances;
+ * called as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The significance's place.
+ * @param which  Which text: XTCE_DYN_TEXT_BY, _REASON or _AT_RISK.
+ * @param buf    Where the text goes, empty if the significance lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_SIGNIFICANCE, or XTCE_DYN_ERROR_NO_TEXT
+ *               for a `which` that isn't a significance's. */
+xtce_dyn_result xtce_dyn_significance_text(const xtce_dyn_mission* m,
+					   xtce_dyn_node h, size_t i,
+					   xtce_dyn_text which,
+					   xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_significance_text(m, h, i, which, buf, cap, len)    \
+	xtce_dyn_significance_text((m), (h), (i), (which),           \
+				   XTCE_MUTN_(buf, cap), (len))
+
+/** Gives the numbers of a node of the condition of a significance's
+ * context.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The significance's place.
+ * @param k    The node's place in pre-order: 0 for the root, below the
+ *             significance's `conditions`.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_NO_SIGNIFICANCE, or
+ *             XTCE_DYN_ERROR_NO_CONDITION past the last node or for a
+ *             significance with no context; XTCE_DYN_STATUS_INTERNAL
+ *             with XTCE_DYN_ERROR_UNKNOWN for an operator this interface
+ *             doesn't know. */
+xtce_dyn_result xtce_dyn_significance_condition(const xtce_dyn_mission* m,
+						xtce_dyn_node h, size_t i,
+						size_t k,
+						xtce_dyn_condition_info* out);
+
+/** Writes one of the texts of a node of the condition of a significance's
+ * context; called as (m, h, i, k, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The significance's place.
+ * @param k      The node's place in pre-order.
+ * @param which  Which text, as xtce_dyn_verifier_condition_text takes.
+ * @param buf    Where the text goes, empty if the node lacks it.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_NO_SIGNIFICANCE,
+ *               XTCE_DYN_ERROR_NO_CONDITION, or XTCE_DYN_ERROR_NO_TEXT for
+ *               a `which` that isn't a node's. */
+xtce_dyn_result xtce_dyn_significance_condition_text(
+	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i, size_t k,
+	xtce_dyn_text which, xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_significance_condition_text(m, h, i, k, which, buf, cap, \
+					     len)                         \
+	xtce_dyn_significance_condition_text((m), (h), (i), (k), (which), \
+					     XTCE_MUTN_(buf, cap), (len))
+
+/** Gives which of a meta-command's significances holds when no context's
+ * does, as the Green Book reads inheritance: its own DefaultSignificance,
+ * else its nearest base's (contradictory 74).
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    Where its place among xtce_dyn_significance's goes, or
+ *             NULL; untouched when there is none.
+ * @param has  Where whether there is one goes, or NULL.
+ * @return     Success, whether or not there is one. */
+xtce_dyn_result xtce_dyn_default_significance(const xtce_dyn_mission* m,
+					      xtce_dyn_node h, size_t* i,
+					      bool* has);
 
 /* Each xtce_dyn_set_ function sets the function of an algorithm of the
  * mission, which no other thread and no stream may be using.  It takes
@@ -15350,6 +15852,161 @@ public:
 		return check(r, std::move(a));
 	}
 
+	/* A reference to a parameter that a condition, a ReturnParmRef or
+	 * a PercentComplete reads, as the document names it. */
+	struct ParamRef {
+		/* The parameter's qualified name. */
+		std::string parameter;
+		/* The members and indexes after its name, as `.Member[2]`,
+		 * or empty for the whole value. */
+		std::string path;
+		/* Which instance: 0 the latest, -1 the one before, and so
+		 * on. */
+		std::int64_t instance;
+		/* Whether its calibrated value is read, rather than its raw
+		 * value. */
+		bool calibrated;
+	};
+
+	/* A condition that a verifier or a context significance gives, as
+	 * data: a node and its children. */
+	struct Condition {
+		/* What it is: an XTCE_DYN_CONDITION_ code. */
+		xtce_dyn_condition_kind kind;
+		/* Its conditions, for XTCE_DYN_CONDITION_ALL and _ANY. */
+		std::vector<Condition> children;
+		/* The parameter a comparison compares, or whose change a
+		 * change's node checks. */
+		ParamRef left;
+		/* A comparison's operator: an XTCE_DYN_OP_ code. */
+		xtce_dyn_op op;
+		/* What a comparison compares with: an XTCE_DYN_OPERAND_
+		 * code. */
+		xtce_dyn_operand operand;
+		/* The value compared with, as written, for
+		 * XTCE_DYN_OPERAND_VALUE. */
+		std::string value;
+		/* The parameter compared with, for
+		 * XTCE_DYN_OPERAND_PARAMETER. */
+		ParamRef right;
+		/* The change a change's node looks for. */
+		double delta;
+		/* A container's or an algorithm's qualified name. */
+		std::string name;
+	};
+
+	/* One verifier of a meta-command, as data. */
+	struct Verifier {
+		/* Its stage: an XTCE_DYN_STAGE_ code. */
+		xtce_dyn_stage stage;
+		/* Its name, or empty. */
+		std::string name;
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* What passes it. */
+		Condition condition;
+		/* How its window of checking is given: an XTCE_DYN_WINDOW_
+		 * code. */
+		xtce_dyn_window window;
+		/* When checking starts: a duration as written, or the
+		 * start's algorithm's name; nothing if not given. */
+		std::optional<std::string> start;
+		/* When checking stops: a duration, or the stop's
+		 * algorithm's name. */
+		std::string stop;
+		/* What a CheckWindow's times count from: an
+		 * XTCE_DYN_RELATIVE_ code. */
+		xtce_dyn_relative relative_to;
+		/* Its argument restrictions: each argument and its value,
+		 * as written; none for every value. */
+		std::vector<std::pair<std::string, std::string>> arguments;
+		/* A complete verifier's ReturnParmRef. */
+		std::optional<ParamRef> returns;
+		/* How an execution verifier gives how far the command has
+		 * got: an XTCE_DYN_PERCENT_ code. */
+		xtce_dyn_percent percent;
+		/* A fixed percentage, for XTCE_DYN_PERCENT_FIXED. */
+		double percent_fixed;
+		/* The parameter whose value gives the percentage, for
+		 * XTCE_DYN_PERCENT_PARAMETER. */
+		ParamRef percent_parameter;
+		/* That parameter's slope. */
+		double slope;
+		/* That parameter's intercept. */
+		double intercept;
+	};
+
+	/* One significance of a meta-command, as data. */
+	struct Significance {
+		/* The qualified name of the meta-command that gives it. */
+		std::string by;
+		/* The context in which it holds, or nothing for a
+		 * default. */
+		std::optional<Condition> context;
+		/* Its reasonForWarning, or empty. */
+		std::string reason;
+		/* Its consequenceLevel: an XTCE_DYN_LEVEL_ code. */
+		xtce_dyn_level level;
+		/* The qualified name of the SpaceSystem at risk. */
+		std::string at_risk;
+	};
+
+	/** Gives a meta-command's verifiers, as data: its bases' combined
+	 * with its own as --resolve-open verifier-inheritance reads them,
+	 * in the schema's order of stages.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The verifiers, none for a container, or why they can't
+	 *           be given. */
+	Result<std::vector<Verifier>> verifiers(xtce_dyn_node h) const {
+		std::vector<Verifier> out;
+		for (std::size_t i = 0; i < xtce_dyn_verifier_count(get(), h);
+		     i++) {
+			auto v = verifier_at(h, i);
+			if (!v) return std::unexpected(v.error());
+			out.push_back(std::move(*v));
+		}
+		return out;
+	}
+
+	/** Gives a meta-command's significances, as data: its own, then
+	 * each base's in turn.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The significances, none for a container, or why they
+	 *           can't be given. */
+	Result<std::vector<Significance>> significance(xtce_dyn_node h) const {
+		std::vector<Significance> out;
+		for (std::size_t i = 0;
+		     i < xtce_dyn_significance_count(get(), h); i++) {
+			auto s = significance_at(h, i);
+			if (!s) return std::unexpected(s.error());
+			out.push_back(std::move(*s));
+		}
+		return out;
+	}
+
+	/** Gives the significance a meta-command has when no context's
+	 * holds, as the Green Book reads inheritance: its own
+	 * DefaultSignificance, else its nearest base's.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The significance, nothing if there is none, or why it
+	 *           can't be given. */
+	Result<std::optional<Significance>>
+	default_significance(xtce_dyn_node h) const {
+		std::size_t i = 0;
+		bool has = false;
+		xtce_dyn_result r =
+			xtce_dyn_default_significance(get(), h, &i, &has);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		if (!has) return std::optional<Significance>();
+		auto s = significance_at(h, i);
+		if (!s) return std::unexpected(s.error());
+		return std::optional<Significance>(std::move(*s));
+	}
+
 	/** Sets the function of a custom algorithm's criterion.
 	 *
 	 * @param name  The algorithm's qualified name.
@@ -15564,6 +16221,197 @@ private:
 	 * @param m  The mission, which this frees. */
 	explicit Mission(xtce_dyn_mission* m) noexcept : Owned(m) {}
 
+	/** Gives texts the codec writes, each measured, then written.
+	 *
+	 * @param which  The XTCE_DYN_TEXT_ codes of the texts.
+	 * @param f      Writes the text it is given the code of into the
+	 *               buffer it is given, of the room it is given, and
+	 *               gives the bytes the text takes where it is told.
+	 * @return       The texts, in the order of their codes, or why one
+	 *               can't be given. */
+	template <std::size_t N, class F>
+	static Result<std::array<std::string, N>>
+	texts(const std::array<xtce_dyn_text, N>& which, F f) {
+		std::array<std::string, N> out;
+		for (std::size_t j = 0; j < N; j++) {
+			std::size_t len = 0;
+			xtce_dyn_result r = f(which[j], nullptr, 0, &len);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			out[j].resize(len);
+			r = f(which[j], out[j].data(), len + 1, nullptr);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+		}
+		return out;
+	}
+
+	/** Rebuilds a condition from its nodes in pre-order.
+	 *
+	 * @param k     The place of its root, moved past its last node.
+	 * @param info  Gives a node's numbers: called as (k, out).
+	 * @param text  Writes a node's text: called as (k, which, buf,
+	 *              room, len).
+	 * @return      The condition, or why it can't be given. */
+	template <class I, class T>
+	static Result<Condition> condition(std::size_t& k, const I& info,
+					   const T& text) {
+		xtce_dyn_condition_info c{};
+		xtce_dyn_result r = info(k, &c);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		std::size_t at = k++;
+		auto t = texts<6>(
+			{ XTCE_DYN_TEXT_LEFT_PARAMETER, XTCE_DYN_TEXT_LEFT_PATH,
+			  XTCE_DYN_TEXT_VALUE, XTCE_DYN_TEXT_RIGHT_PARAMETER,
+			  XTCE_DYN_TEXT_RIGHT_PATH, XTCE_DYN_TEXT_NAME },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) { return text(at, w, b, n, l); });
+		if (!t) return std::unexpected(t.error());
+		auto& [lp, lpath, value, rp, rpath, name] = *t;
+		Condition out{
+			c.kind,
+			{},
+			{std::move(lp), std::move(lpath), c.left.instance,
+			 c.left.calibrated},
+			c.op,
+			c.operand,
+			std::move(value),
+			{std::move(rp), std::move(rpath), c.right.instance,
+			 c.right.calibrated},
+			c.delta,
+			std::move(name),
+		};
+		for (std::size_t j = 0; j < c.children; j++) {
+			auto child = condition(k, info, text);
+			if (!child) return std::unexpected(child.error());
+			out.children.push_back(std::move(*child));
+		}
+		return out;
+	}
+
+	/** Gives one of a meta-command's verifiers.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The verifier's place.
+	 * @return   The verifier, or why it can't be given. */
+	Result<Verifier> verifier_at(xtce_dyn_node h, std::size_t i) const {
+		xtce_dyn_verifier_info v{};
+		xtce_dyn_result r = xtce_dyn_verifier(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<8>(
+			{ XTCE_DYN_TEXT_NAME, XTCE_DYN_TEXT_BY,
+			  XTCE_DYN_TEXT_START, XTCE_DYN_TEXT_STOP,
+			  XTCE_DYN_TEXT_RETURNS_PARAMETER,
+			  XTCE_DYN_TEXT_RETURNS_PATH,
+			  XTCE_DYN_TEXT_PERCENT_PARAMETER,
+			  XTCE_DYN_TEXT_PERCENT_PATH },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_verifier_text(get(), h, i, w, b,
+							      n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [name, by, start, stop, rp, rpath, pp, ppath] = *t;
+		std::size_t k = 0;
+		auto c = condition(
+			k,
+			[&](std::size_t at, xtce_dyn_condition_info* o) {
+				return xtce_dyn_verifier_condition(get(), h, i,
+								   at, o);
+			},
+			[&](std::size_t at, xtce_dyn_text w, char* b,
+			    std::size_t n, std::size_t* l) {
+				return xtce_dyn_verifier_condition_text(
+					get(), h, i, at, w, b, n, l);
+			});
+		if (!c) return std::unexpected(c.error());
+		Verifier out{
+			v.stage,
+			std::move(name),
+			std::move(by),
+			std::move(*c),
+			v.window,
+			std::nullopt,
+			std::move(stop),
+			v.relative_to,
+			{},
+			std::nullopt,
+			v.percent,
+			v.percent_fixed,
+			{std::move(pp), std::move(ppath),
+			 v.percent_parameter.instance,
+			 v.percent_parameter.calibrated},
+			v.slope,
+			v.intercept,
+		};
+		if (v.window == XTCE_DYN_WINDOW_ALGORITHMS || v.has_start)
+			out.start = std::move(start);
+		if (v.has_returns)
+			out.returns = ParamRef{std::move(rp), std::move(rpath),
+					       v.returns.instance,
+					       v.returns.calibrated};
+		for (std::size_t j = 0; j < v.arguments; j++) {
+			std::size_t nl = 0, vl = 0;
+			r = xtce_dyn_verifier_argument(get(), h, i, j, nullptr,
+						       0, &nl, nullptr, 0,
+						       &vl);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			std::string an(nl, '\0'), av(vl, '\0');
+			r = xtce_dyn_verifier_argument(get(), h, i, j,
+						       an.data(), nl + 1,
+						       nullptr, av.data(),
+						       vl + 1, nullptr);
+			if (r.status != XTCE_DYN_STATUS_OK)
+				return std::unexpected(Error(r));
+			out.arguments.emplace_back(std::move(an),
+						   std::move(av));
+		}
+		return out;
+	}
+
+	/** Gives one of a meta-command's significances.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The significance's place.
+	 * @return   The significance, or why it can't be given. */
+	Result<Significance> significance_at(xtce_dyn_node h,
+					     std::size_t i) const {
+		xtce_dyn_significance_info v{};
+		xtce_dyn_result r = xtce_dyn_significance(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<3>(
+			{ XTCE_DYN_TEXT_BY, XTCE_DYN_TEXT_REASON,
+			  XTCE_DYN_TEXT_AT_RISK },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_significance_text(get(), h, i,
+								  w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [by, reason, at_risk] = *t;
+		Significance out{std::move(by), std::nullopt,
+				 std::move(reason), v.level,
+				 std::move(at_risk)};
+		if (!v.has_context) return out;
+		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
+			return xtce_dyn_significance_condition(get(), h, i, at,
+							       o);
+		};
+		auto text = [&](std::size_t at, xtce_dyn_text w, char* b,
+				std::size_t n, std::size_t* l) {
+			return xtce_dyn_significance_condition_text(
+				get(), h, i, at, w, b, n, l);
+		};
+		std::size_t k = 0;
+		auto c = condition(k, info, text);
+		if (!c) return std::unexpected(c.error());
+		out.context = std::move(*c);
+		return out;
+	}
 };
 
 inline std::size_t Error::describe(char* buf, std::size_t len,

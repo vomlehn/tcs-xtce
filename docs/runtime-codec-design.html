@@ -1210,6 +1210,23 @@ writes text gives the bytes the whole text takes, so that a caller
 can measure it with no room and then make room once:
 <tt class="docutils literal">xtce_dyn_algorithm</tt> through <tt class="docutils literal">name_len</tt> and <tt class="docutils literal">kind_len</tt>, the
 others as their return.
+A meta-command's verifiers and significances, which
+<tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>, <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> and
+<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> give as data, are given by index:
+<tt class="docutils literal">xtce_dyn_verifier_count</tt> and <tt class="docutils literal">xtce_dyn_significance_count</tt> count
+them, <tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutils literal">xtce_dyn_significance</tt> fill an
+<tt class="docutils literal">xtce_dyn_verifier_info</tt> or <tt class="docutils literal">xtce_dyn_significance_info</tt> with
+their numbers -- a stage, window kind, level or operator as an
+<tt class="docutils literal">XTCE_DYN_</tt> code -- and <tt class="docutils literal">xtce_dyn_verifier_text</tt> and
+<tt class="docutils literal">xtce_dyn_significance_text</tt> write the text an <tt class="docutils literal">XTCE_DYN_TEXT_</tt>
+code chooses, through <tt class="docutils literal">len</tt>. A condition, a tree, is given
+flattened in pre-order, each node with its number of children, by
+<tt class="docutils literal">xtce_dyn_verifier_condition</tt> and
+<tt class="docutils literal">xtce_dyn_significance_condition</tt> and their <tt class="docutils literal">_text</tt> partners;
+<tt class="docutils literal">xtce_dyn_verifier_argument</tt> gives a verifier's argument
+restrictions, and <tt class="docutils literal">xtce_dyn_default_significance</tt> the place of the
+default significance among them all, so that nothing is copied twice
+and nothing allocates.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
 last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
@@ -1256,7 +1273,10 @@ wraps the <tt class="docutils literal">xtce_dyn_result</tt> and describes itself
 without allocating or as a string; for a lookup or a read, the string
 is the whole message the call gave. A lookup gives the C call room on
 the stack for its message, so that success allocates nothing, and asks
-again only for a message longer than that. <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
+again only for a message longer than that. <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>,
+<tt class="docutils literal">significance</tt> and <tt class="docutils literal">default_significance</tt> rebuild the C calls'
+verifiers and significances as structs, each condition a tree again.
+<tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
 supplies the demo's algorithms as lambdas, one keeping a count
 through its context, and packs and unpacks every vector through
 it.</li>
@@ -1287,7 +1307,10 @@ share it, one call at a time. Rust's <tt class="docutils literal"><span class="p
 each enumeration's label, as <tt class="docutils literal"><span class="pre">Type::label</span></tt> does, for the Python
 interface to give. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
 mission alive through <tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, as C's stream does.
-<tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
+<tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt> and
+<tt class="docutils literal">Mission.default_significance</tt> give the Rust codec's data as
+<tt class="docutils literal">dict</tt> objects keyed by its field names, each enum's variant named by
+<tt class="docutils literal">&quot;kind&quot;</tt>. <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
 Python and checks every vector's bytes and alarm levels.</li>
 </ul>
 <p>Every language gets the same operations, and its answers are the Rust

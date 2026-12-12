@@ -524,7 +524,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it names none.
-    fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| self.mcs.contains(k);
         self.resolve(ref_, path, &has, "meta-command")
     }
@@ -1013,6 +1013,10 @@ impl<'a> Compiler<'a> {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
         }
+        let (significance, verifiers) = self.commanding(key)?;
+        let n = node.get_mut(&mut self.recs);
+        n.significance = significance;
+        n.verifiers = verifiers;
         if let Some(b) = base {
             let pos = self.mcs.position(key).unwrap();
             let len = self.mcs.keys().len();

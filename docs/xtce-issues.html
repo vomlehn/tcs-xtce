@@ -376,23 +376,24 @@ ul.auto-toc {
 <li><a class="reference internal" href="#bit-layout" id="toc-entry-7">Bit layout</a></li>
 <li><a class="reference internal" href="#types-and-encodings" id="toc-entry-8">Types and encodings</a></li>
 <li><a class="reference internal" href="#containers-and-streams" id="toc-entry-9">Containers and streams</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-10">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#commands" id="toc-entry-10">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-11">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-11">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-12">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-13">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-14">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands" id="toc-entry-15">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-16">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-12">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-13">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-14">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-15">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-16">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-17">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-17">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-18">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-19">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-20">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-21">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-22">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-18">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-19">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-20">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-21">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-2" id="toc-entry-22">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-23">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -823,6 +824,11 @@ number leads to the issue itself.</p>
 <td>How an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt> is read</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-53">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-54">54</a></td>
+<td>Which SpaceSystem an inherited significance puts at risk</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-54">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1314,6 +1320,11 @@ number leads to the issue itself.</p>
 <td>A fixed string with neither a terminator nor a size tag</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-73">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-74">74</a></td>
+<td>Whether a base meta-command's significance adds to its own</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-74">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2754,8 +2765,37 @@ details may need to be stored in AncillaryData.&quot;</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-51">undefined 51 in the manual</a>.</p>
 </div>
 </div>
+<div class="section" id="commands">
+<h2><a class="toc-backref" href="#toc-entry-10">Commands</a></h2>
+<div class="section" id="undefined-54-which-spacesystem-an-inherited-significance-puts-at-risk">
+<span id="undefined-54"></span><h3>Undefined 54: Which SpaceSystem an inherited significance puts at risk</h3>
+<p>A <tt class="docutils literal">Significance</tt> without <tt class="docutils literal">spaceSystemAtRisk</tt> puts &quot;the current
+SpaceSystem&quot; at risk. Where a meta-command inherits the significance of
+a base meta-command in another SpaceSystem, which is current is not
+said: the SpaceSystem of the base, which defines the significance, or
+that of the derived meta-command, whose issuance the risk comes from
+(&quot;the one at risk by the issuance of this command&quot;).</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.5, p. 15, says only
+that significance is inherited.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SignificanceType</tt>'s <tt class="docutils literal">spaceSystemAtRisk</tt> (lines
+2120 and 2122): &quot;If none is supplied, then the current SpaceSystem is
+assumed to be the one at risk by the issuance of this command&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 2056 and 2058.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, lines 1402 and 1404.</li>
+<li>660.1-G-2: 4.4.5.3.3.2, &quot;spaceSystemAtRisk Attribute&quot;, p. 4-172: &quot;the
+SpaceSystem within the document that will be affected by this
+command&quot;, with no default.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-54">undefined 54 in the manual</a>.</p>
+</div>
+</div>
 <div class="section" id="alarms-algorithms-and-names">
-<h2><a class="toc-backref" href="#toc-entry-10">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-11">Alarms, algorithms and names</a></h2>
 <div class="section" id="undefined-40-the-regular-expressions-of-string-alarms">
 <span id="undefined-40"></span><h3>Undefined 40: The regular expressions of string alarms</h3>
 <p>The syntax of a string alarm's regular expression is not specified, nor
@@ -3054,9 +3094,9 @@ with the label&quot;.</li>
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-11">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-12">Ambiguous</a></h1>
 <div class="section" id="bit-layout-1">
-<h2><a class="toc-backref" href="#toc-entry-12">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-13">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -3202,7 +3242,7 @@ p. 4-148: &quot;placed 'back to back' without gap&quot;.</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-1">
-<h2><a class="toc-backref" href="#toc-entry-13">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-14">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -3378,7 +3418,7 @@ matches the sequence of the Dimension elements in the DimensionList.&quot;</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">
-<h2><a class="toc-backref" href="#toc-entry-14">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-15">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -3486,8 +3526,8 @@ unannotated.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="commands">
-<h2><a class="toc-backref" href="#toc-entry-15">Commands</a></h2>
+<div class="section" id="commands-1">
+<h2><a class="toc-backref" href="#toc-entry-16">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -3540,7 +3580,7 @@ CommandMetaData/CommandContainerSet, and MetaCommand/CommandContainer.&quot;</li
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-16">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -3723,9 +3763,9 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-17">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-18">Contradictory</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-18">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -3928,7 +3968,7 @@ major order.&quot;</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-19">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -4921,7 +4961,7 @@ its third bullet, as quoted.</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-20">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-21">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -5508,8 +5548,8 @@ container. Read by the schema, the example makes no packet.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-61">contradictory 61 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-21">Commands</a></h2>
+<div class="section" id="commands-2">
+<h2><a class="toc-backref" href="#toc-entry-22">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -5821,9 +5861,38 @@ telecommand&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-68">contradictory 68 in the manual</a>.</p>
 </div>
+<div class="section" id="contradictory-74-whether-a-base-meta-command-s-significance-adds-to-its-own">
+<span id="contradictory-74"></span><h3>Contradictory 74: Whether a base meta-command's significance adds to its own</h3>
+<p>The specification's text says &quot;MetaCommands will also inherit any
+Significance defined in the Base MetaCommand&quot;, which may mean that a
+base's significance holds in addition to a derived meta-command's own.
+The Element Description's Table 4-20 says instead that a derived
+meta-command's <tt class="docutils literal">DefaultSignificance</tt> &quot;will override parent's content if
+present; otherwise, child gets parent's content&quot;, and that its
+<tt class="docutils literal">ContextSignificanceList</tt> is &quot;prefixed to parent's content&quot;. The schema
+says of <tt class="docutils literal">DefaultSignificance</tt> only that &quot;The level is inherited from
+the Base MetaCommand&quot;.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.5, &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 15, as quoted.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">DefaultSignificance</tt> (lines
+2069 and 2071), as quoted, and <tt class="docutils literal">ContextSignificanceList</tt> (lines 2074
+and 2076).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.5, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 2005 and 2007, and 2010 and 2012.</li>
+<li>XTCE 1.1 specification: &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 16, the same.</li>
+<li>XTCE 1.1 schema: the same, lines 1042 and 1044, and 1047 and 1049.</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-74">contradictory 74 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-22">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its

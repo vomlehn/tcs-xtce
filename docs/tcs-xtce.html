@@ -3579,6 +3579,32 @@ container is in telemetry, and its assignments are checked on each
 copy: the demo's <tt class="docutils literal">SetManyLimits</tt> sends <tt class="docutils literal">LimitsCount</tt> copies of
 <tt class="docutils literal">Limits</tt>' container, each with a <tt class="docutils literal">LimitKind</tt> of 7.</p>
 </dd>
+<dt>Verifiers and significance</dt>
+<dd>A meta-command's <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">DefaultSignificance</tt> and
+<tt class="docutils literal">ContextSignificanceList</tt>, reported as data by the run-time codec:
+tcs-xtce resolves their names and checks their values, and evaluates
+none of them, which is the commanding system's work.
+<tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt> gives each verifier's stage, name, condition
+(a comparison, a <tt class="docutils literal">ComparisonList</tt>, a <tt class="docutils literal">BooleanExpression</tt>, a
+<tt class="docutils literal">ContainerRef</tt>, a <tt class="docutils literal">ParameterValueChange</tt> or a
+<tt class="docutils literal">CustomAlgorithm</tt>'s name), <tt class="docutils literal">CheckWindow</tt> or
+<tt class="docutils literal">CheckWindowAlgorithms</tt>, <tt class="docutils literal">ArgumentRestrictionList</tt>, a complete
+verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution verifier's
+<tt class="docutils literal">PercentComplete</tt>, its bases' combined with its own (see
+<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>). <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
+significance along the chain of base meta-commands, its own first,
+with its context's condition, <tt class="docutils literal">reasonForWarning</tt>,
+<tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
+SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>), and
+<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default (see
+<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a>). A comparison's value is given as
+written, after checking that it fits the parameter's type; a
+duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
+SpaceSystem named that doesn't exist, a value that doesn't fit, a
+positive <tt class="docutils literal">instance</tt> (a value yet to come), or a percentage or
+change from a value that isn't a number, is refused. The C bridge
+(<tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutils literal">xtce_dyn_significance</tt>) and the Python
+one (<tt class="docutils literal">verifiers</tt> and <tt class="docutils literal">significance</tt>) give the same.</dd>
 <dt>Segments</dt>
 <dd><p class="first"><tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> and
 <tt class="docutils literal">StreamSegmentEntry</tt>, in telemetry and command containers. When the
@@ -4388,13 +4414,12 @@ computes.</li>
 <li>Ignored, with a warning that names each and where it is, as they
 change none of a command's bits and are a commanding system's
 work: a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>,
-<tt class="docutils literal">DefaultSignificance</tt>, <tt class="docutils literal">ContextSignificanceList</tt>,
-<tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
+<tt class="docutils literal">Interlock</tt>, <tt class="docutils literal">ParameterToSetList</tt> and
 <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and a <tt class="docutils literal">MetaCommandSet</tt>'s
 <tt class="docutils literal">BlockMetaCommand</tt> and <tt class="docutils literal">MetaCommandRef</tt>. A reference that would
-resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved. Evidence:
-six documents that load have verifiers or significance, and these
-could be offered as data rather than ignored.</li>
+resolve only through a <tt class="docutils literal">MetaCommandRef</tt> is unresolved. A
+meta-command's verifiers and significances are reported as data
+(see Verifiers and significance under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</li>
 <li>A <tt class="docutils literal">StringAlarmList</tt> pattern too large to compile.</li>
 <li>A stream <tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>, <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
 <tt class="docutils literal">BiPhaseL</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>.</li>
@@ -5012,6 +5037,19 @@ under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, a
 </li>
 </ol>
 </div>
+<div class="section" id="commands">
+<h3>Commands</h3>
+<ol class="arabic simple" start="54">
+<li><p id="reading-undefined-54"><strong>Which SpaceSystem an inherited significance puts at risk</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>). A meta-command's own <tt class="docutils literal">Significance</tt> without
+<tt class="docutils literal">spaceSystemAtRisk</tt> puts its own SpaceSystem at risk. One inherited
+from a base meta-command in another SpaceSystem is rejected;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">space-system-at-risk:defining</span></tt> takes the base's
+SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-command's. A base in
+the same SpaceSystem needs neither.</p>
+</li>
+</ol>
+</div>
 <div class="section" id="alarms-algorithms-and-names">
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="40">
@@ -5140,7 +5178,7 @@ byte.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="commands">
+<div class="section" id="commands-1">
 <h3>Commands</h3>
 <ol class="arabic simple" start="12">
 <li><p id="reading-ambiguous-12"><strong>Which names share a namespace</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-12">ambiguous 12</a>). tcs-xtce follows
@@ -5468,7 +5506,7 @@ tcs-xtce follows the schema: an abstract container is never a packet.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="commands-1">
+<div class="section" id="commands-2">
 <h3>Commands</h3>
 <ol class="arabic simple" start="23">
 <li><p id="reading-contradictory-23"><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>
@@ -5491,9 +5529,14 @@ reads it.</p>
 <li><p id="reading-contradictory-62"><tt class="docutils literal">SystemName</tt> <strong>on an argument</strong> (<a class="reference external" href="xtce-issues.html#contradictory-62">contradictory 62</a>). tcs-xtce follows
 the schema, whose reader refuses a <tt class="docutils literal">SystemName</tt> on an argument.</p>
 </li>
-<li><p id="reading-contradictory-63"><strong>The significance levels, and what they mean</strong> (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>). No
-reading needed: tcs-xtce ignores a meta-command's significance, with a
-warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>); its reader takes the schema's values.</p>
+<li><p id="reading-contradictory-63"><strong>The significance levels, and what they mean</strong> (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>).
+tcs-xtce follows the XTCE 1.2 and 1.3 schemas: a <tt class="docutils literal">consequenceLevel</tt>
+is one of <tt class="docutils literal">normal</tt>, <tt class="docutils literal">vital</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">forbidden</tt>,
+<tt class="docutils literal">user1</tt> and <tt class="docutils literal">user2</tt>, <tt class="docutils literal">normal</tt> when not given, and is reported
+as given, with no meaning attached; what a level demands is the
+application's to decide. The specifications' levels (<tt class="docutils literal">none</tt>,
+<tt class="docutils literal">watch</tt>, <tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt> and <tt class="docutils literal">severe</tt>) are refused by
+the reader.</p>
 </li>
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
 reading needed: tcs-xtce ignores <tt class="docutils literal">TransmissionConstraintList</tt>, with a
@@ -5504,16 +5547,39 @@ reading needed: tcs-xtce ignores <tt class="docutils literal">TransmissionConstr
 warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-contradictory-66"><strong>Inheriting constraints, verifiers and parameters to set</strong> (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory
-66</a>). No reading needed: tcs-xtce ignores these lists, with a warning (see
-<a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+66</a>). For verifiers, a stage of one verifier is the derived
+meta-command's own, as every source agrees. Where both it and its base
+give Complete verifiers, or both give Execution verifiers, tcs-xtce
+rejects the meta-command; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt>
+combines them as the schema, the specification or the Element
+Description says (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>).
+Yamcs keeps the base's verifier of a stage and
+drops the derived command's, against all three, and isn't copied.
+tcs-xtce ignores <tt class="docutils literal">TransmissionConstraintList</tt> and
+<tt class="docutils literal">ParameterToSetList</tt>, with a warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>), so
+for them no reading is needed.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
-67</a>). No reading needed: tcs-xtce ignores <tt class="docutils literal">VerifierSet</tt>, with a warning
-(see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+67</a>). No reading needed: the attribute is an <tt class="docutils literal">Interlock</tt>'s, and
+tcs-xtce ignores <tt class="docutils literal">Interlock</tt>, with a warning (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>).</p>
 </li>
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
-reading needed: tcs-xtce ignores <tt class="docutils literal">VerifierSet</tt>, with a warning (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+reading needed: tcs-xtce reports a verifier's container and its
+<tt class="docutils literal">CheckWindow</tt> as data and evaluates neither, so the application may
+take the container's arrival as passing the verifier, as the schema
+says, or as starting its check, as the Element Description's example
+does.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="74">
+<li><p id="reading-contradictory-74"><strong>Whether a base meta-command's significance adds to its own</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>). tcs-xtce reports every significance along the
+chain of base meta-commands, the derived command's own first, each
+marked with the meta-command that gives it, so the application may
+read either way. <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> gives the Element
+Description's reading of the default: the command's own
+<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's.</p>
 </li>
 </ol>
 </div>
@@ -6390,6 +6456,45 @@ issue (<a class="reference external" href="xtce-issues.html#ambiguous-17">ambigu
 <td>An algorithm is known by its name; its <tt class="docutils literal">ExternalAlgorithmSet</tt>
 is ignored.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that gives Complete verifiers, or Execution
+verifiers, as its base meta-command does too, is rejected, as
+XTCE's documents combine them three ways (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory 66</a>).
+A stage of one verifier is the meta-command's own in every
+reading.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">schema</tt></td>
+<td>Its own come after its base's, for both, as the schema says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">specification</tt></td>
+<td>Its own Complete verifiers come after its base's, and its own
+Execution verifiers replace its base's, as the specification
+says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>Its own Complete verifiers come first, and a base's of the same
+name is dropped; its own Execution verifiers replace its base's,
+as the Element Description's Table 4-20 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">space-system-at-risk</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that inherits a <tt class="docutils literal">Significance</tt> without
+<tt class="docutils literal">spaceSystemAtRisk</tt> from a base meta-command in another
+SpaceSystem is rejected, as which SpaceSystem is &quot;the current
+SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">defining</tt></td>
+<td>The base's SpaceSystem, which defines the significance.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">issuing</tt></td>
+<td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6467,6 +6572,16 @@ long as its entries.</td>
 <td>Looks for a relative path that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>
 from the SpaceSystem the reference is in, then from each one that
 encloses it, up to the top, at run time too.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">system-parameters</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>A verifier's or a significance's reference to a name under
+<tt class="docutils literal">/yamcs/</tt> that the documents don't define is taken as one of
+Yamcs's own system parameters, such as <tt class="docutils literal">/yamcs/cmd/arg/apid</tt>
+(a command's argument, as Yamcs publishes it), and reported by
+its name alone, with no type, so its values aren't checked.
+Without it, the reference is unresolved, as XTCE defines only the
+documents' parameters.</td>
 </tr>
 </tbody>
 </table>

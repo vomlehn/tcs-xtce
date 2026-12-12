@@ -710,6 +710,106 @@ void run_interface(const tcsxtce::Mission& m) {
 	      "too little room");
 }
 
+/** Checks what the C++ interface gives of commanding.xtce's meta-command
+ * Sat/Sub/Cmd: its verifiers, each condition rebuilt as a tree, and its
+ * significances; and that a container has none.
+ *
+ * @param dir  The directory of the demo mission's files. */
+void run_commanding(const std::string& dir) {
+	std::string doc = slurp(dir + "/commanding.xtce");
+	std::array<std::string_view, 1> docs{doc};
+	auto m = tcsxtce::Mission::make(docs);
+	if (!expect(m, "read commanding.xtce")) return;
+	auto cmd = m->meta_command(m->top(), "/Sat/Sub/Cmd");
+	if (!expect(cmd, "the meta-command", &*m)) return;
+	auto v = m->verifiers(*cmd);
+	if (!expect(v, "the verifiers", &*m)) return;
+	check(v->size() == 5, "five verifiers");
+	if (v->size() != 5) return;
+	const auto& accepted = (*v)[0];
+	check(accepted.stage == XTCE_DYN_STAGE_ACCEPTED &&
+		      accepted.by == "/Sat/Sub/Cmd" && accepted.name.empty() &&
+		      accepted.start == "PT1S" && accepted.stop == "PT5S" &&
+		      accepted.relative_to ==
+			      XTCE_DYN_RELATIVE_TIME_LAST_VERIFIER_PASSED &&
+		      accepted.condition.kind ==
+			      XTCE_DYN_CONDITION_CONTAINER &&
+		      accepted.condition.name == "/Sat/Ack",
+	      "the accepted verifier");
+	const auto& going = (*v)[1];
+	check(going.name == "Going" && !going.start &&
+		      going.condition.kind == XTCE_DYN_CONDITION_CHANGE &&
+		      going.condition.left.parameter == "/Sat/F" &&
+		      going.condition.delta == 2.5 &&
+		      going.percent == XTCE_DYN_PERCENT_PARAMETER &&
+		      going.percent_parameter.parameter == "/Sat/T" &&
+		      going.slope == 0.5 && going.intercept == 0.0,
+	      "an execution verifier with a percentage from a parameter");
+	const auto& half = (*v)[2];
+	check(half.percent == XTCE_DYN_PERCENT_FIXED &&
+		      half.percent_fixed == 50.0 &&
+		      half.condition.kind == XTCE_DYN_CONDITION_ALGORITHM &&
+		      half.condition.name == "Halfway",
+	      "a fixed percentage and an algorithm");
+	const auto& done = (*v)[3];
+	const auto& any = done.condition;
+	bool tree = any.kind == XTCE_DYN_CONDITION_ANY &&
+		    any.children.size() == 2 &&
+		    any.children[1].kind == XTCE_DYN_CONDITION_ALL &&
+		    any.children[1].children.size() == 2;
+	check(tree, "an OR of a comparison and an AND, rebuilt");
+	if (tree) {
+		const auto& mode = any.children[0];
+		const auto& lt = any.children[1].children[0];
+		check(mode.op == XTCE_DYN_OP_EQ &&
+			      mode.operand == XTCE_DYN_OPERAND_VALUE &&
+			      mode.left.parameter == "/Sat/Mode" &&
+			      mode.value == "On",
+		      "Mode == On");
+		check(lt.op == XTCE_DYN_OP_LT &&
+			      lt.operand == XTCE_DYN_OPERAND_PARAMETER &&
+			      lt.left.instance == -1 && !lt.left.calibrated &&
+			      lt.right.parameter == "/Sat/F",
+		      "the raw T before < F");
+	}
+	check(done.stage == XTCE_DYN_STAGE_COMPLETE &&
+		      done.window == XTCE_DYN_WINDOW_ALGORITHMS &&
+		      done.start == "StartAt" && done.stop == "StopAt" &&
+		      done.arguments.size() == 1 &&
+		      done.arguments[0].first == "Op" &&
+		      done.arguments[0].second == "3" && done.returns &&
+		      done.returns->parameter == "/Sat/T",
+	      "the complete verifier");
+	check((*v)[4].stage == XTCE_DYN_STAGE_FAILED &&
+		      (*v)[4].condition.children.size() == 1 &&
+		      (*v)[4].condition.children[0].value == "9",
+	      "a ComparisonList");
+	auto s = m->significance(*cmd);
+	if (!expect(s, "the significances", &*m)) return;
+	check(s->size() == 3 && (*s)[0].reason == "own" &&
+		      (*s)[0].level == XTCE_DYN_LEVEL_NORMAL &&
+		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
+		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
+		      (*s)[1].context && (*s)[1].context->value == "4" &&
+		      (*s)[2].by == "/Sat/Base" &&
+		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
+		      (*s)[2].at_risk == "/Sat",
+	      "the significances, its own first");
+	auto d = m->default_significance(*cmd);
+	check(d && *d && (*d)->reason == "own", "its own default");
+	auto ack = m->container(m->top(), "/Sat/Ack");
+	if (!expect(ack, "the container", &*m)) return;
+	auto none = m->default_significance(*ack);
+	auto nv = m->verifiers(*ack);
+	check(none && !*none && nv && nv->empty(),
+	      "a container has no verifiers or default significance");
+	xtce_dyn_node other{0, 0};
+	auto foreign = m->default_significance(other);
+	check(!foreign &&
+		      foreign.error().error() == XTCE_DYN_ERROR_FOREIGN,
+	      "a handle of no mission");
+}
+
 }  // namespace
 
 /** Runs the tests.
@@ -759,6 +859,7 @@ int main(int argc, char** argv) {
 		check(!mission.algorithm(mission.algorithm_count()),
 		      "past the last algorithm");
 		run_interface(mission);
+		run_commanding(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);
 	}

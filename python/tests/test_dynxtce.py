@@ -764,3 +764,122 @@ class RefusedExtensionsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def param(name: str, instance: int = 0, calibrated: bool = True) -> dict:
+    """Builds a reference to a parameter of Sat, as the codec gives one.
+
+    Args:
+        name:       The parameter's name.
+        instance:   Which instance.
+        calibrated: Whether its calibrated value is read.
+
+    Returns:
+        The reference's dict.
+    """
+    return {"parameter": f"/Sat/{name}", "path": "", "instance": instance,
+            "calibrated": calibrated}
+
+
+def compare(left: dict, op: str, right: dict) -> dict:
+    """Builds a comparison, as the codec gives one.
+
+    Args:
+        left:  The parameter compared.
+        op:    The operator.
+        right: What it is compared with.
+
+    Returns:
+        The comparison's dict.
+    """
+    return {"kind": "compare", "left": left, "op": op, "right": right}
+
+
+def value(v: str) -> dict:
+    """Builds a comparison's value, as the codec gives one.
+
+    Args:
+        v: The value, as written.
+
+    Returns:
+        The operand's dict.
+    """
+    return {"kind": "value", "value": v}
+
+
+class CommandingTest(unittest.TestCase):
+    """A meta-command's verifiers and significances, as data, from
+    tests/mission/commanding.xtce."""
+
+    def setUp(self):
+        self.m = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        self.cmd = self.m.meta_command(self.m.top, "/Sat/Sub/Cmd")
+
+    def test_each_kind_of_verifier(self):
+        v = self.m.verifiers(self.cmd)
+        self.assertEqual([(x["stage"], x["name"]) for x in v],
+                         [("Accepted", ""), ("Execution", "Going"),
+                          ("Execution", "Half"), ("Complete", "Done"),
+                          ("Failed", "")])
+        self.assertTrue(all(x["by"] == "/Sat/Sub/Cmd" for x in v))
+        self.assertEqual(v[0]["condition"],
+                         {"kind": "container", "name": "/Sat/Ack"})
+        self.assertEqual(v[0]["window"],
+                         {"kind": "times", "start": "PT1S", "stop": "PT5S",
+                          "relative_to": "timeLastVerifierPassed"})
+        self.assertEqual(v[1]["condition"],
+                         {"kind": "change", "parameter": param("F"),
+                          "delta": 2.5})
+        self.assertEqual(v[1]["window"]["start"], None)
+        self.assertEqual(v[1]["percent"],
+                         {"kind": "parameter", "parameter": param("T"),
+                          "slope": 0.5, "intercept": 0.0})
+        self.assertEqual(v[2]["condition"],
+                         {"kind": "algorithm", "name": "Halfway"})
+        self.assertEqual(v[2]["percent"], {"kind": "fixed", "value": 50.0})
+        raw_before = param("T", instance=-1, calibrated=False)
+        self.assertEqual(
+            v[3]["condition"],
+            {"kind": "any",
+             "conditions": [compare(param("Mode"), "==", value("On")),
+                            {"kind": "all",
+                             "conditions": [
+                                 compare(raw_before, "<",
+                                         {"kind": "parameter",
+                                          "parameter": param("F")}),
+                                 compare(param("On"), "!=", value("false"))]}]})
+        self.assertEqual(v[3]["window"],
+                         {"kind": "algorithms", "start": "StartAt",
+                          "stop": "StopAt"})
+        self.assertEqual(v[3]["arguments"], [("Op", "3")])
+        self.assertEqual(v[3]["returns"], param("T"))
+        self.assertIsNone(v[3]["percent"])
+        self.assertIsNone(v[0]["returns"])
+        self.assertEqual(v[4]["condition"],
+                         {"kind": "all",
+                          "conditions": [compare(param("T"), ">=",
+                                                 value("9"))]})
+
+    def test_significances_along_the_chain_its_own_first(self):
+        s = self.m.significance(self.cmd)
+        self.assertEqual(
+            [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
+            [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
+             ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub"),
+             ("/Sat/Base", "vital", "base", "/Sat")])
+        self.assertIsNone(s[0]["context"])
+        self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
+        self.assertEqual(self.m.default_significance(self.cmd), s[0])
+
+    def test_a_container_has_none(self):
+        ack = self.m.container(self.m.top, "/Sat/Ack")
+        self.assertEqual(self.m.verifiers(ack), [])
+        self.assertEqual(self.m.significance(ack), [])
+        self.assertIsNone(self.m.default_significance(ack))
+
+    def test_another_missions_node_is_refused(self):
+        other = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        for f in (other.verifiers, other.significance,
+                  other.default_significance):
+            with self.assertRaises(ValueError):
+                f(self.cmd)

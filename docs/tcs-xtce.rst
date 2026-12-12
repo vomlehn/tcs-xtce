@@ -3267,6 +3267,33 @@ Commands
    copy: the demo's ``SetManyLimits`` sends ``LimitsCount`` copies of
    ``Limits``' container, each with a ``LimitKind`` of 7.
 
+Verifiers and significance
+   A meta-command's ``VerifierSet``, ``DefaultSignificance`` and
+   ``ContextSignificanceList``, reported as data by the run-time codec:
+   tcs-xtce resolves their names and checks their values, and evaluates
+   none of them, which is the commanding system's work.
+   ``Mission::verifiers`` gives each verifier's stage, name, condition
+   (a comparison, a ``ComparisonList``, a ``BooleanExpression``, a
+   ``ContainerRef``, a ``ParameterValueChange`` or a
+   ``CustomAlgorithm``'s name), ``CheckWindow`` or
+   ``CheckWindowAlgorithms``, ``ArgumentRestrictionList``, a complete
+   verifier's ``ReturnParmRef`` and an execution verifier's
+   ``PercentComplete``, its bases' combined with its own (see
+   `reading-contradictory-66`_). ``Mission::significance`` gives each
+   significance along the chain of base meta-commands, its own first,
+   with its context's condition, ``reasonForWarning``,
+   ``consequenceLevel`` (see `reading-contradictory-63`_) and the
+   SpaceSystem at risk (see `reading-undefined-54`_), and
+   ``Mission::default_significance`` the one that holds by default (see
+   `reading-contradictory-74`_). A comparison's value is given as
+   written, after checking that it fits the parameter's type; a
+   duration as its ``xs:duration``. A parameter, container or
+   SpaceSystem named that doesn't exist, a value that doesn't fit, a
+   positive ``instance`` (a value yet to come), or a percentage or
+   change from a value that isn't a number, is refused. The C bridge
+   (``xtce_dyn_verifier`` and ``xtce_dyn_significance``) and the Python
+   one (``verifiers`` and ``significance``) give the same.
+
 Segments
    ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` and
    ``StreamSegmentEntry``, in telemetry and command containers. When the
@@ -4081,13 +4108,12 @@ Low priority
    * Ignored, with a warning that names each and where it is, as they
      change none of a command's bits and are a commanding system's
      work: a ``MetaCommand``'s ``TransmissionConstraintList``,
-     ``DefaultSignificance``, ``ContextSignificanceList``,
-     ``Interlock``, ``VerifierSet``, ``ParameterToSetList`` and
+     ``Interlock``, ``ParameterToSetList`` and
      ``ParametersToSuspendAlarmsOnSet``, and a ``MetaCommandSet``'s
      ``BlockMetaCommand`` and ``MetaCommandRef``. A reference that would
-     resolve only through a ``MetaCommandRef`` is unresolved. Evidence:
-     six documents that load have verifiers or significance, and these
-     could be offered as data rather than ignored.
+     resolve only through a ``MetaCommandRef`` is unresolved. A
+     meta-command's verifiers and significances are reported as data
+     (see Verifiers and significance under `Supported XTCE`_).
    * A ``StringAlarmList`` pattern too large to compile.
    * A stream ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``,
      ``BiPhaseL``, ``BiPhaseM`` and ``BiPhaseS``.
@@ -4743,6 +4769,19 @@ Containers and streams
     under `Supported XTCE`_, and `ambiguous 11`_); ``--resolve-open
     crc-direction`` chooses otherwise.
 
+Commands
+~~~~~~~~
+
+54. .. _reading-undefined-54:
+
+    **Which SpaceSystem an inherited significance puts at risk**
+    (`undefined 54`_). A meta-command's own ``Significance`` without
+    ``spaceSystemAtRisk`` puts its own SpaceSystem at risk. One inherited
+    from a base meta-command in another SpaceSystem is rejected;
+    ``--resolve-open space-system-at-risk:defining`` takes the base's
+    SpaceSystem, and ``issuing`` the derived meta-command's. A base in
+    the same SpaceSystem needs neither.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -5286,9 +5325,14 @@ Commands
     the schema, whose reader refuses a ``SystemName`` on an argument.
 63. .. _reading-contradictory-63:
 
-    **The significance levels, and what they mean** (`contradictory 63`_). No
-    reading needed: tcs-xtce ignores a meta-command's significance, with a
-    warning (see `Not implemented`_); its reader takes the schema's values.
+    **The significance levels, and what they mean** (`contradictory 63`_).
+    tcs-xtce follows the XTCE 1.2 and 1.3 schemas: a ``consequenceLevel``
+    is one of ``normal``, ``vital``, ``critical``, ``forbidden``,
+    ``user1`` and ``user2``, ``normal`` when not given, and is reported
+    as given, with no meaning attached; what a level demands is the
+    application's to decide. The specifications' levels (``none``,
+    ``watch``, ``warning``, ``distress`` and ``severe``) are refused by
+    the reader.
 64. .. _reading-contradictory-64:
 
     **Which way a transmission constraint works** (`contradictory 64`_). No
@@ -5302,18 +5346,41 @@ Commands
 66. .. _reading-contradictory-66:
 
     **Inheriting constraints, verifiers and parameters to set** (`contradictory
-    66`_). No reading needed: tcs-xtce ignores these lists, with a warning (see
-    `Not implemented`_).
+    66`_). For verifiers, a stage of one verifier is the derived
+    meta-command's own, as every source agrees. Where both it and its base
+    give Complete verifiers, or both give Execution verifiers, tcs-xtce
+    rejects the meta-command; ``--resolve-open verifier-inheritance``
+    combines them as the schema, the specification or the Element
+    Description says (see `Resolving open issues: --resolve-open`_).
+    Yamcs keeps the base's verifier of a stage and
+    drops the derived command's, against all three, and isn't copied.
+    tcs-xtce ignores ``TransmissionConstraintList`` and
+    ``ParameterToSetList``, with a warning (see `Not implemented`_), so
+    for them no reading is needed.
 67. .. _reading-contradictory-67:
 
     ``verificationProgressPercentage`` **at other stages** (`contradictory
-    67`_). No reading needed: tcs-xtce ignores ``VerifierSet``, with a warning
-    (see `Not implemented`_).
+    67`_). No reading needed: the attribute is an ``Interlock``'s, and
+    tcs-xtce ignores ``Interlock``, with a warning (see `Not
+    implemented`_).
 68. .. _reading-contradictory-68:
 
     **What a verifier's** ``ContainerRef`` **means** (`contradictory 68`_). No
-    reading needed: tcs-xtce ignores ``VerifierSet``, with a warning (see `Not
-    implemented`_).
+    reading needed: tcs-xtce reports a verifier's container and its
+    ``CheckWindow`` as data and evaluates neither, so the application may
+    take the container's arrival as passing the verifier, as the schema
+    says, or as starting its check, as the Element Description's example
+    does.
+
+74. .. _reading-contradictory-74:
+
+    **Whether a base meta-command's significance adds to its own**
+    (`contradictory 74`_). tcs-xtce reports every significance along the
+    chain of base meta-commands, the derived command's own first, each
+    marked with the meta-command that gives it, so the application may
+    read either way. ``Mission::default_significance`` gives the Element
+    Description's reading of the default: the command's own
+    ``DefaultSignificance``, else its nearest base's.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5468,6 +5535,7 @@ Alarms, algorithms and names
 .. _undefined 51: xtce-issues.html#undefined-51
 .. _undefined 52: xtce-issues.html#undefined-52
 .. _undefined 53: xtce-issues.html#undefined-53
+.. _undefined 54: xtce-issues.html#undefined-54
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -5570,6 +5638,7 @@ Alarms, algorithms and names
 .. _contradictory 71: xtce-issues.html#contradictory-71
 .. _contradictory 72: xtce-issues.html#contradictory-72
 .. _contradictory 73: xtce-issues.html#contradictory-73
+.. _contradictory 74: xtce-issues.html#contradictory-74
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -6227,6 +6296,38 @@ The issues, each with its resolutions, the default first:
      - ``name``
      - An algorithm is known by its name; its ``ExternalAlgorithmSet``
        is ignored.
+   * - ``verifier-inheritance``
+     - ``reject``
+     - A meta-command that gives Complete verifiers, or Execution
+       verifiers, as its base meta-command does too, is rejected, as
+       XTCE's documents combine them three ways (`contradictory 66`_).
+       A stage of one verifier is the meta-command's own in every
+       reading.
+   * -
+     - ``schema``
+     - Its own come after its base's, for both, as the schema says.
+   * -
+     - ``specification``
+     - Its own Complete verifiers come after its base's, and its own
+       Execution verifiers replace its base's, as the specification
+       says.
+   * -
+     - ``green-book``
+     - Its own Complete verifiers come first, and a base's of the same
+       name is dropped; its own Execution verifiers replace its base's,
+       as the Element Description's Table 4-20 says.
+   * - ``space-system-at-risk``
+     - ``reject``
+     - A meta-command that inherits a ``Significance`` without
+       ``spaceSystemAtRisk`` from a base meta-command in another
+       SpaceSystem is rejected, as which SpaceSystem is "the current
+       SpaceSystem" there XTCE doesn't say (`undefined 54`_).
+   * -
+     - ``defining``
+     - The base's SpaceSystem, which defines the significance.
+   * -
+     - ``issuing``
+     - The derived meta-command's SpaceSystem, whose issuance it is.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
@@ -6292,6 +6393,15 @@ departure given two implementations that depart differently.
      - Looks for a relative path that doesn't start with ``.`` or ``..``
        from the SpaceSystem the reference is in, then from each one that
        encloses it, up to the top, at run time too.
+   * - ``system-parameters``
+     - ``yamcs``
+     - A verifier's or a significance's reference to a name under
+       ``/yamcs/`` that the documents don't define is taken as one of
+       Yamcs's own system parameters, such as ``/yamcs/cmd/arg/apid``
+       (a command's argument, as Yamcs publishes it), and reported by
+       its name alone, with no type, so its values aren't checked.
+       Without it, the reference is unresolved, as XTCE defines only the
+       documents' parameters.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

@@ -844,6 +844,23 @@ it:
   can measure it with no room and then make room once:
   ``xtce_dyn_algorithm`` through ``name_len`` and ``kind_len``, the
   others as their return.
+  A meta-command's verifiers and significances, which
+  ``Mission::verifiers``, ``Mission::significance`` and
+  ``Mission::default_significance`` give as data, are given by index:
+  ``xtce_dyn_verifier_count`` and ``xtce_dyn_significance_count`` count
+  them, ``xtce_dyn_verifier`` and ``xtce_dyn_significance`` fill an
+  ``xtce_dyn_verifier_info`` or ``xtce_dyn_significance_info`` with
+  their numbers -- a stage, window kind, level or operator as an
+  ``XTCE_DYN_`` code -- and ``xtce_dyn_verifier_text`` and
+  ``xtce_dyn_significance_text`` write the text an ``XTCE_DYN_TEXT_``
+  code chooses, through ``len``. A condition, a tree, is given
+  flattened in pre-order, each node with its number of children, by
+  ``xtce_dyn_verifier_condition`` and
+  ``xtce_dyn_significance_condition`` and their ``_text`` partners;
+  ``xtce_dyn_verifier_argument`` gives a verifier's argument
+  restrictions, and ``xtce_dyn_default_significance`` the place of the
+  default significance among them all, so that nothing is copied twice
+  and nothing allocates.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
@@ -890,7 +907,10 @@ it:
   without allocating or as a string; for a lookup or a read, the string
   is the whole message the call gave. A lookup gives the C call room on
   the stack for its message, so that success allocates nothing, and asks
-  again only for a message longer than that. ``cpp/tests/dyn_test.cpp``
+  again only for a message longer than that. ``Mission::verifiers``,
+  ``significance`` and ``default_significance`` rebuild the C calls'
+  verifiers and significances as structs, each condition a tree again.
+  ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
   it.
@@ -921,7 +941,10 @@ it:
   each enumeration's label, as ``Type::label`` does, for the Python
   interface to give. A ``Deframer``, from ``Mission.stream``, keeps its
   mission alive through ``Mission::owned_stream``, as C's stream does.
-  ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
+  ``Mission.verifiers``, ``Mission.significance`` and
+  ``Mission.default_significance`` give the Rust codec's data as
+  ``dict`` objects keyed by its field names, each enum's variant named by
+  ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
   Python and checks every vector's bytes and alarm levels.
 
 Every language gets the same operations, and its answers are the Rust

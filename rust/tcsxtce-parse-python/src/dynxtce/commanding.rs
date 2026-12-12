@@ -1,0 +1,261 @@
+//! A meta-command's verifiers and significances, as Python data: each a
+//! `dict` whose keys are the Rust codec's field names, and each of the
+//! Rust codec's enums a `dict` whose `"kind"` names the variant, as
+//! `tcsxtce_parse.dynxtce` describes.
+
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList};
+
+use tcsxtce_parse::dynxtce::{
+    Condition, Operand, ParamRef, Percent, Significance, Verifier, Window,
+};
+
+/// Gives a reference to a parameter as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `p`  - The reference.
+///
+/// # Returns
+///
+/// Its `parameter`, `path`, `instance` and `calibrated`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn param<'py>(py: Python<'py>, p: &ParamRef) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("parameter", &p.parameter)?;
+    d.set_item("path", &p.path)?;
+    d.set_item("instance", p.instance)?;
+    d.set_item("calibrated", p.calibrated)?;
+    Ok(d)
+}
+
+/// Gives a reference to a parameter that may be absent.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `p`  - The reference, if there is one.
+///
+/// # Returns
+///
+/// It as `param` gives it, or `None`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn maybe_param<'py>(
+    py: Python<'py>,
+    p: Option<&ParamRef>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    p.map(|p| param(py, p)).transpose()
+}
+
+/// Gives a condition as a `dict`, with its children.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `c`  - The condition.
+///
+/// # Returns
+///
+/// Its `kind`: `compare`, with `left`, `op` and `right`, which is
+/// `{"kind": "value", "value": ...}` or `{"kind": "parameter",
+/// "parameter": ...}`; `all` or `any`, with `conditions`; `container` or
+/// `algorithm`, with `name`; or `change`, with `parameter` and `delta`.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+fn condition<'py>(
+    py: Python<'py>,
+    c: &Condition,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    match c {
+        Condition::Compare { left, op, right } => {
+            d.set_item("kind", "compare")?;
+            d.set_item("left", param(py, left)?)?;
+            d.set_item("op", op)?;
+            let r = PyDict::new(py);
+            match right {
+                Operand::Value(v) => {
+                    r.set_item("kind", "value")?;
+                    r.set_item("value", v)?;
+                }
+                Operand::Parameter(p) => {
+                    r.set_item("kind", "parameter")?;
+                    r.set_item("parameter", param(py, p)?)?;
+                }
+            }
+            d.set_item("right", r)?;
+        }
+        Condition::All(v) | Condition::Any(v) => {
+            let kind = if matches!(c, Condition::All(_)) {
+                "all"
+            } else {
+                "any"
+            };
+            d.set_item("kind", kind)?;
+            let list = PyList::empty(py);
+            for child in v {
+                list.append(condition(py, child)?)?;
+            }
+            d.set_item("conditions", list)?;
+        }
+        Condition::Container(n) => {
+            d.set_item("kind", "container")?;
+            d.set_item("name", n)?;
+        }
+        Condition::Change { parameter, delta } => {
+            d.set_item("kind", "change")?;
+            d.set_item("parameter", param(py, parameter)?)?;
+            d.set_item("delta", delta)?;
+        }
+        Condition::Algorithm(n) => {
+            d.set_item("kind", "algorithm")?;
+            d.set_item("name", n)?;
+        }
+    }
+    Ok(d)
+}
+
+/// Gives a verifier's window of checking as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `w`  - The window.
+///
+/// # Returns
+///
+/// Its `kind`: `times`, with `start` (`None` if not given), `stop` and
+/// `relative_to`; or `algorithms`, with `start` and `stop`, the
+/// algorithms' names.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn window<'py>(py: Python<'py>, w: &Window) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    match w {
+        Window::Times {
+            start,
+            stop,
+            relative_to,
+        } => {
+            d.set_item("kind", "times")?;
+            d.set_item("start", start)?;
+            d.set_item("stop", stop)?;
+            d.set_item("relative_to", relative_to)?;
+        }
+        Window::Algorithms { start, stop } => {
+            d.set_item("kind", "algorithms")?;
+            d.set_item("start", start)?;
+            d.set_item("stop", stop)?;
+        }
+    }
+    Ok(d)
+}
+
+/// Gives an execution verifier's PercentComplete as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `p`  - The percentage.
+///
+/// # Returns
+///
+/// Its `kind`: `fixed`, with `value`; or `parameter`, with `parameter`,
+/// `slope` and `intercept`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn percent<'py>(py: Python<'py>, p: &Percent) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    match p {
+        Percent::Fixed(v) => {
+            d.set_item("kind", "fixed")?;
+            d.set_item("value", v)?;
+        }
+        Percent::Parameter {
+            parameter,
+            slope,
+            intercept,
+        } => {
+            d.set_item("kind", "parameter")?;
+            d.set_item("parameter", param(py, parameter)?)?;
+            d.set_item("slope", slope)?;
+            d.set_item("intercept", intercept)?;
+        }
+    }
+    Ok(d)
+}
+
+/// Gives a verifier as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `v`  - The verifier.
+///
+/// # Returns
+///
+/// Its `stage`, `name`, `by`, `condition`, `window`, `arguments` (a list
+/// of (argument, value) tuples), `returns` and `percent` (each `None` if
+/// not given).
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+pub fn verifier<'py>(
+    py: Python<'py>,
+    v: &Verifier,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("stage", &v.stage)?;
+    d.set_item("name", &v.name)?;
+    d.set_item("by", &v.by)?;
+    d.set_item("condition", condition(py, &v.condition)?)?;
+    d.set_item("window", window(py, &v.window)?)?;
+    d.set_item("arguments", v.arguments.clone())?;
+    d.set_item("returns", maybe_param(py, v.returns.as_ref())?)?;
+    let p = v.percent.as_ref().map(|p| percent(py, p)).transpose()?;
+    d.set_item("percent", p)?;
+    Ok(d)
+}
+
+/// Gives a significance as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `s`  - The significance.
+///
+/// # Returns
+///
+/// Its `by`, `context` (its condition, or `None` for a default),
+/// `reason`, `level` and `at_risk`.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict`.
+pub fn significance<'py>(
+    py: Python<'py>,
+    s: &Significance,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("by", &s.by)?;
+    let c = s.context.as_ref().map(|c| condition(py, c)).transpose()?;
+    d.set_item("context", c)?;
+    d.set_item("reason", &s.reason)?;
+    d.set_item("level", &s.level)?;
+    d.set_item("at_risk", &s.at_risk)?;
+    Ok(d)
+}

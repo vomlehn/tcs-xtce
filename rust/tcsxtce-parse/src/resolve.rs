@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 46] = [
+pub const ISSUES: [Issue; 48] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -154,6 +154,23 @@ pub const ISSUES: [Issue; 46] = [
     // laid out (ambiguous 18): refused, or arrays inside arrays, the
     // first dimension outermost, as Yamcs reads it.
     issue("json-dimensions", &["reject", "nested"], &[]),
+    // How a meta-command's Complete and Execution verifiers combine with
+    // its base's (contradictory 66): refused where both give some of
+    // one, or as the schema, the specification or the Green Book says.
+    issue(
+        "verifier-inheritance",
+        &["reject", "schema", "specification", "green-book"],
+        &[],
+    ),
+    // Which SpaceSystem an inherited Significance without
+    // spaceSystemAtRisk puts at risk (undefined 54): refused where the
+    // base is in another SpaceSystem, or the base's or the derived
+    // command's.
+    issue(
+        "space-system-at-risk",
+        &["reject", "defining", "issuing"],
+        &[],
+    ),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -175,7 +192,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 6] = [
+pub const DEPARTURES: [Departure; 7] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -205,6 +222,12 @@ pub const DEPARTURES: [Departure; 6] = [
         tag: "name-path",
         implementations: &[("yamcs", "upward")],
         statement: "a relative path names exactly what it points to",
+    },
+    Departure {
+        tag: "system-parameters",
+        implementations: &[("yamcs", "names")],
+        statement: "a parameter reference names a parameter the documents \
+                    define",
     },
 ];
 
