@@ -17,13 +17,19 @@ DOC_DIR  ?= $(abspath ../docs/api)
 .PHONY: all
 all: rust $(BUILD)/time_tool $(BUILD)/time_tool_cxx
 
+# tcs-helpers, beside this checkout unless TCS_HELPERS names another, and
+# the head it shares for every page pandoc makes: table cells top-aligned.
+TCS_HELPERS ?= $(abspath $(CURDIR)/../../tcs-helpers)
+PANDOC_HEAD = $(TCS_HELPERS)/pages/pandoc-head.html
+
 # The tcsccsds crate's page, README.md, as HTML: the page the project's site
 # gives for this directory, committed beside its source.
 .PHONY: html
 html: index.html
 
 index.html: README.md
-	pandoc --standalone --metadata pagetitle=tcsccsds README.md \
+	pandoc --standalone --include-in-header=$(PANDOC_HEAD) \
+		--metadata pagetitle=tcsccsds README.md \
 		-o index.html
 
 # The tcsccsds crate's documentation, as HTML, made by rustdoc in the
