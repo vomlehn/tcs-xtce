@@ -5,7 +5,7 @@ use crate::generated as x;
 
 use super::types::{int_band, time_unit};
 use super::xtype::{AlarmView, RangesRef, XType};
-use super::{child, qname, Compiler};
+use super::{qname, AlgorithmDef, Compiler};
 use crate::dump::Elem;
 use crate::model::{
     invalid, unsupported, Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band,
@@ -516,7 +516,7 @@ impl Compiler<'_> {
         }
         let mut build = || -> Result<Alarm> {
             let mut default = match &da {
-                Some(a) => Some(self.alarm_def(key, a, vt, path, where_)?),
+                Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
                 None => None,
             };
             // A disabled context alarm disables the alarm when it is the
@@ -543,7 +543,7 @@ impl Compiler<'_> {
             let mut contexts = Vec::new();
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
-                    default = Some(self.alarm_def(key, ca, vt, path, where_)?);
+                    default = Some(self.alarm_def(key, ca, vt, where_)?);
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -552,7 +552,7 @@ impl Compiler<'_> {
                         value: m.clone(),
                         class: "ContextMatchType",
                     })),
-                    self.alarm_def(key, ca, vt, path, where_)?,
+                    self.alarm_def(key, ca, vt, where_)?,
                 ));
             }
             Ok(Alarm {
@@ -603,7 +603,11 @@ impl Compiler<'_> {
     /// and which of its alarms that is: `default` or `context <n>`. A
     /// chain that ends without one, which inheriting never gives, or
     /// that loops, which compiling the type refuses first, gives `key`.
-    fn custom_alarm_origin(&self, key: &Key, c: &x::CustomAlarmType) -> String {
+    fn custom_alarm_origin(
+        &self,
+        key: &Key,
+        c: &x::CustomAlarmType,
+    ) -> (String, Key) {
         let table = super::TypeTable::Param;
         let mut k = key.clone();
         let mut seen: Vec<Key> = Vec::new();
@@ -613,11 +617,12 @@ impl Compiler<'_> {
             };
             let (d, cl) = t.alarms();
             if d.and_then(|a| a.custom) == Some(c) {
-                return format!("type {} default", qname(&k));
+                return (format!("type {} default", qname(&k)), path.clone());
             }
             let own = cl.iter().flatten().position(|a| a.custom == Some(c));
             if let Some(n) = own {
-                return format!("type {} context {n}", qname(&k));
+                let def = format!("type {} context {n}", qname(&k));
+                return (def, path.clone());
             }
             let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
                 break;
@@ -628,7 +633,8 @@ impl Compiler<'_> {
             seen.push(k);
             k = b;
         }
-        format!("type {}", qname(key))
+        let path = self.types(table).get(key).map(|(p, _)| p.clone());
+        (format!("type {}", qname(key)), path.unwrap_or_default())
     }
 
     /// Compiles one DefaultAlarm or ContextAlarm.
@@ -638,7 +644,6 @@ impl Compiler<'_> {
     /// * `key`    - The key of the parameter type it is an alarm of.
     /// * `a`      - The XTCE alarm.
     /// * `vt`     - The compiled type of the value it watches.
-    /// * `path`   - The key of the SpaceSystem the type is defined in.
     /// * `where_` - What the type is, for error messages.
     ///
     /// # Returns
@@ -655,7 +660,6 @@ impl Compiler<'_> {
         key: &Key,
         a: &AlarmView<'_>,
         vt: &VType,
-        path: &Key,
         where_: &str,
     ) -> Result<AlarmDef> {
         let min_violations = a.min_violations.filter(|n| *n != 0).unwrap_or(1);
@@ -700,9 +704,15 @@ impl Compiler<'_> {
         }
         if let Some(c) = a.custom {
             let alg = &c.input_algorithm;
-            let q = qname(&child(path, &alg.name));
-            let def = self.custom_alarm_origin(key, c);
-            self.one_definition(&q, &def, where_)?;
+            let (def, origin) = self.custom_alarm_origin(key, c);
+            let q = self.algorithm(AlgorithmDef {
+                kind: "alarm",
+                name: &alg.name,
+                path: &origin,
+                def,
+                external: alg.external_algorithm_set.as_ref(),
+                where_,
+            })?;
             let h = self.hook("alarm", &q, 0);
             d.custom = Some(CustomAlarm::Unbound(
                 h,

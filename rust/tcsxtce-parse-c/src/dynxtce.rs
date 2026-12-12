@@ -2471,7 +2471,7 @@ fn context(ctx: *mut c_void, free: Option<xtce_dyn_free_fn>) -> Arc<Context> {
 /// # Arguments
 ///
 /// * `m`    - The mission, used by nothing else.
-/// * `name` - The algorithm's qualified name, NUL-terminated.
+/// * `name` - The algorithm's name, NUL-terminated.
 /// * `f`    - The function.
 /// * `why`  - Where the whole message goes on failure, naming the
 ///            algorithm; an empty one on success.
@@ -2648,7 +2648,7 @@ pub type xtce_dyn_bit_invert_fn =
 /// # Arguments
 ///
 /// * `m`       - The mission, used by no other thread and no stream.
-/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `name`    - The algorithm's name, NUL-terminated.
 /// * `f`       - The function.
 /// * `ctx`     - What `f` is given first.
 /// * `free`    - What frees `ctx` once the mission no longer needs it,
@@ -2683,7 +2683,7 @@ pub fn xtce_dyn_set_criterion(
 /// # Arguments
 ///
 /// * `m`       - The mission, used by no other thread and no stream.
-/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `name`    - The algorithm's name, NUL-terminated.
 /// * `f`       - The function.
 /// * `ctx`     - What `f` is given first.
 /// * `free`    - What frees `ctx` once the mission no longer needs it,
@@ -2723,7 +2723,7 @@ pub fn xtce_dyn_set_outputs(
 /// # Arguments
 ///
 /// * `m`       - The mission, used by no other thread and no stream.
-/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `name`    - The algorithm's name, NUL-terminated.
 /// * `f`       - The function.
 /// * `ctx`     - What `f` is given first.
 /// * `free`    - What frees `ctx` once the mission no longer needs it,
@@ -3034,7 +3034,7 @@ pub fn xtce_dyn_input_get<'a>(
 /// # Arguments
 ///
 /// * `m`       - The mission, used by no other thread and no stream.
-/// * `name`    - The algorithm's qualified name, NUL-terminated.
+/// * `name`    - The algorithm's name, NUL-terminated.
 /// * `f`       - The function.
 /// * `ctx`     - What `f` is given first.
 /// * `free`    - What frees `ctx` once the mission no longer needs it,

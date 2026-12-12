@@ -907,6 +907,21 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-14">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#ambiguous-15">15</a></td>
+<td>Algorithms of one name defined in place</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-15">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-16">16</a></td>
+<td>Which SpaceSystems an algorithm's name spans</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-16">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-17">17</a></td>
+<td>Whether the name or an <tt class="docutils literal">ExternalAlgorithmSet</tt> says which code an algorithm is</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-17">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3542,6 +3557,79 @@ Annex B, &quot;Keys&quot;, p. B-1: <tt class="docutils literal">algorithmNameKey
 <li>660.0-B-2: 6.1.2.6, &quot;AlgorithmSet&quot;, p. 21: XTCE 1.2's text.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-15">ambiguous 15 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-16-which-spacesystems-an-algorithm-s-name-spans">
+<span id="ambiguous-16"></span><h3>Ambiguous 16: Which SpaceSystems an algorithm's name spans</h3>
+<p>Where algorithms of one name are one algorithm, the same code (see
+<a class="reference internal" href="#ambiguous-15">ambiguous 15</a>), two SpaceSystems may each define an algorithm of that
+name in place. If the name is the reference to the code outside the
+document, as the schema's note on algorithms allows, the two are one
+algorithm wherever they are: the name spans the mission. If the name is
+a name within its SpaceSystem, as every other name in a document is, and
+as the schema's key on the <tt class="docutils literal">AlgorithmSet</tt>'s names is, they are two
+algorithms. Nothing says which.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6, &quot;AlgorithmSet&quot;, p. 11: nothing on
+algorithms defined in place, or on their names.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">algorithmNameKey</tt> (line 60), which keeps the
+<tt class="docutils literal">AlgorithmSet</tt>'s names unique within one SpaceSystem only; the
+annotation on algorithms (line 2471), &quot;the name of the algorithm may be
+... some other reference to an outside algorithm&quot;.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, p. 11.</li>
+<li>XTCE 1.2 schema: the same key (line 60) and annotation (line 2361).</li>
+<li>XTCE 1.1 specification: 7.1.2.6, &quot;AlgorithmSet&quot;, p. 12; the schema's
+annotation, which the specification reproduces, p. 47.</li>
+<li>XTCE 1.1 schema: the same key (line 61) and annotation (line 1444).</li>
+<li>660.1-G-2: 3.3.2, &quot;Shared NameReference Namespaces&quot;, p. 3-2: names are
+unique within their SpaceSystem; Annex B, &quot;Keys&quot;, p. B-1:
+<tt class="docutils literal">algorithmNameKey</tt>. Nothing on a name that refers outside the
+document.</li>
+<li>660.0-B-2: 6.1.2.6, &quot;AlgorithmSet&quot;, p. 21: XTCE 1.2's text.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-16">ambiguous 16 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-17-whether-the-name-or-an-externalalgorithmset-says-which-code-an-algorithm-is">
+<span id="ambiguous-17"></span><h3>Ambiguous 17: Whether the name or an <tt class="docutils literal">ExternalAlgorithmSet</tt> says which code an algorithm is</h3>
+<p>An algorithm may have an <tt class="docutils literal">ExternalAlgorithmSet</tt>, each of whose
+<tt class="docutils literal">ExternalAlgorithm</tt> elements has an <tt class="docutils literal">implementationName</tt> and an
+<tt class="docutils literal">algorithmLocation</tt>: a &quot;Set of references to external algorithms&quot;,
+which &quot;are usually unique to a ground system type&quot;, several &quot;because
+XTCE documents may be used across multiple ground systems&quot;. The
+Element Description's example gives <tt class="docutils literal"><span class="pre">implementationName=&quot;Java&quot;</span></tt> and
+an <tt class="docutils literal">algorithmLocation</tt> that is a URL of the code. The schema's note
+on algorithms says the algorithm's name may be the reference to the
+code, too. Where both are given and disagree -- one name with different
+external algorithms, or one external algorithm under two names -- nothing
+says which tells what code the algorithm is.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6.2, &quot;SimpleAlgorithm&quot;, p. 11: &quot;Set of
+names to external algorithms (which be really be Java class files,
+DLLs, scripts, etc.)&quot;, &quot;so one XTCE file can be used across multiple
+platforms&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ExternalAlgorithmType</tt> (line 2574), its
+<tt class="docutils literal">implementationName</tt> (line 2578) and <tt class="docutils literal">algorithmLocation</tt>;
+<tt class="docutils literal">SimpleAlgorithmType</tt>'s annotation (line 2736) and its
+<tt class="docutils literal">ExternalAlgorithmSet</tt> (line 2742); the annotation on algorithms
+(line 2471).</li>
+<li>XTCE 1.2 specification: 6.1.2.6.2, &quot;SimpleAlgorithm&quot;, p. 11: the same.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ExternalAlgorithmType</tt> (line 2439),
+<tt class="docutils literal">implementationName</tt> (line 2443); <tt class="docutils literal">SimpleAlgorithmType</tt>'s
+annotation (line 2593) and <tt class="docutils literal">ExternalAlgorithmSet</tt> (line 2599); the
+annotation on algorithms (line 2361).</li>
+<li>XTCE 1.1 specification: 7.1.2.6.2, &quot;SimpleAlgorithm&quot;, p. 12: &quot;Set of
+names to external algorithms (Java class files, DLLs, scripts, etc.)&quot;;
+the schema's annotations, which it reproduces, pp. 47-48.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SimpleAlgorithmType</tt>'s annotation (line 1448), its
+<tt class="docutils literal">ExternalAlgorithmSet</tt> (line 1465) and <tt class="docutils literal">implementationName</tt> (line
+1473); the annotation on algorithms (line 1444).</li>
+<li>660.1-G-2: 3.4.3.5, &quot;CustomAlgorithm Element&quot;, p. 3-16: the example,
+an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils literal"><span class="pre">implementationName=&quot;Java&quot;</span></tt> and an
+<tt class="docutils literal">algorithmLocation</tt> URL.</li>
+<li>660.0-B-2: 6.1.2.6.2, &quot;SimpleAlgorithm&quot;, p. 21: XTCE 1.2's text.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-17">ambiguous 17 in the manual</a>.</p>
 </div>
 </div>
 </div>

@@ -140,25 +140,17 @@ def set_algorithms(m: Mission, calls: list) -> None:
         calls.append(1)
         return len(b), bytes(x ^ 0x5A for x in b)
 
-    m.set_algorithm("/Demo/IsEven", lambda hk_a: hk_a % 2 == 0)
-    m.set_algorithm("/Demo/MinMax",
+    m.set_algorithm("IsEven", lambda hk_a: hk_a % 2 == 0)
+    m.set_algorithm("MinMax",
                     lambda hk_a, hk_c, ten: [min(hk_a, hk_c, number(ten)),
                                              max(hk_a, hk_c, number(ten))])
-    m.set_algorithm("/Demo/Bands", lambda a: int(a / 50))
-    m.set_algorithm("/Demo/Total", total)
-    m.set_algorithm("/Demo/Twice", lambda d, s, e: 2 * sum(d[s // 8:e // 8]))
+    m.set_algorithm("Bands", lambda a: int(a / 50))
+    m.set_algorithm("Total", total)
+    m.set_algorithm("Twice", lambda d, s, e: 2 * sum(d[s // 8:e // 8]))
     m.set_algorithm("Expand", lambda b: bytes(x for x in b for _ in "ab"))
     m.set_algorithm("Shrink", shrink)
     m.set_algorithm("Mask", lambda b: bytes(x ^ 0x5A for x in b))
     m.set_algorithm("Unmask", unmask)
-    # The demo's other definitions of the same transforms, each with a
-    # name of its own as tcs-xtce asks (ambiguous 15).
-    for k in range(2, 11):
-        m.set_algorithm(f"Expand{k}",
-                        lambda b: bytes(x for x in b for _ in "ab"))
-        m.set_algorithm(f"Shrink{k}", shrink)
-    m.set_algorithm("Mask2", lambda b: bytes(x ^ 0x5A for x in b))
-    m.set_algorithm("Unmask2", unmask)
     m.set_algorithm("Stuff",
                     lambda b: bytes([len(b)]) + b if len(b) < 256 else None)
     m.set_algorithm("Unstuff", unstuff)

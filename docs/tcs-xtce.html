@@ -4034,6 +4034,10 @@ takes and the bytes, or for a time type the seconds, it makes of
 them; a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: the bytes it makes of the
 bytes, or the seconds, given (see Transform algorithms).</li>
 </ul>
+<p>Algorithms of one name are one algorithm, with one hook, however many
+places define them (see <a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>, <a class="reference external" href="xtce-issues.html#ambiguous-16">ambiguous 16</a> and
+<a class="reference external" href="xtce-issues.html#ambiguous-17">ambiguous 17</a> under <a class="reference internal" href="#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined, ambiguous or
+contradictory</a>).</p>
 <p>A criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s and a <tt class="docutils literal">CustomAlarm</tt>'s hook is
 given its inputs as the packet holds them, each named in snake case
 from its <tt class="docutils literal">inputName</tt> (or its parameter's name): an integer, a
@@ -5097,7 +5101,7 @@ unsupported.</p>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
 <h3>Alarms, algorithms and names</h3>
-<ol class="arabic" start="13">
+<ol class="arabic simple" start="13">
 <li><p id="reading-ambiguous-13"><strong>Inclusive bounds of alarm ranges</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). tcs-xtce
 follows the Element Description: outside, an inclusive bound is in
 alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt> takes a range as <tt class="docutils literal">[min,
@@ -5109,27 +5113,43 @@ the one chosen, as an empty definition; <tt class="docutils literal"><span class
 <span class="pre">alarm-disabled:reached</span></tt> disables it whenever it is reached.</p>
 </li>
 <li><p id="reading-ambiguous-15"><strong>Algorithms of one name defined in place</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>).
-tcs-xtce takes one definition for each name of a criterion's,
-<tt class="docutils literal">CustomAlgorithm</tt>'s or <tt class="docutils literal">CustomAlarm</tt>'s algorithm: its function is
-given one set of inputs, of one type. Another definition of the name,
-anywhere in the SpaceSystem, is refused as unsupported; give each
-algorithm a name of its own. One definition reached many times, as a
-base container's criterion is for each container derived from it, or
-a type's alarm for each type that inherits it, is one algorithm.</p>
-<p>Transforms, custom checksums, a <tt class="docutils literal">CustomStream</tt>'s
-<tt class="docutils literal">DecodingAlgorithm</tt> and an <tt class="docutils literal">InvertAlgorithm</tt> take bytes or
-seconds, whatever their definition, so one function can serve every
-definition of a name. Still, by default a second definition of the
-name of one is refused as an issue, as for the others, even one
-alike in all but where it is; a type's transform that other types
-inherit is one definition. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-names:share</span></tt>
-lets every definition of such a name share one function: the
-reading the schema's note on algorithms supports, that an algorithm's
-name may be its reference to the code outside the document, so that
-algorithms of one name are the same code. A transform's or stream
-algorithm's function is named by the algorithm's name alone, so
-definitions of one name in two SpaceSystems are two definitions of
-it.</p>
+tcs-xtce takes the reading the schema's note on algorithms supports,
+which all three versions of the schema give: an algorithm's name may
+be its reference to the code outside the document, so algorithms of
+one name are one algorithm, the same code, with one function however
+many places define it. The definitions must agree in what that
+function is: a criterion's, <tt class="docutils literal">CustomAlgorithm</tt>'s or
+<tt class="docutils literal">CustomAlarm</tt>'s definitions of one name must give it the same
+inputs (names and types), and a <tt class="docutils literal">CustomAlgorithm</tt>'s the same number
+of outputs; one name used as two kinds of algorithm, such as a
+transform and a criterion, is refused too, as one function can't be
+both. Each is refused as unsupported; give the algorithms names of
+their own. An <tt class="docutils literal">AlgorithmText</tt>, which tcs-xtce never runs, may
+differ. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-names:reject</span></tt> refuses a second
+definition of a name, even one alike in all but where it is; one
+definition reached many times, as a base container's criterion is
+for each container derived from it, or a type's transform or alarm
+for each type that inherits it, is still one definition.</p>
+</li>
+<li><p id="reading-ambiguous-16"><strong>Which SpaceSystems an algorithm's name spans</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-16">ambiguous 16</a>).
+By default, tcs-xtce refuses algorithms of one name defined in two
+SpaceSystems, where the readings differ, as an issue; in one
+SpaceSystem the two readings agree. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-scope:mission</span></tt> takes them as one algorithm across the
+mission, and <tt class="docutils literal"><span class="pre">algorithm-scope:space-system</span></tt> as one in each
+SpaceSystem. The application supplies a function by the algorithm's
+name, as <tt class="docutils literal">algorithms()</tt> lists it: the name alone, or under
+<tt class="docutils literal"><span class="pre">algorithm-scope:space-system</span></tt> its qualified name, such as
+<tt class="docutils literal">/Sat/Sub/X</tt>.</p>
+</li>
+<li><p id="reading-ambiguous-17"><strong>Whether the name or an</strong> <tt class="docutils literal">ExternalAlgorithmSet</tt> <strong>says which code
+an algorithm is</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-17">ambiguous 17</a>). tcs-xtce knows an algorithm's
+function by its name. By default it refuses, as an issue, where
+reading the <tt class="docutils literal">ExternalAlgorithmSet</tt> would differ: definitions of one
+name whose external algorithms differ (in <tt class="docutils literal">implementationName</tt> or
+<tt class="docutils literal">algorithmLocation</tt>), and an external algorithm given for two
+names. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">external-algorithms:name</span></tt> goes by the name
+alone, as the external algorithms are for other ground systems.</p>
 </li>
 </ol>
 </div>
@@ -6249,16 +6269,39 @@ to with the same alias are refused as ambiguous. Arguments, named
 within their meta-command, aren't named through aliases.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-names</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A transform, custom checksum, <tt class="docutils literal">DecodingAlgorithm</tt> or
-<tt class="docutils literal">InvertAlgorithm</tt> whose name another element defines too is
-refused as an issue (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>): give each a name of its
-own.</td>
+<td><tt class="docutils literal">share</tt></td>
+<td>Every definition of an algorithm's name is one algorithm, whose
+one function serves them all (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">share</tt></td>
-<td>Every definition of such a name is one algorithm, whose one
-function serves them all.</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An algorithm whose name another element defines too is refused as
+an issue: give each a name of its own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">algorithm-scope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Algorithms of one name in two SpaceSystems are refused as an issue
+(<a class="reference external" href="xtce-issues.html#ambiguous-16">ambiguous 16</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">mission</tt></td>
+<td>They are one algorithm, known by the name alone.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">space-system</span></tt></td>
+<td>They are one algorithm in each SpaceSystem, known by the
+qualified name.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">external-algorithms</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Definitions of one name whose <tt class="docutils literal">ExternalAlgorithmSet</tt> differs,
+and an external algorithm given for two names, are refused as an
+issue (<a class="reference external" href="xtce-issues.html#ambiguous-17">ambiguous 17</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">name</tt></td>
+<td>An algorithm is known by its name; its <tt class="docutils literal">ExternalAlgorithmSet</tt>
+is ignored.</td>
 </tr>
 </tbody>
 </table>

@@ -236,24 +236,6 @@ fn set_hooks() {
             Some((b.len(), b.len()))
         })
         .ok();
-    // The demo's other definitions of the same transforms, each with a
-    // name of its own as tcs-xtce asks (ambiguous 15), share their
-    // functions.
-    use demo::hooks::*;
-    for h in [
-        &EXPAND2, &EXPAND3, &EXPAND4, &EXPAND5, &EXPAND6, &EXPAND7, &EXPAND8,
-        &EXPAND9, &EXPAND10,
-    ] {
-        h.set(*EXPAND.get().expect("Expand is set")).ok();
-    }
-    for h in [
-        &SHRINK2, &SHRINK3, &SHRINK4, &SHRINK5, &SHRINK6, &SHRINK7, &SHRINK8,
-        &SHRINK9, &SHRINK10,
-    ] {
-        h.set(*SHRINK.get().expect("Shrink is set")).ok();
-    }
-    MASK2.set(*MASK.get().expect("Mask is set")).ok();
-    UNMASK2.set(*UNMASK.get().expect("Unmask is set")).ok();
     // Stuff and Unstuff frame bytes with their length; MsFrom and MsTo are
     // milliseconds in four bytes, VarFrom and VarTo milliseconds in a
     // varint.

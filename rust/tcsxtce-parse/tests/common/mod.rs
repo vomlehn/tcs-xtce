@@ -389,11 +389,11 @@ fn invert(bit: u8) -> u8 {
 /// * `m` - The demo mission.
 pub fn set_algorithms(m: &mut Mission) {
     let all = [
-        ("/Demo/IsEven", Algorithm::criterion(is_even)),
-        ("/Demo/MinMax", Algorithm::outputs(min_max)),
-        ("/Demo/Bands", Algorithm::alarm(bands)),
-        ("/Demo/Total", Algorithm::outputs(total)),
-        ("/Demo/Twice", Algorithm::checksum(twice)),
+        ("IsEven", Algorithm::criterion(is_even)),
+        ("MinMax", Algorithm::outputs(min_max)),
+        ("Bands", Algorithm::alarm(bands)),
+        ("Total", Algorithm::outputs(total)),
+        ("Twice", Algorithm::checksum(twice)),
         ("Expand", Algorithm::binary_to(expand)),
         ("Shrink", Algorithm::binary_from(shrink)),
         ("Mask", Algorithm::binary_to(mask)),
@@ -410,16 +410,4 @@ pub fn set_algorithms(m: &mut Mission) {
     for (name, f) in all {
         m.set_algorithm(name, f).unwrap();
     }
-    // The demo's other definitions of the same transforms, each with a
-    // name of its own as tcs-xtce asks (ambiguous 15).
-    for k in 2..=10 {
-        m.set_algorithm(&format!("Expand{k}"), Algorithm::binary_to(expand))
-            .unwrap();
-        let shrunk = Algorithm::binary_from(shrink);
-        m.set_algorithm(&format!("Shrink{k}"), shrunk).unwrap();
-    }
-    m.set_algorithm("Mask2", Algorithm::binary_to(mask))
-        .unwrap();
-    m.set_algorithm("Unmask2", Algorithm::binary_from(unmask))
-        .unwrap();
 }

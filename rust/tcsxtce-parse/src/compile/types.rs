@@ -20,7 +20,9 @@ use x::VariableStringChoice2 as V2;
 
 use super::xtype::InitialValue;
 use super::xtype::{EncRef, XType};
-use super::{qname, Compiler, TypeTable, YAMCS_EXTENSION, YAMCS_IGNORE};
+use super::{
+    qname, AlgorithmDef, Compiler, TypeTable, YAMCS_EXTENSION, YAMCS_IGNORE,
+};
 use crate::dump::{Elem, Shared};
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
@@ -1040,7 +1042,7 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
-        self.transform_definitions(key, table, &where_)?;
+        let xnames = self.transform_definitions(key, table, &where_)?;
         super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
@@ -1059,7 +1061,7 @@ impl Compiler<'_> {
             .replace("ArgumentType", "");
         match base.as_str() {
             "AbsoluteTime" | "RelativeTime" => {
-                return self.time_type(key, &base, &t, &path, &where_)
+                return self.time_type(key, &base, &t, &path, xnames, &where_)
             }
             "Array" => return self.array_type(key, table, &path, &t, &where_),
             "Aggregate" => {
@@ -1078,6 +1080,7 @@ impl Compiler<'_> {
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
+        name_transforms(&mut enc, xnames);
         if let Encoding::Binary(b) = &enc {
             let embedded = t.ancillary_data_set().is_some_and(|a| {
                 a.ancillary_data
@@ -1389,6 +1392,8 @@ impl Compiler<'_> {
     /// * `base`   - `AbsoluteTime` or `RelativeTime`.
     /// * `t`      - The XTCE type, with what it inherits.
     /// * `path`   - The key of the SpaceSystem it is defined in.
+    /// * `xnames` - The names of its transform algorithms' functions, as
+    ///              [`Compiler::transform_definitions`] gives.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -1399,12 +1404,14 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it has no encoding, its reference time is invalid,
     /// or a string or binary time has units, scale or offset.
+    #[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
     fn time_type(
         &mut self,
         key: &Key,
         base: &str,
         t: &XType,
         path: &Key,
+        xnames: Option<(Option<String>, Option<String>)>,
         where_: &str,
     ) -> Result<VType> {
         let (enc, rt) = t.time();
@@ -1428,7 +1435,8 @@ impl Compiler<'_> {
             x::EncodingChoice::IntegerDataEncoding(e) => EncRef::Int(e),
             x::EncodingChoice::StringDataEncoding(e) => EncRef::Str(e),
         };
-        let (enc_v, cal) = self.encoding(e, path, where_)?;
+        let (mut enc_v, cal) = self.encoding(e, path, where_)?;
+        name_transforms(&mut enc_v, xnames);
         let name = t.name();
         match &enc_v {
             Encoding::String(_) | Encoding::Binary(_) => {
@@ -2051,10 +2059,10 @@ impl Compiler<'_> {
         Ok((enc, cal))
     }
 
-    /// Checks that each transform algorithm a type has, of its own or
-    /// inherited, is the one definition of its name: the type that
-    /// defines it in its own XML is the definition, however many types
-    /// inherit it.
+    /// Takes the transform algorithms a type has, its own or inherited,
+    /// each as [`Compiler::algorithm`] takes a definition. Types are
+    /// copied as they inherit, so each is the definition of the type, up
+    /// the chain of base types, whose own XML writes it.
     ///
     /// # Arguments
     ///
@@ -2062,21 +2070,28 @@ impl Compiler<'_> {
     /// * `table`  - Its table.
     /// * `where_` - What the type is, for messages.
     ///
+    /// # Returns
+    ///
+    /// The names of its from-binary and to-binary algorithms' functions,
+    /// or `None` if it has neither.
+    ///
     /// # Errors
     ///
-    /// Invalid, under `--resolve-open algorithm-names:reject`, if
-    /// another element defines an algorithm of the name.
+    /// As [`Compiler::algorithm`].
+    #[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
     fn transform_definitions(
         &mut self,
         key: &Key,
         table: TypeTable,
         where_: &str,
-    ) -> Result<()> {
-        for to in [false, true] {
+    ) -> Result<Option<(Option<String>, Option<String>)>> {
+        let mut names = [None, None];
+        for (to, slot) in [false, true].into_iter().zip(names.iter_mut()) {
             let mut k = key.clone();
             let mut seen: Vec<Key> = Vec::new();
             // The first type, up the chain of base types, whose own XML
-            // has the transform, and its name.
+            // has the transform: its name, external algorithms, key and
+            // SpaceSystem.
             let found = loop {
                 if seen.contains(&k) {
                     break None;
@@ -2084,8 +2099,8 @@ impl Compiler<'_> {
                 let Some((path, t)) = self.types(table).get(&k) else {
                     break None;
                 };
-                if let Some(name) = own_transform(t, to) {
-                    break Some((name, k));
+                if let Some((name, ext)) = own_transform(t, to) {
+                    break Some((name, ext, k, path.clone()));
                 }
                 let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
                     break None;
@@ -2097,13 +2112,30 @@ impl Compiler<'_> {
                 seen.push(k);
                 k = b;
             };
-            if let Some((name, origin)) = found {
+            if let Some((name, ext, origin, path)) = found {
                 let side = if to { "to" } else { "from" };
-                let def = format!("type {} {side}", qname(&origin));
-                self.one_shared_definition(&name, &def, where_)?;
+                let time = self
+                    .types(table)
+                    .get(&origin)
+                    .is_some_and(|(_, t)| t.data_encoding().is_none());
+                let kind = match (time, to) {
+                    (false, false) => "binary_from",
+                    (false, true) => "binary_to",
+                    (true, false) => "time_from",
+                    (true, true) => "time_to",
+                };
+                *slot = Some(self.algorithm(AlgorithmDef {
+                    kind,
+                    name: &name,
+                    path: &path,
+                    def: format!("type {} {side}", qname(&origin)),
+                    external: ext.as_ref(),
+                    where_,
+                })?);
             }
         }
-        Ok(())
+        let [fa, ta] = names;
+        Ok((fa.is_some() || ta.is_some()).then_some((fa, ta)))
     }
 
     /// Compiles a data encoding, without the bit order of strings and
@@ -3140,6 +3172,26 @@ pub fn byte_order(
     Ok((lsb, Order::List(sig)))
 }
 
+/// Gives a binary encoding's transform algorithms the names their
+/// functions are known by, as [`Compiler::algorithm`] gave them.
+///
+/// # Arguments
+///
+/// * `enc`    - The encoding; one that isn't transformed binary data is
+///              left as it is.
+/// * `xnames` - The names, as [`Compiler::transform_definitions`] gives.
+#[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
+fn name_transforms(
+    enc: &mut Encoding,
+    xnames: Option<(Option<String>, Option<String>)>,
+) {
+    if let Encoding::Binary(b) = enc {
+        if b.transform.is_some() {
+            b.transform = xnames;
+        }
+    }
+}
+
 /// Gives the name of a transform algorithm a type's own XML has, in its
 /// binary data encoding or its time's.
 ///
@@ -3151,18 +3203,21 @@ pub fn byte_order(
 ///
 /// # Returns
 ///
-/// The algorithm's name, if the type has it.
-fn own_transform(t: &XType, to: bool) -> Option<String> {
+/// The algorithm's name and its ExternalAlgorithmSet, if the type has it.
+fn own_transform(
+    t: &XType,
+    to: bool,
+) -> Option<(String, Option<x::ExternalAlgorithmSetType>)> {
     macro_rules! pick {
         ($b:expr) => {
             if to {
                 $b.to_binary_transform_algorithm
                     .as_ref()
-                    .map(|a| a.name.clone())
+                    .map(|a| (a.name.clone(), a.external_algorithm_set.clone()))
             } else {
                 $b.from_binary_transform_algorithm
                     .as_ref()
-                    .map(|a| a.name.clone())
+                    .map(|a| (a.name.clone(), a.external_algorithm_set.clone()))
             }
         };
     }

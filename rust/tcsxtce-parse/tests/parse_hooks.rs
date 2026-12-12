@@ -7,7 +7,10 @@ mod xtce;
 use tcsxtce_parse::model::{
     CustomAlarm, Hook, Input, Item, Mission, Spec, Term,
 };
-use xtce::{assert_unsupported, compile, mission, try_compile};
+use xtce::{
+    assert_rejected, assert_unsupported, compile, compile_with, mission,
+    resolved, try_compile, Options,
+};
 
 /// Builds telemetry for hook tests: U8 A (whose type has `alarm`), U8 B,
 /// float O and P, container C, and `algorithms` in the AlgorithmSet.
@@ -78,7 +81,7 @@ fn a_criterion_is_a_hook() {
     let hook = h.get(&m.recs);
     assert_eq!(
         (hook.kind.as_str(), hook.name.as_str(), hook.ident.as_str()),
-        ("criterion", "/Sat/Odd", "odd")
+        ("criterion", "Odd", "odd")
     );
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.hooks, vec![h]);
@@ -250,28 +253,254 @@ fn inputs_identifiers_and_c_names_made_of_them_are_distinct() {
     assert_eq!(idents, ["x", "x_len2", "out2", "type_"]);
 }
 
+/// Entries O and P, each included when a CustomAlgorithm X of A says so:
+/// two definitions alike in all but where they are.
+const X_TWICE: &str = concat!(
+    r#"<ParameterRefEntry parameterRef="A"/>"#,
+    r#"<ParameterRefEntry parameterRef="O"><IncludeCondition>"#,
+    r#"<CustomAlgorithm name="X"><InputSet>"#,
+    r#"<InputParameterInstanceRef parameterRef="A"/>"#,
+    r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+    r#"</ParameterRefEntry>"#,
+    r#"<ParameterRefEntry parameterRef="P"><IncludeCondition>"#,
+    r#"<CustomAlgorithm name="X"><InputSet>"#,
+    r#"<InputParameterInstanceRef parameterRef="A"/>"#,
+    r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
+    r#"</ParameterRefEntry>"#,
+);
+
 #[test]
-fn two_algorithms_of_one_name_are_refused() {
-    // Two definitions alike in all but where they are.
-    let entries = format!(
-        "{A}{}",
-        concat!(
-            r#"<ParameterRefEntry parameterRef="O"><IncludeCondition>"#,
-            r#"<CustomAlgorithm name="X"><InputSet>"#,
-            r#"<InputParameterInstanceRef parameterRef="A"/>"#,
-            r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
-            r#"</ParameterRefEntry>"#,
-            r#"<ParameterRefEntry parameterRef="P"><IncludeCondition>"#,
-            r#"<CustomAlgorithm name="X"><InputSet>"#,
-            r#"<InputParameterInstanceRef parameterRef="A"/>"#,
-            r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
-            r#"</ParameterRefEntry>"#,
-        )
+fn two_algorithms_of_one_name_share_one_function() {
+    let m = compile(&hook_mission(X_TWICE, "", "", ""));
+    assert_eq!(m.hooks.len(), 1);
+    assert_eq!(hook(&m, "X").name, "X");
+}
+
+#[test]
+fn two_algorithms_of_one_name_are_refused_on_request() {
+    assert_rejected(
+        &hook_mission(X_TWICE, "", "", ""),
+        "algorithm-names:reject",
+    );
+}
+
+#[test]
+fn two_algorithms_of_one_name_given_other_inputs_are_refused() {
+    // The second is given a constant k as well.
+    let input = r#"<InputParameterInstanceRef parameterRef="A"/>"#;
+    let at = X_TWICE.rfind(input).expect("the second's input") + input.len();
+    let other = format!(
+        r#"{}<Constant constantName="k" value="1"/>{}"#,
+        &X_TWICE[..at],
+        &X_TWICE[at..]
     );
     assert_unsupported(
-        &hook_mission(&entries, "", "", ""),
-        "algorithm /Sat/X is defined again, as it is at",
+        &hook_mission(&other, "", "", ""),
+        "custom algorithm X is given inputs that differ",
     );
+}
+
+/// A CustomAlgorithm `name` in `/Sat` that sets `outputs` of O and P
+/// from A.
+///
+/// # Arguments
+///
+/// * `name`    - The algorithm's name.
+/// * `outputs` - How many outputs it has, 1 or 2.
+///
+/// # Returns
+///
+/// Its XML, for the AlgorithmSet.
+fn custom_algorithm(name: &str, outputs: usize) -> String {
+    let outs = ["O", "P"][..outputs]
+        .iter()
+        .map(|p| format!(r#"<OutputParameterRef parameterRef="{p}"/>"#))
+        .collect::<String>();
+    format!(
+        r#"<CustomAlgorithm name="{name}"><InputSet>
+        <InputParameterInstanceRef parameterRef="A"/></InputSet>
+        <OutputSet>{outs}</OutputSet><TriggerSet>
+        <OnContainerUpdateTrigger containerRef="C"/></TriggerSet>
+        </CustomAlgorithm>"#
+    )
+}
+
+#[test]
+fn a_criterion_and_a_custom_algorithm_of_one_name_are_refused() {
+    let text = hook_mission(X_TWICE, "", &custom_algorithm("X", 1), "");
+    assert_unsupported(&text, "algorithm X is used as");
+}
+
+#[test]
+fn algorithms_of_one_name_with_other_outputs_are_refused() {
+    // Y in /Sat with one output, and in /Sat/Sub with two.
+    let sub = format!(
+        r#"<SpaceSystem name="Sub"><TelemetryMetaData><AlgorithmSet>{}
+        </AlgorithmSet></TelemetryMetaData></SpaceSystem></SpaceSystem>"#,
+        custom_algorithm("Y", 2)
+            .replace(r#"Ref="O""#, r#"Ref="/Sat/O""#)
+            .replace(r#"Ref="P""#, r#"Ref="/Sat/P""#)
+            .replace(r#"Ref="A""#, r#"Ref="/Sat/A""#)
+            .replace(r#"Ref="C""#, r#"Ref="/Sat/C""#)
+    );
+    let text = hook_mission(A, "", &custom_algorithm("Y", 1), "");
+    let end = text.rfind("</SpaceSystem>").expect("a SpaceSystem");
+    let text = format!("{}{sub}{}", &text[..end], &text[end + 14..]);
+    let got = resolved(&text, "algorithm-scope:mission").unwrap_err();
+    assert!(
+        got.contains("algorithm Y gives 2 outputs here, and 1 where it is"),
+        "{got}"
+    );
+}
+
+/// Puts a SpaceSystem Sub in `/Sat` whose container D holds B when a
+/// CustomAlgorithm `name` of A says so.
+///
+/// # Arguments
+///
+/// * `text` - A document from [`hook_mission`].
+/// * `name` - The algorithm's name.
+/// * `ext`  - The algorithm's ExternalAlgorithmSet, or nothing for none.
+///
+/// # Returns
+///
+/// The document.
+fn with_sub(text: &str, name: &str, ext: &str) -> String {
+    let sub = format!(
+        r#"<SpaceSystem name="Sub"><TelemetryMetaData><ContainerSet>
+        <SequenceContainer name="D"><EntryList>
+        <ParameterRefEntry parameterRef="/Sat/A"/>
+        <ParameterRefEntry parameterRef="/Sat/B"><IncludeCondition>
+        <CustomAlgorithm name="{name}">{ext}<InputSet>
+        <InputParameterInstanceRef parameterRef="/Sat/A"/></InputSet>
+        </CustomAlgorithm></IncludeCondition></ParameterRefEntry>
+        </EntryList></SequenceContainer></ContainerSet>
+        </TelemetryMetaData></SpaceSystem></SpaceSystem>"#
+    );
+    let end = text.rfind("</SpaceSystem>").expect("a SpaceSystem");
+    format!("{}{sub}{}", &text[..end], &text[end + 14..])
+}
+
+/// A document with a CustomAlgorithm X in `/Sat` and one in `/Sat/Sub`.
+///
+/// # Returns
+///
+/// The document.
+fn x_in_two_space_systems() -> String {
+    externals("X", "", "X", "")
+}
+
+#[test]
+fn one_name_in_two_space_systems_is_refused_by_default() {
+    // The default, and named.
+    let got = try_compile(&x_in_two_space_systems())
+        .expect_err("refused")
+        .to_string();
+    assert!(got.contains("algorithm-scope:reject rejects it"), "{got}");
+    assert!(got.contains("(ambiguous 16)"), "{got}");
+    assert_rejected(&x_in_two_space_systems(), "algorithm-scope:reject");
+}
+
+#[test]
+fn one_name_in_two_space_systems_is_one_algorithm_across_the_mission() {
+    let m = compile_with(
+        &[&x_in_two_space_systems()],
+        &Options::resolving("algorithm-scope:mission"),
+    );
+    let names: Vec<&str> = m
+        .hooks
+        .iter()
+        .map(|h| h.get(&m.recs).name.as_str())
+        .collect();
+    assert_eq!(names, ["X"]);
+}
+
+#[test]
+fn one_name_in_two_space_systems_is_two_algorithms_on_request() {
+    let m = compile_with(
+        &[&x_in_two_space_systems()],
+        &Options::resolving("algorithm-scope:space-system"),
+    );
+    let mut names: Vec<&str> = m
+        .hooks
+        .iter()
+        .map(|h| h.get(&m.recs).name.as_str())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["/Sat/Sub/X", "/Sat/X"]);
+}
+
+/// An ExternalAlgorithmSet naming one implementation.
+///
+/// # Arguments
+///
+/// * `implementation` - Its implementationName.
+///
+/// # Returns
+///
+/// Its XML.
+fn external(implementation: &str) -> String {
+    format!(
+        r#"<ExternalAlgorithmSet><ExternalAlgorithm
+        implementationName="{implementation}" algorithmLocation="lib"/>
+        </ExternalAlgorithmSet>"#
+    )
+}
+
+/// A document with a CustomAlgorithm `first` in `/Sat` and `second` in
+/// `/Sat/Sub`, with external algorithms `e1` and `e2`.
+///
+/// # Arguments
+///
+/// * `first`  - The first algorithm's name.
+/// * `e1`     - Its ExternalAlgorithmSet, or nothing for none.
+/// * `second` - The second's name.
+/// * `e2`     - Its ExternalAlgorithmSet, or nothing for none.
+///
+/// # Returns
+///
+/// The document.
+fn externals(first: &str, e1: &str, second: &str, e2: &str) -> String {
+    let entries = format!(
+        r#"{A}<ParameterRefEntry parameterRef="O"><IncludeCondition>
+        <CustomAlgorithm name="{first}">{e1}<InputSet>
+        <InputParameterInstanceRef parameterRef="A"/></InputSet>
+        </CustomAlgorithm></IncludeCondition></ParameterRefEntry>"#
+    );
+    with_sub(&hook_mission(&entries, "", "", ""), second, e2)
+}
+
+#[test]
+fn one_algorithm_with_other_external_algorithms_is_refused_by_default() {
+    let text = externals("X", &external("a"), "X", &external("b"));
+    let got = resolved(&text, "algorithm-scope:mission").unwrap_err();
+    assert!(
+        got.contains("external-algorithms:reject rejects it"),
+        "{got}"
+    );
+    resolved(&text, "algorithm-scope:mission,external-algorithms:name")
+        .expect("taken by name");
+}
+
+#[test]
+fn one_external_algorithm_for_two_names_is_refused_by_default() {
+    let text = externals("X", &external("a"), "Y", &external("a"));
+    let got = resolved(&text, "algorithm-scope:mission").unwrap_err();
+    assert!(
+        got.contains("external-algorithms:reject rejects it"),
+        "{got}"
+    );
+    let m = compile_with(
+        &[&text],
+        &Options::resolving("algorithm-scope:mission,external-algorithms:name"),
+    );
+    assert_eq!(m.hooks.len(), 2);
+}
+
+#[test]
+fn external_algorithms_that_agree_are_taken() {
+    let text = externals("X", &external("a"), "X", &external("a"));
+    resolved(&text, "algorithm-scope:mission").expect("taken");
 }
 
 /// Builds telemetry whose parameter B is of type BT, which `bt` defines
@@ -315,14 +544,32 @@ fn an_inherited_alarm_is_its_base_types_definition() {
     assert_eq!(hook(&m, "L").inputs.len(), 1);
 }
 
-#[test]
-fn one_alarm_name_in_two_types_is_refused() {
+/// Two types each with alarm L, which they don't inherit.
+///
+/// # Returns
+///
+/// The document.
+fn alarm_in_two_types() -> String {
     let bt = format!(
         r#"signed="false"><IntegerDataEncoding sizeInBits="8"/>{ALARM_L}"#
     );
-    assert_unsupported(
-        &two_types(ALARM_L, &bt),
-        "algorithm /Sat/L is defined again, as it is at type /Sat/",
+    two_types(ALARM_L, &bt)
+}
+
+#[test]
+fn one_alarm_name_in_two_types_is_one_algorithm() {
+    let m = compile(&alarm_in_two_types());
+    assert_eq!(m.hooks.len(), 1);
+    assert_eq!(hook(&m, "L").name, "L");
+}
+
+#[test]
+fn one_alarm_name_in_two_types_is_refused_on_request() {
+    let got =
+        resolved(&alarm_in_two_types(), "algorithm-names:reject").unwrap_err();
+    assert!(
+        got.contains("algorithm L is defined again, as it is at type /Sat/"),
+        "{got}"
     );
 }
 
@@ -382,11 +629,8 @@ fn a_checksum_and_a_criterion_of_one_name_are_refused() {
         r#"</InputSet></CustomAlgorithm></IncludeCondition>"#,
         r#"</ParameterRefEntry>"#,
     );
-    let got = try_compile(&hook_mission(entries, "", "", enc))
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        got.contains("algorithm /Sat/Sum is defined again, as it is at"),
-        "{got}"
+    assert_unsupported(
+        &hook_mission(entries, "", "", enc),
+        "algorithm Sum is used as a checksum, and also as a criterion",
     );
 }

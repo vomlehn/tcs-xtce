@@ -145,7 +145,7 @@ fn inputs_of(hex: &str) -> String {
     let seen = Arc::new(Mutex::new(String::new()));
     let keep = seen.clone();
     m.set_algorithm(
-        "/Sat/Look",
+        "Look",
         Algorithm::outputs(move |x, out| {
             *keep.lock().unwrap() = describe_all(x);
             out[0] = 1.0;

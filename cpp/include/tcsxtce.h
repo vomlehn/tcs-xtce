@@ -13733,7 +13733,7 @@ xtce_dyn_result xtce_dyn_algorithm(const xtce_dyn_mission* m, size_t i,
 /** Sets the function of a custom algorithm's criterion.
  *
  * @param m        The mission.
- * @param name     The algorithm's qualified name.
+ * @param name     The algorithm's name.
  * @param f        The function.
  * @param ctx      What `f` is given first.
  * @param free     What frees `ctx`, or NULL.
@@ -13753,7 +13753,7 @@ xtce_dyn_result xtce_dyn_set_criterion(xtce_dyn_mission* m, const char* name,
 /** Sets the function of a CustomAlgorithm of several outputs.
  *
  * @param m        The mission.
- * @param name     The algorithm's qualified name.
+ * @param name     The algorithm's name.
  * @param f        The function.
  * @param ctx      What `f` is given first.
  * @param free     What frees `ctx`, or NULL.
@@ -13773,7 +13773,7 @@ xtce_dyn_result xtce_dyn_set_outputs(xtce_dyn_mission* m, const char* name,
 /** Sets the function of an alarm's algorithm.
  *
  * @param m        The mission.
- * @param name     The algorithm's qualified name.
+ * @param name     The algorithm's name.
  * @param f        The function.
  * @param ctx      What `f` is given first.
  * @param free     What frees `ctx`, or NULL.
@@ -13793,7 +13793,7 @@ xtce_dyn_result xtce_dyn_set_alarm(xtce_dyn_mission* m, const char* name,
 /** Sets the function of a custom checksum.
  *
  * @param m        The mission.
- * @param name     The algorithm's qualified name.
+ * @param name     The algorithm's name.
  * @param f        The function.
  * @param ctx      What `f` is given first.
  * @param free     What frees `ctx`, or NULL.

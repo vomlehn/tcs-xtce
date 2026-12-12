@@ -695,15 +695,15 @@ static void set_algorithms(xtce_dyn_mission *m)
 	char msg[128], why[256];
 	size_t len = 0;
 
-	ok(xtce_dyn_set_criterion(m, "/Demo/IsEven", is_even, NULL, free_ctx,
+	ok(xtce_dyn_set_criterion(m, "IsEven", is_even, NULL, free_ctx,
 				  NULL, 0, NULL), m, "IsEven");
-	ok(xtce_dyn_set_outputs(m, "/Demo/MinMax", min_max, NULL, NULL,
+	ok(xtce_dyn_set_outputs(m, "MinMax", min_max, NULL, NULL,
 				NULL, 0, NULL), m, "MinMax");
-	ok(xtce_dyn_set_alarm(m, "/Demo/Bands", bands, NULL, NULL,
+	ok(xtce_dyn_set_alarm(m, "Bands", bands, NULL, NULL,
 			      NULL, 0, NULL), m, "Bands");
-	ok(xtce_dyn_set_outputs(m, "/Demo/Total", total, NULL, NULL,
+	ok(xtce_dyn_set_outputs(m, "Total", total, NULL, NULL,
 				NULL, 0, NULL), m, "Total");
-	ok(xtce_dyn_set_checksum(m, "/Demo/Twice", twice, NULL, NULL,
+	ok(xtce_dyn_set_checksum(m, "Twice", twice, NULL, NULL,
 				 NULL, 0, NULL), m, "Twice");
 	ok(xtce_dyn_set_binary_to(m, "Expand", expand, NULL, NULL,
 				  NULL, 0, NULL), m, "Expand");
@@ -713,22 +713,6 @@ static void set_algorithms(xtce_dyn_mission *m)
 				  NULL, 0, NULL), m, "Mask");
 	ok(xtce_dyn_set_binary_from(m, "Unmask", unmask, NULL, NULL,
 				    NULL, 0, NULL), m, "Unmask");
-	/* The demo's other definitions of the same transforms, each with a
-	 * name of its own as tcs-xtce asks (ambiguous 15). */
-	for (int k = 2; k <= 10; k++) {
-		char name[16];
-
-		snprintf(name, sizeof name, "Expand%d", k);
-		ok(xtce_dyn_set_binary_to(m, name, expand, NULL, NULL,
-					  NULL, 0, NULL), m, name);
-		snprintf(name, sizeof name, "Shrink%d", k);
-		ok(xtce_dyn_set_binary_from(m, name, shrink, NULL, NULL,
-					    NULL, 0, NULL), m, name);
-	}
-	ok(xtce_dyn_set_binary_to(m, "Mask2", mask, NULL, NULL,
-				  NULL, 0, NULL), m, "Mask2");
-	ok(xtce_dyn_set_binary_from(m, "Unmask2", unmask, NULL, NULL,
-				    NULL, 0, NULL), m, "Unmask2");
 	ok(xtce_dyn_set_binary_to(m, "Stuff", stuff, NULL, NULL,
 				  NULL, 0, NULL), m, "Stuff");
 	ok(xtce_dyn_set_binary_from(m, "Unstuff", unstuff, NULL, NULL,
