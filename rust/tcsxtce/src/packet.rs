@@ -246,9 +246,11 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "BadPosition" => write!(f, "{n} is placed before the packet start"),
         "NoMatch" => write!(f, "no container derived from {n} matches"),
         "Mismatch" => write!(f, "{n} requires {second}"),
-        "OutOfRange" => {
-            write!(f, "value of {n} is outside its valid range or encoding")
-        }
+        "OutOfRange" => write!(
+            f,
+            "value of {n} is outside its valid range, its encoding or its \
+             allowed number of characters"
+        ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
         "Calibration" => write!(f, "{n} is outside its calibration range"),

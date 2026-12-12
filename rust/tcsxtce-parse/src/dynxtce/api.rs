@@ -787,7 +787,8 @@ pub enum SetError {
         want: &'static str,
     },
     /// The value is outside the type's valid ranges, isn't one of an
-    /// enumeration's values, or is longer than the slot holds.
+    /// enumeration's values, is longer than the slot holds, or has fewer or
+    /// more characters than the type allows.
     OutOfRange,
     /// The slot is another mission's.
     Foreign,
@@ -827,7 +828,10 @@ impl fmt::Display for SetError {
             SetError::Kind { want } => {
                 write!(f, "the slot holds {want} values")
             }
-            SetError::OutOfRange => f.write_str("the value is out of range"),
+            SetError::OutOfRange => f.write_str(
+                "the value is out of range or has a number of characters \
+                 its type doesn't allow",
+            ),
             SetError::Foreign => f.write_str("a slot of another mission"),
             SetError::Count { want } => {
                 write!(f, "the type has {want} values")
@@ -1576,8 +1580,10 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 ///
 /// # Errors
 ///
-/// OutOfRange, if it is outside the type's valid ranges or isn't one of
-/// an enumeration's values (unless `unlisted-enum:accept` was given).
+/// OutOfRange, if it is outside the type's valid ranges, isn't one of
+/// an enumeration's values (unless `unlisted-enum:accept` was given), or
+/// is a string with fewer or more characters than its
+/// SizeRangeInCharacters allows.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
@@ -1602,6 +1608,9 @@ pub(crate) fn check_datum(
         Datum::Float(x) | Datum::Time(x) => {
             interp::check_valid(vt, &Val::Float(x))
                 .map_err(|_| SetError::OutOfRange)?;
+        }
+        Datum::Str(s) if !interp::chars_allowed(vt, s) => {
+            return Err(SetError::OutOfRange);
         }
         _ => {}
     }

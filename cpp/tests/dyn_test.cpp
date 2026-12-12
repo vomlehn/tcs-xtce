@@ -568,7 +568,9 @@ void run_interface(const tcsxtce::Mission& m) {
 	      "SeqCount is 42");
 	auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
 	check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
-		      m.message(bad.error()) == "the value is out of range",
+		      m.message(bad.error()) ==
+			      "the value is out of range or has a number of "
+			      "characters its type doesn't allow",
 	      "Mode 99 is refused");
 	expect(store->set(m, *seq, xtce_dyn_int_datum(7)), "SeqCount 7",
 	       &m);

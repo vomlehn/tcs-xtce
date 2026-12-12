@@ -12847,7 +12847,7 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_PANIC 20
 /* The value is of another kind than the slot's, which `n` names. */
 #define XTCE_DYN_ERROR_SET_KIND 21
-/* The value is out of range. */
+/* The value is out of range, or has characters its type doesn't allow. */
 #define XTCE_DYN_ERROR_SET_OUT_OF_RANGE 22
 /* A slot or store of another mission. */
 #define XTCE_DYN_ERROR_SET_FOREIGN 23

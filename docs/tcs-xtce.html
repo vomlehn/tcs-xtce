@@ -1835,7 +1835,9 @@ formats the message.</p>
 <tr><td><tt class="docutils literal">OutOfRange</tt></td>
 <td>A value doesn't fit its encoding or is outside its type's
 <tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>; <a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>),
-or a binary value is too short</td>
+or a binary value is too short, or a string has fewer or more
+characters than its <tt class="docutils literal">SizeRangeInCharacters</tt> allows (under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>)</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidString</tt></td>
 <td>A string isn't valid in its character set, or contains its
@@ -2684,7 +2686,7 @@ set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
 set digest: the same for rover.xtce, dt.xtce, pus.xtce
 ...
 decode at 39: 14 bytes -&gt; Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-encode Hk{..., left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range or encoding)
+encode Hk{..., left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
 </pre>
 <p>See the <a class="reference external" href="../examples/split-mission/index.html">split-mission README</a>
 for more.</p>
