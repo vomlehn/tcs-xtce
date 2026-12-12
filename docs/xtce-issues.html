@@ -856,6 +856,16 @@ number leads to the issue itself.</p>
 <td>Conformance</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-59">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-60">60</a></td>
+<td>What a block's step may name, and the values it needs</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-60">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-61">61</a></td>
+<td>What a <tt class="docutils literal">MetaCommandRef</tt> imports</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-61">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -963,6 +973,11 @@ number leads to the issue itself.</p>
 <td>How the JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is laid out</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-18">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-19">19</a></td>
+<td>Whether a block and a meta-command may share a name</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1356,6 +1371,11 @@ number leads to the issue itself.</p>
 <td>Where a base meta-command's parameters to set go</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-75">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-76">76</a></td>
+<td>How a block's step gives argument values</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-76">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2941,6 +2961,65 @@ none is specified, this SpaceSystem is assumed.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-58">undefined 58 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-60-what-a-block-s-step-may-name-and-the-values-it-needs">
+<span id="undefined-60"></span><h3>Undefined 60: What a block's step may name, and the values it needs</h3>
+<p>A <tt class="docutils literal">BlockMetaCommand</tt>'s steps each name a meta-command to send, and the
+schema says the block &quot;contains argument values fully specified&quot;, but
+not where a value may come from: the step only, or also the
+meta-command's <tt class="docutils literal">ArgumentAssignment</tt>s and its arguments'
+<tt class="docutils literal">initialValue</tt>s. Nor does it say whether a step may give a value
+that an <tt class="docutils literal">ArgumentAssignment</tt> already fixes, or name an abstract
+meta-command, which is &quot;not instantiated&quot;, or another
+<tt class="docutils literal">BlockMetaCommand</tt>, though its type is a reference to a meta-command.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BlockMetaCommandType</tt> (lines 1780 and 1782):
+&quot;Describe an ordered grouping of MetaCommands into a list, duplicates
+are valid. The block contains argument values fully specified.&quot;;
+<tt class="docutils literal">MetaCommandStepListType</tt> (lines 2016 and 2018): &quot;each step is a
+MetaCommand with associated arguments&quot;; <tt class="docutils literal">MetaCommandStepType</tt> (line
+2028); <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt> attribute: &quot;Abstract
+MetaCommand definitions that are not instantiated&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 1721, 1952 and 1964.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BlockMetaCommand</tt> (line 156): &quot;simply a list of
+individual MetaCommands&quot;; <tt class="docutils literal">MetaCommandStep</tt> (line 167).</li>
+<li>660.1-G-2: 4.4.5.4.3, &quot;BlockMetaCommand Element&quot;, p. 4-180: &quot;the
+argument list and the necessary argument values may be specified as
+well&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-60">undefined 60 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-61-what-a-metacommandref-imports">
+<span id="undefined-61"></span><h3>Undefined 61: What a <tt class="docutils literal">MetaCommandRef</tt> imports</h3>
+<p>A <tt class="docutils literal">MetaCommandRef</tt> includes &quot;a MetaCommand defined in another
+sub-system in this sub-system&quot;, and the SpaceSystem holding it &quot;acts as
+if the MetaCommand being referenced is in the MetaCommandSet&quot;. Neither
+says whether that makes a second meta-command, compiled again in its new
+SpaceSystem, or only gives the one meta-command a second name; whether
+the name may be one already used there; whether a <tt class="docutils literal">MetaCommandRef</tt>
+may name another, or a <tt class="docutils literal">BlockMetaCommand</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MetaCommandSetType</tt>'s <tt class="docutils literal">MetaCommandRef</tt> (lines
+2004 and 2006): &quot;Used to include a MetaCommand defined in another
+sub-system in this sub-system.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, line 1940.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, line 151.</li>
+<li>660.1-G-2: 4.4.5.4.2, &quot;MetaCommandRef Element&quot;, p. 4-180: &quot;allows for
+the importation of a MetaCommand defined in another SpaceSystem. The
+SpaceSystem containing the MetaCommandRef acts as if the MetaCommand
+being referenced is in the MetaCommandSet.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-61">undefined 61 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h2><a class="toc-backref" href="#toc-entry-12">Alarms, algorithms and names</a></h2>
@@ -3766,6 +3845,34 @@ CommandMetaData/CommandContainerSet, and MetaCommand/CommandContainer.&quot;</li
 <li>660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-12">ambiguous 12 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-19-whether-a-block-and-a-meta-command-may-share-a-name">
+<span id="ambiguous-19"></span><h3>Ambiguous 19: Whether a block and a meta-command may share a name</h3>
+<p>The XTCE 1.2 and 1.3 schemas make the names of a SpaceSystem's
+<tt class="docutils literal">MetaCommand</tt>s unique, and those of its <tt class="docutils literal">BlockMetaCommand</tt>s,
+with a key each, so a <tt class="docutils literal">MetaCommand</tt> and a <tt class="docutils literal">BlockMetaCommand</tt> may
+share a name. But the annotation of <tt class="docutils literal">MetaCommandSetType</tt> says
+&quot;Duplicates are invalid based on the name attribute of MetaCommand and
+BlockMetaCommand&quot;, which may mean one set of names for both, and the
+XTCE 1.1 schema's single key covers every element of the
+<tt class="docutils literal">MetaCommandSet</tt>. A step's <tt class="docutils literal">metaCommandRef</tt> then may find either.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">metaCommandNameKey</tt> (line 53) and
+<tt class="docutils literal">blockMetaCommandNameKey</tt> (line 99); <tt class="docutils literal">MetaCommandSetType</tt> (lines
+1990 and 1992): &quot;Duplicates are invalid based on the name attribute of
+MetaCommand and BlockMetaCommand.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 53, 99, 1926 and 1928.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">metaCommandNameKey</tt> (line 54), whose selector (line
+58) is <tt class="docutils literal">xtce:MetaCommandData/MetaCommandSet/*</tt>.</li>
+<li>660.1-G-2: not addressed; 3.3.2, &quot;SHARED NameReference NAMESPACES&quot;,
+p. 3-2, lists neither.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">ambiguous 19 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
@@ -6104,6 +6211,28 @@ overrides the parent's.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-75">contradictory 75 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-76-how-a-block-s-step-gives-argument-values">
+<span id="contradictory-76"></span><h3>Contradictory 76: How a block's step gives argument values</h3>
+<p>The schemas give a <tt class="docutils literal">MetaCommandStep</tt> its values in an
+<tt class="docutils literal">ArgumentAssignmentList</tt> of <tt class="docutils literal">ArgumentAssignment</tt> elements, each with
+<tt class="docutils literal">argumentName</tt> and <tt class="docutils literal">argumentValue</tt>. The Element Description's
+example gives them in an <tt class="docutils literal">ArgumentList</tt> of <tt class="docutils literal">Argument</tt> elements, each
+with <tt class="docutils literal">name</tt> and <tt class="docutils literal">value</tt>, which no schema allows.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MetaCommandStepType</tt> (line 2028), whose only
+element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, line 1964.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">MetaCommandStep</tt> (line 167), the same.</li>
+<li>660.1-G-2: 4.4.5.4.3, &quot;BlockMetaCommand Element&quot;, pp. 4-180 and 4-181:
+<tt class="docutils literal"><span class="pre">&lt;xtce:ArgumentList&gt;&lt;xtce:Argument</span> <span class="pre">value=&quot;ON&quot;</span> <span class="pre">name=&quot;ValveState&quot;/&gt;</span></tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-76">contradictory 76 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">

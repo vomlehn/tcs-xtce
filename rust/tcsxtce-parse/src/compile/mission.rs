@@ -662,6 +662,9 @@ impl<'a> Compiler<'a> {
     /// set to if a SpaceSystem has AncillaryData of a removed tcs-xtce
     /// extension; Cycle, for a loop in the documents.
     pub fn compile(&mut self) -> Result<Mission> {
+        // Both rest on the resolutions, which are known only now.
+        self.refuse_block_clashes()?;
+        self.import_commands()?;
         self.check_namespaces()?;
         self.refuse_space_systems()?;
         self.check_all()?;
@@ -735,6 +738,18 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.trigger_error(&key) {
                 let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
                 self.invalid.push(format!("{}{why}", self.place(&key, at)));
+            }
+        }
+        let mut blocks = Vec::new();
+        for key in self.blocks.keys().to_vec() {
+            match self.block(&key) {
+                Ok(b) => blocks.push(b),
+                Err(e) => {
+                    let at = self.blocks.get(&key).unwrap().1.at;
+                    let e = self.locate(e, &key, at);
+                    let m = self.caught(e)?;
+                    roots.push(m);
+                }
             }
         }
         // Issues are refused before what is unsupported is listed.
@@ -979,6 +994,15 @@ impl<'a> Compiler<'a> {
             resolve_open: self.resolve.changed(),
             resolve_named: self.resolve.named(),
             match_named: self.resolve.matched(),
+            blocks,
+            command_refs: self
+                .mc_refs
+                .keys()
+                .iter()
+                .filter_map(|k| {
+                    self.mc_imports.get(k).map(|t| (k.clone(), t.clone()))
+                })
+                .collect(),
         })
     }
 

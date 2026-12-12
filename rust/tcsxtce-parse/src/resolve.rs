@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 52] = [
+pub const ISSUES: [Issue; 53] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -190,6 +190,10 @@ pub const ISSUES: [Issue; 52] = [
         &["reject", "specification", "green-book"],
         &[],
     ),
+    // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
+    // (ambiguous 19): refused, or the names kept apart, a reference then
+    // meaning the meta-command.
+    issue("block-names", &["reject", "separate"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
