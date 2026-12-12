@@ -744,19 +744,19 @@ embedded-docs-python: python
 # top, which GitHub Pages serves from this directory.
 index.html: README.md
 	pandoc --standalone --shift-heading-level-by=-1 --toc --toc-depth=3 \
-		--metadata toc-title="Table of Contents" \
+		--include-in-header=$(PANDOC_HEAD) --metadata toc-title="Table of Contents" \
 		--metadata pagetitle=tcs-xtce README.md -o index.html
 
 # The tcsxtce-parse distribution's PyPI page, README-pypi.md, as HTML,
 # reachable from the top page as the other package pages are.
 README-pypi.html: README-pypi.md
 	pandoc --standalone --metadata pagetitle="tcsxtce-parse on PyPI" \
-		README-pypi.md -o README-pypi.html
+		--include-in-header=$(PANDOC_HEAD) README-pypi.md -o README-pypi.html
 
 # How to contribute, CONTRIBUTING.md, as HTML, for the pages that link it.
 CONTRIBUTING.html: CONTRIBUTING.md
 	pandoc --standalone --metadata pagetitle="Contributing to tcs-xtce" \
-		CONTRIBUTING.md -o CONTRIBUTING.html
+		--include-in-header=$(PANDOC_HEAD) CONTRIBUTING.md -o CONTRIBUTING.html
 
 # The directories whose make builds the committed pages.
 HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcsxtce-parse
@@ -857,6 +857,9 @@ STRIP   ?= 1
 # Installing and packaging check it first: see the tcs-helpers target.
 TCS_HELPERS ?= $(abspath $(CURDIR)/../tcs-helpers)
 TCS_HELPERS_REQUIRED := 0.20.0
+# The head pandoc includes in each page it makes, which tcs-helpers
+# shares among the projects: table cells top-aligned.
+PANDOC_HEAD = $(TCS_HELPERS)/pages/pandoc-head.html
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 SBINDIR := $(DESTDIR)$(PREFIX)/sbin
 CHECKDIR := $(DESTDIR)$(PREFIX)/libexec/check

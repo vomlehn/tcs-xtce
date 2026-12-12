@@ -3,11 +3,17 @@
 # the project's top page; the top-level Makefile builds and tests the
 # distribution itself.
 
+# tcs-helpers, beside this checkout unless TCS_HELPERS names another, and
+# the head it shares for every page pandoc makes: table cells top-aligned.
+TCS_HELPERS ?= $(abspath $(CURDIR)/../../../tcs-helpers)
+PANDOC_HEAD = $(TCS_HELPERS)/pages/pandoc-head.html
+
 .PHONY: html
 html: README-pypi.html
 
 README-pypi.html: README-pypi.md
-	pandoc --standalone --metadata pagetitle="tcsccsds on PyPI" \
+	pandoc --standalone --include-in-header=$(PANDOC_HEAD) \
+		--metadata pagetitle="tcsccsds on PyPI" \
 		README-pypi.md -o README-pypi.html
 
 # Where make embedded-docs writes the documentation: the top-level
