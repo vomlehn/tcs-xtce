@@ -1365,7 +1365,9 @@ UTF-8 and may not declare another encoding; DOCTYPEs are rejected, so no
 reader has to expand entities from a DTD; text is trimmed of the four XML
 whitespace characters only, not of everything a language calls
 whitespace; and line ends and attribute values are normalized as XML
-requires. ``tests/digest_check.sh`` runs Rust, C, C++ and Python on the test
+requires. A comment is held to XML's rule for one (production 15 of XML
+1.0): one that holds ``--`` or ends in ``-`` is refused, as Yamcs and
+any other strict reader refuse it, rather than read past. ``tests/digest_check.sh`` runs Rust, C, C++ and Python on the test
 documents, including edge cases in ``tests/digest``, and checks them
 against each other and against known digests. The ``UNORDERED`` list is
 written out in each runtime and must stay the same in all of them.
