@@ -31,12 +31,13 @@ Object Management Group (OMG), at https://www.omg.org/spec/XTCE/, and
 by the Consultative Committee for Space Data Systems (CCSDS), as
 CCSDS 660.0-B-2, at https://ccsds.org/Pubs/660x0b2.pdf. The CCSDS
 Blue Book adopts XTCE 1.2; tcs-xtce follows the latest OMG version,
-currently 1.3. Where those documents leave a point undefined, ambiguous
-or contradictory, `Issues in the XTCE specifications
-<xtce-issues.html>`__ says so and where, and `Where XTCE is undefined,
-ambiguous or contradictory`_ says what tcs-xtce does; where other tools
-that read XTCE depart from those documents, `Issues with other XTCE
-implementations <xtce-implementation-issues.html>`__ says how.
+currently 1.3. Where those documents leave a point undefined,
+incomplete, ambiguous or contradictory, `Issues in the XTCE
+specifications <xtce-issues.html>`__ says so and where, and `Where XTCE
+is undefined, incomplete, ambiguous or contradictory`_ says what
+tcs-xtce does; where other tools that read XTCE depart from those
+documents, `Issues with other XTCE implementations
+<xtce-implementation-issues.html>`__ says how.
 
 tcs-xtce aims to be fully compliant, as the specification's conformance
 clause puts it: to interpret any database that complies with XTCE.
@@ -474,8 +475,8 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        naming what is in the loop. Nor is an issue in the documents,
        which always fails the run (see `Issues in the documents`_).
    * - ``--resolve-open ISSUE:RESOLUTION[,...]``
-     - Resolve what XTCE leaves undefined, ambiguous or contradictory
-       another way than the default, such as
+     - Resolve what XTCE leaves undefined, incomplete, ambiguous or
+       contradictory another way than the default, such as
        ``--resolve-open=overlap:runtime-error,unused-bits:check``; it may be
        given more than once, and a later resolution of an issue wins (see
        `Resolving open issues: --resolve-open`_)
@@ -2650,7 +2651,7 @@ Bit and byte order
    read ``leastSignificantBitFirst`` fields of more than one bit
    differently, and Yamcs reads a little-endian field that isn't whole
    bytes starting on a byte boundary differently too (see `Where XTCE
-   is undefined, ambiguous or contradictory`_). String and binary
+   is undefined, incomplete, ambiguous or contradictory`_). String and binary
    encodings are bytes: a
    ``leastSignificantBitFirst`` string or binary value is a group of 8
    bits per byte, first bit least significant, wherever it starts, and a
@@ -3821,7 +3822,7 @@ Custom algorithms
 
    Algorithms of one name are one algorithm, with one hook, however many
    places define them (see `ambiguous 15`_, `ambiguous 16`_ and
-   `ambiguous 17`_ under `Where XTCE is undefined, ambiguous or
+   `ambiguous 17`_ under `Where XTCE is undefined, incomplete, ambiguous or
    contradictory`_).
 
    A criterion's, a ``CustomAlgorithm``'s and a ``CustomAlarm``'s hook is
@@ -4102,9 +4103,9 @@ Not implemented
 ---------------
 
 This is every part of XTCE that tcs-xtce doesn't implement. The points
-XTCE itself leaves undefined, ambiguous or contradictory, and the
+XTCE itself leaves undefined, incomplete, ambiguous or contradictory, and the
 reading tcs-xtce gives each, aren't here (see `Where XTCE is undefined,
-ambiguous or contradictory`_ and `Resolving open issues:
+incomplete, ambiguous or contradictory`_ and `Resolving open issues:
 --resolve-open`_); what is here is what tcs-xtce refuses because it has
 no reading of it yet. Nor are documents that break XTCE's rules, such as
 a duplicated enumeration value or a dangling reference, which are
@@ -4372,8 +4373,9 @@ XTCE extensions
 
 Where tcs-xtce goes beyond what the XTCE documents state -- requiring
 what they leave optional, or giving a meaning they don't give -- it is
-listed here. Each is also the reading of an open point in `Where XTCE is
-undefined, ambiguous or contradictory`_, where the sources are cited.
+listed here. Each is also the reading of an open point in `Where XTCE
+is undefined, incomplete, ambiguous or contradictory`_, where the
+sources are cited.
 
 A time zone on a date and time counted from ``TAI``, ``GPS`` or ``J2000``
    XTCE only recommends a time zone on an ``xs:dateTime`` (Element
@@ -4426,12 +4428,16 @@ Readings of locations from an end, chosen with ``--resolve-open``
    `Resolving open issues: --resolve-open`_).
 
 
-Where XTCE is undefined, ambiguous or contradictory
-===================================================
+.. _where-xtce-is-undefined-ambiguous-or-contradictory:
 
-XTCE's documents fall short in places in three ways:
+Where XTCE is undefined, incomplete, ambiguous or contradictory
+===============================================================
+
+XTCE's documents fall short in places in four ways:
 
 * **undefined**: XTCE says nothing, so a tool must choose;
+* **incomplete**: XTCE addresses the point but leaves part of it unsaid,
+  such as a rule given for some cases and not for others;
 * **ambiguous**: XTCE says something that can be read more than one way,
   and the readings give different bits or values;
 * **contradictory**: two statements, or the schema and the text, say
@@ -4972,6 +4978,12 @@ Alarms, algorithms and names
     aggregate is an issue, as is a ``ValueOperand`` that isn't a decimal
     number (XTCE 1.1 made it a ``double``). A raw value, under
     ``useCalibratedValue="false"``, is the number encoded.
+
+Incomplete
+----------
+
+None yet. Points found before incomplete issues had a kind of their own
+are among the undefined ones, such as `reading-undefined-57`_.
 
 Ambiguous
 ---------
@@ -7574,8 +7586,8 @@ See Also
 
 `Issues in the XTCE specifications <xtce-issues.html>`__
     Where the OMG XTCE specifications, their schemas and the CCSDS XTCE
-    documents are undefined, ambiguous or contradictory, with every place
-    each issue appears.
+    documents are undefined, incomplete, ambiguous or contradictory, with
+    every place each issue appears.
 
 `The tcs-xtce manuals <manual.html>`__
     What each of tcs-xtce's manuals covers.

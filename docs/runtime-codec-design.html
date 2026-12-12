@@ -923,7 +923,8 @@ impl Mission {
     pub fn from_documents(docs: &amp;[Document]) -&gt; Result&lt;Mission, Error&gt;;
     // The same, resolving what XTCE leaves open as --resolve-open
     // does (Resolutions::parse reads its values; the manual's &quot;Where
-    // XTCE is undefined, ambiguous or contradictory&quot; lists them)
+    // XTCE is undefined, incomplete, ambiguous or contradictory&quot;
+    // lists them)
     pub fn read_from_with&lt;I, R&gt;(readers: I, resolve: &amp;Resolutions)
         -&gt; Result&lt;Mission, Error&gt;
     where I: IntoIterator&lt;Item = R&gt;, R: std::io::Read;

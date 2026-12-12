@@ -553,7 +553,8 @@ The interface
         pub fn from_documents(docs: &[Document]) -> Result<Mission, Error>;
         // The same, resolving what XTCE leaves open as --resolve-open
         // does (Resolutions::parse reads its values; the manual's "Where
-        // XTCE is undefined, ambiguous or contradictory" lists them)
+        // XTCE is undefined, incomplete, ambiguous or contradictory"
+        // lists them)
         pub fn read_from_with<I, R>(readers: I, resolve: &Resolutions)
             -> Result<Mission, Error>
         where I: IntoIterator<Item = R>, R: std::io::Read;
