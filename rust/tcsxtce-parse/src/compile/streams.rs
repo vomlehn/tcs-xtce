@@ -84,7 +84,7 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its pcmType, flag or sync pattern isn't supported,
+    /// Unsupported, if its flag or sync pattern isn't supported,
     /// a variable stream has an InvertAlgorithm, or a reference doesn't
     /// resolve.
     pub fn stream(&mut self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
@@ -125,12 +125,6 @@ impl Compiler<'_> {
                 encoded: Some(s.encoded_stream_ref.clone()),
             };
             return Ok((Mut::new(&mut self.recs, out), refs));
-        }
-        if !matches!(
-            pcm.as_str(),
-            "NRZL" | "NRZM" | "NRZS" | "BiPhaseL" | "BiPhaseM" | "BiPhaseS"
-        ) {
-            return unsupported(format!("{where_}: pcmType {pcm}"));
         }
         let (choice_service, choice_container, stream_ref) = match st {
             S::FixedFrameStream(s) => match &s.choice {

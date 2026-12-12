@@ -4163,8 +4163,6 @@ Low priority
    * A criterion or ``IncludeCondition`` on a value the packet
      computes.
    * A ``StringAlarmList`` pattern too large to compile.
-   * A stream ``pcmType`` other than ``NRZL``, ``NRZM``, ``NRZS``,
-     ``BiPhaseL``, ``BiPhaseM`` and ``BiPhaseS``.
    * In the run-time codec, an integer of more than 8192 bits: decoding
      or encoding one fails with ``Unsupported``, and the mission's
      ``unsupported()`` lists each such packet in advance.
