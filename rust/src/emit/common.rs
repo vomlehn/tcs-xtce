@@ -2303,13 +2303,44 @@ pub enum Refusal {
     Unlisted,
     /// A value outside its type's valid ranges: OutOfRange.
     OutOfRange,
+    /// A string with fewer characters (Unicode code points) than the
+    /// first, or more than the second, which its SizeRangeInCharacters
+    /// allows under `--resolve-open size-range:characters`: OutOfRange.
+    Chars(i64, i64),
+}
+
+/// Builds the test that a count of characters is outside a
+/// SizeRangeInCharacters, leaving out a bound that refuses nothing.
+///
+/// # Arguments
+///
+/// * `n`  - The expression for the count.
+/// * `lo` - The least characters.
+/// * `hi` - The most, `i64::MAX` for no most.
+/// * `or` - The language's "or" operator.
+///
+/// # Returns
+///
+/// The test, which holds when the count is outside; `None` if no count
+/// is.
+pub fn chars_outside(n: &str, lo: i64, hi: i64, or: &str) -> Option<String> {
+    let mut tests = Vec::new();
+    if lo > 0 {
+        tests.push(format!("{n} < {lo}"));
+    }
+    if hi != i64::MAX {
+        tests.push(format!("{n} > {hi}"));
+    }
+    (!tests.is_empty()).then(|| tests.join(&format!(" {or} ")))
 }
 
 /// Says which values of a type the generated code refuses: an enumerated
 /// value no label lists, unless `--resolve-open unlisted-enum:accept` was
-/// given; and an integer or float outside its valid ranges, which
+/// given; an integer or float outside its valid ranges, which
 /// encoding always refuses and decoding refuses unless `--resolve-open
-/// valid-range:accept` was given.
+/// valid-range:accept` was given; and a string with fewer or more
+/// characters than its SizeRangeInCharacters allows, which decoding and
+/// encoding both refuse.
 ///
 /// # Arguments
 ///
@@ -2323,6 +2354,9 @@ pub enum Refusal {
 pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
     if vt.kind == "enum" {
         return checks_labels(mission).then_some(Refusal::Unlisted);
+    }
+    if vt.kind == "string" {
+        return vt.chars.map(|(lo, hi)| Refusal::Chars(lo, hi));
     }
     let ranged =
         !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");

@@ -1787,15 +1787,60 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     );
 }
 
+/// Reads the assigned demo mission, with the resolutions the Makefile
+/// generates its code with.
+///
+/// # Arguments
+///
+/// * `path` - The mission's document.
+///
+/// # Returns
+///
+/// The mission.
+fn assigned(path: PathBuf) -> Mission {
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed,negative-size:yamcs,size-range:characters",
+    ])
+    .unwrap();
+    Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
+}
+
+#[test]
+fn a_string_has_the_characters_its_size_range_allows() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let m = assigned(path);
+    let cmd = m.meta_command(m.top(), "/Asg/SetCallSign").unwrap();
+    let slot = m.entry(cmd, "CallSign").unwrap();
+    let packet = |s: &str| {
+        let mut b = (s.len() as u32).to_be_bytes().to_vec();
+        b.extend_from_slice(s.as_bytes());
+        b
+    };
+    let mut scratch = m.scratch();
+    // Characters, not bytes: three in six bytes, and four in twelve.
+    for s in ["ab", "é€x", "€€€€"] {
+        let mut store = m.store();
+        store.set(slot, Datum::Str(s)).unwrap();
+        assert_eq!(pack(&m, cmd, &store).unwrap(), packet(s), "{s}");
+        m.unpack(cmd, &packet(s), &mut scratch).unwrap();
+    }
+    // Too few, and too many in only ten bytes.
+    for s in ["a", "ééééé"] {
+        let mut store = m.store();
+        store.set(slot, Datum::Str(s)).unwrap();
+        let e = pack(&m, cmd, &store).unwrap_err();
+        assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
+        let e = m.unpack(cmd, &packet(s), &mut scratch).unwrap_err();
+        assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
+    }
+}
+
 #[test]
 fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo-assigned.xtce");
-    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "included-assignment:fixed,negative-size:yamcs",
-    ])
-    .unwrap();
-    let m = Mission::read_from_with([File::open(path).unwrap()], &r).unwrap();
+    let m = assigned(path);
     let cmd = m.meta_command(m.top(), "/Asg/SetSamples").unwrap();
     let e = m.entry(cmd, "SamplesContainer[0].Len").unwrap_err();
     assert!(e.to_string().contains("is fixed at 3"), "{e}");

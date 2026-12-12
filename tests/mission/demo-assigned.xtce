@@ -13,7 +13,10 @@
      resolution negative-size:yamcs (also in the Makefile) reads as Yamcs
      does: SetRest's Rest is the rest of the packet, and SetCounted's
      Counted is what its decoding algorithm takes, a length byte and that
-     many bytes, with Tail after it. -->
+     many bytes, with Tail after it. SetCallSign sends a string of 2 to 4
+     characters, which the resolution size-range:characters (also in the
+     Makefile) reads its SizeRangeInCharacters as: up to 16 bytes of
+     UTF-8, as a character may be up to 4. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -73,6 +76,14 @@
           <ToBinaryTransformAlgorithm name="Count"/>
         </BinaryDataEncoding>
       </BinaryArgumentType>
+      <StringArgumentType name="CallSignType">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="160">
+            <LeadingSize sizeInBitsOfSizeTag="32"/>
+          </Variable>
+        </StringDataEncoding>
+        <SizeRangeInCharacters minInclusive="2" maxInclusive="4"/>
+      </StringArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -259,6 +270,16 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="Counted"/>
             <ArgumentRefEntry argumentRef="Tail"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetCallSign">
+        <ArgumentList>
+          <Argument name="CallSign" argumentTypeRef="CallSignType"/>
+        </ArgumentList>
+        <CommandContainer name="SetCallSignContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="CallSign"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

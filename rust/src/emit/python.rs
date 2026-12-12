@@ -429,7 +429,9 @@ fn valid_test(vt: &VType, x: &str) -> String {
 /// Builds the Python test that a value is one its type allows, and the
 /// kind of `PacketError` that refuses it otherwise: one outside its valid
 /// ranges, `OutOfRange`, which encoding always refuses and decoding
-/// refuses unless `--resolve-open valid-range:accept` was given; and an
+/// refuses unless `--resolve-open valid-range:accept` was given; a string
+/// with fewer or more characters than its SizeRangeInCharacters allows,
+/// `OutOfRange` too; and an
 /// enumerated value no label lists, `InvalidValue`, unless
 /// `--resolve-open unlisted-enum:accept` was given.
 ///
@@ -451,6 +453,15 @@ fn refusal(
     mission: &Mission,
 ) -> Option<(String, &'static str)> {
     Some(match common::refusal(vt, mission, encode)? {
+        Refusal::Chars(lo, hi) => (
+            match (lo > 0, hi != i64::MAX) {
+                (true, true) => format!("{lo} <= len({x}) <= {hi}"),
+                (false, true) => format!("len({x}) <= {hi}"),
+                (true, false) => format!("len({x}) >= {lo}"),
+                (false, false) => return None,
+            },
+            "OutOfRange",
+        ),
         Refusal::Unlisted => (
             format!("{}.label_of({x}) is not None", ident(vt)),
             "InvalidValue",

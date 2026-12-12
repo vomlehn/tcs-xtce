@@ -3125,12 +3125,15 @@ only where a code unit starts; it must be a whole number of code
 units, and <tt class="docutils literal">00</tt> stands for a zero code unit, so it is <tt class="docutils literal">0000</tt> in
 UTF-16. When encoding, fixed fields with a terminator are padded with
 it and then zeros.</p>
-<p class="last">A string type may also have a <tt class="docutils literal">BinaryDataEncoding</tt> (fixed, or with a
+<p>A string type may also have a <tt class="docutils literal">BinaryDataEncoding</tt> (fixed, or with a
 size another field gives). The field then holds the string's UTF-8
 bytes and nothing else: values must fill it exactly, as binary values
 do, and decoding fails with <tt class="docutils literal">InvalidString</tt> unless the bytes are
 UTF-8. In the demo, <tt class="docutils literal">Reply</tt> has <tt class="docutils literal">Code</tt> (3 bytes) and <tt class="docutils literal">Note</tt>
 (<tt class="docutils literal">NoteSize</tt> bytes).</p>
+<p class="last">A <tt class="docutils literal">SizeRangeInCharacters</tt> is taken under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-range:characters</span></tt> only, as the least and most characters a
+value may have (see <a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).</p>
 </dd>
 <dt>Booleans</dt>
 <dd>An <tt class="docutils literal">IntegerDataEncoding</tt> (zero is false, anything else true), or a
@@ -4345,8 +4348,6 @@ operators are defined on numbers only.</li>
 </dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>A string type's <tt class="docutils literal">SizeRangeInCharacters</tt>. Weak evidence: the
-BogusSAT documents.</li>
 <li>An <tt class="docutils literal">initialValue</tt> of an array or an aggregate, which XTCE gives
 in JSON; and one of binary data whose size varies.</li>
 <li>Locations from the next entry: where other values give the
@@ -5206,8 +5207,15 @@ follows the schema: a size tag wins over a terminator, and a
 them errors.</p>
 </li>
 <li><p id="reading-contradictory-8"><strong>What</strong> <tt class="docutils literal">SizeRangeInCharacters</tt> <strong>restricts</strong> (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).
-tcs-xtce refuses it as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>), as it
-can't tell which of the three readings is meant.</p>
+By default tcs-xtce rejects it, as an issue, as it can't tell which
+of the three readings is meant. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-range:characters</span></tt> reads it as its name does, and as the public
+documents that use it (the BogusSAT documents, with <tt class="docutils literal"><span class="pre">minInclusive=&quot;1&quot;</span>
+<span class="pre">maxInclusive=&quot;256&quot;</span></tt>) seem to: the least and most characters a value
+may have, counting Unicode code points, so that a character of
+several bytes is one. Decoding and encoding refuse a value outside it
+with <tt class="docutils literal">OutOfRange</tt>. A length in bits and a range of character codes
+aren't offered.</p>
 </li>
 <li><p id="reading-contradictory-9"><strong>Inheriting a type through</strong> <tt class="docutils literal">baseType</tt> (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).
 tcs-xtce follows the Element Description, which alone says what
@@ -5869,6 +5877,19 @@ argument's <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docu
 is rejected: worked out for an integer, and for a float held as
 an integer without a calibrator; a float encoding, which holds
 NaN, and a calibrated float always are.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-range</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string type's <tt class="docutils literal">SizeRangeInCharacters</tt> is rejected, as XTCE's
+documents read it as a length in characters, a length in bits or
+a range of character codes (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">characters</tt></td>
+<td>It is the least and most characters (Unicode code points, not
+bytes) a value may have: decoding and encoding both refuse one
+with fewer or more with <tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt>
+outside it is refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>

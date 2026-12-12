@@ -1046,16 +1046,17 @@ impl Compiler<'_> {
         super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
-        for (has, tag) in [
-            (pattern, "restrictionPattern"),
-            (size_range, "SizeRangeInCharacters"),
-        ] {
-            if has {
-                return unsupported(format!(
-                    "{where_}: its {tag} is not supported"
-                ));
-            }
+        if pattern {
+            return unsupported(format!(
+                "{where_}: its restrictionPattern is not supported"
+            ));
         }
+        let chars = match size_range {
+            Some(r) => {
+                Some(size_range_in_characters(r, &self.resolve, &where_)?)
+            }
+            None => None,
+        };
         let base = kind
             .replace("ParameterType", "")
             .replace("ArgumentType", "");
@@ -1192,6 +1193,7 @@ impl Compiler<'_> {
                     }
                 }
                 vt.kind = "string".into();
+                vt.chars = chars;
             }
             _ => {
                 if !matches!(vt.enc, Encoding::Binary(_) | Encoding::Xform(_)) {
@@ -3170,6 +3172,57 @@ pub fn byte_order(
         return Ok((lsb, Order::Le));
     }
     Ok((lsb, Order::List(sig)))
+}
+
+/// Reads a string type's SizeRangeInCharacters, as `--resolve-open
+/// size-range` says: XTCE's documents give it three meanings, a length in
+/// characters, a length in bits and a range of code points
+/// (contradictory 8).
+///
+/// # Arguments
+///
+/// * `r`       - The SizeRangeInCharacters.
+/// * `resolve` - The resolutions.
+/// * `where_`  - What the type is, for messages.
+///
+/// # Returns
+///
+/// The least and most characters, `i64::MAX` for no most.
+///
+/// # Errors
+///
+/// Invalid, under `size-range:reject`, the default; and if the least is
+/// negative or more than the most.
+fn size_range_in_characters(
+    r: &x::IntegerRangeType,
+    resolve: &Resolutions,
+    where_: &str,
+) -> Result<(i64, i64)> {
+    if resolve.is("size-range", "reject") {
+        return rejected(
+            "size-range",
+            where_,
+            "a SizeRangeInCharacters, which XTCE's documents read as a \
+             length in characters, a length in bits or a range of \
+             character codes (contradictory 8)",
+        );
+    }
+    let lo = r.min_inclusive.unwrap_or(0);
+    let hi = r.max_inclusive.unwrap_or(i64::MAX);
+    if lo < 0 {
+        return invalid(format!(
+            "{where_}: SizeRangeInCharacters has minInclusive {lo}, but a \
+             string can't have fewer than 0 characters: give 0 or more"
+        ));
+    }
+    if lo > hi {
+        return invalid(format!(
+            "{where_}: SizeRangeInCharacters has minInclusive {lo} above \
+             maxInclusive {hi}, so no string fits: give a minInclusive no \
+             more than the maxInclusive"
+        ));
+    }
+    Ok((lo, hi))
 }
 
 /// Gives a binary encoding's transform algorithms the names their

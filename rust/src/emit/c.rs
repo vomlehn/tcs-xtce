@@ -34,16 +34,17 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    binary_cap, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    eng_bounds, field_range, flt, header_lines, hex_items, hook_doc, ident,
-    inputs, int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
-    items_hooks, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, patched_at, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
-    rounding, seek_call, site_level_summary, site_state, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
-    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    binary_cap, chars_outside, check_unused, checks_hooks, checksum_mask,
+    doc_header, empty, eng_bounds, field_range, flt, header_lines, hex_items,
+    hook_doc, ident, inputs, int_bytes, int_enc, int_encoding, int_role,
+    int_width, invertible, items_hooks, leaf_calibrators, lit_f64, lit_int,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
+    patched_at, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, region, rounding, seek_call, site_level_summary, site_state,
+    size_args, str_cap, stream_doc, stream_fn, string_spec, takes_inputs,
+    terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole, IntWidth,
+    Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1334,7 +1335,9 @@ impl<'m> Cx<'m> {
     /// is refused, and the error it is refused with: one outside its
     /// valid ranges, with XTCE_PK_OUT_OF_RANGE, which encoding always
     /// refuses and decoding refuses unless `--resolve-open
-    /// valid-range:accept` was given; and an enumerated value no label
+    /// valid-range:accept` was given; a string with fewer or more
+    /// characters than its SizeRangeInCharacters allows, with
+    /// XTCE_PK_OUT_OF_RANGE too; and an enumerated value no label
     /// lists, with XTCE_PK_INVALID_VALUE, unless `--resolve-open
     /// unlisted-enum:accept` was given.
     ///
@@ -1355,6 +1358,15 @@ impl<'m> Cx<'m> {
         encode: bool,
     ) -> Option<(String, &'static str)> {
         Some(match refusal(vt, self.m, encode)? {
+            Refusal::Chars(lo, hi) => (
+                chars_outside(
+                    &format!("xtce_pk_utf8_chars(({x}).data, ({x}).len)"),
+                    lo,
+                    hi,
+                    "||",
+                )?,
+                "XTCE_PK_OUT_OF_RANGE",
+            ),
             Refusal::Unlisted => (
                 format!("{}{}_label({x}) == NULL", self.p, ident(vt)),
                 "XTCE_PK_INVALID_VALUE",
