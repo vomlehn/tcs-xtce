@@ -2526,3 +2526,45 @@ pub fn copy_struct(
         Lang::C => unreachable!("C builds no copy as an expression"),
     }
 }
+
+/// Says whether a type is an array of a fixed, nonzero size whose
+/// elements the document gives starting values, which a generated struct
+/// or class starts full. One whose elements have none starts empty, so
+/// that encoding it before the program fills it fails, as the run-time
+/// codec refuses an element nothing has set.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn fixed_array(vt: &tcsxtce_parse::model::VType) -> bool {
+    use tcsxtce_parse::model::{Count, Encoding};
+    matches!(&vt.enc, Encoding::Array(a)
+        if matches!(a.count, Count::Int(n) if n > 0) && given(&a.elem))
+}
+
+/// Says whether the document gives a type a starting value: its own
+/// initialValue, a member's of an aggregate, or a fixed-size array's
+/// elements'.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn given(vt: &tcsxtce_parse::model::VType) -> bool {
+    use tcsxtce_parse::model::Encoding;
+    vt.initial.is_some()
+        || match &vt.enc {
+            Encoding::Aggregate(e) => e
+                .members
+                .iter()
+                .any(|m| m.initial.is_some() || given(&m.vtype)),
+            _ => fixed_array(vt),
+        }
+}

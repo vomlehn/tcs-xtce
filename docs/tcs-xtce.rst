@@ -3969,9 +3969,15 @@ Initial values
    argument's own over both, for the members it gives. An array type's
    ``initialValue`` makes its element type's ignored; without one, each
    element of a run-time codec ``Store``'s array starts with its element
-   type's. A generated struct's or class's array starts empty unless it
-   has an ``initialValue``. One of binary data or an array whose size
-   varies is unsupported.
+   type's, and an element whose type has none starts unset, which
+   ``pack`` refuses with ``Unset``. A generated struct's or class's array of a fixed
+   size likewise starts with every element its element type's, where
+   its elements have starting values (their type's ``initialValue``, or
+   a member's of an aggregate); where they have none, it starts empty,
+   so that encoding it before the program fills it fails with
+   ``BadSize`` rather than sending zeros. An array whose size varies
+   starts empty unless it has an ``initialValue``. One of binary data
+   or an array whose size varies is unsupported.
 
    A field that an ``IncludeCondition`` makes optional still starts
    absent. The demo's ``Preset`` command has an argument of each kind

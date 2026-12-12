@@ -156,6 +156,44 @@ fn align_staircase_hangs_instead() {
 }
 
 #[test]
+fn align_one_break_inside_an_inner_bracket_hangs_instead() {
+    // Aligned, the only break would fall inside the list, past the
+    // call's own column: `[1, 2,` with `3])` under it.
+    let src = "class A:\n    preset_list: list[int] = dataclasses.field(\
+	           default_factory=lambda: [1,\n        2, 3])\n";
+    assert_eq!(
+        aligned(src),
+        "class A:\n    preset_list: list[int] = dataclasses.field(\n        \
+	 default_factory=lambda: [1, 2, 3])\n"
+    );
+}
+
+#[test]
+fn align_a_call_after_a_subscript_breaks_after_its_parenthesis() {
+    // The subscript stays whole: the call after it can break after its
+    // opener, which the line's room is judged up to.
+    let src = "class A:\n    preset_fill: list[PresetPairType] = \
+	           dataclasses.field(default_factory=lambda: g,\n        \
+	           b=2)\n";
+    assert_eq!(
+        aligned(src),
+        "class A:\n    preset_fill: list[PresetPairType] = \
+	 dataclasses.field(\n        default_factory=lambda: g, b=2)\n"
+    );
+}
+
+#[test]
+fn align_a_subscript_after_a_call_is_not_broken_after() {
+    // Only a parenthesis is broken right after: the return annotation's
+    // subscript is not, so the parameters break instead.
+    let src = "def tai_to_utc(tai: TaiTime,\n               \
+	           table: LeapSeconds = LEAP_SECONDS) -> \
+	           Optional[CalendarTime]:\n    pass\n";
+    let out = aligned(src);
+    assert!(!out.contains("Optional[\n"), "{out}");
+}
+
+#[test]
 fn align_comments_hang_and_stay_with_their_items() {
     let src =
         "ITEMS = [\n    # The first.\n    \"a\",\n    \"b\",  # second\n]\n";

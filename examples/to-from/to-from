@@ -20,11 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.join(HERE, "..", "..")
 
 # The command that runs each language's program, before its argument.
-PROGRAMS = {"c": [os.path.join(HERE, "build", "to_from_c")],
-            "c++": [os.path.join(HERE, "build", "to_from_cxx")],
-            "rust": [os.path.join(HERE, "rust", "target", "release",
-                                  "to-from")],
-            "python": [sys.executable, os.path.join(HERE, "python", "main.py")]}
+PROGRAMS = {
+    "c": [os.path.join(HERE, "build", "to_from_c")],
+    "c++": [os.path.join(HERE, "build", "to_from_cxx")],
+    "rust": [os.path.join(HERE, "rust", "target", "release", "to-from")],
+    "python": [sys.executable, os.path.join(HERE, "python", "main.py")]}
 
 
 def usage() -> None:

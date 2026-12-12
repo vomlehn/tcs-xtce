@@ -854,8 +854,8 @@ def check_c(probs: Problems, text: str, header: bool,
                                     r"union)\s+(\w+)?[^()]*$", hs)):
                     scan(i + 1, close, m.group(3) or "")
                 elif "(" in head and "=" not in head.split("(")[0]:
-                    body = len([b for b in code[i + 1:close].split("\n")
-                                if b.strip()])
+                    body = len(
+                        [b for b in code[i + 1:close].split("\n") if b.strip()])
                     declare(head, start, body, cls)
                 i = close + 1
                 start = i
@@ -1014,8 +1014,8 @@ def py_args(sec: list[str]) -> list[tuple[str, int, list[int]]]:
         if here == ind and m:
             entries.append((m.group(2), len(m.group(1)), []))
         elif here == ind and re.match(r"\s*\*{0,2}\w+(\s*\([^)]*\))?:\s*$", s):
-            entries.append((s.strip().split(":")[0].split("(")[0].strip(), -1,
-                            []))
+            entries.append(
+                (s.strip().split(":")[0].split("(")[0].strip(), -1, []))
         elif entries:
             entries[-1][2].append(here)
     return entries

@@ -26,12 +26,12 @@ use super::codec_plan::{
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
     checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    flt, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
-    int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
-    items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, monitor_summary, notes, num_lit, num_str,
-    patched_at, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, region, rounding, seek_call, site_alarm_summary,
+    fixed_array, flt, header_lines, hex_items, hook_doc, ident, inputs,
+    inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
+    invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
+    mark, mask_hex, math_op, math_value, monitor_summary, notes, num_lit,
+    num_str, patched_at, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, rounding, seek_call, site_alarm_summary,
     site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
     string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
     wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
@@ -459,8 +459,9 @@ fn initial_expr(vt: &VType, v: &Lit, alloc: bool) -> String {
 }
 
 /// Writes the expression of a field's starting value: its initialValue,
-/// an array's or an aggregate's built from its elements' or members',
-/// or the type's Default where it has none.
+/// an array's or an aggregate's built from its elements' or members', a
+/// fixed-size array's every element its type's where the document gives
+/// them, or the type's Default where it has none.
 ///
 /// # Arguments
 ///
@@ -473,6 +474,20 @@ fn initial_expr(vt: &VType, v: &Lit, alloc: bool) -> String {
 /// The expression, of the field's type.
 fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
     match (&vt.enc, v) {
+        // A fixed-size array whose elements have starting values starts full,
+        // each element with its type's starting value; any other starts
+        // empty.
+        (Encoding::Array(a), None) => match a.count {
+            Count::Int(n) if fixed_array(vt) => {
+                let elem = start_expr(&a.elem, a.elem.initial.as_ref(), alloc);
+                if alloc {
+                    format!("vec![{elem}; {n}]")
+                } else {
+                    format!("pk::FixedVec::filled({elem})")
+                }
+            }
+            _ => "Default::default()".into(),
+        },
         (_, None) => "Default::default()".into(),
         (Encoding::Array(a), Some(Lit::Array(items))) => {
             let items: Vec<String> = items
@@ -525,7 +540,9 @@ type InitField<'a> = (&'a VType, Option<&'a Lit>, bool);
 ///
 /// Whether one does, which its Default must then give.
 fn has_initial(fields: &[InitField<'_>]) -> bool {
-    fields.iter().any(|(_, v, opt)| v.is_some() && !opt)
+    fields
+        .iter()
+        .any(|(vt, v, opt)| !opt && (v.is_some() || fixed_array(vt)))
 }
 
 /// Joins conditions with `&&`.
@@ -3567,9 +3584,10 @@ impl<'m> RustEmitter<'m> {
         self.line("fn default() -> Self {", 1);
         self.line(&format!("{id} {{"), 2);
         for (name, vt, v, opt) in fields {
-            let init = match v {
-                Some(v) if !opt => start_expr(vt, Some(v), self.cx.alloc),
-                _ => "Default::default()".into(),
+            let init = if *opt {
+                "Default::default()".into()
+            } else {
+                start_expr(vt, *v, self.cx.alloc)
             };
             self.line(&format!("{name}: {init},"), 3);
         }
