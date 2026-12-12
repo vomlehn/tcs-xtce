@@ -12,10 +12,10 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize, Encoding, Expr,
-    FloatEnc, IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep,
-    Records, Seek, Stream, Term, VType, Watched,
+    FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node, Num, Order,
+    PathStep, Records, Seek, Stream, Term, VType, Watched,
 };
-use tcsxtce_parse::names::snake;
+use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
 
 pub use tcsxtce_parse::compile::mission::{
@@ -918,6 +918,34 @@ pub fn stream_doc(st: &Stream) -> String {
         "{what} frame stream {}: finds its frames, each a {} packet.",
         st.key, st.container
     )
+}
+
+/// Says whether a kind of hook is given a custom algorithm's inputs, as
+/// one generated inputs type per algorithm.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, such as `criterion`.
+///
+/// # Returns
+///
+/// Whether it is: for a criterion, an algorithm's outputs or an alarm.
+pub fn takes_inputs(kind: &str) -> bool {
+    matches!(kind, "criterion" | "algorithm" | "alarm")
+}
+
+/// Names the type of a custom algorithm's inputs, in every language: the
+/// hook's identifier in CamelCase, then `Inputs`.
+///
+/// # Arguments
+///
+/// * `h` - The hook.
+///
+/// # Returns
+///
+/// The name, such as `MinMaxInputs`.
+pub fn inputs_type(h: &Hook) -> String {
+    format!("{}Inputs", camel(&h.ident))
 }
 
 /// Says what a kind of hook computes, for the generated documentation;

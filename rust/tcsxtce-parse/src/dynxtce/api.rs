@@ -1545,6 +1545,26 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
     }
 }
 
+/// Converts a value to a datum as its type has it: a time's float as a
+/// time.
+///
+/// # Arguments
+///
+/// * `v`  - The value, a single one.
+/// * `vt` - Its type.
+///
+/// # Returns
+///
+/// The datum.
+pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
+    match to_datum(v) {
+        Datum::Float(x) if crate::dynxtce::time_kind(vt).is_some() => {
+            Datum::Time(x)
+        }
+        d => d,
+    }
+}
+
 /// Checks a datum against a type's enumeration values and valid ranges,
 /// as setting a slot of the type does before it changes the slot.
 ///
@@ -1675,12 +1695,8 @@ impl Store {
         if slot.mission != self.mission {
             return None;
         }
-        let d = self.values.val(slot.index as i64).map(to_datum)?;
-        let time = crate::dynxtce::time_kind(&self.types[slot.index]).is_some();
-        Some(match d {
-            Datum::Float(x) if time => Datum::Time(x),
-            d => d,
-        })
+        let v = self.values.val(slot.index as i64)?;
+        Some(typed_datum(v, &self.types[slot.index]))
     }
 
     /// Gives the current value of each slot of a whole value, such as an

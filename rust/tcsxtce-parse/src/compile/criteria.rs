@@ -3,16 +3,19 @@
 //! values a packet decodes before them, as the Python parser's `match`,
 //! `boolean`, `comparison` and `value_ref` make them.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::generated as x;
 use num_bigint::BigInt;
 
+use super::mission::last;
 use super::types::{int_range, member_path, value_range};
 use super::xtype::InitialValue;
 use super::{child, qname, Compiler};
 use crate::dump::Shared;
 use crate::leap::{civil_from_days, days_from_civil, LeapTable};
+use crate::names::snake;
 use crate::resolve::Resolutions;
 
 /// What reading a value written in a document needs besides its type.
@@ -27,13 +30,10 @@ pub struct ValueRules<'a> {
 use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
-    Encoding, Index, Input, Key, Lit, Local, Num, PathStep, Result, Step, Term,
-    VType, RAW_MEMBERS,
+    Encoding, Hook, HookInput, Index, Input, Key, Lit, Local, Num, PathStep,
+    RawInput, Result, Step, Term, VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
-
-/// The most inputs a custom algorithm may have.
-pub const MAX_HOOK_INPUTS: usize = 32;
 
 /// Gives the key of an argument from its name, in a command.
 pub type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
@@ -1978,10 +1978,16 @@ impl Compiler<'_> {
         use x::BooleanExpressionChoice as B;
         /// A comparison: what it compares, its operator and the value.
         type Cmp<'c> = (XRef, Option<x::ComparisonOperatorsType>, &'c str);
-        let (name, inputs) = match mc {
-            CritRef::Custom(alg) => (&alg.name, inputs_of(alg)),
-            CritRef::ACustom(alg) => (&alg.name, arg_inputs_of(alg)),
-            _ => (&String::new(), Vec::new()),
+        // A custom criterion's name, inputs and defining element's
+        // address.
+        let (name, inputs, def) = match mc {
+            CritRef::Custom(alg) => {
+                (&alg.name, inputs_of(alg), alg as *const _ as usize)
+            }
+            CritRef::ACustom(alg) => {
+                (&alg.name, arg_inputs_of(alg), alg as *const _ as usize)
+            }
+            _ => (&String::new(), Vec::new(), 0),
         };
         let comps: Vec<Cmp<'_>> = match mc {
             CritRef::Boolean(b) => {
@@ -2005,10 +2011,12 @@ impl Compiler<'_> {
                 );
             }
             CritRef::Custom(_) | CritRef::ACustom(_) => {
-                let hook =
-                    self.hook("criterion", &qname(&child(path, name)), 0);
-                let inputs = self
-                    .hook_inputs(&inputs, path, scope, where_, arg_key, None)?;
+                let q = qname(&child(path, name));
+                self.one_definition(&q, &format!("element {def:#x}"), where_)?;
+                let hook = self.hook("criterion", &q, 0);
+                let inputs = self.hook_inputs(
+                    hook, &inputs, path, scope, where_, arg_key, None,
+                )?;
                 return Ok(vec![Term::Custom(Shared::new(
                     &mut self.recs,
                     Custom {
@@ -2239,6 +2247,43 @@ impl Compiler<'_> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Found> {
+        let found = self.value_ref_whole(r, path, scope, where_, arg_key)?;
+        if found.2.kind == "array" || found.2.kind == "aggregate" {
+            return unsupported(format!(
+                "{where_}: criterion on {}, which is an {}",
+                found.3, found.2.kind
+            ));
+        }
+        Ok(found)
+    }
+
+    /// Finds the value a reference names, as [`Compiler::value_ref`] does,
+    /// an array or aggregate too, as a custom algorithm's input may be.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its name;
+    ///               `None` elsewhere.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, the path to it there, its type and its name.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it isn't decoded before.
+    pub fn value_ref_whole(
+        &self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+    ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
         let Some(local) = found else {
@@ -2251,12 +2296,6 @@ impl Compiler<'_> {
             &format!("{where_}: criterion on {pkey}"),
         )?;
         let pkey = ref_text(&pkey, &members);
-        if vt.kind == "array" || vt.kind == "aggregate" {
-            return unsupported(format!(
-                "{where_}: criterion on {pkey}, which is an {}",
-                vt.kind
-            ));
-        }
         Ok((local, member, vt, pkey))
     }
 
@@ -2387,7 +2426,7 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         other: Option<&XRef>,
     ) -> Result<Term> {
-        let a = self.side(r, path, scope, where_, arg_key)?;
+        let a = self.side(r, path, scope, where_, arg_key, false)?;
         if op != "==" && op != "!=" && !a.ordered() {
             return unsupported(format!(
                 "{where_}: {op} on {} parameter {}",
@@ -2396,7 +2435,7 @@ impl Compiler<'_> {
             ));
         }
         if let Some(o) = other {
-            let b = self.side(o, path, scope, where_, arg_key)?;
+            let b = self.side(o, path, scope, where_, arg_key, false)?;
             return self.two_values(a, b, op, where_);
         }
         let Side {
@@ -2559,6 +2598,8 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
+    /// * `whole`   - Whether an array or aggregate may be the value, as a
+    ///               custom algorithm's input may.
     ///
     /// # Returns
     ///
@@ -2567,7 +2608,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't decoded before, is an array or
-    /// aggregate, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
+    /// aggregate without `whole`, or is a raw value tcs-xtce doesn't keep: one [`raw_form`]
     /// refuses, or one past the [`RAW_MEMBERS`] members and elements of
     /// one value whose raw values it keeps.
     fn side(
@@ -2577,9 +2618,13 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        whole: bool,
     ) -> Result<Side> {
-        let (local, member, vt, name) =
-            self.value_ref(r, path, scope, where_, arg_key)?;
+        let (local, member, vt, name) = if whole {
+            self.value_ref_whole(r, path, scope, where_, arg_key)?
+        } else {
+            self.value_ref(r, path, scope, where_, arg_key)?
+        };
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
@@ -2823,10 +2868,13 @@ impl Compiler<'_> {
         ))
     }
 
-    /// Compiles the inputs of a custom algorithm.
+    /// Compiles the inputs of one use of a custom algorithm, and notes
+    /// them in its hook: the first use gives the inputs its function is
+    /// given, and every other use must give them the same types.
     ///
     /// # Arguments
     ///
+    /// * `hook`    - The algorithm's hook.
     /// * `inputs`  - The XTCE algorithm's inputs, from its InputSet.
     /// * `path`    - The key of the SpaceSystem it is defined in.
     /// * `scope`   - The values of the packet decoded before it is used.
@@ -2843,10 +2891,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if there are too many, a constant isn't a number, or a
-    /// value is optional (but `own`), not a number, or raw but calibrated.
+    /// Unsupported, if a value is of a kind tcs-xtce doesn't pass to a
+    /// function, its raw value is one tcs-xtce doesn't keep, or the
+    /// inputs differ from those of the algorithm's first use; what
+    /// [`Compiler::side`] refuses otherwise.
+    #[allow(clippy::too_many_arguments)]
     pub fn hook_inputs(
-        &self,
+        &mut self,
+        hook: Shared<Hook>,
         inputs: &[InputRef<'_>],
         path: &Key,
         scope: &[Shared<Local>],
@@ -2854,51 +2906,134 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
-        if inputs.len() > MAX_HOOK_INPUTS {
-            return unsupported(format!(
-                "{where_}: a custom algorithm with more than \
-                 {MAX_HOOK_INPUTS} inputs"
-            ));
-        }
         let mut out = Vec::new();
+        let mut shape = Vec::new();
         for ch in inputs {
             if let InputRef::Const(v) = ch {
-                match crate::pyparse::float(&v.value) {
-                    Some(f) => out.push(Input::Const(Lit::Float(f))),
-                    None => {
-                        return unsupported(format!(
-                            "{where_}: constant {} {} is not a number",
-                            v.constant_name,
-                            repr(&v.value)
-                        ))
-                    }
-                }
+                out.push(Input::Const(v.value.clone()));
+                shape.push(HookInput {
+                    name: v.constant_name.clone(),
+                    ident: String::new(),
+                    vtype: None,
+                    raw: None,
+                    optional: false,
+                });
                 continue;
             }
             let r = input_xref(ch).expect("not a constant");
-            let (local, member, vt, name) =
-                self.value_ref(&r, path, scope, where_, arg_key)?;
-            if local.get(&self.recs).optional
-                && !own.is_some_and(|o| o.same(&local))
-            {
+            let side = self.side(&r, path, scope, where_, arg_key, true)?;
+            if !matches!(
+                side.vt.kind.as_str(),
+                "int"
+                    | "float"
+                    | "enum"
+                    | "bool"
+                    | "string"
+                    | "binary"
+                    | "array"
+                    | "aggregate"
+            ) {
                 return unsupported(format!(
-                    "{where_}: custom algorithm input {name} has an \
-                     IncludeCondition"
+                    "{where_}: custom algorithm input {} is a {} value",
+                    side.name, side.vt.kind
                 ));
             }
-            if !matches!(vt.kind.as_str(), "int" | "float" | "enum" | "bool") {
-                return unsupported(format!(
-                    "{where_}: custom algorithm input {name} is a {} value",
-                    vt.kind
-                ));
-            }
-            if r.calibrated == Some(false) && vt.calibrator.is_some() {
-                return unsupported(format!(
-                    "{where_}: the raw value of calibrated {name}"
-                ));
-            }
-            out.push(Input::Value(local, member, vt));
+            let (vt, raw) = match side.raw {
+                None | Some(RawForm::Held) => (side.vt, None),
+                Some(RawForm::Text) => (side.vt, Some(RawInput::Text)),
+                Some(RawForm::Bytes) => (side.vt, Some(RawInput::Bytes)),
+                Some(RawForm::Kept(t)) => (t, Some(RawInput::Kept)),
+            };
+            let optional = side.local.get(&self.recs).optional
+                && !own.is_some_and(|o| o.same(&side.local));
+            let name = match ch {
+                InputRef::Param(v) => v
+                    .input_name
+                    .clone()
+                    .unwrap_or_else(|| last(&v.parameter_ref).to_string()),
+                InputRef::Arg(a) => last(&a.argument_ref).to_string(),
+                InputRef::Const(_) => unreachable!("a constant"),
+            };
+            shape.push(HookInput {
+                name,
+                ident: String::new(),
+                vtype: Some(vt.clone()),
+                raw,
+                optional,
+            });
+            out.push(Input::Value(side.local, side.path, vt, raw));
         }
+        self.shape_hook(hook, shape, where_)?;
         Ok(out)
+    }
+
+    /// Notes the inputs one use of a custom algorithm gives its function:
+    /// the first use's become the hook's, named for the generated code;
+    /// a later use's must match them, and one that may lack a value makes
+    /// that input optional.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook`   - The algorithm's hook.
+    /// * `shape`  - The inputs of this use, in order, not yet named.
+    /// * `where_` - What uses it, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the inputs differ from those of the first use in
+    /// number, name, type or how a raw value is read.
+    fn shape_hook(
+        &mut self,
+        hook: Shared<Hook>,
+        mut shape: Vec<HookInput>,
+        where_: &str,
+    ) -> Result<()> {
+        if self.shaped.insert(hook) {
+            // C's struct also has `has_<x>` and `<x>_len` fields, and its
+            // caller `in` and `out`: no input's names may be another's.
+            let mut used: HashSet<String> =
+                ["in", "out"].iter().map(|s| s.to_string()).collect();
+            for i in &mut shape {
+                let base = snake(&i.name);
+                let mut n = 1;
+                let ident = loop {
+                    let x = if n == 1 {
+                        base.clone()
+                    } else {
+                        format!("{base}{n}")
+                    };
+                    let all = [format!("has_{x}"), format!("{x}_len"), x];
+                    if all.iter().all(|y| !used.contains(y)) {
+                        let [h, l, x] = all;
+                        used.extend([h, l, x.clone()]);
+                        break x;
+                    }
+                    n += 1;
+                };
+                i.ident = ident;
+            }
+            hook.get_mut(&mut self.recs).inputs = shape;
+            return Ok(());
+        }
+        let h = hook.get_mut(&mut self.recs);
+        let same = h.inputs.len() == shape.len()
+            && h.inputs.iter().zip(&shape).all(|(a, b)| {
+                a.name == b.name
+                    && a.raw == b.raw
+                    && a.vtype.as_ref().map(|t| &t.key)
+                        == b.vtype.as_ref().map(|t| &t.key)
+            });
+        if !same {
+            return unsupported(format!(
+                "{where_}: custom algorithm {} is given inputs that differ \
+                 from those of its first use, in number, name or type; its \
+                 function is given one set of inputs",
+                h.name
+            ));
+        }
+        for (a, b) in h.inputs.iter_mut().zip(&shape) {
+            a.optional |= b.optional;
+        }
+        Ok(())
     }
 }

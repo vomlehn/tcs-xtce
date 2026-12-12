@@ -4,6 +4,7 @@ unpacking and packing again to the bytes the generated codecs give, with
 the alarm levels they give, and lookups, values and a stream."""
 
 import math
+import re
 import threading
 import unittest
 from pathlib import Path
@@ -92,6 +93,42 @@ def var_to(s: float):
     return bytes(out)
 
 
+def number(text: str) -> float:
+    """Reads a Constant's text as a number, all of it: ``10O`` is none.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The number, or NaN if the text is not one.
+    """
+    if re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", text) is None:
+        return math.nan
+    return float(text)
+
+
+def total(a, b, items, probe, answer, code, two):
+    """The demo's Total, as the run-time codec gives its inputs.
+
+    Args:
+        a:      TyA.
+        b:      TyB, or None when it is absent, which counts as 1000.
+        items:  TyList's elements, a list.
+        probe:  TyProbe, a dict by member name.
+        answer: TyAnswer's raw text, which counts as its length.
+        code:   TyCode's raw bytes, which count as their sum.
+        two:    The Constant two, as text.
+
+    Returns:
+        The sum, as the one output; None if two is not a number.
+    """
+    n = number(two)
+    if math.isnan(n):
+        return None
+    return [a + (1000 if b is None else b) + sum(items) + probe["Id"]
+            + probe["Gain0"] + probe["Gain1"] + len(answer) + sum(code) + n]
+
+
 def set_algorithms(m: Mission, calls: list) -> None:
     """Supplies the demo mission's custom algorithms.
 
@@ -103,9 +140,12 @@ def set_algorithms(m: Mission, calls: list) -> None:
         calls.append(1)
         return len(b), bytes(x ^ 0x5A for x in b)
 
-    m.set_algorithm("/Demo/IsEven", lambda v: v[0] % 2 == 0)
-    m.set_algorithm("/Demo/MinMax", lambda v: [min(v), max(v)])
-    m.set_algorithm("/Demo/Bands", lambda v: int(v[0] / 50))
+    m.set_algorithm("/Demo/IsEven", lambda hk_a: hk_a % 2 == 0)
+    m.set_algorithm("/Demo/MinMax",
+                    lambda hk_a, hk_c, ten: [min(hk_a, hk_c, number(ten)),
+                                             max(hk_a, hk_c, number(ten))])
+    m.set_algorithm("/Demo/Bands", lambda a: int(a / 50))
+    m.set_algorithm("/Demo/Total", total)
     m.set_algorithm("/Demo/Twice", lambda d, s, e: 2 * sum(d[s // 8:e // 8]))
     m.set_algorithm("Expand", lambda b: bytes(x for x in b for _ in "ab"))
     m.set_algorithm("Shrink", shrink)

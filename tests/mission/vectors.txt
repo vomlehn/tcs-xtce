@@ -369,3 +369,5 @@ tm 0a54c02a0004020103aabb  # outer: an OutTag of 3, not OutScale's 2
 tm 0a55c02a000609010303112233  # outer B: the same copies after OutPad, with OutScale 3
 tm 0a56c02a0008020201112233004455  # cond copies: CcMode 2, so both copies have CcBonus; the first, CcFlag 1, CcExtra too
 tm 0a56c02a000600020111330055  # cond copies: CcMode 0, so no CcBonus; only the first has CcExtra
+tm 0ab3c02a000d0105010203123079657300616263  # typed: TyA 1, so TyB 5; Total 1+5+6+6+3+294+2 = 317
+tm 0ab3c02a000c000a0b0c45606e6f000078797a  # typed: TyA 0, so no TyB (1000); Total 0+1000+33+15+2+363+2 = 1415

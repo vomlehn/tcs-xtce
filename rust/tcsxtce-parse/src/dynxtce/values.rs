@@ -358,12 +358,7 @@ pub(crate) fn decode<'s>(
     let used = r.position().div_ceil(8);
     let mut i = 0;
     walk(vt, &space.val, &mut |t, x| {
-        let d = match api::to_datum(x) {
-            Datum::Float(f) if crate::dynxtce::time_kind(t).is_some() => {
-                Datum::Time(f)
-            }
-            d => d,
-        };
+        let d = api::typed_datum(x, t);
         let label = match d {
             Datum::Enum(v) => crate::dynxtce::enum_label(t, v),
             _ => None,

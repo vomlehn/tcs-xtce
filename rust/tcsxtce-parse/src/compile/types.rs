@@ -993,8 +993,13 @@ impl Compiler<'_> {
         if table == TypeTable::Param && vt.alarm.is_none() {
             let path = self.ptypes.get(key).expect("a type's key").0.clone();
             let t = self.inherited(key, table, &[])?;
-            vt.alarm =
-                self.alarm(&t, &vt, &path, &format!("type {}", qname(key)));
+            vt.alarm = self.alarm(
+                key,
+                &t,
+                &vt,
+                &path,
+                &format!("type {}", qname(key)),
+            );
         }
         let t = self.inherited(key, table, &[])?;
         if let Some(v) = t.initial_value() {

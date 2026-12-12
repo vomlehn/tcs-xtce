@@ -1913,6 +1913,9 @@ impl AlarmSite {
                     }
                 }
             }
+            if let Some(CustomAlarm::Bound(_, inputs)) = &d.custom {
+                input_raw_paths(inputs, out);
+            }
         }
     }
 
@@ -1957,8 +1960,32 @@ pub struct Hook {
     pub ident: String,
     /// How many values it gives.
     pub outputs: i64,
+    /// What it is given, in its InputSet's order: empty for kinds that
+    /// take no InputSet, such as a checksum.
+    pub inputs: Vec<HookInput>,
 }
-shared_record!(Hook, "Hook", [kind, name, ident, outputs]);
+shared_record!(Hook, "Hook", [kind, name, ident, outputs, inputs]);
+
+/// One input of a custom algorithm, as every use of it has it: what the
+/// field of the inputs given its function is.
+#[derive(Debug, Clone)]
+pub struct HookInput {
+    /// Its name: the `inputName`, else the name of the parameter or
+    /// argument it reads, else the Constant's `constantName`.
+    pub name: String,
+    /// Its field name in the generated code, from `name`.
+    pub ident: String,
+    /// The type of the value it reads (the raw value's, for a kept raw
+    /// value); `None` for a Constant, which is text.
+    pub vtype: Option<Arc<VType>>,
+    /// How it reads a raw value, if it does: as text for a boolean held
+    /// as text, as bytes for a string held as binary data.
+    pub raw: Option<RawInput>,
+    /// Whether some use of it may find the value absent, as one with an
+    /// IncludeCondition is.
+    pub optional: bool,
+}
+value_record!(HookInput, "HookInput", [name, ident, vtype, raw, optional]);
 
 /// One value read from or written to a packet (a parameter or argument).
 #[derive(Debug, Clone)]
@@ -2108,23 +2135,56 @@ pub struct AnyOf {
 }
 shared_record!(AnyOf, "AnyOf", [terms, text]);
 
-/// One input of a custom algorithm.
+/// How an input of a custom algorithm with `useCalibratedValue` false
+/// reads a value whose raw value isn't the value itself, as a comparison
+/// does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawInput {
+    /// The raw value decoding and encoding keep beside the value (the
+    /// Local's `raw`, or its `raw_members` entry for the path): of a
+    /// calibrated integer or float, a float on an integer encoding, or a
+    /// boolean on one.
+    Kept,
+    /// A boolean held as text: its `oneStringValue` when true and its
+    /// `zeroStringValue` when false.
+    Text,
+    /// A string held as binary data: its UTF-8 bytes.
+    Bytes,
+}
+
+impl ToTree for RawInput {
+    fn tree(&self, _: &mut Cx<'_>) -> Tree {
+        Tree::Str(
+            match self {
+                RawInput::Kept => "kept",
+                RawInput::Text => "text",
+                RawInput::Bytes => "bytes",
+            }
+            .into(),
+        )
+    }
+}
+
+/// One input of a custom algorithm, as one use of it binds it.
 #[derive(Debug, Clone)]
 pub enum Input {
-    /// `("value", local, path, vtype)`.
-    Value(Shared<Local>, Vec<PathStep>, Arc<VType>),
-    /// `("const", x)`.
-    Const(Lit),
+    /// `("value", local, path, vtype, raw)`: a value of the packet, the
+    /// path to the member or element read, its type (the raw value's,
+    /// for a kept raw value), and how its raw value is read, if it is.
+    Value(Shared<Local>, Vec<PathStep>, Arc<VType>, Option<RawInput>),
+    /// `("const", text)`: a Constant's value, as text, as written.
+    Const(String),
 }
 
 impl ToTree for Input {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         match self {
-            Input::Value(l, p, t) => Tree::List(vec![
+            Input::Value(l, p, t, raw) => Tree::List(vec![
                 Tree::Str("value".into()),
                 l.tree(cx),
                 p.tree(cx),
                 t.tree(cx),
+                raw.tree(cx),
             ]),
             Input::Const(x) => {
                 Tree::List(vec![Tree::Str("const".into()), x.tree(cx)])
@@ -2940,7 +3000,7 @@ impl Term {
                 .inputs
                 .iter()
                 .filter_map(|i| match i {
-                    Input::Value(l, p, _) => Some((*l, p.clone())),
+                    Input::Value(l, p, ..) => Some((*l, p.clone())),
                     Input::Const(_) => None,
                 })
                 .collect(),
@@ -3097,7 +3157,7 @@ impl Term {
                     add((o, c.other_path.clone()));
                 }
             }
-            Term::Custom(_) => {}
+            Term::Custom(t) => input_raw_paths(&t.get(recs).inputs, out),
             Term::AllOf(t) => {
                 for x in &t.get(recs).terms {
                     x.raw_paths(recs, out);
@@ -3138,7 +3198,28 @@ impl Term {
     }
 }
 
-/// Lists the values of a custom algorithm's inputs.
+/// Lists the kept raw values a custom algorithm's inputs read.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs.
+/// * `out`    - Gets each Local and path whose kept raw value an input
+///              reads, once each.
+fn input_raw_paths(
+    inputs: &[Input],
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    for i in inputs {
+        if let Input::Value(l, p, _, Some(RawInput::Kept)) = i {
+            let x = (*l, p.clone());
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+    }
+}
+
+/// Lists the values a custom algorithm's inputs read.
 ///
 /// # Arguments
 ///
@@ -3151,7 +3232,7 @@ fn input_paths(inputs: &[Input]) -> Vec<(Shared<Local>, Vec<PathStep>)> {
     inputs
         .iter()
         .filter_map(|i| match i {
-            Input::Value(l, p, _) => Some((*l, p.clone())),
+            Input::Value(l, p, ..) => Some((*l, p.clone())),
             Input::Const(_) => None,
         })
         .collect()
@@ -3222,6 +3303,9 @@ impl Node {
             for t in ts {
                 t.raw_paths(recs, &mut out);
             }
+        }
+        for alg in &n.algorithms {
+            input_raw_paths(&alg.inputs, &mut out);
         }
         out
     }

@@ -285,7 +285,7 @@ fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
             a.get(recs).terms.iter().any(|x| reads_absent(x, vals))
         }
         Term::Custom(c) => c.get(recs).inputs.iter().any(|i| match i {
-            Input::Value(l, _, _) => absent(l),
+            Input::Value(l, ..) => absent(l),
             Input::Const(_) => false,
         }),
         Term::Criterion(c) => {
@@ -496,9 +496,10 @@ fn alarm_def(
     }
     if let Some(CustomAlarm::Bound(h, inputs)) = &ad.custom {
         // None while its function isn't set.
-        let level = match vals.hooks().get(h.get(vals.recs())) {
+        let h = h.get(vals.recs());
+        let level = match vals.hooks().get(h) {
             Ok(Algorithm::Alarm(f)) => {
-                interp::with_inputs(inputs, vals, |x| f(x))
+                interp::with_inputs(h, inputs, vals, |x| f(x))
                     .unwrap_or(0)
                     .min(5)
             }
@@ -754,7 +755,7 @@ pub(crate) fn outputs(
                 match vals.hooks().get(h) {
                     Ok(Algorithm::Outputs(g)) if k <= OUTPUTS => {
                         let mut out = [0.0; OUTPUTS];
-                        interp::with_inputs(&alg.inputs, vals, |x| {
+                        interp::with_inputs(h, &alg.inputs, vals, |x| {
                             g(x, &mut out[..k])
                         })
                         .ok()
@@ -763,7 +764,7 @@ pub(crate) fn outputs(
                     }
                     Ok(Algorithm::Outputs(g)) => {
                         let mut out = vec![0.0; k];
-                        interp::with_inputs(&alg.inputs, vals, |x| {
+                        interp::with_inputs(h, &alg.inputs, vals, |x| {
                             g(x, &mut out)
                         })
                         .ok()

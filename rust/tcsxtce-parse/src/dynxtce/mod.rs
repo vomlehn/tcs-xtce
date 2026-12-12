@@ -15,6 +15,7 @@
 mod alarms;
 pub mod api;
 mod funcs;
+mod inputs;
 pub mod interp;
 mod streams;
 mod values;
@@ -23,6 +24,7 @@ pub use wide::{from_big, from_le_bytes, to_big, WideInt};
 
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
+pub use inputs::{InputView, Inputs};
 pub use api::{
     CopyFault, Datum, Measured, Place, RunError, Scratch, SetError, Shown,
     Source, Store, Unsupported,

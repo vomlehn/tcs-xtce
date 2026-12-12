@@ -271,6 +271,19 @@
           </Dimension>
         </DimensionList>
       </ArrayParameterType>
+      <!-- Three U8s, an input of Total. -->
+      <ArrayParameterType name="TyListType" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>2</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
       <BinaryParameterType name="TallyDataType">
         <BinaryDataEncoding>
           <SizeInBits>
@@ -2005,6 +2018,14 @@
       <Parameter name="HkSum" parameterTypeRef="U8"/>
       <Parameter name="HkMin" parameterTypeRef="DrDoubleType"/>
       <Parameter name="HkMax" parameterTypeRef="DrDoubleType"/>
+      <Parameter name="TyA" parameterTypeRef="U8"/>
+      <Parameter name="TyB" parameterTypeRef="U8"/>
+      <Parameter name="TyList" parameterTypeRef="TyListType"/>
+      <Parameter name="TyProbe" parameterTypeRef="ProbeType"/>
+      <Parameter name="TyPad" parameterTypeRef="U4"/>
+      <Parameter name="TyAnswer" parameterTypeRef="AnswerType"/>
+      <Parameter name="TyCode" parameterTypeRef="CodeType"/>
+      <Parameter name="TyTotal" parameterTypeRef="DrDoubleType"/>
       <Parameter name="XorBlob" parameterTypeRef="XorBlobType"/>
       <Parameter name="XorLen" parameterTypeRef="U8"/>
       <Parameter name="GpsTime" parameterTypeRef="GpsTimeType"/>
@@ -3413,6 +3434,30 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+      <!-- Typed: values of each kind a custom algorithm's input may be,
+           which Total, whose function each language supplies, adds up:
+           TyB is there only when TyA is 1, and Total is given TyAnswer's
+           and TyCode's raw values, the text yes or no and three bytes. -->
+      <SequenceContainer name="Typed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TyA"/>
+          <ParameterRefEntry parameterRef="TyB">
+            <IncludeCondition>
+              <Comparison parameterRef="TyA" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="TyList"/>
+          <ParameterRefEntry parameterRef="TyProbe"/>
+          <ParameterRefEntry parameterRef="TyPad"/>
+          <ParameterRefEntry parameterRef="TyAnswer"/>
+          <ParameterRefEntry parameterRef="TyCode"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="691"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
       <!-- A repeated container that includes a transformed one: each copy
            is ZipTag, then ZipC doubled as in ZipCopy. -->
       <SequenceContainer name="ZipLabeled">
@@ -4792,6 +4837,30 @@
         </OutputSet>
         <TriggerSet>
           <OnContainerUpdateTrigger containerRef="Hooked"/>
+        </TriggerSet>
+      </CustomAlgorithm>
+      <!-- The sum of its inputs: a, b (1000 when it is absent), items,
+           the probe's members, the length of the answer's text, the
+           code's bytes and the Constant two. -->
+      <CustomAlgorithm name="Total">
+        <InputSet>
+          <InputParameterInstanceRef parameterRef="TyA" inputName="a"/>
+          <InputParameterInstanceRef parameterRef="TyB" inputName="b"/>
+          <InputParameterInstanceRef parameterRef="TyList"
+            inputName="items"/>
+          <InputParameterInstanceRef parameterRef="TyProbe"
+            inputName="probe"/>
+          <InputParameterInstanceRef parameterRef="TyAnswer"
+            inputName="answer" useCalibratedValue="false"/>
+          <InputParameterInstanceRef parameterRef="TyCode" inputName="code"
+            useCalibratedValue="false"/>
+          <Constant constantName="two" value="2"/>
+        </InputSet>
+        <OutputSet>
+          <OutputParameterRef parameterRef="TyTotal" outputName="total"/>
+        </OutputSet>
+        <TriggerSet>
+          <OnContainerUpdateTrigger containerRef="Typed"/>
         </TriggerSet>
       </CustomAlgorithm>
     </AlgorithmSet>

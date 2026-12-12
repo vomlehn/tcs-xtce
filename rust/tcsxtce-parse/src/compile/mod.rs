@@ -472,6 +472,16 @@ pub struct Compiler<'a> {
     pub hooks: HashMap<(String, String), Shared<Hook>>,
     /// The order the hooks were made in.
     pub hook_order: Vec<Shared<Hook>>,
+    /// The hooks whose inputs a use has given, which later uses must
+    /// match.
+    pub shaped: HashSet<Shared<Hook>>,
+    /// The definition of each algorithm given inputs (a criterion's,
+    /// CustomAlgorithm's or CustomAlarm's), by qualified name: its
+    /// definition's identity (see [`Compiler::one_definition`]), and
+    /// where it is, for messages. XTCE doesn't say whether two
+    /// definitions of one name are one algorithm, so one name may have
+    /// one definition.
+    pub defined: HashMap<String, (String, String)>,
     /// The meta-commands.
     pub mcs: Table<(Key, &'a x::MetaCommandType)>,
     /// What the documents allow that generated code can only guess at, a
@@ -643,6 +653,8 @@ impl<'a> Compiler<'a> {
             aliases: HashMap::new(),
             hooks: HashMap::new(),
             hook_order: Vec::new(),
+            shaped: HashSet::new(),
+            defined: HashMap::new(),
             mcs: Table::default(),
             warnings: Vec::new(),
             invalid: Vec::new(),
@@ -1548,11 +1560,56 @@ impl<'a> Compiler<'a> {
                 name: name.into(),
                 ident: String::new(),
                 outputs,
+                inputs: Vec::new(),
             },
         );
         self.hooks.insert(k, h);
         self.hook_order.push(h);
         h
+    }
+
+    /// Checks that an algorithm given inputs has one definition of its
+    /// name: the same element may be reached many times, as a base
+    /// container's criterion is for each container derived from it, but
+    /// no other element may define an algorithm of the name. XTCE
+    /// doesn't say whether algorithms of one name are one algorithm, with
+    /// one function, or several.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The algorithm's qualified name.
+    /// * `def`    - What tells its defining element from any other: its
+    ///              address, for one in the documents as read, or for an
+    ///              alarm, which types copy as they inherit, the type that
+    ///              declares it and which of its alarms it is.
+    /// * `where_` - Where it is defined, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if another element defines an algorithm of the name.
+    pub fn one_definition(
+        &mut self,
+        name: &str,
+        def: &str,
+        where_: &str,
+    ) -> Result<()> {
+        match self.defined.get(name) {
+            None => {
+                self.defined.insert(
+                    name.to_string(),
+                    (def.to_string(), where_.to_string()),
+                );
+                Ok(())
+            }
+            Some((d, _)) if *d == def => Ok(()),
+            Some((_, first)) => unsupported(format!(
+                "{where_}: algorithm {name} is defined again, as it is \
+                 at {first}; XTCE doesn't say whether algorithms of one \
+                 name are one algorithm or several, so tcs-xtce takes \
+                 one definition of each name: give each algorithm a name \
+                 of its own"
+            )),
+        }
     }
 
     /// Notes a warning, once however often it is found.

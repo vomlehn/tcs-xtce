@@ -1,5 +1,4 @@
-//! Custom algorithms' inputs and alarms: `xtce_pk_inputs`,
-//! `xtce_pk_alarm_state` and their functions, on
+//! Custom alarms: `xtce_pk_alarm_state` and its functions, on
 //! [`tcsxtce::flat::algorithm`].
 //!
 //! String alarms' automata, `xtce_pk_dfa`, which generated C lays out as
@@ -8,43 +7,10 @@
 use core::ffi::c_int;
 
 use safer_ffi::prelude::*;
-use tcsxtce::flat::algorithm::{self, AlarmState, MAX_INPUTS};
+use tcsxtce::flat::algorithm::{self, AlarmState};
 use tcsxtce::packet;
 
 use crate::error::Name;
-
-/// The inputs of a custom algorithm, for the functions the application
-/// supplies.
-#[derive_ReprC]
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub struct xtce_pk_inputs {
-    /// How many inputs there are; only the first `XTCE_PK_MAX_INPUTS` are
-    /// kept.
-    pub n: usize,
-    /// The inputs.
-    pub v: [f64; MAX_INPUTS],
-}
-
-/// Makes the inputs of a custom algorithm; the header's macro of the
-/// same name takes the number of inputs and the inputs.
-///
-/// # Arguments
-///
-/// * `args` - How many inputs there are, then the inputs.
-///
-/// # Returns
-///
-/// The inputs, zeros after them.
-#[ffi_export]
-pub fn xtce_pk_inputs_of(args: c_slice::Ref<'_, f64>) -> xtce_pk_inputs {
-    let mut x = xtce_pk_inputs {
-        n: 0,
-        v: [0.0; MAX_INPUTS],
-    };
-    x.n = algorithm::inputs_of(args.as_slice(), &mut x.v);
-    x
-}
 
 /// The most indices an alarm's entry has: `XTCE_PK_MAX_RANK`.
 pub const XTCE_PK_MAX_RANK: usize = packet::MAX_RANK;

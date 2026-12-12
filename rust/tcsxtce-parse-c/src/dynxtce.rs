@@ -42,9 +42,10 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, Error as ReadError,
-    LookupError, Measured, Mission, Monitor, NodeId, Options, OwnedDeframer,
-    Place, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
-    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt,
+    InputView, Inputs, LookupError, Measured, Mission, Monitor, NodeId,
+    Options, OwnedDeframer, Place, Resolutions, RunError, Scratch, SetError,
+    Shown, SlotId, Slots, Source, SpaceSystemId, Store, Type, ValueSpace,
+    WideInt,
 };
 
 use crate::error::xtce_parse_error;
@@ -463,6 +464,9 @@ pub const XTCE_DYN_ERROR_LEAP: i32 = 36;
 /// `xtce_dyn_mission_read_match` isn't known, or names a departure the
 /// `--resolve-open` value names too.
 pub const XTCE_DYN_ERROR_MATCH: i32 = 37;
+/// An `xtce_dyn_input` whose `depth` is more than
+/// `XTCE_DYN_INPUT_DEPTH`.
+pub const XTCE_DYN_ERROR_INPUT_DEPTH: i32 = 38;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -494,7 +498,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 22] = [
+const MESSAGES: [(i32, &str); 23] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -545,6 +549,10 @@ const MESSAGES: [(i32, &str); 22] = [
     (
         XTCE_DYN_ERROR_MATCH,
         "a --match-implementation value that isn't known",
+    ),
+    (
+        XTCE_DYN_ERROR_INPUT_DEPTH,
+        "an input path with more steps than XTCE_DYN_INPUT_DEPTH",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,
@@ -2504,24 +2512,71 @@ fn set(
 /// Frees an application's context.
 pub type xtce_dyn_free_fn = extern "C" fn(ctx: *mut c_void);
 
-/// A boolean MathAlgorithm of a criterion: whether its inputs, `n` of
-/// them, meet it.
-pub type xtce_dyn_criterion_fn =
-    extern "C" fn(ctx: *mut c_void, inputs: *const f64, n: usize) -> bool;
+/// The inputs of a custom algorithm, as its function is given them: valid
+/// only during the call, and read with the `xtce_dyn_inputs_` and
+/// `xtce_dyn_input_` functions.
+#[derive_ReprC]
+#[repr(opaque)]
+pub struct xtce_dyn_inputs<'a> {
+    /// The inputs.
+    i: Inputs<'a>,
+}
 
-/// A MathAlgorithm of several outputs: fills `outputs`, `m` of them,
-/// from the inputs, `n` of them, and says whether it could.
+/// Gives a custom algorithm's inputs to its C function, which can't name
+/// how long they live: the function type says `'static`, and the
+/// functions that read them, called during the call, borrow them for no
+/// longer than it.
+///
+/// # Arguments
+///
+/// * `x` - The inputs.
+///
+/// # Returns
+///
+/// The pointer.
+fn inputs_ptr(x: &xtce_dyn_inputs<'_>) -> *const xtce_dyn_inputs<'static> {
+    x as *const xtce_dyn_inputs<'_> as *const xtce_dyn_inputs<'static>
+}
+
+/// The most steps an `xtce_dyn_input` takes into an input.
+pub const XTCE_DYN_INPUT_DEPTH: usize = 16;
+
+/// Where a value is among a custom algorithm's inputs: an input, or an
+/// element or member inside it. It holds no pointer, so it can be kept
+/// and used for each call's inputs.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct xtce_dyn_input {
+    /// The input's place, from 0, in its InputSet's order.
+    pub index: usize,
+    /// How many of `steps` are taken.
+    pub depth: usize,
+    /// Each step: the place, from 0, of an array's element (in encoding
+    /// order) or an aggregate's member (in its type's order).
+    pub steps: [usize; XTCE_DYN_INPUT_DEPTH],
+}
+
+/// A custom algorithm's criterion: whether its inputs meet it.
+pub type xtce_dyn_criterion_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+) -> bool;
+
+/// A CustomAlgorithm of several outputs: fills `outputs`, `m` of them,
+/// from the inputs, and says whether it could.
 pub type xtce_dyn_outputs_fn = extern "C" fn(
     ctx: *mut c_void,
-    inputs: *const f64,
-    n: usize,
+    inputs: *const xtce_dyn_inputs<'static>,
     outputs: *mut f64,
     m: usize,
 ) -> bool;
 
-/// An alarm's algorithm: the level of its inputs, `n` of them.
-pub type xtce_dyn_alarm_fn =
-    extern "C" fn(ctx: *mut c_void, inputs: *const f64, n: usize) -> u8;
+/// A CustomAlarm's algorithm: the level of its inputs.
+pub type xtce_dyn_alarm_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+) -> u8;
 
 /// A custom checksum of the bits `start` to `end` of a packet of `len`
 /// bytes.
@@ -2588,7 +2643,7 @@ pub type xtce_dyn_stream_decode_fn =
 pub type xtce_dyn_bit_invert_fn =
     extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
 
-/// Sets the function of a boolean MathAlgorithm of a criterion.
+/// Sets the function of a custom algorithm's criterion.
 ///
 /// # Arguments
 ///
@@ -2617,11 +2672,13 @@ pub fn xtce_dyn_set_criterion(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::criterion(move |x| f(c.ptr(), x.as_ptr(), x.len()));
+    let a = Algorithm::criterion(move |x| {
+        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }))
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
-/// Sets the function of a MathAlgorithm of several outputs.
+/// Sets the function of a CustomAlgorithm of several outputs.
 ///
 /// # Arguments
 ///
@@ -2651,7 +2708,12 @@ pub fn xtce_dyn_set_outputs(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::outputs(move |x, o| {
-        f(c.ptr(), x.as_ptr(), x.len(), o.as_mut_ptr(), o.len())
+        f(
+            c.ptr(),
+            inputs_ptr(&xtce_dyn_inputs { i: *x }),
+            o.as_mut_ptr(),
+            o.len(),
+        )
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -2685,8 +2747,286 @@ pub fn xtce_dyn_set_alarm(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::alarm(move |x| f(c.ptr(), x.as_ptr(), x.len()));
+    let a = Algorithm::alarm(move |x| {
+        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }))
+    });
     set(m, name, a, Told::new(why, why_len))
+}
+
+/// Gives how many inputs a custom algorithm has.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+///
+/// # Returns
+///
+/// The number, absent ones included.
+#[ffi_export]
+pub fn xtce_dyn_inputs_len<'a>(inputs: &'a xtce_dyn_inputs<'a>) -> usize {
+    inputs.i.len()
+}
+
+/// Gives the name of one of a custom algorithm's inputs: its inputName,
+/// else the name of the parameter, argument or constant it is.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+/// * `index`  - The input's place, from 0.
+/// * `out`    - Where the name goes, as UTF-8 that is not NUL-terminated,
+///              valid while the mission lives; empty if there is none.
+/// * `has`    - Where whether there is such an input goes, or NULL.
+///
+/// # Returns
+///
+/// Success.
+#[ffi_export]
+pub fn xtce_dyn_inputs_name<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    index: usize,
+    out: Out<'a, c_slice::Ref<'a, u8>>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let name = inputs.i.name(index);
+    out.write(c_slice::Ref::from(name.unwrap_or("").as_bytes()));
+    if let Some(has) = has {
+        *has = name.is_some();
+    }
+    OK
+}
+
+/// Finds one of a custom algorithm's inputs by its name.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+/// * `name`   - The name, as `xtce_dyn_inputs_name` gives it,
+///              NUL-terminated.
+/// * `out`    - Where the input's place goes; 0 if there is none.
+/// * `has`    - Where whether there is such an input goes, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_BAD_NAME`
+/// for a NULL or non-UTF-8 name.
+#[ffi_export]
+pub fn xtce_dyn_inputs_index<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    name: Option<char_p::Ref<'_>>,
+    out: &mut usize,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    *out = 0;
+    let Some(name) = text(name) else {
+        return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_BAD_NAME);
+    };
+    let i = inputs.i.index(name);
+    *out = i.unwrap_or(0);
+    if let Some(has) = has {
+        *has = i.is_some();
+    }
+    OK
+}
+
+/// Makes the place of one of a custom algorithm's inputs, as a whole.
+///
+/// # Arguments
+///
+/// * `index` - The input's place, from 0.
+///
+/// # Returns
+///
+/// The place, with no steps into it.
+#[ffi_export]
+pub fn xtce_dyn_input_at(index: usize) -> xtce_dyn_input {
+    xtce_dyn_input {
+        index,
+        depth: 0,
+        steps: [0; XTCE_DYN_INPUT_DEPTH],
+    }
+}
+
+/// Makes the place of an element or member inside a value among a
+/// custom algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `at`  - The value's place.
+/// * `k`   - The place, from 0, of an array's element (in encoding
+///           order) or an aggregate's member (in its type's order).
+/// * `out` - Where the new place goes; `at` itself on failure.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` with
+/// `XTCE_DYN_ERROR_INPUT_DEPTH` if `at` already takes
+/// `XTCE_DYN_INPUT_DEPTH` steps.
+#[ffi_export]
+pub fn xtce_dyn_input_child(
+    at: &xtce_dyn_input,
+    k: usize,
+    out: &mut xtce_dyn_input,
+) -> xtce_dyn_result {
+    *out = *at;
+    let Some(step) = out.steps.get_mut(at.depth) else {
+        return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_INPUT_DEPTH);
+    };
+    *step = k;
+    out.depth += 1;
+    OK
+}
+
+/// Finds a value among a custom algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs.
+/// * `at`     - The value's place.
+///
+/// # Returns
+///
+/// The value, or `None` if it is absent or there is no such value.
+///
+/// # Errors
+///
+/// `XTCE_DYN_ERROR_INPUT_DEPTH` if `at` takes more steps than it has
+/// room for.
+fn input_view<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    at: &xtce_dyn_input,
+) -> Result<Option<InputView<'a>>, xtce_dyn_result> {
+    let Some(steps) = at.steps.get(..at.depth) else {
+        return Err(fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_INPUT_DEPTH));
+    };
+    let mut v = inputs.i.view(at.index);
+    for k in steps {
+        v = v.and_then(|v| v.child(*k));
+    }
+    Ok(v)
+}
+
+/// Gives how many elements an array, or members an aggregate, among a
+/// custom algorithm's inputs has.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+/// * `at`     - The array's or aggregate's place.
+/// * `out`    - Where the number goes; 0 for a single value or one that
+///              is absent.
+/// * `has`    - Where whether the value is there goes, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` with
+/// `XTCE_DYN_ERROR_INPUT_DEPTH` for a place with too many steps.
+#[ffi_export]
+pub fn xtce_dyn_input_len<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    at: &xtce_dyn_input,
+    out: &mut usize,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    *out = 0;
+    let v = match input_view(inputs, at) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    *out = v.map_or(0, |v| v.len());
+    if let Some(has) = has {
+        *has = v.is_some();
+    }
+    OK
+}
+
+/// Gives the name of a member of an aggregate among a custom
+/// algorithm's inputs.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+/// * `at`     - The aggregate's place.
+/// * `k`      - The member's place, from 0, in its type's order.
+/// * `out`    - Where the name goes, as UTF-8 that is not NUL-terminated,
+///              valid while the mission lives; empty if there is none.
+/// * `has`    - Where whether there is such a member goes, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_ARGUMENT` with
+/// `XTCE_DYN_ERROR_INPUT_DEPTH` for a place with too many steps.
+#[ffi_export]
+pub fn xtce_dyn_input_member_name<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    at: &xtce_dyn_input,
+    k: usize,
+    out: Out<'a, c_slice::Ref<'a, u8>>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let (name, r) = match input_view(inputs, at) {
+        Ok(v) => (v.and_then(|v| v.member_name(k)), OK),
+        Err(e) => (None, e),
+    };
+    out.write(c_slice::Ref::from(name.unwrap_or("").as_bytes()));
+    if let Some(has) = has {
+        *has = name.is_some();
+    }
+    r
+}
+
+/// Gives a single value among a custom algorithm's inputs: a number,
+/// boolean, enumeration value, time, string or binary value; a Constant
+/// as a string.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs its function was given.
+/// * `at`     - The value's place.
+/// * `wide`   - Where a wide integer's bytes go, little-endian; touched
+///              only for such an integer.
+/// * `out`    - Where the value goes; its bytes are the inputs' or
+///              `wide`'s, valid during the call the inputs were given to.
+/// * `has`    - Where whether the value is there goes, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_NO_SCALAR`
+/// for an array or aggregate, whose elements and members
+/// `xtce_dyn_input_child` reaches, or with `XTCE_DYN_ERROR_INPUT_DEPTH`
+/// for a place with too many steps; or `XTCE_DYN_STATUS_ARGUMENT` with
+/// `XTCE_DYN_ERROR_NO_ROOM_WIDE` if a wide integer doesn't fit in
+/// `wide`.
+#[ffi_export]
+pub fn xtce_dyn_input_get<'a>(
+    inputs: &'a xtce_dyn_inputs<'a>,
+    at: &xtce_dyn_input,
+    wide: c_slice::Mut<'a, u8>,
+    out: Out<'a, xtce_dyn_datum<'a>>,
+    has: Option<&mut bool>,
+) -> xtce_dyn_result {
+    let (found, r) = match input_view(inputs, at) {
+        Err(e) => (None, e),
+        Ok(None) => (None, OK),
+        Ok(Some(v)) => match v.datum() {
+            None => (
+                None,
+                fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_SCALAR),
+            ),
+            Some(d) => match c_datum(d, wide.as_slice()) {
+                Some(c) => (Some(c), OK),
+                None => (
+                    None,
+                    fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ROOM_WIDE),
+                ),
+            },
+        },
+    };
+    if let Some(has) = has {
+        *has = found.is_some();
+    }
+    out.write(found.unwrap_or_else(|| datum(XTCE_DYN_KIND_INT)));
+    r
 }
 
 /// Sets the function of a custom checksum.
@@ -4028,8 +4368,9 @@ pub fn xtce_dyn_monitor_alarms(
     })
 }
 
-/// Gives each output of the MathAlgorithms of the packet last unpacked
-/// into a scratch.
+/// Gives each output of the MathAlgorithms and CustomAlgorithms of the
+/// packet last unpacked into a scratch: a CustomAlgorithm's from the
+/// function `xtce_dyn_set_outputs` set, none if none is set.
 ///
 /// # Arguments
 ///

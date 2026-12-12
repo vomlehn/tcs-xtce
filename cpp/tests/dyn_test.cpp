@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -91,6 +93,47 @@ bool to_ms(double s, std::uint32_t& ms) {
 	return true;
 }
 
+/** Gives an input as a number, as the demo's algorithms take them.
+ *
+ * @param in  The inputs.
+ * @param i   The input's place.
+ * @return    The number: a Constant's text read as one, a boolean as 0 or
+ *            1, and NaN for an absent input or one that is no number. */
+double number(const xtce_dyn_inputs* in, std::size_t i) {
+	xtce_dyn_input at = xtce_dyn_input_at(i);
+	xtce_dyn_datum d;
+	std::uint8_t wide[16];
+	bool has = false;
+	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status !=
+		    XTCE_DYN_STATUS_OK ||
+	    !has)
+		return NAN;
+	switch (d.kind) {
+	case XTCE_DYN_KIND_INT:
+	case XTCE_DYN_KIND_ENUM:
+		return double(d.i);
+	case XTCE_DYN_KIND_FLOAT:
+	case XTCE_DYN_KIND_TIME:
+		return d.f;
+	case XTCE_DYN_KIND_BOOL:
+		return d.b ? 1.0 : 0.0;
+	case XTCE_DYN_KIND_STR: {
+		// Not std::stod: an exception must not leave a function the
+		// codec calls.
+		std::string t(reinterpret_cast<const char*>(d.bytes), d.len);
+		char* end = nullptr;
+		double x = std::strtod(t.c_str(), &end);
+		// All of the text must be the number: 10O is no number.
+		return !t.empty() && *end == 0 &&
+				       !std::isspace((unsigned char)t[0])
+			       ? x
+			       : NAN;
+	}
+	default:
+		return NAN;
+	}
+}
+
 /** Supplies the demo mission's custom algorithms, as lambdas.
  *
  * @param m      The mission.
@@ -98,31 +141,36 @@ bool to_ms(double s, std::uint32_t& ms) {
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	auto none = m.set_criterion(
 		"/Demo/Nothing",
-		[](void*, const double*, std::size_t) { return true; });
+		[](void*, const xtce_dyn_inputs*) { return true; });
 	check(!none && none.error().message().find("/Demo/Nothing") !=
 				std::string::npos,
 	      "an algorithm the mission lacks, named in its message");
 	expect(m.set_criterion(
 		      "/Demo/IsEven",
-		      [](void*, const double* v, std::size_t) {
-			      return std::fmod(v[0], 2.0) == 0.0;
+		      [](void*, const xtce_dyn_inputs* in) {
+			      return std::fmod(number(in, 0), 2.0) == 0.0;
 		      },
 		      nullptr, nullptr),
 	      "IsEven", &m);
 	expect(m.set_outputs(
 		      "/Demo/MinMax",
-		      [](void*, const double* v, std::size_t n, double* o,
+		      [](void*, const xtce_dyn_inputs* in, double* o,
 			 std::size_t) {
-			      o[0] = *std::min_element(v, v + n);
-			      o[1] = *std::max_element(v, v + n);
+			      std::size_t n = xtce_dyn_inputs_len(in);
+			      o[0] = HUGE_VAL;
+			      o[1] = -HUGE_VAL;
+			      for (std::size_t i = 0; i < n; i++) {
+				      o[0] = std::min(o[0], number(in, i));
+				      o[1] = std::max(o[1], number(in, i));
+			      }
 			      return true;
 		      },
 		      nullptr, nullptr),
 	      "MinMax", &m);
 	expect(m.set_alarm(
 		      "/Demo/Bands",
-		      [](void*, const double* v, std::size_t) {
-			      return std::uint8_t(v[0] / 50.0);
+		      [](void*, const xtce_dyn_inputs* in) {
+			      return std::uint8_t(number(in, 0) / 50.0);
 		      },
 		      nullptr, nullptr),
 	      "Bands", &m);
@@ -491,6 +539,27 @@ void run_interface(const tcsxtce::Mission& m) {
 		check(valid == false, "AlTemp isn't valid");
 		check(level == -1, "AlTemp has no alarm level");
 		check(second == XTCE_PK_NORMAL, "AlSamples[1] is normal");
+		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
+		       &m);
+	}
+	{
+		// Hooked: HkA 100, HkC 3, so MinMax, of them and the Constant
+		// ten, gives 3 and 100.
+		auto hooked = unhex("0a1cc02a0003640307dc");
+		expect(tcsxtce::unpack(m, *root, hooked, *scratch),
+		       "unpack Hooked", &m);
+		std::optional<double> lo, hi;
+		int count = 0;
+		expect(tcsxtce::derived(m, *scratch,
+					[&](std::string_view n,
+					    std::optional<double> v) {
+						count++;
+						if (n == "hk_min") lo = v;
+						if (n == "hk_max") hi = v;
+					}),
+		       "derived", &m);
+		check(count == 2 && lo == 3.0 && hi == 100.0,
+		      "Hooked's MinMax gives 3 and 100");
 		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
 		       &m);
 	}
