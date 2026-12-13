@@ -1976,8 +1976,10 @@ pub struct Hook {
     pub ident: String,
     /// How many values it gives.
     pub outputs: i64,
-    /// What it is given, in its InputSet's order: empty for kinds that
-    /// take no InputSet, such as a checksum.
+    /// What it is given, in its InputSet's order: empty for an algorithm
+    /// without one. Only a criterion's, a CustomAlgorithm's and a
+    /// CustomAlarm's are filled in so far; the kinds whose functions are
+    /// given bytes, such as a checksum, don't pass their InputSets yet.
     pub inputs: Vec<HookInput>,
 }
 shared_record!(Hook, "Hook", [kind, name, ident, outputs, inputs]);

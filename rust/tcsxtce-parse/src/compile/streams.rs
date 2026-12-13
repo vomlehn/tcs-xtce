@@ -102,6 +102,19 @@ impl Compiler<'_> {
             // Its input is bytes of the encoded stream, which the
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
+            // Its outputs "may be used to set decoding quality
+            // parameters", the work of the system processing the data.
+            if alg.output_set.is_some() {
+                return unsupported(format!(
+                    "{where_}: its DecodingAlgorithm {} has an OutputSet, \
+                     whose parameters XTCE says may be set to the quality \
+                     of the decoding; tcs-xtce doesn't set them, as that \
+                     is the work of the system processing the data (see \
+                     Not planned in the tcs-xtce manual): leave out the \
+                     OutputSet",
+                    alg.name
+                ));
+            }
             let decoder = self.algorithm(AlgorithmDef {
                 kind: "stream_decode",
                 name: &alg.name,

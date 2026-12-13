@@ -124,13 +124,9 @@ impl<'a> Compiler<'a> {
                 (&c.parameter_ref, c.bits_from_reference, c.reference)
             }
         };
-        let params = |k: &[String]| self.params.contains(k);
-        let pkey = qname(&self.resolve(
-            pref.as_deref().expect("a parameter"),
-            path,
-            &params,
-            "parameter",
-        )?);
+        let pkey = qname(
+            &self.resolve_param(pref.as_deref().expect("a parameter"), path)?,
+        );
         let Some(local) = scope
             .iter()
             .rev()

@@ -1461,8 +1461,7 @@ impl Compiler<'_> {
         ref_: &str,
         path: &[String],
     ) -> Result<Shared<Local>> {
-        let params = |k: &[String]| self.params.contains(k);
-        let pkey = self.resolve(ref_, path, &params, "parameter")?;
+        let pkey = self.resolve_param(ref_, path)?;
         let name = self.params.get(&pkey).expect("a parameter").1.name.clone();
         let (vt, initial) = self.param_parts(&pkey)?;
         let local = self.local(&name, &qname(&pkey), vt);

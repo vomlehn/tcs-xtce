@@ -309,3 +309,21 @@ fn a_decoding_and_an_invert_algorithm_of_one_name_are_refused() {
          InvertAlgorithm",
     );
 }
+
+#[test]
+fn a_decoding_algorithm_output_set_is_refused() {
+    // Setting decoding quality parameters is a processor's work.
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="C" "#,
+        r#"decodedStreamRef="S"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="D"><OutputSet>"#,
+        r#"<OutputParameterRef parameterRef="A"/></OutputSet>"#,
+        r#"</DecodingAlgorithm></CustomStream>"#,
+    );
+    let inverted =
+        fixed(r#"pattern="1ACF" patternLengthInBits="16""#, "", "", 64);
+    assert_unsupported(
+        &stream_mission(&format!("{inverted}{custom}")),
+        "stream /Sat/C: its DecodingAlgorithm D has an OutputSet",
+    );
+}

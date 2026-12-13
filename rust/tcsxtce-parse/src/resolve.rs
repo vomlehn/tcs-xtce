@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 59] = [
+pub const ISSUES: [Issue; 60] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -215,6 +215,10 @@ pub const ISSUES: [Issue; 59] = [
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"], &[]),
+    // A ParameterSet's ParameterRef, which includes a parameter defined
+    // in another SpaceSystem (undefined 69): refused, or the parameter
+    // found under its own name in the ParameterRef's SpaceSystem too.
+    issue("parameter-set-ref", &["reject", "alias"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

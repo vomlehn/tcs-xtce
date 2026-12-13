@@ -425,6 +425,10 @@ number leads to the issue itself.
      - What ``lastEntryForThisArrayInstance`` means
      - Commands
      - `reading <tcs-xtce.html#reading-undefined-68>`__
+   * - `69 <undefined 69_>`__
+     - What a ``ParameterSet``'s ``ParameterRef`` includes
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-69>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -3289,6 +3293,41 @@ Locations:
 
 tcs-xtce's reading: `undefined 56 in the manual
 <tcs-xtce.html#reading-undefined-56>`__.
+
+.. _undefined 69:
+
+Undefined 69: What a ``ParameterSet``'s ``ParameterRef`` includes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``ParameterSet`` may hold a ``ParameterRef``, which is "used to
+include a Parameter defined in another sub-system in this sub-system",
+but nothing says what including it does: whether a name in the
+including SpaceSystem then finds the parameter as though it were
+declared there, and under which name; whether it is the same parameter
+or a copy with values of its own; whether the name may be one a
+parameter declared there has; and whether a ``ParameterRef`` may name
+another. A document that relies on one reading may find another
+parameter of the same name, in an enclosing SpaceSystem, under another.
+
+Locations:
+
+* XTCE 1.3 specification: 6.1.2.2, "ParameterSet", p. 9: "The
+  sub-element ParameterRef inside of ParameterSet refers to a previously
+  defined Parameter definition in another ParameterSet."
+* XTCE 1.3 schema: ``ParameterSetType``'s ``ParameterRef`` (lines 5503
+  and 5505): "Used to include a Parameter defined in another sub-system
+  in this sub-system."
+* XTCE 1.2 specification: the same, 6.1.2.2, p. 9.
+* XTCE 1.2 schema: the same, lines 5148 and 5150.
+* XTCE 1.1 specification: the same, 7.1.2.2, p. 10.
+* XTCE 1.1 schema: the same, lines 2864 and 2866.
+* 660.1-G-2: 4.3.3.1, "General", p. 4-121: "A ParameterSet may also
+  define a ParameterRef, which is used to import a Parameter defined in
+  another SpaceSystem into this SpaceSystem ParameterSet."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 69 in the manual
+<tcs-xtce.html#reading-undefined-69>`__.
 
 Incomplete
 ==========

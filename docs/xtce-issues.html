@@ -897,6 +897,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-68">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-69">69</a></td>
+<td>What a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> includes</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-69">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3558,6 +3563,36 @@ the element.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-56">undefined 56 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-69-what-a-parameterset-s-parameterref-includes">
+<span id="undefined-69"></span><h3>Undefined 69: What a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> includes</h3>
+<p>A <tt class="docutils literal">ParameterSet</tt> may hold a <tt class="docutils literal">ParameterRef</tt>, which is &quot;used to
+include a Parameter defined in another sub-system in this sub-system&quot;,
+but nothing says what including it does: whether a name in the
+including SpaceSystem then finds the parameter as though it were
+declared there, and under which name; whether it is the same parameter
+or a copy with values of its own; whether the name may be one a
+parameter declared there has; and whether a <tt class="docutils literal">ParameterRef</tt> may name
+another. A document that relies on one reading may find another
+parameter of the same name, in an enclosing SpaceSystem, under another.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.2, &quot;ParameterSet&quot;, p. 9: &quot;The
+sub-element ParameterRef inside of ParameterSet refers to a previously
+defined Parameter definition in another ParameterSet.&quot;</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterSetType</tt>'s <tt class="docutils literal">ParameterRef</tt> (lines 5503
+and 5505): &quot;Used to include a Parameter defined in another sub-system
+in this sub-system.&quot;</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.2, p. 9.</li>
+<li>XTCE 1.2 schema: the same, lines 5148 and 5150.</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.2, p. 10.</li>
+<li>XTCE 1.1 schema: the same, lines 2864 and 2866.</li>
+<li>660.1-G-2: 4.3.3.1, &quot;General&quot;, p. 4-121: &quot;A ParameterSet may also
+define a ParameterRef, which is used to import a Parameter defined in
+another SpaceSystem into this SpaceSystem ParameterSet.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-69">undefined 69 in the manual</a>.</p>
 </div>
 </div>
 </div>

@@ -4690,6 +4690,17 @@ hold before it.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
+<li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> with an <tt class="docutils literal">OutputSet</tt>
+is refused as unsupported: XTCE says its outputs &quot;may be used to set
+decoding quality parameters&quot;, which is the work of the system
+processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.</li>
+<li>A sequence entry's <tt class="docutils literal">TimeAssociation</tt> (on a <tt class="docutils literal">ParameterRefEntry</tt>,
+<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerRefEntry</tt>,
+<tt class="docutils literal">ContainerSegmentRefEntry</tt>, <tt class="docutils literal">StreamSegmentEntry</tt>,
+<tt class="docutils literal">IndirectParameterRefEntry</tt> or <tt class="docutils literal">ArrayParameterRefEntry</tt>) is
+ignored, without a warning: it says which time to tag the entry's
+values with, and time-tagging values is the work of the system
+processing the data. It moves no bits.</li>
 <li>The run-time codec doesn't run a packet that uses a context
 calibrator whose context isn't in the packet; decoding or encoding
 one fails with <tt class="docutils literal">Unsupported</tt>, and the mission's
@@ -4716,7 +4727,11 @@ container's <tt class="docutils literal">idlePattern</tt> is ignored too, as una
 zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
 <tt class="docutils literal">outputName</tt>, as an algorithm's outputs are named by their
 parameters, and a <tt class="docutils literal">PCMStream</tt>'s <tt class="docutils literal">bitRateInBPS</tt>, as streams only
-find frames.</dd>
+find frames. A float type's <tt class="docutils literal">sizeInBits</tt> and a string type's
+<tt class="docutils literal">characterWidth</tt> are ignored too: the schema calls each a hint about
+the size of the value to use internally, and the encoding gives the
+sizes in the packet (see Floats under Limitations: engineering values
+are 64-bit doubles).</dd>
 </dl>
 </div>
 </div>
@@ -5362,6 +5377,24 @@ differs from type to type. A string, binary data, an array or an
 aggregate is an issue, as is a <tt class="docutils literal">ValueOperand</tt> that isn't a decimal
 number (XTCE 1.1 made it a <tt class="docutils literal">double</tt>). A raw value, under
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, is the number encoded.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="69">
+<li><p id="reading-undefined-69"><strong>What a ParameterSet's ParameterRef includes</strong> (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).
+tcs-xtce rejects a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt>, in telemetry
+or in commanding. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:alias</span></tt> gives the
+parameter it names a second name, its own, in the SpaceSystem that
+holds the <tt class="docutils literal">ParameterRef</tt>: a reference there, or from a SpaceSystem
+within it, finds the parameter as it would one declared there, by the
+same rules (see <a class="reference internal" href="#reading-contradictory-29">reading-contradictory-29</a>). It is the same
+parameter, compiled once, where it is defined, not a copy. The
+reference is resolved as any parameter reference is; the name must be
+free there, so a parameter declared there or another <tt class="docutils literal">ParameterRef</tt>
+with the same name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is
+followed to the parameter at the end of the chain, and a chain that
+loops is refused, naming each link. One that names the parameter
+through an alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>)
+is not implemented, as its name isn't known until it is resolved.</p>
 </li>
 </ol>
 </div>
@@ -6962,6 +6995,17 @@ indices; where another value gives its size, as many as
 <td>A command's array entry with <tt class="docutils literal">lastEntryForThisArrayInstance</tt>
 true is rejected, as XTCE doesn't say what it means
 (<a class="reference external" href="xtce-issues.html#undefined-68">undefined 68</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> is rejected, as XTCE doesn't
+say how a name finds the parameter it includes (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">alias</tt></td>
+<td>The parameter is found under its own name in the <tt class="docutils literal">ParameterRef</tt>'s
+SpaceSystem too, as one declared there would be; it stays one
+parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>).</td>
 </tr>
 </tbody>
 </table>

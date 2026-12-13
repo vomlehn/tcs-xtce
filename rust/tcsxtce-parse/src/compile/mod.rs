@@ -500,6 +500,13 @@ pub struct Compiler<'a> {
     /// Each MetaCommandRef's key -> the meta-command it imports, chains of
     /// them followed.
     pub mc_imports: HashMap<Key, Key>,
+    /// The ParameterRefs of ParameterSets, in the order found, each with
+    /// its SpaceSystem's key.
+    pub param_set_refs: Vec<(Key, &'a x::ParameterRefType)>,
+    /// Under `--resolve-open parameter-set-ref:alias`, the name each
+    /// ParameterRef gives the parameter it includes in its SpaceSystem, as
+    /// a key -> the key of that parameter, chains of them followed.
+    pub param_imports: HashMap<Key, Key>,
     /// Each BlockMetaCommand with the name of a meta-command in its
     /// SpaceSystem, its own or one a MetaCommandRef gives: its key and
     /// where it starts, for `compile` to judge once the resolutions are
@@ -690,6 +697,8 @@ impl<'a> Compiler<'a> {
             blocks: Table::default(),
             mc_refs: Table::default(),
             mc_imports: HashMap::new(),
+            param_set_refs: Vec::new(),
+            param_imports: HashMap::new(),
             block_clashes: Vec::new(),
             warnings: Vec::new(),
             invalid: Vec::new(),
@@ -1108,16 +1117,23 @@ impl<'a> Compiler<'a> {
             }
             if let Some(ps) = ps {
                 for ch in &ps.items {
-                    if let x::ParameterSetChoice::Parameter(p) = ch {
-                        let key = names.unique(
-                            self,
-                            &path,
-                            "parameters",
-                            &p.name,
-                            p.at,
-                        )?;
-                        self.alias(&key, p.alias_set.as_ref());
-                        self.params.insert(key, (path.clone(), p));
+                    match ch {
+                        x::ParameterSetChoice::Parameter(p) => {
+                            let key = names.unique(
+                                self,
+                                &path,
+                                "parameters",
+                                &p.name,
+                                p.at,
+                            )?;
+                            self.alias(&key, p.alias_set.as_ref());
+                            self.params.insert(key, (path.clone(), p));
+                        }
+                        // Read once the resolutions are known, by
+                        // `import_parameters` (undefined 69).
+                        x::ParameterSetChoice::ParameterRef(r) => {
+                            self.param_set_refs.push((path.clone(), r));
+                        }
                     }
                 }
             }
@@ -1410,6 +1426,123 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Reads each ParameterRef of a ParameterSet, which XTCE says
+    /// includes "a Parameter defined in another sub-system in this
+    /// sub-system" without saying how a name finds it there (undefined
+    /// 69). `--resolve-open parameter-set-ref:reject`, the default,
+    /// refuses one; under `alias` it gives the parameter it names its own
+    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so
+    /// that a reference finds it there as it would one declared there.
+    /// The parameter stays one parameter, compiled where it is defined.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, under `reject`, for the first ParameterRef; under
+    /// `alias`, for a name that is no XTCE name, a name a parameter
+    /// declared in the SpaceSystem or another ParameterRef there has
+    /// already, or a reference that names no parameter. Unsupported, for
+    /// a reference through an alias's namespace, which gives no name
+    /// until it is resolved. Cycle, naming each link, if ParameterRefs
+    /// naming each other loop.
+    pub(super) fn import_parameters(&mut self) -> Result<()> {
+        let refs = self.param_set_refs.clone();
+        let Some((path, r)) = refs.first() else {
+            return Ok(());
+        };
+        let place = |path: &Key, r: &x::ParameterRefType| {
+            format!(
+                "ParameterRef {} in SpaceSystem {}",
+                repr(&r.parameter_ref),
+                qname(path)
+            )
+        };
+        if self.resolve.is("parameter-set-ref", "reject") {
+            return crate::resolve::rejected(
+                "parameter-set-ref",
+                &place(path, r),
+                "it includes a parameter defined in another SpaceSystem, \
+                 and XTCE doesn't say how a name finds the parameter there \
+                 (undefined 69)",
+            )
+            .map_err(|e| self.locate(e, path, r.at));
+        }
+        // The name each gives -> its SpaceSystem, reference and place.
+        let mut named: Table<(Key, &'a str, Pos)> = Table::default();
+        for (path, r) in &refs {
+            let where_ = place(path, r);
+            let name = r.parameter_ref.trim().rsplit('/').next().unwrap_or("");
+            if name.contains(':') {
+                return unsupported(format!(
+                    "{where_}: it names the parameter through an alias's \
+                     namespace, but the parameter is included under its own \
+                     name, which isn't known until the reference is \
+                     resolved: name the parameter by its name"
+                ))
+                .map_err(|e| self.locate(e, path, r.at));
+            }
+            check_name(name, &where_)
+                .map_err(|e| self.locate(e, path, r.at))?;
+            let key = child(path, name);
+            let first = match (self.params.get(&key), named.get(&key)) {
+                (Some((_, p)), _) => {
+                    Some((p.at, "a parameter of that name is declared"))
+                }
+                (None, Some((_, _, at))) => Some((
+                    *at,
+                    "another ParameterRef includes one of that name",
+                )),
+                (None, None) => None,
+            };
+            if let Some((at, what)) = first {
+                let doc = self.doc_of(path);
+                return Err(self.duplicate(
+                    (doc, at),
+                    (doc, r.at),
+                    &format!(
+                        "{where_}: it includes a parameter named {} in \
+                         SpaceSystem {}, where {what}: rename one of them, \
+                         or leave out the ParameterRef",
+                        repr(name),
+                        qname(path)
+                    ),
+                ));
+            }
+            named.insert(key, (path.clone(), r.parameter_ref.as_str(), r.at));
+        }
+        for key in named.keys().to_vec() {
+            let mut chain = vec![key.clone()];
+            let mut cur = key.clone();
+            let target = loop {
+                let (path, r, at) = named.get(&cur).unwrap().clone();
+                let has =
+                    |k: &[String]| self.params.contains(k) || named.contains(k);
+                let next = self
+                    .resolve(r, &path, &has, "parameter")
+                    .map_err(|e| self.locate(e, &path, at))?;
+                if !named.contains(&next) {
+                    break next;
+                }
+                if chain.contains(&next) {
+                    chain.push(next);
+                    let links: Vec<String> =
+                        chain.iter().map(|k| qname(k)).collect();
+                    return Err(self.cycle(
+                        &path,
+                        at,
+                        &format!(
+                            "ParameterRef loop: {}",
+                            links.join(" names ")
+                        ),
+                    ));
+                }
+                chain.push(next.clone());
+                cur = next;
+            };
+            self.param_imports.insert(key, target);
+        }
+        Ok(())
+    }
+
     /// Records the aliases an item has, under the SpaceSystem it is in.
     ///
     /// # Arguments
@@ -1576,6 +1709,31 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Resolves a reference to a parameter, finding a parameter that a
+    /// ParameterRef includes in a SpaceSystem as though it were declared
+    /// there (see [`Compiler::import_parameters`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_` - The reference, naming a whole parameter.
+    /// * `cur`  - The key of the SpaceSystem it is written in.
+    ///
+    /// # Returns
+    ///
+    /// The key of the parameter, where it is declared.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it names no parameter, or what [`Compiler::resolve`]
+    /// refuses.
+    pub fn resolve_param(&self, ref_: &str, cur: &[String]) -> Result<Key> {
+        let has = |k: &[String]| {
+            self.params.contains(k) || self.param_imports.contains_key(k)
+        };
+        let key = self.resolve(ref_, cur, &has, "parameter")?;
+        Ok(self.param_imports.get(&key).cloned().unwrap_or(key))
+    }
+
     /// Resolves a reference to a parameter, or to a member or element of
     /// one. A path that names no parameter but would name a member of one
     /// with `/` before its name, as Yamcs allows, is refused as a Yamcs
@@ -1600,8 +1758,7 @@ impl<'a> Compiler<'a> {
         cur: &[String],
     ) -> Result<(Key, Vec<crate::model::Step>)> {
         let (base, members) = types::member_path(ref_)?;
-        let params = |k: &[String]| self.params.contains(k);
-        match self.resolve(&base, cur, &params, "parameter") {
+        match self.resolve_param(&base, cur) {
             Ok(k) => Ok((k, members)),
             Err(e) => {
                 self.refuse_slash_member(ref_, cur)?;
@@ -1632,7 +1789,6 @@ impl<'a> Compiler<'a> {
         if !members.is_empty() {
             return Ok(());
         }
-        let params = |k: &[String]| self.params.contains(k);
         let parts: Vec<&str> = base.split('/').collect();
         for i in (1..parts.len()).rev() {
             let head = parts[..i].join("/");
@@ -1642,7 +1798,7 @@ impl<'a> Compiler<'a> {
             {
                 continue;
             }
-            if self.resolve(&head, cur, &params, "parameter").is_ok() {
+            if self.resolve_param(&head, cur).is_ok() {
                 return unsupported(format!(
                     "parameter reference {} in {}, a member named after /, \
                      {YAMCS_EXTENSION}; name it as {}",

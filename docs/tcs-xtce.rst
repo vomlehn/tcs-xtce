@@ -4383,6 +4383,17 @@ Not a codec's work
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
+   * A ``CustomStream``'s ``DecodingAlgorithm`` with an ``OutputSet``
+     is refused as unsupported: XTCE says its outputs "may be used to set
+     decoding quality parameters", which is the work of the system
+     processing the data. Leave the ``OutputSet`` out.
+   * A sequence entry's ``TimeAssociation`` (on a ``ParameterRefEntry``,
+     ``ParameterSegmentRefEntry``, ``ContainerRefEntry``,
+     ``ContainerSegmentRefEntry``, ``StreamSegmentEntry``,
+     ``IndirectParameterRefEntry`` or ``ArrayParameterRefEntry``) is
+     ignored, without a warning: it says which time to tag the entry's
+     values with, and time-tagging values is the work of the system
+     processing the data. It moves no bits.
    * The run-time codec doesn't run a packet that uses a context
      calibrator whose context isn't in the packet; decoding or encoding
      one fails with ``Unsupported``, and the mission's
@@ -4410,7 +4421,11 @@ Ignored, without a warning
    zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames.
+   find frames. A float type's ``sizeInBits`` and a string type's
+   ``characterWidth`` are ignored too: the schema calls each a hint about
+   the size of the value to use internally, and the encoding gives the
+   sizes in the packet (see Floats under Limitations: engineering values
+   are 64-bit doubles).
 
 Known limitations
 -----------------
@@ -5118,6 +5133,24 @@ Alarms, algorithms and names
     aggregate is an issue, as is a ``ValueOperand`` that isn't a decimal
     number (XTCE 1.1 made it a ``double``). A raw value, under
     ``useCalibratedValue="false"``, is the number encoded.
+
+69. .. _reading-undefined-69:
+
+    **What a ParameterSet's ParameterRef includes** (`undefined 69`_).
+    tcs-xtce rejects a ``ParameterSet``'s ``ParameterRef``, in telemetry
+    or in commanding. ``--resolve-open parameter-set-ref:alias`` gives the
+    parameter it names a second name, its own, in the SpaceSystem that
+    holds the ``ParameterRef``: a reference there, or from a SpaceSystem
+    within it, finds the parameter as it would one declared there, by the
+    same rules (see `reading-contradictory-29`_). It is the same
+    parameter, compiled once, where it is defined, not a copy. The
+    reference is resolved as any parameter reference is; the name must be
+    free there, so a parameter declared there or another ``ParameterRef``
+    with the same name is an issue; a ``ParameterRef`` naming another is
+    followed to the parameter at the end of the chain, and a chain that
+    loops is refused, naming each link. One that names the parameter
+    through an alias's namespace (``--resolve-open alias-refs:namespace``)
+    is not implemented, as its name isn't known until it is resolved.
 
 Incomplete
 ----------
@@ -5900,6 +5933,7 @@ Alarms, algorithms and names
 .. _undefined 64: xtce-issues.html#undefined-64
 .. _undefined 66: xtce-issues.html#undefined-66
 .. _undefined 68: xtce-issues.html#undefined-68
+.. _undefined 69: xtce-issues.html#undefined-69
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
@@ -6806,6 +6840,15 @@ The issues, each with its resolutions, the default first:
      - A command's array entry with ``lastEntryForThisArrayInstance``
        true is rejected, as XTCE doesn't say what it means
        (`undefined 68`_).
+   * - ``parameter-set-ref``
+     - ``reject``
+     - A ``ParameterSet``'s ``ParameterRef`` is rejected, as XTCE doesn't
+       say how a name finds the parameter it includes (`undefined 69`_).
+   * -
+     - ``alias``
+     - The parameter is found under its own name in the ``ParameterRef``'s
+       SpaceSystem too, as one declared there would be; it stays one
+       parameter (see `reading-undefined-69`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
