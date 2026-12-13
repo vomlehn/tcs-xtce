@@ -1,27 +1,48 @@
 //! Integers of more than 64 bits, up to tcs-xtce's limit of 128. The
-//! runtime reads and writes them as integers of a width fixed when the
-//! program is compiled, as the code generated for a mission does; the
-//! interpreter runs the runtime's helpers at 128 bits, the bits beyond a
-//! field's own ignored, and holds the values as [`WideInt`]s, of a width
-//! that holds them all, so that nothing is allocated for them.
+//! runtime reads and writes them as `u128`s and `i128`s, as the code
+//! generated for a mission does, and the interpreter holds the values as
+//! [`WideInt`]s, which hold both, so that nothing is allocated for them.
 
 use std::cmp::Ordering;
 
-use crate::packet::bnum::cast::CastFrom;
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, IntEncoding, PacketError,
 };
 use num_bigint::{BigInt, Sign};
 
-/// The bytes of a [`WideInt`].
-const WIDE: usize = MAX_BYTES + 8;
+/// The bytes of a [`WideInt`]'s two's complement, from
+/// [`WideInt::to_le_bytes`].
+pub const WIDE_BYTES: usize = 24;
 
-/// An integer of more than 64 bits, as the codec holds it: two's
-/// complement, in more bytes than `MAX_BYTES`, so that it holds every
-/// signed and unsigned integer of up to `8 * MAX_BYTES` bits.
-pub type WideInt = pk::Int<WIDE>;
+/// An integer of more than 64 bits, as the codec holds it: every value of
+/// an `i128` and of a `u128`, as a 192-bit two's complement integer of a
+/// high word and a low one. Its derived order compares the high word,
+/// signed, and then the low one, unsigned, which is how two's complement
+/// integers order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WideInt {
+    /// The top 64 bits: 0 or -1, the low word's sign extended, for every
+    /// value the codec holds.
+    hi: i64,
+    /// The low 128 bits.
+    lo: u128,
+}
 
-/// Gives an integer as a wide one.
+impl WideInt {
+    /// Gives the integer's two's complement bytes.
+    ///
+    /// # Returns
+    ///
+    /// Its [`WIDE_BYTES`] bytes, least significant first.
+    pub fn to_le_bytes(&self) -> [u8; WIDE_BYTES] {
+        let mut out = [0u8; WIDE_BYTES];
+        out[..16].copy_from_slice(&self.lo.to_le_bytes());
+        out[16..].copy_from_slice(&self.hi.to_le_bytes());
+        out
+    }
+}
+
+/// Gives a signed integer as a wide one.
 ///
 /// # Arguments
 ///
@@ -31,7 +52,23 @@ pub type WideInt = pk::Int<WIDE>;
 ///
 /// It.
 pub fn from_i128(x: i128) -> WideInt {
-    WideInt::cast_from(x)
+    WideInt {
+        hi: if x < 0 { -1 } else { 0 },
+        lo: x as u128,
+    }
+}
+
+/// Gives an unsigned integer as a wide one.
+///
+/// # Arguments
+///
+/// * `x` - The integer.
+///
+/// # Returns
+///
+/// It.
+pub fn from_u128(x: u128) -> WideInt {
+    WideInt { hi: 0, lo: x }
 }
 
 /// Gives a wide integer as an `i128`.
@@ -44,8 +81,21 @@ pub fn from_i128(x: i128) -> WideInt {
 ///
 /// It, or `None` if an `i128` doesn't hold it.
 pub fn to_i128(w: &WideInt) -> Option<i128> {
-    let x = i128::cast_from(*w);
+    let x = w.lo as i128;
     (from_i128(x) == *w).then_some(x)
+}
+
+/// Gives a wide integer as a `u128`.
+///
+/// # Arguments
+///
+/// * `w` - The integer.
+///
+/// # Returns
+///
+/// It, or `None` if a `u128` doesn't hold it.
+pub fn to_u128(w: &WideInt) -> Option<u128> {
+    (w.hi == 0).then_some(w.lo)
 }
 
 /// Gives a wide integer as an `i64`.
@@ -71,7 +121,7 @@ pub fn to_i64(w: &WideInt) -> Option<i64> {
 ///
 /// It, or `None` if a `u64` doesn't hold it.
 pub fn to_u64(w: &WideInt) -> Option<u64> {
-    to_i128(w).and_then(|x| u64::try_from(x).ok())
+    to_u128(w).and_then(|x| u64::try_from(x).ok())
 }
 
 /// Gives a wide integer as a float.
@@ -82,9 +132,19 @@ pub fn to_u64(w: &WideInt) -> Option<u64> {
 ///
 /// # Returns
 ///
-/// The nearest float.
+/// The nearest float, ties to even.
 pub fn to_f64(w: &WideInt) -> f64 {
-    f64::cast_from(*w)
+    if let Some(x) = to_i128(w) {
+        x as f64
+    } else if w.hi >= 0 {
+        w.lo as f64
+    } else if w.lo == 0 {
+        // -2^128, the least the two words hold with a high word of -1.
+        -(2f64.powi(128))
+    } else {
+        // Its magnitude, 2^128 - lo, rounded once.
+        -(w.lo.wrapping_neg() as f64)
+    }
 }
 
 /// Gives a document's integer as a wide one, without allocating.
@@ -95,18 +155,12 @@ pub fn to_f64(w: &WideInt) -> f64 {
 ///
 /// # Returns
 ///
-/// It, or `None` if a [`WideInt`] doesn't hold it.
+/// It, or `None` if neither an `i128` nor a `u128` holds it.
 pub fn from_big(b: &BigInt) -> Option<WideInt> {
-    let mut bytes = [0u8; WIDE];
-    for (i, d) in b.iter_u64_digits().enumerate() {
-        let at = bytes.get_mut(8 * i..8 * i + 8)?;
-        at.copy_from_slice(&d.to_le_bytes());
+    if let Ok(x) = i128::try_from(b) {
+        return Some(from_i128(x));
     }
-    if bytes[WIDE - 1] & 0x80 != 0 {
-        return None;
-    }
-    let m = WideInt::from_le_bytes(bytes);
-    Some(if b.sign() == Sign::Minus { -m } else { m })
+    u128::try_from(b).ok().map(from_u128)
 }
 
 /// Gives an integer of two's complement, least significant byte first,
@@ -118,22 +172,23 @@ pub fn from_big(b: &BigInt) -> Option<WideInt> {
 ///
 /// # Returns
 ///
-/// It, or `None` if a [`WideInt`] doesn't hold it.
+/// It, or `None` if neither an `i128` nor a `u128` holds it.
 pub fn from_le_bytes(b: &[u8]) -> Option<WideInt> {
     let negative = b.last().is_some_and(|x| x & 0x80 != 0);
     let fill = if negative { 0xff } else { 0 };
-    if b.len() > WIDE {
-        // What doesn't fit must be the sign's.
-        if b[WIDE..].iter().any(|&x| x != fill)
-            || (b[WIDE - 1] & 0x80 != 0) != negative
-        {
-            return None;
-        }
+    // Past 16 bytes, everything must be the sign's.
+    if b.len() > 16 && b[16..].iter().any(|&x| x != fill) {
+        return None;
     }
-    let mut out = [fill; WIDE];
-    let n = b.len().min(WIDE);
-    out[..n].copy_from_slice(&b[..n]);
-    Some(WideInt::from_le_bytes(out))
+    let mut lo = [fill; 16];
+    let n = b.len().min(16);
+    lo[..n].copy_from_slice(&b[..n]);
+    let lo = u128::from_le_bytes(lo);
+    if !negative {
+        return Some(from_u128(lo));
+    }
+    // A negative value an i128 holds has its top bit set.
+    (lo >> 127 != 0).then(|| from_i128(lo as i128))
 }
 
 /// Gives a wide integer as a `BigInt`, which allocates.
@@ -172,18 +227,9 @@ pub fn cmp_big(w: &WideInt, b: &BigInt) -> Ordering {
 /// The name the interpreter gives the runtime's helpers for a field.
 const F: &str = "field";
 
-/// The most bytes a wide integer may take: tcs-xtce's limit of 128
-/// bits (`MAX_INT_BITS`), which the parser holds documents to.
+/// The most bytes a wide field may take: tcs-xtce's limit of 128 bits
+/// (`MAX_INT_BITS`), which the parser holds documents to.
 pub const MAX_BYTES: usize = 16;
-
-/// Runs a function generic over a width in bytes at the width the
-/// runtime's helpers run at for every wide field, [`MAX_BYTES`], which
-/// holds every integer encoding the parser accepts.
-macro_rules! at_width {
-    ($f:ident, $($a:expr),*) => {
-        $f::<MAX_BYTES>($($a),*)
-    };
-}
 
 /// How a wide integer is encoded.
 #[derive(Debug, Clone, Copy)]
@@ -202,41 +248,31 @@ pub struct Wide<'a> {
     pub signed: bool,
 }
 
-/// Gives the bytes of an integer in `N` bytes, least significant first.
+/// Gives a wide integer as the value an encoding is written from.
 ///
 /// # Arguments
 ///
 /// * `v`      - The integer.
-/// * `signed` - Whether it is held as two's complement.
+/// * `signed` - Whether the encoding's value is signed.
 ///
 /// # Returns
 ///
-/// The bytes.
+/// It as a signed value, or else as an unsigned one.
 ///
 /// # Errors
 ///
-/// OutOfRange, if it doesn't fit, or is negative and not signed.
-fn le_bytes<const N: usize>(v: &WideInt, signed: bool) -> pk::Result<[u8; N]> {
+/// OutOfRange, if neither holds it: past an `i128` when signed, or
+/// negative when not.
+fn value_of(v: &WideInt, signed: bool) -> pk::Result<Result<i128, u128>> {
     let bad = PacketError::OutOfRange { field: F };
-    let b = v.to_le_bytes();
-    let negative = b[WIDE - 1] & 0x80 != 0;
-    if negative && !signed {
-        return Err(bad);
+    if signed {
+        to_i128(v).map(Ok).ok_or(bad)
+    } else {
+        to_u128(v).map(Err).ok_or(bad)
     }
-    let fill = if negative { 0xff } else { 0 };
-    // What the N bytes don't hold must be the sign's.
-    if b[N..].iter().any(|&x| x != fill) {
-        return Err(bad);
-    }
-    if signed && (b[N - 1] & 0x80 != 0) != negative {
-        return Err(bad);
-    }
-    let mut out = [0u8; N];
-    out.copy_from_slice(&b[..N]);
-    Ok(out)
 }
 
-/// Reads a wide integer in `N` bytes.
+/// Reads a raw field of more than 64 bits, decoding any BCD.
 ///
 /// # Arguments
 ///
@@ -245,52 +281,35 @@ fn le_bytes<const N: usize>(v: &WideInt, signed: bool) -> pk::Result<[u8; N]> {
 ///
 /// # Returns
 ///
-/// The value.
+/// The raw field, or the BCD's value.
 ///
 /// # Errors
 ///
 /// The runtime's.
-fn read_n<const N: usize>(
-    r: &mut BitReader<'_>,
-    e: Wide,
-) -> pk::Result<WideInt> {
-    let mut x = r.wide::<N>(e.bits, e.lsb, e.order, F)?;
-    if let Some(packed) = e.bcd {
-        x = pk::wide_bcd_decode(x, e.bits, packed, F)?;
-    }
-    if e.signed {
-        let v = pk::wide_to_signed(x, e.bits, e.enc);
-        Ok(WideInt::cast_from(v))
-    } else {
-        Ok(WideInt::cast_from(x))
+fn read_raw(r: &mut BitReader<'_>, e: Wide) -> pk::Result<u128> {
+    let x = r.wide(e.bits, e.lsb, e.order, F)?;
+    match e.bcd {
+        Some(packed) => pk::wide_bcd_decode(x, e.bits, packed, F),
+        None => Ok(x),
     }
 }
 
-/// Writes a wide integer in `N` bytes.
+/// Writes a raw field of more than 64 bits, encoding it as BCD first if
+/// it is.
 ///
 /// # Arguments
 ///
-/// * `w` - The writer.
-/// * `e` - How it is encoded.
-/// * `v` - The value.
+/// * `w`   - The writer.
+/// * `e`   - How it is encoded.
+/// * `raw` - The raw field, or the BCD's value.
 ///
 /// # Errors
 ///
-/// OutOfRange, if the encoding can't hold it.
-fn write_n<const N: usize>(
-    w: &mut BitWriter<'_>,
-    e: Wide,
-    v: &WideInt,
-) -> pk::Result<()> {
-    let raw = if let Some(packed) = e.bcd {
-        let u = pk::Uint::<N>::from_le_bytes(le_bytes::<N>(v, false)?);
-        pk::wide_bcd_encode(u, e.bits, packed, F)?
-    } else if e.signed {
-        let s = pk::Int::<N>::from_le_bytes(le_bytes::<N>(v, true)?);
-        pk::wide_from_signed(s, e.bits, e.enc, F)?
-    } else {
-        let u = pk::Uint::<N>::from_le_bytes(le_bytes::<N>(v, false)?);
-        pk::wide_from_unsigned(u, e.bits, F)?
+/// The runtime's.
+fn write_raw(w: &mut BitWriter<'_>, e: Wide, raw: u128) -> pk::Result<()> {
+    let raw = match e.bcd {
+        Some(packed) => pk::wide_bcd_encode(raw, e.bits, packed, F)?,
+        None => raw,
     };
     w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
     Ok(())
@@ -311,7 +330,12 @@ fn write_n<const N: usize>(
 ///
 /// The runtime's.
 pub fn read(r: &mut BitReader<'_>, e: Wide) -> pk::Result<WideInt> {
-    at_width!(read_n, r, e)
+    let x = read_raw(r, e)?;
+    Ok(if e.signed {
+        from_i128(pk::wide_to_signed(x, e.bits, e.enc))
+    } else {
+        from_u128(x)
+    })
 }
 
 /// Writes a wide integer.
@@ -326,65 +350,16 @@ pub fn read(r: &mut BitReader<'_>, e: Wide) -> pk::Result<WideInt> {
 ///
 /// OutOfRange, if the encoding can't hold it.
 pub fn write(w: &mut BitWriter<'_>, e: Wide, v: &WideInt) -> pk::Result<()> {
-    at_width!(write_n, w, e, v)
+    let raw = match value_of(v, e.signed && e.bcd.is_none())? {
+        Ok(s) => pk::wide_from_signed(s, e.bits, e.enc, F)?,
+        Err(u) if e.bcd.is_some() => u,
+        Err(u) => pk::wide_from_unsigned(u, e.bits, F)?,
+    };
+    write_raw(w, e, raw)
 }
 
-/// Reads the raw integer encoding of a float, or of a calibrated
-/// integer, of more than 64 bits as a float, in `N` bytes.
-///
-/// # Arguments
-///
-/// * `r` - The reader.
-/// * `e` - How it is encoded.
-///
-/// # Returns
-///
-/// The raw value as a float.
-///
-/// # Errors
-///
-/// The runtime's.
-fn read_f64_n<const N: usize>(
-    r: &mut BitReader<'_>,
-    e: Wide,
-) -> pk::Result<f64> {
-    let mut x = r.wide::<N>(e.bits, e.lsb, e.order, F)?;
-    if let Some(packed) = e.bcd {
-        x = pk::wide_bcd_decode(x, e.bits, packed, F)?;
-    }
-    Ok(pk::wide_int_to_f64(x, e.bits, e.enc))
-}
-
-/// Writes a float, rounded, as the raw integer encoding of more than 64
-/// bits of a float or calibrated integer, in `N` bytes.
-///
-/// # Arguments
-///
-/// * `w`    - The writer.
-/// * `e`    - How it is encoded.
-/// * `y`    - The value, after any inverse calibrator.
-/// * `mode` - How it is rounded.
-///
-/// # Errors
-///
-/// OutOfRange, if the encoding can't hold the rounded value.
-fn write_f64_n<const N: usize>(
-    w: &mut BitWriter<'_>,
-    e: Wide,
-    y: f64,
-    mode: pk::Rounding,
-) -> pk::Result<()> {
-    let mut raw = pk::f64_to_wide::<N>(y, e.bits, e.enc, F, mode)?;
-    if let Some(packed) = e.bcd {
-        raw = pk::wide_bcd_encode(raw, e.bits, packed, F)?;
-    }
-    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
-    Ok(())
-}
-
-/// Gives the raw value that writing a float, rounded, as the raw integer
-/// encoding of more than 64 bits of a float or calibrated integer holds,
-/// working in `N` bytes.
+/// Gives the raw value of more than 64 bits that a float is written as,
+/// rounded, for a float or calibrated integer.
 ///
 /// # Arguments
 ///
@@ -394,42 +369,18 @@ fn write_f64_n<const N: usize>(
 ///
 /// # Returns
 ///
-/// The raw value, before any BCD encoding.
-///
-/// # Errors
-///
-/// OutOfRange, if the encoding can't hold the rounded value.
-fn raw_of_f64_n<const N: usize>(
-    e: Wide,
-    y: f64,
-    mode: pk::Rounding,
-) -> pk::Result<WideInt> {
-    let raw = pk::f64_to_wide::<N>(y, e.bits, e.enc, F, mode)?;
-    Ok(if e.signed {
-        WideInt::cast_from(pk::wide_to_signed(raw, e.bits, e.enc))
-    } else {
-        WideInt::cast_from(raw)
-    })
-}
-
-/// Gives the raw value that writing a float, rounded, as the raw integer
-/// encoding of more than 64 bits of a float or calibrated integer holds.
-///
-/// # Arguments
-///
-/// * `e`    - How it is encoded.
-/// * `y`    - The value, after any inverse calibrator.
-/// * `mode` - How it is rounded.
-///
-/// # Returns
-///
-/// The raw value, before any BCD encoding.
+/// The raw value, signed when the encoding is.
 ///
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold the rounded value.
 pub fn raw_of_f64(e: Wide, y: f64, mode: pk::Rounding) -> pk::Result<WideInt> {
-    at_width!(raw_of_f64_n, e, y, mode)
+    let raw = pk::f64_to_wide(y, e.bits, e.enc, F, mode)?;
+    Ok(if e.signed {
+        from_i128(pk::wide_to_signed(raw, e.bits, e.enc))
+    } else {
+        from_u128(raw)
+    })
 }
 
 /// Reads the raw integer encoding of more than 64 bits of a float or
@@ -448,7 +399,8 @@ pub fn raw_of_f64(e: Wide, y: f64, mode: pk::Rounding) -> pk::Result<WideInt> {
 ///
 /// The runtime's.
 pub fn read_f64(r: &mut BitReader<'_>, e: Wide) -> pk::Result<f64> {
-    at_width!(read_f64_n, r, e)
+    let x = read_raw(r, e)?;
+    Ok(pk::wide_int_to_f64(x, e.bits, e.enc))
 }
 
 /// Writes a float, rounded, as the raw integer encoding of more than 64
@@ -470,5 +422,6 @@ pub fn write_f64(
     y: f64,
     mode: pk::Rounding,
 ) -> pk::Result<()> {
-    at_width!(write_f64_n, w, e, y, mode)
+    let raw = pk::f64_to_wide(y, e.bits, e.enc, F, mode)?;
+    write_raw(w, e, raw)
 }

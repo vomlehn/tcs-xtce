@@ -2313,7 +2313,10 @@ fn datum<'a>(
             Ok(i) => Ok(Datum::Int(i)),
             Err(b) => {
                 *wide = Some(xd::from_le_bytes(&b).ok_or_else(|| {
-                    SetError::new_err("an integer too wide for the codec")
+                    SetError::new_err(
+                        "an integer that neither an i128 nor a u128 holds: \
+                         tcs-xtce's integers are at most 128 bits",
+                    )
                 })?);
                 Ok(Datum::Big(wide.as_ref().unwrap()))
             }

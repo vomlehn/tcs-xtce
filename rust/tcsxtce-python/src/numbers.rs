@@ -7,31 +7,29 @@ use pyo3::types::{PyBytes, PyDict, PyFloat, PyInt};
 use pyo3::IntoPyObjectExt;
 
 use tcsxtce::packet as pk;
-use tcsxtce::packet::{Int, IntEncoding, Rounding, Uint};
+use tcsxtce::packet::{IntEncoding, Rounding};
 
 use crate::{raise, OrRaise, F};
 
-/// Runs code with `$n` a number of bytes that the runtime's wide
-/// integers come in, enough for `$bits` bits and `$extra` more: 16, or
-/// 32 for a value that needs a bit past an encoding's 128. An encoding
-/// of more than 128 bits, tcs-xtce's limit, raises `OverflowError`.
-macro_rules! wide {
-    ($bits:expr, $extra:expr, $n:ident => $body:expr) => {
-        if $bits > 128 {
-            Err(PyOverflowError::new_err(format!(
-                "an integer encoding of {} bits; tcs-xtce holds integers \
-                 of at most 128 bits, a limitation of its own (see \
-                 Limitations in its manual)",
-                $bits
-            )))
-        } else if bytes_for($bits + $extra) <= 16 {
-            const $n: usize = 16;
-            $body
-        } else {
-            const $n: usize = 32;
-            $body
-        }
-    };
+/// Checks that an integer encoding is within tcs-xtce's limit of 128
+/// bits.
+///
+/// # Arguments
+///
+/// * `bits` - The encoding's bits.
+///
+/// # Errors
+///
+/// `OverflowError` for more than 128 bits.
+fn check_wide(bits: u32) -> PyResult<()> {
+    if bits > pk::MAX_INT_BITS {
+        return Err(PyOverflowError::new_err(format!(
+            "an integer encoding of {bits} bits; tcs-xtce holds integers of \
+             at most 128 bits, a limitation of its own (see Limitations in \
+             its manual)"
+        )));
+    }
+    Ok(())
 }
 
 /// Gives the bytes that hold a number of bits.
@@ -124,98 +122,6 @@ pub(crate) fn int_from_le<'py>(
         (PyBytes::new(py, b), "little"),
         Some(&signed_kw(py, signed)?),
     )
-}
-
-/// Gives the bytes of an array of `N`, the rest zero.
-///
-/// # Arguments
-///
-/// * `b` - The bytes, at most `N`.
-///
-/// # Returns
-///
-/// The array.
-fn array<const N: usize>(b: &[u8]) -> [u8; N] {
-    let mut a = [0u8; N];
-    let n = b.len().min(N);
-    a[..n].copy_from_slice(&b[..n]);
-    a
-}
-
-/// Gives a Python integer as a wide unsigned integer.
-///
-/// # Arguments
-///
-/// * `v` - The integer.
-///
-/// # Returns
-///
-/// It, or `None` if it is negative or too large.
-///
-/// # Errors
-///
-/// `TypeError` if `v` isn't an integer.
-fn uint_of<const N: usize>(v: &Bound<'_, PyAny>) -> PyResult<Option<Uint<N>>> {
-    Ok(le_bytes(v, N, false)?.map(|b| Uint::<N>::from_le_bytes(array(&b))))
-}
-
-/// Gives a Python integer as a wide signed integer.
-///
-/// # Arguments
-///
-/// * `v` - The integer.
-///
-/// # Returns
-///
-/// It, or `None` if it is too large.
-///
-/// # Errors
-///
-/// `TypeError` if `v` isn't an integer.
-fn int_of<const N: usize>(v: &Bound<'_, PyAny>) -> PyResult<Option<Int<N>>> {
-    Ok(le_bytes(v, N, true)?.map(|b| Int::<N>::from_le_bytes(array(&b))))
-}
-
-/// Makes a Python integer of a wide unsigned one.
-///
-/// # Arguments
-///
-/// * `py` - The Python interpreter.
-/// * `v`  - The integer.
-///
-/// # Returns
-///
-/// The Python integer.
-///
-/// # Errors
-///
-/// Fails if Python can't make it.
-fn py_uint<'py, const N: usize>(
-    py: Python<'py>,
-    v: Uint<N>,
-) -> PyResult<Bound<'py, PyAny>> {
-    int_from_le(py, &v.to_le_bytes(), false)
-}
-
-/// Makes a Python integer of a wide signed one.
-///
-/// # Arguments
-///
-/// * `py` - The Python interpreter.
-/// * `v`  - The integer.
-///
-/// # Returns
-///
-/// The Python integer.
-///
-/// # Errors
-///
-/// Fails if Python can't make it.
-fn py_int<'py, const N: usize>(
-    py: Python<'py>,
-    v: Int<N>,
-) -> PyResult<Bound<'py, PyAny>> {
-    int_from_le(py, &v.to_le_bytes(), true)
 }
 
 /// Makes a Python object of a Rust value.
@@ -423,10 +329,8 @@ fn to_signed<'py>(
     if bits <= 64 {
         return py_of(py, pk::to_signed(low_u64(raw, bits)?, bits, enc));
     }
-    wide!(bits, 0, N => {
-        let r = Uint::<N>::from_le_bytes(array(&low_bits(raw, bits)?));
-        py_int(py, pk::wide_to_signed(r, bits, enc))
-    })
+    check_wide(bits)?;
+    py_of(py, pk::wide_to_signed(low_u128(raw, bits)?, bits, enc))
 }
 
 /// Converts a value to its raw field, checking that it fits.
@@ -464,12 +368,11 @@ fn from_signed<'py>(
         };
         return py_of(py, pk::from_signed(x, bits, enc, F).or_raise(field)?);
     }
-    wide!(bits, 1, N => {
-        let Some(x) = int_of::<N>(&v)? else {
-            return Err(raise("OutOfRange", field));
-        };
-        py_uint(py, pk::wide_from_signed(x, bits, enc, F).or_raise(field)?)
-    })
+    check_wide(bits)?;
+    let Ok(x) = v.extract::<i128>() else {
+        return Err(raise("OutOfRange", field));
+    };
+    py_of(py, pk::wide_from_signed(x, bits, enc, F).or_raise(field)?)
 }
 
 /// Checks that an unsigned field holds a value.
@@ -524,12 +427,11 @@ fn from_unsigned_int<'py>(
         };
         return py_of(py, pk::from_unsigned(x, bits, F).or_raise(field)?);
     }
-    wide!(bits, 0, N => {
-        let Some(x) = uint_of::<N>(v)? else {
-            return Err(raise("OutOfRange", field));
-        };
-        py_uint(py, pk::wide_from_unsigned(x, bits, F).or_raise(field)?)
-    })
+    check_wide(bits)?;
+    let Ok(x) = v.extract::<u128>() else {
+        return Err(raise("OutOfRange", field));
+    };
+    py_of(py, pk::wide_from_unsigned(x, bits, F).or_raise(field)?)
 }
 
 /// Gives an integer as a double, as the runtime converts it.
@@ -556,21 +458,25 @@ pub(crate) fn int_float(v: &Bound<'_, PyAny>) -> PyResult<f64> {
     if !v.is_instance_of::<PyInt>() {
         return v.extract::<f64>();
     }
-    let bits: u32 = v.call_method0("bit_length")?.extract()?;
-    if bits > 8000 {
-        let neg = v.lt(0u8)?;
-        return Ok(if neg {
-            f64::NEG_INFINITY
-        } else {
-            f64::INFINITY
-        });
+    if let Ok(x) = v.extract::<i128>() {
+        return Ok(x as f64);
     }
-    wide!(bits, 1, N => {
-        let x = int_of::<N>(v)?.ok_or_else(|| {
-            PyOverflowError::new_err("an integer too large")
-        })?;
-        Ok(pk::wide_f64(x))
-    })
+    if let Ok(x) = v.extract::<u128>() {
+        return Ok(x as f64);
+    }
+    // Wider still: Python's float() rounds it the same way, to the
+    // nearest, ties to even, and raises past the largest double.
+    match v.call_method0("__float__") {
+        Ok(x) => x.extract::<f64>(),
+        Err(e) if e.is_instance_of::<PyOverflowError>(v.py()) => {
+            Ok(if v.lt(0u8)? {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            })
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Gives a raw field's value as a double.
@@ -594,10 +500,8 @@ fn int_to_float(raw: &Bound<'_, PyAny>, bits: u32, enc: &str) -> PyResult<f64> {
     if bits <= 64 {
         return Ok(pk::int_to_f64(low_u64(raw, bits)?, bits, enc));
     }
-    wide!(bits, 0, N => {
-        let r = Uint::<N>::from_le_bytes(array(&low_bits(raw, bits)?));
-        Ok(pk::wide_int_to_f64(r, bits, enc))
-    })
+    check_wide(bits)?;
+    Ok(pk::wide_int_to_f64(low_u128(raw, bits)?, bits, enc))
 }
 
 /// Decodes a BCD field.
@@ -628,10 +532,9 @@ fn bcd_decode<'py>(
         let v = pk::bcd_decode(low_u64(raw, bits)?, bits, packed, F);
         return py_of(py, v.or_raise(field)?);
     }
-    wide!(bits, 0, N => {
-        let r = Uint::<N>::from_le_bytes(array(&low_bits(raw, bits)?));
-        py_uint(py, pk::wide_bcd_decode(r, bits, packed, F).or_raise(field)?)
-    })
+    check_wide(bits)?;
+    let r = low_u128(raw, bits)?;
+    py_of(py, pk::wide_bcd_decode(r, bits, packed, F).or_raise(field)?)
 }
 
 /// Encodes a value as a BCD field, as `bcd_decode` decodes it.
@@ -666,12 +569,11 @@ fn bcd_encode<'py>(
         };
         return py_of(py, pk::bcd_encode(x, bits, packed, F).or_raise(field)?);
     }
-    wide!(bits, 0, N => {
-        let Some(x) = uint_of::<N>(&v)? else {
-            return Err(raise("OutOfRange", field));
-        };
-        py_uint(py, pk::wide_bcd_encode(x, bits, packed, F).or_raise(field)?)
-    })
+    check_wide(bits)?;
+    let Ok(x) = v.extract::<u128>() else {
+        return Err(raise("OutOfRange", field));
+    };
+    py_of(py, pk::wide_bcd_encode(x, bits, packed, F).or_raise(field)?)
 }
 
 /// Rounds a value to an integer.
@@ -760,10 +662,9 @@ fn float_to_wide<'py>(
     mode: u8,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (enc, mode) = (encoding(enc)?, rounding(mode)?);
-    wide!(bits, 0, N => {
-        let r = pk::f64_to_wide::<N>(x, bits, enc, F, mode).or_raise(field)?;
-        py_uint(field.py(), r)
-    })
+    check_wide(bits)?;
+    let r = pk::f64_to_wide(x, bits, enc, F, mode).or_raise(field)?;
+    py_of(field.py(), r)
 }
 
 /// Rounds a calibrated value to an integer in a range.

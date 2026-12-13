@@ -1544,37 +1544,27 @@ hooks are <tt class="docutils literal">OnceLock</tt> statics of function pointer
 <p>XTCE gives an integer any number of bits; tcs-xtce holds them to 128,
 a limitation of its own (see Limitations in the manual), so that each
 fits two 64-bit words. Python's <tt class="docutils literal">int</tt> holds them, and Rust's <tt class="docutils literal">u128</tt>
-and <tt class="docutils literal">i128</tt>; the runtime reads and converts them through the bnum
-crate, the established crate for fixed-size integers of any width,
-signed and unsigned. Its default <tt class="docutils literal">alloc</tt> feature is off for the
-library, which promises codecs that allocate nothing, and bnum's
-formatting needs it, so the runtime formats bnum integers itself, with
-bnum's division.</p>
-<p>C and C++ have no such library that fits: GMP and mini-gmp allocate. The
-<tt class="docutils literal">xtce_bn_</tt> functions of <tt class="docutils literal">tcsxtce.h</tt> are one, defined by
-<tt class="docutils literal">libtcsxtce</tt> in Rust (<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>), mirroring bnum so that the
-languages agree by construction: the same bytes (least significant
-first, two's complement), the same operation names, and the same
-results, including bnum's choices where Rust leaves room, such as which
-parse error wins.</p>
-<p>The C functions work on byte pointers with a size and a signedness, so
-one function serves every width without macros or generated code; that
-costs nothing that matters for the widths XTCE uses. Signed
-multiplication and division read the magnitudes of their operands a byte
-at a time without storing them (the bytes of <tt class="docutils literal"><span class="pre">-a</span></tt> are 0 below its
-lowest non-zero byte, its negation there, and its complement above), so
-they need no temporary of a size known only at run time; C++ has no
-variable-length arrays, so the header uses none.</p>
-<p><tt class="docutils literal">tests/bnum_check.sh</tt> holds the claim to account: the Rust tool runs
-the cases on bnum itself, and every C and C++ result must match it
-exactly. That includes bnum's conversions to and from doubles
-(<tt class="docutils literal">xtce_bn_to_f64</tt>, <tt class="docutils literal">xtce_bn_from_f64</tt>): to the nearest, ties to even,
-and back toward zero, saturating.</p>
+and <tt class="docutils literal">i128</tt>, which the runtime and generated Rust use directly.</p>
+<p>C and C++ have no standard 128-bit integer (GCC and Clang's
+<tt class="docutils literal">__int128</tt> is an extension, which MSVC lacks), and the libraries for
+bigger ones, GMP and mini-gmp, allocate. <tt class="docutils literal">tcsxtce.h</tt> declares
+<tt class="docutils literal">xtce_u128</tt> and <tt class="docutils literal">xtce_i128</tt>, each two 64-bit words, and a small set of
+functions on them, defined by <tt class="docutils literal">libtcsxtce</tt> in Rust on <tt class="docutils literal">u128</tt> and
+<tt class="docutils literal">i128</tt>, so that the languages agree by construction: the C functions
+are Rust's own arithmetic, comparisons, conversions and decimal text.
+Fixed at 128 bits, they take and return integers by value, so generated
+C needs no buffers, sizes or scratch room for them. Earlier versions
+held integers of any width in C as byte arrays, with a library of 268
+functions mirroring the bnum crate; the 128-bit limit made that
+unnecessary.</p>
+<p><tt class="docutils literal">cpp/tests/int128_test.c</tt>, built as C and as C++, checks the header's
+structs, literals and macros against the library, at the carries and
+limits.</p>
 <p>What computes with a wide integer does it through those conversions or
 exactly. A float, a time or a calibrated integer with a wide integer
 encoding, and a wide operand of a calibrator or input of an algorithm,
-go through a double (<tt class="docutils literal">wide_int_to_f64</tt>, <tt class="docutils literal">f64_to_wide</tt>,
-<tt class="docutils literal">wide_f64</tt>); so do a size, count or location, whose bound is far below
+go through a double (<tt class="docutils literal">wide_int_to_f64</tt>, <tt class="docutils literal">f64_to_wide</tt>, and Rust's
+<tt class="docutils literal">as</tt> or <tt class="docutils literal">xtce_u128_to_f64</tt>); so do a size, count or location, whose bound is far below
 where a double loses precision, so a value past it fails exactly as an
 exact one would. An alarm's ranges become whole bounds (<tt class="docutils literal">int_band</tt>)
 compared with literals of the field's type. An enumeration holds the
@@ -1582,18 +1572,18 @@ same wide integer, so every raw value survives, and its labels, alarms
 and comparisons use literals of that type; a packet length or
 checksum field holds its value with zeros above it, written by the
 writers' <tt class="docutils literal">be</tt> and <tt class="docutils literal">le</tt> past 64 bits and read back through
-<tt class="docutils literal">fits_u64</tt>. A size field of more than 64 bits is never computed when
+<tt class="docutils literal"><span class="pre">u64::try_from</span></tt> (<tt class="docutils literal">xtce_u128_to_u64</tt> in C). A size field of more than 64 bits is never computed when
 encoding, which keeps <tt class="docutils literal">size_source</tt> and its kin to 64 bits.</p>
 <p>As values, packets read and write these integers a bit at a time into
-bytes (<tt class="docutils literal"><span class="pre">BitReader::wide</span></tt>, <tt class="docutils literal">xtce_pk_read_wide</tt>), in the same bit and
-byte orders as narrower ones, convert them between raw fields and values
-with bnum's operations, compare and describe them; the uses that compute
+a <tt class="docutils literal">u128</tt> (<tt class="docutils literal"><span class="pre">BitReader::wide</span></tt>, <tt class="docutils literal">xtce_pk_read_wide</tt>), in the same bit
+and byte orders as narrower ones, convert them between raw fields and
+values, compare and describe them; the uses that compute
 with them go through the conversions above, so sizes, offsets,
 calibrators and algorithms stay in 64-bit integers and doubles.
 Fields of 65 to 128 bits are <tt class="docutils literal">u128</tt> and <tt class="docutils literal">i128</tt> in Rust, which hold
-them natively, and 16-byte integers in C; comparisons between integers of
-different sizes widen both to one more byte than the larger, so that
-either sign fits.</p>
+them natively, and <tt class="docutils literal">xtce_u128</tt> and <tt class="docutils literal">xtce_i128</tt> in C; a comparison
+between a signed and an unsigned integer compares their values across
+the sign (<tt class="docutils literal"><span class="pre">pk::CmpInt</span></tt> in Rust, <tt class="docutils literal">xtce_u128_cmp_i128</tt> in C).</p>
 </div>
 <div class="section" id="ccsds-standards-tcsccsds">
 <h1><a class="toc-backref" href="#toc-entry-28">CCSDS standards (tcsccsds)</a></h1>

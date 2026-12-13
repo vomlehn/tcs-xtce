@@ -1117,9 +1117,9 @@ On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit
 one: the demo's 128-bit ``WideHugeType`` is
 ``pub struct WideHugeType(pub u128)`` in Rust and a
-``typedef demo_uint128 demo_WideHugeType`` in C, whose label macros are
-``XTCE_BN_LIT`` constants; a 72-bit one holds a ``u128`` or ``i128`` in
-Rust too. Python's ``IntEnum`` already holds any integer.
+``typedef xtce_u128 demo_WideHugeType`` in C, whose label macros are
+``XTCE_U128_LIT`` constants; a 72-bit one holds a ``u128`` or ``i128``
+in Rust and an ``xtce_u128`` or ``xtce_i128`` in C too. Python's ``IntEnum`` already holds any integer.
 
 **Kinds.** An inheritance tree whose root has descendants gets a dispatch
 type named ``<Root>Kind``. Its members are every concrete container (or
@@ -1494,60 +1494,54 @@ Integers of more than 64 bits
 -----------------------------
 
 Integers are at most 128 bits (see `Limitations`_). Rust has integers of
-up to 128 bits, and C and C++ of up to 64. The Rust runtime reads and
-converts wider ones through the `bnum <https://docs.rs/bnum>`_ crate's
-fixed-size integers, and the C and C++ runtime uses the ``xtce_bn_``
-functions of ``tcsxtce.h``, which ``libtcsxtce`` defines in Rust
-(``tcsxtce::bn``) to mirror bnum, so that all of them hold and compute
-such integers alike. Python's ``int`` has no size limit; the Python
-runtime, which is the Rust one, takes integer fields of up to 128 bits,
-and raises ``OverflowError`` for a wider one.
+up to 128 bits, ``u128`` and ``i128``, which generated Rust and the Rust
+runtime use. C and C++ have standard integers of up to 64 bits, so
+``tcsxtce.h`` declares two of 128: ``xtce_u128`` and ``xtce_i128``, each a
+struct of two 64-bit words, ``lo`` and ``hi`` (``hi`` signed in
+``xtce_i128``, two's complement). Generated C and C++ packets hold
+integers of more than 64 bits in them. Python's ``int`` has no size
+limit; the Python runtime, which is the Rust one, takes integer fields
+of up to 128 bits, and raises ``OverflowError`` for a wider one.
 
-The functions compile as C11 and as C++, allocate nothing, and work on
-integers of ``n`` bytes held least significant first, two's complement
-when signed. Each is named after the bnum method it mirrors
-(``xtce_bn_wrapping_add`` is bnum's ``wrapping_add``) and takes its
-integers as byte pointers with their size and signedness:
+The functions on them, defined by ``libtcsxtce`` in Rust on ``u128`` and
+``i128``, compile as C11 and as C++, allocate nothing, and take and
+return the integers by value:
 
 .. code-block:: c
 
    #include <tcsxtce.h>
 
-   XTCE_BN_TYPEDEF(u256, 32);  /* typedef struct { uint8_t bytes[32]; } */
-
-   u256 a, b, sum;
-   xtce_bn_from_str_radix(a.bytes, 32, false, "1e40", 4, 16);
-   xtce_bn_from_u64(b.bytes, 32, 1);
-   if (xtce_bn_overflowing_add(sum.bytes, a.bytes, b.bytes, 32, false))
+   xtce_u128 a = XTCE_U128_LIT(1, 0); /* hi, lo: 2^64 */
+   xtce_u128 sum;
+   char text[XTCE_INT128_STR_MAX];
+   if (!xtce_u128_checked_add(a, xtce_u128_from_u64(1), &sum))
            /* it overflowed */;
+   xtce_u128_to_str(sum, text, sizeof text); /* "18446744073709551617" */
 
-They cover construction, casts between sizes, byte order, comparison,
-bit operations, shifts and rotations, counting bits, and addition,
-subtraction, multiplication, division (truncating and Euclidean),
-remainders, negation and absolute values, each in bnum's wrapping,
-overflowing, checked and saturating forms, and parsing and formatting in
-any radix from 2 to 36. ``overflowing_`` functions return whether the
-result overflowed, and ``checked_`` ones whether it succeeded. Functions
-that need room to work take a ``scratch`` buffer of ``n`` bytes; the
-header says which may not be given the same integer twice. Each is a
-macro over the library's function, which takes each integer as one
-``xtce_bytes_ref`` or ``xtce_bytes_mut``; the macro passes an operand that
-is the result itself as no bytes, so that the library never reads and
-writes the same integer through two arguments.
+They cover:
 
-Generated C and C++ packets hold integers of more than 64 bits in these
-types (see "Integer encoding" under `Supported XTCE`_): structs declared
-with ``XTCE_BN_TYPEDEF``, ``demo_uint128`` for an unsigned integer,
-whose ``bytes`` the functions take. Generated Rust holds them in ``u128``
-and ``i128``.
+* conversions to and from 64-bit integers (``xtce_u128_from_u64``,
+  ``xtce_i128_to_i64``, ...), between the two (``xtce_u128_to_i128``),
+  and to and from doubles (``xtce_u128_to_f64``, nearest, ties to even;
+  ``xtce_i128_from_f64``, toward zero and saturating, as Rust's ``as``);
+* comparison (``xtce_u128_cmp``, ``xtce_i128_cmp`` and
+  ``xtce_u128_cmp_i128``, which compares across the sign), each giving
+  -1, 0 or 1;
+* addition, subtraction, multiplication, division (toward zero) and
+  remainder in checked forms, which return whether the result fits and
+  leave the output alone when not, negation checked, and addition,
+  subtraction and multiplication modulo 2\ :sup:`128` (``_wrapping_``);
+* decimal text: ``xtce_u128_to_str`` and ``xtce_i128_to_str`` write it
+  NUL-terminated and return its length as ``snprintf`` does, and
+  ``XTCE_INT128_STR_MAX`` chars always hold it; ``xtce_u128_from_str`` and
+  ``xtce_i128_from_str`` parse it exactly (digits, after a ``-`` for a
+  negative signed value, with no ``+``, space or anything else) and
+  return an ``xtce_int_parse``: ``XTCE_INT_OK``, or why it failed
+  (``XTCE_INT_EMPTY``, ``XTCE_INT_INVALID_DIGIT``, ``XTCE_INT_POS_OVERFLOW``
+  or ``XTCE_INT_NEG_OVERFLOW``) and, for a bad character, where.
 
-Sizes are whole bytes; bnum's third parameter, a width in bits that
-isn't, has no counterpart. ``make bnum-check`` checks the library
-against bnum (see `Testing`_). It also found one difference, kept
-deliberately: bnum 0.14's ``from_le_slice`` and ``from_be_slice`` give a
-signed integer the truncated bytes of a longer negative slice whose
-value doesn't fit (``I8::from_le_slice(&[0x05, 0xff])`` is ``Some(5)``,
-though the bytes are -251), where the library gives none.
+``cpp/tests/int128_test.c``, built as C and as C++, checks them through
+the header.
 
 
 CCSDS time codes (tcsccsds)
@@ -2581,7 +2575,7 @@ Integer encoding
 
    A float, a time or a calibrated integer may also have an integer
    encoding of more than 64 bits: its raw value is converted to a double,
-   rounded to the nearest (ties to even) as bnum converts, and encoding
+   rounded to the nearest (ties to even), and encoding
    rounds the double back to an integer (see "Rounding to an integer"
    under `Supported XTCE`_), failing with
    ``OutOfRange`` if the encoding can't hold it. A double holds 53 bits
@@ -7519,10 +7513,6 @@ Testing
 * ``tests/ccsds_check.sh``: tcsccsds's time codes give the known results
   and the same results in Rust, C, C++ and Python (see `CCSDS time codes
   (tcsccsds)`_).
-* ``tests/bnum_check.sh``: the ``xtce_bn_`` functions of ``tcsxtce.h``
-  (built as C and as C++) give the same results as the bnum crate for random cases from
-  ``tests/bnum_cases.py``: every operation they have, on signed and
-  unsigned integers of 1 to 32 bytes, with each type's edge values.
 
 The ``packet_tool`` programs (``rust/examples``, ``cpp/tests``, built as
 ``cpp/build/packet_tool`` and ``cpp/build/packet_tool_cxx``, and

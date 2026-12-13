@@ -531,13 +531,13 @@ class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> wire <span class="op">=</span> codec<span class="op">.</span>encode(<span class="op">&amp;</span><span class="pp">demo::</span>SetMode <span class="op">{</span> mode<span class="op">:</span> <span class="pp">demo::ModeArgType::</span>SCIENCE<span class="op">,</span> <span class="op">..</span><span class="bu">Default</span><span class="pp">::</span><span class="kw">default</span>() <span class="op">}</span>)<span class="op">?;</span></span></code></pre></div>
 <p>Supported features:</p>
 <ul>
-<li>every XTCE data type: integers (any size, every signed encoding and
-BCD; past 64 bits they are held with the bnum crate in Rust and with the
-<code>xtce_bn_</code> functions of <code>tcsxtce.h</code> in C and C++,
-which mirror it), floats (IEEE 754 16 to 128 bits, MIL-STD-1750A, DEC,
-IBM, TI), strings in every character set, binary, enumerations,
-booleans, times, arrays and aggregates, in any bit and byte order, with
-valid ranges checked when encoding;</li>
+<li>every XTCE data type: integers (up to 128 bits, every signed
+encoding and BCD; past 64 bits they are Rust’s <code>u128</code> and
+<code>i128</code>, and <code>tcsxtce.h</code>’s <code>xtce_u128</code>
+and <code>xtce_i128</code> in C and C++), floats (IEEE 754 16 to 128
+bits, MIL-STD-1750A, DEC, IBM, TI), strings in every character set,
+binary, enumerations, booleans, times, arrays and aggregates, in any bit
+and byte order, with valid ranges checked when encoding;</li>
 <li>polynomial, spline, math operation and context calibrators, also in
 aggregate members;</li>
 <li>container inheritance with comparisons and boolean expressions,
@@ -840,9 +840,9 @@ that the C, C++ and Python runtimes bridge to. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
-<li><code>bnum</code> and <code>libm</code>: crates.io; Cargo fetches
-them. With the <code>coremath-c</code> feature, <code>core-math</code>
-too, which compiles C, and so needs a C compiler and a C library.</li>
+<li><code>libm</code>: crates.io; Cargo fetches it. With the
+<code>coremath-c</code> feature, <code>core-math</code> too, which
+compiles C, and so needs a C compiler and a C library.</li>
 </ul></li>
 <li><a
 href="https://crates.io/crates/tcsxtce-parse"><code>tcsxtce-parse</code></a>,

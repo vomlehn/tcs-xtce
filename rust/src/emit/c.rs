@@ -18,12 +18,12 @@ use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
-    ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
-    Index, Input, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType, NARROW_MAX_BYTES,
+    stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc,
+    Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count, Criterion,
+    Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput, Index, Input,
+    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, RawInput,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -431,6 +431,82 @@ fn slit(v: &BigInt) -> String {
     }
 }
 
+/// Names the tcsxtce.h type of an integer of more than 64 bits.
+///
+/// # Arguments
+///
+/// * `signed` - Whether it is signed.
+///
+/// # Returns
+///
+/// `xtce_i128` or `xtce_u128`.
+fn wide_ctype(signed: bool) -> &'static str {
+    if signed {
+        "xtce_i128"
+    } else {
+        "xtce_u128"
+    }
+}
+
+/// Writes a C constant of an integer of more than 64 bits.
+///
+/// # Arguments
+///
+/// * `v`      - The value, which the type holds.
+/// * `signed` - Whether its type is `xtce_i128`, else `xtce_u128`.
+///
+/// # Returns
+///
+/// An XTCE_I128_LIT or XTCE_U128_LIT of its high and low words.
+fn wide_lit(v: &BigInt, signed: bool) -> String {
+    let words = BigInt::from(1u8) << 64;
+    let lo = ((v % &words) + &words) % &words;
+    let hi = (v - &lo) / &words;
+    if signed {
+        format!("XTCE_I128_LIT({}, {})", slit(&hi), ulit(&lo))
+    } else {
+        format!("XTCE_U128_LIT({}, {})", ulit(&hi), ulit(&lo))
+    }
+}
+
+/// Writes the call comparing a wide integer with another of its type.
+///
+/// # Arguments
+///
+/// * `signed` - Whether they are `xtce_i128`s, else `xtce_u128`s.
+/// * `x`      - The first.
+/// * `y`      - The second.
+///
+/// # Returns
+///
+/// The call, which gives -1, 0 or 1.
+fn wide_cmp_fn(signed: bool, x: &str, y: &str) -> String {
+    let s = if signed { 'i' } else { 'u' };
+    format!("xtce_{s}128_cmp({x}, {y})")
+}
+
+/// Writes the test comparing two integers as 128-bit ones of tcsxtce.h,
+/// signed or not.
+///
+/// # Arguments
+///
+/// * `a`  - The first, and whether it is an `xtce_i128`.
+/// * `b`  - The second, and whether it is.
+/// * `op` - The C comparison operator.
+///
+/// # Returns
+///
+/// The test.
+fn wide_cmp(a: (String, bool), b: (String, bool), op: &str) -> String {
+    match (a, b) {
+        ((x, sa), (y, sb)) if sa == sb => {
+            format!("{} {op} 0", wide_cmp_fn(sa, &x, &y))
+        }
+        ((x, false), (y, _)) => format!("xtce_u128_cmp_i128({x}, {y}) {op} 0"),
+        ((x, _), (y, _)) => format!("0 {op} xtce_u128_cmp_i128({y}, {x})"),
+    }
+}
+
 /// Writes a signed 64-bit C constant of a 64-bit value.
 ///
 /// # Arguments
@@ -698,7 +774,7 @@ impl<'m> Cx<'m> {
             ("binary", _) if variable(vt) => {
                 format!("{p}varbytes{}", binary_cap(vt))
             }
-            ("int", _) if vt.wide() => format!("{p}{u}int{}", vt.width()),
+            ("int", _) if vt.wide() => wide_ctype(vt.signed()).into(),
             ("int", _) => format!("{u}int{}_t", vt.width()),
             ("float", _) => "double".into(),
             ("bool", _) => "bool".into(),
@@ -753,18 +829,12 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The C literal; a wide integer's is an XTCE_BN_LIT of its bytes,
-    /// least significant first.
+    /// The C literal; a wide integer's is an XTCE_U128_LIT or
+    /// XTCE_I128_LIT of its two words.
     fn literal(&self, vt: &VType, v: &Lit) -> String {
         let k = vt.kind.as_str();
         if matches!(k, "int" | "enum") && vt.wide() {
-            let n = (vt.width() / 8) as usize;
-            let b = int_bytes(&lit_int(v), n, true, vt.signed());
-            return format!(
-                "XTCE_BN_LIT({}, {{{{{}}}}})",
-                self.ctype(vt),
-                hex_items(&b)
-            );
+            return wide_lit(&lit_int(v), vt.signed());
         }
         match k {
             "int" => lit_c(v, vt.signed()),
@@ -775,7 +845,8 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Gives the bytes of an integer, to compare it with tcsxtce.h.
+    /// Gives an integer as a 128-bit one of tcsxtce.h, to compare it with
+    /// a wide one.
     ///
     /// # Arguments
     ///
@@ -784,15 +855,16 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The arguments: the bytes, least significant first, and how many
-    /// there are.
-    fn int_bytes(&self, vt: &VType, x: &str) -> String {
+    /// The expression, an `xtce_u128` or `xtce_i128`, and whether it is
+    /// signed.
+    fn wide_operand(&self, vt: &VType, x: &str) -> (String, bool) {
+        let signed = int_signed(vt);
         if vt.wide() {
-            format!("({x}).bytes, {}", vt.width() / 8)
-        } else if int_signed(vt) {
-            format!("xtce_pk_le64_i((int64_t)({x})).bytes, 8")
+            (format!("({x})"), signed)
+        } else if signed {
+            (format!("xtce_i128_from_i64((int64_t)({x}))"), true)
         } else {
-            format!("xtce_pk_le64_u((uint64_t)({x})).bytes, 8")
+            (format!("xtce_u128_from_u64((uint64_t)({x}))"), false)
         }
     }
 
@@ -955,13 +1027,9 @@ impl<'m> Cx<'m> {
             };
             let int = matches!(k, "int" | "enum");
             if int && (vt.wide() || ovt.wide()) {
-                return format!(
-                    "xtce_bn_cmp_mixed({}, {}, {}, {}) {op} 0",
-                    self.int_bytes(vt, &x),
-                    tf(int_signed(vt)),
-                    self.int_bytes(ovt, &y),
-                    tf(int_signed(ovt))
-                );
+                let a = self.wide_operand(vt, &x);
+                let b = self.wide_operand(ovt, &y);
+                return wide_cmp(a, b, op);
             }
             if int {
                 let a = if k == "enum" || vt.signed() { "i" } else { "u" };
@@ -1010,10 +1078,8 @@ impl<'m> Cx<'m> {
                     format!("((void)({x}), {})", u8::from(holds))
                 } else if vt.wide() {
                     format!(
-                        "xtce_bn_cmp(({x}).bytes, ({}).bytes, {}, {}) {op} 0",
-                        self.literal(vt, v),
-                        vt.width() / 8,
-                        tf(signed)
+                        "{} {op} 0",
+                        wide_cmp_fn(signed, &x, &self.literal(vt, v))
                     )
                 } else if signed {
                     format!("xtce_pk_cmp_i({x}, {}) {op} 0", slit(&vi))
@@ -1320,12 +1386,8 @@ impl<'m> Cx<'m> {
         match vt {
             Some(vt) if vt.wide() => {
                 let cmp = |v: &Num| {
-                    format!(
-                        "xtce_bn_cmp(({x}).bytes, ({}).bytes, {}, {})",
-                        self.literal(vt, &num_lit(v)),
-                        vt.width() / 8,
-                        tf(vt.signed())
-                    )
+                    let lit = self.literal(vt, &num_lit(v));
+                    wide_cmp_fn(vt.signed(), x, &lit)
                 };
                 (joined(bounds(&cmp)), true)
             }
@@ -1633,28 +1695,7 @@ impl<'m> CEmitter<'m> {
         out
     }
 
-    /// Lists the types of the raw values the mission's packets keep, for
-    /// comparisons with `useCalibratedValue` false.
-    ///
-    /// # Returns
-    ///
-    /// Each such type.
-    fn raw_vtypes(&self) -> Vec<Arc<VType>> {
-        let recs = self.cx.recs;
-        let mut out = Vec::new();
-        for n in &self.cx.m.nodes {
-            for it in walk(&n.all_items(recs), true, recs) {
-                if let Item::Value(v) = it {
-                    let l = v.local.get(recs);
-                    out.extend(l.raw.clone());
-                    out.extend(l.raw_members.iter().map(|(_, t)| t.clone()));
-                }
-            }
-        }
-        out
-    }
-
-    /// Writes the typedefs of the wide integers, strings and binary
+    /// Writes the typedefs of the strings and binary
     /// buffers that the packets' fields use, one for each size.
     fn declare_buffers(&mut self) {
         let p = self.cx.p;
@@ -1674,27 +1715,6 @@ impl<'m> CEmitter<'m> {
             .filter(|vt| vt.kind == "binary" && variable(vt))
             .map(|vt| binary_cap(vt))
             .collect();
-        let wides: BTreeSet<(i64, bool)> = vts
-            .iter()
-            .chain(self.raw_vtypes().iter())
-            .filter(|vt| vt.wide())
-            .map(|vt| (vt.width(), vt.signed()))
-            .collect();
-        if !wides.is_empty() {
-            self.blank();
-            self.line(
-                "/** Integers of N bits, tcsxtce-bnum.h's: whole bytes, least \
-                 significant first. */",
-                0,
-            );
-            for (bits, signed) in wides {
-                let u = if signed { "" } else { "u" };
-                self.line(
-                    &format!("XTCE_BN_TYPEDEF({p}{u}int{bits}, {});", bits / 8),
-                    0,
-                );
-            }
-        }
         if !strs.is_empty() {
             self.blank();
             self.line(
@@ -2855,42 +2875,58 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     fn read_wide(&mut self, vt: &VType, dst: &str, f: &str, depth: usize) {
         let e = int_encoding(vt);
-        let (n, d) = (vt.width() / 8, depth + 1);
+        let d = depth + 1;
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}];"), d);
-        let args = self.order_args(e, d);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
-                e.bits
-            ),
-            d,
-        );
-        if e.bcd() {
-            self.line(&format!("uint8_t s[{n}];"), d);
-            self.wide_bcd(e, n, f, "r", "decode", d);
-        }
+        self.read_wide_raw(e, f, d);
         if vt.signed() {
             self.line(
                 &format!(
-                    "xtce_pk_wide_to_signed(raw, {n}, {}, {});",
+                    "{dst} = xtce_pk_wide_to_signed(raw, {}, {});",
                     e.bits,
                     enc_of(vt)
                 ),
                 d,
             );
+        } else {
+            self.line(&format!("{dst} = raw;"), d);
         }
-        self.line(&format!("memcpy({dst}.bytes, raw, {n});"), d);
         self.line("}", depth);
     }
 
-    /// Writes the statement decoding or encoding a wide integer's BCD
-    /// digits in `raw`, with the scratch bytes `s`.
+    /// Writes the statements declaring `raw`, an `xtce_u128`, and reading
+    /// a field of more than 64 bits into it, BCD decoded if it is BCD.
     ///
     /// # Arguments
     ///
     /// * `e`     - The integer encoding.
-    /// * `n`     - The bytes of `raw`.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn read_wide_raw(
+        &mut self,
+        e: &tcsxtce_parse::model::IntEnc,
+        f: &str,
+        depth: usize,
+    ) {
+        self.line("xtce_u128 raw;", depth);
+        let args = self.order_args(e, depth);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, &raw));",
+                e.bits
+            ),
+            depth,
+        );
+        if e.bcd() {
+            self.wide_bcd(e, f, "r", "decode", depth);
+        }
+    }
+
+    /// Writes the statement decoding or encoding a wide integer's BCD
+    /// digits in `raw`, in place.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The integer encoding.
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `rw`    - `r` when decoding, `w` when encoding.
     /// * `what`  - `decode` or `encode`.
@@ -2898,7 +2934,6 @@ impl<'m> CEmitter<'m> {
     fn wide_bcd(
         &mut self,
         e: &tcsxtce_parse::model::IntEnc,
-        n: i64,
         f: &str,
         rw: &str,
         what: &str,
@@ -2906,8 +2941,8 @@ impl<'m> CEmitter<'m> {
     ) {
         self.line(
             &format!(
-                "XTCE_PK_TRY(xtce_pk_wide_bcd_{what}(raw, {n}, {}, {}, {f}, \
-                 {rw}->err, s));",
+                "XTCE_PK_TRY(xtce_pk_wide_bcd_{what}(raw, {}, {}, {f}, \
+                 {rw}->err, &raw));",
                 e.bits,
                 tf(e.packed())
             ),
@@ -2927,24 +2962,9 @@ impl<'m> CEmitter<'m> {
     fn read_wide_flag(&mut self, vt: &VType, dst: &str, f: &str, depth: usize) {
         let e = int_encoding(vt);
         let d = depth + 1;
-        // A byte more than the field, so that an unsigned value stays
-        // positive.
-        let n = e.bits / 8 + 1;
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
-        self.line("(void)s;", d);
-        let args = self.order_args(e, d);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
-                e.bits
-            ),
-            d,
-        );
-        if e.bcd() {
-            self.wide_bcd(e, n, f, "r", "decode", d);
-        }
-        self.line(&format!("{dst} = !xtce_bn_is_zero(raw, {n});"), d);
+        self.read_wide_raw(e, f, d);
+        self.line(&format!("{dst} = (raw.lo | raw.hi) != 0;"), d);
         self.line("}", depth);
     }
 
@@ -2959,18 +2979,12 @@ impl<'m> CEmitter<'m> {
     fn write_wide_flag(&mut self, vt: &VType, x: &str, depth: usize) {
         let e = int_encoding(vt);
         let d = depth + 1;
-        let n = e.bits / 8 + 1;
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}];"), d);
-        self.line(&format!("xtce_bn_from_u64(raw, {n}, ({x}) ? 1u : 0u);"), d);
-        let args = self.order_args(e, d);
         self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
-                e.bits
-            ),
+            &format!("xtce_u128 raw = xtce_u128_from_u64(({x}) ? 1u : 0u);"),
             d,
         );
+        self.write_wide_raw(e, d);
         self.line("}", depth);
     }
 
@@ -2994,24 +3008,11 @@ impl<'m> CEmitter<'m> {
     ) {
         let e = int_encoding(vt);
         let d = depth + 1;
-        let n = (e.bits + 7) / 8;
         let enc = enc_of(vt);
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
-        let args = self.order_args(e, d);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, raw, {n}));",
-                e.bits
-            ),
-            d,
-        );
-        if e.bcd() {
-            self.wide_bcd(e, n, f, "r", "decode", d);
-        }
-        self.keep_wide(e, vt, n, d);
-        let x =
-            format!("xtce_pk_wide_to_double(raw, {n}, {}, {enc}, s)", e.bits);
+        self.read_wide_raw(e, f, d);
+        self.keep_wide(e, vt, d);
+        let x = format!("xtce_pk_wide_to_double(raw, {}, {enc})", e.bits);
         if int_role(vt) == IntRole::Rounded {
             self.rounded(vt, &x, dst, f, d, r);
         } else {
@@ -3042,10 +3043,8 @@ impl<'m> CEmitter<'m> {
         let cx = self.cx;
         let e = int_encoding(vt);
         let d = depth + 1;
-        let n = (e.bits + 7) / 8;
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}], s[{n}];"), d);
-        self.line("(void)s;", d);
+        self.line("xtce_u128 raw;", d);
         let y = if vt.kind == "int" {
             format!("(double)({x})")
         } else {
@@ -3055,25 +3054,18 @@ impl<'m> CEmitter<'m> {
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_double_to_wide(y, {}, {}, {}, {f}, \
-                 w->err, raw, {n}));",
+                 w->err, &raw));",
                 e.bits,
                 enc_of(vt),
                 round_mode(vt, cx.m)
             ),
             d,
         );
-        self.keep_wide(e, vt, n, d);
+        self.keep_wide(e, vt, d);
         if e.bcd() {
-            self.wide_bcd(e, n, f, "w", "encode", d);
+            self.wide_bcd(e, f, "w", "encode", d);
         }
-        let args = self.order_args(e, d);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
-                e.bits
-            ),
-            d,
-        );
+        self.write_wide_raw(e, d);
         self.line("}", depth);
     }
 
@@ -3088,42 +3080,64 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     fn write_wide(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
         let e = int_encoding(vt);
-        let (n, d) = (vt.width() / 8, depth + 1);
+        let d = depth + 1;
         self.line("{", depth);
-        self.line(&format!("uint8_t raw[{n}];"), d);
-        self.line(&format!("memcpy(raw, ({x}).bytes, {n});"), d);
-        if e.bcd() {
-            self.line(&format!("uint8_t s[{n}];"), d);
-            self.wide_bcd(e, n, f, "w", "encode", d);
-        } else if vt.signed() {
+        self.line("xtce_u128 raw;", d);
+        if vt.signed() {
+            // BCD holds no sign: a negative value fails as out of range.
+            let enc = if e.bcd() {
+                "XTCE_PK_UNSIGNED".to_string()
+            } else {
+                enc_of(vt).to_string()
+            };
+            let bits = if e.bcd() { 128 } else { e.bits };
             self.line(
                 &format!(
-                    "XTCE_PK_TRY(xtce_pk_wide_from_signed(raw, {n}, {}, {}, \
-                     {f}, w->err));",
-                    e.bits,
-                    enc_of(vt)
+                    "XTCE_PK_TRY(xtce_pk_wide_from_signed({x}, {bits}, \
+                     {enc}, {f}, w->err, &raw));"
                 ),
                 d,
             );
         } else {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_wide_from_unsigned(raw, {n}, {}, {f}, \
-                     w->err));",
-                    e.bits
-                ),
-                d,
-            );
+            self.line(&format!("raw = {x};"), d);
+            if !e.bcd() {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_wide_from_unsigned(raw, {}, \
+                         {f}, w->err));",
+                        e.bits
+                    ),
+                    d,
+                );
+            }
         }
-        let args = self.order_args(e, d);
+        if e.bcd() {
+            self.wide_bcd(e, f, "w", "encode", d);
+        }
+        self.write_wide_raw(e, d);
+        self.line("}", depth);
+    }
+
+    /// Writes the statement writing `raw`, an `xtce_u128`, as a field of
+    /// more than 64 bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`     - The integer encoding.
+    /// * `depth` - The indentation level.
+    fn write_wide_raw(
+        &mut self,
+        e: &tcsxtce_parse::model::IntEnc,
+        depth: usize,
+    ) {
+        let args = self.order_args(e, depth);
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
                 e.bits
             ),
-            d,
+            depth,
         );
-        self.line("}", depth);
     }
 
     /// Gives the bit order, byte order and order list arguments of the
@@ -3827,7 +3841,6 @@ impl<'m> CEmitter<'m> {
         let p = cx.p;
         let t = format!("{p}{}", ident(vt));
         let wide = vt.wide();
-        let n = vt.width() / 8;
         self.blank();
         self.line(
             &format!(
@@ -3842,9 +3855,8 @@ impl<'m> CEmitter<'m> {
             0,
         );
         if wide {
-            // The wide integer of its encoding's width.
-            let u = if vt.signed() { "" } else { "u" };
-            self.line(&format!("typedef {p}{u}int{} {t};", vt.width()), 0);
+            // The 128-bit integer of its encoding's signedness.
+            self.line(&format!("typedef {} {t};", wide_ctype(vt.signed())), 0);
         } else {
             self.line(&format!("typedef int64_t {t};"), 0);
         }
@@ -3870,12 +3882,7 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("static inline const char* {t}_label({t} x) {{"), 0);
         for lab in &vt.labels {
             let test = if wide {
-                let cmp = |lit: &str| {
-                    format!(
-                        "xtce_bn_cmp(x.bytes, ({lit}).bytes, {n}, {})",
-                        tf(vt.signed())
-                    )
-                };
+                let cmp = |lit: &str| wide_cmp_fn(vt.signed(), "x", lit);
                 let lo = cmp(&format!("{t}_{}", lab.ident));
                 if lab.value == lab.max_value {
                     format!("{lo} == 0")
@@ -4913,44 +4920,37 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("{k} = ({ct})({x});"), depth);
     }
 
-    /// Writes the statements putting the raw value of an integer encoding
-    /// of more than 64 bits, in the `n` bytes `raw` (after any BCD
+    /// Writes the statement putting the raw value of an integer encoding
+    /// of more than 64 bits, the `xtce_u128` `raw` (after any BCD
     /// decoding, before any BCD encoding), where the value being read or
-    /// written keeps it: a tcsxtce.h integer, sign-extended when signed.
+    /// written keeps it: an `xtce_i128` when signed, else `raw` itself.
     ///
     /// # Arguments
     ///
     /// * `e`     - The encoding.
     /// * `vt`    - The value's type.
-    /// * `n`     - The bytes in `raw`.
     /// * `depth` - The indentation level.
     fn keep_wide(
         &mut self,
         e: &tcsxtce_parse::model::IntEnc,
         vt: &VType,
-        n: i64,
         depth: usize,
     ) {
-        let Some((k, _, m)) = self.keep_now() else {
+        let Some((k, _, _)) = self.keep_now() else {
             return;
         };
-        let d = depth + 1;
-        self.line("{", depth);
-        self.line(&format!("uint8_t kb[{m}];"), d);
-        self.line(&format!("memset(kb, 0, {m});"), d);
-        self.line(&format!("memcpy(kb, raw, {});", n.min(m)), d);
         if e.signed() {
             self.line(
                 &format!(
-                    "xtce_pk_wide_to_signed(kb, {m}, {}, {});",
+                    "{k} = xtce_pk_wide_to_signed(raw, {}, {});",
                     e.bits,
                     enc_of(vt)
                 ),
-                d,
+                depth,
             );
+        } else {
+            self.line(&format!("{k} = raw;"), depth);
         }
-        self.line(&format!("memcpy({k}.bytes, kb, {m});"), d);
-        self.line("}", depth);
     }
 
     /// Writes the statement putting the raw value of a float encoding
@@ -5269,10 +5269,8 @@ impl<'m> CEmitter<'m> {
             self.line("uint64_t got = 0;", d);
             self.line(
                 &format!(
-                    "if (!xtce_bn_to_u64(v{}.bytes, {}, false, &got) || c != \
-                     got)",
-                    lc.id,
-                    vt.width() / 8
+                    "if (!xtce_u128_to_u64(v{}, &got) || c != got)",
+                    lc.id
                 ),
                 d,
             );
@@ -6253,13 +6251,9 @@ impl<'m> CEmitter<'m> {
                 Raise::Band(b) => self.band(b, "x", vt, depth, false),
                 Raise::Labels(labels, default) if vt.wide() => {
                     // The first range holding the value gives its level.
-                    let n = vt.width() / 8;
                     let cmp = |v: i64| {
-                        format!(
-                            "xtce_bn_cmp(x.bytes, ({}).bytes, {n}, {})",
-                            cx.literal(vt, &Lit::Int(v.into())),
-                            tf(vt.signed())
-                        )
+                        let lit = cx.literal(vt, &Lit::Int(v.into()));
+                        wide_cmp_fn(vt.signed(), "x", &lit)
                     };
                     self.line("{", depth);
                     self.line(&format!("int l = {default};"), depth + 1);
@@ -7349,19 +7343,8 @@ impl<'m> CEmitter<'m> {
     /// * `vt`   - The enumeration's type.
     /// * `v`    - The constant's value.
     fn wide_define(&mut self, name: &str, vt: &VType, v: i64) {
-        let n = (vt.width() / 8) as usize;
-        let b: Vec<String> = int_bytes(&BigInt::from(v), n, true, vt.signed())
-            .iter()
-            .map(|x| format!("0x{x:02x}"))
-            .collect();
-        let rows: Vec<String> = b.chunks(8).map(|r| r.join(", ")).collect();
         self.line(&format!("#define {name} \\"), 0);
-        let ct = self.cx.ctype(vt);
-        self.line(&format!("XTCE_BN_LIT({ct}, {{{{ \\"), 1);
-        for (i, row) in rows.iter().enumerate() {
-            let end = if i == rows.len() - 1 { "}})" } else { ", \\" };
-            self.line(&format!("{row}{end}"), 2);
-        }
+        self.line(&wide_lit(&BigInt::from(v), vt.signed()), 1);
     }
 
     /// Writes the statements appending a wide integer, or a wide
@@ -7373,19 +7356,10 @@ impl<'m> CEmitter<'m> {
     /// * `x`     - The expression for the value, a tcsxtce.h integer.
     /// * `depth` - The indentation level.
     fn describe_wide(&mut self, vt: &VType, x: &str, depth: usize) {
-        let n = vt.width() / 8;
-        // A sign, and fewer than 2.41 digits a byte.
+        let s = if vt.signed() { 'i' } else { 'u' };
         self.line("{", depth);
-        self.line(&format!("uint8_t s[{n}];"), depth + 1);
-        self.line(&format!("char d[{}];", 3 * n + 2), depth + 1);
-        self.line(
-            &format!(
-                "xtce_bn_to_str_radix(({x}).bytes, {n}, {}, 10, s, d, sizeof \
-                 d);",
-                tf(vt.signed())
-            ),
-            depth + 1,
-        );
+        self.line("char d[XTCE_INT128_STR_MAX];", depth + 1);
+        self.line(&format!("xtce_{s}128_to_str({x}, d, sizeof d);"), depth + 1);
         self.line("xtce_pk_text_puts(t, d);", depth + 1);
         self.line("}", depth);
     }

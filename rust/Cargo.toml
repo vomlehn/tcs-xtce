@@ -37,9 +37,6 @@ clap = { version = "4", features = ["derive"] }
 [dev-dependencies]
 # The directories the command line's tests write into.
 tempfile = "3"
-# The examples that check the xtce_bn_ functions against bnum print with
-# bnum's own formatting.
-bnum = { version = "0.14", features = ["alloc"] }
 
 [lib]
 path = "src/lib.rs"

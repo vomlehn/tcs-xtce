@@ -392,21 +392,19 @@ pub fn leaf_calibrators(cal: Option<&Calibrator>) -> Vec<&Calibrator> {
 /// # Returns
 ///
 /// The expression. An integer of more than 64 bits is rounded to the
-/// nearest double, ties to even, as bnum converts, and is infinite past
-/// the largest.
+/// nearest double, ties to even, as Rust's `as` converts.
 pub fn math_value(vt: &VType, x: &str, lang: Lang) -> String {
     let k = vt.kind.as_str();
     if vt.wide() {
         return match lang {
             Lang::Rust => {
                 let e = if k == "enum" { ".0" } else { "" };
-                format!("pk::wide_f64({x}{e})")
+                format!("(({x}{e}) as f64)")
             }
-            Lang::C => format!(
-                "xtce_bn_to_f64(({x}).bytes, {}, {})",
-                vt.width() / 8,
-                vt.signed()
-            ),
+            Lang::C => {
+                let s = if vt.signed() { 'i' } else { 'u' };
+                format!("xtce_{s}128_to_f64({x})")
+            }
             Lang::Python => format!("pk.int_float({x})"),
         };
     }

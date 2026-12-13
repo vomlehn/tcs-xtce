@@ -17,7 +17,6 @@ pub mod batch;
 pub mod stream;
 pub mod string;
 pub mod text;
-pub mod wide;
 
 pub use crate::writer::FlatWriter;
 pub use text::Text;

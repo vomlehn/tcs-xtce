@@ -7,8 +7,8 @@
  * generated code reads packets with an xtce_pk_reader and writes them with
  * an xtce_pk_writer into a buffer the caller owns; this header declares
  * those and the integer, float, string and calibration functions they
- * call, and the xtce_bn_ functions on integers of any number of bytes,
- * which mirror the Rust crate bnum.
+ * call, and the xtce_u128 and xtce_i128 functions on integers of 128
+ * bits, which mirror Rust's u128 and i128.
  *
  * The functions are defined in Rust, by the crate rust/tcsxtce-c, on the
  * Rust runtime tcsxtce: link with -ltcsxtce (libtcsxtce.a or
@@ -102,1188 +102,348 @@ typedef struct xtce_bytes_mut {
 					     : (uint8_t*)"",           \
 		  ((const void*)(p) != NULL) ? (size_t)(n) : (size_t)0)
 
-/* --- integers of any number of bytes ---------------------------------- */
+/* --- integers of 128 bits ---------------------------------------------- */
 
-/* Fixed-width integers of any number of bytes, which mirror the Rust crate
- * bnum (https://docs.rs/bnum), which the Rust runtime uses for integers of
- * more than 128 bits, so that C, C++ and Rust hold and compute them alike.
- * An integer is `n` bytes, least significant first, and two's complement
- * when it is signed.
- *
- * Every function is called with its integers as byte pointers, their size
- * `n` in bytes (at least 1) and whether they are signed `s`, and is named
- * after the bnum method it mirrors: xtce_bn_wrapping_add is bnum's
- * wrapping_add.  The overflowing_ functions return whether the operation
- * overflowed, and the checked_ ones whether it succeeded, leaving `out`
- * unspecified when not.  The result `out` may be one of the operands,
- * except where a function says otherwise; integers that overlap without
- * starting at the same byte are not allowed.  Shift amounts and radixes
- * are unsigned ints, as in bnum.
- *
- * Nothing is allocated; where a function needs room to work it takes a
- * `scratch` buffer of `n` bytes, which must not be one of its integers:
- * if it is, the function fails.
- *
- * Each function is declared taking slices, as the library defines it,
- * and its macro makes them from the pointers and sizes that C passes.  An
- * operand that is the output is given as no bytes, which the library
- * reads as the output, so that it is never given bytes to read that it
- * also writes. */
+/* Integers of 65 to 128 bits, the widest tcs-xtce holds, as two 64-bit
+ * words, so that C and C++ hold them alike on every compiler (C has no
+ * standard 128-bit integer).  The functions mirror Rust's u128 and i128,
+ * which the Rust runtime uses for them, and compute as those do.  Nothing
+ * is allocated.  An integer is passed and returned by value. */
 
-/* Declares `name`, an integer of `n` bytes: a struct, so that it can be
- * assigned and returned, holding them in `bytes`. */
-#define XTCE_BN_TYPEDEF(name, n)    \
-	typedef struct name {       \
-		uint8_t bytes[n];   \
-	} name
+/** An unsigned 128-bit integer: hi * 2^64 + lo. */
+typedef struct xtce_u128 {
+	/** The low 64 bits. */
+	uint64_t lo;
+	/** The high 64 bits. */
+	uint64_t hi;
+} xtce_u128;
 
-/* An expression of struct type `T` from a brace-enclosed initializer, in C
- * (a compound literal) and in C++. */
-#ifdef __cplusplus
-#define XTCE_BN_LIT(T, ...) (T __VA_ARGS__)
-#else
-#define XTCE_BN_LIT(T, ...) ((T)__VA_ARGS__)
-#endif
+/** A signed 128-bit integer, two's complement: hi * 2^64 + lo, with `hi`
+ * signed. */
+typedef struct xtce_i128 {
+	/** The low 64 bits. */
+	uint64_t lo;
+	/** The high 64 bits, which hold the sign. */
+	int64_t hi;
+} xtce_i128;
 
-/* Why xtce_bn_from_str_radix failed, as Rust's IntErrorKind gives it. */
+/* An xtce_u128 or xtce_i128 constant from its high and low words. */
+#define XTCE_U128_LIT(hi, lo) \
+	XTCE_LIT_(xtce_u128, (uint64_t)(lo), (uint64_t)(hi))
+#define XTCE_I128_LIT(hi, lo) \
+	XTCE_LIT_(xtce_i128, (uint64_t)(lo), (int64_t)(hi))
+
+/* Why parsing an integer failed, as Rust's IntErrorKind gives it. */
 enum {
 	/* It parsed the text. */
-	XTCE_BN_OK = 0,
-	/* There was no text. */
-	XTCE_BN_EMPTY,
-	/* A character is no digit of the radix. */
-	XTCE_BN_INVALID_DIGIT,
+	XTCE_INT_OK = 0,
+	/* There was no text, or only a sign. */
+	XTCE_INT_EMPTY = 1,
+	/* A character is no decimal digit. */
+	XTCE_INT_INVALID_DIGIT = 2,
 	/* The value is above the type's largest. */
-	XTCE_BN_POS_OVERFLOW,
+	XTCE_INT_POS_OVERFLOW = 3,
 	/* The value is below the type's smallest. */
-	XTCE_BN_NEG_OVERFLOW,
+	XTCE_INT_NEG_OVERFLOW = 4,
 };
 
-/* Whether `p` and `q` point at the same byte. */
-#define XTCE_BN_SAME_(p, q) ((const void*)(p) == (const void*)(q))
-/* The `n` bytes at `p`, an operand of a function that writes `out`: none
- * if `p` is `out`, which the library then reads in its place. */
-#define XTCE_BN_IN_(p, out, n)                                           \
-	XTCE_LIT_(xtce_bytes_ref,                                        \
-		  XTCE_BN_SAME_(p, out) ? (const uint8_t*)""             \
-					: (const uint8_t*)(p),           \
-		  XTCE_BN_SAME_(p, out) ? (size_t)0 : (size_t)(n))
-/* Whether `p` is `x`, `y` or `z`. */
-#define XTCE_BN_CLASH_(p, x, y, z) \
-	(XTCE_BN_SAME_(p, x) || XTCE_BN_SAME_(p, y) || XTCE_BN_SAME_(p, z))
-/* The `n` bytes at `p`, which a function writes besides its output: none
- * if `p` is `x`, `y` or `z`, which the function refuses. */
-#define XTCE_BN_ROOM_(p, n, x, y, z)                                     \
-	XTCE_LIT_(xtce_bytes_mut,                                        \
-		  XTCE_BN_CLASH_(p, x, y, z) ? (uint8_t*)""              \
-					     : (uint8_t*)(p),            \
-		  XTCE_BN_CLASH_(p, x, y, z) ? (size_t)0 : (size_t)(n))
-/* The output `out` of `n` bytes, which holds `a` of `na` bytes too when it
- * is `a`. */
-#define XTCE_BN_OUT_(out, n, a, na)                                      \
-	XTCE_MUT(out, XTCE_BN_SAME_(out, a) && (na) > (n) ? (na) : (n))
+/** The outcome of parsing an integer. */
+typedef struct xtce_int_parse {
+	/** XTCE_INT_OK, or why it failed. */
+	int status;
+	/** For XTCE_INT_INVALID_DIGIT, the offset in bytes of the first
+	 * character that is no digit; otherwise 0. */
+	size_t at;
+} xtce_int_parse;
 
-/* --- bits and constants --- */
-
-/** Whether an integer is negative; called as (a, n, s).
- *
- * @param a  The integer.
- * @param s  Whether it is signed.
- * @return   True if it is signed and its top bit is set. */
-bool xtce_bn_is_negative(xtce_bytes_ref a, bool s);
-#define xtce_bn_is_negative(a, n, s) xtce_bn_is_negative(XTCE_REF(a, n), (s))
-
-/** Whether an integer is zero; called as (a, n).
- *
- * @param a  The integer.
- * @return   True if every byte is zero. */
-bool xtce_bn_is_zero(xtce_bytes_ref a);
-#define xtce_bn_is_zero(a, n) xtce_bn_is_zero(XTCE_REF(a, n))
-
-/** Whether an integer is one; called as (a, n).
- *
- * @param a  The integer.
- * @return   True if its value is 1. */
-bool xtce_bn_is_one(xtce_bytes_ref a);
-#define xtce_bn_is_one(a, n) xtce_bn_is_one(XTCE_REF(a, n))
-
-/** Whether an integer is more than zero; called as (a, n, s).
- *
- * @param a  The integer.
- * @param s  Whether it is signed.
- * @return   True if it is neither negative nor zero. */
-bool xtce_bn_is_positive(xtce_bytes_ref a, bool s);
-#define xtce_bn_is_positive(a, n, s) xtce_bn_is_positive(XTCE_REF(a, n), (s))
-
-/** The sign of an integer; called as (a, n, s).
- *
- * @param a  The integer.
- * @param s  Whether it is signed.
- * @return   -1, 0 or 1. */
-int xtce_bn_signum(xtce_bytes_ref a, bool s);
-#define xtce_bn_signum(a, n, s) xtce_bn_signum(XTCE_REF(a, n), (s))
-
-/** Bit `k` of an integer; called as (a, n, k).
- *
- * @param a  The integer.
- * @param k  The bit's number, 0 being the least significant.
- * @return   The bit; false past the integer's top. */
-bool xtce_bn_bit(xtce_bytes_ref a, unsigned k);
-#define xtce_bn_bit(a, n, k) xtce_bn_bit(XTCE_REF(a, n), (k))
-
-/** Sets or clears bit `k` of an integer, nothing past its top; called as
- * (a, n, k, value).
- *
- * @param a      The integer.
- * @param k      The bit's number, 0 being the least significant.
- * @param value  Whether to set it. */
-void xtce_bn_set_bit(xtce_bytes_mut a, unsigned k, bool value);
-#define xtce_bn_set_bit(a, n, k, value) \
-	xtce_bn_set_bit(XTCE_MUT(a, n), (k), (value))
-
-/** Sets an integer to zero; called as (out, n).
- *
- * @param out  The integer. */
-void xtce_bn_zero(xtce_bytes_mut out);
-#define xtce_bn_zero(out, n) xtce_bn_zero(XTCE_MUT(out, n))
-
-/** Sets an integer to one; called as (out, n).
- *
- * @param out  The integer. */
-void xtce_bn_one(xtce_bytes_mut out);
-#define xtce_bn_one(out, n) xtce_bn_one(XTCE_MUT(out, n))
-
-/** Sets an integer to its type's smallest value, MIN; called as (out, n,
- * s).
- *
- * @param out  The integer.
- * @param s    Whether it is signed. */
-void xtce_bn_min(xtce_bytes_mut out, bool s);
-#define xtce_bn_min(out, n, s) xtce_bn_min(XTCE_MUT(out, n), (s))
-
-/** Sets an integer to its type's largest value, MAX; called as (out, n,
- * s).
- *
- * @param out  The integer.
- * @param s    Whether it is signed. */
-void xtce_bn_max(xtce_bytes_mut out, bool s);
-#define xtce_bn_max(out, n, s) xtce_bn_max(XTCE_MUT(out, n), (s))
+/* The chars the decimal text of any 128-bit integer needs: a '-', 39
+ * digits and the NUL. */
+#define XTCE_INT128_STR_MAX 41
 
 /* --- conversions --- */
 
-/** Converts an integer of `na` bytes to one of `n` bytes, as Rust's `as`
- * converts: truncated, or extended with its sign if it is signed; called
- * as (out, n, a, na, sa).
+/** Gives a 64-bit unsigned integer as a 128-bit one.
  *
- * @param out  The result, in its first `n` bytes; when `a` is the output,
- *             it holds `a` too.
- * @param n    The result's size in bytes.
- * @param a    The integer, or no bytes for the output.
- * @param na   Its size in bytes, at least 1.
- * @param sa   Whether it is signed. */
-void xtce_bn_cast(xtce_bytes_mut out, size_t n, xtce_bytes_ref a, size_t na,
-		  bool sa);
-#define xtce_bn_cast(out, n, a, na, sa)                                    \
-	xtce_bn_cast(XTCE_BN_OUT_(out, n, a, na), (n),                     \
-		     XTCE_BN_IN_(a, out, na), (na), (sa))
+ * @param v  The integer.
+ * @return   It. */
+xtce_u128 xtce_u128_from_u64(uint64_t v);
 
-/** Whether an integer has the same value as an integer of another size
- * and signedness: whether xtce_bn_cast keeps it; called as (a, na, sa, n,
- * s).
+/** Gives a 64-bit signed integer as a 128-bit one.
  *
- * @param a   The integer.
- * @param sa  Whether it is signed.
- * @param n   The size of the other integer in bytes.
- * @param s   Whether the other integer is signed.
- * @return    True if `a`'s value is in the other integer's range. */
-bool xtce_bn_fits(xtce_bytes_ref a, bool sa, size_t n, bool s);
-#define xtce_bn_fits(a, na, sa, n, s) \
-	xtce_bn_fits(XTCE_REF(a, na), (sa), (n), (s))
+ * @param v  The integer.
+ * @return   It. */
+xtce_i128 xtce_i128_from_i64(int64_t v);
 
-/** Sets an integer to an unsigned 64-bit value, truncated; called as
- * (out, n, v).
+/** Gives an unsigned 128-bit integer as a 64-bit one, if it fits.
  *
- * @param out  The integer.
- * @param v    The value. */
-void xtce_bn_from_u64(xtce_bytes_mut out, uint64_t v);
-#define xtce_bn_from_u64(out, n, v) xtce_bn_from_u64(XTCE_MUT(out, n), (v))
+ * @param v    The integer.
+ * @param out  Filled in with it.
+ * @return     False, leaving `out` alone, if it is 2^64 or more. */
+bool xtce_u128_to_u64(xtce_u128 v, uint64_t* out);
 
-/** Sets an integer to a signed 64-bit value, truncated; called as (out,
- * n, v).
+/** Gives a signed 128-bit integer as a 64-bit one, if it fits.
  *
- * @param out  The integer.
- * @param v    The value. */
-void xtce_bn_from_i64(xtce_bytes_mut out, int64_t v);
-#define xtce_bn_from_i64(out, n, v) xtce_bn_from_i64(XTCE_MUT(out, n), (v))
+ * @param v    The integer.
+ * @param out  Filled in with it.
+ * @return     False, leaving `out` alone, if it is out of range. */
+bool xtce_i128_to_i64(xtce_i128 v, int64_t* out);
 
-/** Converts an integer to a uint64_t, if it fits one; called as (a, n, s,
- * out).
+/** Gives an unsigned 128-bit integer as a signed one, if it fits.
  *
- * @param a    The integer.
- * @param s    Whether it is signed.
- * @param out  Where to put the value; left alone if it doesn't fit.
- * @return     Whether `a` fits a uint64_t. */
-bool xtce_bn_to_u64(xtce_bytes_ref a, bool s, uint64_t* out);
-#define xtce_bn_to_u64(a, n, s, out) \
-	xtce_bn_to_u64(XTCE_REF(a, n), (s), (out))
+ * @param v    The integer.
+ * @param out  Filled in with it.
+ * @return     False, leaving `out` alone, if it is 2^127 or more. */
+bool xtce_u128_to_i128(xtce_u128 v, xtce_i128* out);
 
-/** Converts an integer to an int64_t, if it fits one; called as (a, n, s,
- * out).
+/** Gives a signed 128-bit integer as an unsigned one, if it fits.
  *
- * @param a    The integer.
- * @param s    Whether it is signed.
- * @param out  Where to put the value; left alone if it doesn't fit.
- * @return     Whether `a` fits an int64_t. */
-bool xtce_bn_to_i64(xtce_bytes_ref a, bool s, int64_t* out);
-#define xtce_bn_to_i64(a, n, s, out) \
-	xtce_bn_to_i64(XTCE_REF(a, n), (s), (out))
+ * @param v    The integer.
+ * @param out  Filled in with it.
+ * @return     False, leaving `out` alone, if it is negative. */
+bool xtce_i128_to_u128(xtce_i128 v, xtce_u128* out);
 
-/** Reads an integer from bytes least significant first; a signed integer
- * takes the slice's top bit as its sign, as bnum does; called as (out, n,
- * s, src, len).
+/** Converts an unsigned 128-bit integer to the nearest double, ties to
+ * even.
  *
- * @param out  Where to put the integer, in its first `n` bytes; left
- *             alone if it doesn't fit.  When `src` is the output it holds
- *             the bytes too.
- * @param n    The integer's size in bytes, at least 1.
- * @param s    Whether the integer, and so the slice, is signed.
- * @param src  The bytes, or no bytes for the output.
- * @param len  How many there are; none is zero.
- * @return     False if the slice's value doesn't fit the integer. */
-bool xtce_bn_from_le_slice(xtce_bytes_mut out, size_t n, bool s,
-			   xtce_bytes_ref src, size_t len);
-#define xtce_bn_from_le_slice(out, n, s, src, len)                         \
-	xtce_bn_from_le_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
-			      XTCE_BN_IN_(src, out, len), (len))
+ * @param v  The integer.
+ * @return   The double. */
+double xtce_u128_to_f64(xtce_u128 v);
 
-/** Reads an integer from bytes most significant first, as
- * xtce_bn_from_le_slice does from bytes least significant first; called as
- * (out, n, s, src, len).
+/** Converts a signed 128-bit integer to the nearest double, ties to even.
  *
- * @param out  Where to put the integer, in its first `n` bytes; left
- *             alone if it doesn't fit.  When `src` is the output it holds
- *             the bytes too.
- * @param n    The integer's size in bytes, at least 1.
- * @param s    Whether the integer, and so the slice, is signed.
- * @param src  The bytes, or no bytes for the output.
- * @param len  How many there are; none is zero.
- * @return     False if the slice's value doesn't fit the integer. */
-bool xtce_bn_from_be_slice(xtce_bytes_mut out, size_t n, bool s,
-			   xtce_bytes_ref src, size_t len);
-#define xtce_bn_from_be_slice(out, n, s, src, len)                         \
-	xtce_bn_from_be_slice(XTCE_BN_OUT_(out, n, src, len), (n), (s),    \
-			      XTCE_BN_IN_(src, out, len), (len))
+ * @param v  The integer.
+ * @return   The double. */
+double xtce_i128_to_f64(xtce_i128 v);
 
-/** Reverses the order of an integer's bytes: little to big endian, or
- * back; called as (out, a, n).
+/** Converts a double to an unsigned 128-bit integer as Rust's `as` does:
+ * toward zero, saturating at 0 and 2^128 - 1, and a NaN as 0.
  *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output. */
-void xtce_bn_swap_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
-#define xtce_bn_swap_bytes(out, a, n) \
-	xtce_bn_swap_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+ * @param x  The double.
+ * @return   The integer. */
+xtce_u128 xtce_u128_from_f64(double x);
 
-/** The bytes of an integer most significant first; called as (out, a, n).
+/** Converts a double to a signed 128-bit integer as Rust's `as` does:
+ * toward zero, saturating at -2^127 and 2^127 - 1, and a NaN as 0.
  *
- * @param out  Where to put the bytes.
- * @param a    The integer, or no bytes for the output. */
-void xtce_bn_to_be_bytes(xtce_bytes_mut out, xtce_bytes_ref a);
-#define xtce_bn_to_be_bytes(out, a, n) \
-	xtce_bn_to_be_bytes(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
-
-/** Reverses the order of an integer's bits; called as (out, a, n).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output. */
-void xtce_bn_reverse_bits(xtce_bytes_mut out, xtce_bytes_ref a);
-#define xtce_bn_reverse_bits(out, a, n) \
-	xtce_bn_reverse_bits(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+ * @param x  The double.
+ * @return   The integer. */
+xtce_i128 xtce_i128_from_f64(double x);
 
 /* --- comparison --- */
 
-/** Compares two integers of the same type; called as (a, b, n, s).
+/** Compares two unsigned 128-bit integers.
  *
- * @param a  The first operand.
- * @param b  The second operand, of `a`'s size.
- * @param s  Whether they are signed.
+ * @param a  The first.
+ * @param b  The second.
  * @return   -1, 0 or 1 as `a` is less than, equal to or greater than
  *           `b`. */
-int xtce_bn_cmp(xtce_bytes_ref a, xtce_bytes_ref b, bool s);
-#define xtce_bn_cmp(a, b, n, s) \
-	xtce_bn_cmp(XTCE_REF(a, n), XTCE_REF(b, n), (s))
+int xtce_u128_cmp(xtce_u128 a, xtce_u128 b);
 
-/** Compares two integers of any sizes and signedness as their values
- * compare; called as (a, na, sa, b, nb, sb).
+/** Compares two signed 128-bit integers.
  *
- * @param a   The first integer.
- * @param sa  Whether it is signed.
- * @param b   The second integer.
- * @param sb  Whether it is signed.
- * @return    -1, 0 or 1 as `a` is less than, equal to or greater than
- *            `b`. */
-int xtce_bn_cmp_mixed(xtce_bytes_ref a, bool sa, xtce_bytes_ref b, bool sb);
-#define xtce_bn_cmp_mixed(a, na, sa, b, nb, sb) \
-	xtce_bn_cmp_mixed(XTCE_REF(a, na), (sa), XTCE_REF(b, nb), (sb))
+ * @param a  The first.
+ * @param b  The second.
+ * @return   -1, 0 or 1 as `a` is less than, equal to or greater than
+ *           `b`. */
+int xtce_i128_cmp(xtce_i128 a, xtce_i128 b);
 
-/** Sets `out` to the smaller of two integers; called as (out, a, b, n, s).
+/** Compares an unsigned and a signed 128-bit integer as their values
+ * compare.
  *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output.
- * @param s    Whether they are signed. */
-void xtce_bn_min_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-		    bool s);
-#define xtce_bn_min_of(out, a, b, n, s)                                    \
-	xtce_bn_min_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-		       XTCE_BN_IN_(b, out, n), (s))
+ * @param a  The unsigned integer.
+ * @param b  The signed one.
+ * @return   -1, 0 or 1 as `a` is less than, equal to or greater than
+ *           `b`. */
+int xtce_u128_cmp_i128(xtce_u128 a, xtce_i128 b);
 
-/** Sets `out` to the larger of two integers; called as (out, a, b, n, s).
+/* --- arithmetic --- */
+
+/* The checked functions give `a` plus, minus, times, divided by (toward
+ * zero) or the remainder of division (with the sign of `a`) by `b` in
+ * `out` and return true, or return false, leaving `out` alone, where the
+ * result doesn't fit or `b` is 0 in a division or remainder.  The
+ * wrapping ones give the result modulo 2^128. */
+
+/** Adds two integers, checked.
  *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output.
- * @param s    Whether they are signed. */
-void xtce_bn_max_of(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-		    bool s);
-#define xtce_bn_max_of(out, a, b, n, s)                                    \
-	xtce_bn_max_of(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-		       XTCE_BN_IN_(b, out, n), (s))
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The sum  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_u128_checked_add(xtce_u128 a, xtce_u128 b, xtce_u128* out);
 
-/* --- bitwise operations --- */
-
-/** Inverts every bit of an integer; called as (out, a, n).
+/** Subtracts one integer from another, checked.
  *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output. */
-void xtce_bn_not(xtce_bytes_mut out, xtce_bytes_ref a);
-#define xtce_bn_not(out, a, n) \
-	xtce_bn_not(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The difference  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_u128_checked_sub(xtce_u128 a, xtce_u128 b, xtce_u128* out);
 
-/** The bitwise AND of two integers; called as (out, a, b, n).
+/** Multiplies two integers, checked.
  *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output. */
-void xtce_bn_bitand(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
-#define xtce_bn_bitand(out, a, b, n)                                       \
-	xtce_bn_bitand(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-		       XTCE_BN_IN_(b, out, n))
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The product  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_u128_checked_mul(xtce_u128 a, xtce_u128 b, xtce_u128* out);
 
-/** The bitwise OR of two integers; called as (out, a, b, n).
+/** Divides one integer by another, toward zero, checked.
  *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output. */
-void xtce_bn_bitor(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
-#define xtce_bn_bitor(out, a, b, n)                                        \
-	xtce_bn_bitor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),            \
-		      XTCE_BN_IN_(b, out, n))
+ * @param a    The dividend.
+ * @param b    The divisor.
+ * @param out  The quotient  Left alone on failure.
+ * @return     False if `b` is 0. */
+bool xtce_u128_checked_div(xtce_u128 a, xtce_u128 b, xtce_u128* out);
 
-/** The bitwise exclusive OR of two integers; called as (out, a, b, n).
+/** Gives the remainder of dividing one integer by another, checked.
  *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output. */
-void xtce_bn_bitxor(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
-#define xtce_bn_bitxor(out, a, b, n)                                       \
-	xtce_bn_bitxor(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),           \
-		       XTCE_BN_IN_(b, out, n))
+ * @param a    The dividend.
+ * @param b    The divisor.
+ * @param out  The remainder  Left alone on failure.
+ * @return     False if `b` is 0. */
+bool xtce_u128_checked_rem(xtce_u128 a, xtce_u128 b, xtce_u128* out);
 
-/** Counts the bits of an integer that are set; called as (a, n).
+/** Adds two integers, modulo 2^128.
  *
- * @param a  The integer.
- * @return   The number of one bits. */
-unsigned xtce_bn_count_ones(xtce_bytes_ref a);
-#define xtce_bn_count_ones(a, n) xtce_bn_count_ones(XTCE_REF(a, n))
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The sum. */
+xtce_u128 xtce_u128_wrapping_add(xtce_u128 a, xtce_u128 b);
 
-/** Counts the bits of an integer that are clear; called as (a, n).
+/** Subtracts one integer from another, modulo 2^128.
  *
- * @param a  The integer.
- * @return   The number of zero bits. */
-unsigned xtce_bn_count_zeros(xtce_bytes_ref a);
-#define xtce_bn_count_zeros(a, n) xtce_bn_count_zeros(XTCE_REF(a, n))
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The difference. */
+xtce_u128 xtce_u128_wrapping_sub(xtce_u128 a, xtce_u128 b);
 
-/** Counts an integer's leading (most significant) bits that equal `one`;
- * called as (a, n, one).
+/** Multiplies two integers, modulo 2^128.
+ *
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The product. */
+xtce_u128 xtce_u128_wrapping_mul(xtce_u128 a, xtce_u128 b);
+
+/** Adds two integers, checked.
+ *
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The sum  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_i128_checked_add(xtce_i128 a, xtce_i128 b, xtce_i128* out);
+
+/** Subtracts one integer from another, checked.
+ *
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The difference  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_i128_checked_sub(xtce_i128 a, xtce_i128 b, xtce_i128* out);
+
+/** Multiplies two integers, checked.
+ *
+ * @param a    The first operand.
+ * @param b    The second.
+ * @param out  The product  Left alone on failure.
+ * @return     Whether it fits. */
+bool xtce_i128_checked_mul(xtce_i128 a, xtce_i128 b, xtce_i128* out);
+
+/** Divides one integer by another, toward zero, checked.
+ *
+ * @param a    The dividend.
+ * @param b    The divisor.
+ * @param out  The quotient  Left alone on failure.
+ * @return     False if `b` is 0, or for -2^127 divided by -1. */
+bool xtce_i128_checked_div(xtce_i128 a, xtce_i128 b, xtce_i128* out);
+
+/** Gives the remainder of dividing one integer by another, checked,
+ * with the sign of `a`.
+ *
+ * @param a    The dividend.
+ * @param b    The divisor.
+ * @param out  The remainder  Left alone on failure.
+ * @return     False if `b` is 0, or for -2^127 divided by -1. */
+bool xtce_i128_checked_rem(xtce_i128 a, xtce_i128 b, xtce_i128* out);
+
+/** Negates an integer, checked.
  *
  * @param a    The integer.
- * @param one  Whether to count ones rather than zeros.
- * @return     The number of such bits, up to 8 * `n`. */
-unsigned xtce_bn_leading_(xtce_bytes_ref a, bool one);
-#define xtce_bn_leading_(a, n, one) xtce_bn_leading_(XTCE_REF(a, n), (one))
+ * @param out  Its negation  Left alone on failure.
+ * @return     False for -2^127, whose negation doesn't fit. */
+bool xtce_i128_checked_neg(xtce_i128 a, xtce_i128* out);
 
-/** Counts an integer's trailing (least significant) bits that equal
- * `one`; called as (a, n, one).
+/** Adds two integers, modulo 2^128.
  *
- * @param a    The integer.
- * @param one  Whether to count ones rather than zeros.
- * @return     The number of such bits, up to 8 * `n`. */
-unsigned xtce_bn_trailing_(xtce_bytes_ref a, bool one);
-#define xtce_bn_trailing_(a, n, one) xtce_bn_trailing_(XTCE_REF(a, n), (one))
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The sum. */
+xtce_i128 xtce_i128_wrapping_add(xtce_i128 a, xtce_i128 b);
 
-/** Counts an integer's leading zero bits; called as (a, n).
+/** Subtracts one integer from another, modulo 2^128.
  *
- * @param a  The integer.
- * @return   The number of leading zeros. */
-unsigned xtce_bn_leading_zeros(xtce_bytes_ref a);
-#define xtce_bn_leading_zeros(a, n) xtce_bn_leading_zeros(XTCE_REF(a, n))
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The difference. */
+xtce_i128 xtce_i128_wrapping_sub(xtce_i128 a, xtce_i128 b);
 
-/** Counts an integer's leading one bits; called as (a, n).
+/** Multiplies two integers, modulo 2^128.
  *
- * @param a  The integer.
- * @return   The number of leading ones. */
-unsigned xtce_bn_leading_ones(xtce_bytes_ref a);
-#define xtce_bn_leading_ones(a, n) xtce_bn_leading_ones(XTCE_REF(a, n))
-
-/** Counts an integer's trailing zero bits; called as (a, n).
- *
- * @param a  The integer.
- * @return   The number of trailing zeros. */
-unsigned xtce_bn_trailing_zeros(xtce_bytes_ref a);
-#define xtce_bn_trailing_zeros(a, n) xtce_bn_trailing_zeros(XTCE_REF(a, n))
-
-/** Counts an integer's trailing one bits; called as (a, n).
- *
- * @param a  The integer.
- * @return   The number of trailing ones. */
-unsigned xtce_bn_trailing_ones(xtce_bytes_ref a);
-#define xtce_bn_trailing_ones(a, n) xtce_bn_trailing_ones(XTCE_REF(a, n))
-
-/** The bits needed to hold an integer as unsigned: its bits less its
- * leading zeros; called as (a, n).
- *
- * @param a  The integer.
- * @return   The number of bits. */
-unsigned xtce_bn_bit_width(xtce_bytes_ref a);
-#define xtce_bn_bit_width(a, n) xtce_bn_bit_width(XTCE_REF(a, n))
-
-/** Whether an integer, as unsigned, is a power of two; called as (a, n).
- *
- * @param a  The integer.
- * @return   True if exactly one bit is set. */
-bool xtce_bn_is_power_of_two(xtce_bytes_ref a);
-#define xtce_bn_is_power_of_two(a, n) xtce_bn_is_power_of_two(XTCE_REF(a, n))
-
-/* --- shifts and rotations --- */
-
-/** Shifts an integer left by any number of bits, zeros coming in; called
- * as (out, a, n, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param k    The number of bits; 8 * `n` or more gives zero. */
-void xtce_bn_shl_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k);
-#define xtce_bn_shl_bits_(out, a, n, k) \
-	xtce_bn_shl_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** Shifts an integer right by any number of bits, copies of `fill` coming
- * in; called as (out, a, n, k, fill).
- *
- * @param out   Where to put the result.
- * @param a     The integer, or no bytes for the output.
- * @param k     The number of bits; 8 * `n` or more leaves only `fill`.
- * @param fill  The byte shifted in: 0, or 0xff to extend a sign. */
-void xtce_bn_shr_bits_(xtce_bytes_mut out, xtce_bytes_ref a, size_t k,
-		       uint8_t fill);
-#define xtce_bn_shr_bits_(out, a, n, k, fill)                              \
-	xtce_bn_shr_bits_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k),   \
-			  (fill))
-
-/** bnum's overflowing_shl: the shift is taken modulo the number of bits;
- * called as (out, a, n, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param k    The number of bits.
- * @return     Whether `k` was the number of bits or more. */
-bool xtce_bn_overflowing_shl(xtce_bytes_mut out, xtce_bytes_ref a,
-			     unsigned k);
-#define xtce_bn_overflowing_shl(out, a, n, k) \
-	xtce_bn_overflowing_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** bnum's overflowing_shr: the shift is taken modulo the number of bits,
- * and a signed integer shifts in copies of its sign; called as (out, a,
- * n, s, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @param k    The number of bits.
- * @return     Whether `k` was the number of bits or more. */
-bool xtce_bn_overflowing_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-			     unsigned k);
-#define xtce_bn_overflowing_shr(out, a, n, s, k)                           \
-	xtce_bn_overflowing_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				(s), (k))
-
-/** bnum's wrapping_shl; called as (out, a, n, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param k    The number of bits, taken modulo 8 * `n`. */
-void xtce_bn_wrapping_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
-#define xtce_bn_wrapping_shl(out, a, n, k) \
-	xtce_bn_wrapping_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** bnum's wrapping_shr; called as (out, a, n, s, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @param k    The number of bits, taken modulo 8 * `n`. */
-void xtce_bn_wrapping_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-			  unsigned k);
-#define xtce_bn_wrapping_shr(out, a, n, s, k)                              \
-	xtce_bn_wrapping_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-			     (s), (k))
-
-/** bnum's checked_shl; called as (out, a, n, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param k    The number of bits.
- * @return     False if `k` is the number of bits or more. */
-bool xtce_bn_checked_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
-#define xtce_bn_checked_shl(out, a, n, k) \
-	xtce_bn_checked_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** bnum's checked_shr; called as (out, a, n, s, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @param k    The number of bits.
- * @return     False if `k` is the number of bits or more. */
-bool xtce_bn_checked_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-			 unsigned k);
-#define xtce_bn_checked_shr(out, a, n, s, k)                               \
-	xtce_bn_checked_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s), \
-			    (k))
-
-/** Shifts left by any number of bits, every bit shifted out for that many
- * or more; called as (out, a, n, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param k    The number of bits. */
-void xtce_bn_unbounded_shl(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
-#define xtce_bn_unbounded_shl(out, a, n, k) \
-	xtce_bn_unbounded_shl(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** Shifts right by any number of bits, only copies of the sign left for
- * that many or more; called as (out, a, n, s, k).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @param k    The number of bits. */
-void xtce_bn_unbounded_shr(xtce_bytes_mut out, xtce_bytes_ref a, bool s,
-			   unsigned k);
-#define xtce_bn_unbounded_shr(out, a, n, s, k)                             \
-	xtce_bn_unbounded_shr(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),    \
-			      (s), (k))
-
-/** Rotates an integer's bits left (toward the most significant); called
- * as (out, a, n, k).
- *
- * @param out  Where to put the result; it must not be `a`.
- * @param a    The integer.
- * @param k    The number of bits, taken modulo 8 * `n`. */
-void xtce_bn_rotate_left(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
-#define xtce_bn_rotate_left(out, a, n, k) \
-	xtce_bn_rotate_left(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/** Rotates an integer's bits right (toward the least significant); called
- * as (out, a, n, k).
- *
- * @param out  Where to put the result; it must not be `a`.
- * @param a    The integer.
- * @param k    The number of bits, taken modulo 8 * `n`. */
-void xtce_bn_rotate_right(xtce_bytes_mut out, xtce_bytes_ref a, unsigned k);
-#define xtce_bn_rotate_right(out, a, n, k) \
-	xtce_bn_rotate_right(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (k))
-
-/* --- addition and subtraction --- */
-
-/** Adds two integers and a carry, as unsigned; called as (out, a, b, n,
- * carry).
- *
- * @param out    Where to put the result.
- * @param a      The first operand, or no bytes for the output.
- * @param b      The second operand, or no bytes for the output.
- * @param carry  The carry in, 0 or 1.
- * @return       The carry out, 0 or 1. */
-unsigned xtce_bn_add_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-		      unsigned carry);
-#define xtce_bn_add_(out, a, b, n, carry)                                  \
-	xtce_bn_add_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
-		     XTCE_BN_IN_(b, out, n), (carry))
-
-/** Subtracts one integer from another, as unsigned; called as (out, a, b,
- * n).
- *
- * @param out  Where to put the result.
- * @param a    The integer subtracted from, or no bytes for the output.
- * @param b    The integer subtracted, or no bytes for the output.
- * @return     The borrow out, 0 or 1. */
-unsigned xtce_bn_sub_(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b);
-#define xtce_bn_sub_(out, a, b, n)                                         \
-	xtce_bn_sub_(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),             \
-		     XTCE_BN_IN_(b, out, n))
-
-/** Adds two integers, wrapping on overflow; called as (out, a, b, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output.
- * @param s    Whether they are signed.
- * @return     Whether the sum overflowed. */
-bool xtce_bn_overflowing_add(xtce_bytes_mut out, xtce_bytes_ref a,
-			     xtce_bytes_ref b, bool s);
-#define xtce_bn_overflowing_add(out, a, b, n, s)                           \
-	xtce_bn_overflowing_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				XTCE_BN_IN_(b, out, n), (s))
-
-/** Subtracts one integer from another, wrapping on overflow; called as
- * (out, a, b, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer subtracted from, or no bytes for the output.
- * @param b    The integer subtracted, or no bytes for the output.
- * @param s    Whether they are signed.
- * @return     Whether the difference overflowed. */
-bool xtce_bn_overflowing_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-			     xtce_bytes_ref b, bool s);
-#define xtce_bn_overflowing_sub(out, a, b, n, s)                           \
-	xtce_bn_overflowing_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				XTCE_BN_IN_(b, out, n), (s))
-
-/** Negates an integer, wrapping on overflow: an unsigned integer
- * overflows unless it is zero, and a signed one only if it is MIN; called
- * as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @return     Whether the negation overflowed. */
-bool xtce_bn_overflowing_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_overflowing_neg(out, a, n, s) \
-	xtce_bn_overflowing_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** Takes an integer's absolute value, wrapping on overflow (MIN stays
- * MIN); called as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @return     Whether it overflowed, which only MIN does. */
-bool xtce_bn_overflowing_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_overflowing_abs(out, a, n, s) \
-	xtce_bn_overflowing_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** An integer's absolute value as unsigned, which always fits; called as
- * (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed. */
-void xtce_bn_unsigned_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_unsigned_abs(out, a, n, s) \
-	xtce_bn_unsigned_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** The absolute difference |a - b| of two integers, as unsigned, which
- * always fits; called as (out, a, b, n, s).
- *
- * @param out  Where to put the difference; it must not be `a` or `b`.
- * @param a    The first operand.
- * @param b    The second operand.
- * @param s    Whether they are signed. */
-void xtce_bn_abs_diff(xtce_bytes_mut out, xtce_bytes_ref a, xtce_bytes_ref b,
-		      bool s);
-#define xtce_bn_abs_diff(out, a, b, n, s)                                  \
-	xtce_bn_abs_diff(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),         \
-			 XTCE_BN_IN_(b, out, n), (s))
-
-/* --- multiplication and division --- */
-
-/** Whether an unsigned magnitude fits a signed integer of the same size:
- * whether it is at most MAX, or at most 2^(8n-1), MIN's magnitude, if
- * `neg`; called as (a, n, neg).
- *
- * @param a    The magnitude.
- * @param neg  Whether the value is negative.
- * @return     True if the signed value fits. */
-bool xtce_bn_mag_fits_(xtce_bytes_ref a, bool neg);
-#define xtce_bn_mag_fits_(a, n, neg) xtce_bn_mag_fits_(XTCE_REF(a, n), (neg))
-
-/** Negates an integer in place, ignoring overflow; called as (a, n).
- *
- * @param a  The integer. */
-void xtce_bn_negate_(xtce_bytes_mut a);
-#define xtce_bn_negate_(a, n) xtce_bn_negate_(XTCE_MUT(a, n))
-
-/** Multiplies two integers, wrapping on overflow; called as (out, a, b, n,
- * s).
- *
- * @param out  Where to put the product; it must not be `a` or `b`.
- * @param a    The first operand.
- * @param b    The second operand.
- * @param s    Whether they are signed.
- * @return     Whether the product overflowed. */
-bool xtce_bn_overflowing_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-			     xtce_bytes_ref b, bool s);
-#define xtce_bn_overflowing_mul(out, a, b, n, s)                           \
-	xtce_bn_overflowing_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				XTCE_BN_IN_(b, out, n), (s))
-
-/** Divides one integer by another, rounding toward zero as Rust does, so
- * that the remainder has the sign of the dividend; MIN / -1 overflows to
- * MIN, with a remainder of 0.  Apart from `q` and `a`, none of the
- * integers may be the same; called as (q, r, a, b, n, s, overflow).
- *
- * @param q         Where to put the quotient; it may be `a`.
- * @param r         Where to put the remainder; no bytes, as when it is
- *                  one of the others, fails.
- * @param a         The dividend, or no bytes for `q`.
- * @param b         The divisor, or no bytes for `q`.
- * @param s         Whether they are signed.
- * @param overflow  If not NULL, set to whether the quotient overflowed.
- * @return          False, leaving `q` and `r` unspecified, if `b` is zero
- *                  or `r` has no bytes. */
-bool xtce_bn_div_rem_(xtce_bytes_mut q, xtce_bytes_mut r, xtce_bytes_ref a,
-		      xtce_bytes_ref b, bool s, bool* overflow);
-#define xtce_bn_div_rem_(q, r, a, b, n, s, overflow)                       \
-	xtce_bn_div_rem_(XTCE_MUT(q, n), XTCE_BN_ROOM_(r, n, q, a, b),     \
-			 XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n), (s),  \
-			 (overflow))
-
-/** Divides one integer by another, rounding toward zero; called as (out,
- * a, b, n, s, scratch).
- *
- * @param out      Where to put the quotient; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the remainder, `n` bytes.
- * @return         False, leaving `out` unspecified, if `b` is zero or the
- *                 quotient overflows (MIN / -1). */
-bool xtce_bn_checked_div(xtce_bytes_mut out, xtce_bytes_ref a,
-			 xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
-#define xtce_bn_checked_div(out, a, b, n, s, scratch)                      \
-	xtce_bn_checked_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-			    XTCE_BN_IN_(b, out, n), (s),                   \
-			    XTCE_BN_ROOM_(scratch, n, out, a, b))
-
-/** Takes the remainder of dividing one integer by another, rounding
- * toward zero, so that it has the sign of `a`; called as (out, a, b, n, s,
- * scratch).
- *
- * @param out      Where to put the remainder; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the quotient, `n` bytes.
- * @return         False, leaving `out` unspecified, if `b` is zero or the
- *                 quotient overflows (MIN % -1). */
-bool xtce_bn_checked_rem(xtce_bytes_mut out, xtce_bytes_ref a,
-			 xtce_bytes_ref b, bool s, xtce_bytes_mut scratch);
-#define xtce_bn_checked_rem(out, a, b, n, s, scratch)                      \
-	xtce_bn_checked_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-			    XTCE_BN_IN_(b, out, n), (s),                   \
-			    XTCE_BN_ROOM_(scratch, n, out, a, b))
-
-/** bnum's overflowing_div: divides one integer by another, rounding
- * toward zero and wrapping on overflow (MIN / -1 is MIN); called as (out,
- * a, b, n, s, scratch, ok).
- *
- * @param out      Where to put the quotient; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the remainder, `n` bytes.
- * @param ok       Set to false if `b` is zero, where bnum panics, leaving
- *                 `out` unspecified; to true otherwise.
- * @return         Whether the quotient overflowed. */
-bool xtce_bn_overflowing_div(xtce_bytes_mut out, xtce_bytes_ref a,
-			     xtce_bytes_ref b, bool s,
-			     xtce_bytes_mut scratch, bool* ok);
-#define xtce_bn_overflowing_div(out, a, b, n, s, scratch, ok)              \
-	xtce_bn_overflowing_div(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				XTCE_BN_IN_(b, out, n), (s),               \
-				XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
-
-/** bnum's overflowing_rem: takes the remainder of dividing one integer by
- * another, rounding toward zero (MIN % -1 is 0, and overflowed); called as
- * (out, a, b, n, s, scratch, ok).
- *
- * @param out      Where to put the remainder; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the quotient, `n` bytes.
- * @param ok       Set to false if `b` is zero, where bnum panics, leaving
- *                 `out` unspecified; to true otherwise.
- * @return         Whether the quotient overflowed. */
-bool xtce_bn_overflowing_rem(xtce_bytes_mut out, xtce_bytes_ref a,
-			     xtce_bytes_ref b, bool s,
-			     xtce_bytes_mut scratch, bool* ok);
-#define xtce_bn_overflowing_rem(out, a, b, n, s, scratch, ok)              \
-	xtce_bn_overflowing_rem(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),  \
-				XTCE_BN_IN_(b, out, n), (s),               \
-				XTCE_BN_ROOM_(scratch, n, out, a, b), (ok))
-
-/** Divides one integer by another, Euclidean style: the remainder is
- * never negative, and a = b * q + r.  Apart from `q` and `a`, none of the
- * integers may be the same; called as (q, r, a, b, n, s, overflow).
- *
- * @param q         Where to put the quotient; it may be `a`.
- * @param r         Where to put the remainder; no bytes, as when it is
- *                  one of the others, fails.
- * @param a         The dividend, or no bytes for `q`.
- * @param b         The divisor, or no bytes for `q`.
- * @param s         Whether they are signed.
- * @param overflow  If not NULL, set to whether the quotient overflowed.
- * @return          False, leaving `q` and `r` unspecified, if `b` is zero
- *                  or `r` has no bytes. */
-bool xtce_bn_div_rem_euclid_(xtce_bytes_mut q, xtce_bytes_mut r,
-			     xtce_bytes_ref a, xtce_bytes_ref b, bool s,
-			     bool* overflow);
-#define xtce_bn_div_rem_euclid_(q, r, a, b, n, s, overflow)                \
-	xtce_bn_div_rem_euclid_(XTCE_MUT(q, n),                            \
-				XTCE_BN_ROOM_(r, n, q, a, b),              \
-				XTCE_BN_IN_(a, q, n), XTCE_BN_IN_(b, q, n),\
-				(s), (overflow))
-
-/** Divides one integer by another, Euclidean style; called as (out, a, b,
- * n, s, scratch).
- *
- * @param out      Where to put the quotient; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the remainder, `n` bytes.
- * @return         False, leaving `out` unspecified, if `b` is zero or the
- *                 quotient overflows (MIN / -1). */
-bool xtce_bn_checked_div_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
-				xtce_bytes_ref b, bool s,
-				xtce_bytes_mut scratch);
-#define xtce_bn_checked_div_euclid(out, a, b, n, s, scratch)               \
-	xtce_bn_checked_div_euclid(XTCE_MUT(out, n),                       \
-				   XTCE_BN_IN_(a, out, n),                 \
-				   XTCE_BN_IN_(b, out, n), (s),            \
-				   XTCE_BN_ROOM_(scratch, n, out, a, b))
-
-/** Takes the Euclidean remainder, never negative, of dividing one integer
- * by another; called as (out, a, b, n, s, scratch).
- *
- * @param out      Where to put the remainder; it may be `a`, but not `b`.
- * @param a        The dividend, or no bytes for the output.
- * @param b        The divisor, or no bytes for the output.
- * @param s        Whether they are signed.
- * @param scratch  Room for the quotient, `n` bytes.
- * @return         False, leaving `out` unspecified, if `b` is zero or the
- *                 quotient overflows (MIN % -1). */
-bool xtce_bn_checked_rem_euclid(xtce_bytes_mut out, xtce_bytes_ref a,
-				xtce_bytes_ref b, bool s,
-				xtce_bytes_mut scratch);
-#define xtce_bn_checked_rem_euclid(out, a, b, n, s, scratch)               \
-	xtce_bn_checked_rem_euclid(XTCE_MUT(out, n),                       \
-				   XTCE_BN_IN_(a, out, n),                 \
-				   XTCE_BN_IN_(b, out, n), (s),            \
-				   XTCE_BN_ROOM_(scratch, n, out, a, b))
-
-/* --- wrapping, checked and saturating forms --- */
-
-/** Adds, wrapping on overflow; called as (out, a, b, n).
- *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output. */
-void xtce_bn_wrapping_add(xtce_bytes_mut out, xtce_bytes_ref a,
-			  xtce_bytes_ref b);
-#define xtce_bn_wrapping_add(out, a, b, n)                                 \
-	xtce_bn_wrapping_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-			     XTCE_BN_IN_(b, out, n))
-
-/** Subtracts, wrapping on overflow; called as (out, a, b, n).
- *
- * @param out  Where to put the result.
- * @param a    The integer subtracted from, or no bytes for the output.
- * @param b    The integer subtracted, or no bytes for the output. */
-void xtce_bn_wrapping_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-			  xtce_bytes_ref b);
-#define xtce_bn_wrapping_sub(out, a, b, n)                                 \
-	xtce_bn_wrapping_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-			     XTCE_BN_IN_(b, out, n))
-
-/** Multiplies, wrapping on overflow; called as (out, a, b, n, s).
- *
- * @param out  Where to put the product; it must not be `a` or `b`.
- * @param a    The first operand.
- * @param b    The second operand.
- * @param s    Whether they are signed. */
-void xtce_bn_wrapping_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-			  xtce_bytes_ref b, bool s);
-#define xtce_bn_wrapping_mul(out, a, b, n, s)                              \
-	xtce_bn_wrapping_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),     \
-			     XTCE_BN_IN_(b, out, n), (s))
-
-/** Negates, wrapping on overflow; called as (out, a, n).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output. */
-void xtce_bn_wrapping_neg(xtce_bytes_mut out, xtce_bytes_ref a);
-#define xtce_bn_wrapping_neg(out, a, n) \
-	xtce_bn_wrapping_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n))
-
-/** Takes the absolute value, MIN staying MIN; called as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed. */
-void xtce_bn_wrapping_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_wrapping_abs(out, a, n, s) \
-	xtce_bn_wrapping_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** Adds, failing on overflow; called as (out, a, b, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output.
- * @param s    Whether they are signed.
- * @return     False if the sum overflowed. */
-bool xtce_bn_checked_add(xtce_bytes_mut out, xtce_bytes_ref a,
-			 xtce_bytes_ref b, bool s);
-#define xtce_bn_checked_add(out, a, b, n, s)                               \
-	xtce_bn_checked_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-			    XTCE_BN_IN_(b, out, n), (s))
-
-/** Subtracts, failing on overflow; called as (out, a, b, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer subtracted from, or no bytes for the output.
- * @param b    The integer subtracted, or no bytes for the output.
- * @param s    Whether they are signed.
- * @return     False if the difference overflowed. */
-bool xtce_bn_checked_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-			 xtce_bytes_ref b, bool s);
-#define xtce_bn_checked_sub(out, a, b, n, s)                               \
-	xtce_bn_checked_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-			    XTCE_BN_IN_(b, out, n), (s))
-
-/** Multiplies, failing on overflow; called as (out, a, b, n, s).
- *
- * @param out  Where to put the product; it must not be `a` or `b`.
- * @param a    The first operand.
- * @param b    The second operand.
- * @param s    Whether they are signed.
- * @return     False if the product overflowed. */
-bool xtce_bn_checked_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-			 xtce_bytes_ref b, bool s);
-#define xtce_bn_checked_mul(out, a, b, n, s)                               \
-	xtce_bn_checked_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),      \
-			    XTCE_BN_IN_(b, out, n), (s))
-
-/** Negates, failing on overflow; called as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @return     False if the negation overflowed. */
-bool xtce_bn_checked_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_checked_neg(out, a, n, s) \
-	xtce_bn_checked_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** Takes the absolute value, failing for MIN; called as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed.
- * @return     False if `a` is MIN. */
-bool xtce_bn_checked_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_checked_abs(out, a, n, s) \
-	xtce_bn_checked_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** Sets an integer to the value an overflowing operation saturates to;
- * called as (out, n, s, negative).
- *
- * @param out       Where to put it.
- * @param s         Whether it is signed.
- * @param negative  Whether the exact result is negative: MIN if so, else
- *                  MAX. */
-void xtce_bn_saturate_(xtce_bytes_mut out, bool s, bool negative);
-#define xtce_bn_saturate_(out, n, s, negative) \
-	xtce_bn_saturate_(XTCE_MUT(out, n), (s), (negative))
-
-/** Adds, saturating at MIN or MAX on overflow; called as (out, a, b, n,
- * s).
- *
- * @param out  Where to put the result.
- * @param a    The first operand, or no bytes for the output.
- * @param b    The second operand, or no bytes for the output.
- * @param s    Whether they are signed. */
-void xtce_bn_saturating_add(xtce_bytes_mut out, xtce_bytes_ref a,
-			    xtce_bytes_ref b, bool s);
-#define xtce_bn_saturating_add(out, a, b, n, s)                            \
-	xtce_bn_saturating_add(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-			       XTCE_BN_IN_(b, out, n), (s))
-
-/** Subtracts, saturating at MIN or MAX on overflow; called as (out, a, b,
- * n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer subtracted from, or no bytes for the output.
- * @param b    The integer subtracted, or no bytes for the output.
- * @param s    Whether they are signed. */
-void xtce_bn_saturating_sub(xtce_bytes_mut out, xtce_bytes_ref a,
-			    xtce_bytes_ref b, bool s);
-#define xtce_bn_saturating_sub(out, a, b, n, s)                            \
-	xtce_bn_saturating_sub(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-			       XTCE_BN_IN_(b, out, n), (s))
-
-/** Multiplies, saturating at MIN or MAX on overflow; called as (out, a, b,
- * n, s).
- *
- * @param out  Where to put the product; it must not be `a` or `b`.
- * @param a    The first operand.
- * @param b    The second operand.
- * @param s    Whether they are signed. */
-void xtce_bn_saturating_mul(xtce_bytes_mut out, xtce_bytes_ref a,
-			    xtce_bytes_ref b, bool s);
-#define xtce_bn_saturating_mul(out, a, b, n, s)                            \
-	xtce_bn_saturating_mul(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n),   \
-			       XTCE_BN_IN_(b, out, n), (s))
-
-/** Negates, saturating at MIN or MAX on overflow; called as (out, a, n,
- * s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed. */
-void xtce_bn_saturating_neg(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_saturating_neg(out, a, n, s) \
-	xtce_bn_saturating_neg(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/** Takes the absolute value, MIN giving MAX; called as (out, a, n, s).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param s    Whether it is signed. */
-void xtce_bn_saturating_abs(xtce_bytes_mut out, xtce_bytes_ref a, bool s);
-#define xtce_bn_saturating_abs(out, a, n, s) \
-	xtce_bn_saturating_abs(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (s))
-
-/* --- small operands --- */
-
-/** Computes out = a * m + add, as unsigned; called as (out, a, n, m, add).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param m    The multiplier, below 2^24.
- * @param add  The addend, below 2^24.
- * @return     The carry out: what is left above the `n` bytes. */
-uint32_t xtce_bn_mul_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t m,
-			   uint32_t add);
-#define xtce_bn_mul_small(out, a, n, m, add)                               \
-	xtce_bn_mul_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (m),   \
-			  (add))
-
-/** Computes out = a / d, as unsigned; called as (out, a, n, d).
- *
- * @param out  Where to put the result.
- * @param a    The integer, or no bytes for the output.
- * @param d    The divisor, from 1 to 2^24.
- * @return     The remainder. */
-uint32_t xtce_bn_div_small(xtce_bytes_mut out, xtce_bytes_ref a, uint32_t d);
-#define xtce_bn_div_small(out, a, n, d) \
-	xtce_bn_div_small(XTCE_MUT(out, n), XTCE_BN_IN_(a, out, n), (d))
+ * @param a  The first operand.
+ * @param b  The second.
+ * @return   The product. */
+xtce_i128 xtce_i128_wrapping_mul(xtce_i128 a, xtce_i128 b);
 
 /* --- text --- */
 
-/** Writes an integer in a radix, with lowercase digits after a '-' if
- * negative, as bnum's to_str_radix does; called as (a, n, s, radix,
- * scratch, buf, cap).
+/** Writes an unsigned 128-bit integer in decimal, NUL-terminated; called
+ * as (v, buf, cap).
  *
- * @param a        The integer, or no bytes for `scratch`.
- * @param s        Whether it is signed.
- * @param radix    The radix, 2 to 36.
- * @param scratch  `n` bytes of room to work in; `a` is left alone unless
- *                 it is `scratch`.
- * @param buf      Where to write the text, NUL-terminated, `cap` chars;
- *                 none if it is `a` or `scratch`, and then nothing is
- *                 written.
- * @return         The text's length without the NUL; if that is `cap` or
- *                 more, `buf` was too small and holds only part of it. */
-size_t xtce_bn_to_str_radix(xtce_bytes_ref a, bool s, unsigned radix,
-			    xtce_bytes_mut scratch, xtce_bytes_mut buf);
-#define xtce_bn_to_str_radix(a, n, s, radix, scratch, buf, cap)            \
-	xtce_bn_to_str_radix(XTCE_BN_IN_(a, scratch, n), (s), (radix),     \
-			     XTCE_MUT(scratch, n),                         \
-			     XTCE_BN_ROOM_(buf, cap, a, scratch, a))
+ * @param v    The integer.
+ * @param buf  Where to write it, `cap` chars; XTCE_INT128_STR_MAX are
+ *             always enough.
+ * @return     The text's length without the NUL, as snprintf gives it:
+ *             if that is `cap` or more, `buf` was too small and holds an
+ *             empty string, if it has room for one. */
+size_t xtce_u128_to_str(xtce_u128 v, xtce_bytes_mut buf);
+#define xtce_u128_to_str(v, buf, cap) \
+	xtce_u128_to_str((v), XTCE_MUT0(buf, cap))
 
-/** Parses an integer: an optional '+' (or, if signed, '-'), then digits
- * in a radix of either case, as bnum's from_str_radix does; called as
- * (out, n, s, str, len, radix).  Text that is `out` is an invalid digit.
+/** Writes a signed 128-bit integer in decimal, after a '-' if negative,
+ * NUL-terminated; called as (v, buf, cap).
  *
- * @param out    Where to put the integer; unspecified on failure.
- * @param s      Whether it is signed.
- * @param str    The text; it needn't be NUL-terminated.
- * @param radix  The radix, 2 to 36.
- * @return       XTCE_BN_OK, or why it failed: XTCE_BN_EMPTY,
- *               XTCE_BN_INVALID_DIGIT, XTCE_BN_POS_OVERFLOW or
- *               XTCE_BN_NEG_OVERFLOW. */
-int xtce_bn_from_str_radix(xtce_bytes_mut out, bool s, xtce_bytes_ref str,
-			   unsigned radix);
-#define xtce_bn_from_str_radix(out, n, s, str, len, radix)                 \
-	xtce_bn_from_str_radix(XTCE_MUT(out, n), (s),                      \
-			       XTCE_BN_SAME_(str, out) ? XTCE_REF("!", 1)  \
-						       : XTCE_REF(str, len),\
-			       (radix))
+ * @param v    The integer.
+ * @param buf  Where to write it, `cap` chars; XTCE_INT128_STR_MAX are
+ *             always enough.
+ * @return     The text's length without the NUL, as snprintf gives it:
+ *             if that is `cap` or more, `buf` was too small and holds an
+ *             empty string, if it has room for one. */
+size_t xtce_i128_to_str(xtce_i128 v, xtce_bytes_mut buf);
+#define xtce_i128_to_str(v, buf, cap) \
+	xtce_i128_to_str((v), XTCE_MUT0(buf, cap))
 
-/* --- floats --- */
-
-/** Bit `k` of an integer's magnitude; called as (a, n, neg, low, k).
+/** Parses an unsigned 128-bit integer in decimal, exactly: digits only,
+ * with no sign, space or other character; called as (text, len, out).
  *
- * @param a    The integer.
- * @param neg  Whether it is negative.
- * @param low  Its lowest set bit: past it, a negative value's magnitude
- *             is its bits inverted.
- * @param k    The bit's number.
- * @return     The magnitude's bit. */
-bool xtce_bn_mag_bit_(xtce_bytes_ref a, bool neg, unsigned low, unsigned k);
-#define xtce_bn_mag_bit_(a, n, neg, low, k) \
-	xtce_bn_mag_bit_(XTCE_REF(a, n), (neg), (low), (k))
+ * @param text  The text, `len` chars; it needn't be NUL-terminated.
+ * @param out   Filled in with the integer.
+ * @return      Whether it parsed, and if not why and where, leaving
+ *              `out` alone. */
+xtce_int_parse xtce_u128_from_str(xtce_bytes_ref text, xtce_u128* out);
+#define xtce_u128_from_str(text, len, out) \
+	xtce_u128_from_str(XTCE_REF0(text, len), (out))
 
-/** Converts an integer to a double, as bnum's `as` converts: to the
- * nearest, ties to even, and infinite past the largest double; a negative
- * value is its magnitude's negated; called as (a, n, s).
+/** Parses a signed 128-bit integer in decimal, exactly: digits, after a
+ * '-' if negative, with no '+', space or other character; called as
+ * (text, len, out).
  *
- * @param a  The integer.
- * @param s  Whether it is signed.
- * @return   The double. */
-double xtce_bn_to_f64(xtce_bytes_ref a, bool s);
-#define xtce_bn_to_f64(a, n, s) xtce_bn_to_f64(XTCE_REF(a, n), (s))
-
-/** Converts a double to an unsigned integer, as bnum casts it: toward
- * zero, but [1/2, 1) other than 1/2 is 1; a negative value is 0, a NaN 0
- * and anything too large MAX; called as (out, n, x).
- *
- * @param out  Where to put the integer.
- * @param x    The double. */
-void xtce_bn_uint_from_f64_(xtce_bytes_mut out, double x);
-#define xtce_bn_uint_from_f64_(out, n, x) \
-	xtce_bn_uint_from_f64_(XTCE_MUT(out, n), (x))
-
-/** Converts a double to an integer, as bnum's `as` converts: toward zero
- * (see xtce_bn_uint_from_f64_), saturating at MIN and MAX, and a NaN as
- * 0; called as (out, n, s, x).
- *
- * @param out  Where to put the integer.
- * @param s    Whether it is signed.
- * @param x    The double. */
-void xtce_bn_from_f64(xtce_bytes_mut out, bool s, double x);
-#define xtce_bn_from_f64(out, n, s, x) \
-	xtce_bn_from_f64(XTCE_MUT(out, n), (s), (x))
+ * @param text  The text, `len` chars; it needn't be NUL-terminated.
+ * @param out   Filled in with the integer.
+ * @return      Whether it parsed, and if not why and where, leaving
+ *              `out` alone. */
+xtce_int_parse xtce_i128_from_str(xtce_bytes_ref text, xtce_i128* out);
+#define xtce_i128_from_str(text, len, out) \
+	xtce_i128_from_str(XTCE_REF0(text, len), (out))
 
 /* --- errors ------------------------------------------------------------ */
 
@@ -2525,25 +1685,25 @@ int xtce_pk_cmp_iu(int64_t a, uint64_t b);
  *           `b`. */
 int xtce_pk_cmp_ui(uint64_t a, int64_t b);
 
-/** Reads an unsigned field of more than 64 bits, in the bit and byte order
+/** Reads an unsigned field of 65 to 128 bits, in the bit and byte order
  * that xtce_pk_read_ordered reads.  Called as (r, bits, lsb, order, list,
- * f, out, n), `list` may be NULL unless `order` is XTCE_PK_LIST.
+ * f, out), `list` may be NULL unless `order` is XTCE_PK_LIST.
  *
  * @param r      The reader.
- * @param bits   The field's size in bits, at most 8 times `out`'s size.
+ * @param bits   The field's size in bits, at most 128.
  * @param lsb    Whether each group's first bit is its least
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes.
  * @param f      The field, for the error.
- * @param out    Filled in with the field, least significant byte first.
- * @return       0, or XTCE_PK_TRUNCATED if the packet ends first. */
+ * @param out    Filled in with the field; left alone on an error.
+ * @return       0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *               XTCE_PK_BAD_SIZE for more than 128 bits. */
 int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits, bool lsb, int order,
-		      xtce_bytes_ref list, const char* f, xtce_bytes_mut out);
-#define xtce_pk_read_wide(r, bits, lsb, order, list, f, out, n)             \
+		      xtce_bytes_ref list, const char* f, xtce_u128* out);
+#define xtce_pk_read_wide(r, bits, lsb, order, list, f, out)                \
 	xtce_pk_read_wide((r), (bits), (lsb), (order),                      \
-			  XTCE_REF0((list), ((bits) + 7) / 8), (f),         \
-			  XTCE_MUT((out), (n)))
+			  XTCE_REF0((list), ((bits) + 7) / 8), (f), (out))
 
 /** Writes the low bits of a wide integer in the order xtce_pk_read_wide
  * reads.  Called as (w, bits, lsb, order, list, v), `list` may be NULL
@@ -2555,15 +1715,14 @@ int xtce_pk_read_wide(xtce_pk_reader* r, unsigned bits, bool lsb, int order,
  *               significant.
  * @param order  XTCE_PK_BIG, XTCE_PK_LITTLE or XTCE_PK_LIST.
  * @param list   For XTCE_PK_LIST, each group's significance in bytes.
- * @param v      The integer, least significant byte first, of at least
- *               `bits` bits.
- * @return       0, or XTCE_PK_NO_SPACE when the buffer can't hold it. */
+ * @param v      The integer.
+ * @return       0, XTCE_PK_NO_SPACE when the buffer can't hold it, or
+ *               XTCE_PK_BAD_SIZE for more than 128 bits. */
 int xtce_pk_write_wide(xtce_pk_writer* w, unsigned bits, bool lsb, int order,
-		       xtce_bytes_ref list, xtce_bytes_ref v);
+		       xtce_bytes_ref list, xtce_u128 v);
 #define xtce_pk_write_wide(w, bits, lsb, order, list, v)                    \
 	xtce_pk_write_wide((w), (bits), (lsb), (order),                     \
-			   XTCE_REF0((list), ((bits) + 7) / 8),             \
-			   XTCE_REF((v), ((bits) + 7) / 8))
+			   XTCE_REF0((list), ((bits) + 7) / 8), (v))
 
 /* --- floats ------------------------------------------------------------ */
 
@@ -2788,30 +1947,9 @@ int xtce_pk_float_encode(int fmt, unsigned bits, double x, const char* f,
 
 /* --- integers of more than 64 bits ------------------------------------ */
 
-/* They are xtce_bn_ integers: generated structs of `bytes`, least
- * significant first and two's complement when signed, of 16 bytes up to
- * 128 bits and of whole bytes beyond.  A raw field of `bits` bits is held
- * the same way, unsigned.  As with the xtce_bn_ functions, an operand
- * that is the output is given as no bytes, and a scratch buffer must not
- * be one of the integers. */
-
-/* The bytes of a 64-bit integer, to compare it with a wider one. */
-typedef struct xtce_pk_le64 {
-	/* The bytes, least significant first. */
-	uint8_t bytes[8];
-} xtce_pk_le64;
-
-/** The bytes of an unsigned 64-bit integer.
- *
- * @param v  The integer.
- * @return   Its bytes, least significant first. */
-xtce_pk_le64 xtce_pk_le64_u(uint64_t v);
-
-/** The bytes of a signed 64-bit integer.
- *
- * @param v  The integer.
- * @return   Its bytes, least significant first, two's complement. */
-xtce_pk_le64 xtce_pk_le64_i(int64_t v);
+/* A field of 65 to 128 bits is read into an xtce_u128 and written from
+ * one: its raw bits, unsigned.  These functions convert between the raw
+ * field and its value, as the xtce_pk_ functions of 64 bits do. */
 
 /** The significance of the lowest bit of group `j`, of `len` bits, of a
  * field of `bits` bits, the groups before which have `done` bits; called
@@ -2833,128 +1971,93 @@ unsigned xtce_pk_group_shift(unsigned bits, unsigned done, unsigned len,
 	xtce_pk_group_shift((bits), (done), (len), (j), (order),           \
 			    XTCE_REF0((list), (j) + 1))
 
-/** Clears the bits of an integer from bit `k` up; called as (v, n, k).
+/** Converts a raw field of more than 64 bits to its signed value, as
+ * xtce_pk_to_signed does.
  *
- * @param v  The integer, least significant byte first.
- * @param k  The first bit to clear. */
-void xtce_pk_wide_keep(xtce_bytes_mut v, unsigned k);
-#define xtce_pk_wide_keep(v, n, k) xtce_pk_wide_keep(XTCE_MUT(v, n), (k))
-
-/** Converts a wide raw field to its value in place, as xtce_pk_to_signed
- * does; called as (v, n, bits, enc).
- *
- * @param v     The raw field, least significant byte first; replaced by
- *              its value, two's complement.
+ * @param raw   The raw field.
  * @param bits  The field's size in bits.
- * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on). */
-void xtce_pk_wide_to_signed(xtce_bytes_mut v, unsigned bits, int enc);
-#define xtce_pk_wide_to_signed(v, n, bits, enc) \
-	xtce_pk_wide_to_signed(XTCE_MUT(v, n), (bits), (enc))
+ * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
+ * @return      The value. */
+xtce_i128 xtce_pk_wide_to_signed(xtce_u128 raw, unsigned bits, int enc);
 
-/** Checks that an unsigned integer fits in `bits` bits; called as (v, n,
- * bits, f, err).
+/** Checks that an unsigned integer fits in `bits` bits.
  *
- * @param v     The integer, least significant byte first.
+ * @param v     The integer.
  * @param bits  The field's size in bits.
  * @param f     The field, for the error.
  * @param err   The error to fill in, or NULL.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if it doesn't fit. */
-int xtce_pk_wide_from_unsigned(xtce_bytes_ref v, unsigned bits,
-			       const char* f, xtce_pk_error* err);
-#define xtce_pk_wide_from_unsigned(v, n, bits, f, err) \
-	xtce_pk_wide_from_unsigned(XTCE_REF(v, n), (bits), (f), (err))
+int xtce_pk_wide_from_unsigned(xtce_u128 v, unsigned bits, const char* f,
+			       xtce_pk_error* err);
 
-/** Converts a wide signed value to its raw field in place, as
- * xtce_pk_from_signed does; called as (v, n, bits, enc, f, err).
+/** Converts a signed value to its raw field of more than 64 bits, as
+ * xtce_pk_from_signed does.
  *
- * @param v     The value, two's complement, least significant byte
- *              first; replaced by the raw field.
+ * @param v     The value.
  * @param bits  The field's size in bits.
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
  * @param f     The field, for the error.
  * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the raw field; left alone on an error.
  * @return      0, or XTCE_PK_OUT_OF_RANGE if the encoding can't hold the
  *              value in `bits` bits. */
-int xtce_pk_wide_from_signed(xtce_bytes_mut v, unsigned bits, int enc,
-			     const char* f, xtce_pk_error* err);
-#define xtce_pk_wide_from_signed(v, n, bits, enc, f, err) \
-	xtce_pk_wide_from_signed(XTCE_MUT(v, n), (bits), (enc), (f), (err))
+int xtce_pk_wide_from_signed(xtce_i128 v, unsigned bits, int enc,
+			     const char* f, xtce_pk_error* err,
+			     xtce_u128* out);
 
 /** xtce_pk_int_to_double for a raw field of more than 64 bits: rounded to
- * the nearest double, ties to even, as bnum converts; called as (raw, n,
- * bits, enc, scratch).
+ * the nearest double, ties to even.
  *
- * @param raw      The raw field, least significant byte first, or no
- *                 bytes when it is `scratch`.
- * @param bits     The bits of the field.
- * @param enc      Its integer encoding (XTCE_PK_UNSIGNED and so on).
- * @param scratch  Room for the field's value, `n` bytes.
- * @return         The value as a double. */
-double xtce_pk_wide_to_double(xtce_bytes_ref raw, unsigned bits, int enc,
-			      xtce_bytes_mut scratch);
-#define xtce_pk_wide_to_double(raw, n, bits, enc, scratch)                 \
-	xtce_pk_wide_to_double(XTCE_BN_IN_(raw, scratch, n), (bits), (enc),\
-			       XTCE_MUT(scratch, n))
+ * @param raw   The raw field.
+ * @param bits  The bits of the field.
+ * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
+ * @return      The value as a double. */
+double xtce_pk_wide_to_double(xtce_u128 raw, unsigned bits, int enc);
 
 /** xtce_pk_double_to_int for a raw field of more than 64 bits: rounds an
- * engineering value to the field; called as (x, bits, enc, mode, f, err,
- * out, n).
+ * engineering value to the field.
  *
  * @param x     The engineering value, after any inverse calibrator.
  * @param bits  The bits of the field.
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
  * @param mode  How it is rounded (see xtce_pk_rounded).
  * @param f     The field's name, for errors.
- * @param err   Where an error is described.
- * @param out   The raw field, least significant byte first.
+ * @param err   Where an error is described, or NULL.
+ * @param out   Filled in with the raw field; left alone on an error.
  * @return      0, or XTCE_PK_OUT_OF_RANGE (after filling in `err`) unless
  *              the field holds the rounded value. */
 int xtce_pk_double_to_wide(double x, unsigned bits, int enc, int mode,
-			   const char* f, xtce_pk_error* err,
-			   xtce_bytes_mut out);
-#define xtce_pk_double_to_wide(x, bits, enc, mode, f, err, out, n)         \
-	xtce_pk_double_to_wide((x), (bits), (enc), (mode), (f), (err),     \
-			       XTCE_MUT(out, n))
+			   const char* f, xtce_pk_error* err, xtce_u128* out);
 
-/** xtce_pk_bcd_decode for a raw field of more than 64 bits, in place;
- * called as (v, n, bits, packed, f, err, scratch).  A `scratch` that is
- * `v` gives 0.
+/** xtce_pk_bcd_decode for a raw field of more than 64 bits.
  *
- * @param v        The raw field, least significant byte first; replaced
- *                 by its value.
- * @param bits     The field's size in bits.
- * @param packed   Whether it is packed BCD.
- * @param f        The field, for the error.
- * @param err      The error to fill in, or NULL.
- * @param scratch  Working room, `n` bytes.
- * @return         0, or XTCE_PK_INVALID_VALUE for any bits that are not
- *                 BCD. */
-int xtce_pk_wide_bcd_decode(xtce_bytes_mut v, unsigned bits, bool packed,
+ * @param raw     The raw field.
+ * @param bits    The field's size in bits.
+ * @param packed  Whether it is packed BCD.
+ * @param f       The field, for the error.
+ * @param err     The error to fill in, or NULL.
+ * @param out     Filled in with its value, which may be `raw`'s place;
+ *                left alone on an error.
+ * @return        0, or XTCE_PK_INVALID_VALUE for any bits that are not
+ *                BCD. */
+int xtce_pk_wide_bcd_decode(xtce_u128 raw, unsigned bits, bool packed,
 			    const char* f, xtce_pk_error* err,
-			    xtce_bytes_mut scratch);
-#define xtce_pk_wide_bcd_decode(v, n, bits, packed, f, err, scratch)       \
-	xtce_pk_wide_bcd_decode(XTCE_MUT(v, n), (bits), (packed), (f),     \
-				(err), XTCE_BN_ROOM_(scratch, n, v, v, v))
+			    xtce_u128* out);
 
-/** xtce_pk_bcd_encode for an unsigned value of more than 64 bits, in
- * place; called as (v, n, bits, packed, f, err, scratch).  A `scratch`
- * that is `v` gives 0.
+/** xtce_pk_bcd_encode for an unsigned value of more than 64 bits.
  *
- * @param v        The value, least significant byte first; replaced by
- *                 the BCD field.
- * @param bits     The field's size in bits.
- * @param packed   Whether it is packed BCD.
- * @param f        The field, for the error.
- * @param err      The error to fill in, or NULL.
- * @param scratch  Working room, `n` bytes.
- * @return         0, or XTCE_PK_OUT_OF_RANGE unless the field's digits
- *                 hold the value. */
-int xtce_pk_wide_bcd_encode(xtce_bytes_mut v, unsigned bits, bool packed,
+ * @param v       The value.
+ * @param bits    The field's size in bits.
+ * @param packed  Whether it is packed BCD.
+ * @param f       The field, for the error.
+ * @param err     The error to fill in, or NULL.
+ * @param out     Filled in with the BCD field, which may be `v`'s place;
+ *                left alone on an error.
+ * @return        0, or XTCE_PK_OUT_OF_RANGE unless the field's digits
+ *                hold the value. */
+int xtce_pk_wide_bcd_encode(xtce_u128 v, unsigned bits, bool packed,
 			    const char* f, xtce_pk_error* err,
-			    xtce_bytes_mut scratch);
-#define xtce_pk_wide_bcd_encode(v, n, bits, packed, f, err, scratch)       \
-	xtce_pk_wide_bcd_encode(XTCE_MUT(v, n), (bits), (packed), (f),     \
-				(err), XTCE_BN_ROOM_(scratch, n, v, v, v))
+			    xtce_u128* out);
 
 /* --- calibrators ------------------------------------------------------- */
 

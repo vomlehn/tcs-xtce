@@ -23,7 +23,7 @@ DOC_DIR  ?= $(abspath ../docs/api)
 all: libs $(BUILD)/xtce_roundtrip $(BUILD)/packet_tool \
      $(BUILD)/packet_tool_cxx $(BUILD)/digest_tool $(BUILD)/digest_tool_cxx \
      $(BUILD)/float_tool $(BUILD)/float_tool_cxx $(BUILD)/stream_tool \
-     $(BUILD)/stream_tool_cxx $(BUILD)/bnum_tool $(BUILD)/bnum_tool_cxx
+     $(BUILD)/stream_tool_cxx
 
 .PHONY: libs
 libs: tcsxtce-lib parse-lib
@@ -188,12 +188,12 @@ $(BUILD)/float_tool_cxx: tests/float_tool.c include/tcsxtce.h \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -x none \
 		$(RT_LIBS) -o $@
 
-# Integers of any size, from tcsxtce.h and libtcsxtce, built both ways.
-$(BUILD)/bnum_tool: tests/bnum_tool.c include/tcsxtce.h $(TCSXTCE_LIB) \
+# Integers of 128 bits, from tcsxtce.h and libtcsxtce, built both ways.
+$(BUILD)/int128_test: tests/int128_test.c include/tcsxtce.h $(TCSXTCE_LIB) \
 		| $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude $< $(RT_LIBS) -o $@
 
-$(BUILD)/bnum_tool_cxx: tests/bnum_tool.c include/tcsxtce.h \
+$(BUILD)/int128_test_cxx: tests/int128_test.c include/tcsxtce.h \
 		$(TCSXTCE_LIB) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -x c++ $< -x none \
 		$(RT_LIBS) -o $@
@@ -202,7 +202,8 @@ $(BUILD)/bnum_tool_cxx: tests/bnum_tool.c include/tcsxtce.h \
 test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/observe_test_cxx $(BUILD)/dyn_test $(BUILD)/dyn_test_cxx \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
-      $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx
+      $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
+      $(BUILD)/int128_test $(BUILD)/int128_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
 	$(BUILD)/c_api_test
 	$(BUILD)/observe_test
@@ -213,6 +214,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/packet_test_cxx
 	$(BUILD)/assigned_test
 	$(BUILD)/assigned_test_cxx
+	$(BUILD)/int128_test
+	$(BUILD)/int128_test_cxx
 
 $(BUILD):
 	mkdir -p $@

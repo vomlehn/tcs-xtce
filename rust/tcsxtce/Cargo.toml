@@ -16,10 +16,6 @@ categories = ["aerospace::space-protocols", "encoding"]
 include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
-# Integers of more than 128 bits.  Without its alloc feature it allocates
-# nothing, which the packet codecs promise; its formatting needs alloc, so
-# tcsxtce::packet formats them itself.
-bnum = { version = "0.14", default-features = false }
 # The elementary functions, correctly rounded: CORE-MATH's, as glibc's
 # are, with the unsafe calls to its C inside that crate; it allocates
 # nothing.  Only with the coremath-c feature.

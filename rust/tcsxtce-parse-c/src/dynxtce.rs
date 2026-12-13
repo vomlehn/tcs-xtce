@@ -45,7 +45,7 @@ use tcsxtce_parse::dynxtce::{
     InputView, Inputs, LookupError, Measured, Mission, Monitor, NodeId,
     Options, OwnedDeframer, Place, Resolutions, RunError, Scratch, SetError,
     Shown, SlotId, Slots, Source, SpaceSystemId, Store, Type, ValueSpace,
-    WideInt,
+    WideInt, WIDE_BYTES,
 };
 
 use crate::error::xtce_parse_error;
@@ -3500,14 +3500,15 @@ fn wide_room(m: &Mission) -> usize {
 ///
 /// None for a type that isn't an integer of more than 64 bits; 16, an
 /// `i128`'s, when an `i128` holds every value of it, which it does of a
-/// signed one of up to 128 bits; else the bytes of a [`WideInt`].
+/// signed one; else the [`WIDE_BYTES`] bytes of a [`WideInt`], for an
+/// unsigned one, whose values reach 2^128 - 1.
 fn int_room(v: &VType) -> usize {
     if v.kind != "int" || !v.wide() {
         0
-    } else if v.signed() && v.width() <= 128 {
+    } else if v.signed() {
         16
     } else {
-        std::mem::size_of::<WideInt>().max(16)
+        WIDE_BYTES
     }
 }
 
