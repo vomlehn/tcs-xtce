@@ -2546,6 +2546,7 @@ impl<'a> Compiler<'a> {
                         fixed: None,
                         key: String::new(),
                         optional,
+                        fill: None,
                     });
                 }
                 Item::Value(Value { local, .. }) => {
@@ -2584,6 +2585,7 @@ impl<'a> Compiler<'a> {
                         fixed: None,
                         key: local.get(&self.recs).key.clone(),
                         optional,
+                        fill: None,
                     };
                     members.push(mem.clone());
                     fields.push(CopyField::Value(*local));

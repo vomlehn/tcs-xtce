@@ -27,8 +27,9 @@ use crate::dump::{Elem, Shared};
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Expr,
-    FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, Num, Order,
-    Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
+    FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, MemberFill, Num,
+    Order, Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef,
+    XformEnc,
 };
 use crate::model::{MAX_FIELD_BITS, MAX_INT_BITS};
 use crate::names::{snake, upper, Namer};
@@ -1897,7 +1898,7 @@ impl Compiler<'_> {
             return invalid(format!("{where_}: aggregate without members"));
         }
         self.aggregating.insert(cache.clone());
-        let r = self.members(ml, table, path, where_);
+        let r = self.members(ml, table, path, key, where_);
         self.aggregating.remove(&cache);
         let members = r?;
         Ok(VType::new(
@@ -1961,17 +1962,108 @@ impl Compiler<'_> {
         Ok(Arc::new(self.bound(vt, b, &rng, where_)))
     }
 
-    /// Binds the count of an array member of a command's aggregate to the
-    /// member of the same aggregate its ArgumentInstanceRef names, as
-    /// Yamcs does (`--match-implementation member-reference:yamcs`).
+    /// Binds the counts of arrays in a member's type that a command's
+    /// ArgumentInstanceRef gives by the name of a member of the aggregate
+    /// being compiled, as Yamcs does (`--match-implementation
+    /// member-reference:yamcs`): an array member's own, and those of
+    /// arrays in aggregates inside it whose own members have no such name,
+    /// as Yamcs searches the aggregates that enclose an array, innermost
+    /// first. Without the departure, such a count is marked as naming a
+    /// member, so that the argument it names, if the command has none,
+    /// is refused naming the departure.
     ///
     /// # Arguments
     ///
-    /// * `mt`      - The array member's type.
+    /// * `vt`      - The type: a member's, or one inside it.
+    /// * `members` - The members of the aggregate being compiled.
+    /// * `at`      - The place of the member whose type `vt` is in.
+    /// * `up`      - How many aggregates `vt` is inside of, within that
+    ///               member's type.
+    /// * `agg`     - The aggregate type's qualified name.
+    /// * `where_`  - What the aggregate is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// `vt`, or a copy with the counts bound (or marked).
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where Yamcs refuses the count, or tcs-xtce can't
+    /// decode it: as [`Compiler::member_count`] says.
+    fn member_refs(
+        &mut self,
+        vt: &Arc<VType>,
+        members: &[Member],
+        at: usize,
+        up: i64,
+        agg: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        if matches!(vt.enc, Encoding::Aggregate(_)) {
+            return self.map_members(vt, |c, t| {
+                c.member_refs(t, members, at, up + 1, agg, where_)
+            });
+        }
+        let Encoding::Array(e) = &vt.enc else {
+            return Ok(vt.clone());
+        };
+        let mut vt = vt.clone();
+        let elem = self.member_refs(&e.elem, members, at, up, agg, where_)?;
+        if !Arc::ptr_eq(&elem, &e.elem) {
+            vt = Arc::new(VType {
+                enc: Encoding::Array(Box::new(ArrayEnc { elem, ..*e.clone() })),
+                ..(*vt).clone()
+            });
+        }
+        let Some(d) = vt.dyn_size().cloned() else {
+            return Ok(vt);
+        };
+        // The member, if any, each part of the count names.
+        let named = |p: &DynSize| {
+            p.arg
+                .as_ref()
+                .filter(|_| {
+                    crate::compile::bind::unbound(p) && p.members.is_empty()
+                })
+                .and_then(|a| members.iter().position(|m| &m.name == a))
+        };
+        let Some(j) = d.parts().into_iter().find_map(named) else {
+            return Ok(vt);
+        };
+        if self.resolve.departs("member-reference").is_none() {
+            let Encoding::Array(e) = &vt.enc else {
+                unreachable!("an array")
+            };
+            // The innermost aggregate with such a member is named.
+            let names_member = match d.names_member.is_empty() {
+                true => agg.to_string(),
+                false => d.names_member.clone(),
+            };
+            let count = Count::Dyn(Box::new(DynSize { names_member, ..d }));
+            return Ok(Arc::new(VType {
+                enc: Encoding::Array(Box::new(ArrayEnc {
+                    count,
+                    ..*e.clone()
+                })),
+                ..(*vt).clone()
+            }));
+        }
+        self.member_count(&vt, d, members, j, at, up, where_)
+    }
+
+    /// Binds an array's count to the member of an enclosing aggregate its
+    /// ArgumentInstanceRef names, as Yamcs does
+    /// (`--match-implementation member-reference:yamcs`).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`      - The array's type.
     /// * `d`       - Its count.
-    /// * `members` - The members compiled so far, before the array.
-    /// * `at`      - The place of the member it names in the aggregate.
-    /// * `name`    - The array member's name, for error messages.
+    /// * `members` - The members of the aggregate the named member is in.
+    /// * `j`       - The named member's place among them.
+    /// * `at`      - The place of the member the array is, or is in.
+    /// * `up`      - How many aggregates out from the array's own the named
+    ///               member's is: 0 for the same.
     /// * `where_`  - What the aggregate is, for error messages.
     ///
     /// # Returns
@@ -1981,43 +2073,55 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the reference asks for the raw value, or the array
-    /// has more than one dimension, which Yamcs refuses; or it names the
-    /// array itself or a member after it, which a decoder can't know
-    /// before it reads the array.
-    fn sibling_sized(
+    /// has more than one dimension, which Yamcs refuses; or the member is
+    /// the array's own, or after it, which Yamcs reads but decoding can't
+    /// know before it reads the array (see Limitations in the manual).
+    #[allow(clippy::too_many_arguments)] // each says where the count is
+    fn member_count(
         &mut self,
-        mt: &Arc<VType>,
+        vt: &Arc<VType>,
         d: DynSize,
         members: &[Member],
+        j: usize,
         at: usize,
-        name: &str,
+        up: i64,
         where_: &str,
     ) -> Result<Arc<VType>> {
-        let named = d.arg.clone().unwrap_or_default();
-        if !d.calibrated {
+        let named = &members[j].name;
+        let name = &members[at].name;
+        if d.parts().iter().any(|p| !p.calibrated) {
             return unsupported(format!(
-                "{where_}: member {name} is an array counted by the raw value \
-                 of member {named} (useCalibratedValue=\"false\"), which \
-                 Yamcs refuses, and member-reference:yamcs reads only as \
-                 Yamcs does: use the calibrated value"
+                "{where_}: member {name} holds an array counted by the raw \
+                 value of member {named} (useCalibratedValue=\"false\"), \
+                 which Yamcs refuses, and member-reference:yamcs reads only \
+                 as Yamcs does: use the calibrated value"
             ));
         }
-        if matches!(&mt.enc, Encoding::Array(e) if e.dims > 1) {
+        if matches!(&vt.enc, Encoding::Array(e) if e.dims > 1) {
             return unsupported(format!(
-                "{where_}: member {name} is an array of more than one \
+                "{where_}: member {name} holds an array of more than one \
                  dimension counted by member {named}, which Yamcs refuses, \
                  and member-reference:yamcs reads only as Yamcs does: give \
                  the array one dimension"
             ));
         }
-        let Some(sib) = members.get(at) else {
+        if j >= at {
             return unsupported(format!(
-                "{where_}: member {name} is an array counted by member \
-                 {named}, which isn't before it: decoding can't know the \
-                 count before it reads the array; put {named} first"
+                "{where_}: member {name} holds an array counted by member \
+                 {named}, which isn't before it. Yamcs reads that when it \
+                 encodes, but decoding can't know the count before it reads \
+                 the array, so member-reference:yamcs doesn't (see \
+                 Limitations in the manual): put {named} first"
             ));
-        };
-        self.member_sized(mt, d, sib, "member", where_)
+        }
+        let mut b =
+            (*self.member_sized(vt, d, &members[j], "member", where_)?).clone();
+        if let Encoding::Array(e) = &mut b.enc {
+            if let Count::Dyn(c) = &mut e.count {
+                c.up = up;
+            }
+        }
+        Ok(Arc::new(b))
     }
 
     /// Compiles the members of an aggregate type.
@@ -2027,6 +2131,7 @@ impl Compiler<'_> {
     /// * `ml`     - Its MemberList.
     /// * `table`  - The table it is in.
     /// * `path`   - The key of the SpaceSystem it is defined in.
+    /// * `key`    - The aggregate type's key.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -2041,6 +2146,7 @@ impl Compiler<'_> {
         ml: &x::MemberListType,
         table: TypeTable,
         path: &Key,
+        key: &Key,
         where_: &str,
     ) -> Result<Vec<Member>> {
         let mut names = Namer::default();
@@ -2049,7 +2155,7 @@ impl Compiler<'_> {
             super::check_name(&m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
-            let mut mt = self.vtype(&mkey, table)?;
+            let mt = self.vtype(&mkey, table)?;
             if mt.enc.takes_rest() {
                 return unsupported(format!(
                     "{where_}: member {} of type {}, binary data of size -1 \
@@ -2075,26 +2181,6 @@ impl Compiler<'_> {
                     qname(&mkey)
                 ));
             }
-            if let Some(d) = mt.dyn_size().cloned() {
-                // XTCE's reference names a parameter or argument, bound
-                // where the aggregate is used, to the values decoded before
-                // it. Yamcs reads one in a command's aggregate that names
-                // a member of it as that member, for an array's size
-                // (member-reference:yamcs).
-                let yamcs = self.resolve.departs("member-reference").is_some()
-                    && table == TypeTable::Arg;
-                let sib = ml.member.iter().position(|x| {
-                    d.arg.as_deref() == Some(x.name.as_str())
-                        && d.members.is_empty()
-                });
-                if let (true, Some(at)) = (yamcs, sib) {
-                    if matches!(mt.enc, Encoding::Array(_)) {
-                        mt = self.sibling_sized(
-                            &mt, d, &members, at, &m.name, where_,
-                        )?;
-                    }
-                }
-            }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.
             let initial = match &m.initial_value {
@@ -2118,10 +2204,25 @@ impl Compiler<'_> {
                 fixed: None,
                 key: String::new(),
                 optional: false,
+                fill: None,
             });
         }
-        // A member's initialValue whose size an earlier member gives is
-        // fitted to that member's.
+        if table == TypeTable::Arg {
+            // XTCE's reference names an argument, bound where the
+            // aggregate is used, to the values decoded before it. Yamcs
+            // reads one in a command's aggregate that names a member of an
+            // aggregate enclosing the array it counts as that member
+            // (member-reference:yamcs).
+            let agg = qname(key);
+            for at in 0..members.len() {
+                let t = members[at].vtype.clone();
+                let t = self.member_refs(&t, &members, at, 0, &agg, where_)?;
+                members[at].vtype = t;
+            }
+            fill_members(&mut members);
+        }
+        // A member's initialValue whose count another member gives, which
+        // only member-reference:yamcs reads, is fitted to that member's.
         let vals: Vec<Option<Lit>> =
             members.iter().map(|m| m.initial.clone()).collect();
         let fitted = super::fit::fit_members(
@@ -4279,4 +4380,38 @@ pub fn triggered_items(mo: &x::TriggeredMathOperationType) -> Vec<MItem<'_>> {
             T::ParameterInstanceRefOperand(r) => MItem::Ref(r),
         })
         .collect()
+}
+
+/// Lets the application leave out a member that counts an array member of
+/// the same aggregate, as Yamcs does (`--match-implementation
+/// member-reference:yamcs`): encoding then fills it in from the array's
+/// length. Only a plain integer is filled in, from the first array it
+/// counts; one that isn't, or counts only arrays further in, must be given.
+///
+/// # Arguments
+///
+/// * `members` - The aggregate's members, their counts bound.
+fn fill_members(members: &mut [Member]) {
+    for at in 0..members.len() {
+        let Some(d) = members[at].vtype.dyn_size().cloned() else {
+            continue;
+        };
+        if d.up != 0 || !matches!(members[at].vtype.enc, Encoding::Array(_)) {
+            continue;
+        }
+        let Some(m) = d.member.clone() else { continue };
+        let array = members[at].ident.clone();
+        let Some(c) = members.iter_mut().find(|x| x.ident == m) else {
+            continue;
+        };
+        let vt = &c.vtype;
+        let plain = vt.kind == "int"
+            && vt.calibrator.is_none()
+            && !vt.wide()
+            && matches!(vt.enc, Encoding::Int(_));
+        if plain && c.fill.is_none() {
+            c.fill = Some(MemberFill { array, size: d });
+            c.optional = true;
+        }
+    }
 }

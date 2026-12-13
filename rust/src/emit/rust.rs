@@ -11,9 +11,9 @@ use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
     Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
-    Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType, Watched, NARROW_MAX_BYTES,
+    Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill, Mission, Node,
+    Num, Order, PathStep, RawInput, Records, Require, Seek, Segment, Spec,
+    Stream, TailSeek, Term, Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
@@ -29,14 +29,15 @@ use super::common::{
     fixed_array, flt, header_lines, hex_items, hook_doc, ident, inputs,
     inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
     invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, math_op, math_value, monitor_summary, notes, num_lit,
-    num_str, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    mark, mask_hex, math_op, math_value, member_sources, monitor_summary,
+    notes, num_lit, num_str, outward, patched_at, pattern_name, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
+    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1218,6 +1219,9 @@ struct Cx<'m> {
     /// Where the expressions being written stand among the members and
     /// elements whose raw values `keep` keeps.
     keep_at: Option<KeepAt>,
+    /// How many aggregates the expressions being written are members of,
+    /// which numbers the locals each aggregate's members are reached by.
+    aggs: usize,
 }
 
 impl<'m> Cx<'m> {
@@ -1255,7 +1259,11 @@ impl<'m> Cx<'m> {
             (Some(l), Some(k)) => k.member(l, ident),
             _ => None,
         };
-        Cx { keep_at, ..self }
+        Cx {
+            keep_at,
+            aggs: self.aggs + 1,
+            ..self
+        }
     }
 
     /// Gives the Cxs for the elements of the array being read or written:
@@ -1736,6 +1744,8 @@ impl<'m> Cx<'m> {
     ) -> String {
         let a = format!("a{depth}_");
         let size = |d: &DynSize| match &d.member {
+            // A member of an aggregate enclosing this one's.
+            Some(_) if d.up > 0 => r.call(&outward(d)),
             Some(m) if !m.is_empty() => format!("{a}{m}"),
             _ => r.call(d),
         };
@@ -1756,6 +1766,15 @@ impl<'m> Cx<'m> {
                 (m.ident.clone(), x)
             })
             .collect();
+        // A member encoding may fill in is optional.
+        let held = |i: &str, x: &str| match e
+            .members
+            .iter()
+            .any(|m| m.ident == i && m.fill.is_some())
+        {
+            true => format!("Some({x})"),
+            false => x.to_string(),
+        };
         let vi = ident(vt);
         // A copy of a repeated container, the one aggregate with members it
         // is fixed at or criteria of its own, is built from its entries'
@@ -1763,19 +1782,23 @@ impl<'m> Cx<'m> {
         debug_assert!(
             e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
         );
-        if e.members.iter().any(|m| m.vtype.dyn_size().is_some()) {
-            // Read members into locals, in order, so later ones can use
-            // them.
+        if !member_sources(e).is_empty() {
+            // Read members into locals, in order, so later ones, and those
+            // of aggregates inside them, can use them.
             let lets: Vec<String> = reads
                 .iter()
                 .map(|(i, x)| format!("let {a}{i} = {x};"))
                 .collect();
-            let fields: Vec<String> =
-                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .map(|(i, _)| format!("{i}: {}", held(i, &format!("{a}{i}"))))
+                .collect();
             format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
-            let fields: Vec<String> =
-                reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .map(|(i, x)| format!("{i}: {}", held(i, x)))
+                .collect();
             format!("{vi} {{ {} }}", fields.join(", "))
         }
     }
@@ -1962,6 +1985,44 @@ impl<'m> Cx<'m> {
         wide_write(e, &raw, f)
     }
 
+    /// Writes the statement giving the value of a member encoding fills in
+    /// from the length of the array it counts when the application leaves
+    /// it out, as Yamcs does (`--match-implementation
+    /// member-reference:yamcs`), in `s<k>_<member>`.
+    ///
+    /// # Arguments
+    ///
+    /// * `m`  - The member.
+    /// * `fl` - How it is filled in.
+    /// * `g`  - The local the aggregate is reached by.
+    /// * `k`  - The aggregate's depth among aggregates.
+    /// * `f`  - The field's name, as a Rust string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The statement.
+    fn filled(
+        &self,
+        m: &Member,
+        fl: &MemberFill,
+        g: &str,
+        k: usize,
+        f: &str,
+    ) -> String {
+        let mut len = format!("{g}.{}.len()", fl.array);
+        if fl.size.positive {
+            len = format!("pk::positive({len}, {f})?");
+        }
+        let ty = field_type(&m.vtype, self.alloc, false);
+        format!(
+            "let s{k}_{id}: {ty} = match {g}.{id} {{ Some(v) => v, None => \
+             {ty}::try_from(pk::size_source({len}, {}, {f})?).map_err(|_| \
+             PacketError::OutOfRange {{ field: {f} }})? }};",
+            size_args(&fl.size),
+            id = m.ident,
+        )
+    }
+
     /// Writes the statement writing a value with BitWriter `w`.
     ///
     /// # Arguments
@@ -2128,8 +2189,19 @@ impl<'m> Cx<'m> {
         };
         match &vt.enc {
             Encoding::Aggregate(e) => {
+                // The aggregate is reached by g<n>, and a member encoding
+                // fills in by s<n>_<member>, n its depth among aggregates:
+                // those inside it may be in elements also named `e`.
+                let k = self.aggs;
+                let g = format!("g{k}");
+                let fill = |m: &str| {
+                    e.members.iter().any(|x| x.ident == m && x.fill.is_some())
+                };
                 let size = |d: &DynSize| match &d.member {
-                    Some(m) if !m.is_empty() => format!("{x}.{m}"),
+                    // A member of an aggregate enclosing this one's.
+                    Some(_) if d.up > 0 => r.call(&outward(d)),
+                    Some(m) if fill(m) => format!("s{k}_{m}"),
+                    Some(m) if !m.is_empty() => format!("{g}.{m}"),
                     _ => r.call(d),
                 };
                 let inner = Ref {
@@ -2144,8 +2216,19 @@ impl<'m> Cx<'m> {
                         && e.members.iter().all(|m| m.fixed.is_none())
                 );
                 let mut parts = Vec::new();
+                let named = !member_sources(e).is_empty();
+                let at = if named {
+                    parts.push(format!("let {g} = &{x};"));
+                    g.clone()
+                } else {
+                    x.to_string()
+                };
                 for m in &e.members {
-                    let v = format!("{x}.{}", m.ident);
+                    let mut v = format!("{at}.{}", m.ident);
+                    if let Some(fl) = &m.fill {
+                        parts.push(self.filled(m, fl, &g, k, f));
+                        v = format!("s{k}_{}", m.ident);
+                    }
                     parts.push(
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),
@@ -5396,6 +5479,7 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             alloc,
             keep: None,
             keep_at: None,
+            aggs: 0,
         },
         source,
         dfas: Vec::new(),

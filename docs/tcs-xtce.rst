@@ -1019,10 +1019,11 @@ Inside an aggregate type, a reference names a parameter or argument, as
 XTCE says, and so does a ``DiscreteLookupList``: each reads the values
 decoded before the aggregate where it is used, as for a value outside
 one: the demo's ``OuterSized`` has its ``Body`` sized by ``OuterLen``.
-Yamcs reads a command's reference to a member of the same aggregate as
-that member, for an array member's count; ``--match-implementation
+Yamcs reads a command's reference to a member of an aggregate around an
+array as that member, for the array's count; ``--match-implementation
 member-reference:yamcs`` does too (see `Matching other implementations:
---match-implementation`_).
+--match-implementation`_). Without it, such a reference that names no
+argument of the command is refused, naming the option.
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
@@ -2467,6 +2468,26 @@ Sizes from checksum fields
    It is refused as unsupported, naming the field and the cycle; size the
    data from another value.
 
+Counts from aggregate members (``member-reference:yamcs``)
+   ``--match-implementation member-reference:yamcs`` reads a count as
+   Yamcs does, except in two places, where tcs-xtce also decodes and
+   Yamcs only encodes. A count from a member after the array, or from the
+   member holding it, is refused as unsupported: decoding can't know the
+   count before it reads the array; put the member first. And a member
+   is filled in from its array's length, when the application leaves it
+   out, only where it is a plain integer (no calibrator, at most 64 bits)
+   counting an array member of the same aggregate, from the first such
+   array; one that counts only arrays further in, or isn't a plain
+   integer, must be given, where Yamcs would fill it in.
+
+Sizes from lookups on values that may be absent
+   A size or count from a ``DiscreteLookupList`` whose criteria compare a
+   value with an ``IncludeCondition`` is refused as unsupported under
+   both readings of ``--resolve-open size-absent`` (`undefined 72`_):
+   ``runtime-error`` covers a size taken from such a value, not one a
+   lookup's criteria compare it for. Compare a value without an
+   ``IncludeCondition``.
+
 Arrays whose layout several values give
    An array whose ``StartingIndex`` another value gives, or more than one
    of whose dimensions' sizes other values give, is held as one list of
@@ -2554,9 +2575,11 @@ Aggregates
    and the Element Description allows one (`contradictory 77`_);
    tcs-xtce refuses one as unsupported, and ``--match-implementation
    aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
-   ``member-reference:yamcs`` too, a command's array member may be
-   counted by the member before it, as in Yamcs's test document
-   ``array-in-array-arg.xml``. Members of their own, as the demo's
+   ``member-reference:yamcs`` too, a command's array may be counted by
+   a member before it of its aggregate, or of an aggregate around that,
+   as in Yamcs's test document ``array-in-array-arg.xml``; a counting
+   member of the same aggregate may be left out, to be filled in from the
+   array's length. Members of their own, as the demo's
    ``Probes`` has (``Gain0`` and ``Gain1``), or a repeated container, as
    the variable-array example's ``Line`` is, do instead.
 
@@ -2628,8 +2651,8 @@ Sizes and counts from other fields
    (`undefined 71`_), and a value with an ``IncludeCondition`` only with
    ``--resolve-open size-absent:runtime-error`` (`undefined 72`_). Inside
    an aggregate type, it names a parameter or argument, as anywhere else;
-   it names an earlier member of the aggregate only in a command, for an
-   array member's count, with ``--match-implementation
+   it names an earlier member of the aggregate, or of one around it, only
+   in a command, for an array's count, with ``--match-implementation
    member-reference:yamcs``. ``DiscreteLookupList`` works in the same
    places except aggregate members, with comparisons on values decoded
    earlier. See `Generated packet types`_ for the checks and bounds.
@@ -4995,7 +5018,9 @@ Types and encodings
     (`undefined 72`_). tcs-xtce refuses it by default (``--resolve-open
     size-absent:reject``). ``size-absent:runtime-error`` makes decoding and
     encoding fail with ``Missing``, naming the value, when the value is
-    absent; when it is there, it gives the size as any value does.
+    absent; when it is there, it gives the size as any value does. A
+    ``DiscreteLookupList`` whose criteria compare such a value is refused
+    under both (see `Limitations`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5819,8 +5844,8 @@ Types and encodings
     Description allows: packed, with no alignment or padding, as any
     member (`ambiguous 4`_). Its size may come from a parameter or
     argument decoded before the aggregate, as any member's may; from
-    another member of the same aggregate only with ``member-reference:yamcs``
-    too (see `Matching other implementations: --match-implementation`_).
+    another member of the same aggregate, or of one around it, only with
+    ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -7336,17 +7361,22 @@ departure given two implementations that depart differently.
    * - ``member-reference``
      - ``yamcs``
      - In a command, an ``ArgumentInstanceRef`` that gives the count of an
-       array member of an aggregate, naming a member of the same aggregate
-       before the array, is read as that member of each value of the
-       aggregate, as Yamcs does since 5.11.9 (with
-       ``aggregate-array:yamcs``, as only an array member has such a
-       count). A count from the member's raw value
+       array in an aggregate, naming a member of an aggregate around the
+       array, is read as that member of each value of the aggregate, as
+       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, as only an
+       array member has such a count): the aggregates are searched
+       innermost first, and a member found is used even if an argument
+       has the same name. A member given must match its array's length;
+       one left out (``None``, or its ``has_`` flag false in C) is filled
+       in from it, as Yamcs does. A count from the member's raw value
        (``useCalibratedValue="false"``), or of an array of more than one
        dimension, is refused, as Yamcs refuses it; so is one from a member
        after the array, which decoding can't know before it reads the
-       array. In telemetry a reference is never a member, as in Yamcs.
-       Without it, the reference names an argument, as XTCE says, and one
-       the command doesn't have is an issue.
+       array, though Yamcs, which only encodes, reads it (see
+       `Limitations`_). In telemetry a reference is never a member, as in
+       Yamcs. Without it, the reference names an argument, as XTCE says,
+       and one naming a member but no argument of the command is refused,
+       naming this option.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

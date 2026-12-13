@@ -11,9 +11,10 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize, Encoding, Expr,
-    FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Seek, Stream, Term, VType, Watched, XformEnc,
+    AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
+    Encoding, Expr, FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node,
+    Num, Order, PathStep, Records, Seek, Stream, Term, VType, Watched,
+    XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -2649,4 +2650,67 @@ fn given(vt: &tcsxtce_parse::model::VType) -> bool {
                 .any(|m| m.initial.is_some() || given(&m.vtype)),
             _ => fixed_array(vt),
         }
+}
+
+/// Gives the members of an aggregate that give sizes or counts of values
+/// in it: of its array members, and under `--match-implementation
+/// member-reference:yamcs` of arrays in aggregates inside them.
+///
+/// # Arguments
+///
+/// * `e` - The aggregate's encoding.
+///
+/// # Returns
+///
+/// The members' field names, each once.
+pub fn member_sources(e: &AggregateEnc) -> Vec<&str> {
+    let mut out = Vec::new();
+    for m in &e.members {
+        sources_in(&m.vtype, 0, &mut out);
+    }
+    out
+}
+
+/// Adds the members of an aggregate that give sizes or counts in a type
+/// inside it, to those found.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `up`  - How many aggregates out from `vt` the aggregate is.
+/// * `out` - The members' field names found.
+fn sources_in<'a>(vt: &'a VType, up: i64, out: &mut Vec<&'a str>) {
+    if let Some(d) = vt.dyn_size() {
+        if let Some(m) = d.member.as_deref().filter(|_| d.up == up) {
+            if !out.contains(&m) {
+                out.push(m);
+            }
+        }
+    }
+    match &vt.enc {
+        Encoding::Array(a) => sources_in(&a.elem, up, out),
+        Encoding::Aggregate(a) => {
+            for m in &a.members {
+                sources_in(&m.vtype, up + 1, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Gives the DynSize of a size from a member of an aggregate enclosing
+/// the one being read or written, as the next aggregate out sees it.
+///
+/// # Arguments
+///
+/// * `d` - The DynSize, its `up` above 0.
+///
+/// # Returns
+///
+/// The same, one aggregate nearer.
+pub fn outward(d: &DynSize) -> DynSize {
+    DynSize {
+        up: d.up - 1,
+        ..d.clone()
+    }
 }

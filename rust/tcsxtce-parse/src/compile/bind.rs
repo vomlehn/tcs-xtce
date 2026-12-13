@@ -1009,7 +1009,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As `f`'s.
-    fn map_members(
+    pub(crate) fn map_members(
         &mut self,
         vt: &Arc<VType>,
         mut f: impl FnMut(&mut Self, &Arc<VType>) -> Result<Arc<VType>>,
@@ -1404,6 +1404,20 @@ impl Compiler<'_> {
                     if lc.get(&self.recs).computed() {
                         return checksum_size(where_, &lc.get(&self.recs).name);
                     }
+                    if lc.get(&self.recs).optional {
+                        return unsupported(format!(
+                            "{where_}: a size or count from a \
+                             DiscreteLookupList whose criteria compare {}, \
+                             which has an IncludeCondition and so may be \
+                             absent. XTCE doesn't say what size an absent \
+                             value gives (undefined 72), and tcs-xtce \
+                             doesn't check for one in a lookup's criteria \
+                             under either reading of --resolve-open \
+                             size-absent (see Limitations in the manual): \
+                             compare a value without an IncludeCondition",
+                            lc.get(&self.recs).name
+                        ));
+                    }
                 }
             }
             let values: Vec<i64> = lookup
@@ -1431,7 +1445,23 @@ impl Compiler<'_> {
                     repr(arg)
                 ));
             };
-            (ak(arg)?, arg.clone())
+            let key = match ak(arg) {
+                Err(_) if !d.names_member.is_empty() => {
+                    return unsupported(format!(
+                        "{where_}: an array in aggregate type {} is counted \
+                         by ArgumentInstanceRef {}, which names no argument \
+                         of the command but a member of an aggregate around \
+                         the array. XTCE's ArgumentInstanceRef names an \
+                         argument; give --match-implementation \
+                         member-reference:yamcs to read it as the member, as \
+                         Yamcs does",
+                        d.names_member,
+                        repr(arg)
+                    ));
+                }
+                k => k?,
+            };
+            (key, arg.clone())
         } else if let Some(k) = &d.key {
             (k.clone(), k.clone())
         } else {

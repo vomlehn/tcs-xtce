@@ -651,10 +651,12 @@ static void yamcs_batches(void) {
 	size_t len = 0;
 	xtce_pk_error err;
 	c.batch.len = 2;
+	c.batch.data[0].has_used = true;
 	c.batch.data[0].used = 2;
 	c.batch.data[0].words.len = 2;
 	c.batch.data[0].words.data[0] = 0xab;
 	c.batch.data[0].words.data[1] = 0xcd;
+	c.batch.data[1].has_used = true;
 	c.batch.data[1].used = 1;
 	c.batch.data[1].words.len = 1;
 	c.batch.data[1].words.data[0] = 0x88;
@@ -664,10 +666,48 @@ static void yamcs_batches(void) {
 	CHECK(asg_SetBatches_decode(&back, want, sizeof want, &err)
 	      == XTCE_PK_OK);
 	CHECK(back.batch.len == 2 && back.batch.data[1].words.len == 1
-	      && back.batch.data[1].words.data[0] == 0x88);
+	      && back.batch.data[1].words.data[0] == 0x88
+	      && back.batch.data[1].has_used && back.batch.data[1].used == 1);
 	/* A count that doesn't match its array. */
 	c.batch.data[1].used = 3;
 	CHECK(asg_SetBatches_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_BAD_SIZE);
+	/* Counts left out are filled in from their arrays' lengths, as Yamcs
+	 * does. */
+	c.batch.data[0].has_used = false;
+	c.batch.data[1].has_used = false;
+	CHECK(asg_SetBatches_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	/* One its type's ValidRange (0 to 4) doesn't allow. */
+	c.batch.len = 1;
+	c.batch.data[0].words.len = 5;
+	CHECK(asg_SetBatches_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+}
+
+/** Checks an array counted by a member of the aggregate enclosing its
+ * own, which member-reference:yamcs finds as Yamcs does. */
+static void yamcs_group(void) {
+	static uint8_t buf[asg_SetGroup_MAX_BYTES];
+	const uint8_t want[] = {2, 1, 0, 0xab, 0, 0xcd};
+	static asg_SetGroup c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.group.width = 2;
+	c.group.row.tag = 1;
+	c.group.row.cells.len = 2;
+	c.group.row.cells.data[0] = 0xab;
+	c.group.row.cells.data[1] = 0xcd;
+	CHECK(asg_SetGroup_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetGroup_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.group.width == 2 && back.group.row.cells.len == 2
+	      && back.group.row.cells.data[1] == 0xcd);
+	c.group.width = 3;
+	CHECK(asg_SetGroup_encode(&c, buf, sizeof buf, &len, &err)
 	      == XTCE_PK_BAD_SIZE);
 }
 
@@ -695,6 +735,7 @@ int main(void) {
 	float_sized();
 	absent_size();
 	yamcs_batches();
+	yamcs_group();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

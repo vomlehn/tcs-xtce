@@ -466,14 +466,44 @@ pub struct DynSize {
     /// The reference's `useCalibratedValue`: false where it asks for the
     /// raw value.
     pub calibrated: bool,
+    /// For a size from a member (`member`), how many aggregates out from
+    /// the one the sized value is a member of that member is: 0 for the
+    /// same aggregate (`--match-implementation member-reference:yamcs`).
+    pub up: i64,
+    /// For an argument's size in an aggregate type, the aggregate one of
+    /// whose members has the argument's name, which only
+    /// `--match-implementation member-reference:yamcs` reads it as; empty
+    /// for none. Only error messages use it.
+    pub names_member: String,
 }
 value_record!(
     DynSize,
     "DynSize",
     [
-        key, arg, name, member, table, lookup, default, members, path, slope,
-        intercept, factor, unit, instance, local, max, wide_type, positive,
-        minus, low, times, calibrated
+        key,
+        arg,
+        name,
+        member,
+        table,
+        lookup,
+        default,
+        members,
+        path,
+        slope,
+        intercept,
+        factor,
+        unit,
+        instance,
+        local,
+        max,
+        wide_type,
+        positive,
+        minus,
+        low,
+        times,
+        calibrated,
+        up,
+        names_member
     ]
 );
 
@@ -502,6 +532,8 @@ impl Default for DynSize {
             low: 0.0,
             times: Vec::new(),
             calibrated: true,
+            up: 0,
+            names_member: String::new(),
         }
     }
 }
@@ -956,14 +988,31 @@ pub struct Member {
     /// included container's entry; empty for others.
     pub key: String,
     /// Whether a copy of a repeated container may lack it: an entry an
-    /// IncludeCondition leaves out when it doesn't hold.
+    /// IncludeCondition leaves out when it doesn't hold; or, with `fill`,
+    /// whether the application may leave it out.
     pub optional: bool,
+    /// For a member that counts an array member of the same aggregate,
+    /// with `--match-implementation member-reference:yamcs`: how encoding
+    /// fills it in from the array's length when the application leaves it
+    /// out, as Yamcs does.
+    pub fill: Option<MemberFill>,
 }
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, initial, key, fixed, optional]
+    [name, ident, vtype, initial, key, fixed, optional, fill]
 );
+
+/// How encoding fills in a member that counts an array member of the same
+/// aggregate from the array's length, when the application leaves it out.
+#[derive(Debug, Clone)]
+pub struct MemberFill {
+    /// The array member's field name.
+    pub array: String,
+    /// The array's count, which the member's value gives.
+    pub size: DynSize,
+}
+value_record!(MemberFill, "MemberFill", [array, size]);
 
 /// The value a member of a repeated container's copy is fixed at, and
 /// what checks it when decoding.

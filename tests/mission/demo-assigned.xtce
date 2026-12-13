@@ -53,7 +53,11 @@
      array-in-array-arg.xml: arrays of an aggregate whose member is an
      array counted by the member before it, which the departures
      aggregate-array:yamcs and member-reference:yamcs (also in the
-     Makefile) lay out and bind as Yamcs does.
+     Makefile) lay out and bind as Yamcs does; the member giving a count
+     may be left out, to be filled in from the array's length. SetGroup
+     sends an aggregate whose member is an aggregate holding an array
+     counted by a member of the outer aggregate, which Yamcs finds by
+     searching the aggregates that enclose the array, innermost first.
      -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
@@ -330,6 +334,33 @@
           </Dimension>
         </DimensionList>
       </ArrayArgumentType>
+      <ArrayArgumentType name="Cells" arrayTypeRef="U16">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="Width"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <AggregateArgumentType name="RowType">
+        <MemberList>
+          <Member name="Tag" typeRef="Count"/>
+          <Member name="Cells" typeRef="Cells"/>
+        </MemberList>
+      </AggregateArgumentType>
+      <AggregateArgumentType name="GroupType">
+        <MemberList>
+          <Member name="Width" typeRef="Count"/>
+          <Member name="Row" typeRef="RowType"/>
+        </MemberList>
+      </AggregateArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -702,6 +733,16 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="Batches"/>
             <ArgumentRefEntry argumentRef="Batch"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetGroup">
+        <ArgumentList>
+          <Argument name="Group" argumentTypeRef="GroupType"/>
+        </ArgumentList>
+        <CommandContainer name="SetGroupContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Group"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

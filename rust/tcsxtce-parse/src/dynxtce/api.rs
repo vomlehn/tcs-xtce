@@ -1481,6 +1481,14 @@ fn gather(
                     *at += n;
                     continue;
                 }
+                // An array whose count varies also ends at the first
+                // element none of whose slots is set, which a member that
+                // may be left out would otherwise make whole.
+                if !fixed && !any_set(store, *at, n) {
+                    ended = true;
+                    *at += n;
+                    continue;
+                }
                 let mut k = *at;
                 match gather(&e.elem, x, store, &mut k) {
                     Gathered::Whole => got += 1,

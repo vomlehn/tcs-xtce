@@ -21,9 +21,9 @@ use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc,
     Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count, Criterion,
     Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput, Index, Input,
-    Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep, RawInput,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, NARROW_MAX_BYTES,
+    Item, Kind, Lit, Local, Member, MemberFill, Mission, Node, Num, Order,
+    PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
+    TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -39,12 +39,12 @@ use super::common::{
     hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
     int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
-    num_lit, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs,
-    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    num_lit, outward, patched_at, pattern_name, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, region, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, str_cap, stream_doc,
+    stream_fn, string_spec, takes_inputs, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1661,6 +1661,9 @@ pub(super) struct CEmitter<'m> {
     /// Where the statements being written stand among those members and
     /// elements.
     keep_at: Option<KeepAt>,
+    /// How many aggregates have been written, which numbers the locals
+    /// holding the members encoding fills in.
+    aggs: usize,
 }
 
 /// What [`CEmitter::cases`] calls to write the statements for a
@@ -1855,7 +1858,17 @@ impl<'m> CEmitter<'m> {
                     self.line(&format!("typedef struct {name} {{"), 0);
                     // A member a copy is fixed at is no member of it.
                     for m in e.members.iter().filter(|m| m.fixed.is_none()) {
-                        if m.optional {
+                        if let Some(fl) = &m.fill {
+                            self.line(
+                                &format!(
+                                    "bool has_{}; /* whether it is given; \
+                                     if not, encoding fills it in from \
+                                     the length of {} */",
+                                    m.ident, fl.array
+                                ),
+                                1,
+                            );
+                        } else if m.optional {
                             self.line(
                                 &format!(
                                     "bool has_{}; /* whether the copy has \
@@ -2965,6 +2978,71 @@ impl<'m> CEmitter<'m> {
         self.line("}", depth);
     }
 
+    /// Writes the statements giving the value of a member encoding fills
+    /// in from the length of the array it counts when the application
+    /// leaves it out (its `has_` flag false), as Yamcs does
+    /// (`--match-implementation member-reference:yamcs`).
+    ///
+    /// # Arguments
+    ///
+    /// * `m`     - The member.
+    /// * `fl`    - How it is filled in.
+    /// * `x`     - The expression for the aggregate.
+    /// * `s`     - The local the value goes in.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn fill_member(
+        &mut self,
+        m: &Member,
+        fl: &MemberFill,
+        x: &str,
+        s: &str,
+        f: &str,
+        depth: usize,
+    ) {
+        let ct = self.cx.ctype(&m.vtype);
+        let id = &m.ident;
+        let z = format!("z_{s}");
+        let len = format!("{x}.{}.len", fl.array);
+        self.line(&format!("{ct} {s} = {x}.{id};"), depth);
+        self.line(&format!("if (!{x}.has_{id}) {{"), depth);
+        self.line(&format!("int64_t {z};"), depth + 1);
+        if fl.size.positive {
+            self.line(
+                &format!("XTCE_PK_TRY(xtce_pk_positive({len}, {f}, w->err));"),
+                depth + 1,
+            );
+        }
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_size_source({len}, {}, {f}, w->err, \
+                 &{z}));",
+                size_args(&fl.size)
+            ),
+            depth + 1,
+        );
+        let (lo, hi) = field_range(&m.vtype);
+        let mut checks = Vec::new();
+        if lo > BigInt::from(i64::MIN) {
+            checks.push(format!("{z} < {}", slit(&lo)));
+        }
+        if hi < BigInt::from(i64::MAX) {
+            checks.push(format!("{z} > {}", slit(&hi)));
+        }
+        if !checks.is_empty() {
+            self.line(
+                &format!(
+                    "if ({}) return xtce_pk_fail(w->err, \
+                     XTCE_PK_OUT_OF_RANGE, {f}, NULL);",
+                    checks.join(" || ")
+                ),
+                depth + 1,
+            );
+        }
+        self.line(&format!("{s} = ({ct}){z};"), depth + 1);
+        self.line("}", depth);
+    }
+
     /// Writes the statements reading an aggregate's members.
     ///
     /// # Arguments
@@ -2984,6 +3062,8 @@ impl<'m> CEmitter<'m> {
         r: CRef<'_>,
     ) {
         let size = |d: &DynSize| match &d.member {
+            // A member of an aggregate enclosing this one's.
+            Some(_) if d.up > 0 => r.call(&outward(d)),
             Some(m) if !m.is_empty() => format!("{dst}.{m}"),
             _ => r.call(d),
         };
@@ -3007,6 +3087,10 @@ impl<'m> CEmitter<'m> {
                     inner,
                 )
             });
+            // One encoding may fill in is there when decoded.
+            if m.fill.is_some() {
+                self.line(&format!("{dst}.has_{} = true;", m.ident), depth);
+            }
         }
     }
 
@@ -3614,7 +3698,17 @@ impl<'m> CEmitter<'m> {
         };
         match &vt.enc {
             Encoding::Aggregate(e) => {
+                // A member encoding fills in is in s<n>_<member>, n the
+                // aggregate's place among those written.
+                self.aggs += 1;
+                let k = self.aggs;
+                let fill = |m: &str| {
+                    e.members.iter().any(|x| x.ident == m && x.fill.is_some())
+                };
                 let size = |d: &DynSize| match &d.member {
+                    // A member of an aggregate enclosing this one's.
+                    Some(_) if d.up > 0 => r.call(&outward(d)),
+                    Some(m) if fill(m) => format!("s{k}_{m}"),
                     Some(m) if !m.is_empty() => format!("{x}.{m}"),
                     _ => r.call(d),
                 };
@@ -3630,15 +3724,13 @@ impl<'m> CEmitter<'m> {
                         && e.members.iter().all(|m| m.fixed.is_none())
                 );
                 for m in &e.members {
+                    let mut v = format!("{x}.{}", m.ident);
+                    if let Some(fl) = &m.fill {
+                        v = format!("s{k}_{}", m.ident);
+                        self.fill_member(m, fl, x, &v, f, depth);
+                    }
                     self.in_member(&m.ident, |me| {
-                        me.write_value(
-                            &m.vtype,
-                            &format!("{x}.{}", m.ident),
-                            f,
-                            depth,
-                            inner,
-                            None,
-                        )
+                        me.write_value(&m.vtype, &v, f, depth, inner, None)
                     });
                 }
                 return;
@@ -7955,6 +8047,7 @@ pub fn emit(
         keep: None,
         keep_local: None,
         keep_at: None,
+        aggs: 0,
     };
     e.vtypes = e.list_vtypes();
     Ok(e.emit())

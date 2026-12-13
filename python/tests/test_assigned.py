@@ -346,6 +346,29 @@ class AssignedTest(unittest.TestCase):
         with self.assertRaises(PacketError) as e:
             wrong.to_bytes()
         self.assertEqual(e.exception.kind, "BadSize")
+        # Counts left out are filled in from their arrays' lengths, as
+        # Yamcs does.
+        none = asg.SetBatches(batch=[asg.BatchType(words=[0xab, 0xcd]),
+                                     asg.BatchType(words=[0x88])])
+        self.assertEqual(none.to_bytes(), want)
+        # One its type's ValidRange (0 to 4) doesn't allow.
+        long = asg.SetBatches(batch=[asg.BatchType(words=[1] * 5)])
+        with self.assertRaises(PacketError) as e:
+            long.to_bytes()
+        self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_yamcs_count_from_an_enclosing_aggregate(self):
+        # Row's Cells is counted by Width, a member of the Group around it.
+        p = asg.SetGroup(
+            group=asg.GroupType(width=2,
+                                row=asg.RowType(tag=1, cells=[0xab, 0xcd])))
+        want = bytes([2, 1, 0, 0xab, 0, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetGroup.decode(want), p)
+        p.group.width = 3
+        with self.assertRaises(PacketError) as e:
+            p.to_bytes()
+        self.assertEqual(e.exception.kind, "BadSize")
 
 
 if __name__ == "__main__":

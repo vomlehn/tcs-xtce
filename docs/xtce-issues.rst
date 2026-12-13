@@ -2117,8 +2117,14 @@ Locations:
 * XTCE 1.1 specification: not addressed.
 * XTCE 1.1 schema: ``IncludeCondition`` (line 390), and ``IntegerValueType``'s
   ``DynamicValue`` (line 2613).
-* 660.1-G-2: not addressed; 5.8, "Reference Scope", p. 5-29, says only
-  that an ``IncludeCondition``'s instance "cannot refer 'forward'".
+* 660.1-G-2: not addressed. 3.4.5.3, "DynamicValue Element", p. 3-19,
+  says only that it "uses a ParameterInstanceRef to look up the size in
+  the named parameter value table"; 5.3.4, "IncludeCondition", p. 5-8,
+  that the entry is included "If the conditions are true"; 5.3.5, "In
+  Combination", p. 5-9, that the parameter "is only valid if ID (instance
+  0) is '1'"; and 5.8.4, "In IncludeCondition", p. 5-29, that its
+  instance "cannot refer 'forward'". None says what size a value left
+  out gives.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 72 in the manual

@@ -1431,10 +1431,11 @@ counted by its argument <tt class="docutils literal">Leg.Count</tt>. Criteria us
 XTCE says, and so does a <tt class="docutils literal">DiscreteLookupList</tt>: each reads the values
 decoded before the aggregate where it is used, as for a value outside
 one: the demo's <tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt>.
-Yamcs reads a command's reference to a member of the same aggregate as
-that member, for an array member's count; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+Yamcs reads a command's reference to a member of an aggregate around an
+array as that member, for the array's count; <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">member-reference:yamcs</span></tt> does too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations:
---match-implementation</a>).</p>
+--match-implementation</a>). Without it, such a reference that names no
+argument of the command is refused, naming the option.</p>
 <p>When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
 field of the generated struct. Criteria, locations and lookups may read
@@ -2822,6 +2823,24 @@ field: encoding needs the size to lay out the data the check covers,
 and the data to compute the check the size would come from, a cycle.
 It is refused as unsupported, naming the field and the cycle; size the
 data from another value.</dd>
+<dt>Counts from aggregate members (<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt>)</dt>
+<dd><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">member-reference:yamcs</span></tt> reads a count as
+Yamcs does, except in two places, where tcs-xtce also decodes and
+Yamcs only encodes. A count from a member after the array, or from the
+member holding it, is refused as unsupported: decoding can't know the
+count before it reads the array; put the member first. And a member
+is filled in from its array's length, when the application leaves it
+out, only where it is a plain integer (no calibrator, at most 64 bits)
+counting an array member of the same aggregate, from the first such
+array; one that counts only arrays further in, or isn't a plain
+integer, must be given, where Yamcs would fill it in.</dd>
+<dt>Sizes from lookups on values that may be absent</dt>
+<dd>A size or count from a <tt class="docutils literal">DiscreteLookupList</tt> whose criteria compare a
+value with an <tt class="docutils literal">IncludeCondition</tt> is refused as unsupported under
+both readings of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-absent</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>):
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt> covers a size taken from such a value, not one a
+lookup's criteria compare it for. Compare a value without an
+<tt class="docutils literal">IncludeCondition</tt>.</dd>
 <dt>Arrays whose layout several values give</dt>
 <dd>An array whose <tt class="docutils literal">StartingIndex</tt> another value gives, or more than one
 of whose dimensions' sizes other values give, is held as one list of
@@ -2904,9 +2923,11 @@ is currently not supported&quot;, though the schemas accept such a member
 and the Element Description allows one (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>);
 tcs-xtce refuses one as unsupported, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, packed. With
-<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too, a command's array member may be
-counted by the member before it, as in Yamcs's test document
-<tt class="docutils literal"><span class="pre">array-in-array-arg.xml</span></tt>. Members of their own, as the demo's
+<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too, a command's array may be counted by
+a member before it of its aggregate, or of an aggregate around that,
+as in Yamcs's test document <tt class="docutils literal"><span class="pre">array-in-array-arg.xml</span></tt>; a counting
+member of the same aggregate may be left out, to be filled in from the
+array's length. Members of their own, as the demo's
 <tt class="docutils literal">Probes</tt> has (<tt class="docutils literal">Gain0</tt> and <tt class="docutils literal">Gain1</tt>), or a repeated container, as
 the variable-array example's <tt class="docutils literal">Line</tt> is, do instead.</p>
 </dd>
@@ -2975,8 +2996,8 @@ a float or an enumeration only with <tt class="docutils literal"><span class="pr
 (<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>), and a value with an <tt class="docutils literal">IncludeCondition</tt> only with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-absent:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). Inside
 an aggregate type, it names a parameter or argument, as anywhere else;
-it names an earlier member of the aggregate only in a command, for an
-array member's count, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+it names an earlier member of the aggregate, or of one around it, only
+in a command, for an array's count, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">member-reference:yamcs</span></tt>. <tt class="docutils literal">DiscreteLookupList</tt> works in the same
 places except aggregate members, with comparisons on values decoded
 earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and bounds.</dd>
@@ -5261,7 +5282,9 @@ whole, under both.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). tcs-xtce refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">size-absent:reject</span></tt>). <tt class="docutils literal"><span class="pre">size-absent:runtime-error</span></tt> makes decoding and
 encoding fail with <tt class="docutils literal">Missing</tt>, naming the value, when the value is
-absent; when it is there, it gives the size as any value does.</p>
+absent; when it is there, it gives the size as any value does. A
+<tt class="docutils literal">DiscreteLookupList</tt> whose criteria compare such a value is refused
+under both (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 </ol>
 </div>
@@ -6016,8 +6039,8 @@ unsupported, naming the issue. <tt class="docutils literal"><span class="pre">--
 Description allows: packed, with no alignment or padding, as any
 member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). Its size may come from a parameter or
 argument decoded before the aggregate, as any member's may; from
-another member of the same aggregate only with <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt>
-too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
+another member of the same aggregate, or of one around it, only with
+<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
 </li>
 </ol>
 </div>
@@ -7519,17 +7542,22 @@ is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.ht
 <tr><td><tt class="docutils literal"><span class="pre">member-reference</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>In a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that gives the count of an
-array member of an aggregate, naming a member of the same aggregate
-before the array, is read as that member of each value of the
-aggregate, as Yamcs does since 5.11.9 (with
-<tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, as only an array member has such a
-count). A count from the member's raw value
+array in an aggregate, naming a member of an aggregate around the
+array, is read as that member of each value of the aggregate, as
+Yamcs does since 5.11.9 (with <tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, as only an
+array member has such a count): the aggregates are searched
+innermost first, and a member found is used even if an argument
+has the same name. A member given must match its array's length;
+one left out (<tt class="docutils literal">None</tt>, or its <tt class="docutils literal">has_</tt> flag false in C) is filled
+in from it, as Yamcs does. A count from the member's raw value
 (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>), or of an array of more than one
 dimension, is refused, as Yamcs refuses it; so is one from a member
 after the array, which decoding can't know before it reads the
-array. In telemetry a reference is never a member, as in Yamcs.
-Without it, the reference names an argument, as XTCE says, and one
-the command doesn't have is an issue.</td>
+array, though Yamcs, which only encodes, reads it (see
+<a class="reference internal" href="#limitations">Limitations</a>). In telemetry a reference is never a member, as in
+Yamcs. Without it, the reference names an argument, as XTCE says,
+and one naming a member but no argument of the command is refused,
+naming this option.</td>
 </tr>
 </tbody>
 </table>

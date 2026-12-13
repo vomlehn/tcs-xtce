@@ -2287,10 +2287,15 @@ const LENGTH_FIRST: &str = r#"<Member name="inner_array_length"
 #[test]
 fn member_reference() {
     let doc = array_in_array("", LENGTH_FIRST);
-    // XTCE's reference names an argument, and cmd1 has none of that name.
-    let got = invalid_under(&doc, "aggregate-array:yamcs");
+    // XTCE's reference names an argument, and cmd1 has none of that name:
+    // the refusal names the option that reads it as Yamcs does.
+    let got = refused(&doc, "aggregate-array:yamcs");
     assert!(
-        got.contains("unknown argument 'inner_array_length'"),
+        got.contains(
+            "an array in aggregate type /Sat/aggr_type is counted by \
+             ArgumentInstanceRef 'inner_array_length', which names no \
+             argument of the command"
+        ) && got.contains("--match-implementation member-reference:yamcs"),
         "{got}"
     );
     // Yamcs reads it as the member; its test's packet.
@@ -2301,9 +2306,24 @@ print(c.to_bytes().hex())
 print(sat.Cmd1.decode(c.to_bytes()) == c)
 print(attempt(lambda: sat.Cmd1(outer_array=[
     sat.AggrType(5, [0xAB, 0xCD])]).to_bytes()))
+print(sat.Cmd1(outer_array=[sat.AggrType(2, [0xAB, 0xCD]),
+    sat.AggrType(inner_array=[0x88])]).to_bytes().hex())
+print(sat.Cmd1(outer_array=[sat.AggrType(inner_array=[0xAB, 0xCD]),
+    sat.AggrType(inner_array=[0x88])]).to_bytes().hex())
 "#;
+    // As Yamcs's test: the same bytes when a count is left out, and
+    // ErrorInCommand when one doesn't match its array.
     if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(got, ["00020200ab00cd010088", "True", "error BadSize"]);
+        assert_eq!(
+            got,
+            [
+                "00020200ab00cd010088",
+                "True",
+                "error BadSize",
+                "00020200ab00cd010088",
+                "00020200ab00cd010088"
+            ]
+        );
     }
     let m = generated(&doc, flags);
     if have_cc() {
@@ -2323,6 +2343,90 @@ print(attempt(lambda: sat.Cmd1(outer_array=[
     );
     let got = refused(&later, flags);
     assert!(got.contains("which isn't before it"), "{got}");
+}
+
+/// A command Go of argument A, of aggregate type Outer: its member N,
+/// then its member In, of aggregate type Inner: Tag, then Cells, an
+/// array of 16-bit integers counted by ArgumentInstanceRef N.
+///
+/// # Arguments
+///
+/// * `outer` - Outer's members, in order.
+///
+/// # Returns
+///
+/// The document.
+fn nested_count(outer: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
+            <IntegerArgumentType name="U8"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerArgumentType>
+            <IntegerArgumentType name="U16"><IntegerDataEncoding
+            sizeInBits="16"/></IntegerArgumentType>
+            <ArrayArgumentType name="Cells" arrayTypeRef="U16">
+            <DimensionList><Dimension><StartingIndex><FixedValue>0
+            </FixedValue></StartingIndex><EndingIndex><DynamicValue>
+            <ArgumentInstanceRef argumentRef="N"/>
+            <LinearAdjustment intercept="-1"/></DynamicValue></EndingIndex>
+            </Dimension></DimensionList></ArrayArgumentType>
+            <AggregateArgumentType name="Inner"><MemberList>
+            <Member name="Tag" typeRef="U8"/>
+            <Member name="Cells" typeRef="Cells"/></MemberList>
+            </AggregateArgumentType>
+            <AggregateArgumentType name="Outer"><MemberList>{outer}
+            </MemberList></AggregateArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Go">
+            <ArgumentList><Argument name="A" argumentTypeRef="Outer"/>
+            </ArgumentList><CommandContainer name="GoContainer"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn member_reference_searches_enclosing_aggregates() {
+    let flags = "aggregate-array:yamcs,member-reference:yamcs";
+    let doc = nested_count(
+        r#"<Member name="N" typeRef="U8"/>
+        <Member name="In" typeRef="Inner"/>"#,
+    );
+    // Not a member of Inner, so Yamcs looks in Outer, around it.
+    let got = refused(&doc, "aggregate-array:yamcs");
+    assert!(
+        got.contains("aggregate type /Sat/Outer")
+            && got.contains("member-reference:yamcs"),
+        "{got}"
+    );
+    let script = r#"c = sat.Go(a=sat.Outer(2, sat.Inner(7, [0xAB, 0xCD])))
+print(c.to_bytes().hex())
+print(sat.Go.decode(c.to_bytes()) == c)
+print(attempt(lambda: sat.Go(a=sat.Outer(3, sat.Inner(7, [1]))).to_bytes()))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["020700ab00cd", "True", "error BadSize"]);
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    runtime(&doc, flags);
+    // N after In: decoding can't know the count before it reads Cells.
+    let later = nested_count(
+        r#"<Member name="In" typeRef="Inner"/>
+        <Member name="N" typeRef="U8"/>"#,
+    );
+    let got = refused(&later, flags);
+    assert!(
+        got.contains(
+            "member In holds an array counted by member N, which \
+             isn't before it"
+        ) && got.contains("Limitations"),
+        "{got}"
+    );
 }
 
 /// A container P of N, a value of type `ty`, then D, binary data of N
@@ -2453,6 +2557,39 @@ print(attempt(lambda: sat.P(k=0, n=None, d=b"").to_bytes()))
         got.as_ref().is_err_and(|e| e.contains("has no value")),
         "{got:?}"
     );
+}
+
+#[test]
+fn size_absent_through_a_lookups_criteria() {
+    // D's size is 16 bits when N is 1, which is there only when K is 1:
+    // neither reading of size-absent covers a lookup's criteria, so both
+    // refuse it rather than compare an absent N.
+    let doc = container(
+        r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+        <DiscreteLookupList defaultValue="8"><DiscreteLookup value="16">
+        <Comparison parameterRef="N" value="1"/></DiscreteLookup>
+        </DiscreteLookupList></SizeInBits></BinaryDataEncoding>
+        </BinaryParameterType>"#,
+        r#"<Parameter name="K" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="K"/>
+        <ParameterRefEntry parameterRef="N"><IncludeCondition><Comparison
+        parameterRef="K" value="1"/></IncludeCondition></ParameterRefEntry>
+        <ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    );
+    for flags in ["", "size-absent:reject", "size-absent:runtime-error"] {
+        let got = refused(&doc, flags);
+        assert!(
+            got.contains("DiscreteLookupList whose criteria compare N")
+                && got.contains("(undefined 72)")
+                && got.contains("Limitations"),
+            "{flags}: {got}"
+        );
+    }
 }
 
 #[test]

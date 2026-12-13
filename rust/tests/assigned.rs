@@ -529,11 +529,11 @@ fn yamcs_array_in_array_argument() {
     let p = SetBatches {
         batch: vec![
             BatchType {
-                used: 2,
+                used: Some(2),
                 words: vec![0xab, 0xcd],
             },
             BatchType {
-                used: 1,
+                used: Some(1),
                 words: vec![0x88],
             },
         ],
@@ -544,9 +544,63 @@ fn yamcs_array_in_array_argument() {
     // A count that doesn't match its array.
     let wrong = SetBatches {
         batch: vec![BatchType {
-            used: 3,
+            used: Some(3),
             words: vec![0xab],
         }],
     };
+    assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
+    // A count left out is filled in from its array's length, as Yamcs
+    // does.
+    let left_out = SetBatches {
+        batch: vec![
+            BatchType {
+                used: Some(2),
+                words: vec![0xab, 0xcd],
+            },
+            BatchType {
+                used: None,
+                words: vec![0x88],
+            },
+        ],
+    };
+    assert_eq!(left_out.to_bytes().unwrap(), want);
+    let none = SetBatches {
+        batch: left_out
+            .batch
+            .iter()
+            .map(|b| BatchType {
+                used: None,
+                ..b.clone()
+            })
+            .collect(),
+    };
+    assert_eq!(none.to_bytes().unwrap(), want);
+    // One its type's ValidRange (0 to 4) doesn't allow.
+    let long = SetBatches {
+        batch: vec![BatchType {
+            used: None,
+            words: vec![1; 5],
+        }],
+    };
+    assert_eq!(long.to_bytes().unwrap_err().kind(), "OutOfRange");
+}
+
+#[test]
+fn yamcs_count_from_an_enclosing_aggregate() {
+    // Row's Cells is counted by Width, a member of the Group around Row.
+    let p = SetGroup {
+        group: GroupType {
+            width: 2,
+            row: RowType {
+                tag: 1,
+                cells: vec![0xab, 0xcd],
+            },
+        },
+    };
+    let want = [2, 1, 0, 0xab, 0, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetGroup::decode(&want).unwrap(), p);
+    let mut wrong = p.clone();
+    wrong.group.width = 3;
     assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
 }

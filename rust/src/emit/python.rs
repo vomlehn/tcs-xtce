@@ -27,13 +27,13 @@ use super::common::{
     checksum_mask, copy_struct, doc_header, eng_bounds, field_range,
     fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, monitor_summary, notes, num_str, patched_at, pattern_name,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, region,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, stream_doc, stream_fn, string_spec, terms_hooks,
-    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    mask_hex, member_sources, monitor_summary, notes, num_str, outward,
+    patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, region, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, string_spec, terms_hooks, unscaled_time, validity_inputs,
+    validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1116,13 +1116,10 @@ impl<'m> Cx<'m> {
         depth: usize,
     ) -> String {
         let a = format!("_a{depth}_");
-        let sizes: Vec<&str> = e
-            .members
-            .iter()
-            .filter_map(|m| m.vtype.dyn_size())
-            .filter_map(|d| d.member.as_deref())
-            .collect();
+        let sizes = member_sources(e);
         let size = |d: &DynSize| match &d.member {
+            // A member of an aggregate enclosing this one's.
+            Some(_) if d.up > 0 => r.call(&outward(d)),
             Some(m) if !m.is_empty() => format!("{a}{m}"),
             _ => r.call(d),
         };
@@ -1791,6 +1788,9 @@ pub(super) struct PythonEmitter<'m> {
     dfas: Vec<(String, &'m Dfa)>,
     /// The lines written.
     out: Vec<String>,
+    /// How many aggregates have been written, which numbers the locals
+    /// holding the members encoding fills in.
+    aggs: usize,
 }
 
 impl<'m> PythonEmitter<'m> {
@@ -2479,7 +2479,17 @@ impl<'m> PythonEmitter<'m> {
         let cx = self.cx;
         match &vt.enc {
             Encoding::Aggregate(e) => {
+                // A member encoding fills in is in _s<n>_<member>, n the
+                // aggregate's place among those written.
+                self.aggs += 1;
+                let k = self.aggs;
+                let fill = |m: &str| {
+                    e.members.iter().any(|x| x.ident == m && x.fill.is_some())
+                };
                 let size = |d: &DynSize| match &d.member {
+                    // A member of an aggregate enclosing this one's.
+                    Some(_) if d.up > 0 => r.call(&outward(d)),
+                    Some(m) if fill(m) => format!("_s{k}_{m}"),
                     Some(m) if !m.is_empty() => format!("{x}.{m}"),
                     _ => r.call(d),
                 };
@@ -2495,7 +2505,26 @@ impl<'m> PythonEmitter<'m> {
                         && e.members.iter().all(|m| m.fixed.is_none())
                 );
                 for m in &e.members {
-                    let v = format!("{x}.{}", m.ident);
+                    let mut v = format!("{x}.{}", m.ident);
+                    if let Some(fl) = &m.fill {
+                        // Left out, it is filled in from its array's
+                        // length, as Yamcs does.
+                        let s = format!("_s{k}_{}", m.ident);
+                        let mut len = format!("len({x}.{})", fl.array);
+                        if fl.size.positive {
+                            len = format!("pk.positive({len}, {f})");
+                        }
+                        self.line(&format!("{s} = {v}"), depth);
+                        self.line(&format!("if {s} is None:"), depth);
+                        self.line(
+                            &format!(
+                                "{s} = pk.size_source({len}, {}, {f})",
+                                size_args(&fl.size)
+                            ),
+                            depth + 1,
+                        );
+                        v = s;
+                    }
                     let cx = self.cx;
                     self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
@@ -3956,6 +3985,7 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         source,
         dfas: Vec::new(),
         out: Vec::new(),
+        aggs: 0,
     }
     .emit())
 }

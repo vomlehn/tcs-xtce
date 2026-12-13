@@ -1069,11 +1069,23 @@ fn lsb_bytes(vt: &VType) -> bool {
 /// BadSize, if the value isn't there, or an element it reads isn't.
 fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     if let Some(m) = &d.member {
-        // A member's size from an earlier member of its aggregate.
-        let i = inner.0.iter().position(|x| &x.ident == m);
-        return match i.and_then(|i| inner.1.get(i)) {
-            Some(x) => as_size(x),
-            None => Err(PacketError::BadSize { field: F }),
+        // A member's size from an earlier member of its aggregate, or of
+        // one enclosing it (member-reference:yamcs).
+        let bad = || PacketError::BadSize { field: F };
+        let mut at = inner;
+        for _ in 0..d.up {
+            at = *at.outer.ok_or_else(bad)?;
+        }
+        let i = at.members.iter().position(|x| &x.ident == m);
+        return match i.map(|i| (&at.members[i], at.vals.get(i))) {
+            Some((_, Some(Val::Maybe(x, true)))) => as_size(x),
+            // Left out, so filled in from its array's length.
+            Some((m, Some(Val::Maybe(_, false)))) => match &m.fill {
+                Some(fl) => Ok(filled(fl, at)? as f64),
+                None => Err(PacketError::Missing { field: F }),
+            },
+            Some((_, Some(x))) => as_size(x),
+            _ => Err(bad()),
         };
     }
     if let Some(lookup) = &d.lookup {
@@ -1102,6 +1114,42 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     let v = vals.val(l.get(vals.recs()).id).ok_or(absent)?;
     let (x, _) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
     as_size(x)
+}
+
+/// Gives the value encoding fills a member in with that the application
+/// left out, from the length of the array it counts, as Yamcs does
+/// (`--match-implementation member-reference:yamcs`).
+///
+/// # Arguments
+///
+/// * `fl` - How the member is filled in.
+/// * `at` - The aggregate the member and the array are members of.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// BadSize, if the array isn't there or no value gives its length.
+fn filled(fl: &crate::model::MemberFill, at: Inner<'_>) -> pk::Result<i64> {
+    let i = at.members.iter().position(|x| x.ident == fl.array);
+    let len = match i.and_then(|i| at.vals.get(i)) {
+        Some(Val::Arr(_, used)) => *used,
+        _ => return Err(PacketError::BadSize { field: F }),
+    };
+    let d = &fl.size;
+    if d.positive {
+        pk::positive(len, F)?;
+    }
+    pk::size_source(
+        len,
+        d.slope,
+        d.intercept,
+        d.unit as u32,
+        d.factor as usize,
+        F,
+    )
 }
 
 /// Gives the number a value that gives a size or count stands for.
@@ -1567,7 +1615,7 @@ fn read_plain(
             if !matches!(dst, Val::Agg(_)) {
                 *dst = template(vt);
             }
-            read_members(r, e, dst, vals, bufs)
+            read_members(r, e, dst, vals, inner, bufs)
         }
         Encoding::Array(e) => {
             let n = count_of(&e.count, vals, inner)? as usize;
@@ -1781,11 +1829,12 @@ fn read_plain(
 ///
 /// # Arguments
 ///
-/// * `r`    - The reader.
-/// * `e`    - The aggregate's encoding.
-/// * `dst`  - Its storage, an aggregate of its type.
-/// * `vals` - The values of the packet so far, which sizes come from.
-/// * `bufs` - Storage the decoding reuses.
+/// * `r`     - The reader.
+/// * `e`     - The aggregate's encoding.
+/// * `dst`   - Its storage, an aggregate of its type.
+/// * `vals`  - The values of the packet so far, which sizes come from.
+/// * `inner` - The members of the aggregate the aggregate is in, if any.
+/// * `bufs`  - Storage the decoding reuses.
 ///
 /// # Errors
 ///
@@ -1796,6 +1845,7 @@ fn read_members(
     e: &crate::model::AggregateEnc,
     dst: &mut Val,
     vals: &dyn Look,
+    inner: Inner<'_>,
     bufs: &mut Bufs,
 ) -> pk::Result<()> {
     let Val::Agg(ms) = dst else {
@@ -1804,7 +1854,20 @@ fn read_members(
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
         let (done, rest) = ms.split_at_mut(i);
-        read_into(r, &m.vtype, &mut rest[0], vals, (&e.members, done), bufs)?;
+        let me = Inner {
+            members: &e.members,
+            vals: done,
+            outer: Some(&inner),
+        };
+        // A member encoding may fill in is there when decoded.
+        let x = match &mut rest[0] {
+            Val::Maybe(b, p) if m.fill.is_some() => {
+                *p = true;
+                &mut **b
+            }
+            x => x,
+        };
+        read_into(r, &m.vtype, x, vals, me, bufs)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -2558,12 +2621,26 @@ impl Look for With<'_> {
 }
 
 /// The members of the aggregate being decoded or encoded, and their
-/// values, those decoded so far when decoding: a member's size may come
-/// from one before it.
-type Inner<'a> = (&'a [Member], &'a [Val]);
+/// values, those decoded so far when decoding, with the same of the
+/// aggregates that enclose it: a member's size may come from one before
+/// it, and under `--match-implementation member-reference:yamcs` from a
+/// member of an enclosing aggregate.
+#[derive(Clone, Copy)]
+struct Inner<'a> {
+    /// The aggregate's members.
+    members: &'a [Member],
+    /// Their values: when decoding, of those decoded so far.
+    vals: &'a [Val],
+    /// The aggregate that encloses it, if any.
+    outer: Option<&'a Inner<'a>>,
+}
 
 /// No aggregate: a value of a packet.
-const OUTER: Inner<'static> = (&[], &[]);
+const OUTER: Inner<'static> = Inner {
+    members: &[],
+    vals: &[],
+    outer: None,
+};
 
 /// Follows member and element steps into a value.
 ///
@@ -5351,8 +5428,23 @@ fn write_plain(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             copy_checks(e, v, vals)?;
+            let me = Inner {
+                members: &e.members,
+                vals: ms,
+                outer: Some(&inner),
+            };
             for (m, x) in e.members.iter().zip(ms) {
-                write_val(w, &m.vtype, x, vals, (&e.members, ms))?;
+                match (x, &m.fill) {
+                    (Val::Maybe(x, true), Some(_)) => {
+                        write_val(w, &m.vtype, x, vals, me)?
+                    }
+                    // Left out, so filled in from its array's length.
+                    (Val::Maybe(_, false), Some(fl)) => {
+                        let x = Val::Int(filled(fl, me)? as i128);
+                        write_val(w, &m.vtype, &x, vals, me)?
+                    }
+                    _ => write_val(w, &m.vtype, x, vals, me)?,
+                }
             }
             Ok(())
         }
