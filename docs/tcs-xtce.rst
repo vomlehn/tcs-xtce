@@ -2442,6 +2442,12 @@ Initial values
      ``initialValue``: give the array type ``FixedValue`` dimensions, or
      leave the ``initialValue`` out.
 
+Stream algorithms' inputs
+   A stream's ``InvertAlgorithm`` and ``DecodingAlgorithm`` run before
+   any packet in it is decoded, so no parameter has a value yet when
+   they do: only ``Constant`` inputs can ever reach them, once inputs
+   are passed (see `Not implemented`_).
+
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
    32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
@@ -2486,10 +2492,16 @@ Ancillary data
    ``tcs-xtce.``: those names are kept for tcs-xtce's own use, and it
    defines none, so a document that uses one was written for something
    tcs-xtce can't do. It refuses each as unsupported rather than ignore
-   what the document meant. On a parameter, argument, type,
-   container or meta-command, ``--skip-unsupported`` skips what holds
-   it; on a ``SpaceSystem``, which would change every packet, it always
-   fails the run.
+   what the document meant, wherever it is: on any element that has an
+   ``AncillaryDataSet``, such as an alarm, a calibrator, an entry, a
+   verifier, an algorithm or a member, as well as on the items that
+   hold them. Within a parameter, argument, type, container,
+   meta-command, ``BlockMetaCommand``, stream or message,
+   ``--skip-unsupported`` skips that item, and the message names the
+   elements within it that hold the ``AncillaryData``; anywhere else in a
+   ``SpaceSystem``, such as on the ``SpaceSystem`` itself, an algorithm
+   of its ``AlgorithmSet``, a service or a ``MessageSet``, which could
+   change every packet, it always fails the run.
 
 Aggregates
    Members of any supported type except the aggregate itself and
@@ -3342,8 +3354,9 @@ Verifiers and significance
    ``Mission::verifiers`` gives each verifier's stage, name, condition
    (a comparison, a ``ComparisonList``, a ``BooleanExpression``, a
    ``ContainerRef``, a ``ParameterValueChange`` or a
-   ``CustomAlgorithm``'s name), ``CheckWindow`` or
-   ``CheckWindowAlgorithms``, ``ArgumentRestrictionList``, a complete
+   ``CustomAlgorithm``'s name and inputs), ``CheckWindow`` or
+   ``CheckWindowAlgorithms`` (their ``StartCheck``'s and ``StopTime``'s
+   names and inputs), ``ArgumentRestrictionList``, a complete or failed
    verifier's ``ReturnParmRef`` and an execution verifier's
    ``PercentComplete``, its bases' combined with its own (see
    `reading-contradictory-66`_). ``Mission::significance`` gives each
@@ -3357,8 +3370,17 @@ Verifiers and significance
    duration as its ``xs:duration``. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), or a percentage or
-   change from a value that isn't a number, is refused. The C bridge
-   (``xtce_dyn_verifier`` and ``xtce_dyn_significance``) and the Python
+   change from a value that isn't a number, is refused. An algorithm's
+   inputs, here and in a context's or a transmission constraint's
+   condition, are those of its ``InputSet``, in order: a parameter it
+   reads (an ``InputParameterInstanceRef``, named by its ``inputName``,
+   else by the parameter's name) or a ``Constant`` (named by its
+   ``constantName``, its value as written). Such an algorithm's
+   ``ExternalAlgorithmSet`` must agree with any other algorithm's of the
+   same name, as an ``AlgorithmSet``'s must (see
+   `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier`` and
+   ``xtce_dyn_significance``, with ``xtce_dyn_verifier_condition_input``
+   and ``xtce_dyn_verifier_window_input`` for the inputs) and the Python
    one (``verifiers`` and ``significance``) give the same.
 
 Sending a command
@@ -4217,7 +4239,17 @@ High priority
    None left.
 
 Medium priority
-   None left.
+   * The inputs of an algorithm whose hook takes none now: an
+     ``InputSet`` with inputs on a ``Checksum``'s ``InputAlgorithm``, a
+     ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``
+     (of a parameter, argument or time type, or of a container's
+     ``BinaryEncoding``), an ``AutoInvert``'s ``InvertAlgorithm`` or a
+     ``CustomStream``'s ``DecodingAlgorithm``. tcs-xtce doesn't yet pass
+     them, so such an algorithm would run without the inputs the
+     document gives it, and it is refused. To build: a hook whose
+     algorithm has an ``InputSet`` with inputs will receive them; the
+     others keep their signatures. No evidence; core; large, as it
+     changes the algorithm hooks in every language.
 
 Low priority
    * Locations from the next entry: where other values give the
@@ -4374,8 +4406,11 @@ Not a codec's work
    * An algorithm's ``AlgorithmText`` is never run: the application
      supplies the function (see Custom algorithms).
    * An ``InputOutputTriggerAlgorithm``'s ``triggerContainer`` and
-     ``priority`` are read and not acted on: when and in what order
-     algorithms run is the work of the system running them.
+     ``priority``, and an ``InputOutputAlgorithm``'s ``thread`` (on an
+     ``AlgorithmSet``'s ``CustomAlgorithm`` and a ``CustomStream``'s
+     ``DecodingAlgorithm``), are read and not acted on: when, in what
+     order and on which thread algorithms run is the work of the system
+     running them.
    * Instances of values in other packets, and a size, count or
      calibrator from a ``ParameterInstanceRef`` to a value yet to come
      (a positive ``instance``), or to an instance the packet doesn't
@@ -4383,6 +4418,17 @@ Not a codec's work
    * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
+   * A ``CustomStream``'s ``DecodingAlgorithm`` with an ``OutputSet``
+     is refused as unsupported: XTCE says its outputs "may be used to set
+     decoding quality parameters", which is the work of the system
+     processing the data. Leave the ``OutputSet`` out.
+   * A sequence entry's ``TimeAssociation`` (on a ``ParameterRefEntry``,
+     ``ParameterSegmentRefEntry``, ``ContainerRefEntry``,
+     ``ContainerSegmentRefEntry``, ``StreamSegmentEntry``,
+     ``IndirectParameterRefEntry`` or ``ArrayParameterRefEntry``) is
+     ignored, without a warning: it says which time to tag the entry's
+     values with, and time-tagging values is the work of the system
+     processing the data. It moves no bits.
    * The run-time codec doesn't run a packet that uses a context
      calibrator whose context isn't in the packet; decoding or encoding
      one fails with ``Unsupported``, and the mission's
@@ -4410,7 +4456,68 @@ Ignored, without a warning
    zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames.
+   find frames. A float type's ``sizeInBits`` and a string type's
+   ``characterWidth`` are ignored too: the schema calls each a hint about
+   the size of the value to use internally, and the encoding gives the
+   sizes in the packet (see Floats under Limitations: engineering values
+   are 64-bit doubles).
+
+   So is what names, groups or describes items without changing a bit
+   of a packet:
+
+   * a container's ``RateInStreamSet``, as its ``DefaultRateInStream``
+     is;
+   * a type's ``UnitSet`` and its ``Unit`` elements, which describe the
+     units of the value. They are not a time encoding's ``units``, which
+     are used;
+   * a ``MetaCommand``'s ``SystemName``;
+   * a ``SpaceSystem``'s ``systemType``, ``assetType``,
+     ``operationalStatus`` and ``xml:base`` (which matters only to a
+     relative address, such as an ``AncillaryData``'s ``href``, which is
+     ignored too);
+   * a ``SpaceSystem``'s ``AliasSet``, but for a reference path that
+     uses one of its aliases as a step, which is refused (see
+     `undefined 70`_);
+   * the optional ``name`` of the elements that nothing refers to by
+     name: ``DefaultAlarm`` and ``ContextAlarm`` (of every kind of
+     type), ``CustomAlarm``, ``StaticAlarmRanges``,
+     ``ChangeAlarmRanges``, ``ChangePerSecondAlarmRanges``,
+     ``AlarmMultiRanges``, ``DefaultCalibrator`` and ``Calibrator``,
+     ``PolynomialCalibrator``, ``SplineCalibrator``,
+     ``MathOperationCalibrator``, a ``TriggerSet``, a
+     ``MathAlgorithm``'s ``MathOperation``, a command container's
+     ``FixedValueEntry`` and a ``MessageSet``. By type, these are the 25
+     types ``AlarmMultiRangesType``, ``AlarmRangesType``,
+     ``ArgumentFixedValueEntryType``, ``BinaryAlarmType``,
+     ``BinaryContextAlarmType``, ``BooleanAlarmType``,
+     ``BooleanContextAlarmType``, ``CalibratorType``,
+     ``ChangeAlarmRangesType``, ``CustomAlarmType``,
+     ``EnumerationAlarmType``, ``EnumerationContextAlarmType``,
+     ``MathOperationCalibratorType``, ``MessageSetType``,
+     ``NumericAlarmType``, ``NumericContextAlarmType``,
+     ``PolynomialCalibratorType``, ``SplineCalibratorType``,
+     ``StringAlarmType``, ``StringContextAlarmType``,
+     ``TimeAlarmRangesType``, ``TimeAlarmType``,
+     ``TimeContextAlarmType``, ``TriggerSetType`` and
+     ``TriggeredMathOperationType``;
+   * the ``AliasSet`` of the elements that no reference reaches by an
+     alias: each of the 8 verifiers (``TransferredToRangeVerifier``,
+     ``SentFromRangeVerifier``, ``ReceivedVerifier``,
+     ``AcceptedVerifier``, ``QueuedVerifier``, ``ExecutionVerifier``,
+     ``CompleteVerifier`` and ``FailedVerifier``), a command's
+     ``Argument``, an aggregate's ``Member``, a ``MessageSet``, and an
+     algorithm written in place, whether an ``InputAlgorithm``, an
+     ``ArgumentInputAlgorithm`` or an ``InputOutputAlgorithm``. The
+     aliases of parameters, containers, types, meta-commands and streams
+     are used;
+   * the attributes with a namespace prefix that XML and XML Schema
+     allow on any element: namespace declarations (``xmlns`` and
+     ``xmlns:``\ *prefix*), ``xsi:schemaLocation`` and
+     ``xsi:noNamespaceSchemaLocation``; and ``xml:base`` on a
+     ``SpaceSystem``, which the schema declares there. Any other
+     attribute with a prefix, such as ``xml:lang``, ``xsi:type``,
+     ``xsi:nil`` or one in a namespace of another vocabulary, is refused
+     as invalid, as the XTCE schema doesn't allow it.
 
 Known limitations
 -----------------
@@ -5119,6 +5226,34 @@ Alarms, algorithms and names
     number (XTCE 1.1 made it a ``double``). A raw value, under
     ``useCalibratedValue="false"``, is the number encoded.
 
+69. .. _reading-undefined-69:
+
+    **What a ParameterSet's ParameterRef includes** (`undefined 69`_).
+    tcs-xtce rejects a ``ParameterSet``'s ``ParameterRef``, in telemetry
+    or in commanding. ``--resolve-open parameter-set-ref:alias`` gives the
+    parameter it names a second name, its own, in the SpaceSystem that
+    holds the ``ParameterRef``: a reference there, or from a SpaceSystem
+    within it, finds the parameter as it would one declared there, by the
+    same rules (see `reading-contradictory-29`_). It is the same
+    parameter, compiled once, where it is defined, not a copy. The
+    reference is resolved as any parameter reference is; the name must be
+    free there, so a parameter declared there or another ``ParameterRef``
+    with the same name is an issue; a ``ParameterRef`` naming another is
+    followed to the parameter at the end of the chain, and a chain that
+    loops is refused, naming each link. One that names the parameter
+    through an alias's namespace (``--resolve-open alias-refs:namespace``)
+    is not implemented, as its name isn't known until it is resolved.
+70. .. _reading-undefined-70:
+
+    **A SpaceSystem's alias as a step of a reference path**
+    (`undefined 70`_). tcs-xtce rejects a reference whose path has a step
+    that names no SpaceSystem but is the alias of one at that place,
+    written alone or after its ``nameSpace`` and ``:``, naming the
+    SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
+    ``AliasSet`` is ignored: a step that is no SpaceSystem's name or alias
+    names nothing, as before. ``--resolve-open system-alias-path`` has
+    only ``reject`` for now.
+
 Incomplete
 ----------
 
@@ -5522,7 +5657,9 @@ Types and encodings
     **What** ``signed`` **means, and its values** (`contradictory 54`_).
     tcs-xtce follows the schema: ``signed`` is a boolean that says whether a
     calibrated integer's value is signed, and the encoding alone says how the
-    raw value is held.
+    raw value is held. This covers ``BCD`` and ``packedBCD`` too: a signed
+    type may have a BCD encoding, whose raw digits are unsigned, and a
+    calibrator may give it negative values.
 55. .. _reading-contradictory-55:
 
     **A** ``UTF-16`` **example without room for its mark** (`contradictory
@@ -5900,6 +6037,8 @@ Alarms, algorithms and names
 .. _undefined 64: xtce-issues.html#undefined-64
 .. _undefined 66: xtce-issues.html#undefined-66
 .. _undefined 68: xtce-issues.html#undefined-68
+.. _undefined 69: xtce-issues.html#undefined-69
+.. _undefined 70: xtce-issues.html#undefined-70
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
@@ -6806,6 +6945,20 @@ The issues, each with its resolutions, the default first:
      - A command's array entry with ``lastEntryForThisArrayInstance``
        true is rejected, as XTCE doesn't say what it means
        (`undefined 68`_).
+   * - ``parameter-set-ref``
+     - ``reject``
+     - A ``ParameterSet``'s ``ParameterRef`` is rejected, as XTCE doesn't
+       say how a name finds the parameter it includes (`undefined 69`_).
+   * -
+     - ``alias``
+     - The parameter is found under its own name in the ``ParameterRef``'s
+       SpaceSystem too, as one declared there would be; it stays one
+       parameter (see `reading-undefined-69`_).
+   * - ``system-alias-path``
+     - ``reject``
+     - A reference whose path uses a SpaceSystem's alias as a step is
+       rejected, as XTCE doesn't say whether a step may be one
+       (`undefined 70`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

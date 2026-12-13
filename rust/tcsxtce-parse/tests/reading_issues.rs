@@ -1,7 +1,8 @@
 //! Tests of the messages for common issues in a document's structure,
 //! which the XML binding finds as it reads it: an empty set, XTCE 1.1's
 //! string size, a section given twice, and a variable string with no way
-//! to find its end.
+//! to find its end, and attributes with a namespace prefix the XTCE
+//! schema doesn't allow.
 
 use tcsxtce_parse::Document;
 
@@ -112,4 +113,79 @@ fn a_variable_string_needs_an_end() {
         ),
         "{e}"
     );
+}
+
+/// Reads a document whose root SpaceSystem has `ss_attrs` and holds a
+/// ParameterSet whose one Parameter has `p_attrs`.
+///
+/// # Arguments
+///
+/// * `ss_attrs` - More attributes of the SpaceSystem.
+/// * `p_attrs`  - More attributes of the Parameter.
+///
+/// # Errors
+///
+/// What the error says, if it is refused.
+fn with_attrs(ss_attrs: &str, p_attrs: &str) -> Result<(), String> {
+    let text = format!(
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             name="S"{ss_attrs}><TelemetryMetaData><ParameterSet>
+             <Parameter name="X" parameterTypeRef="T"{p_attrs}/>
+             </ParameterSet></TelemetryMetaData></SpaceSystem>"#
+    );
+    Document::from_bytes(text.as_bytes())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn only_the_allowed_prefixed_attributes_are_read() {
+    for (ss, p) in [
+        (r#" xml:base="http://example.com/""#, ""),
+        (r#" xsi:schemaLocation="a b""#, ""),
+        (r#" xsi:noNamespaceSchemaLocation="a""#, ""),
+        ("", r#" xmlns:o="http://example.com/o""#),
+        ("", r#" xsi:schemaLocation="a b""#),
+        // Another prefix bound to XML Schema's namespace, here or above.
+        (
+            r#" xmlns:s="http://www.w3.org/2001/XMLSchema-instance""#,
+            r#" s:schemaLocation="a b""#,
+        ),
+        (
+            "",
+            r#" xmlns:s="http://www.w3.org/2001/XMLSchema-instance"
+                s:noNamespaceSchemaLocation="a""#,
+        ),
+    ] {
+        if let Err(e) = with_attrs(ss, p) {
+            panic!("{ss}{p}: refused: {e}");
+        }
+    }
+    for (ss, p, name) in [
+        ("", r#" xml:lang="en""#, "xml:lang"),
+        ("", r#" xml:base="http://example.com/""#, "xml:base"),
+        ("", r#" xsi:type="x""#, "xsi:type"),
+        (r#" xml:space="preserve""#, "", "xml:space"),
+        // xsi bound, on the Parameter, to another namespace.
+        (
+            "",
+            r#" xmlns:xsi="urn:other" xsi:schemaLocation="a b""#,
+            "xsi:schemaLocation",
+        ),
+        // A prefix bound to another namespace above.
+        (
+            r#" xmlns:o="urn:other""#,
+            r#" o:schemaLocation="a b""#,
+            "o:schemaLocation",
+        ),
+    ] {
+        let got = with_attrs(ss, p).expect_err(name);
+        assert!(got.contains(&format!("{name:?}")), "{got}");
+        assert!(got.contains("the XTCE schema doesn't allow"), "{got}");
+        assert!(got.contains("remove the attribute"), "{got}");
+    }
+    // A prefix bound to no namespace at all.
+    let got = with_attrs("", r#" u:schemaLocation="a""#).expect_err("u");
+    assert!(got.contains("no xmlns:u attribute"), "{got}");
 }

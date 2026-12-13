@@ -616,16 +616,10 @@ impl<'a> Compiler<'a> {
     /// is wrong; Unsupported, for what isn't supported.
     fn check_algorithm(&mut self, key: &super::Key) -> Result<()> {
         let (path, alg) = self.algorithms.get(key).unwrap().clone();
-        let has = |k: &[String]| self.params.contains(k);
         match alg {
             x::AlgorithmSetChoice::MathAlgorithm(m) => {
                 let mo = &m.math_operation;
-                self.resolve(
-                    &mo.output_parameter_ref,
-                    &path,
-                    &has,
-                    "parameter",
-                )?;
+                self.resolve_param(&mo.output_parameter_ref, &path)?;
                 let where_ = format!("MathAlgorithm {}", qname(key));
                 self.math_operation(&triggered_items(mo), &path, &where_)?;
             }
@@ -635,7 +629,7 @@ impl<'a> Compiler<'a> {
                     .iter()
                     .flat_map(|s| s.output_parameter_ref.iter())
                 {
-                    self.resolve(&o.parameter_ref, &path, &has, "parameter")?;
+                    self.resolve_param(&o.parameter_ref, &path)?;
                 }
                 for i in set_inputs(c.input_set.as_ref()) {
                     if let InputRef::Param(p) = i {
@@ -665,6 +659,7 @@ impl<'a> Compiler<'a> {
         // Both rest on the resolutions, which are known only now.
         self.refuse_block_clashes()?;
         self.import_commands()?;
+        self.import_parameters()?;
         self.check_namespaces()?;
         self.refuse_space_systems()?;
         self.check_all()?;
@@ -1951,13 +1946,9 @@ impl<'a> Compiler<'a> {
             };
             let mo = &m.math_operation;
             let got: Result<(String, Expr)> = (|| {
-                let has = |k: &[String]| self.params.contains(k);
-                let out = qname(&self.resolve(
-                    &mo.output_parameter_ref,
-                    &path,
-                    &has,
-                    "parameter",
-                )?);
+                let out = qname(
+                    &self.resolve_param(&mo.output_parameter_ref, &path)?,
+                );
                 let expr = self
                     .math_operation(&triggered_items(mo), &path, &where_)?
                     .expr;
@@ -2056,19 +2047,13 @@ impl<'a> Compiler<'a> {
                     ));
                 }
             }
-            let has = |k: &[String]| self.params.contains(k);
             let mut outs = Vec::new();
             for o in alg
                 .output_set
                 .iter()
                 .flat_map(|s| s.output_parameter_ref.iter())
             {
-                outs.push(qname(&self.resolve(
-                    &o.parameter_ref,
-                    path,
-                    &has,
-                    "parameter",
-                )?));
+                outs.push(qname(&self.resolve_param(&o.parameter_ref, path)?));
             }
             if outs.is_empty() {
                 return invalid(format!("{where_}: no outputs"));

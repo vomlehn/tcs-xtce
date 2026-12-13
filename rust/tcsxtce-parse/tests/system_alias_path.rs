@@ -1,0 +1,69 @@
+//! Tests of a reference path whose step is a SpaceSystem's alias rather
+//! than its name, which XTCE doesn't say a path may use (undefined 70):
+//! refused (`--resolve-open system-alias-path:reject`), while a
+//! SpaceSystem's AliasSet is otherwise ignored.
+
+mod xtce;
+
+use xtce::{compile, invalid, NS};
+
+/// Builds a mission whose root Sat holds SpaceSystem Sub, which has the
+/// alias Payload in nameSpace ops and declares parameter X, and whose
+/// container P holds one entry.
+///
+/// # Arguments
+///
+/// * `entry` - The parameter reference of P's entry.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn doc(entry: &str) -> String {
+    format!(
+        r#"<SpaceSystem xmlns="{NS}" name="Sat">
+          <TelemetryMetaData><ContainerSet>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="{entry}"/>
+            </EntryList></SequenceContainer>
+          </ContainerSet></TelemetryMetaData>
+          <SpaceSystem name="Sub">
+            <AliasSet><Alias nameSpace="ops" alias="Payload"/></AliasSet>
+            <TelemetryMetaData><ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType>
+            </ParameterTypeSet><ParameterSet>
+              <Parameter name="X" parameterTypeRef="U8"/>
+            </ParameterSet></TelemetryMetaData>
+          </SpaceSystem>
+        </SpaceSystem>"#
+    )
+}
+
+#[test]
+fn a_space_systems_alias_set_is_otherwise_ignored() {
+    compile(&doc("Sub/X"));
+    compile(&doc("/Sat/Sub/X"));
+}
+
+#[test]
+fn an_alias_as_a_path_step_is_refused() {
+    for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
+        let got = invalid(&doc(entry));
+        assert!(got.contains("system-alias-path:reject rejects it"), "{got}");
+        assert!(got.contains(r#"its step "#), "{got}");
+        assert!(got.contains("SpaceSystem /Sat/Sub"), "{got}");
+        assert!(got.contains("undefined 70"), "{got}");
+    }
+}
+
+#[test]
+fn a_step_that_is_no_alias_is_not_found_as_before() {
+    let got = invalid(&doc("Other/X"));
+    assert!(got.contains("unresolved"), "{got}");
+    assert!(!got.contains("system-alias-path"), "{got}");
+    // The alias of another SpaceSystem's child isn't looked for here.
+    let got = invalid(&doc("Sub/Payload/X"));
+    assert!(got.contains("unresolved"), "{got}");
+    assert!(!got.contains("system-alias-path"), "{got}");
+}

@@ -112,11 +112,18 @@ codec's field names:
 - a condition, by its ``kind``: ``compare``, with ``left``, ``op`` and
   ``right`` (``{"kind": "value", "value": ...}`` or ``{"kind":
   "parameter", "parameter": ...}``); ``all`` or ``any``, with
-  ``conditions``; ``container`` or ``algorithm``, with ``name``; and
-  ``change``, with ``parameter`` and ``delta``;
+  ``conditions``; ``container``, with ``name``; ``algorithm``, with
+  ``name`` and ``inputs``; and ``change``, with ``parameter`` and
+  ``delta``;
 - a window, by its ``kind``: ``times``, with ``start`` (``None`` when not
   given), ``stop`` and ``relative_to``; or ``algorithms``, with ``start``
-  and ``stop``;
+  and ``stop``, the algorithms' names, and ``start_inputs`` and
+  ``stop_inputs``;
+- an algorithm's input, one of a list in its InputSet's order, by its
+  ``kind``, each with a ``name`` (its inputName, else the parameter's
+  name, or a Constant's constantName): ``parameter``, with
+  ``parameter``, a parameter read; or ``constant``, with ``value``, as
+  written;
 - a percentage, by its ``kind``: ``fixed``, with ``value``; or
   ``parameter``, with ``parameter``, ``slope`` and ``intercept``;
 - a parameter to set's value, by its ``kind``: ``value``, with ``value``,

@@ -835,8 +835,12 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(v[1]["percent"],
                          {"kind": "parameter", "parameter": param("T"),
                           "slope": 0.5, "intercept": 0.0})
-        self.assertEqual(v[2]["condition"],
-                         {"kind": "algorithm", "name": "Halfway"})
+        self.assertEqual(
+            v[2]["condition"],
+            {"kind": "algorithm", "name": "Halfway",
+             "inputs": [{"kind": "parameter", "name": "t",
+                         "parameter": param("T", instance=-1)},
+                        {"kind": "constant", "name": "k", "value": "2"}]})
         self.assertEqual(v[2]["percent"], {"kind": "fixed", "value": 50.0})
         raw_before = param("T", instance=-1, calibrated=False)
         self.assertEqual(
@@ -849,13 +853,17 @@ class CommandingTest(unittest.TestCase):
                                          {"kind": "parameter",
                                           "parameter": param("F")}),
                                  compare(param("On"), "!=", value("false"))]}]})
-        self.assertEqual(v[3]["window"],
-                         {"kind": "algorithms", "start": "StartAt",
-                          "stop": "StopAt"})
+        self.assertEqual(
+            v[3]["window"],
+            {"kind": "algorithms", "start": "StartAt", "stop": "StopAt",
+             "start_inputs": [{"kind": "parameter", "name": "F",
+                               "parameter": param("F", calibrated=False)}],
+             "stop_inputs": []})
         self.assertEqual(v[3]["arguments"], [("Op", "3")])
         self.assertEqual(v[3]["returns"], param("T"))
         self.assertIsNone(v[3]["percent"])
         self.assertIsNone(v[0]["returns"])
+        self.assertEqual(v[4]["returns"], param("F"))
         self.assertEqual(
             v[4]["condition"],
             {"kind": "all",

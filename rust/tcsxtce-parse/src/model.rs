@@ -1976,8 +1976,10 @@ pub struct Hook {
     pub ident: String,
     /// How many values it gives.
     pub outputs: i64,
-    /// What it is given, in its InputSet's order: empty for kinds that
-    /// take no InputSet, such as a checksum.
+    /// What it is given, in its InputSet's order: empty for an algorithm
+    /// without one. Only a criterion's, a CustomAlgorithm's and a
+    /// CustomAlarm's are filled in so far; the kinds whose functions are
+    /// given bytes, such as a checksum, don't pass their InputSets yet.
     pub inputs: Vec<HookInput>,
 }
 shared_record!(Hook, "Hook", [kind, name, ident, outputs, inputs]);
@@ -2882,8 +2884,36 @@ pub enum Condition {
         /// The change.
         delta: f64,
     },
-    /// A CustomAlgorithm: its name, which the application evaluates.
-    Algorithm(String),
+    /// A CustomAlgorithm, which the application evaluates.
+    Algorithm {
+        /// Its name.
+        name: String,
+        /// What its InputSet gives it, in order; empty without one.
+        inputs: Vec<AlgorithmInput>,
+    },
+}
+
+/// One input of a custom algorithm that a verifier, a significance's
+/// context or a transmission constraint names, as its InputSet gives it:
+/// reported, not evaluated.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AlgorithmInput {
+    /// An InputParameterInstanceRef.
+    Parameter {
+        /// Its name: its `inputName`, else the name of the parameter it
+        /// reads, as a hook's input is named.
+        name: String,
+        /// The parameter, its instance and whether its calibrated value
+        /// is read.
+        parameter: ParamRef,
+    },
+    /// A Constant.
+    Constant {
+        /// Its `constantName`.
+        name: String,
+        /// Its value, as written.
+        value: String,
+    },
 }
 
 /// When a verifier checks its condition.
@@ -2899,13 +2929,17 @@ pub enum Window {
         /// `timeLastVerifierPassed`.
         relative_to: String,
     },
-    /// CheckWindowAlgorithms: the names of the algorithms that give when
-    /// checking starts and when it stops.
+    /// CheckWindowAlgorithms: the algorithms that give when checking
+    /// starts and when it stops.
     Algorithms {
-        /// The start's algorithm.
+        /// The name of the start's algorithm, its StartCheck.
         start: String,
-        /// The stop's algorithm.
+        /// The name of the stop's algorithm, its StopTime.
         stop: String,
+        /// What the start's InputSet gives it, in order.
+        start_inputs: Vec<AlgorithmInput>,
+        /// What the stop's InputSet gives it, in order.
+        stop_inputs: Vec<AlgorithmInput>,
     },
 }
 
@@ -2943,8 +2977,8 @@ pub struct Verifier {
     /// Its ArgumentRestrictionList: the argument values for which it
     /// applies, as (argument, value as written); empty for every value.
     pub arguments: Vec<(String, String)>,
-    /// A complete verifier's ReturnParmRef: the parameter that gives
-    /// what the command returns.
+    /// A complete or failed verifier's ReturnParmRef: the parameter that
+    /// gives what the command returns.
     pub returns: Option<ParamRef>,
     /// An execution verifier's PercentComplete.
     pub percent: Option<Percent>,

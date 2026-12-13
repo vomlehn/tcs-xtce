@@ -124,13 +124,9 @@ impl<'a> Compiler<'a> {
                 (&c.parameter_ref, c.bits_from_reference, c.reference)
             }
         };
-        let params = |k: &[String]| self.params.contains(k);
-        let pkey = qname(&self.resolve(
-            pref.as_deref().expect("a parameter"),
-            path,
-            &params,
-            "parameter",
-        )?);
+        let pkey = qname(
+            &self.resolve_param(pref.as_deref().expect("a parameter"), path)?,
+        );
         let Some(local) = scope
             .iter()
             .rev()
@@ -227,6 +223,14 @@ impl<'a> Compiler<'a> {
                         .input_algorithm
                         .as_ref()
                         .and_then(|a| a.external_algorithm_set.as_ref());
+                    if let Some(a) = &c.input_algorithm {
+                        super::refuse_hook_inputs(
+                            super::has_inputs(a.input_set.as_ref()),
+                            "InputAlgorithm",
+                            &a.name,
+                            where_,
+                        )?;
+                    }
                     let q = self.algorithm(AlgorithmDef {
                         kind: "checksum",
                         name: &n,

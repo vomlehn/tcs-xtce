@@ -21,9 +21,9 @@ mod streams;
 mod values;
 mod wide;
 pub use crate::model::{
-    AlarmSuspension, BlockStep, Condition, Constraint, Interlock, Operand,
-    ParamRef, ParameterToSet, Percent, Postfix, SetValue, Significance,
-    Verifier, Window,
+    AlarmSuspension, AlgorithmInput, BlockStep, Condition, Constraint,
+    Interlock, Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
+    Significance, Verifier, Window,
 };
 pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
 

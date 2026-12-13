@@ -505,6 +505,10 @@ pub const XTCE_DYN_ERROR_NO_SUSPENSION: i32 = 48;
 pub const XTCE_DYN_ERROR_NO_STEP: i32 = 49;
 /// No argument value of the block's step is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_STEP_ARGUMENT: i32 = 50;
+/// No input of the custom algorithm is at the place asked for: past its
+/// last input, a condition's node that isn't an algorithm, a verifier's
+/// window of times, or an `XTCE_DYN_CHECK_` code that isn't known.
+pub const XTCE_DYN_ERROR_NO_ALGORITHM_INPUT: i32 = 51;
 
 /// A flag of `xtce_dyn_mission_read_opts`: values whose size has no
 /// largest value may allocate while the mission runs. Strings and binary
@@ -536,7 +540,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 35] = [
+const MESSAGES: [(i32, &str); 36] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -644,6 +648,10 @@ const MESSAGES: [(i32, &str); 35] = [
     (
         XTCE_DYN_ERROR_NO_STEP_ARGUMENT,
         "no argument value of the block's step at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+        "no input of the custom algorithm at the place asked for",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,

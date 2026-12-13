@@ -3,8 +3,8 @@
 //! the run-time codec.
 
 use tcsxtce_parse::dynxtce::{
-    Condition, Mission, NodeId, Operand, Options, ParamRef, Percent, Postfix,
-    SetValue, Window,
+    AlgorithmInput, Condition, Mission, NodeId, Operand, Options, ParamRef,
+    Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
 
@@ -211,7 +211,11 @@ fn each_kind_of_verifier_is_reported_as_data() {
           </ANDedConditions>
         </ORedConditions></BooleanExpression>
         <CheckWindowAlgorithms>
-          <StartCheck name="StartAt"/><StopTime name="StopAt"/>
+          <StartCheck name="StartAt"/>
+          <StopTime name="StopAt"><InputSet>
+            <Constant constantName="limit" value="10"/>
+            <InputParameterInstanceRef parameterRef="/Sat/F"/>
+          </InputSet></StopTime>
         </CheckWindowAlgorithms>
         <ArgumentRestrictionList>
           <ArgumentAssignment argumentName="Op" argumentValue="3"/>
@@ -224,6 +228,7 @@ fn each_kind_of_verifier_is_reported_as_data() {
                       comparisonOperator="&gt;="/>
         </ComparisonList>
         <CheckWindow timeToStopChecking="PT2S"/>
+        <ReturnParmRef parameterRef="/Sat/F"/>
       </FailedVerifier>"#);
     let (m, cmd) = read(&doc("", &verifiers), &[]).unwrap();
     let v = m.verifiers(cmd);
@@ -287,11 +292,24 @@ fn each_kind_of_verifier_is_reported_as_data() {
         v[2].window,
         Window::Algorithms {
             start: "StartAt".into(),
-            stop: "StopAt".into()
+            stop: "StopAt".into(),
+            start_inputs: vec![],
+            stop_inputs: vec![
+                AlgorithmInput::Constant {
+                    name: "limit".into(),
+                    value: "10".into()
+                },
+                AlgorithmInput::Parameter {
+                    name: "F".into(),
+                    parameter: p("F")
+                },
+            ],
         }
     );
     assert_eq!(v[2].arguments, [("Op".to_string(), "3".to_string())]);
     assert_eq!(v[2].returns, Some(p("T")));
+    // A failed verifier's ReturnParmRef, as a complete verifier's.
+    assert_eq!(v[3].returns, Some(p("F")));
     assert_eq!(
         v[3].condition,
         Condition::All(vec![Condition::Compare {
@@ -510,7 +528,39 @@ fn the_bridges_fixture_reads_as_they_expect() {
         ]
     );
     let v = m.verifiers(cmd);
-    assert_eq!(v[2].condition, Condition::Algorithm("Halfway".into()));
+    assert_eq!(
+        v[2].condition,
+        Condition::Algorithm {
+            name: "Halfway".into(),
+            inputs: vec![
+                AlgorithmInput::Parameter {
+                    name: "t".into(),
+                    parameter: ParamRef {
+                        instance: -1,
+                        ..p("T")
+                    }
+                },
+                AlgorithmInput::Constant {
+                    name: "k".into(),
+                    value: "2".into()
+                },
+            ]
+        }
+    );
+    let Window::Algorithms { start_inputs, .. } = &v[3].window else {
+        panic!("{:?}", v[3].window);
+    };
+    assert_eq!(
+        start_inputs,
+        &[AlgorithmInput::Parameter {
+            name: "F".into(),
+            parameter: ParamRef {
+                calibrated: false,
+                ..p("F")
+            }
+        }]
+    );
+    assert_eq!(v[4].returns, Some(p("F")));
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
     assert_eq!(m.significance(cmd).len(), 3);
     assert_eq!(m.default_significance(cmd).unwrap().reason, "own");
@@ -802,4 +852,95 @@ fn alarm_suspensions_replace_the_bases_for_a_parameter() {
     );
     let bad = cmd.replace("PT1S", "soon");
     assert!(read(&doc(base, &bad), &[]).is_err());
+}
+
+/// Makes an ExternalAlgorithmSet of one external algorithm.
+///
+/// # Arguments
+///
+/// * `name` - Its implementationName.
+///
+/// # Returns
+///
+/// The XML.
+fn external(name: &str) -> String {
+    format!(
+        r#"<ExternalAlgorithmSet><ExternalAlgorithm
+          implementationName="{name}" algorithmLocation="lib"/>
+          </ExternalAlgorithmSet>"#
+    )
+}
+
+#[test]
+fn verifier_algorithms_external_sets_must_agree() {
+    // The same name with differing ExternalAlgorithmSets: a verifier's
+    // CustomAlgorithm and another, StartCheck and StopTime, each read
+    // both ways (ambiguous 17).
+    let custom = |stage: &str, ext: &str| {
+        format!(
+            r#"<{stage}Verifier><CustomAlgorithm name="Ext">{ext}
+              </CustomAlgorithm><CheckWindow timeToStopChecking="PT1S"/>
+              </{stage}Verifier>"#
+        )
+    };
+    let differing = doc(
+        &set(&custom("Accepted", &external("a"))),
+        &set(&custom("Queued", &external("b"))),
+    );
+    let e = read(&differing, &[]).err().unwrap();
+    assert!(e.contains("external-algorithms:reject rejects it"), "{e}");
+    assert!(e.contains("algorithm Ext has external algorithms"), "{e}");
+    read(&differing, &["external-algorithms:name"]).unwrap();
+    let same = doc(
+        &set(&custom("Accepted", &external("a"))),
+        &set(&custom("Queued", &external("a"))),
+    );
+    read(&same, &[]).unwrap();
+    let window = format!(
+        r#"<CompleteVerifier><Comparison parameterRef="/Sat/T" value="1"/>
+          <CheckWindowAlgorithms>
+            <StartCheck name="When">{}</StartCheck>
+            <StopTime name="When">{}</StopTime>
+          </CheckWindowAlgorithms></CompleteVerifier>"#,
+        external("a"),
+        external("b")
+    );
+    let e = read(&doc("", &set(&window)), &[]).err().unwrap();
+    assert!(e.contains("StopTime"), "{e}");
+    assert!(e.contains("external-algorithms:reject rejects it"), "{e}");
+}
+
+#[test]
+fn verifier_algorithm_inputs_are_checked() {
+    let custom = |input: &str| {
+        set(&format!(
+            r#"<AcceptedVerifier><CustomAlgorithm name="C"><InputSet>
+              {input}</InputSet></CustomAlgorithm>
+              <CheckWindow timeToStopChecking="PT1S"/></AcceptedVerifier>"#
+        ))
+    };
+    let e = read(
+        &doc(
+            "",
+            &custom(r#"<InputParameterInstanceRef parameterRef="/Sat/No"/>"#),
+        ),
+        &[],
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("CustomAlgorithm C"), "{e}");
+    assert!(e.contains("/Sat/No"), "{e}");
+    let e = read(
+        &doc(
+            "",
+            &custom(
+                r#"<InputParameterInstanceRef parameterRef="/Sat/T"
+                   instance="1"/>"#,
+            ),
+        ),
+        &[],
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("a value yet to come"), "{e}");
 }

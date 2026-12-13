@@ -892,10 +892,25 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-66">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-67">67</a></td>
+<td>Withdrawn; see <a class="reference internal" href="#contradictory-54">contradictory 54</a></td>
+<td>Types and encodings</td>
+<td>None</td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-68">68</a></td>
 <td>What <tt class="docutils literal">lastEntryForThisArrayInstance</tt> means</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-68">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-69">69</a></td>
+<td>What a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> includes</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-69">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-70">70</a></td>
+<td>A SpaceSystem's alias as a step of a reference path</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-70">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2378,6 +2393,7 @@ gives.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-62">undefined 62 in the manual</a>.</p>
+<p id="undefined-67">Undefined 67: withdrawn; see <a class="reference internal" href="#contradictory-54">contradictory 54</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
@@ -3558,6 +3574,69 @@ the element.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-56">undefined 56 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-69-what-a-parameterset-s-parameterref-includes">
+<span id="undefined-69"></span><h3>Undefined 69: What a <tt class="docutils literal">ParameterSet</tt>'s <tt class="docutils literal">ParameterRef</tt> includes</h3>
+<p>A <tt class="docutils literal">ParameterSet</tt> may hold a <tt class="docutils literal">ParameterRef</tt>, which is &quot;used to
+include a Parameter defined in another sub-system in this sub-system&quot;,
+but nothing says what including it does: whether a name in the
+including SpaceSystem then finds the parameter as though it were
+declared there, and under which name; whether it is the same parameter
+or a copy with values of its own; whether the name may be one a
+parameter declared there has; and whether a <tt class="docutils literal">ParameterRef</tt> may name
+another. A document that relies on one reading may find another
+parameter of the same name, in an enclosing SpaceSystem, under another.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.2, &quot;ParameterSet&quot;, p. 9: &quot;The
+sub-element ParameterRef inside of ParameterSet refers to a previously
+defined Parameter definition in another ParameterSet.&quot;</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterSetType</tt>'s <tt class="docutils literal">ParameterRef</tt> (lines 5503
+and 5505): &quot;Used to include a Parameter defined in another sub-system
+in this sub-system.&quot;</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.2, p. 9.</li>
+<li>XTCE 1.2 schema: the same, lines 5148 and 5150.</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.2, p. 10.</li>
+<li>XTCE 1.1 schema: the same, lines 2864 and 2866.</li>
+<li>660.1-G-2: 4.3.3.1, &quot;General&quot;, p. 4-121: &quot;A ParameterSet may also
+define a ParameterRef, which is used to import a Parameter defined in
+another SpaceSystem into this SpaceSystem ParameterSet.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-69">undefined 69 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-70-a-spacesystem-s-alias-as-a-step-of-a-reference-path">
+<span id="undefined-70"></span><h3>Undefined 70: A SpaceSystem's alias as a step of a reference path</h3>
+<p>A SpaceSystem may have an <tt class="docutils literal">AliasSet</tt>, as other named items may, of
+alternate names, each in a <tt class="docutils literal">nameSpace</tt>. A reference path's steps name
+SpaceSystems, but nothing says whether a step may be a SpaceSystem's
+alias instead of its name, nor, if it may, how its <tt class="docutils literal">nameSpace</tt> is
+written. <a class="reference internal" href="#contradictory-70">contradictory 70</a> is about naming the item at the end of a
+reference by an alias; a step of a path is a SpaceSystem's name in the
+schemas' annotations, and not addressed.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5, says only that &quot;The '/' is used as the SpaceSystem
+separator&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">DescriptionType</tt> (line 4759), the base of a
+SpaceSystem's type, its <tt class="docutils literal">AliasSet</tt> (line 4769), its annotation (line
+4771): &quot;Used to contain an alias (alternate) name or ID for this
+item&quot;; <tt class="docutils literal">AliasSetType</tt> (line 4460); <tt class="docutils literal">NameReferenceWithPathType</tt>
+(line 5358), its annotation (line 5360).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">DescriptionType</tt> (line 4485), its
+<tt class="docutils literal">AliasSet</tt> (lines 4495 and 4497); <tt class="docutils literal">AliasSetType</tt> (line 4191);
+<tt class="docutils literal">NameReferenceType</tt> (lines 5011 and 5013).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">DescriptionType</tt> (line 2458), its
+<tt class="docutils literal">AliasSet</tt> (line 2468), without an annotation; <tt class="docutils literal">AliasSetType</tt>
+(line 2320); <tt class="docutils literal">NameReferenceType</tt> (line 2759).</li>
+<li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as
+<a class="reference internal" href="#contradictory-70">contradictory 70</a> quotes it.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-70">undefined 70 in the manual</a>.</p>
 </div>
 </div>
 </div>

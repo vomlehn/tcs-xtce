@@ -870,6 +870,15 @@ void run_commanding(const std::string& dir) {
 		      half.condition.kind == XTCE_DYN_CONDITION_ALGORITHM &&
 		      half.condition.name == "Halfway",
 	      "a fixed percentage and an algorithm");
+	const auto& in = half.condition.inputs;
+	check(in.size() == 2 &&
+		      in[0].kind == XTCE_DYN_ALGORITHM_INPUT_PARAMETER &&
+		      in[0].name == "t" &&
+		      in[0].parameter.parameter == "/Sat/T" &&
+		      in[0].parameter.instance == -1 &&
+		      in[1].kind == XTCE_DYN_ALGORITHM_INPUT_CONSTANT &&
+		      in[1].name == "k" && in[1].value == "2",
+	      "Halfway's inputs: the earlier T, and the constant k");
 	const auto& done = (*v)[3];
 	const auto& any = done.condition;
 	bool tree = any.kind == XTCE_DYN_CONDITION_ANY &&
@@ -899,6 +908,14 @@ void run_commanding(const std::string& dir) {
 		      done.arguments[0].second == "3" && done.returns &&
 		      done.returns->parameter == "/Sat/T",
 	      "the complete verifier");
+	check(done.start_inputs.size() == 1 &&
+		      done.start_inputs[0].parameter.parameter == "/Sat/F" &&
+		      !done.start_inputs[0].parameter.calibrated &&
+		      done.start_inputs[0].name == "F" &&
+		      done.stop_inputs.empty(),
+	      "the StartCheck's raw F, and a StopTime of no inputs");
+	check((*v)[4].returns && (*v)[4].returns->parameter == "/Sat/F",
+	      "a failed verifier's ReturnParmRef");
 	check((*v)[4].stage == XTCE_DYN_STAGE_FAILED &&
 		      (*v)[4].condition.children.size() == 1 &&
 		      (*v)[4].condition.children[0].value == "9",

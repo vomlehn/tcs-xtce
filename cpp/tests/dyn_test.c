@@ -1877,6 +1877,127 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_TEXT, "a significance's text of a verifier");
 }
 
+/** Says whether one of a custom algorithm's inputs is a parameter's or a
+ * constant's, as expected, by its numbers and its texts, read with the
+ * matching _input and _input_text functions through `read`.
+ *
+ * @param r      What giving its numbers gave.
+ * @param a      Its numbers.
+ * @param kind   The XTCE_DYN_ALGORITHM_INPUT_ code expected.
+ * @param texts  Its texts XTCE_DYN_TEXT_NAME, _PARAMETER and _VALUE, as
+ *               written by the _input_text function, in that order.
+ * @param lens   The bytes each of those texts was said to take.
+ * @param want   The texts expected, in the same order.
+ * @return       Whether it is. */
+static int input_is(xtce_dyn_result r, xtce_dyn_algorithm_input_info a,
+		    xtce_dyn_algorithm_input_kind kind, char texts[3][16],
+		    const size_t lens[3], const char *const want[3])
+{
+	int j;
+
+	if (r.status != XTCE_DYN_STATUS_OK || a.kind != kind)
+		return 0;
+	for (j = 0; j < 3; j++)
+		if (strcmp(texts[j], want[j]) != 0
+		    || lens[j] != strlen(want[j]))
+			return 0;
+	return 1;
+}
+
+/** Checks the inputs of the custom algorithms of a meta-command's
+ * verifiers, as commanding.xtce gives them: Halfway's InputSet, of a
+ * parameter's earlier value and a constant, the StartCheck's of a raw
+ * value, a StopTime with none; and that a failed verifier gives its
+ * ReturnParmRef.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_algorithm_inputs(const xtce_dyn_mission *m,
+				   xtce_dyn_node cmd)
+{
+	static const xtce_dyn_text which[3] = {
+		XTCE_DYN_TEXT_NAME, XTCE_DYN_TEXT_PARAMETER, XTCE_DYN_TEXT_VALUE
+	};
+	static const char *const t[3] = { "t", "/Sat/T", "" };
+	static const char *const k[3] = { "k", "", "2" };
+	static const char *const f[3] = { "F", "/Sat/F", "" };
+	xtce_dyn_verifier_info v;
+	xtce_dyn_condition_info c;
+	xtce_dyn_algorithm_input_info a;
+	xtce_dyn_result r;
+	char texts[3][16];
+	size_t lens[3];
+	size_t j;
+	int i;
+
+	check(ok(xtce_dyn_verifier_condition(m, cmd, 2, 0, &c), m,
+		 "Halfway's node")
+	      && c.inputs == 2, "Halfway's two inputs");
+	for (j = 0; j < 2; j++) {
+		r = xtce_dyn_verifier_condition_input(m, cmd, 2, 0, j, &a);
+		for (i = 0; i < 3; i++)
+			xtce_dyn_verifier_condition_input_text(
+				m, cmd, 2, 0, j, which[i], texts[i],
+				sizeof texts[i], &lens[i]);
+		check(input_is(r, a,
+			       j == 0 ? XTCE_DYN_ALGORITHM_INPUT_PARAMETER
+				      : XTCE_DYN_ALGORITHM_INPUT_CONSTANT,
+			       texts, lens, j == 0 ? t : k)
+		      && a.parameter.instance == (j == 0 ? -1 : 0)
+		      && a.parameter.calibrated == (j == 0),
+		      j == 0 ? "the earlier T, as t" : "the constant k, 2");
+	}
+	check(xtce_dyn_verifier_condition_input(m, cmd, 2, 0, 2, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT, "past Halfway's inputs");
+	check(xtce_dyn_verifier_condition_input_text(m, cmd, 2, 0, 0,
+						     XTCE_DYN_TEXT_REASON,
+						     NULL, 0, NULL).error
+	      == XTCE_DYN_ERROR_NO_TEXT, "a significance's text of an input");
+	check(xtce_dyn_verifier_condition_input(m, cmd, 0, 0, 0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+	      "a container's node has no inputs");
+	check(ok(xtce_dyn_verifier(m, cmd, 3, &v), m, "the complete verifier")
+	      && v.start_inputs == 1 && v.stop_inputs == 0,
+	      "a StartCheck of one input, a StopTime of none");
+	r = xtce_dyn_verifier_window_input(m, cmd, 3, XTCE_DYN_CHECK_START, 0,
+					   &a);
+	for (i = 0; i < 3; i++)
+		xtce_dyn_verifier_window_input_text(m, cmd, 3,
+						    XTCE_DYN_CHECK_START, 0,
+						    which[i], texts[i],
+						    sizeof texts[i], &lens[i]);
+	check(input_is(r, a, XTCE_DYN_ALGORITHM_INPUT_PARAMETER, texts, lens,
+		       f)
+	      && a.parameter.instance == 0 && !a.parameter.calibrated,
+	      "the StartCheck's raw F");
+	check(xtce_dyn_verifier_window_input(m, cmd, 3, XTCE_DYN_CHECK_STOP,
+					     0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT, "a StopTime of no inputs");
+	check(xtce_dyn_verifier_window_input(m, cmd, 3, 7, 0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT, "a check that isn't one");
+	check(xtce_dyn_verifier_window_input(m, cmd, 0, XTCE_DYN_CHECK_START,
+					     0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+	      "a CheckWindow has no inputs");
+	check(xtce_dyn_significance_condition_input(m, cmd, 1, 0, 0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT
+	      && xtce_dyn_constraint_condition_input(m, cmd, 0, 1, 0, &a).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+	      "comparisons in a context and a constraint have no inputs");
+	check(xtce_dyn_significance_condition_input_text(
+		      m, cmd, 1, 0, 0, XTCE_DYN_TEXT_NAME, NULL, 0, NULL).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT
+	      && xtce_dyn_constraint_condition_input_text(
+		      m, cmd, 0, 1, 0, XTCE_DYN_TEXT_NAME, NULL, 0, NULL).error
+	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+	      "nor their texts");
+	check(ok(xtce_dyn_verifier(m, cmd, 4, &v), m, "the failed verifier")
+	      && v.has_returns && v.returns.calibrated
+	      && says(m, cmd, VERIFIER, 4, 0, XTCE_DYN_TEXT_RETURNS_PARAMETER,
+		      "/Sat/F"),
+	      "a failed verifier's ReturnParmRef");
+}
+
 /** Checks a meta-command's significances, as commanding.xtce gives them:
  * its own default and context ones, then its base's default.
  *
@@ -2223,6 +2344,7 @@ static void run_commanding(const char *dir)
 				     NULL, 0, NULL),
 	       m, "the meta-command")) {
 		check_verifiers(m, cmd);
+		check_algorithm_inputs(m, cmd);
 		check_significance(m, cmd);
 		check_constraints(m, cmd);
 		check_interlock(m, cmd);

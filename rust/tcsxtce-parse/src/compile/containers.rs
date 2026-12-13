@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::generated as x;
 use crate::pyfmt::repr;
+use crate::xml::XmlElement;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
@@ -493,7 +494,10 @@ impl<'a> Compiler<'a> {
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
         let where_ = format!("container {}", qname(stack.last().unwrap()));
-        super::refuse_own_ancillary(sc.ancillary_data_set.as_ref(), &where_)?;
+        super::refuse_own_ancillary(
+            &|w| sc.write_xml(w, "SequenceContainer"),
+            &where_,
+        )?;
         let be = sc.binary_encoding.as_ref();
         let pending = self.tail_fills.len();
         for ch in &sc.entry_list.items {
@@ -919,14 +923,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if a reference doesn't resolve.
     pub fn segment_ref(&self, e: SegRef<'_>, path: &Key) -> Result<String> {
-        let has = |k: &[String]| self.params.contains(k);
         match e {
-            SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(&self.resolve(
-                e.parameter_ref().unwrap(),
-                path,
-                &has,
-                "parameter",
-            )?)),
+            SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(
+                &self.resolve_param(e.parameter_ref().unwrap(), path)?,
+            )),
             SegRef::Container(c) => {
                 Ok(qname(&self.container_key(&c.container_ref, path)?))
             }
@@ -1188,7 +1188,6 @@ impl<'a> Compiler<'a> {
         let (_, _, vt, pkey) =
             self.value_ref(&sel, path, scope, where_, arg_key)?;
         let aliases = alias.map(|s| self.aliases(s));
-        let has = |k: &[String]| self.params.contains(k);
         let choices: Vec<(Vec<String>, Key)> = if vt.kind == "enum" {
             let mut out = Vec::new();
             for lab in &vt.labels {
@@ -1199,9 +1198,7 @@ impl<'a> Compiler<'a> {
                     Some(a) => {
                         a.iter().find(|x| x.0 == lab.label).map(|x| x.1.clone())
                     }
-                    None => {
-                        self.resolve(&lab.label, path, &has, "parameter").ok()
-                    }
+                    None => self.resolve_param(&lab.label, path).ok(),
                 };
                 let Some(key) = found else {
                     return invalid(format!(
@@ -1422,14 +1419,11 @@ impl<'a> Compiler<'a> {
             }));
             charset = e.charset.clone();
         }
-        let has = |k: &[String]| self.params.contains(k);
         let mut out = Vec::new();
         for key in self.params.keys() {
             let mut names = Vec::new();
             let last = key.last().unwrap();
-            if self.resolve(last, path, &has, "parameter").ok().as_ref()
-                == Some(key)
-            {
+            if self.resolve_param(last, path).ok().as_ref() == Some(key) {
                 names.push(last.clone());
             }
             names.push(qname(key));
@@ -2229,6 +2223,17 @@ impl<'a> Compiler<'a> {
         ];
         for (n, (kind, a)) in names.iter_mut().zip(algs) {
             if let Some(a) = a {
+                let element = if kind == "binary_from" {
+                    "FromBinaryTransformAlgorithm"
+                } else {
+                    "ToBinaryTransformAlgorithm"
+                };
+                super::refuse_hook_inputs(
+                    super::has_inputs(a.input_set.as_ref()),
+                    element,
+                    &a.name,
+                    where_,
+                )?;
                 *n = Some(self.algorithm(AlgorithmDef {
                     kind,
                     name: &a.name,

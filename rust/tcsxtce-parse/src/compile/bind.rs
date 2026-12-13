@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::criteria::{
@@ -1461,8 +1462,7 @@ impl Compiler<'_> {
         ref_: &str,
         path: &[String],
     ) -> Result<Shared<Local>> {
-        let params = |k: &[String]| self.params.contains(k);
-        let pkey = self.resolve(ref_, path, &params, "parameter")?;
+        let pkey = self.resolve_param(ref_, path)?;
         let name = self.params.get(&pkey).expect("a parameter").1.name.clone();
         let (vt, initial) = self.param_parts(&pkey)?;
         let local = self.local(&name, &qname(&pkey), vt);
@@ -1499,7 +1499,7 @@ impl Compiler<'_> {
         )?;
         let vt = self.vtype(&tkey, TypeTable::Param)?;
         super::refuse_own_ancillary(
-            p.ancillary_data_set.as_ref(),
+            &|w| p.write_xml(w, "Parameter"),
             &format!("parameter {}", qname(pkey)),
         )?;
         // The parameter's initialValue takes precedence over its type's.
