@@ -290,6 +290,27 @@ fn cc_criteria(
         .and_then(|b| b.restriction_criteria.as_ref())
 }
 
+/// Refuses a CommandContainer's own ancillary data, as
+/// [`super::refuse_own_ancillary`] does an element's.
+///
+/// # Arguments
+///
+/// * `cc`     - The CommandContainer.
+/// * `where_` - What includes it, for error messages.
+///
+/// # Errors
+///
+/// As [`super::refuse_own_ancillary`].
+fn refuse_cc_ancillary(
+    cc: &x::CommandContainerType,
+    where_: &str,
+) -> Result<()> {
+    super::refuse_own_ancillary(
+        &|w| cc.write_xml(w, "CommandContainer"),
+        &format!("{where_}: command container {}", cc.name),
+    )
+}
+
 /// Views the entries of a CommandContainer.
 ///
 /// # Arguments
@@ -1602,7 +1623,6 @@ impl<'a> Compiler<'a> {
         base: bool,
     ) -> Result<Vec<Item>> {
         let m = self.next_id();
-        let mut items = vec![Item::Mark(Mark { id: m })];
         let ak = |n: &str| arg_key_of(scope, n, where_);
         // The values its size may come from, read before it.
         let before = values.len();
@@ -1635,46 +1655,183 @@ impl<'a> Compiler<'a> {
                 .base_container
                 .as_ref()
                 .and_then(|b| b.restriction_criteria.as_ref());
-            if let Some(rc) = rc {
-                let terms = self.match_(
-                    CritRef::restriction(rc),
-                    kpath,
-                    values,
-                    where_,
-                    Some(&ak),
-                )?;
-                inner.extend(asserted(terms, qname(key), &self.recs));
-            }
+            inner.extend(
+                self.asserted_criteria(rc, kpath, values, where_, &ak, key)?,
+            );
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
         let be = inc.binary_encoding.as_ref();
-        let pad = self.tc_size_pad(be, &inner, m, where_, values, &cpath)?;
-        items.extend(inner);
-        items.extend(pad);
-        let first = Some((&values[..before], Some(&ak as &dyn Fn(&str) -> _)));
-        let mut out = self.wrap_transform(
-            be,
-            items,
-            m,
-            where_,
-            &cpath,
-            &qname(ckey),
-            first,
+        let mut out = self.pad_and_wrap(
+            be, inner, m, where_, values, &cpath, ckey, before, &ak,
         )?;
         if !base {
-            let cond = self.tc_conditional;
-            let got = self.included_edc(
-                be,
-                &cpath,
-                &qname(ckey),
-                m,
-                values,
-                cond,
-                where_,
-            )?;
-            out.extend(got);
+            out.extend(
+                self.command_checks(be, &cpath, ckey, m, values, where_)?,
+            );
         }
         Ok(out)
+    }
+
+    /// Asserts a container's RestrictionCriteria, in a command: what they
+    /// fix, the command fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `rc`     - The criteria, if it has any.
+    /// * `path`   - The key of the SpaceSystem the container is in.
+    /// * `values` - The values encoded so far.
+    /// * `where_` - What the command is, for error messages.
+    /// * `ak`     - Finds an argument a criterion names.
+    /// * `key`    - The container's key, or its meta-command's.
+    ///
+    /// # Returns
+    ///
+    /// The items asserting them; nothing for no criteria.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::match_`].
+    fn asserted_criteria(
+        &mut self,
+        rc: Option<&x::RestrictionCriteriaType>,
+        path: &Key,
+        values: &[Shared<Local>],
+        where_: &str,
+        ak: &dyn Fn(&str) -> Result<String>,
+        key: &Key,
+    ) -> Result<Vec<Item>> {
+        let Some(rc) = rc else {
+            return Ok(Vec::new());
+        };
+        let terms = self.match_(
+            CritRef::restriction(rc),
+            path,
+            values,
+            where_,
+            Some(ak),
+        )?;
+        Ok(asserted(terms, qname(key), &self.recs))
+    }
+
+    /// Finishes a container a command includes or extends: a Mark at its
+    /// start, its items, padding up to its size, and all of it in a
+    /// Transform if it has transform algorithms.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`     - The container's BinaryEncoding.
+    /// * `inner`  - Its items.
+    /// * `m`      - The id of the Mark at its start.
+    /// * `where_` - What the command is, for error messages.
+    /// * `values` - The values encoded by its end.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `key`    - The container's key, or its meta-command's.
+    /// * `start`  - How many of `values` were encoded before it.
+    /// * `ak`     - Finds an argument its transform names.
+    ///
+    /// # Returns
+    ///
+    /// The items.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::tc_size_pad`] and [`Compiler::wrap_transform`].
+    #[allow(clippy::too_many_arguments)]
+    fn pad_and_wrap(
+        &mut self,
+        be: Bin<'a>,
+        inner: Vec<Item>,
+        m: i64,
+        where_: &str,
+        values: &[Shared<Local>],
+        path: &Key,
+        key: &Key,
+        start: usize,
+        ak: &dyn Fn(&str) -> Result<String>,
+    ) -> Result<Vec<Item>> {
+        let pad = self.tc_size_pad(be, &inner, m, where_, values, path)?;
+        let mut items = vec![Item::Mark(Mark { id: m })];
+        items.extend(inner);
+        items.extend(pad);
+        let before = Some((&values[..start], Some(ak)));
+        self.wrap_transform(be, items, m, where_, path, &qname(key), before)
+    }
+
+    /// Gives the ErrorDetectCorrect checks of a container a command
+    /// includes, which cover it, as [`Compiler::included_edc`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`     - The container's BinaryEncoding.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `key`    - The container's key, or its meta-command's.
+    /// * `m`      - The id of the Mark at its start.
+    /// * `values` - The values encoded by its end.
+    /// * `where_` - What the command is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The items to follow it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::included_edc`].
+    fn command_checks(
+        &mut self,
+        be: Bin<'a>,
+        path: &Key,
+        key: &Key,
+        m: i64,
+        values: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Vec<Item>> {
+        let cond = self.tc_conditional;
+        self.included_edc(be, path, &qname(key), m, values, cond, where_)
+    }
+
+    /// Marks a meta-command's CommandContainer as being included, to find
+    /// one that includes or extends itself.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The meta-command's key.
+    /// * `stack`  - The keys of the containers being included, a
+    ///              meta-command's after `meta-command`.
+    /// * `where_` - What includes it, for error messages.
+    /// * `verb`   - What it does to itself in a loop, for error messages:
+    ///              includes or extends.
+    ///
+    /// # Returns
+    ///
+    /// The stack, with it added.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, if it is already on the stack.
+    fn enter_command(
+        &self,
+        key: &Key,
+        stack: &[Key],
+        where_: &str,
+        verb: &str,
+    ) -> Result<Vec<Key>> {
+        let mut mark = vec!["meta-command".to_string()];
+        mark.extend(key.iter().cloned());
+        if stack.contains(&mark) {
+            let at = self.mcs.get(key).unwrap().1.at;
+            return Err(self.cycle(
+                key,
+                at,
+                &format!(
+                    "{where_}: the CommandContainer of {} {verb} itself, a \
+                     loop",
+                    qname(key)
+                ),
+            ));
+        }
+        let mut stack = stack.to_vec();
+        stack.push(mark);
+        Ok(stack)
     }
 
     /// Finds the meta-command whose CommandContainer a reference names.
@@ -1864,22 +2021,7 @@ impl<'a> Compiler<'a> {
         stack: &[Key],
         assign: bool,
     ) -> Result<Vec<Item>> {
-        let mut mark = vec!["meta-command".to_string()];
-        mark.extend(key.iter().cloned());
-        if stack.contains(&mark) {
-            let at = self.mcs.get(key).unwrap().1.at;
-            return Err(self.cycle(
-                key,
-                at,
-                &format!(
-                    "{where_}: the CommandContainer of {} includes itself, a \
-                     loop",
-                    qname(key)
-                ),
-            ));
-        }
-        let mut stack = stack.to_vec();
-        stack.push(mark);
+        let stack = self.enter_command(key, stack, where_, "includes")?;
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(cc) = &mc.command_container else {
             return invalid(format!(
@@ -1963,20 +2105,15 @@ impl<'a> Compiler<'a> {
                 resolve: &self.resolve,
             },
         )?);
-        if let Some(rc) = cc_criteria(cc) {
-            let terms = self.match_(
-                CritRef::restriction(rc),
-                &path,
-                values,
-                where_,
-                Some(&ak),
-            )?;
-            inner.extend(asserted(terms, qname(key), &self.recs));
-        }
-        super::refuse_own_ancillary(
-            &|w| cc.write_xml(w, "CommandContainer"),
-            &format!("{where_}: command container {}", cc.name),
-        )?;
+        inner.extend(self.asserted_criteria(
+            cc_criteria(cc),
+            &path,
+            values,
+            where_,
+            &ak,
+            key,
+        )?);
+        refuse_cc_ancillary(cc, where_)?;
         let entries = tc_entries(cc);
         let mid = values.len();
         inner.extend(self.tc_items(
@@ -1993,33 +2130,12 @@ impl<'a> Compiler<'a> {
                 resolve: &self.resolve,
             },
         )?);
-        let pad = self.tc_size_pad(be, &inner, m, where_, values, &path)?;
-        let mut items = vec![Item::Mark(Mark { id: m })];
-        items.extend(inner);
-        items.extend(pad);
-        let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
-        let mut out = self.wrap_transform(
-            be,
-            items,
-            m,
-            where_,
-            &path,
-            &qname(key),
-            before,
+        let mut out = self.pad_and_wrap(
+            be, inner, m, where_, values, &path, key, start, &ak,
         )?;
         if assign {
             // A container a command includes: its checks cover it.
-            let cond = self.tc_conditional;
-            let got = self.included_edc(
-                be,
-                &path,
-                &qname(key),
-                m,
-                values,
-                cond,
-                where_,
-            )?;
-            out.extend(got);
+            out.extend(self.command_checks(be, &path, key, m, values, where_)?);
         }
         Ok(out)
     }
@@ -2111,22 +2227,7 @@ impl<'a> Compiler<'a> {
         values: &mut Vec<Shared<Local>>,
         stack: &[Key],
     ) -> Result<Vec<Item>> {
-        let mut mark = vec!["meta-command".to_string()];
-        mark.extend(owner.iter().cloned());
-        if stack.contains(&mark) {
-            let at = self.mcs.get(owner).unwrap().1.at;
-            return Err(self.cycle(
-                owner,
-                at,
-                &format!(
-                    "{where_}: the CommandContainer of {} extends itself, a \
-                     loop",
-                    qname(owner)
-                ),
-            ));
-        }
-        let mut stack = stack.to_vec();
-        stack.push(mark);
+        let stack = self.enter_command(owner, stack, where_, "extends")?;
         let (path, mc) = self.mcs.get(owner).unwrap().clone();
         let what = format!(
             "{where_}: the CommandContainer of {}, which it extends",
@@ -2168,32 +2269,24 @@ impl<'a> Compiler<'a> {
             }
             CcBase::None => {}
         }
-        if let Some(rc) = cc_criteria(cc) {
-            let terms = self.match_(
-                CritRef::restriction(rc),
-                &path,
-                values,
-                where_,
-                Some(&ak),
-            )?;
-            inner.extend(asserted(terms, qname(owner), &self.recs));
-        }
-        super::refuse_own_ancillary(
-            &|w| cc.write_xml(w, "CommandContainer"),
-            &format!("{where_}: command container {}", cc.name),
-        )?;
+        inner.extend(self.asserted_criteria(
+            cc_criteria(cc),
+            &path,
+            values,
+            where_,
+            &ak,
+            owner,
+        )?);
+        refuse_cc_ancillary(cc, where_)?;
         let entries = tc_entries(cc);
         inner.extend(
             self.tc_items(
                 &entries, be, scope, &path, &what, values, m, &stack,
             )?,
         );
-        let pad = self.tc_size_pad(be, &inner, m, where_, values, &path)?;
-        let mut items = vec![Item::Mark(Mark { id: m })];
-        items.extend(inner);
-        items.extend(pad);
-        let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
-        self.wrap_transform(be, items, m, where_, &path, &qname(owner), before)
+        self.pad_and_wrap(
+            be, inner, m, where_, values, &path, owner, start, &ak,
+        )
     }
 
     /// Gives the argument assignments that hold for a meta-command,

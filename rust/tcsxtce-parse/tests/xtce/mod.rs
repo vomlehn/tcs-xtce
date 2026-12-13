@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
+use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::compile::compile_documents;
+use tcsxtce_parse::dynxtce;
 use tcsxtce_parse::model::{
     AggregateEnc, ArrayEnc, Criterion, Encoding, Error, Item, Lit, Local,
     Mission, Node, Term, VType,
@@ -155,12 +157,7 @@ pub fn try_compile_with(
         .map(|t| Document::from_bytes(t.as_bytes()).expect("readable XTCE"))
         .collect();
     let roots = docs.iter().map(|d| &d.root).collect();
-    let mut resolve = Resolutions::parse(opts.resolve.iter().copied())
-        .expect("valid --resolve-open");
-    resolve
-        .match_implementations(opts.matching.iter().copied())
-        .expect("valid --match-implementation");
-    compile_documents(roots, opts.skip, resolve)
+    compile_documents(roots, opts.skip, opts.resolutions())
 }
 
 /// Compiles a mission from one document, with the default options.
@@ -455,6 +452,56 @@ impl Options {
             resolve: vec![flags],
             ..Options::default()
         }
+    }
+
+    /// The options tests/mission/demo-assigned.xtce is compiled with,
+    /// which tests/mission/demo-assigned.options gives for the Makefile
+    /// and the tests alike: a `--resolve-open` or
+    /// `--match-implementation` and its value on each line.
+    ///
+    /// # Returns
+    ///
+    /// The default options, but resolving and copying departures as
+    /// that file says.
+    ///
+    /// # Panics
+    ///
+    /// If a line of the file isn't one of those options and a value.
+    pub fn demo_assigned() -> Self {
+        const FILE: &str =
+            include_str!("../../../../tests/mission/demo-assigned.options");
+        let mut opts = Options::default();
+        for line in FILE.lines() {
+            match line.split_once(' ') {
+                Some(("--resolve-open", v)) => opts.resolve.push(v),
+                Some(("--match-implementation", v)) => opts.matching.push(v),
+                _ => panic!(
+                    "demo-assigned.options: {line:?} is not \
+                     --resolve-open or --match-implementation and a value"
+                ),
+            }
+        }
+        opts
+    }
+
+    /// The resolutions these options give, as the command line makes
+    /// them.
+    ///
+    /// # Returns
+    ///
+    /// The resolutions, with the departures to copy.
+    ///
+    /// # Panics
+    ///
+    /// If a `--resolve-open` or `--match-implementation` value is
+    /// invalid, as it is the test that is wrong.
+    pub fn resolutions(&self) -> Resolutions {
+        let mut resolve = Resolutions::parse(self.resolve.iter().copied())
+            .expect("valid --resolve-open");
+        resolve
+            .match_implementations(self.matching.iter().copied())
+            .expect("valid --match-implementation");
+        resolve
     }
 
     /// The options of one `--match-implementation` value.
@@ -1101,3 +1148,67 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
     r#"<ParameterRefEntry parameterRef="N"/>"#,
     r#"<ArrayParameterRefEntry parameterRef="Arr"/>"#
 );
+
+/// Reads a mission into the run-time codec with resolutions, which must
+/// leave nothing unsupported.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - The `--resolve-open` value: resolutions separated by
+///             commas, or nothing for none.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If it can't be read, or has something the codec can't run.
+pub fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
+    let resolve = Resolutions::parse([flags]).unwrap();
+    let m = dynxtce::Mission::read_from_with([text.as_bytes()], &resolve)
+        .unwrap_or_else(|e| panic!("{flags}: {e}"));
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    m
+}
+
+/// Decodes a packet with the run-time codec and encodes what it decoded
+/// again.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `path`    - The container's or meta-command's path.
+/// * `command` - Whether it is a meta-command.
+/// * `data`    - The packet.
+///
+/// # Returns
+///
+/// The packet encoded again.
+///
+/// # Errors
+///
+/// What decoding or encoding says, as text.
+pub fn round_trip(
+    m: &dynxtce::Mission,
+    path: &str,
+    command: bool,
+    data: &[u8],
+) -> Result<Vec<u8>, String> {
+    let node = if command {
+        m.meta_command(m.top(), path).unwrap()
+    } else {
+        m.container(m.top(), path).unwrap()
+    };
+    let mut scratch = m.scratch();
+    let got = m
+        .unpack(node, data, &mut scratch)
+        .map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(got, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}

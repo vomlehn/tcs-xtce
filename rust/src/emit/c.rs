@@ -42,10 +42,10 @@ use super::common::{
     mask_hex, math_value, notes, num_lit, outward, patched_at, pattern_name,
     py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
     region, resolved, rounding, scaled_time, seek_call, site_level_summary,
-    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN,
+    site_state, size_args, size_span, str_cap, stream_doc, stream_fn,
+    string_spec, takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs,
+    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2426,26 +2426,10 @@ impl<'m> CEmitter<'m> {
             Some(wt) => math_value(wt, &r.call(d), Lang::C),
             None => format!("(double)({})", r.call(d)),
         };
-        let x = value(d);
-        let (x, slope, intercept) = match &d.minus {
-            // The EndingIndex's adjusted value less the StartingIndex's.
-            Some(m) => {
-                self.size_guards(m, err, r, depth);
-                (
-                    format!(
-                        "({} * {x} + {} - ({} * {} + {}))",
-                        flt(d.slope),
-                        flt(d.intercept),
-                        flt(m.slope),
-                        value(m),
-                        flt(m.intercept)
-                    ),
-                    1.0,
-                    0.0,
-                )
-            }
-            None => (x, d.slope, d.intercept),
-        };
+        if let Some(m) = &d.minus {
+            self.size_guards(m, err, r, depth);
+        }
+        let (x, slope, intercept) = size_span(d, value(d), value);
         self.line(&format!("size_t {out};"), depth);
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",

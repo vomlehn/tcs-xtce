@@ -6,72 +6,11 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
-use xtce::{assert_invalid, assert_rejected, mission, resolved, U8_ARG};
-
-/// Reads a mission into the run-time codec with resolutions, which must
-/// leave nothing unsupported.
-///
-/// # Arguments
-///
-/// * `text`  - The document.
-/// * `flags` - The `--resolve-open` values, separated by commas.
-///
-/// # Returns
-///
-/// The mission.
-///
-/// # Panics
-///
-/// If it can't be read, or has something the codec can't run.
-fn runtime(text: &str, flags: &str) -> Mission {
-    let resolve =
-        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty())).unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve)
-        .unwrap_or_else(|e| panic!("{flags}: {e}"));
-    assert_eq!(m.unsupported(), Vec::<String>::new());
-    m
-}
-
-/// Decodes a packet with the run-time codec and encodes what it decoded
-/// again.
-///
-/// # Arguments
-///
-/// * `m`       - The mission.
-/// * `path`    - The container's or meta-command's path.
-/// * `command` - Whether it is a meta-command.
-/// * `data`    - The packet.
-///
-/// # Returns
-///
-/// The packet encoded again.
-///
-/// # Errors
-///
-/// What decoding or encoding says, as text.
-fn round_trip(
-    m: &Mission,
-    path: &str,
-    command: bool,
-    data: &[u8],
-) -> Result<Vec<u8>, String> {
-    let node = if command {
-        m.meta_command(m.top(), path).unwrap()
-    } else {
-        m.container(m.top(), path).unwrap()
-    };
-    let mut scratch = m.scratch();
-    let got = m
-        .unpack(node, data, &mut scratch)
-        .map_err(|e| e.to_string())?;
-    let mut store = m.store();
-    store.commit(&scratch).unwrap();
-    let mut out = Buffer::with_capacity(64);
-    m.pack(got, &store, &mut out)
-        .map(|b| b.to_vec())
-        .map_err(|e| e.to_string())
-}
+use tcsxtce_parse::dynxtce::Datum;
+use xtce::{
+    assert_invalid, assert_rejected, mission, resolved, round_trip, runtime,
+    U8_ARG,
+};
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
 /// W, and the containers given.

@@ -13,6 +13,7 @@ use tcsxtce_parse::dynxtce::{
 };
 
 mod common;
+mod xtce;
 
 /// Reads the demo mission.
 ///
@@ -1812,8 +1813,8 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     );
 }
 
-/// Reads the assigned demo mission, with the resolutions the Makefile
-/// generates its code with.
+/// Reads the assigned demo mission, with the options that
+/// tests/mission/demo-assigned.options gives, as the Makefile does.
 ///
 /// # Arguments
 ///
@@ -1823,25 +1824,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
 ///
 /// The mission.
 fn assigned(path: PathBuf) -> Mission {
-    let mut r = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "included-assignment:fixed,overlap:runtime-error,negative-size:yamcs",
-        "size-range:characters,restriction-pattern:whole",
-        "signed-one-bit:arithmetic,bcd-size:nibbles,wide-calibration:double",
-        "float-size:green-book,number-text:xsd,lsb-partial:groups",
-        "little-endian:spp,time-scale-order:after-transform",
-        "size-value:whole,size-absent:runtime-error",
-        "check-field:raw,indirect-boolean:string,absent-compare:false",
-        "compare-whole:json-equal,order-kinds:natural",
-        "check-criteria:computed,inherited-size:shared",
-        "repeated-check:each-copy,foreign-command-container:own-arguments",
-        "command-base-other:named,segmented-check:first-segment",
-    ])
-    .unwrap();
-    r.match_implementations([
-        "aggregate-array:yamcs",
-        "member-reference:yamcs",
-    ])
-    .unwrap();
+    let r = xtce::Options::demo_assigned().resolutions();
     Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
 }
 

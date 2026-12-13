@@ -1147,7 +1147,8 @@ impl<'a> BitReader<'a> {
     ///
     /// `Truncated` if the packet ends first.
     pub fn le_spp(&mut self, bits: u32, field: &'static str) -> Result<u64> {
-        Ok(swap_bytes_padded(self.be(bits, field)?, bits))
+        // Up to 64 bits, the value fits in 64.
+        Ok(self.le_spp_wide(bits, field)? as u64)
     }
 
     /// Reads a little-endian field of up to 128 bits, tcs-xtce's limit, as
@@ -2169,13 +2170,8 @@ pub enum ByteOrder<'a> {
 ///
 /// The value with those bytes in the other order.
 pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
-    let n = bits.div_ceil(8) as usize;
-    let b = v.to_le_bytes();
-    let mut out = 0u64;
-    for &x in &b[..n] {
-        out = (out << 8) | u64::from(x);
-    }
-    out
+    // Up to 64 bits, the value fits in 64.
+    swap_bytes_padded_wide(v.into(), bits) as u64
 }
 
 /// Reverses the bytes of a value of up to 128 bits, padded to whole bytes,
@@ -8060,6 +8056,64 @@ mod tests {
         );
         let mut r = BitReader::new(buf.as_bytes());
         assert_eq!(r.le_spp(13, "f"), Ok(0x2301));
+    }
+
+    /// Up to 64 bits, the 64-bit space_packet_parser little-endian reads,
+    /// writes and byte swaps give what the 128-bit ones do.
+    #[test]
+    fn spp_little_endian_agrees_with_wide() {
+        let data = [0x81, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe];
+        let values = [
+            0,
+            1,
+            0x7f,
+            0xff,
+            0x0100,
+            0x2301,
+            0x00ff,
+            0x8000_0000_0000_0001,
+            0x0123_4567_89ab_cdef,
+            u64::MAX,
+        ];
+        for bits in 1..=64u32 {
+            for start in 0..8 {
+                let mut r = BitReader::new(&data);
+                let mut q = BitReader::new(&data);
+                r.skip(start, "f").unwrap();
+                q.skip(start, "f").unwrap();
+                let got = r.le_spp(bits, "f");
+                let wide = q.le_spp_wide(bits, "f").map(|v| v as u64);
+                assert_eq!(got, wide, "{bits} bits from {start}");
+                assert_eq!(r.position(), q.position(), "{bits}");
+            }
+            for &v in &values {
+                assert_eq!(
+                    swap_bytes_padded(v, bits),
+                    swap_bytes_padded_wide(v.into(), bits) as u64,
+                    "{bits} bits, {v:#x}"
+                );
+                let mut b1 = Buffer::with_capacity(9);
+                let mut b2 = Buffer::with_capacity(9);
+                let mut w1 = BitWriter::new(&mut b1);
+                let mut w2 = BitWriter::new(&mut b2);
+                w1.be(3, 0b101).unwrap();
+                w2.be(3, 0b101).unwrap();
+                let one = w1.le_spp(bits, v, "f");
+                let two = w2.le_spp_wide(bits, v.into(), "f");
+                assert_eq!(one, two, "{bits} bits, {v:#x}");
+                assert_eq!(b1.as_bytes(), b2.as_bytes(), "{bits}, {v:#x}");
+            }
+        }
+        // A buffer too small for the field fails the same way.
+        let mut b1 = Buffer::with_capacity(1);
+        let mut b2 = Buffer::with_capacity(1);
+        let one = BitWriter::new(&mut b1).le_spp(16, 0x0102, "f");
+        let two = BitWriter::new(&mut b2).le_spp_wide(16, 0x0102, "f");
+        assert_eq!(one, two);
+        // As does a packet too short for it.
+        let one = BitReader::new(&data[..1]).le_spp(16, "f");
+        let two = BitReader::new(&data[..1]).le_spp_wide(16, "f");
+        assert_eq!(one, two.map(|v| v as u64));
     }
 
     #[test]

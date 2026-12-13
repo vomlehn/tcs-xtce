@@ -13,31 +13,12 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId, Resolutions};
+use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId};
 use tcsxtce_parse::model::Error;
 use xtce::{
-    assert_invalid, assert_rejected, mission, resolved, try_compile_with,
-    Options,
+    assert_invalid, assert_rejected, mission, resolved, runtime,
+    try_compile_with, Options,
 };
-
-/// Reads a mission into the run-time codec with resolutions, which must
-/// support everything in it.
-///
-/// # Arguments
-///
-/// * `text`    - The document.
-/// * `resolve` - The `--resolve-open` value.
-///
-/// # Returns
-///
-/// The mission.
-fn runtime(text: &str, resolve: &str) -> Mission {
-    let r = Resolutions::parse([resolve]).unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &r)
-        .unwrap_or_else(|e| panic!("{resolve}: {e}"));
-    assert_eq!(m.unsupported(), Vec::<String>::new());
-    m
-}
 
 /// Decodes container P with the run-time codec and gives some of its
 /// parameters' values.

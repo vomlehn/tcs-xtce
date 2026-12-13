@@ -13,7 +13,7 @@ use core::ops::DerefMut;
 use crate::buffer::Buffer;
 use crate::flat::swap_bytes;
 use crate::packet::{
-    checksum, group_shift, mask, position, segment_bits, swap_bytes_padded,
+    checksum, group_shift, mask, position, segment_bits,
     swap_bytes_padded_wide, BinaryToFn, ByteOrder, Checksum, PacketError,
     Result, TimeToFn, MAX_INT_BITS,
 };
@@ -377,12 +377,7 @@ impl<S: Sink> Writer<S> {
         v: u64,
         field: &'static str,
     ) -> Result<()> {
-        let n = bits.div_ceil(8);
-        let s = swap_bytes_padded(v, bits);
-        if bits < 64 && ((n < 8 && v >> (8 * n) != 0) || s >> bits != 0) {
-            return Err(PacketError::OutOfRange { field });
-        }
-        self.put(bits, s)
+        self.le_spp_wide(bits, v.into(), field)
     }
 
     /// Writes a little-endian field of up to 128 bits, tcs-xtce's limit,

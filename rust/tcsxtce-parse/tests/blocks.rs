@@ -256,6 +256,32 @@ fn a_loop_of_meta_command_refs_is_refused_naming_each_link() {
 }
 
 #[test]
+fn a_loop_of_meta_command_refs_across_documents_names_its_place() {
+    // B's reference closes the loop, so the error is placed at it: at
+    // its MetaCommandSet, in document 2, line 3. A's is further down.
+    let space = |name: &str, other: &str, gap: usize| {
+        format!(
+            r#"<SpaceSystem name="{name}"
+    xmlns="http://www.omg.org/spec/XTCE/20250214">{}
+  <CommandMetaData><MetaCommandSet>
+    <MetaCommandRef>/{other}/X</MetaCommandRef>
+  </MetaCommandSet></CommandMetaData>
+</SpaceSystem>"#,
+            "\n".repeat(gap)
+        )
+    };
+    let (a, b) = (space("A", "B", 4), space("B", "A", 0));
+    let e = Mission::read_from_with(
+        [a.as_bytes(), b.as_bytes()],
+        &Resolutions::default(),
+    )
+    .expect_err("the loop is refused")
+    .to_string();
+    assert!(e.contains("MetaCommandRef loop"), "{e}");
+    assert!(e.contains("document 2: 3:"), "{e}");
+}
+
+#[test]
 fn a_meta_command_ref_may_not_take_a_name_in_use() {
     let e =
         refused(&doc("<MetaCommandRef>/Sat/Sub/Valve</MetaCommandRef>", ""));

@@ -12,6 +12,8 @@ use core::ffi::c_int;
 
 use safer_ffi::prelude::*;
 
+use crate::text::copy_text;
+
 /// An unsigned integer of 128 bits, as two 64-bit words.
 #[derive_ReprC]
 #[repr(C)]
@@ -475,27 +477,6 @@ fn digits(mut v: u128, buf: &mut [u8; XTCE_INT128_STR_MAX]) -> usize {
             return at;
         }
     }
-}
-
-/// Copies text and a terminating NUL into a caller's buffer, if it fits.
-///
-/// # Arguments
-///
-/// * `text` - The text.
-/// * `out`  - The buffer.
-///
-/// # Returns
-///
-/// The text's length, without the NUL. If `out` can't hold the text and
-/// its NUL, it gets an empty string, if it has room for one.
-fn copy_text(text: &[u8], out: &mut [u8]) -> usize {
-    if out.len() > text.len() {
-        out[..text.len()].copy_from_slice(text);
-        out[text.len()] = 0;
-    } else if let Some(first) = out.first_mut() {
-        *first = 0;
-    }
-    text.len()
 }
 
 /// Writes an unsigned 128-bit integer in decimal.

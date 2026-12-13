@@ -7,6 +7,7 @@ use safer_ffi::prelude::*;
 use tcsxtce::packet::{self, FloatFormat, IntEncoding, Rounding};
 
 use crate::error::{give, xtce_pk_error, Name, FIELD};
+use crate::text::copy_text;
 
 /// An unsigned integer, `XTCE_PK_UNSIGNED`.
 pub const XTCE_PK_UNSIGNED: c_int = 0;
@@ -152,29 +153,6 @@ pub fn xtce_pk_to_signed(raw: u64, bits: c_uint, enc: c_int) -> i64 {
     packet::to_signed(raw, bits, read_encoding(enc))
 }
 
-/// Copies text a number was written as into a buffer, with a NUL after
-/// it.
-///
-/// # Arguments
-///
-/// * `text` - The text.
-/// * `out`  - Where it goes.
-///
-/// # Returns
-///
-/// The text's length, without the NUL. If `out` can't hold the text and
-/// its NUL, it gets an empty string, if it has room for one.
-fn copy_text(text: &str, out: &mut [u8]) -> usize {
-    let text = text.as_bytes();
-    if out.len() > text.len() {
-        out[..text.len()].copy_from_slice(text);
-        out[text.len()] = 0;
-    } else if let Some(first) = out.first_mut() {
-        *first = 0;
-    }
-    text.len()
-}
-
 /// Reads a signed integer type's value held as text, in the lexical form
 /// of `xs:integer` (`--resolve-open number-text:xsd`).
 ///
@@ -281,7 +259,7 @@ pub fn xtce_pk_int_to_text(
 ) -> c_int {
     let mut room = [0u8; packet::NUMBER_TEXT_MAX];
     let got = packet::int_to_text(v.into(), bits, true, FIELD, &mut room)
-        .map(|t| copy_text(t, &mut buf));
+        .map(|t| copy_text(t.as_bytes(), &mut buf));
     give(err, got, f, len)
 }
 
@@ -312,7 +290,7 @@ pub fn xtce_pk_uint_to_text(
 ) -> c_int {
     let mut room = [0u8; packet::NUMBER_TEXT_MAX];
     let got = packet::int_to_text(v.into(), bits, false, FIELD, &mut room)
-        .map(|t| copy_text(t, &mut buf));
+        .map(|t| copy_text(t.as_bytes(), &mut buf));
     give(err, got, f, len)
 }
 
@@ -331,7 +309,7 @@ pub fn xtce_pk_uint_to_text(
 #[ffi_export]
 pub fn xtce_pk_float_to_text(x: f64, mut buf: c_slice::Mut<'_, u8>) -> usize {
     let mut room = [0u8; packet::NUMBER_TEXT_MAX];
-    copy_text(packet::float_to_text(x, &mut room), &mut buf)
+    copy_text(packet::float_to_text(x, &mut room).as_bytes(), &mut buf)
 }
 
 /// Makes the raw field of an unsigned value.
