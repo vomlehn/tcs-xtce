@@ -17,10 +17,10 @@ these differences:
   uses, and ``Mission::unsupported`` lists every such container and
   meta-command, so that a program can refuse the mission before it
   starts.
-- ``Datum`` holds an integer of more than 128 bits as ``Big``, a
-  ``WideInt`` (two's complement in 1032 bytes, which hold any integer
-  of up to 8192 bits, the most the codec runs; ``to_big`` and
-  ``from_big`` convert it).
+- ``Datum`` holds an integer that an ``i128`` can't, an unsigned
+  128-bit one of 2\ :sup:`127` or more, as ``Big``, a ``WideInt``
+  (two's complement in 24 bytes, which hold any integer of up to 128
+  bits, tcs-xtce's limit; ``to_big`` and ``from_big`` convert it).
 - ``Datum::Time`` is a time in seconds, which ``Type::time`` says is
   absolute or relative. The model keeps times as floats, saying what
   they are only in the type's description, which the codec reads in one

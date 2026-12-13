@@ -206,9 +206,9 @@ tc 112ec00500140d00a5a5a5a5a5a5a5a5a50a5a5a5a5a5a5a5a5a50  # arm: not forced, so
 tc 112ec0050015182123456789abcdef01230123456789abcdef012377  # beacon: a 76-bit FixedValueEntry repeated Beats (2) times, 4 bits apart
 tc 112ec005000b181123456789abcdef012342  # beacon: once
 tc 112ec00500021800  # beacon: Beats 0, but a RepeatEntry Count must be positive: BadSize
-tm 0a26c000009402c9ffffffffffffffffff00000000000000000080800000000000000040fffffffffffffffffffffffff000000000000000008b33e96617959ce3014303855106087889793350508080200070603040600050401000900281d478c82b12e9c9c21ea95cc9dde11800000000000000000000000000000000000000000000000008000000000000000007fffffffffffffffff11220  # wide: each integer its type's extreme
-tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634361212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: integers of 65 to 200 bits in every encoding
-tm 0a26c0010094eb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634a61212764933032621392178050200050209050500020007060301060453916a3718802a7c1b93ef90b864254c1e10e6d8e6568068b9b52a43abad8d194a9892139600ddb74d1cd18a669a5af84e6b21b24891917b121dc511330  # wide: a packed BCD digit of 10
+tm 0a26c000008a02c9ffffffffffffffffff00000000000000000080800000000000000040fffffffffffffffffffffffff000000000000000008b33e96617959ce30143038551060878897933508080200070603040600050401000900281d478c82b12e9c9c21ea95cc9dde11800000000000000000000000000000008000000000000000007fffffffffffffffff11220  # wide: each integer its type's extreme
+tm 0a26c001008aeb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f356343612127649330326213921780200050209050500020007060301060453916a3718802a7c1b93ef90b864254c7fffffffffffffffffffffffffffffff1cd18a669a5af84e6b21b24891917b121dc511330  # wide: integers of 65 to 128 bits in every encoding
+tm 0a26c001008aeb3df53729c619c60a3cab0cba9e2a5de70f4a9620d017ed50d6c326227a68a0a8c9632ea6928f6236bf300000000000000000b0cde91f7f35634a612127649330326213921780200050209050500020007060301060453916a3718802a7c1b93ef90b864254c7fffffffffffffffffffffffffffffff1cd18a669a5af84e6b21b24891917b121dc511330  # wide: a packed BCD digit of 10
 tm 0a38c02a002a400000000000000001000069e10de76676d0800000000017979cfe3d85cd15000000000000000000012345  # wide real: a float, a calibrated integer, a time and a BCD float of 72 to 96 bits, through doubles
 tm 0a38c02a002a800000000000000000ffffffffffffffffffffffff00000000000000000000999999999999999999999999  # wide real: the most negative float, the largest calibrated integer, time zero, all BCD nines
 tm 0a38c02a002a000000000000000003000000000000000000000000ffffffffffffffffffff0000000000000000000000a1  # wide real: a BCD digit of 10, which fails
@@ -223,8 +223,8 @@ tm 0a3ec02a0011010000000000000000000000000000000001  # wide choice: a WideEnum o
 tm 0a3fc02a001400000000000000000b123400000000000000005177  # wide framed: a 72-bit WideBoxLen of 11, and a 72-bit WideBoxSum of 51, the sum of the box before it
 tm 0a3fc02a001401000000000000000b123400000000000000005277  # wide framed: a WideBoxLen past 2^64, an ordinary field
 tm 0a3fc02a001400000000000000000b123401000000000000005177  # wide framed: a WideBoxSum with a bit above the sum, which fails
-tc 112ec001001d11fffffffffffffffffffffffb0700000000000000000000000000000080  # set wide: a 96-bit offset and a 136-bit key
-tc 112ec002001d11000000000de0b6b3a76400010100000000000000000000000000000000  # set wide: an offset past its valid range
+tc 112ec001001c11fffffffffffffffffffffffb07000000000000000000000000000080  # set wide: a 96-bit offset and a 128-bit key
+tc 112ec002001c11000000000de0b6b3a764000101000000000000000000000000000000  # set wide: an offset past its valid range
 tm 0a30c02a00090312345678123abfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; two section segments 4 bits apart
 tm 0a30c02a000700deadbeef010020  # repeated: no tail segments, and no RepAfter
 tm 0a30c02a000a0600000000000000000000  # repeated: a tail segment count beyond its ValidRange
@@ -316,9 +316,9 @@ tm 0a4cc02a0005001100002233  # end gap: GapLen 0, GapMid and GapLast end their c
 tm 0a4cc02a0005031122334455  # end gap: GapLen 3 puts GapMid before GapFirst's end
 tm 0a4cc02a0006011100220033aa  # end gap: GapLen 1 leaves a byte after GapLast
 tm 0a4cc02a000402ff220000  # end gap: GapFirst 255, so no GapLast
-tm 0a4dc02a001e00000001000000000000000007ff0000000000000000000000000000000009  # wide raw: WideRawCal raw 2^64 and WideRawSigned raw -2^128, so WideRawHigh and WideRawLow
-tm 0a4dc02a001c000000008000000000000000ff00000000000100000000000000000000  # wide raw: WideRawCal raw 2^63 and WideRawSigned raw -2^128 + 2^80, so neither
-tm 0a4dc02a001d000000000000000000000000fe00000000000000000000000000000000ff  # wide raw: WideRawSigned raw -2^129, so WideRawLow
+tm 0a4dc02a001d00000001000000000000000007fffffff000000000000000000000000009  # wide raw: WideRawCal raw 2^64 and WideRawSigned raw -2^100, so WideRawHigh and WideRawLow
+tm 0a4dc02a001b000000008000000000000000fffffff0000000000010000000000000  # wide raw: WideRawCal raw 2^63 and WideRawSigned raw -2^100 + 2^52, so neither
+tm 0a4dc02a001c000000000000000000000000ffffffe0000000000000000000000000ff  # wide raw: WideRawSigned raw -2^101, so WideRawLow
 tm 0a4fc02a0010640301050702000901010500a1a2a3a4a5  # raw parts: raw RawPair.First 100, RawPair.Second 3 below RawList[1] 5, RawList[2] 7, RawVarList[1] 9 and RawNest[1].First 5, so every hit
 tm 0a4fc02a000b630901050602000801010400  # raw parts: raw RawPair.First 99, RawPair.Second 9 above RawList[1] 5, RawList[2] 6, RawVarList[1] 8, RawNest[1].First 4, so no hit
 tm 0a4fc02a000a6309010506010901010400  # raw parts: one RawVarList element, so RawVarList[1] is missing
@@ -340,12 +340,12 @@ tm 0a76c02a00120011616161616161616161616161616161616161  # records: a label of 1
 tc 112ec005000716abcdef3fc00000  # tailed: three bytes of data, which PacketLength sizes, then 1.5
 tc 112ec00500041640490fdb  # tailed: no data, then pi
 tc 112ec0050002160102  # tailed: a PacketLength too small for the float, which fails
-tm 0a9fc02a0019ff80000000000000000000000000000000000000000000000000  # wide labels: WideLabel FLOOR, -2^63, and WideHuge NONE
-tm 0a9fc02a001aff7fffffffffffffff000000000000000000400000000000000077  # wide labels: a WideLabel of -2^63 - 1, listed by none, refused
-tm 0a9fc02a001a000000000000000000000000000000000000400000000000000077  # wide labels: WideLabel ZERO, and WideHuge HUGE, which brings WideHugeNote and warns
-tm 0a9fc02a0019007fffffffffffffff0000000000000000007fffffffffffffff  # wide labels: WideLabel UPPER and WideHuge TOPMOST at the ends of their ranges; TOPMOST is critical
-tm 0a9fc02a00194000000000000000000400000000000000000000000000000000  # wide labels: unlisted values past 64 bits, refused: a WideLabel of 2^70 and a WideHuge of 2^130
-tm 0a9fc02a0019800000000000000000ffffffffffffffffffffffffffffffffff  # wide labels: the smallest WideLabel and the largest WideHuge, both unlisted, refused
+tm 0a9fc02a0018ff800000000000000000000000000000000000000000000000  # wide labels: WideLabel FLOOR, -2^63, and WideHuge NONE
+tm 0a9fc02a0019ff7fffffffffffffff0000000000000000400000000000000077  # wide labels: a WideLabel of -2^63 - 1, listed by none, refused
+tm 0a9fc02a00190000000000000000000000000000000000400000000000000077  # wide labels: WideLabel ZERO, and WideHuge HUGE, which brings WideHugeNote and warns
+tm 0a9fc02a0018007fffffffffffffff00000000000000007fffffffffffffff  # wide labels: WideLabel UPPER and WideHuge TOPMOST at the ends of their ranges; TOPMOST is critical
+tm 0a9fc02a001840000000000000000040000000000000000000000000000000  # wide labels: unlisted values past 64 bits, refused: a WideLabel of 2^70 and a WideHuge of 2^126
+tm 0a9fc02a0018800000000000000000ffffffffffffffffffffffffffffffff  # wide labels: the smallest WideLabel and the largest WideHuge, both unlisted, refused
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample in alarm of the two it needs
 tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, so TrSticky isn't valid and its sample isn't counted
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100 again, the second sample in a row, raised

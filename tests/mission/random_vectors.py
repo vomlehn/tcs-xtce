@@ -659,7 +659,7 @@ def bcd_digits(rng, digits: int, width: int) -> int:
 
 
 def wide(rng) -> bytes:
-    """A Wide body: integers of 65 to 200 bits, and some narrower.
+    """A Wide body: integers of 65 to 128 bits, and some narrower.
 
     Args:
         rng: The random number generator.
@@ -674,8 +674,8 @@ def wide(rng) -> bytes:
     f += [(128,
            rng.choice([wide_value(rng, 128), 10**18, 10**18 + 1, 0]
                       + [rng.randrange(10**18)] * 4))]
-    f += [(96, bcd_digits(rng, 24, 4)), (136, bcd_digits(rng, 17, 8))]
-    f += [(n, wide_value(rng, n)) for n in (128, 200, 72, 72)]
+    f += [(96, bcd_digits(rng, 24, 4)), (128, bcd_digits(rng, 16, 8))]
+    f += [(n, wide_value(rng, n)) for n in (128, 128, 72, 72)]
     return bits(f)
 
 
@@ -1077,11 +1077,11 @@ def main() -> None:
                 raw = rng.choice(
                     [1 << 64, 1 << 63, (1 << 64) - 1, rng.getrandbits(96)])
                 data += raw.to_bytes(12, "big") + bytes([7])
-                # WideRawSigned's signed 136-bit raw value about -2^128,
+                # WideRawSigned's signed 128-bit raw value about -2^100,
                 # then WideRawLow.
-                low = rng.choice([-(1 << 128), -(1 << 128) + (1 << 80),
-                                  1 << 128, rng.getrandbits(135) - (1 << 134)])
-                data += low.to_bytes(17, "big", signed=True) + bytes([9])
+                low = rng.choice([-(1 << 100), -(1 << 100) + (1 << 52),
+                                  1 << 100, rng.getrandbits(127) - (1 << 126)])
+                data += low.to_bytes(16, "big", signed=True) + bytes([9])
             elif apid == 588 and rng.random() < 0.9:
                 # GapLen mostly at most 2, GapTray's four bytes, GapLast,
                 # then GapLen bytes, mostly zeros.
@@ -1212,10 +1212,10 @@ def main() -> None:
                 data += set_limits(rng)
             elif opcode == 17 and rng.random() < 0.9:
                 # SetWide: a 96-bit offset, mostly in its valid range when
-                # re-encoded, and a 136-bit key.
+                # re-encoded, and a 128-bit key.
                 offset = rng.choice([wide_value(rng, 96), 10**18,
                                      (1 << 96) - 10**18, rng.randrange(100)])
-                data += bits([(96, offset), (136, wide_value(rng, 136))])
+                data += bits([(96, offset), (128, wide_value(rng, 128))])
             elif opcode == 8 and rng.random() < 0.8:
                 n = rng.choice([1, 2, 4, rng.randrange(6)])
                 data += (bytes([rng.randrange(3), n])

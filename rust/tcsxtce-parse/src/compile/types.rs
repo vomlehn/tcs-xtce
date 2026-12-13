@@ -24,13 +24,13 @@ use super::{
     qname, AlgorithmDef, Compiler, TypeTable, YAMCS_EXTENSION, YAMCS_IGNORE,
 };
 use crate::dump::{Elem, Shared};
-use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr,
     FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, Num, Order,
     Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
 };
+use crate::model::{MAX_FIELD_BITS, MAX_INT_BITS};
 use crate::names::{snake, upper, Namer};
 use crate::pyfmt::{g, repr};
 use crate::resolve::{rejected, Resolutions};
@@ -1165,6 +1165,17 @@ impl Compiler<'_> {
                 }
                 .into();
                 if base == "Integer" {
+                    if let (Some(bits), _) = t.int_size() {
+                        if bits > MAX_INT_BITS {
+                            return unsupported(format!(
+                                "{where_}: an integer type of {bits} bits; \
+                                 tcs-xtce holds integers of at most \
+                                 {MAX_INT_BITS} bits, a limitation of its \
+                                 own (see Limitations in the manual): make \
+                                 it {MAX_INT_BITS} bits or fewer"
+                            ));
+                        }
+                    }
                     if calibrated {
                         // The calibrated value is rounded to an integer of
                         // the type's own size, not the encoding's.
@@ -2196,6 +2207,14 @@ impl Compiler<'_> {
                     ie.encoding.map(|k| k.as_str()).unwrap_or("unsigned");
                 if bits < 1 {
                     return invalid(format!("{where_}: {bits}-bit integers"));
+                }
+                if bits > MAX_INT_BITS {
+                    return unsupported(format!(
+                        "{where_}: an integer encoding of {bits} bits; \
+                         tcs-xtce holds integers of at most {MAX_INT_BITS} \
+                         bits, a limitation of its own (see Limitations in \
+                         the manual): make it {MAX_INT_BITS} bits or fewer"
+                    ));
                 }
                 if kind == "BCD" && bits % 8 != 0 {
                     return unsupported(format!(

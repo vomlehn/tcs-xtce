@@ -18,7 +18,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use safer_ffi::prelude::*;
-use tcsxtce_parse::dynxtce::WideInt;
 use tcsxtce_parse_c::dynxtce::*;
 
 /// Counts the allocations each thread makes.
@@ -72,7 +71,7 @@ unsafe impl GlobalAlloc for Counting {
 static GLOBAL: Counting = Counting;
 
 /// A mission whose one packet is more than 4096 bytes: an identifier, a
-/// name, 5000 bytes of binary, a signed integer of 1000 bits, one of 104
+/// name, 5000 bytes of binary, a signed integer of 128 bits, one of 104
 /// bits, then a byte.
 const LARGE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Large">
@@ -98,8 +97,8 @@ const LARGE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
-      <IntegerParameterType name="BigType" signed="true" sizeInBits="1000">
-        <IntegerDataEncoding sizeInBits="1000" encoding="twosComplement"/>
+      <IntegerParameterType name="BigType" signed="true" sizeInBits="128">
+        <IntegerDataEncoding sizeInBits="128" encoding="twosComplement"/>
       </IntegerParameterType>
       <IntegerParameterType name="MidType" signed="true" sizeInBits="104">
         <IntegerDataEncoding sizeInBits="104" encoding="twosComplement"/>
@@ -130,7 +129,7 @@ const LARGE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 /// The bytes of a packet of [`LARGE`].
-const PACKET_BYTES: usize = 1 + 8 + 5000 + 125 + 13 + 1;
+const PACKET_BYTES: usize = 1 + 8 + 5000 + 16 + 13 + 1;
 
 /// Gives a call's result's message.
 ///
@@ -365,20 +364,20 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
     let blob = parameter(m, c"/Large/Blob");
     let big = parameter(m, c"/Large/Big");
     let mid = parameter(m, c"/Large/Mid");
-    // Id 3, "probe", 5000 bytes of 0x5a, -2 in 1000 bits, -2^100 in 104,
+    // Id 3, "probe", 5000 bytes of 0x5a, -2 in 128 bits, -2^100 in 104,
     // then 7.
     let mut data = vec![3u8];
     data.extend_from_slice(b"probe\0\0\0");
     data.extend_from_slice(&[0x5a; 5000]);
-    data.extend_from_slice(&[0xff; 124]);
+    data.extend_from_slice(&[0xff; 15]);
     data.push(0xfe);
     data.extend_from_slice(&[0xf0]);
     data.extend_from_slice(&[0; 12]);
     data.push(7);
     assert_eq!(data.len(), PACKET_BYTES);
     let other_blob = vec![0xa5u8; 5000];
-    let mut wide_le = vec![0u8; 125];
-    wide_le[124] = 0x40;
+    let mut wide_le = vec![0u8; 16];
+    wide_le[15] = 0x40;
     let mut store = made(|o| xtce_dyn_store_new(m, o));
     let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
     let mut text = [0u8; 256];
@@ -409,7 +408,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         assert_eq!(get(m, &mut store, id).i, 3);
         assert_eq!(get(m, &mut store, name).bytes.as_slice(), b"probe");
         assert_eq!(get(m, &mut store, blob).bytes.as_slice(), &data[9..5009]);
-        // An integer of 1000 bits whose value an `int64_t` holds isn't
+        // An integer of 128 bits whose value an `int64_t` holds isn't
         // given as wide; one of 104 bits whose value it doesn't is.
         let d = get(m, &mut store, big);
         assert_eq!((d.kind, d.i), (XTCE_DYN_KIND_INT, -2));
@@ -426,11 +425,11 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
             let r = xtce_dyn_store_set(m, &mut store, *h, d);
             assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
         }
-        // 2^998 is given as wide, in a whole `WideInt`'s bytes.
+        // 2^126 is given as wide, in 16 bytes.
         let d = get(m, &mut store, big);
         assert_eq!(d.kind, XTCE_DYN_KIND_BIG);
-        assert_eq!(d.bytes.len(), std::mem::size_of::<WideInt>());
-        assert_eq!(&d.bytes.as_slice()[..125], &wide_le[..]);
+        assert_eq!(d.bytes.len(), 16);
+        assert_eq!(&d.bytes.as_slice()[..16], &wide_le[..]);
         let (r, out) = through_out(|o| xtce_dyn_pack(m, packet, &mut store, o));
         assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
         assert_eq!(out.len(), PACKET_BYTES);
@@ -489,14 +488,14 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
     let probes = parameter_type(dm, c"/Demo/ProbesType");
     let name = parameter_type(dm, c"/Demo/Name8Type");
     let mid = parameter_type(lm, c"/Large/MidType");
-    let i200 = parameter_type(dm, c"/Demo/WideI200");
+    let i128 = parameter_type(dm, c"/Demo/WideI128");
     let mut n = 0;
     assert!(xtce_dyn_value_count(dm, probes, Some(&mut n)));
     assert_eq!(n, 6);
     let mut ps = made(|o| xtce_dyn_value_space_new(dm, probes, o));
     let mut ns = made(|o| xtce_dyn_value_space_new(dm, name, o));
     let mut ms = made(|o| xtce_dyn_value_space_new(lm, mid, o));
-    let mut ws = made(|o| xtce_dyn_value_space_new(dm, i200, o));
+    let mut ws = made(|o| xtce_dyn_value_space_new(dm, i128, o));
     let probe_values: Vec<_> =
         (1..=6).map(|i| datum(XTCE_DYN_KIND_INT, i, &[])).collect();
     let name_value = [datum(XTCE_DYN_KIND_STR, 0, b"probe")];
@@ -505,18 +504,17 @@ fn the_c_interface_encodes_and_decodes_without_allocating() {
     wide[12] = 0xf0;
     wide[13..].fill(0xff);
     let mid_value = [datum(XTCE_DYN_KIND_BIG, 0, &wide)];
-    // -2^150, wider than 128 bits, in a whole `WideInt`'s bytes, as
+    // -2^120, the most a 128-bit integer may need, in 16 bytes, as
     // decoding gives it.
-    let mut i200_le = vec![0xffu8; std::mem::size_of::<WideInt>()];
-    i200_le[..18].fill(0);
-    i200_le[18] = 0xc0;
-    let i200_value = [datum(XTCE_DYN_KIND_BIG, 0, &i200_le)];
+    let mut i128_le = [0u8; 16];
+    i128_le[15] = 0xff;
+    let i128_value = [datum(XTCE_DYN_KIND_BIG, 0, &i128_le)];
     let mut out = [0u8; 32];
     let mut cases = [
         (dm, probes, &mut ps, &probe_values[..]),
         (dm, name, &mut ns, &name_value[..]),
         (lm, mid, &mut ms, &mid_value[..]),
-        (dm, i200, &mut ws, &i200_value[..]),
+        (dm, i128, &mut ws, &i128_value[..]),
     ];
     let before = allocs();
     for _ in 0..10 {

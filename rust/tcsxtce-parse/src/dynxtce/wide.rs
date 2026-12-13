@@ -1,10 +1,9 @@
-//! Integers of more than 64 bits. The runtime reads and writes them as
-//! integers of a width fixed when the program is compiled, as the code
-//! generated for a mission does; the interpreter learns the width only
-//! when it reads the mission, so it runs the runtime's helpers at a few
-//! widths, each field at the least that holds it, and holds the values
-//! as [`WideInt`]s, of a width that holds them all, so that nothing is
-//! allocated for them.
+//! Integers of more than 64 bits, up to tcs-xtce's limit of 128. The
+//! runtime reads and writes them as integers of a width fixed when the
+//! program is compiled, as the code generated for a mission does; the
+//! interpreter runs the runtime's helpers at 128 bits, the bits beyond a
+//! field's own ignored, and holds the values as [`WideInt`]s, of a width
+//! that holds them all, so that nothing is allocated for them.
 
 use std::cmp::Ordering;
 
@@ -173,43 +172,16 @@ pub fn cmp_big(w: &WideInt, b: &BigInt) -> Ordering {
 /// The name the interpreter gives the runtime's helpers for a field.
 const F: &str = "field";
 
-/// The most bytes a wide integer may take.
-pub const MAX_BYTES: usize = 1024;
+/// The most bytes a wide integer may take: tcs-xtce's limit of 128
+/// bits (`MAX_INT_BITS`), which the parser holds documents to.
+pub const MAX_BYTES: usize = 16;
 
-/// The widths, in bytes, the interpreter runs the runtime's helpers at:
-/// a field is read and written at the least that holds it, the bits
-/// beyond its own ignored.
-const BUCKETS: [usize; 7] = [16, 32, 64, 128, 256, 512, MAX_BYTES];
-
-/// Gives the width the runtime's helpers run at for a field.
-///
-/// # Arguments
-///
-/// * `bytes` - The bytes of the field.
-///
-/// # Returns
-///
-/// The least of [`BUCKETS`] that holds them.
-fn bucket(bytes: usize) -> usize {
-    BUCKETS
-        .into_iter()
-        .find(|&b| bytes <= b)
-        .expect("a width the interpreter supports")
-}
-
-/// Runs a function generic over a width in bytes at the width that holds
-/// a field of some bytes.
+/// Runs a function generic over a width in bytes at the width the
+/// runtime's helpers run at for every wide field, [`MAX_BYTES`], which
+/// holds every integer encoding the parser accepts.
 macro_rules! at_width {
-    ($n:expr, $f:ident, $($a:expr),*) => {
-        match bucket($n) {
-            16 => $f::<16>($($a),*),
-            32 => $f::<32>($($a),*),
-            64 => $f::<64>($($a),*),
-            128 => $f::<128>($($a),*),
-            256 => $f::<256>($($a),*),
-            512 => $f::<512>($($a),*),
-            _ => $f::<MAX_BYTES>($($a),*),
-        }
+    ($f:ident, $($a:expr),*) => {
+        $f::<MAX_BYTES>($($a),*)
     };
 }
 
@@ -324,13 +296,12 @@ fn write_n<const N: usize>(
     Ok(())
 }
 
-/// Reads a wide integer, in the bytes of the field that holds it.
+/// Reads a wide integer.
 ///
 /// # Arguments
 ///
-/// * `r`     - The reader.
-/// * `e`     - How it is encoded.
-/// * `bytes` - The bytes of its field, from 9 to [`MAX_BYTES`].
+/// * `r` - The reader.
+/// * `e` - How it is encoded.
 ///
 /// # Returns
 ///
@@ -339,33 +310,23 @@ fn write_n<const N: usize>(
 /// # Errors
 ///
 /// The runtime's.
-pub fn read(
-    r: &mut BitReader<'_>,
-    e: Wide,
-    bytes: usize,
-) -> pk::Result<WideInt> {
-    at_width!(bytes, read_n, r, e)
+pub fn read(r: &mut BitReader<'_>, e: Wide) -> pk::Result<WideInt> {
+    at_width!(read_n, r, e)
 }
 
-/// Writes a wide integer, in the bytes of the field that holds it.
+/// Writes a wide integer.
 ///
 /// # Arguments
 ///
-/// * `w`     - The writer.
-/// * `e`     - How it is encoded.
-/// * `bytes` - The bytes of its field, from 9 to [`MAX_BYTES`].
-/// * `v`     - The value.
+/// * `w` - The writer.
+/// * `e` - How it is encoded.
+/// * `v` - The value.
 ///
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold it.
-pub fn write(
-    w: &mut BitWriter<'_>,
-    e: Wide,
-    bytes: usize,
-    v: &WideInt,
-) -> pk::Result<()> {
-    at_width!(bytes, write_n, w, e, v)
+pub fn write(w: &mut BitWriter<'_>, e: Wide, v: &WideInt) -> pk::Result<()> {
+    at_width!(write_n, w, e, v)
 }
 
 /// Reads the raw integer encoding of a float, or of a calibrated
@@ -468,26 +429,7 @@ fn raw_of_f64_n<const N: usize>(
 ///
 /// OutOfRange, if the encoding can't hold the rounded value.
 pub fn raw_of_f64(e: Wide, y: f64, mode: pk::Rounding) -> pk::Result<WideInt> {
-    at_width!(raw_bytes(e.bits), raw_of_f64_n, e, y, mode)
-}
-
-/// Gives the bytes of the integer the runtime reads a raw field of more
-/// than 64 bits into: 16 up to 128 bits, as a `u128` has, and otherwise
-/// the whole bytes the bits fill.
-///
-/// # Arguments
-///
-/// * `bits` - The bits of the field.
-///
-/// # Returns
-///
-/// The bytes.
-pub fn raw_bytes(bits: u32) -> usize {
-    if bits <= 128 {
-        16
-    } else {
-        bits.div_ceil(8) as usize
-    }
+    at_width!(raw_of_f64_n, e, y, mode)
 }
 
 /// Reads the raw integer encoding of more than 64 bits of a float or
@@ -506,7 +448,7 @@ pub fn raw_bytes(bits: u32) -> usize {
 ///
 /// The runtime's.
 pub fn read_f64(r: &mut BitReader<'_>, e: Wide) -> pk::Result<f64> {
-    at_width!(raw_bytes(e.bits), read_f64_n, r, e)
+    at_width!(read_f64_n, r, e)
 }
 
 /// Writes a float, rounded, as the raw integer encoding of more than 64
@@ -528,5 +470,5 @@ pub fn write_f64(
     y: f64,
     mode: pk::Rounding,
 ) -> pk::Result<()> {
-    at_width!(raw_bytes(e.bits), write_f64_n, w, e, y, mode)
+    at_width!(write_f64_n, w, e, y, mode)
 }

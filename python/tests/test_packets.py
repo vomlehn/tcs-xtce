@@ -16,8 +16,8 @@ from tcsxtce import ManagedBuffer  # noqa: E402
 from tcsxtce.packet import (  # noqa: E402
     AlarmLevel, Batch, alarm_index, alarm_name, BitReader, BitWriter, Codec,
     PacketError, bcd_decode, bcd_encode, checksum, decode_text, encode_text,
-    enum_value, float_decode, float_encode, float_to_raw, math_op, read_string,
-    spline_orders, write_string)
+    enum_value, float_decode, float_encode, float_to_raw, from_unsigned,
+    math_op, read_string, spline_orders, to_signed, write_string)
 
 
 def housekeeping(**kw) -> demo.Housekeeping:
@@ -646,6 +646,21 @@ class EncodingTests(unittest.TestCase):
             self.assertEqual(cm.exception.kind, "InvalidValue")
         with self.assertRaises(PacketError):
             bcd_encode(100, 16, False, "x")
+
+    def test_integers_of_up_to_128_bits(self):
+        # 128 bits is tcs-xtce's limit: a wider encoding raises
+        # OverflowError, naming the limit.
+        top = (1 << 128) - 1
+        self.assertEqual(to_signed(top, 128, "twosComplement"), -1)
+        self.assertEqual(bcd_decode(int("9" * 32, 16), 128, True, "x"),
+                         int("9" * 32))
+        self.assertEqual(from_unsigned(top, 128, "x"), top)
+        for bits in (129, 136):
+            with self.assertRaises(OverflowError) as cm:
+                to_signed(top, bits, "twosComplement")
+            self.assertIn("at most 128 bits", str(cm.exception))
+            with self.assertRaises(OverflowError):
+                bcd_decode(0, bits, True, "x")
 
     def test_floats_round_trip(self):
         # Every value a format decodes encodes back to itself.

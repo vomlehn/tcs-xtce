@@ -379,10 +379,10 @@ same; <tt class="docutils literal">pack</tt> and <tt class="docutils literal">un
 uses, and <tt class="docutils literal"><span class="pre">Mission::unsupported</span></tt> lists every such container and
 meta-command, so that a program can refuse the mission before it
 starts.</li>
-<li><tt class="docutils literal">Datum</tt> holds an integer of more than 128 bits as <tt class="docutils literal">Big</tt>, a
-<tt class="docutils literal">WideInt</tt> (two's complement in 1032 bytes, which hold any integer
-of up to 8192 bits, the most the codec runs; <tt class="docutils literal">to_big</tt> and
-<tt class="docutils literal">from_big</tt> convert it).</li>
+<li><tt class="docutils literal">Datum</tt> holds an integer that an <tt class="docutils literal">i128</tt> can't, an unsigned
+128-bit one of 2<sup>127</sup> or more, as <tt class="docutils literal">Big</tt>, a <tt class="docutils literal">WideInt</tt>
+(two's complement in 24 bytes, which hold any integer of up to 128
+bits, tcs-xtce's limit; <tt class="docutils literal">to_big</tt> and <tt class="docutils literal">from_big</tt> convert it).</li>
 <li><tt class="docutils literal"><span class="pre">Datum::Time</span></tt> is a time in seconds, which <tt class="docutils literal"><span class="pre">Type::time</span></tt> says is
 absolute or relative. The model keeps times as floats, saying what
 they are only in the type's description, which the codec reads in one

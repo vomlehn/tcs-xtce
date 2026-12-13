@@ -80,7 +80,7 @@ fn assert_count(c: &Count, want: i64) {
 // --- integers of more than 64 bits --------------------------------------
 
 /// Builds telemetry with wide integers: a container Status of integers W
-/// (72 bits, unsigned), S (130 bits, signed) and N (16 bits), then
+/// (72 bits, unsigned), S (128 bits, signed) and N (16 bits), then
 /// `entries`.
 ///
 /// # Arguments
@@ -100,8 +100,8 @@ fn wide_mission(types: &str, entries: &str, params: &str) -> String {
           <IntegerParameterType name="W72" signed="false">
             <IntegerDataEncoding sizeInBits="72"/>
           </IntegerParameterType>
-          <IntegerParameterType name="S130">
-            <IntegerDataEncoding sizeInBits="130"
+          <IntegerParameterType name="S128">
+            <IntegerDataEncoding sizeInBits="128"
               encoding="twosComplement"/>
           </IntegerParameterType>
           <IntegerParameterType name="U16" signed="false">
@@ -111,7 +111,7 @@ fn wide_mission(types: &str, entries: &str, params: &str) -> String {
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="W" parameterTypeRef="W72"/>
-          <Parameter name="S" parameterTypeRef="S130"/>
+          <Parameter name="S" parameterTypeRef="S128"/>
           <Parameter name="N" parameterTypeRef="U16"/>
           {params}
         </ParameterSet>
@@ -153,9 +153,9 @@ fn wide_fields() {
     let w = field_named(&m, "W").vt();
     let s = field_named(&m, "S").vt();
     assert_eq!((w.width(), w.signed(), w.wide()), (128, false, true));
-    assert_eq!((s.width(), s.signed()), (136, true));
+    assert_eq!((s.width(), s.signed()), (128, true));
     assert!(!field_named(&m, "N").vt().wide());
-    assert_eq!(item_bits(s), 130);
+    assert_eq!(item_bits(s), 128);
 }
 
 #[test]

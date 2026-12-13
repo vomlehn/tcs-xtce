@@ -1119,6 +1119,12 @@ impl Encoding {
 /// take on the wire.
 pub const MAX_FIELD_BITS: i64 = 65536 * 8;
 
+/// The most bits an integer encoding may have: tcs-xtce's limit, though
+/// XTCE sets none, so that every integer fits two 64-bit words and is
+/// read, written and computed on with fixed-width code. A documented
+/// implementation limitation; no known format needs more.
+pub const MAX_INT_BITS: i64 = 128;
+
 /// The documentation of the aggregate type that holds one copy of a
 /// repeated container, which marks a field as the copies of one.
 pub const CONTAINER_COPY_DOC: &str = "one copy of a repeated container";
