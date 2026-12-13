@@ -10,6 +10,7 @@
 //! largest size, are checked too.
 
 mod common;
+mod xtce;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;
@@ -17,7 +18,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError, Source};
+use tcsxtce_parse::dynxtce::{
+    Datum, Mission, Options, Resolutions, RunError, Source,
+};
 
 /// Counts the allocations the test makes.
 struct Counting;
@@ -158,6 +161,7 @@ fn packets_unpack_and_pack_without_allocating() {
     assert!(failed > 20, "only {failed} packets failed");
     copies_a_program_sets_pack_without_allocating(&m);
     wide_checksums_pack_again_without_allocating(&m);
+    raw_values_pack_without_allocating();
     deframing_allocates_nothing(&m);
     unbounded_values_grow_only_with_dynamic_allocations();
 }
@@ -196,6 +200,84 @@ fn wide_checksums_pack_again_without_allocating(m: &Mission) {
         let made = ALLOCS.load(Ordering::Relaxed) - before;
         assert_eq!(packed, &data[..]);
         assert_eq!(made, 0, "packing WideFramed ({round}) allocates");
+    }
+}
+
+/// Checks that packing raw values a program sets, and then engineering
+/// values again, time after time, allocates nothing and writes the raw
+/// values as they are, for three calibrated values: R, a float on a
+/// 96-bit integer encoding, a raw value wider than its engineering
+/// value's storage; N, a 128-bit integer on a 16-bit encoding, an
+/// engineering value held as a wide integer over a narrow raw value; and
+/// W, a 128-bit integer on a 96-bit encoding, both wide. A raw value is
+/// put into the room setup made for the engineering value, and the
+/// engineering value back into it. Called from the one test.
+fn raw_values_pack_without_allocating() {
+    let text = xtce::mission(
+        r#"
+        <ParameterTypeSet>
+          <FloatParameterType name="RT" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="96"><DefaultCalibrator>
+              <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+              </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>
+          <IntegerParameterType name="NT" sizeInBits="128" signed="false">
+            <IntegerDataEncoding sizeInBits="16"><DefaultCalibrator>
+              <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+              </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></IntegerParameterType>
+          <IntegerParameterType name="WT" sizeInBits="128" signed="false">
+            <IntegerDataEncoding sizeInBits="96"><DefaultCalibrator>
+              <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+              </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="R" parameterTypeRef="RT"/>
+          <Parameter name="N" parameterTypeRef="NT"/>
+          <Parameter name="W" parameterTypeRef="WT"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="R"/>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="W"/>
+        </EntryList></SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    let r = Resolutions::parse(["wide-calibration:double"]).unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let slot = |name| m.entry(p, name).unwrap();
+    let (rs, ns, ws) = (slot("R"), slot("N"), slot("W"));
+    // R's raw value 2^62, N's 5 and W's 9, each written as it is.
+    let mut raw = [0u8; 26];
+    raw[4] = 0x40;
+    raw[13] = 5;
+    raw[25] = 9;
+    // R 2^62, raw 2^63; N 12, raw 6; W 14, raw 7.
+    let mut eng = [0u8; 26];
+    eng[4] = 0x80;
+    eng[13] = 6;
+    eng[25] = 7;
+    let mut store = m.store();
+    let mut out = Buffer::with_capacity(64);
+    for round in 0..3 {
+        store.set_raw(rs, Datum::Int(1 << 62)).unwrap();
+        store.set_raw(ns, Datum::Int(5)).unwrap();
+        store.set_raw(ws, Datum::Int(9)).unwrap();
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let packed = m.pack(p, &store, &mut out).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(packed, &raw[..], "raw values ({round})");
+        assert_eq!(made, 0, "packing raw values ({round}) allocates");
+        store.set(rs, Datum::Float(2f64.powi(62))).unwrap();
+        store.set(ns, Datum::Int(12)).unwrap();
+        store.set(ws, Datum::Int(14)).unwrap();
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let packed = m.pack(p, &store, &mut out).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(packed, &eng[..], "engineering values ({round})");
+        assert_eq!(made, 0, "packing engineering values ({round}) allocates");
     }
 }
 
