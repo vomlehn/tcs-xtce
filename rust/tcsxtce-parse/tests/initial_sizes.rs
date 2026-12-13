@@ -55,6 +55,10 @@ fn sized(dtype: &str, n_init: &str, d_init: &str, cond: bool) -> String {
 }
 
 /// Binary data T whose size is N bytes.
+///
+/// # Returns
+///
+/// The type's XML.
 fn binary() -> String {
     format!(
         r#"<BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
@@ -89,7 +93,11 @@ fn array(elem: &str) -> String {
 ///
 /// # Returns
 ///
-/// The mission, or the error's text.
+/// The mission.
+///
+/// # Errors
+///
+/// The text of the error, if the document doesn't compile.
 fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
     let opts = if resolve.is_empty() {
         Options::default()
