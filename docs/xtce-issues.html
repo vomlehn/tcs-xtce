@@ -882,6 +882,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-62">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-63">63</a></td>
+<td>A CRC, checksum or XOR in a data encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-63">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-64">64</a></td>
 <td>The <tt class="docutils literal">initialValue</tt> of a repeated parameter or argument</td>
 <td>Containers and streams</td>
@@ -2393,6 +2398,45 @@ gives.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-62">undefined 62 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-63-a-crc-checksum-or-xor-in-a-data-encoding">
+<span id="undefined-63"></span><h3>Undefined 63: A CRC, checksum or XOR in a data encoding</h3>
+<p>A data encoding may hold an <tt class="docutils literal">ErrorDetectCorrect</tt>, which XTCE 1.3
+deprecates there in favour of the container's. Each of its CRC, checksum
+and XOR is described only as &quot;applied to all or part of this container
+definition&quot;, with bits that &quot;may start at the beginning or the end of the
+container&quot; and a <tt class="docutils literal">parameterRef</tt> to the parameter holding &quot;the value of
+the CRC based on this container&quot;. In a data encoding there is no
+container of the encoding's own: nothing says which bits the check
+covers -- the one value's, or the container's that holds it -- nor where
+its value is, when no <tt class="docutils literal">parameterRef</tt> is given, nor whether decoding a
+value checks it. (Where a parity's bits are, the documents contradict
+each other: see <a class="reference internal" href="#contradictory-14">contradictory 14</a>.)</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">DataEncodingType</tt> (line 3976), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3981), annotation (line 3983):
+&quot;DEPRECATED: Use the ErrorDetectCorrect element in the container
+elements instead.&quot;; <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 4820), its
+<tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt> and <tt class="docutils literal">XOR</tt> annotations (lines 4827, 4832 and
+4837): &quot;applied to all or part of this container definition&quot;;
+<tt class="docutils literal">ChecksumType</tt>'s, <tt class="docutils literal">CRCType</tt>'s and <tt class="docutils literal">XORType</tt>'s <tt class="docutils literal">reference</tt>
+annotations (lines 2506, 3967 and 5715): &quot;may start at the beginning or
+the end of the container&quot;, and their <tt class="docutils literal">parameterRef</tt> annotations
+(lines 2543, 3972 and 5720): &quot;the value of the CRC based on this
+container&quot; (for the XOR, &quot;this computed XOR&quot;).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">DataEncodingType</tt> (line 3752), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3757), not deprecated.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">DataEncodingType</tt> (line 2147), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 2152), not deprecated.</li>
+<li>660.1-G-2: 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, p. 4-25, as
+cited under contradictory 14, which gives a parity's bit positions.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-63">undefined 63 in the manual</a>.</p>
 <p id="undefined-67">Undefined 67: withdrawn; see <a class="reference internal" href="#contradictory-54">contradictory 54</a>.</p>
 </div>
 </div>

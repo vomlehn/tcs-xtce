@@ -364,15 +364,7 @@ fn type_unsupported(vt: &VType, recs: &Records) -> Option<String> {
         _ => {}
     }
     match &vt.enc {
-        Encoding::Int(e) => {
-            if e.bits > 64
-                && vt.kind == "int"
-                && vt.calibrator.is_some()
-                && vt.wide()
-            {
-                return what("a calibrated integer of more than 64 bits");
-            }
-        }
+        Encoding::Int(_) => {}
         Encoding::Float(_) => {}
         Encoding::String(_) => {}
         Encoding::Binary(_) => {}
@@ -1311,6 +1303,47 @@ fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
     })
 }
 
+/// Rounds a calibrated integer's engineering value to the integer its
+/// type holds, and puts it in a value's storage: one of more than 64 bits
+/// (`--resolve-open wide-calibration:double`) as a wide integer.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `y`    - The engineering value.
+/// * `dst`  - Where the value goes.
+/// * `vals` - The values of the packet, which say how it is rounded.
+///
+/// # Errors
+///
+/// OutOfRange, if the type can't hold it.
+fn put_rounded(
+    vt: &VType,
+    y: f64,
+    dst: &mut Val,
+    vals: &dyn Look,
+) -> pk::Result<()> {
+    if !vt.wide() {
+        *dst = Val::Int(round_int(vt, y, vals)?);
+        return Ok(());
+    }
+    let w = vt.width() as i32;
+    let (lo, lim) = if vt.signed() {
+        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
+    } else {
+        (0.0, 2f64.powi(w))
+    };
+    // Every whole double in the range converts exactly.
+    let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
+    let x = if vt.signed() {
+        crate::dynxtce::wide::from_i128(v as i128)
+    } else {
+        crate::dynxtce::wide::from_u128(v as u128)
+    };
+    put_big(dst, x);
+    Ok(())
+}
+
 /// Says how a value of a type is rounded to an integer in the packet
 /// being decoded or encoded: with `rounding:yamcs`, the default, half up
 /// (negatives made 0 for an unsigned integer) through a calibrator, as
@@ -1533,7 +1566,7 @@ fn read_plain(
             } else if vt.kind == "int" && vt.calibrator.is_some() {
                 let y =
                     calibrate(vt, crate::dynxtce::wide::read_f64(r, w)?, vals)?;
-                Val::Int(round_int(vt, y, vals)?)
+                return put_rounded(vt, y, dst, vals);
             } else if vt.kind == "bool" {
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
                 let x = crate::dynxtce::wide::read(r, w)?;
@@ -1552,12 +1585,11 @@ fn read_plain(
                 raw = pk::bcd_decode(raw, bits, packed, F)?;
             }
             let enc = int_enc(vt);
+            if vt.kind == "int" && vt.calibrator.is_some() {
+                let y = calibrate(vt, pk::int_to_f64(raw, bits, enc), vals)?;
+                return put_rounded(vt, y, dst, vals);
+            }
             *dst = match vt.kind.as_str() {
-                "int" if vt.calibrator.is_some() => {
-                    let y =
-                        calibrate(vt, pk::int_to_f64(raw, bits, enc), vals)?;
-                    Val::Int(round_int(vt, y, vals)?)
-                }
                 "int" if vt.signed() => {
                     Val::Int(pk::to_signed(raw, bits, enc) as i128)
                 }
@@ -4661,7 +4693,8 @@ fn unset(l: &Local) -> PacketError {
 }
 
 /// Checks a string against the characters its type's
-/// SizeRangeInCharacters allows, as decoding and encoding both do.
+/// SizeRangeInCharacters allows and the pattern its restrictionPattern
+/// gives, as decoding and encoding both do.
 ///
 /// # Arguments
 ///
@@ -4670,7 +4703,8 @@ fn unset(l: &Local) -> PacketError {
 ///
 /// # Errors
 ///
-/// OutOfRange, if it has fewer or more characters (Unicode code points).
+/// OutOfRange, if it has fewer or more characters (Unicode code points),
+/// or doesn't match the pattern.
 pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
     match v {
         Val::Str(s) if !chars_allowed(vt, s) => {
@@ -4681,7 +4715,8 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
 }
 
 /// Tells whether a string has a number of characters its type's
-/// SizeRangeInCharacters allows; any string does where it gives none.
+/// SizeRangeInCharacters allows, and matches the pattern its
+/// restrictionPattern gives; any string does where it gives neither.
 ///
 /// # Arguments
 ///
@@ -4690,10 +4725,14 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
 ///
 /// # Returns
 ///
-/// Whether its count of characters (Unicode code points) is in range.
+/// Whether its count of characters (Unicode code points) is in range and
+/// it matches the pattern.
 pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
     vt.chars
         .is_none_or(|(lo, hi)| (lo..=hi).contains(&(s.chars().count() as i64)))
+        && vt.pattern.as_ref().is_none_or(|d| {
+            pk::dfa_accepts(&d.starts, &d.trans, &d.accept, s.as_bytes())
+        })
 }
 
 /// Checks a value against its type's valid ranges, as encoding does.
@@ -4997,6 +5036,12 @@ fn int_bits(
             let y = uncalibrate(vt, *x as f64, vals)?;
             pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
         }
+        // A calibrated integer of more than 64 bits
+        // (wide-calibration:double), through a double.
+        ("int", Val::Big(x)) if vt.calibrator.is_some() => {
+            let y = uncalibrate(vt, crate::dynxtce::wide::to_f64(x), vals)?;
+            pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
+        }
         ("int", Val::Int(x)) if vt.signed() => {
             pk::from_signed(*x as i64, bits, enc, F)?
         }
@@ -5173,6 +5218,11 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
     match (&vt.enc, v) {
         (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
         (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
+        (Encoding::Int(e), Val::Big(x))
+            if e.bits > 64 && vt.calibrator.is_some() =>
+        {
+            wide(e, uncalibrate(vt, crate::dynxtce::wide::to_f64(x), vals)?)
+        }
         (Encoding::Int(e), Val::Big(x)) if e.bits > 64 => {
             Ok(KeptRaw::Wide(**x))
         }
@@ -5291,6 +5341,16 @@ fn write_plain(
                 }
                 Val::Int(x) if vt.calibrator.is_some() => {
                     let y = uncalibrate(vt, *x as f64, vals)?;
+                    crate::dynxtce::wide::write_f64(
+                        w,
+                        w_,
+                        y,
+                        round_mode(vt, vals),
+                    )
+                }
+                Val::Big(x) if vt.calibrator.is_some() => {
+                    let x = crate::dynxtce::wide::to_f64(x);
+                    let y = uncalibrate(vt, x, vals)?;
                     crate::dynxtce::wide::write_f64(
                         w,
                         w_,

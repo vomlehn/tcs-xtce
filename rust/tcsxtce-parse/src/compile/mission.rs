@@ -23,8 +23,8 @@ use crate::model::{
     Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
     SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
+use crate::model::{Dfa, Key, Member, PathStep, Records};
 use crate::model::{Error, MAX_FIELD_BITS};
-use crate::model::{Key, Member, PathStep, Records};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
 
@@ -837,6 +837,8 @@ impl<'a> Compiler<'a> {
         let mut used: Vec<Arc<VType>> = Vec::new();
         let mut aggregates: Vec<Arc<VType>> = Vec::new();
         let mut copies: Vec<Arc<VType>> = Vec::new();
+        // The automata of the strings' restrictionPatterns, each once.
+        let mut patterns: Vec<Arc<Dfa>> = Vec::new();
         // Each monitored value's key, history and elements.
         let mut monitored: Vec<(String, i64, i64)> = Vec::new();
         for n in &concrete {
@@ -862,6 +864,11 @@ impl<'a> Compiler<'a> {
             for it in walk(&n.all_items(&self.recs), true, &self.recs) {
                 let Item::Value(v) = it else { continue };
                 for vt in tree(&v.local.get(&self.recs).vt().clone()) {
+                    if let Some(p) = &vt.pattern {
+                        if !patterns.iter().any(|q| Arc::ptr_eq(q, p)) {
+                            patterns.push(p.clone());
+                        }
+                    }
                     if vt.kind == "enum" {
                         add_type(&mut used, &vt);
                     } else if vt.kind == "aggregate" {
@@ -990,6 +997,7 @@ impl<'a> Compiler<'a> {
             resolve_open: self.resolve.changed(),
             resolve_named: self.resolve.named(),
             match_named: self.resolve.matched(),
+            patterns,
             blocks,
             command_refs: self
                 .mc_refs

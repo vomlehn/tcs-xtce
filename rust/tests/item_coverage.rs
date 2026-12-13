@@ -1,7 +1,9 @@
 //! Checks that the missions whose generated code the tests compare across
 //! languages (tests/mission's demo, and demo-assigned with
-//! included-assignment:fixed, overlap:runtime-error, negative-size:yamcs
-//! and size-range:characters) hold every kind of codec item the generators
+//! included-assignment:fixed, overlap:runtime-error, negative-size:yamcs,
+//! size-range:characters, restriction-pattern:whole,
+//! signed-one-bit:arithmetic, bcd-size:nibbles and wide-calibration:double,
+//! as the Makefile generates it) hold every kind of codec item the generators
 //! write, and each way the generators handle one: so that a change to how
 //! the generators walk the items can't go unseen because no generated test
 //! mission has the item it breaks.
@@ -183,6 +185,10 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "overlap:runtime-error",
             "negative-size:yamcs",
             "size-range:characters",
+            "restriction-pattern:whole",
+            "signed-one-bit:arithmetic",
+            "bcd-size:nibbles",
+            "wide-calibration:double",
         ],
         ..Options::default()
     };

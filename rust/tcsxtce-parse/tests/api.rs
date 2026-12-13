@@ -1824,7 +1824,9 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
 /// The mission.
 fn assigned(path: PathBuf) -> Mission {
     let r = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "included-assignment:fixed,negative-size:yamcs,size-range:characters",
+        "included-assignment:fixed,overlap:runtime-error,negative-size:yamcs",
+        "size-range:characters,restriction-pattern:whole",
+        "signed-one-bit:arithmetic,bcd-size:nibbles,wide-calibration:double",
     ])
     .unwrap();
     Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()

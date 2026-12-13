@@ -349,8 +349,8 @@ fn arrays_and_sizes_from_other_fields() {
     assert_eq!(
         bad(&s),
         Err(
-            "value of LabelSize is outside its valid range, its encoding or \
-             its allowed number of characters"
+            "value of LabelSize is outside its valid range, its encoding, \
+             its allowed number of characters or its restrictionPattern"
                 .into()
         )
     );

@@ -248,8 +248,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Mismatch" => write!(f, "{n} requires {second}"),
         "OutOfRange" => write!(
             f,
-            "value of {n} is outside its valid range, its encoding or its \
-             allowed number of characters"
+            "value of {n} is outside its valid range, its encoding, its \
+             allowed number of characters or its restrictionPattern"
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
@@ -2634,9 +2634,33 @@ pub fn int_to_f64(raw: u64, bits: u32, enc: IntEncoding) -> f64 {
     }
 }
 
+/// Says how a BCD field's bits hold its digits: packed BCD has a digit in
+/// every 4 bits; (unpacked) BCD one in the low 4 bits of every byte, and,
+/// in a field of whole bytes and 4 bits more (`--resolve-open
+/// bcd-size:nibbles`), one in the 4 bits before the bytes, at its most
+/// significant end.
+///
+/// # Arguments
+///
+/// * `bits`   - The field's size in bits.
+/// * `packed` - Whether it is packed BCD.
+///
+/// # Returns
+///
+/// The bits each of its groups but a leading one has, 4 or 8, and
+/// whether it has a leading 4-bit group.
+fn bcd_layout(bits: u32, packed: bool) -> (u32, bool) {
+    if packed {
+        (4, false)
+    } else {
+        (8, bits % 8 == 4)
+    }
+}
+
 /// Decodes a BCD field: packed BCD has a decimal digit in every 4 bits,
 /// and (unpacked) BCD one in the low 4 bits of every byte, whose high 4
-/// bits are zero; the first digit is the most significant.
+/// bits are zero, and in a field of whole bytes and 4 bits more one in
+/// the 4 bits before the bytes; the first digit is the most significant.
 ///
 /// # Arguments
 ///
@@ -2659,9 +2683,16 @@ pub fn bcd_decode(
     packed: bool,
     field: &'static str,
 ) -> Result<u64> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let mut v = 0u64;
     let mut shift = bits;
+    if lead {
+        shift -= 4;
+        v = (raw >> shift) & mask(4);
+        if v > 9 {
+            return Err(PacketError::InvalidValue { field });
+        }
+    }
     while shift >= width {
         shift -= width;
         let d = (raw >> shift) & mask(width);
@@ -2695,15 +2726,20 @@ pub fn bcd_encode(
     packed: bool,
     field: &'static str,
 ) -> Result<u64> {
-    let width = if packed { 4 } else { 8 };
-    let digits = bits / width;
-    if digits < 20 && v >= 10u64.pow(digits) {
-        return Err(PacketError::OutOfRange { field });
+    let (width, lead) = bcd_layout(bits, packed);
+    let groups = bits / width;
+    let (mut raw, mut rest) = (0u64, v);
+    for i in 0..groups {
+        raw |= (rest % 10) << (i * width);
+        rest /= 10;
     }
-    let (mut raw, mut v) = (0u64, v);
-    for i in 0..digits {
-        raw |= (v % 10) << (i * width);
-        v /= 10;
+    if lead {
+        raw |= (rest % 10) << (bits - 4);
+        rest /= 10;
+    }
+    // Whatever is left is more than the digits hold.
+    if rest != 0 {
+        return Err(PacketError::OutOfRange { field });
     }
     Ok(raw)
 }
@@ -2969,8 +3005,15 @@ pub fn wide_bcd_decode(
     packed: bool,
     field: &'static str,
 ) -> Result<u128> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let (mut v, mut shift) = (0u128, bits);
+    if lead {
+        shift -= 4;
+        v = low_bits(raw >> shift, 4);
+        if v > 9 {
+            return Err(PacketError::InvalidValue { field });
+        }
+    }
     while shift >= width {
         shift -= width;
         let d = low_bits(raw >> shift, width);
@@ -3006,10 +3049,14 @@ pub fn wide_bcd_encode(
     packed: bool,
     field: &'static str,
 ) -> Result<u128> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let (mut raw, mut rest) = (0u128, v);
     for i in 0..bits / width {
         raw |= (rest % 10) << (i * width);
+        rest /= 10;
+    }
+    if lead {
+        raw |= (rest % 10) << (bits - 4);
         rest /= 10;
     }
     // Whatever is left is more than the digits hold.
@@ -7944,6 +7991,38 @@ mod tests {
         assert_eq!(bcd_encode(1234, 16, true, "x"), Ok(0x1234));
         assert_eq!(bcd_encode(99, 16, false, "x"), Ok(0x0909));
         assert!(bcd_encode(100, 16, false, "x").is_err());
+        // bcd-size:nibbles: packed BCD of 12 bits holds 3 digits; BCD of
+        // 12 bits a 4-bit digit first, then a byte, and of 4 bits one
+        // digit.
+        assert_eq!(bcd_decode(0x123, 12, true, "x"), Ok(123));
+        assert_eq!(bcd_encode(123, 12, true, "x"), Ok(0x123));
+        assert!(bcd_encode(1000, 12, true, "x").is_err());
+        assert_eq!(bcd_decode(0x107, 12, false, "x"), Ok(17));
+        assert_eq!(bcd_encode(17, 12, false, "x"), Ok(0x107));
+        assert_eq!(bcd_encode(99, 12, false, "x"), Ok(0x909));
+        assert!(bcd_encode(100, 12, false, "x").is_err());
+        assert_eq!(
+            bcd_decode(0xA07, 12, false, "x"),
+            Err(PacketError::InvalidValue { field: "x" })
+        );
+        assert_eq!(
+            bcd_decode(0x117, 12, false, "x"),
+            Err(PacketError::InvalidValue { field: "x" })
+        );
+        assert_eq!(bcd_decode(0x7, 4, false, "x"), Ok(7));
+        assert_eq!(bcd_encode(7, 4, false, "x"), Ok(0x7));
+        assert!(bcd_encode(10, 4, false, "x").is_err());
+        assert_eq!(bcd_encode(u64::MAX, 64, true, "x").ok(), None);
+        // The same of more than 64 bits: 68 bits of BCD hold 9 digits, a
+        // 4-bit one then 8 bytes.
+        let raw = (5u128 << 64) | 0x0102_0304_0506_0708;
+        assert_eq!(wide_bcd_decode(raw, 68, false, "x"), Ok(512_345_678));
+        assert_eq!(wide_bcd_encode(512_345_678, 68, false, "x"), Ok(raw));
+        assert!(wide_bcd_encode(1_000_000_000, 68, false, "x").is_err());
+        assert_eq!(
+            wide_bcd_decode(0x1_2345_6789_0123_4567, 68, true, "x"),
+            Ok(12_345_678_901_234_567)
+        );
     }
 
     #[test]

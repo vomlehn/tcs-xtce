@@ -274,6 +274,130 @@ static void size_range(void) {
 	call_sign("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", false);
 }
 
+/** Checks a tag against its restrictionPattern, two capital letters and
+ * a digit, which encoding and decoding both refuse otherwise: under
+ * restriction-pattern:whole, the whole string must match.
+ *
+ * @param s   The tag.
+ * @param ok  Whether it is allowed. */
+static void tag(const char* s, bool ok) {
+	static uint8_t buf[asg_SetTag_MAX_BYTES];
+	static uint8_t want[asg_SetTag_MAX_BYTES];
+	static asg_SetTag c, back;
+	size_t n = strlen(s);
+	size_t len = 0;
+	xtce_pk_error err;
+	int code = ok ? XTCE_PK_OK : XTCE_PK_OUT_OF_RANGE;
+	want[0] = want[1] = want[2] = 0;
+	want[3] = (uint8_t)n;
+	memcpy(want + 4, s, n);
+	c.tag.len = n;
+	memcpy(c.tag.data, s, n);
+	CHECK(asg_SetTag_encode(&c, buf, sizeof buf, &len, &err) == code);
+	if (ok)
+		CHECK(len == 4 + n && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetTag_decode(&back, want, 4 + n, &err) == code);
+	if (ok)
+		CHECK(back.tag.len == n && memcmp(back.tag.data, s, n) == 0);
+}
+
+/** Checks a tag that matches, and refuses ones that match only in part
+ * or not at all. */
+static void restriction_pattern(void) {
+	tag("AB1", true);
+	tag("ab1", false);
+	tag("AB12", false);
+	tag("xAB1", false);
+	tag("A1", false);
+}
+
+/** Checks 1-bit signed integers under signed-one-bit:arithmetic: two's
+ * complement holds 0 or -1, and sign-magnitude and ones' complement hold
+ * 0 in either bit, writing it as a 0 bit. */
+static void one_bit(void) {
+	uint8_t buf[asg_SetBits_MAX_BYTES];
+	const uint8_t ones[] = {0xe0};
+	asg_SetBits c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SetBits_init(&c);
+	c.twos = -1;
+	CHECK(asg_SetBits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == 1 && buf[0] == 0x80);
+	CHECK(asg_SetBits_decode(&back, ones, sizeof ones, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.twos == -1 && back.sign_mag == 0 && back.ones_comp == 0);
+	CHECK(asg_SetBits_encode(&back, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == 1 && buf[0] == 0x80);
+	c.sign_mag = -1;
+	CHECK(asg_SetBits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+	c.sign_mag = 0;
+	c.ones_comp = 1;
+	CHECK(asg_SetBits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+	c.ones_comp = 0;
+	c.twos = 1;
+	CHECK(asg_SetBits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+}
+
+/** Checks 12-bit BCD under bcd-size:nibbles: BCD's 4-bit digit comes
+ * first, then its byte, and packed BCD has three 4-bit digits. */
+static void bcd_nibbles(void) {
+	uint8_t buf[asg_SetDigits_MAX_BYTES];
+	const uint8_t want[] = {0x10, 0x73, 0x45};
+	const uint8_t high[] = {0x1a, 0x73, 0x45};
+	const uint8_t digit[] = {0x10, 0x7a, 0x45};
+	asg_SetDigits c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.unpacked = 17;
+	c.packed = 345;
+	CHECK(asg_SetDigits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetDigits_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.unpacked == 17 && back.packed == 345);
+	c.unpacked = 100;
+	CHECK(asg_SetDigits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+	c.unpacked = 0;
+	c.packed = 1000;
+	CHECK(asg_SetDigits_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+	CHECK(asg_SetDigits_decode(&back, high, sizeof high, &err)
+	      == XTCE_PK_INVALID_VALUE);
+	CHECK(asg_SetDigits_decode(&back, digit, sizeof digit, &err)
+	      == XTCE_PK_INVALID_VALUE);
+}
+
+/** Checks a 128-bit integer calibrated from 96 bits under
+ * wide-calibration:double: the value is 2^40 times the raw value, and one
+ * past 128 bits is refused. */
+static void wide_calibration(void) {
+	uint8_t buf[asg_SetScaled_MAX_BYTES];
+	uint8_t want[12] = {0};
+	uint8_t big[12] = {0};
+	asg_SetScaled c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	want[4] = 0x10;
+	big[0] = 0x80;
+	c.value_ = XTCE_U128_LIT((uint64_t)1 << 36, 0);
+	CHECK(asg_SetScaled_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetScaled_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(xtce_u128_cmp(back.value_, c.value_) == 0);
+	CHECK(asg_SetScaled_decode(&back, big, sizeof big, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -285,6 +409,10 @@ int main(void) {
 	gap();
 	rest_of_packet();
 	size_range();
+	restriction_pattern();
+	one_bit();
+	bcd_nibbles();
+	wide_calibration();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

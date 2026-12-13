@@ -27,15 +27,20 @@ use super::common::{
     checksum_mask, copy_struct, doc_header, eng_bounds, field_range,
     fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, region, rounding, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
-    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    mask_hex, monitor_summary, notes, num_str, patched_at, pattern_name,
+    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, region,
+    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, stream_doc, stream_fn, string_spec, terms_hooks,
+    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
+
+/// What the module constants holding strings' restrictionPattern automata
+/// are named, each followed by its place in the mission's `patterns`.
+const PATTERN: &str = "_PATTERN";
 
 /// Gives the name decoding keeps a raw value of a packet's record in:
 /// `raw<id>`, or `raws<id>[<n>]` for a member's or element's.
@@ -497,7 +502,7 @@ fn valid_test(vt: &VType, x: &str) -> String {
 /// ranges, `OutOfRange`, which encoding always refuses and decoding
 /// refuses unless `--resolve-open valid-range:accept` was given; a string
 /// with fewer or more characters than its SizeRangeInCharacters allows,
-/// `OutOfRange` too; and an
+/// or that doesn't match its restrictionPattern, `OutOfRange` too; and an
 /// enumerated value no label lists, `InvalidValue`, unless
 /// `--resolve-open unlisted-enum:accept` was given.
 ///
@@ -519,15 +524,29 @@ fn refusal(
     mission: &Mission,
 ) -> Option<(String, &'static str)> {
     Some(match common::refusal(vt, mission, encode)? {
-        Refusal::Chars(lo, hi) => (
-            match (lo > 0, hi != i64::MAX) {
-                (true, true) => format!("{lo} <= len({x}) <= {hi}"),
-                (false, true) => format!("len({x}) <= {hi}"),
-                (true, false) => format!("len({x}) >= {lo}"),
-                (false, false) => return None,
-            },
-            "OutOfRange",
-        ),
+        Refusal::Text { chars, pattern } => {
+            let mut tests = Vec::new();
+            if let Some((lo, hi)) = chars {
+                match (lo > 0, hi != i64::MAX) {
+                    (true, true) => {
+                        tests.push(format!("{lo} <= len({x}) <= {hi}"))
+                    }
+                    (false, true) => tests.push(format!("len({x}) <= {hi}")),
+                    (true, false) => tests.push(format!("len({x}) >= {lo}")),
+                    (false, false) => {}
+                }
+            }
+            if let Some(i) = pattern {
+                tests.push(format!(
+                    "pk.dfa_match({}, {x}.encode())",
+                    pattern_name(PATTERN, i)
+                ));
+            }
+            if tests.is_empty() {
+                return None;
+            }
+            (tests.join(" and "), "OutOfRange")
+        }
         Refusal::Unlisted => (
             format!("{}.label_of({x}) is not None", ident(vt)),
             "InvalidValue",
@@ -1855,7 +1874,11 @@ impl<'m> PythonEmitter<'m> {
         for st in &m.streams {
             self.stream(st);
         }
-        for (name, dfa) in std::mem::take(&mut self.dfas) {
+        let mut dfas = std::mem::take(&mut self.dfas);
+        for (i, dfa) in m.patterns.iter().enumerate() {
+            dfas.push((pattern_name(PATTERN, i), &**dfa));
+        }
+        for (name, dfa) in dfas {
             self.blank();
             self.blank();
             self.line(

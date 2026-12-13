@@ -30,15 +30,19 @@ use super::common::{
     inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
     invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
     mark, mask_hex, math_op, math_value, monitor_summary, notes, num_lit,
-    num_str, patched_at, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
-    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    num_str, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refusal, region, rounding, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
+
+/// What the statics holding strings' restrictionPattern automata are
+/// named, each followed by its place in the mission's `patterns`.
+const PATTERN: &str = "PATTERN";
 
 /// Writes the statement that seeks a reader or writer.
 ///
@@ -1962,16 +1966,34 @@ impl<'m> Cx<'m> {
                      Err(PacketError::InvalidValue {{ field: {f} }}); }}"
                 );
             }
-            Some(Refusal::Chars(lo, hi)) => {
-                let range = match (lo > 0, hi != i64::MAX) {
-                    (_, true) => format!("{lo}..={hi}"),
-                    (true, false) => format!("{lo}.."),
-                    (false, false) => return String::new(),
-                };
+            Some(Refusal::Text { chars, pattern }) => {
+                let mut tests = Vec::new();
+                if let Some((lo, hi)) = chars {
+                    let range = match (lo > 0, hi != i64::MAX) {
+                        (_, true) => Some(format!("{lo}..={hi}")),
+                        (true, false) => Some(format!("{lo}..")),
+                        (false, false) => None,
+                    };
+                    if let Some(range) = range {
+                        tests.push(format!(
+                            "!({range}).contains(&(({x}).chars().count() as \
+                             i64))"
+                        ));
+                    }
+                }
+                if let Some(i) = pattern {
+                    tests.push(format!(
+                        "!pk::dfa_match(&{}, ({x}).as_bytes())",
+                        pattern_name(PATTERN, i)
+                    ));
+                }
+                if tests.is_empty() {
+                    return String::new();
+                }
                 return format!(
-                    "if !({range}).contains(&(({x}).chars().count() as i64)) \
-                     {{ return Err(PacketError::OutOfRange {{ field: {f} \
-                     }}); }}"
+                    "if {} {{ return Err(PacketError::OutOfRange {{ field: \
+                     {f} }}); }}",
+                    tests.join(" || ")
                 );
             }
             Some(Refusal::OutOfRange) => {}
@@ -2831,7 +2853,11 @@ impl<'m> RustEmitter<'m> {
             self.stream(st);
         }
         self.send_sync();
-        for (name, dfa) in std::mem::take(&mut self.dfas) {
+        let mut dfas = std::mem::take(&mut self.dfas);
+        for (i, dfa) in m.patterns.iter().enumerate() {
+            dfas.push((pattern_name(PATTERN, i), &**dfa));
+        }
+        for (name, dfa) in dfas {
             self.blank();
             self.line(
                 &format!("/// The automaton matching `{}`.", dfa.pattern),

@@ -16,7 +16,19 @@
      many bytes, with Tail after it. SetCallSign sends a string of 2 to 4
      characters, which the resolution size-range:characters (also in the
      Makefile) reads its SizeRangeInCharacters as: up to 16 bytes of
-     UTF-8, as a character may be up to 4. -->
+     UTF-8, as a character may be up to 4. SetTag sends a tag of two
+     capital letters and a digit, which the resolution
+     restriction-pattern:whole (also in the Makefile) reads its
+     restrictionPattern as, matching the whole string. SetBits sends three
+     1-bit signed integers, two's complement, sign-magnitude and ones'
+     complement, which the resolution signed-one-bit:arithmetic (also in
+     the Makefile) reads by each encoding's arithmetic: 0 or -1, and 0 for
+     either bit of the other two. SetDigits sends 12-bit BCD and packed
+     BCD, which the resolution bcd-size:nibbles (also in the Makefile)
+     reads as a 4-bit digit then a byte, and three 4-bit digits. SetScaled
+     sends a 128-bit integer calibrated from 96 bits, which the resolution
+     wide-calibration:double (also in the Makefile) calibrates in doubles.
+     -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -83,6 +95,40 @@
           </Variable>
         </StringDataEncoding>
         <SizeRangeInCharacters minInclusive="2" maxInclusive="4"/>
+      </StringArgumentType>
+      <IntegerArgumentType name="Twos1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="twosComplement"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="SignMag1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="signMagnitude"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="OnesComp1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="onesComplement"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="U5" signed="false">
+        <IntegerDataEncoding sizeInBits="5"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Bcd12" signed="false">
+        <IntegerDataEncoding sizeInBits="12" encoding="BCD"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Packed12" signed="false">
+        <IntegerDataEncoding sizeInBits="12" encoding="packedBCD"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Scaled" sizeInBits="128" signed="false">
+        <IntegerDataEncoding sizeInBits="96">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1099511627776" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerArgumentType>
+      <StringArgumentType name="TagType" restrictionPattern="[A-Z]{2}\d">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="96">
+            <LeadingSize sizeInBitsOfSizeTag="32"/>
+          </Variable>
+        </StringDataEncoding>
       </StringArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
@@ -280,6 +326,54 @@
         <CommandContainer name="SetCallSignContainer">
           <EntryList>
             <ArgumentRefEntry argumentRef="CallSign"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetBits">
+        <ArgumentList>
+          <Argument name="Twos" argumentTypeRef="Twos1"/>
+          <Argument name="SignMag" argumentTypeRef="SignMag1"/>
+          <Argument name="OnesComp" argumentTypeRef="OnesComp1"/>
+          <Argument name="Spare" argumentTypeRef="U5"/>
+        </ArgumentList>
+        <CommandContainer name="SetBitsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Twos"/>
+            <ArgumentRefEntry argumentRef="SignMag"/>
+            <ArgumentRefEntry argumentRef="OnesComp"/>
+            <ArgumentRefEntry argumentRef="Spare"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetDigits">
+        <ArgumentList>
+          <Argument name="Unpacked" argumentTypeRef="Bcd12"/>
+          <Argument name="Packed" argumentTypeRef="Packed12"/>
+        </ArgumentList>
+        <CommandContainer name="SetDigitsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Unpacked"/>
+            <ArgumentRefEntry argumentRef="Packed"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetScaled">
+        <ArgumentList>
+          <Argument name="Value" argumentTypeRef="Scaled"/>
+        </ArgumentList>
+        <CommandContainer name="SetScaledContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Value"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetTag">
+        <ArgumentList>
+          <Argument name="Tag" argumentTypeRef="TagType"/>
+        </ArgumentList>
+        <CommandContainer name="SetTagContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Tag"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

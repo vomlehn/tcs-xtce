@@ -11,7 +11,7 @@
 mod xtce;
 
 mod support;
-use support::unhex;
+use support::{assert_compiles, have_cc, unhex};
 
 use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
@@ -1773,4 +1773,43 @@ fn initial_binary_size() {
         d.map(|x| debug(&x)),
         Some(debug(&Datum::Binary(b"\xcd\xef")))
     );
+}
+
+#[test]
+fn restriction_pattern_search_in_generated_code() {
+    // Under search, a part of the string matching is enough: "xAB1y"
+    // passes and "ab1" doesn't, in generated Python, and the C compiles.
+    let text = container(
+        r#"<StringParameterType name="T" restrictionPattern="[A-Z]{2}\d">
+           <StringDataEncoding><Variable maxSizeInBits="64"><LeadingSize
+           sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+           </StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let flags = "restriction-pattern:search";
+    let script = r#"print(sat.P(s="xAB1y").to_bytes().hex())
+print(sat.P.decode(bytes.fromhex("0578414231 79".replace(" ", ""))).s)
+print(attempt(lambda: sat.P(s="ab1").to_bytes()))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("03616231"))))
+"#;
+    if let Some(got) = in_python(&text, flags, script) {
+        assert_eq!(
+            got,
+            [
+                "057841423179",
+                "xAB1y",
+                "error OutOfRange",
+                "error OutOfRange"
+            ]
+        );
+    }
+    let m = generated(&text, flags);
+    let code = rust::emit(&m, "test.xtce", false);
+    assert!(code.contains("pk::dfa_match(&PATTERN0"), "{code}");
+    if have_cc() {
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert_compiles(&code, &["c", "c++"]);
+    }
 }

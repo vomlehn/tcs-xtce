@@ -512,7 +512,7 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 }
 
 #[test]
-fn string_constraints_are_refused() {
+fn string_constraints_are_refused_by_default() {
     let msg = refusal(
         r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
              name="Sat"><TelemetryMetaData>
@@ -532,7 +532,10 @@ fn string_constraints_are_refused() {
          </TelemetryMetaData></SpaceSystem>"#,
     );
     assert!(
-        msg.contains("type /Sat/S: its restrictionPattern is not supported"),
+        msg.contains(
+            "type /Sat/S: a restrictionPattern, '^A', which XTCE gives no \
+             syntax for"
+        ),
         "{msg}"
     );
 }

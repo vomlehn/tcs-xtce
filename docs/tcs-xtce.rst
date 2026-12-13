@@ -1429,7 +1429,9 @@ formats the message.
        ``ValidRange`` (or an argument's ``ValidRangeSet``; `contradictory 34`_),
        or a binary value is too short, or a string has fewer or more
        characters than its ``SizeRangeInCharacters`` allows (under
-       ``--resolve-open size-range:characters``)
+       ``--resolve-open size-range:characters``), or doesn't match its
+       ``restrictionPattern`` (under ``--resolve-open
+       restriction-pattern:whole`` or ``search``)
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -2325,7 +2327,7 @@ documents, records three packets after it, and decodes them again as a
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
    decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
+   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 
 See the `split-mission README <../examples/split-mission/index.html>`__
 for more.
@@ -2599,8 +2601,11 @@ Integer encoding
    bit and byte order (see "Bit and byte order" below). Packed BCD has a
    decimal digit in every 4 bits; BCD has one in the low 4 bits of every
    byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole bytes, and decoding fails with ``InvalidValue`` for any other
-   bits.
+   whole bytes (or, under ``--resolve-open bcd-size:nibbles``, 4-bit
+   groups: see `reading-undefined-11`_), and decoding fails with
+   ``InvalidValue`` for any other bits. A 1-bit signed integer is
+   refused unless ``--resolve-open signed-one-bit:twos`` or
+   ``arithmetic`` is given (see `reading-undefined-21`_).
 
    An integer of more than 64 bits, and at most 128 (see
    `Limitations`_), is a field of the type the field types table gives: a
@@ -2617,7 +2622,9 @@ Integer encoding
    ``OutOfRange`` if the encoding can't hold it. A double holds 53 bits
    exactly, so values past 2\ :sup:`53` lose their low bits: the demo's
    ``WideReal`` has a float, a calibrated integer, a time and a packed BCD
-   float of 72 to 96 bits.
+   float of 72 to 96 bits. A calibrated integer type of more than 64 bits
+   is refused unless ``--resolve-open wide-calibration:double`` is given,
+   which calibrates it in doubles too (see `reading-undefined-22`_).
 
    An integer of more than 64 bits may be an operand of a
    ``MathOperationCalibrator`` or an input of an algorithm, which take it
@@ -2871,7 +2878,10 @@ Strings
 
    A ``SizeRangeInCharacters`` is taken under ``--resolve-open
    size-range:characters`` only, as the least and most characters a
-   value may have (see `contradictory 8`_).
+   value may have (see `contradictory 8`_). A ``restrictionPattern`` is
+   taken under ``--resolve-open restriction-pattern:whole`` or
+   ``search`` only, as a regular expression the value must match (see
+   `reading-undefined-18`_).
 
 Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
@@ -4268,40 +4278,9 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Medium priority
-   * Locations from the container's end that XTCE leaves undefined
-     (`undefined 28`_): for an entry whose size only decoding it tells,
-     such as a terminated string, whose start can't be found from its
-     end; in an included container without a ``SizeInBits`` whose
-     entries' sizes vary, which has no end but its entries'; and in a
-     packet whose size varies, for an entry that ordinary entries
-     follow, as XTCE doesn't say where such a packet ends when it is
-     encoded. Each is refused by default and has a ``--resolve-open``
-     reading (``end-self-sized``, ``end-unsized-container``,
-     ``end-not-last``). Weak evidence: the BogusSAT documents locate
-     entries from the container's end.
-   * Locations from the next entry for an entry whose size only decoding
-     it tells (`undefined 55`_), refused by default, with the
-     ``--resolve-open`` reading ``next-self-sized:after-previous``.
-   * An absolute time as a ``MathOperation``'s operand (`undefined 56`_),
-     refused by default, with the ``--resolve-open`` reading
-     ``time-operand:type-epoch``.
+   None left.
 
 Low priority
-   * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
-     ``OffsetFrom``, whose seconds depend on the other time's value at
-     run time; XTCE doesn't say how the two combine (`undefined 15`_).
-   * A string type's ``restrictionPattern`` (`undefined 18`_), and in a
-     ``StringAlarmList``'s ``matchPattern``: backreferences, lookarounds
-     and other assertions, POSIX and Unicode classes, a class inside a
-     class, class operations, and flags other than ``(?i)`` at the
-     start; XTCE doesn't say which regular expressions these are.
-   * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
-     (`contradictory 14`_); give it in the container's
-     ``BinaryEncoding``.
-   * BCD and packed BCD that aren't whole bytes (`undefined 11`_).
-   * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
-     21`_), and a calibrated integer type wider than 64 bits, which the
-     run-time codec doesn't run either (`undefined 22`_).
    * A ``FloatDataEncoding`` of a size tcs-xtce has no layout for in its
      format, such as the 16-bit ``MILSTD_1750A`` that the schema calls a
      vendor's variation (`contradictory 6`_). Weak evidence: a 16-bit
@@ -4734,9 +4713,11 @@ Types and encodings
 
     **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
     every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
-    every byte, whose high 4 bits are zero. Both have a size in whole
-    bytes and are unsigned, and decoding fails with ``InvalidValue`` for
-    any other bits.
+    every byte, whose high 4 bits are zero. Both are unsigned, and
+    decoding fails with ``InvalidValue`` for any other bits. A size that
+    isn't whole bytes is rejected (``--resolve-open bcd-size:reject``);
+    ``bcd-size:nibbles`` takes a size of 4\ *n* bits, packed BCD as *n*
+    digits and BCD as a 4-bit digit first, then a digit in each byte.
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
@@ -4770,7 +4751,10 @@ Types and encodings
     reference. The epochs are ``TAI``, 1958-01-01T00:00:00 TAI, counting
     seconds of TAI; ``GPS``, 1980-01-06T00:00:00 UTC, counting seconds of
     GPS time; and ``J2000``, 2000-01-01T12:00:00 TT, counting seconds of
-    TT (see `XTCE extensions`_).
+    TT (see `XTCE extensions`_). An ``xs:dateTime`` value of a time whose
+    reference is an ``OffsetFrom`` is rejected (``--resolve-open
+    offset-from-value:reject``, its only resolution), as its seconds
+    depend on the other time's value at run time.
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
@@ -4790,7 +4774,13 @@ Types and encodings
 18. .. _reading-undefined-18:
 
     **The regular expressions of string types** (`undefined 18`_).
-    tcs-xtce refuses ``restrictionPattern``.
+    tcs-xtce rejects ``restrictionPattern`` by default (``--resolve-open
+    restriction-pattern:reject``). ``restriction-pattern:whole`` reads it
+    in the syntax of string alarms (see `reading-undefined-40`_), matching
+    the whole string, and ``restriction-pattern:search`` the same,
+    matching anywhere in it; under either, decoding and encoding refuse a
+    value that doesn't match with ``OutOfRange``, and an ``initialValue``
+    that doesn't is refused.
 19. .. _reading-undefined-19:
 
     **Numbers and times held as text** (`undefined 19`_). tcs-xtce
@@ -4805,12 +4795,17 @@ Types and encodings
 
     **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it;
     ``--resolve-open signed-one-bit:twos`` takes a two's complement one
-    as 0 or -1.
+    as 0 or -1, and ``signed-one-bit:arithmetic`` takes each encoding's
+    arithmetic: two's complement as 0 or -1, and sign-magnitude and ones'
+    complement as 0 for either bit, encoding 0 as a 0 bit.
 22. .. _reading-undefined-22:
 
     **The precision of calibration** (`undefined 22`_). tcs-xtce
-    calibrates in 64-bit floating point, and refuses a calibrated integer
-    type wider than 64 bits. Nothing says how exact an elementary function
+    calibrates in 64-bit floating point, and rejects a calibrated integer
+    type wider than 64 bits (``--resolve-open wide-calibration:reject``);
+    ``wide-calibration:double`` calibrates one in 64-bit floating point
+    all the same, rounds the result as ``rounding`` says, and refuses a
+    value outside the type's range with ``OutOfRange``. Nothing says how exact an elementary function
     must be -- a power (``^``, ``y^x``, and a ``PolynomialCalibrator`` term
     of any exponent but 0 and 1), a logarithm (``ln``, ``log``, ``e^x``),
     a trigonometric or a hyperbolic function -- and libraries differ in
@@ -4891,6 +4886,14 @@ Types and encodings
     criteria or argument assignments fix at a value other than its
     ``initialValue``, or that two packets sharing the array would fit
     differently.
+
+63. .. _reading-undefined-63:
+
+    **A CRC, checksum or XOR in a data encoding** (`undefined 63`_).
+    tcs-xtce refuses it as unsupported, as nothing says which bits it
+    covers or where its value is, and XTCE 1.3 deprecates the element
+    there; give it in the container's ``BinaryEncoding``. It has no
+    ``--resolve-open`` reading.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5157,8 +5160,11 @@ Alarms, algorithms and names
 40. .. _reading-undefined-40:
 
     **The regular expressions of string alarms** (`undefined 40`_).
-    tcs-xtce: Python's syntax, without backreferences or lookarounds,
-    matching the whole string.
+    tcs-xtce: Python's syntax, matching the whole string, without
+    backreferences, lookarounds and other assertions, POSIX and Unicode
+    classes, a class inside a class, class operations, and flags other
+    than ``(?i)`` at the start, which are rejected, naming what was found
+    (``--resolve-open alarm-pattern:reject``, its only resolution).
 41. .. _reading-undefined-41:
 
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
@@ -5578,7 +5584,10 @@ Types and encodings
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
-    tcs-xtce refuses it; give it in the container's ``BinaryEncoding``.
+    tcs-xtce refuses a ``Parity`` there as unsupported, as the documents
+    place its bits differently, and XTCE 1.3 deprecates the element
+    there; give it in the container's ``BinaryEncoding``. A CRC,
+    checksum or XOR there is refused too (see `reading-undefined-63`_).
 
 36. .. _reading-contradictory-36:
 
@@ -6034,6 +6043,7 @@ Alarms, algorithms and names
 .. _undefined 60: xtce-issues.html#undefined-60
 .. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 62: xtce-issues.html#undefined-62
+.. _undefined 63: xtce-issues.html#undefined-63
 .. _undefined 64: xtce-issues.html#undefined-64
 .. _undefined 66: xtce-issues.html#undefined-66
 .. _undefined 68: xtce-issues.html#undefined-68
@@ -6723,6 +6733,12 @@ The issues, each with its resolutions, the default first:
      - A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
        bit would give; 1-bit sign-magnitude and ones' complement integers
        are still refused, as each would hold only 0.
+   * -
+     - ``arithmetic``
+     - Each encoding's own arithmetic: two's complement holds 0 or -1, as
+       under ``twos``; sign-magnitude and ones' complement read either bit
+       as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
+       with ``OutOfRange``.
    * - ``alarm-disabled``
      - ``chosen``
      - A disabled context alarm disables the parameter's alarm when its
@@ -6959,6 +6975,59 @@ The issues, each with its resolutions, the default first:
      - A reference whose path uses a SpaceSystem's alias as a step is
        rejected, as XTCE doesn't say whether a step may be one
        (`undefined 70`_).
+   * - ``offset-from-value``
+     - ``reject``
+     - An ``xs:dateTime`` value, such as an ``initialValue``, of a time
+       whose ``ReferenceTime`` is an ``OffsetFrom`` is refused as
+       unsupported, as XTCE doesn't say how it combines with the other
+       time's value, known only at run time (`undefined 15`_). It is the
+       only resolution for now.
+   * - ``restriction-pattern``
+     - ``reject``
+     - A string type's ``restrictionPattern`` is refused as unsupported,
+       so that ``--skip-unsupported`` skips the packets that use it, as
+       XTCE gives it no syntax and doesn't say whether it matches the
+       whole string (`undefined 18`_).
+   * -
+     - ``whole``
+     - It is a regular expression of the syntax string alarms' are read
+       with (see `reading-undefined-40`_), and must match the whole
+       string: decoding and encoding refuse a value that doesn't with
+       ``OutOfRange``, and an ``initialValue`` that doesn't is refused.
+   * -
+     - ``search``
+     - The same, but a match anywhere in the string is enough, as with
+       Python's ``re.search``: ``^`` anchors it at the start, and ``$`` at
+       the end or before a newline that ends the string.
+   * - ``alarm-pattern``
+     - ``reject``
+     - A string alarm's ``matchPattern`` that uses what the syntax read
+       for it doesn't have -- backreferences, lookarounds and other
+       assertions, POSIX and Unicode classes, a class inside a class,
+       class operations, and flags other than ``(?i)`` at the start -- is
+       refused as unsupported, naming what was found, as XTCE doesn't say
+       which regular expressions these are (`undefined 40`_). It is the
+       only resolution for now.
+   * - ``bcd-size``
+     - ``reject``
+     - BCD and packed BCD whose size isn't whole bytes are refused as
+       unsupported (`undefined 11`_).
+   * -
+     - ``nibbles``
+     - A size of 4\ *n* bits: packed BCD holds *n* digits, and BCD whole
+       bytes, a digit in each, after one 4-bit group, first (most
+       significant), holding a digit of its own. A size that isn't a
+       multiple of 4 is still refused.
+   * - ``wide-calibration``
+     - ``reject``
+     - A calibrated integer type wider than 64 bits is refused as
+       unsupported, as calibration is in 64-bit floating point, which
+       can't hold all its values (`undefined 22`_).
+   * -
+     - ``double``
+     - It is calibrated in 64-bit floating point all the same, and the
+       result rounded as ``rounding`` says; decoding and encoding refuse
+       a value outside the type's range with ``OutOfRange``.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

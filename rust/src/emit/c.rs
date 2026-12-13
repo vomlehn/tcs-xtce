@@ -39,12 +39,12 @@ use super::common::{
     hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
     int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
-    num_lit, patched_at, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, rounding, seek_call, site_level_summary,
-    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    takes_inputs, terms_hooks, tf, validity_inputs, validity_of, Doc, IntRole,
-    IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN,
+    num_lit, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refusal, region, rounding, seek_call,
+    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -445,6 +445,47 @@ fn wide_ctype(signed: bool) -> &'static str {
         "xtce_i128"
     } else {
         "xtce_u128"
+    }
+}
+
+/// Writes the C expression giving an integer as a double, as a calibrator
+/// takes it: one of more than 64 bits through the runtime, rounded to the
+/// nearest double.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+/// * `x`  - The expression for the integer.
+///
+/// # Returns
+///
+/// The expression, a double.
+fn int_to_double(vt: &VType, x: &str) -> String {
+    if vt.wide() {
+        format!("{}_to_f64({x})", wide_ctype(vt.signed()))
+    } else {
+        format!("(double)({x})")
+    }
+}
+
+/// Writes the C expression giving the integer a double holds, as a
+/// calibrated integer is rounded to: one of more than 64 bits through the
+/// runtime.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+/// * `ct` - Its C type.
+/// * `v`  - The expression for the double, a whole number its type holds.
+///
+/// # Returns
+///
+/// The expression, of the integer's C type.
+fn int_from_double(vt: &VType, ct: &str, v: &str) -> String {
+    if vt.wide() {
+        format!("{}_from_f64({v})", wide_ctype(vt.signed()))
+    } else {
+        format!("({ct}){v}")
     }
 }
 
@@ -1472,15 +1513,27 @@ impl<'m> Cx<'m> {
         encode: bool,
     ) -> Option<(String, &'static str)> {
         Some(match refusal(vt, self.m, encode)? {
-            Refusal::Chars(lo, hi) => (
-                chars_outside(
-                    &format!("xtce_pk_utf8_chars(({x}).data, ({x}).len)"),
-                    lo,
-                    hi,
-                    "||",
-                )?,
-                "XTCE_PK_OUT_OF_RANGE",
-            ),
+            Refusal::Text { chars, pattern } => {
+                let mut tests = Vec::new();
+                if let Some((lo, hi)) = chars {
+                    tests.extend(chars_outside(
+                        &format!("xtce_pk_utf8_chars(({x}).data, ({x}).len)"),
+                        lo,
+                        hi,
+                        "||",
+                    ));
+                }
+                if let Some(i) = pattern {
+                    tests.push(format!(
+                        "!xtce_pk_dfa_match(&{}, ({x}).data, ({x}).len)",
+                        pattern_name(&format!("{}pattern", self.p), i)
+                    ));
+                }
+                if tests.is_empty() {
+                    return None;
+                }
+                (tests.join(" || "), "XTCE_PK_OUT_OF_RANGE")
+            }
             Refusal::Unlisted => (
                 format!("{}{}_label({x}) == NULL", self.p, ident(vt)),
                 "XTCE_PK_INVALID_VALUE",
@@ -2520,7 +2573,8 @@ impl<'m> CEmitter<'m> {
             ),
             depth,
         );
-        self.line(&format!("{dst} = ({})v;", cx.ctype(vt)), depth);
+        let v = int_from_double(vt, &cx.ctype(vt), "v");
+        self.line(&format!("{dst} = {v};"), depth);
     }
 
     /// Writes the statements reading one value, like `read_value`, in the
@@ -3052,7 +3106,7 @@ impl<'m> CEmitter<'m> {
         self.line("{", depth);
         self.line("xtce_u128 raw;", d);
         let y = if vt.kind == "int" {
-            format!("(double)({x})")
+            int_to_double(vt, x)
         } else {
             x.to_string()
         };
@@ -3574,7 +3628,7 @@ impl<'m> CEmitter<'m> {
                 );
                 match int_role(vt) {
                     IntRole::Rounded => {
-                        let y = format!("(double)({x})");
+                        let y = int_to_double(vt, x);
                         self.uncalibrate(vt, &y, f, d, r);
                         self.line(&to_int, d);
                     }
@@ -7034,7 +7088,8 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the automata of the string alarms' patterns, and records
-    /// their names.
+    /// their names, then those of the strings' restrictionPatterns, which
+    /// are named by their places in the mission's `patterns`.
     fn declare_dfas(&mut self) {
         let cx = self.cx;
         let recs = cx.recs;
@@ -7047,66 +7102,76 @@ impl<'m> CEmitter<'m> {
                         }
                         let name = format!("{}dfa{}", cx.p, self.dfas.len());
                         self.dfas.push((dfa.clone(), name.clone()));
-                        self.blank();
-                        self.line(
-                            &format!(
-                                "/* The automaton matching {}. */",
-                                dfa.pattern.replace("*/", "* /")
-                            ),
-                            0,
-                        );
-                        let starts: Vec<String> =
-                            dfa.starts.iter().map(u16::to_string).collect();
-                        self.line(
-                            &format!(
-                                "static const uint16_t {name}_starts[] = \
-                                 {{{}}};",
-                                starts.join(", ")
-                            ),
-                            0,
-                        );
-                        let none = [(0, 0, 0)];
-                        let trans = if dfa.trans.is_empty() {
-                            &none[..]
-                        } else {
-                            &dfa.trans[..]
-                        };
-                        let trans: Vec<String> = trans
-                            .iter()
-                            .map(|(a, b, c)| format!("{{{a}, {b}, {c}}}"))
-                            .collect();
-                        self.line(
-                            &format!(
-                                "static const xtce_pk_dfa_trans {name}_trans[] \
-                                 = {{{}}};",
-                                trans.join(", ")
-                            ),
-                            0,
-                        );
-                        let accept: Vec<&str> =
-                            dfa.accept.iter().map(|a| tf(*a)).collect();
-                        self.line(
-                            &format!(
-                                "static const bool {name}_accept[] = {{{}}};",
-                                accept.join(", ")
-                            ),
-                            0,
-                        );
-                        self.line(
-                            &format!(
-                                "static const xtce_pk_dfa {name} = \
-                                 {{{name}_starts, {}, {name}_trans, {}, \
-                                 {name}_accept, {}}};",
-                                dfa.starts.len(),
-                                dfa.trans.len(),
-                                dfa.accept.len()
-                            ),
-                            0,
-                        );
+                        self.write_dfa(&name, dfa);
                     }
                 }
             }
         }
+        for (i, dfa) in cx.m.patterns.iter().enumerate() {
+            let name = pattern_name(&format!("{}pattern", cx.p), i);
+            self.write_dfa(&name, dfa);
+        }
+    }
+
+    /// Writes the constant of an automaton, with the arrays it points to.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The constant's name.
+    /// * `dfa`  - The automaton.
+    fn write_dfa(&mut self, name: &str, dfa: &Dfa) {
+        self.blank();
+        self.line(
+            &format!(
+                "/* The automaton matching {}. */",
+                dfa.pattern.replace("*/", "* /")
+            ),
+            0,
+        );
+        let starts: Vec<String> =
+            dfa.starts.iter().map(u16::to_string).collect();
+        self.line(
+            &format!(
+                "static const uint16_t {name}_starts[] = {{{}}};",
+                starts.join(", ")
+            ),
+            0,
+        );
+        let none = [(0, 0, 0)];
+        let trans = if dfa.trans.is_empty() {
+            &none[..]
+        } else {
+            &dfa.trans[..]
+        };
+        let trans: Vec<String> = trans
+            .iter()
+            .map(|(a, b, c)| format!("{{{a}, {b}, {c}}}"))
+            .collect();
+        self.line(
+            &format!(
+                "static const xtce_pk_dfa_trans {name}_trans[] = {{{}}};",
+                trans.join(", ")
+            ),
+            0,
+        );
+        let accept: Vec<&str> = dfa.accept.iter().map(|a| tf(*a)).collect();
+        self.line(
+            &format!(
+                "static const bool {name}_accept[] = {{{}}};",
+                accept.join(", ")
+            ),
+            0,
+        );
+        self.line(
+            &format!(
+                "static const xtce_pk_dfa {name} = {{{name}_starts, {}, \
+                 {name}_trans, {}, {name}_accept, {}}};",
+                dfa.starts.len(),
+                dfa.trans.len(),
+                dfa.accept.len()
+            ),
+            0,
+        );
     }
 
     /// Writes the definition of a packet type's _decode, which calls its

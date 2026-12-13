@@ -672,7 +672,9 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
     let one = BigInt::from(1);
     match e.encoding.as_str() {
         "unsigned" => (BigInt::zero(), (&one << b) - 1),
-        "BCD" => (BigInt::zero(), BigInt::from(10).pow(b / 8) - 1),
+        // A BCD field of whole bytes and 4 bits more (bcd-size:nibbles)
+        // has a digit in the 4 bits too.
+        "BCD" => (BigInt::zero(), BigInt::from(10).pow(b.div_ceil(8)) - 1),
         "packedBCD" => (BigInt::zero(), BigInt::from(10).pow(b / 4) - 1),
         "twosComplement" => (-(&one << (b - 1)), (&one << (b - 1)) - 1),
         _ => {
@@ -1078,11 +1080,12 @@ impl Compiler<'_> {
         super::refuse_own_ancillary(&|w| t.write_xml(w), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
-        if pattern {
-            return unsupported(format!(
-                "{where_}: its restrictionPattern is not supported"
-            ));
-        }
+        let pattern = match pattern {
+            Some(p) => {
+                Some(Arc::new(restriction_pattern(p, &self.resolve, &where_)?))
+            }
+            None => None,
+        };
         let chars = match size_range {
             Some(r) => {
                 Some(size_range_in_characters(r, &self.resolve, &where_)?)
@@ -1201,10 +1204,24 @@ impl Compiler<'_> {
                                 "{where_}: {bits}-bit integers"
                             ));
                         }
-                        if bits > 64 {
-                            return unsupported(format!(
-                                "{where_}: {bits}-bit integers"
-                            ));
+                        // XTCE doesn't say at what precision a value is
+                        // calibrated (undefined 22), which decides the low
+                        // digits of one wider than a double holds exactly.
+                        if bits > 64
+                            && self.resolve.is("wide-calibration", "reject")
+                        {
+                            return crate::resolve::rejected_unsupported(
+                                "wide-calibration",
+                                &where_,
+                                &format!(
+                                    "a calibrated integer type of {bits} \
+                                     bits, wider than a double holds \
+                                     exactly, and XTCE doesn't say at what \
+                                     precision a value is calibrated \
+                                     (undefined 22); make the type 64 bits \
+                                     or fewer"
+                                ),
+                            );
                         }
                         vt.eng = Some((bits, signed != Some(false)));
                     }
@@ -1237,6 +1254,7 @@ impl Compiler<'_> {
                 }
                 vt.kind = "string".into();
                 vt.chars = chars;
+                vt.pattern = pattern;
             }
             _ => {
                 if !matches!(vt.enc, Encoding::Binary(_) | Encoding::Xform(_)) {
@@ -2229,11 +2247,27 @@ impl Compiler<'_> {
         path: &Key,
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
-        if e.has_edc() {
-            // XTCE deprecates it here: it doesn't say where the value goes.
+        if let Some(edc) = e.edc() {
+            // XTCE 1.3 deprecates it here. Where a parity's bits are XTCE's
+            // documents contradict (contradictory 14); where a CRC's,
+            // checksum's or XOR's value goes and what it covers, nothing
+            // says (undefined 63).
+            let parity = edc
+                .items
+                .iter()
+                .any(|i| matches!(i, x::ErrorDetectCorrectChoice::Parity(_)));
+            let why = if parity {
+                "a Parity, whose bits XTCE's documents number differently, \
+                 and which XTCE 1.3 deprecates here (contradictory 14)"
+            } else {
+                "a CRC, checksum or XOR, for which XTCE gives no place for \
+                 the value nor what it covers, and which XTCE 1.3 deprecates \
+                 here (undefined 63)"
+            };
             return unsupported(format!(
-                "{where_}: ErrorDetectCorrect in a data encoding (deprecated; \
-                 give it in the container's BinaryEncoding)"
+                "{where_}: ErrorDetectCorrect in a data encoding, with {why}; \
+                 give it in the container's BinaryEncoding instead, as XTCE \
+                 1.3 says"
             ));
         }
         match e {
@@ -2252,34 +2286,62 @@ impl Compiler<'_> {
                          the manual): make it {MAX_INT_BITS} bits or fewer"
                     ));
                 }
-                if kind == "BCD" && bits % 8 != 0 {
-                    return unsupported(format!(
-                        "{where_}: BCD in {bits} bits, not whole bytes"
-                    ));
-                }
-                if kind == "packedBCD" && bits % 8 != 0 {
-                    // A digit in each nibble, two to a byte (tcs-xtce's
-                    // reading of undefined 11).
-                    return unsupported(format!(
-                        "{where_}: packedBCD in {bits} bits, not whole bytes \
-                         (two 4-bit digits to a byte)"
-                    ));
+                if matches!(kind, "BCD" | "packedBCD") && bits % 8 != 0 {
+                    // A digit in each byte, or in each nibble, two to a
+                    // byte (tcs-xtce's reading of undefined 11), which
+                    // says nothing of a size that isn't whole bytes.
+                    if bits % 4 != 0 {
+                        return unsupported(format!(
+                            "{where_}: {kind} in {bits} bits, which aren't \
+                             whole 4-bit groups, so no digit has a place in \
+                             its last {} bits; make it a multiple of 8 bits, \
+                             or of 4 with --resolve-open bcd-size:nibbles",
+                            bits % 4
+                        ));
+                    }
+                    if self.resolve.is("bcd-size", "reject") {
+                        let layout = if kind == "BCD" {
+                            "a digit in each byte"
+                        } else {
+                            "two 4-bit digits to a byte"
+                        };
+                        return crate::resolve::rejected_unsupported(
+                            "bcd-size",
+                            where_,
+                            &format!(
+                                "{kind} in {bits} bits, not whole bytes, \
+                                 which XTCE gives no layout for: tcs-xtce \
+                                 reads {kind} as {layout} (undefined 11)"
+                            ),
+                        );
+                    }
                 }
                 // Nothing says what a 1-bit signed value is (undefined
-                // 21); in two's complement it is 0 or -1.
-                let twos = kind == "twosComplement"
-                    && self.resolve.is("signed-one-bit", "twos");
+                // 21): in two's complement it is 0 or -1; by each
+                // encoding's own arithmetic, a sign-magnitude or ones'
+                // complement one is 0 either way (+0 and -0).
+                let one_bit = if kind == "twosComplement" {
+                    !self.resolve.is("signed-one-bit", "reject")
+                } else {
+                    self.resolve.is("signed-one-bit", "arithmetic")
+                };
                 if matches!(
                     kind,
                     "twosComplement" | "signMagnitude" | "onesComplement"
                 ) && bits < 2
-                    && !twos
+                    && !one_bit
                 {
+                    let how = if kind == "twosComplement" {
+                        "give --resolve-open signed-one-bit:twos or \
+                         signed-one-bit:arithmetic to hold 0 and -1"
+                    } else {
+                        "give --resolve-open signed-one-bit:arithmetic to \
+                         hold 0, as both of its bit patterns are (+0 and -0)"
+                    };
                     return unsupported(format!(
-                        "{where_}: 1-bit signed integer, which XTCE doesn't \
-                         define; make it 2 bits or more, or for two's \
-                         complement give --resolve-open signed-one-bit:twos \
-                         to hold 0 and -1"
+                        "{where_}: a 1-bit {kind} integer, which XTCE doesn't \
+                         define (undefined 21); make it 2 bits or more, or \
+                         {how}"
                     ));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
@@ -3299,6 +3361,48 @@ fn size_range_in_characters(
         ));
     }
     Ok((lo, hi))
+}
+
+/// Compiles a string type's restrictionPattern, as `--resolve-open
+/// restriction-pattern` says: XTCE gives neither its syntax nor whether
+/// it matches the whole string (undefined 18).
+///
+/// # Arguments
+///
+/// * `p`       - The restrictionPattern.
+/// * `resolve` - The resolutions.
+/// * `where_`  - What the type is, for messages.
+///
+/// # Returns
+///
+/// The automaton a value must match, as a whole.
+///
+/// # Errors
+///
+/// Invalid, under `restriction-pattern:reject`, the default, and for a
+/// pattern whose syntax is wrong; Unsupported, for one that uses what a
+/// string alarm's matchPattern may not, or is too large to compile.
+fn restriction_pattern(
+    p: &str,
+    resolve: &Resolutions,
+    where_: &str,
+) -> Result<crate::model::Dfa> {
+    if resolve.is("restriction-pattern", "reject") {
+        // Unsupported, as the restrictionPattern was before it had
+        // readings, so that --skip-unsupported still skips its uses.
+        return crate::resolve::rejected_unsupported(
+            "restriction-pattern",
+            where_,
+            &format!(
+                "a restrictionPattern, {}, which XTCE gives no syntax for, \
+                 nor says whether it matches the whole string or a part of \
+                 it (undefined 18)",
+                repr(p)
+            ),
+        );
+    }
+    let search = resolve.is("restriction-pattern", "search");
+    crate::regex::compile_restriction(p, search).map_err(|e| e.prefixed(where_))
 }
 
 /// Gives a binary encoding's transform algorithms the names their

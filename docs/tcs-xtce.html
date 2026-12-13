@@ -1848,7 +1848,9 @@ formats the message.</p>
 <tt class="docutils literal">ValidRange</tt> (or an argument's <tt class="docutils literal">ValidRangeSet</tt>; <a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>),
 or a binary value is too short, or a string has fewer or more
 characters than its <tt class="docutils literal">SizeRangeInCharacters</tt> allows (under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>)</td>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>), or doesn't match its
+<tt class="docutils literal">restrictionPattern</tt> (under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">restriction-pattern:whole</span></tt> or <tt class="docutils literal">search</tt>)</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidString</tt></td>
 <td>A string isn't valid in its character set, or contains its
@@ -2696,7 +2698,7 @@ set digest: 65a49b2e175af6ee41498f1a0b8dd37b (dt.xtce, pus.xtce, rover.xtce)
 set digest: the same for rover.xtce, dt.xtce, pus.xtce
 ...
 decode at 39: 14 bytes -&gt; Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-encode Hk{..., left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
+encode Hk{..., left_turns=1001, right_turns=0} -&gt; error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 </pre>
 <p>See the <a class="reference external" href="../examples/split-mission/index.html">split-mission README</a>
 for more.</p>
@@ -2948,8 +2950,11 @@ bounds.</dd>
 bit and byte order (see &quot;Bit and byte order&quot; below). Packed BCD has a
 decimal digit in every 4 bits; BCD has one in the low 4 bits of every
 byte, whose high 4 bits are zero. Both are unsigned, their size must be
-whole bytes, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other
-bits.</p>
+whole bytes (or, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:nibbles</span></tt>, 4-bit
+groups: see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>), and decoding fails with
+<tt class="docutils literal">InvalidValue</tt> for any other bits. A 1-bit signed integer is
+refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> or
+<tt class="docutils literal">arithmetic</tt> is given (see <a class="reference internal" href="#reading-undefined-21">reading-undefined-21</a>).</p>
 <p>An integer of more than 64 bits, and at most 128 (see
 <a class="reference internal" href="#limitations">Limitations</a>), is a field of the type the field types table gives: a
 <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in Rust, and in C and C++ an integer of <a class="reference internal" href="#integers-of-more-than-64-bits">Integers
@@ -2964,7 +2969,9 @@ under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), 
 <tt class="docutils literal">OutOfRange</tt> if the encoding can't hold it. A double holds 53 bits
 exactly, so values past 2<sup>53</sup> lose their low bits: the demo's
 <tt class="docutils literal">WideReal</tt> has a float, a calibrated integer, a time and a packed BCD
-float of 72 to 96 bits.</p>
+float of 72 to 96 bits. A calibrated integer type of more than 64 bits
+is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">wide-calibration:double</span></tt> is given,
+which calibrates it in doubles too (see <a class="reference internal" href="#reading-undefined-22">reading-undefined-22</a>).</p>
 <p>An integer of more than 64 bits may be an operand of a
 <tt class="docutils literal">MathOperationCalibrator</tt> or an input of an algorithm, which take it
 as a double in the same way, and may have alarms: their ranges' bounds
@@ -3205,7 +3212,10 @@ UTF-8. In the demo, <tt class="docutils literal">Reply</tt> has <tt class="docut
 (<tt class="docutils literal">NoteSize</tt> bytes).</p>
 <p class="last">A <tt class="docutils literal">SizeRangeInCharacters</tt> is taken under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">size-range:characters</span></tt> only, as the least and most characters a
-value may have (see <a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).</p>
+value may have (see <a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>). A <tt class="docutils literal">restrictionPattern</tt> is
+taken under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-pattern:whole</span></tt> or
+<tt class="docutils literal">search</tt> only, as a regular expression the value must match (see
+<a class="reference internal" href="#reading-undefined-18">reading-undefined-18</a>).</p>
 </dd>
 <dt>Booleans</dt>
 <dd>An <tt class="docutils literal">IntegerDataEncoding</tt> (zero is false, anything else true), or a
@@ -4571,43 +4581,9 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <h3>Features where XTCE is undefined, incomplete or contradictory</h3>
 <dl class="docutils">
 <dt>Medium priority</dt>
-<dd><ul class="first last simple">
-<li>Locations from the container's end that XTCE leaves undefined
-(<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>): for an entry whose size only decoding it tells,
-such as a terminated string, whose start can't be found from its
-end; in an included container without a <tt class="docutils literal">SizeInBits</tt> whose
-entries' sizes vary, which has no end but its entries'; and in a
-packet whose size varies, for an entry that ordinary entries
-follow, as XTCE doesn't say where such a packet ends when it is
-encoded. Each is refused by default and has a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
-reading (<tt class="docutils literal"><span class="pre">end-self-sized</span></tt>, <tt class="docutils literal"><span class="pre">end-unsized-container</span></tt>,
-<tt class="docutils literal"><span class="pre">end-not-last</span></tt>). Weak evidence: the BogusSAT documents locate
-entries from the container's end.</li>
-<li>Locations from the next entry for an entry whose size only decoding
-it tells (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>), refused by default, with the
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading <tt class="docutils literal"><span class="pre">next-self-sized:after-previous</span></tt>.</li>
-<li>An absolute time as a <tt class="docutils literal">MathOperation</tt>'s operand (<a class="reference external" href="xtce-issues.html#undefined-56">undefined 56</a>),
-refused by default, with the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading
-<tt class="docutils literal"><span class="pre">time-operand:type-epoch</span></tt>.</li>
-</ul>
-</dd>
+<dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>An <tt class="docutils literal">xs:dateTime</tt> value for a time whose <tt class="docutils literal">ReferenceTime</tt> is an
-<tt class="docutils literal">OffsetFrom</tt>, whose seconds depend on the other time's value at
-run time; XTCE doesn't say how the two combine (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>).</li>
-<li>A string type's <tt class="docutils literal">restrictionPattern</tt> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>), and in a
-<tt class="docutils literal">StringAlarmList</tt>'s <tt class="docutils literal">matchPattern</tt>: backreferences, lookarounds
-and other assertions, POSIX and Unicode classes, a class inside a
-class, class operations, and flags other than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the
-start; XTCE doesn't say which regular expressions these are.</li>
-<li><tt class="docutils literal">ErrorDetectCorrect</tt> in a data encoding, which XTCE deprecates
-(<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>); give it in the container's
-<tt class="docutils literal">BinaryEncoding</tt>.</li>
-<li>BCD and packed BCD that aren't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</li>
-<li>An <tt class="docutils literal">IntegerDataEncoding</tt> of a 1-bit signed integer (<a class="reference external" href="xtce-issues.html#undefined-21">undefined
-21</a>), and a calibrated integer type wider than 64 bits, which the
-run-time codec doesn't run either (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</li>
 <li>A <tt class="docutils literal">FloatDataEncoding</tt> of a size tcs-xtce has no layout for in its
 format, such as the 16-bit <tt class="docutils literal">MILSTD_1750A</tt> that the schema calls a
 vendor's variation (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). Weak evidence: a 16-bit
@@ -5022,9 +4998,11 @@ check it when decoding.</p>
 <ol class="arabic simple" start="11">
 <li><p id="reading-undefined-11"><strong>BCD</strong> (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). tcs-xtce: <tt class="docutils literal">packedBCD</tt> has a digit in
 every 4 bits, two to a byte, and <tt class="docutils literal">BCD</tt> one in the low 4 bits of
-every byte, whose high 4 bits are zero. Both have a size in whole
-bytes and are unsigned, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for
-any other bits.</p>
+every byte, whose high 4 bits are zero. Both are unsigned, and
+decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits. A size that
+isn't whole bytes is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>);
+<tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits, packed BCD as <em>n</em>
+digits and BCD as a 4-bit digit first, then a digit in each byte.</p>
 </li>
 <li><p id="reading-undefined-12"><strong>What a string's size tag counts, and what its sizes include</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>). tcs-xtce: a tag counts bytes, and the tag and the
@@ -5054,7 +5032,10 @@ documentation and never applied, so a time is the seconds from its
 reference. The epochs are <tt class="docutils literal">TAI</tt>, 1958-01-01T00:00:00 TAI, counting
 seconds of TAI; <tt class="docutils literal">GPS</tt>, 1980-01-06T00:00:00 UTC, counting seconds of
 GPS time; and <tt class="docutils literal">J2000</tt>, 2000-01-01T12:00:00 TT, counting seconds of
-TT (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>).</p>
+TT (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>). An <tt class="docutils literal">xs:dateTime</tt> value of a time whose
+reference is an <tt class="docutils literal">OffsetFrom</tt> is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">offset-from-value:reject</span></tt>, its only resolution), as its seconds
+depend on the other time's value at run time.</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
 tcs-xtce refuses it.</p>
@@ -5071,7 +5052,13 @@ and a plain number, which is neither form (see Criteria under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-18"><strong>The regular expressions of string types</strong> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>).
-tcs-xtce refuses <tt class="docutils literal">restrictionPattern</tt>.</p>
+tcs-xtce rejects <tt class="docutils literal">restrictionPattern</tt> by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">restriction-pattern:reject</span></tt>). <tt class="docutils literal"><span class="pre">restriction-pattern:whole</span></tt> reads it
+in the syntax of string alarms (see <a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>), matching
+the whole string, and <tt class="docutils literal"><span class="pre">restriction-pattern:search</span></tt> the same,
+matching anywhere in it; under either, decoding and encoding refuse a
+value that doesn't match with <tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt>
+that doesn't is refused.</p>
 </li>
 <li><p id="reading-undefined-19"><strong>Numbers and times held as text</strong> (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). tcs-xtce
 refuses a number held as text, keeps a time held as text as its text,
@@ -5083,11 +5070,16 @@ gives a value in two the label listed first.</p>
 </li>
 <li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> takes a two's complement one
-as 0 or -1.</p>
+as 0 or -1, and <tt class="docutils literal"><span class="pre">signed-one-bit:arithmetic</span></tt> takes each encoding's
+arithmetic: two's complement as 0 or -1, and sign-magnitude and ones'
+complement as 0 for either bit, encoding 0 as a 0 bit.</p>
 </li>
 <li><p id="reading-undefined-22"><strong>The precision of calibration</strong> (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>). tcs-xtce
-calibrates in 64-bit floating point, and refuses a calibrated integer
-type wider than 64 bits. Nothing says how exact an elementary function
+calibrates in 64-bit floating point, and rejects a calibrated integer
+type wider than 64 bits (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">wide-calibration:reject</span></tt>);
+<tt class="docutils literal"><span class="pre">wide-calibration:double</span></tt> calibrates one in 64-bit floating point
+all the same, rounds the result as <tt class="docutils literal">rounding</tt> says, and refuses a
+value outside the type's range with <tt class="docutils literal">OutOfRange</tt>. Nothing says how exact an elementary function
 must be -- a power (<tt class="docutils literal">^</tt>, <tt class="docutils literal">y^x</tt>, and a <tt class="docutils literal">PolynomialCalibrator</tt> term
 of any exponent but 0 and 1), a logarithm (<tt class="docutils literal">ln</tt>, <tt class="docutils literal">log</tt>, <tt class="docutils literal">e^x</tt>),
 a trigonometric or a hyperbolic function -- and libraries differ in
@@ -5166,6 +5158,12 @@ one whose count comes from a value that the packet's restriction
 criteria or argument assignments fix at a value other than its
 <tt class="docutils literal">initialValue</tt>, or that two packets sharing the array would fit
 differently.</p>
+</li>
+<li><p id="reading-undefined-63"><strong>A CRC, checksum or XOR in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#undefined-63">undefined 63</a>).
+tcs-xtce refuses it as unsupported, as nothing says which bits it
+covers or where its value is, and XTCE 1.3 deprecates the element
+there; give it in the container's <tt class="docutils literal">BinaryEncoding</tt>. It has no
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 </ol>
 </div>
@@ -5414,8 +5412,11 @@ that loops is refused, naming each link. One naming a
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="40">
 <li><p id="reading-undefined-40"><strong>The regular expressions of string alarms</strong> (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>).
-tcs-xtce: Python's syntax, without backreferences or lookarounds,
-matching the whole string.</p>
+tcs-xtce: Python's syntax, matching the whole string, without
+backreferences, lookarounds and other assertions, POSIX and Unicode
+classes, a class inside a class, class operations, and flags other
+than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start, which are rejected, naming what was found
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
 </li>
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
 most severe level any of them gives.</p>
@@ -5796,7 +5797,10 @@ all four encodings.</p>
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
 </li>
 <li><p id="reading-contradictory-14"><tt class="docutils literal">ErrorDetectCorrect</tt> <strong>in a data encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-14">contradictory 14</a>).
-tcs-xtce refuses it; give it in the container's <tt class="docutils literal">BinaryEncoding</tt>.</p>
+tcs-xtce refuses a <tt class="docutils literal">Parity</tt> there as unsupported, as the documents
+place its bits differently, and XTCE 1.3 deprecates the element
+there; give it in the container's <tt class="docutils literal">BinaryEncoding</tt>. A CRC,
+checksum or XOR there is refused too (see <a class="reference internal" href="#reading-undefined-63">reading-undefined-63</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="36">
@@ -6834,6 +6838,13 @@ field's low bits, with zeros above them (<a class="reference external" href="xtc
 bit would give; 1-bit sign-magnitude and ones' complement integers
 are still refused, as each would hold only 0.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">arithmetic</tt></td>
+<td>Each encoding's own arithmetic: two's complement holds 0 or -1, as
+under <tt class="docutils literal">twos</tt>; sign-magnitude and ones' complement read either bit
+as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
+with <tt class="docutils literal">OutOfRange</tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-disabled</span></tt></td>
 <td><tt class="docutils literal">chosen</tt></td>
 <td>A disabled context alarm disables the parameter's alarm when its
@@ -7118,6 +7129,68 @@ parameter (see <a class="reference internal" href="#reading-undefined-69">readin
 <td>A reference whose path uses a SpaceSystem's alias as a step is
 rejected, as XTCE doesn't say whether a step may be one
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">offset-from-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">xs:dateTime</tt> value, such as an <tt class="docutils literal">initialValue</tt>, of a time
+whose <tt class="docutils literal">ReferenceTime</tt> is an <tt class="docutils literal">OffsetFrom</tt> is refused as
+unsupported, as XTCE doesn't say how it combines with the other
+time's value, known only at run time (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). It is the
+only resolution for now.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">restriction-pattern</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string type's <tt class="docutils literal">restrictionPattern</tt> is refused as unsupported,
+so that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, as
+XTCE gives it no syntax and doesn't say whether it matches the
+whole string (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">whole</tt></td>
+<td>It is a regular expression of the syntax string alarms' are read
+with (see <a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>), and must match the whole
+string: decoding and encoding refuse a value that doesn't with
+<tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt> that doesn't is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">search</tt></td>
+<td>The same, but a match anywhere in the string is enough, as with
+Python's <tt class="docutils literal">re.search</tt>: <tt class="docutils literal">^</tt> anchors it at the start, and <tt class="docutils literal">$</tt> at
+the end or before a newline that ends the string.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-pattern</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string alarm's <tt class="docutils literal">matchPattern</tt> that uses what the syntax read
+for it doesn't have -- backreferences, lookarounds and other
+assertions, POSIX and Unicode classes, a class inside a class,
+class operations, and flags other than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start -- is
+refused as unsupported, naming what was found, as XTCE doesn't say
+which regular expressions these are (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>). It is the
+only resolution for now.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">bcd-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>BCD and packed BCD whose size isn't whole bytes are refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">nibbles</tt></td>
+<td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, and BCD whole
+bytes, a digit in each, after one 4-bit group, first (most
+significant), holding a digit of its own. A size that isn't a
+multiple of 4 is still refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">wide-calibration</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A calibrated integer type wider than 64 bits is refused as
+unsupported, as calibration is in 64-bit floating point, which
+can't hold all its values (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">double</tt></td>
+<td>It is calibrated in 64-bit floating point all the same, and the
+result rounded as <tt class="docutils literal">rounding</tt> says; decoding and encoding refuse
+a value outside the type's range with <tt class="docutils literal">OutOfRange</tt>.</td>
 </tr>
 </tbody>
 </table>

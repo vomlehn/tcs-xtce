@@ -102,6 +102,24 @@ impl Error {
         }
     }
 
+    /// Puts what an error is about before its message.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What it is about, such as `type /Sat/S`.
+    ///
+    /// # Returns
+    ///
+    /// The error, of the same kind, its message `where_: message`.
+    pub fn prefixed(self, where_: &str) -> Self {
+        let text = |m: &Reason| Reason::from(format!("{where_}: {m}"));
+        match self {
+            Error::Unsupported(m) => Error::Unsupported(text(&m)),
+            Error::Invalid(m) => Error::Invalid(text(&m)),
+            Error::Cycle(m) => Error::Cycle(format!("{where_}: {m}")),
+        }
+    }
+
     /// Gives the name of the Python exception the error is.
     ///
     /// # Returns
@@ -1433,6 +1451,10 @@ pub struct VType {
     /// its SizeRangeInCharacters under `--resolve-open
     /// size-range:characters`; `i64::MAX` where it gives no most.
     pub chars: Option<(i64, i64)>,
+    /// The automaton a string's value must match, from its
+    /// restrictionPattern under `--resolve-open restriction-pattern:whole`
+    /// or `restriction-pattern:search`.
+    pub pattern: Option<Arc<Dfa>>,
     /// Whether it is an absolute time, whose value is seconds since its
     /// reference time. Not in the dump: `doc` already says so.
     pub absolute_time: bool,
@@ -1457,7 +1479,8 @@ value_record!(
         valid,
         origin,
         initial,
-        chars
+        chars,
+        pattern
     ]
 );
 
@@ -1493,6 +1516,7 @@ impl VType {
             origin: None,
             initial: None,
             chars: None,
+            pattern: None,
             absolute_time: false,
         }
     }
@@ -4024,6 +4048,11 @@ pub struct Mission {
     /// `departure:implementation`, which the generated code's header
     /// names.
     pub match_named: Vec<String>,
+    /// The automata of the restrictionPatterns of the strings the
+    /// generated code holds, each once, in the order first used: the
+    /// generated code names each by its place here. Not in the dump: each
+    /// type's `pattern` is.
+    pub patterns: Vec<Arc<Dfa>>,
     /// The BlockMetaCommands, in document order.
     pub blocks: Vec<Block>,
     /// The names MetaCommandRefs give meta-commands, as `(name, key)`:

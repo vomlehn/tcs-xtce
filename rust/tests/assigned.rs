@@ -238,3 +238,113 @@ fn a_string_has_the_characters_its_size_range_allows() {
         );
     }
 }
+
+#[test]
+fn a_string_matches_its_restriction_pattern() {
+    // restriction-pattern:whole: two capital letters and a digit, the
+    // whole string.
+    let p = SetTag { tag: "AB1".into() };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, call_sign_packet("AB1"));
+    assert_eq!(SetTag::decode(&bytes).unwrap(), p);
+    // A part that matches isn't enough, nor is a lower-case letter.
+    for s in ["ab1", "AB12", "xAB1", "A1"] {
+        let p = SetTag { tag: s.into() };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{s}"
+        );
+        assert!(
+            matches!(
+                SetTag::decode(&call_sign_packet(s)),
+                Err(PacketError::OutOfRange { .. })
+            ),
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn one_bit_signed_integers_follow_their_encodings_arithmetic() {
+    // signed-one-bit:arithmetic: two's complement holds 0 or -1;
+    // sign-magnitude and ones' complement hold 0 in either bit.
+    let p = SetBits {
+        twos: -1,
+        sign_mag: 0,
+        ones_comp: 0,
+        spare: 0,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0x80]);
+    // Both 1 bits are -0, which is 0, and 0 is written as a 0 bit.
+    let q = SetBits::decode(&[0xe0]).unwrap();
+    assert_eq!(q, p);
+    assert_eq!(q.to_bytes().unwrap(), [0x80]);
+    assert_eq!(SetBits::decode(&[0x00]).unwrap().twos, 0);
+    for (sign_mag, ones_comp) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        let p = SetBits {
+            twos: 0,
+            sign_mag,
+            ones_comp,
+            spare: 0,
+        };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{sign_mag} {ones_comp}"
+        );
+    }
+    let p = SetBits {
+        twos: 1,
+        sign_mag: 0,
+        ones_comp: 0,
+        spare: 0,
+    };
+    assert!(matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })));
+}
+
+#[test]
+fn bcd_of_12_bits_holds_4_bit_digits() {
+    // bcd-size:nibbles: BCD's 4-bit digit comes first, then its byte;
+    // packed BCD has three 4-bit digits.
+    let p = SetDigits {
+        unpacked: 17,
+        packed: 345,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [0x10, 0x73, 0x45]);
+    assert_eq!(SetDigits::decode(&bytes).unwrap(), p);
+    for (unpacked, packed) in [(100, 0), (0, 1000)] {
+        let p = SetDigits { unpacked, packed };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{unpacked} {packed}"
+        );
+    }
+    // A byte's high bits must be zero, and each digit at most 9.
+    for bad in [[0x1a, 0x73, 0x45], [0xa0, 0x73, 0x45], [0x10, 0x7a, 0x45]] {
+        assert!(
+            matches!(
+                SetDigits::decode(&bad),
+                Err(PacketError::InvalidValue { .. })
+            ),
+            "{bad:x?}"
+        );
+    }
+}
+
+#[test]
+fn a_calibrated_integer_of_128_bits_is_calibrated_in_doubles() {
+    // wide-calibration:double: the value is 2^40 times the raw 96 bits.
+    let p = SetScaled { value_: 1 << 100 };
+    let bytes = p.to_bytes().unwrap();
+    let mut want = [0u8; 12];
+    want[4] = 0x10;
+    assert_eq!(bytes, want);
+    assert_eq!(SetScaled::decode(&bytes).unwrap(), p);
+    // A raw value of 2^95 is 2^135, which 128 bits can't hold.
+    let mut big = [0u8; 12];
+    big[0] = 0x80;
+    assert!(matches!(
+        SetScaled::decode(&big),
+        Err(PacketError::OutOfRange { .. })
+    ));
+}

@@ -1374,8 +1374,8 @@ pub fn scalar_initial(
 }
 
 /// Checks a string initialValue, its escapes read, against its type: it
-/// must fit its field, and have as many characters as the type's
-/// SizeRangeInCharacters allows.
+/// must fit its field, have as many characters as the type's
+/// SizeRangeInCharacters allows, and match its restrictionPattern.
 ///
 /// # Arguments
 ///
@@ -1389,7 +1389,8 @@ pub fn scalar_initial(
 ///
 /// # Errors
 ///
-/// Invalid, if it doesn't fit or has too few or too many characters.
+/// Invalid, if it doesn't fit, has too few or too many characters, or
+/// doesn't match the pattern.
 pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
@@ -1415,6 +1416,22 @@ pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
                 if n == 1 { "" } else { "s" },
                 chars_text(lo, hi),
                 vt.key
+            ));
+        }
+    }
+    if let Some(d) = &vt.pattern {
+        if !crate::packet::dfa_accepts(
+            &d.starts,
+            &d.trans,
+            &d.accept,
+            s.as_bytes(),
+        ) {
+            return invalid(format!(
+                "{here}: value {} doesn't match type {}'s restrictionPattern \
+                 {}: give one that matches it",
+                repr(s),
+                vt.key,
+                repr(&d.pattern)
             ));
         }
     }
@@ -1693,8 +1710,9 @@ fn fraction(f: &str) -> f64 {
 /// # Errors
 ///
 /// Unsupported, if the value is an xs:dateTime, but the time has no Epoch
-/// it can be counted from, or its epoch is TAI, GPS or J2000 and it has
-/// no time zone or is outside what the leap-second table covers.
+/// it can be counted from, its ReferenceTime is an OffsetFrom (the issue
+/// `offset-from-value`), or its epoch is TAI, GPS or J2000 and it has no
+/// time zone or is outside what the leap-second table covers.
 fn time_literal(
     vt: &VType,
     s: &str,
@@ -1728,6 +1746,23 @@ fn time_literal(
     let Some((at, at_frac, zoned)) = date_time_seconds(s, true) else {
         return Ok(None);
     };
+    if let Some(other) = r.strip_prefix("after ") {
+        // Its seconds count from another time's value, which only run
+        // time gives, and XTCE doesn't say how a date and time combines
+        // with it (undefined 15).
+        return crate::resolve::rejected_unsupported(
+            "offset-from-value",
+            where_,
+            &format!(
+                "value {} is a date and time, but type {}'s ReferenceTime is \
+                 an OffsetFrom {other}, whose value only run time gives, and \
+                 XTCE doesn't say how the two combine (undefined 15); give \
+                 the type an Epoch instead, or leave the value out",
+                repr(text),
+                vt.key
+            ),
+        );
+    }
     let epoch = r.strip_prefix("since epoch ").unwrap_or("");
     let start = match epoch {
         "UNIX" => (0, "", true),

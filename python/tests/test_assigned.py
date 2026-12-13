@@ -109,6 +109,77 @@ class AssignedTest(unittest.TestCase):
                 asg.SetCallSign.decode(packet(s))
             self.assertEqual(e.exception.kind, "OutOfRange")
 
+    def test_a_string_matches_its_restriction_pattern(self):
+        def packet(s):
+            """Gives a tag as its packet holds it.
+
+            Args:
+                s: The tag.
+
+            Returns:
+                A 32-bit length, then the UTF-8.
+            """
+            b = s.encode()
+            return len(b).to_bytes(4, "big") + b
+
+        # restriction-pattern:whole: two capital letters and a digit, the
+        # whole string.
+        p = asg.SetTag(tag="AB1")
+        self.assertEqual(p.to_bytes(), packet("AB1"))
+        self.assertEqual(asg.SetTag.decode(packet("AB1")), p)
+        # A part that matches isn't enough, nor is a lower-case letter.
+        for s in ["ab1", "AB12", "xAB1", "A1"]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetTag(tag=s).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+            with self.assertRaises(PacketError) as e:
+                asg.SetTag.decode(packet(s))
+            self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_one_bit_signed_integers_follow_their_encodings_arithmetic(self):
+        # signed-one-bit:arithmetic: two's complement holds 0 or -1;
+        # sign-magnitude and ones' complement hold 0 in either bit.
+        p = asg.SetBits(twos=-1, sign_mag=0, ones_comp=0, spare=0)
+        self.assertEqual(p.to_bytes(), bytes([0x80]))
+        # Both 1 bits are -0, which is 0, and 0 is written as a 0 bit.
+        q = asg.SetBits.decode(bytes([0xE0]))
+        self.assertEqual(q, p)
+        self.assertEqual(q.to_bytes(), bytes([0x80]))
+        self.assertEqual(asg.SetBits.decode(bytes([0])).twos, 0)
+        for twos, sign_mag, ones_comp in [(0, -1, 0), (0, 1, 0), (0, 0, -1),
+                                          (0, 0, 1), (1, 0, 0)]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetBits(twos=twos, sign_mag=sign_mag,
+                            ones_comp=ones_comp).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_bcd_of_12_bits_holds_4_bit_digits(self):
+        # bcd-size:nibbles: BCD's 4-bit digit comes first, then its byte;
+        # packed BCD has three 4-bit digits.
+        p = asg.SetDigits(unpacked=17, packed=345)
+        self.assertEqual(p.to_bytes(), bytes([0x10, 0x73, 0x45]))
+        self.assertEqual(asg.SetDigits.decode(bytes([0x10, 0x73, 0x45])), p)
+        for unpacked, packed in [(100, 0), (0, 1000)]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetDigits(unpacked=unpacked, packed=packed).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+        # A byte's high bits must be zero, and each digit at most 9.
+        for bad in [[0x1A, 0x73, 0x45], [0xA0, 0x73, 0x45], [0x10, 0x7A, 0x45]]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetDigits.decode(bytes(bad))
+            self.assertEqual(e.exception.kind, "InvalidValue")
+
+    def test_a_calibrated_integer_of_128_bits_is_calibrated_in_doubles(self):
+        # wide-calibration:double: the value is 2^40 times the raw 96 bits.
+        p = asg.SetScaled(value_=1 << 100)
+        want = bytes([0, 0, 0, 0, 0x10] + [0] * 7)
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetScaled.decode(want), p)
+        # A raw value of 2^95 is 2^135, which 128 bits can't hold.
+        with self.assertRaises(PacketError) as e:
+            asg.SetScaled.decode(bytes([0x80] + [0] * 11))
+        self.assertEqual(e.exception.kind, "OutOfRange")
+
     def test_binary_data_of_size_minus_one_is_the_rest_of_the_packet(self):
         p = asg.SetRest(head=9, rest=bytes([1, 2, 3]))
         data = p.to_bytes()

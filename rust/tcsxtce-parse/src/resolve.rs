@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 61] = [
+pub const ISSUES: [Issue; 66] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -139,7 +139,9 @@ pub const ISSUES: [Issue; 61] = [
     issue("enum-order", &["reject", "first-value"], &[]),
     issue("alarm-nesting", &["most-severe", "reject"], &[]),
     issue("check-size", &["low-bits", "reject"], &[]),
-    issue("signed-one-bit", &["reject", "twos"], &[]),
+    // A 1-bit signed integer (undefined 21): refused, a two's complement
+    // one as 0 or -1, or each encoding's own arithmetic.
+    issue("signed-one-bit", &["reject", "twos", "arithmetic"], &[]),
     issue("alarm-disabled", &["chosen", "reached", "reject"], &[]),
     issue("negative-size", &["reject", "yamcs"], &[]),
     issue("enum-overlap", &["reject", "first"], &[]),
@@ -223,6 +225,21 @@ pub const ISSUES: [Issue; 61] = [
     // than its name (undefined 70), which XTCE doesn't say a path may
     // use: refused.
     issue("system-alias-path", &["reject"], &[]),
+    // An xs:dateTime value of a time whose ReferenceTime is an OffsetFrom
+    // (undefined 15): refused, the only reading so far.
+    issue("offset-from-value", &["reject"], &[]),
+    // A string type's restrictionPattern (undefined 18): refused, or the
+    // string alarms' pattern syntax matching the whole string or a part.
+    issue("restriction-pattern", &["reject", "whole", "search"], &[]),
+    // A string alarm's matchPattern outside the syntax tcs-xtce reads
+    // (undefined 40): refused, the only reading so far.
+    issue("alarm-pattern", &["reject"], &[]),
+    // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
+    // or a size of 4-bit groups, each holding a digit.
+    issue("bcd-size", &["reject", "nibbles"], &[]),
+    // A calibrated integer type of more than 64 bits (undefined 22):
+    // refused, or calibrated in doubles and rounded to the type.
+    issue("wide-calibration", &["reject", "double"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -331,6 +348,44 @@ fn invalid(text: String) -> Error {
     Error::Invalid(format!("--resolve-open: {text}").into())
 }
 
+/// Words the refusal of an issue's `reject` resolution.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why the readings differ on it.
+///
+/// # Returns
+///
+/// The message, naming the issue and its other resolutions.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+fn rejection(tag: &str, where_: &str, what: &str) -> String {
+    let is = &ISSUES[Resolutions::index(tag)];
+    let others: Vec<&str> = is
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject")
+        .collect();
+    let instead = match others.len() {
+        0 => String::new(),
+        1 => format!(", or give {tag} its other resolution, {}", others[0]),
+        _ => format!(
+            ", or give {tag} one of its other resolutions, {}",
+            others.join(", ")
+        ),
+    };
+    format!(
+        "{where_}: {what}. XTCE leaves how to read this open, and \
+         --resolve-open {tag}:reject rejects it: change the \
+         document{instead}"
+    )
+}
+
 /// Rejects a document, as an issue's `reject` resolution does, where
 /// the issue's readings would give it different results.
 ///
@@ -352,29 +407,37 @@ fn invalid(text: String) -> Error {
 ///
 /// If the issue is unknown.
 pub fn rejected<T>(tag: &str, where_: &str, what: &str) -> Result<T, Error> {
-    let is = &ISSUES[Resolutions::index(tag)];
-    let others: Vec<&str> = is
-        .resolutions
-        .iter()
-        .copied()
-        .filter(|r| *r != "reject")
-        .collect();
-    let instead = match others.len() {
-        0 => String::new(),
-        1 => format!(", or give {tag} its other resolution, {}", others[0]),
-        _ => format!(
-            ", or give {tag} one of its other resolutions, {}",
-            others.join(", ")
-        ),
-    };
-    Err(Error::Invalid(
-        format!(
-            "{where_}: {what}. XTCE leaves how to read this open, and \
-             --resolve-open {tag}:reject rejects it: change the \
-             document{instead}"
-        )
-        .into(),
-    ))
+    Err(Error::Invalid(rejection(tag, where_, what).into()))
+}
+
+/// Refuses a construct as unsupported, as an issue's `reject` resolution
+/// does where tcs-xtce refused the construct as unsupported before the
+/// issue had a name, so that `--skip-unsupported` still leaves out what
+/// uses it.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why the readings differ on it.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and its other resolutions.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected_unsupported<T>(
+    tag: &str,
+    where_: &str,
+    what: &str,
+) -> Result<T, Error> {
+    crate::model::unsupported(rejection(tag, where_, what))
 }
 
 /// How each issue XTCE leaves open is resolved.

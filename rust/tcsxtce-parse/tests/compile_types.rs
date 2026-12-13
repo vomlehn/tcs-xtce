@@ -607,14 +607,18 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 
 #[test]
 fn a_restriction_pattern_is_refused() {
-    // It makes other strings invalid, which the codecs don't check.
+    // By default (restriction-pattern:reject), as XTCE gives it no
+    // syntax; --skip-unsupported skips what uses it.
     let text = one_param(&sized_string(r#" restrictionPattern="^A""#, ""), "S");
-    let why = "type /Sat/S: its restrictionPattern is not supported";
+    let why = "type /Sat/S: a restrictionPattern, '^A', which XTCE gives \
+               no syntax for";
     refused(&text, why, "restrictionPattern");
     let m = compile_skipping(&text);
     assert!(m.nodes.is_empty());
     assert!(
-        m.skipped.contains(&format!("/Sat/P: {why}")),
+        m.skipped
+            .iter()
+            .any(|s| s.starts_with(&format!("/Sat/P: {why}"))),
         "{:?}",
         m.skipped
     );

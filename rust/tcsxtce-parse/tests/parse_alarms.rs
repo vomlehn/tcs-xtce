@@ -685,7 +685,7 @@ fn patterns_with_bad_syntax_fail_whatever_the_options() {
 #[test]
 fn patterns_using_what_is_not_supported_are_refused() {
     let text = pattern_mission(r"(a)\1");
-    let why = "backreferences are not supported";
+    let why = "it has a backreference, but XTCE doesn't say which";
     let e = unsupported(&text);
     assert!(e.contains(why), "{e}");
     let m = compile_skipping(&text);

@@ -2276,7 +2276,8 @@ pub fn int_role(vt: &VType) -> IntRole {
 pub enum IntWidth {
     /// In 64 bits.
     Narrow,
-    /// An integer or enumeration value of more than 64 bits.
+    /// An uncalibrated integer or an enumeration value of more than 64
+    /// bits.
     Wide,
     /// A boolean in an encoding of more than 64 bits.
     WideFlag,
@@ -2296,7 +2297,10 @@ pub enum IntWidth {
 ///
 /// How.
 pub fn int_width(vt: &VType, e: &IntEnc) -> IntWidth {
-    if vt.wide() {
+    // A calibrated integer, of any width, is read through a double
+    // (`--resolve-open wide-calibration:double` for one of more than 64
+    // bits).
+    if vt.wide() && int_role(vt) != IntRole::Rounded {
         IntWidth::Wide
     } else if e.bits <= 64 {
         IntWidth::Narrow
@@ -2314,10 +2318,35 @@ pub enum Refusal {
     Unlisted,
     /// A value outside its type's valid ranges: OutOfRange.
     OutOfRange,
-    /// A string with fewer characters (Unicode code points) than the
-    /// first, or more than the second, which its SizeRangeInCharacters
-    /// allows under `--resolve-open size-range:characters`: OutOfRange.
-    Chars(i64, i64),
+    /// A string with fewer or more characters (Unicode code points) than
+    /// its SizeRangeInCharacters allows under `--resolve-open
+    /// size-range:characters`, or that doesn't match its
+    /// restrictionPattern under `--resolve-open restriction-pattern`:
+    /// OutOfRange.
+    Text {
+        /// The least and most characters, `i64::MAX` for no most, if the
+        /// type limits them.
+        chars: Option<(i64, i64)>,
+        /// The place of the pattern's automaton in the mission's
+        /// `patterns`, if the type has one.
+        pattern: Option<usize>,
+    },
+}
+
+/// Names the automaton of a string's restrictionPattern, as the generated
+/// code holds each in a constant of its own.
+///
+/// # Arguments
+///
+/// * `prefix` - What the names start with in the language, such as
+///              `PATTERN`.
+/// * `i`      - The automaton's place in the mission's `patterns`.
+///
+/// # Returns
+///
+/// The constant's name.
+pub fn pattern_name(prefix: &str, i: usize) -> String {
+    format!("{prefix}{i}")
 }
 
 /// Builds the test that a count of characters is outside a
@@ -2350,8 +2379,8 @@ pub fn chars_outside(n: &str, lo: i64, hi: i64, or: &str) -> Option<String> {
 /// given; an integer or float outside its valid ranges, which
 /// encoding always refuses and decoding refuses unless `--resolve-open
 /// valid-range:accept` was given; and a string with fewer or more
-/// characters than its SizeRangeInCharacters allows, which decoding and
-/// encoding both refuse.
+/// characters than its SizeRangeInCharacters allows, or that doesn't
+/// match its restrictionPattern, which decoding and encoding both refuse.
 ///
 /// # Arguments
 ///
@@ -2367,7 +2396,19 @@ pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
         return checks_labels(mission).then_some(Refusal::Unlisted);
     }
     if vt.kind == "string" {
-        return vt.chars.map(|(lo, hi)| Refusal::Chars(lo, hi));
+        let pattern = vt.pattern.as_ref().map(|p| {
+            mission
+                .patterns
+                .iter()
+                .position(|q| Arc::ptr_eq(q, p))
+                .expect("a pattern the mission lists")
+        });
+        return (vt.chars.is_some() || pattern.is_some()).then_some(
+            Refusal::Text {
+                chars: vt.chars,
+                pattern,
+            },
+        );
     }
     let ranged =
         !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");

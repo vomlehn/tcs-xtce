@@ -368,9 +368,9 @@ fn bcd() {
     let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="BCD""#, u));
     assert_eq!(value_range(&vt), (Int::from(0), Int::from(99)));
     for (size, kind, why) in [
-        ("12", "BCD", "not whole bytes"),
-        ("10", "packedBCD", "not whole bytes"),
-        ("12", "packedBCD", "not whole bytes"),
+        ("12", "BCD", "bcd-size:reject rejects it"),
+        ("10", "packedBCD", "aren't whole 4-bit groups"),
+        ("12", "packedBCD", "bcd-size:reject rejects it"),
     ] {
         let attrs = format!(r#"sizeInBits="{size}" encoding="{kind}""#);
         let got = unsupported(&typed(&int_type(&attrs, ""), "T"));
@@ -1007,18 +1007,34 @@ fn error_detection_rejected() {
 
 #[test]
 fn deprecated_in_a_data_encoding() {
-    let text = typed(
-        r#"<IntegerParameterType name="T"><IntegerDataEncoding>
-        <ErrorDetectCorrect><Parity type="Odd"/>
-        </ErrorDetectCorrect></IntegerDataEncoding>
-        </IntegerParameterType>"#,
-        "T",
-    );
-    let got = unsupported(&text);
-    assert!(
-        got.contains("ErrorDetectCorrect in a data encoding (deprecated"),
-        "{got}"
-    );
+    // A parity, whose bits XTCE's documents number differently
+    // (contradictory 14), and a CRC, checksum or XOR, for which XTCE gives
+    // no place or coverage (undefined 63): each refused, naming its issue.
+    for (edc, why) in [
+        (r#"<Parity type="Odd"/>"#, "contradictory 14"),
+        (
+            r#"<CRC width="8"><Polynomial>07</Polynomial></CRC>"#,
+            "undefined 63",
+        ),
+        (r#"<Checksum name="fletcher16"/>"#, "undefined 63"),
+        (r#"<XOR/>"#, "undefined 63"),
+    ] {
+        let text = typed(
+            &format!(
+                r#"<IntegerParameterType name="T"><IntegerDataEncoding>
+                <ErrorDetectCorrect>{edc}</ErrorDetectCorrect>
+                </IntegerDataEncoding></IntegerParameterType>"#
+            ),
+            "T",
+        );
+        let got = unsupported(&text);
+        assert!(
+            got.contains("ErrorDetectCorrect in a data encoding"),
+            "{got}"
+        );
+        assert!(got.contains(why), "{edc}: {got}");
+        assert!(got.contains("container's BinaryEncoding"), "{got}");
+    }
 }
 
 // --- TimeTests ----------------------------------------------------------
