@@ -4,7 +4,7 @@ They are generated with ``--resolve-open included-assignment:fixed``:
 every copy of an included container that an argument assignment fixes is
 written by the codec, and has no field; and with ``negative-size:yamcs``,
 which reads binary data of size -1 as Yamcs does; and with the other
-resolutions the Makefile lists, each tested here.
+resolutions tests/mission/demo-assigned.options lists, each tested here.
 """
 
 import dataclasses

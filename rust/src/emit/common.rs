@@ -889,6 +889,44 @@ pub fn size_args(d: &DynSize) -> String {
     )
 }
 
+/// Writes the value a DynSize's size comes from, with the
+/// LinearAdjustment still to apply to it, in every language: the value
+/// itself, or, when another value gives an array dimension's
+/// StartingIndex, the EndingIndex's adjusted value less the
+/// StartingIndex's, adjusted no further.
+///
+/// # Arguments
+///
+/// * `d`     - The DynSize.
+/// * `x`     - The expression for the value it uses, as a double.
+/// * `minus` - Gives the expression, as a double, for the value the
+///             DynSize of its StartingIndex uses.
+///
+/// # Returns
+///
+/// The expression, and the slope and intercept still to apply.
+pub fn size_span(
+    d: &DynSize,
+    x: String,
+    minus: impl FnOnce(&DynSize) -> String,
+) -> (String, f64, f64) {
+    match &d.minus {
+        Some(m) => (
+            format!(
+                "({} * {x} + {} - ({} * {} + {}))",
+                flt(d.slope),
+                flt(d.intercept),
+                flt(m.slope),
+                minus(m),
+                flt(m.intercept)
+            ),
+            1.0,
+            0.0,
+        ),
+        None => (x, d.slope, d.intercept),
+    }
+}
+
 /// Pairs each node of a packet's inheritance chain below the root with
 /// its restriction criteria.
 ///

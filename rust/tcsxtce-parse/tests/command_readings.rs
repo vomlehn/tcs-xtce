@@ -9,63 +9,7 @@
 
 mod xtce;
 
-use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Mission, Resolutions};
-use xtce::{assert_rejected, mission, resolved, U8_ARG};
-
-/// Reads a mission into the run-time codec with resolutions, which must
-/// leave nothing unsupported.
-///
-/// # Arguments
-///
-/// * `text`  - The document.
-/// * `flags` - The `--resolve-open` values, separated by commas.
-///
-/// # Returns
-///
-/// The mission.
-///
-/// # Panics
-///
-/// If it can't be read, or has something the codec can't run.
-fn runtime(text: &str, flags: &str) -> Mission {
-    let resolve =
-        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty())).unwrap();
-    let m = Mission::read_from_with([text.as_bytes()], &resolve)
-        .unwrap_or_else(|e| panic!("{flags}: {e}"));
-    assert_eq!(m.unsupported(), Vec::<String>::new());
-    m
-}
-
-/// Decodes a command with the run-time codec and encodes what it decoded
-/// again.
-///
-/// # Arguments
-///
-/// * `m`    - The mission.
-/// * `path` - The meta-command's path.
-/// * `data` - The command.
-///
-/// # Returns
-///
-/// The command encoded again.
-///
-/// # Errors
-///
-/// What decoding or encoding says, as text.
-fn round_trip(m: &Mission, path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
-    let node = m.meta_command(m.top(), path).unwrap();
-    let mut scratch = m.scratch();
-    let got = m
-        .unpack(node, data, &mut scratch)
-        .map_err(|e| e.to_string())?;
-    let mut store = m.store();
-    store.commit(&scratch).unwrap();
-    let mut out = Buffer::with_capacity(64);
-    m.pack(got, &store, &mut out)
-        .map(|b| b.to_vec())
-        .map_err(|e| e.to_string())
-}
+use xtce::{assert_rejected, mission, resolved, round_trip, runtime, U8_ARG};
 
 /// Makes a document of commands, with the 8-bit argument type U8.
 ///
@@ -149,7 +93,7 @@ fn the_named_base_is_the_only_base() {
     let flags =
         "command-base-other:named,foreign-command-container:own-arguments";
     let m = runtime(&other_base(), flags);
-    assert_eq!(round_trip(&m, "/Sat/D", &[1, 2]).unwrap(), [1, 2]);
+    assert_eq!(round_trip(&m, "/Sat/D", true, &[1, 2]).unwrap(), [1, 2]);
     // Without own-arguments, Other's container is refused, as for a
     // meta-command without a BaseMetaCommand (undefined 73).
     let got = resolved(&other_base(), "command-base-other:named").unwrap_err();
@@ -170,7 +114,10 @@ fn an_included_container_with_another_base_is_read_alike() {
     let flags =
         "command-base-other:named,foreign-command-container:own-arguments";
     let m = runtime(&doc, flags);
-    assert_eq!(round_trip(&m, "/Sat/I", &[9, 1, 2]).unwrap(), [9, 1, 2]);
+    assert_eq!(
+        round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
+        [9, 1, 2]
+    );
     let got =
         resolved(&doc, "foreign-command-container:own-arguments").unwrap_err();
     assert!(
@@ -203,9 +150,12 @@ fn an_included_container_without_a_base_container_is_read_as_its_own() {
     // D's, whatever command-base said: under xtce, the default, D's
     // container is its own entries alone.
     let m = runtime(&unbased_included(), "");
-    assert_eq!(round_trip(&m, "/Sat/I", &[9, 1]).unwrap(), [9, 1]);
+    assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
     let m = runtime(&unbased_included(), "command-base:yamcs");
-    assert_eq!(round_trip(&m, "/Sat/I", &[9, 1, 2]).unwrap(), [9, 1, 2]);
+    assert_eq!(
+        round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
+        [9, 1, 2]
+    );
     assert_rejected(&unbased_included(), "command-base:reject");
 }
 
@@ -225,7 +175,10 @@ fn an_included_container_extending_another_commands_is_read_alike() {
     ));
     assert_rejected(&doc, "foreign-command-container:reject");
     let m = runtime(&doc, "foreign-command-container:own-arguments");
-    assert_eq!(round_trip(&m, "/Sat/I", &[9, 1, 2]).unwrap(), [9, 1, 2]);
+    assert_eq!(
+        round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
+        [9, 1, 2]
+    );
 }
 
 // --- L25b: NextContainer ---------------------------------------------------
@@ -427,8 +380,8 @@ fn checks_of_an_included_container_are_made() {
     );
     let m = runtime(&doc, "");
     let good = [7, 0x12, 0x12];
-    assert_eq!(round_trip(&m, "/Sat/C", &good).unwrap(), good);
-    let e = round_trip(&m, "/Sat/C", &[7, 0x12, 0x13]).unwrap_err();
+    assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
+    let e = round_trip(&m, "/Sat/C", true, &[7, 0x12, 0x13]).unwrap_err();
     assert!(e.contains("check"), "{e}");
 }
 
@@ -445,9 +398,9 @@ fn checks_of_a_container_included_on_a_condition_are_made_when_there() {
     );
     let m = runtime(&doc, "");
     let good = [1, 0x12, 0x12];
-    assert_eq!(round_trip(&m, "/Sat/C", &good).unwrap(), good);
-    assert!(round_trip(&m, "/Sat/C", &[1, 0x12, 0x13]).is_err());
-    assert_eq!(round_trip(&m, "/Sat/C", &[0]).unwrap(), [0]);
+    assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
+    assert!(round_trip(&m, "/Sat/C", true, &[1, 0x12, 0x13]).is_err());
+    assert_eq!(round_trip(&m, "/Sat/C", true, &[0]).unwrap(), [0]);
 }
 
 #[test]
@@ -470,8 +423,8 @@ fn checks_of_an_included_command_container_are_made() {
     )));
     let m = runtime(&doc, "");
     let good = [9, 0x21, 0x21];
-    assert_eq!(round_trip(&m, "/Sat/I", &good).unwrap(), good);
-    assert!(round_trip(&m, "/Sat/I", &[9, 0x21, 0x20]).is_err());
+    assert_eq!(round_trip(&m, "/Sat/I", true, &good).unwrap(), good);
+    assert!(round_trip(&m, "/Sat/I", true, &[9, 0x21, 0x20]).is_err());
 }
 
 #[test]
@@ -490,6 +443,6 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
     assert_rejected(&doc, "repeated-check:reject");
     let m = runtime(&doc, "repeated-check:each-copy");
     let good = [2, 1, 1, 0x12, 0x12];
-    assert_eq!(round_trip(&m, "/Sat/C", &good).unwrap(), good);
-    assert!(round_trip(&m, "/Sat/C", &[2, 1, 1, 0x12, 0x13]).is_err());
+    assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
+    assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());
 }

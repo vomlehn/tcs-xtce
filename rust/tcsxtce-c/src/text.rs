@@ -9,6 +9,27 @@ use tcsxtce::flat::text::{self, Text};
 use crate::algorithm::xtce_pk_alarm;
 use crate::error::Name;
 
+/// Copies text and a terminating NUL into a caller's buffer, if it fits.
+///
+/// # Arguments
+///
+/// * `text` - The text.
+/// * `out`  - The buffer.
+///
+/// # Returns
+///
+/// The text's length, without the NUL. If `out` can't hold the text and
+/// its NUL, it gets an empty string, if it has room for one.
+pub(crate) fn copy_text(text: &[u8], out: &mut [u8]) -> usize {
+    if out.len() > text.len() {
+        out[..text.len()].copy_from_slice(text);
+        out[text.len()] = 0;
+    } else if let Some(first) = out.first_mut() {
+        *first = 0;
+    }
+    text.len()
+}
+
 /// Accumulates text into a buffer, cutting short what does not fit but
 /// counting it in `len`, like snprintf.
 ///

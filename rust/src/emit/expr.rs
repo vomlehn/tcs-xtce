@@ -11,7 +11,9 @@ use tcsxtce_parse::model::{
     Spline, TailSeek, Term,
 };
 
-use super::common::{flt, math_value, poly_rounds_correctly, Lang, Ref};
+use super::common::{
+    flt, math_value, poly_rounds_correctly, size_span, Lang, Ref,
+};
 
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
@@ -714,23 +716,8 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// the other dimensions and its factor; it fails with BadSize when a
     /// size isn't one its DynSize allows.
     fn size(&self, d: &DynSize, r: Ref<'_>, f: &str) -> String {
-        let v = self.size_value(d, r);
-        let (v, slope, intercept) = match &d.minus {
-            // The EndingIndex's adjusted value less the StartingIndex's.
-            Some(m) => (
-                format!(
-                    "({} * {v} + {} - ({} * {} + {}))",
-                    flt(d.slope),
-                    flt(d.intercept),
-                    flt(m.slope),
-                    self.size_value(m, r),
-                    flt(m.intercept)
-                ),
-                1.0,
-                0.0,
-            ),
-            None => (v, d.slope, d.intercept),
-        };
+        let (v, slope, intercept) =
+            size_span(d, self.size_value(d, r), |m| self.size_value(m, r));
         let mut n = self.fallible(self.call(
             "dynamic_size",
             &[

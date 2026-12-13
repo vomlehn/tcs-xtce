@@ -1628,58 +1628,91 @@ impl<'a> Compiler<'a> {
     /// warning.
     pub(super) fn import_commands(&mut self) -> Result<()> {
         for key in self.mc_refs.keys().to_vec() {
-            let mut chain = vec![key.clone()];
-            let mut cur = key.clone();
-            let target = loop {
-                let (path, r, at) = self.mc_refs.get(&cur).unwrap().clone();
-                let has = |k: &[String]| {
-                    self.mcs.contains(k)
-                        || self.mc_refs.contains(k)
-                        || self.blocks.contains(k)
-                };
-                let next = self
-                    .resolve(r, &path, &has, "meta-command")
-                    .map_err(|e| self.locate(e, &cur, at))?;
-                if self.mc_refs.contains(&next) {
-                    if chain.contains(&next) {
-                        chain.push(next);
-                        let links: Vec<String> =
-                            chain.iter().map(|k| qname(k)).collect();
-                        return Err(self.cycle(
-                            &key,
-                            at,
-                            &format!(
-                                "MetaCommandRef loop: {}",
-                                links.join(" names ")
-                            ),
-                        ));
-                    }
-                    chain.push(next.clone());
-                    cur = next;
-                } else if self.mcs.contains(&next) {
-                    break Some(next);
-                } else {
-                    let m = format!(
-                        "{}the MetaCommandRef {} in SpaceSystem {} names the \
-                         BlockMetaCommand {}: importing a block is not \
-                         implemented",
-                        self.place(&cur, at),
-                        repr(r),
-                        qname(&path),
-                        qname(&next)
-                    );
-                    if !self.skip_unsupported {
-                        return unsupported(m);
-                    }
-                    self.warn(format!("{m}; it is left out"));
-                    break None;
-                }
+            let has = |k: &[String]| {
+                self.mcs.contains(k)
+                    || self.mc_refs.contains(k)
+                    || self.blocks.contains(k)
             };
-            if let Some(t) = target {
-                self.mc_imports.insert(key, t);
+            let (last, next) = self.follow_refs(
+                &self.mc_refs,
+                &key,
+                &has,
+                "meta-command",
+                "MetaCommandRef",
+            )?;
+            if self.mcs.contains(&next) {
+                self.mc_imports.insert(key, next);
+                continue;
             }
+            let (path, r, at) = self.mc_refs.get(&last).unwrap().clone();
+            let m = format!(
+                "{}the MetaCommandRef {} in SpaceSystem {} names the \
+                 BlockMetaCommand {}: importing a block is not implemented",
+                self.place(&last, at),
+                repr(r),
+                qname(&path),
+                qname(&next)
+            );
+            if !self.skip_unsupported {
+                return unsupported(m);
+            }
+            self.warn(format!("{m}; it is left out"));
         }
         Ok(())
+    }
+
+    /// Follows a chain of references, each the name another gives, from
+    /// one to the first name that isn't another reference of the chain.
+    ///
+    /// # Arguments
+    ///
+    /// * `refs`    - The references, by the key each gives a name: its
+    ///               SpaceSystem's key, the reference as written, and
+    ///               where it is.
+    /// * `start`   - The key of the first reference.
+    /// * `has`     - Says whether a key names one of what they name, or
+    ///               another reference.
+    /// * `what`    - What they name, for error messages.
+    /// * `element` - The references' element, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The key of the last reference of the chain, and of what it names.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, naming each link, if the chain is a loop, at the reference
+    /// that closes it; as [`Compiler::resolve`], if one names nothing.
+    fn follow_refs(
+        &self,
+        refs: &Table<(Key, &'a str, Pos)>,
+        start: &Key,
+        has: &dyn Fn(&[String]) -> bool,
+        what: &str,
+        element: &str,
+    ) -> Result<(Key, Key)> {
+        let mut chain = vec![start.clone()];
+        loop {
+            let cur = chain.last().unwrap();
+            let (path, r, at) = refs.get(cur).unwrap().clone();
+            let next = self
+                .resolve(r, &path, has, what)
+                .map_err(|e| self.locate(e, &path, at))?;
+            if !refs.contains(&next) {
+                return Ok((cur.clone(), next));
+            }
+            if chain.contains(&next) {
+                chain.push(next);
+                let links: Vec<String> =
+                    chain.iter().map(|k| qname(k)).collect();
+                return Err(self.cycle(
+                    &path,
+                    at,
+                    &format!("{element} loop: {}", links.join(" names ")),
+                ));
+            }
+            chain.push(next);
+        }
     }
 
     /// Reads each ParameterRef of a ParameterSet, which XTCE says
@@ -1765,35 +1798,19 @@ impl<'a> Compiler<'a> {
             }
             named.insert(key, (path.clone(), r.parameter_ref.as_str(), r.at));
         }
-        for key in named.keys().to_vec() {
-            let mut chain = vec![key.clone()];
-            let mut cur = key.clone();
-            let target = loop {
-                let (path, r, at) = named.get(&cur).unwrap().clone();
-                let has =
-                    |k: &[String]| self.params.contains(k) || named.contains(k);
-                let next = self
-                    .resolve(r, &path, &has, "parameter")
-                    .map_err(|e| self.locate(e, &path, at))?;
-                if !named.contains(&next) {
-                    break next;
-                }
-                if chain.contains(&next) {
-                    chain.push(next);
-                    let links: Vec<String> =
-                        chain.iter().map(|k| qname(k)).collect();
-                    return Err(self.cycle(
-                        &path,
-                        at,
-                        &format!(
-                            "ParameterRef loop: {}",
-                            links.join(" names ")
-                        ),
-                    ));
-                }
-                chain.push(next.clone());
-                cur = next;
-            };
+        let has = |k: &[String]| self.params.contains(k) || named.contains(k);
+        let mut imports = Vec::new();
+        for key in named.keys() {
+            let (_, target) = self.follow_refs(
+                &named,
+                key,
+                &has,
+                "parameter",
+                "ParameterRef",
+            )?;
+            imports.push((key.clone(), target));
+        }
+        for (key, target) in imports {
             self.param_imports.insert(key, target);
         }
         Ok(())

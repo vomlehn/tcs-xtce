@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copies of an included container that an argument assignment fixes,
      for the code generated with the resolution included-assignment:fixed
-     (see the Makefile): SetLimits includes Limits'
+     (see demo-assigned.options): SetLimits includes Limits'
      container plainly and when Both is true, SetMany repeats it.
      SetSamples repeats Samples' container, whose assignment fixes Len,
      the count of Values and the bytes of Blob, so that both have a fixed

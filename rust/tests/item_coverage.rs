@@ -1,20 +1,10 @@
 //! Checks that the missions whose generated code the tests compare across
-//! languages (tests/mission's demo, and demo-assigned with
-//! included-assignment:fixed, overlap:runtime-error, negative-size:yamcs,
-//! size-range:characters, restriction-pattern:whole,
-//! signed-one-bit:arithmetic, bcd-size:nibbles, wide-calibration:double,
-//! float-size:green-book, number-text:xsd, lsb-partial:groups,
-//! little-endian:spp, time-scale-order:after-transform, size-value:whole,
-//! size-absent:runtime-error, check-field:raw, indirect-boolean:string,
-//! absent-compare:false, compare-whole:json-equal, order-kinds:natural,
-//! check-criteria:computed, inherited-size:shared,
-//! repeated-check:each-copy, foreign-command-container:own-arguments,
-//! command-base-other:named and segmented-check:first-segment, and the
-//! departures aggregate-array:yamcs and member-reference:yamcs, as the
-//! Makefile generates it) hold every kind of codec item the generators
-//! write, and each way the generators handle one: so that a change to how
-//! the generators walk the items can't go unseen because no generated test
-//! mission has the item it breaks.
+//! languages (tests/mission's demo, and demo-assigned with the options
+//! tests/mission/demo-assigned.options gives, as the Makefile generates
+//! it) hold every kind of codec item the generators write, and each way
+//! the generators handle one: so that a change to how the generators walk
+//! the items can't go unseen because no generated test mission has the
+//! item it breaks.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -187,38 +177,7 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
     let demo = read("tests/mission/demo.xtce");
     note_mission(&compile_with(&[&demo], &Options::default()), &mut seen);
     let assigned = read("tests/mission/demo-assigned.xtce");
-    let fixed = Options {
-        resolve: vec![
-            "included-assignment:fixed",
-            "overlap:runtime-error",
-            "negative-size:yamcs",
-            "size-range:characters",
-            "restriction-pattern:whole",
-            "signed-one-bit:arithmetic",
-            "bcd-size:nibbles",
-            "wide-calibration:double",
-            "float-size:green-book",
-            "number-text:xsd",
-            "lsb-partial:groups",
-            "little-endian:spp",
-            "time-scale-order:after-transform",
-            "size-value:whole",
-            "size-absent:runtime-error",
-            "check-field:raw",
-            "indirect-boolean:string",
-            "absent-compare:false",
-            "compare-whole:json-equal",
-            "order-kinds:natural",
-            "check-criteria:computed",
-            "inherited-size:shared",
-            "repeated-check:each-copy",
-            "foreign-command-container:own-arguments",
-            "command-base-other:named",
-            "segmented-check:first-segment",
-        ],
-        matching: vec!["aggregate-array:yamcs", "member-reference:yamcs"],
-        ..Options::default()
-    };
+    let fixed = Options::demo_assigned();
     note_mission(&compile_with(&[&assigned], &fixed), &mut seen);
     let missing: Vec<&&str> =
         WANTED.iter().filter(|w| !seen.contains(**w)).collect();

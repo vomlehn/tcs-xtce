@@ -81,6 +81,11 @@ pub fn container_transform(
     }
 }
 
+/// The ErrorDetectCorrect of a container whose checks cover another
+/// that includes or repeats it: the container's BinaryEncoding, the key
+/// of the SpaceSystem it is in, and its qualified name.
+type Covering<'a> = (Bin<'a>, Key, String);
+
 /// Says whether a container's BinaryEncoding has transform algorithms.
 ///
 /// # Arguments
@@ -779,72 +784,17 @@ impl<'a> Compiler<'a> {
         let chain = self.include_chain(&ckey, stack, where_, false)?;
         // The bases whose ErrorDetectCorrect checks cover the container
         // from its start, as a base's cover a packet extending it.
-        let mut covering: Vec<(Bin<'a>, Key, String)> = Vec::new();
-        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
-            let mut st = stack.to_vec();
-            st.push(kkey.clone());
-            let kbe = kc.binary_encoding.as_ref();
-            let base = i + 1 < chain.len();
-            if base && has_transform(kbe) {
-                // A base's own entries are transformed, as in a packet
-                // extending it; its checks are in its transform.
-                let mk = self.next_id();
-                let own_start = scope.len();
-                let mut own = vec![Item::Mark(Mark { id: mk })];
-                own.extend(self.tm_items(
-                    kc,
-                    kp,
-                    &st,
-                    mk,
-                    scope,
-                    conditional,
-                )?);
-                let outer = scope[..own_start].to_vec();
-                inner.extend(self.wrap_transform(
-                    kbe,
-                    own,
-                    mk,
-                    where_,
-                    kp,
-                    &qname(kkey),
-                    Some((&outer, None)),
-                )?);
-            } else {
-                inner.extend(self.tm_items(
-                    kc,
-                    kp,
-                    &st,
-                    m,
-                    scope,
-                    conditional,
-                )?);
-                if base && !edc_items(kbe).is_empty() {
-                    covering.push((kbe, kp.clone(), qname(kkey)));
-                }
-            }
-            if let Some(rc) = kc
-                .base_container
-                .as_ref()
-                .and_then(|b| b.restriction_criteria.as_ref())
-            {
-                let terms = self.match_(
-                    CritRef::restriction(rc),
-                    kp,
-                    scope,
-                    where_,
-                    None,
-                )?;
-                let text: Vec<String> =
-                    terms.iter().map(|t| t.text(&self.recs)).collect();
-                inner.push(Item::Require(Require {
-                    criteria: terms,
-                    container: qname(kkey),
-                    text: text.join(" and "),
-                    fixes: false,
-                    late: false,
-                }));
-            }
-        }
+        let (items, covering) = self.chain_items(
+            &chain,
+            stack,
+            m,
+            scope,
+            where_,
+            conditional,
+            false,
+            false,
+        )?;
+        inner.extend(items);
         let be = inc.binary_encoding.as_ref();
         let (sbe, spath) = self.sized(&ckey);
         let pad = self.size_pad(sbe, &inner, m, where_, scope, &spath)?;
@@ -884,6 +834,136 @@ impl<'a> Compiler<'a> {
         )?;
         out.extend(got);
         Ok(out)
+    }
+
+    /// Compiles the entries of a container included once or repeated,
+    /// through its bases: each base's entries, then its own. A base with
+    /// transform algorithms has its own entries transformed, as in a
+    /// packet extending it, and its checks in its transform; each base's
+    /// RestrictionCriteria must hold, asserted in a command.
+    ///
+    /// # Arguments
+    ///
+    /// * `chain`       - The container's chain, as
+    ///                   [`Compiler::include_chain`] gives it.
+    /// * `stack`       - The keys of the containers being compiled.
+    /// * `m`           - The id of the Mark at the container's start.
+    /// * `scope`       - The values read so far; grows.
+    /// * `where_`      - What it is, for error messages.
+    /// * `conditional` - Whether it is inside an IncludeCondition.
+    /// * `tc`          - Whether it is one a command may include, whose
+    ///                   bases may have no checks or transform algorithms.
+    /// * `cover_last`  - Whether the container's own checks, when it has
+    ///                   no transform algorithms, cover it with its
+    ///                   bases', rather than being made by its caller.
+    ///
+    /// # Returns
+    ///
+    /// The items, and the ErrorDetectCorrect of each container of the
+    /// chain whose checks cover the container: its BinaryEncoding, the key
+    /// of its SpaceSystem and its qualified name.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a command's base with checks or transform
+    /// algorithms (undefined 81); otherwise as [`Compiler::tm_items`] and
+    /// [`Compiler::match_`].
+    #[allow(clippy::too_many_arguments)]
+    fn chain_items(
+        &mut self,
+        chain: &[(Key, &'a x::SequenceContainerType, Key)],
+        stack: &[Key],
+        m: i64,
+        scope: &mut Vec<Shared<Local>>,
+        where_: &str,
+        conditional: bool,
+        tc: bool,
+        cover_last: bool,
+    ) -> Result<(Vec<Item>, Vec<Covering<'a>>)> {
+        let mut items = Vec::new();
+        let mut covering: Vec<Covering<'a>> = Vec::new();
+        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
+            let kbe = kc.binary_encoding.as_ref();
+            let base = i + 1 < chain.len();
+            if tc && base && !edc_items(kbe).is_empty() {
+                return super::commands::base_check_transform(
+                    where_,
+                    &qname(kkey),
+                    "ErrorDetectCorrect",
+                );
+            }
+            if tc && base && has_transform(kbe) {
+                return super::commands::base_check_transform(
+                    where_,
+                    &qname(kkey),
+                    "transform algorithms",
+                );
+            }
+            let mut st = stack.to_vec();
+            st.push(kkey.clone());
+            if base && has_transform(kbe) {
+                // A base's own entries are transformed, as in a packet
+                // extending it; its checks are in its transform.
+                let mk = self.next_id();
+                let before = scope.len();
+                let mut own = vec![Item::Mark(Mark { id: mk })];
+                own.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    mk,
+                    scope,
+                    conditional,
+                )?);
+                let outer = scope[..before].to_vec();
+                items.extend(self.wrap_transform(
+                    kbe,
+                    own,
+                    mk,
+                    where_,
+                    kp,
+                    &qname(kkey),
+                    Some((&outer, None)),
+                )?);
+            } else {
+                items.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    m,
+                    scope,
+                    conditional,
+                )?);
+                if (base || cover_last)
+                    && !has_transform(kbe)
+                    && !edc_items(kbe).is_empty()
+                {
+                    covering.push((kbe, kp.clone(), qname(kkey)));
+                }
+            }
+            let Some(rc) = kc
+                .base_container
+                .as_ref()
+                .and_then(|b| b.restriction_criteria.as_ref())
+            else {
+                continue;
+            };
+            let terms =
+                self.match_(CritRef::restriction(rc), kp, scope, where_, None)?;
+            if tc {
+                items.extend(asserted(terms, qname(kkey), &self.recs));
+            } else {
+                let text = and_text(&terms, &self.recs);
+                items.push(Item::Require(Require {
+                    criteria: terms,
+                    container: qname(kkey),
+                    text,
+                    fixes: false,
+                    late: false,
+                }));
+            }
+        }
+        Ok((items, covering))
     }
 
     /// Compiles the ErrorDetectCorrect checks of a container included once,
@@ -2313,78 +2393,15 @@ impl<'a> Compiler<'a> {
         // A derived container's copy is its bases' entries, then its own,
         // and each base's RestrictionCriteria must hold of it, as for a
         // container included once.
-        let mut items = Vec::new();
         let chain = self.include_chain(ckey, stack, where_, tc)?;
         // The checks of the containers included in a copy, which cover
         // the copy's bytes, not the packet's.
         let pending = self.included_checks.len();
         // The ErrorDetectCorrect of each container of the chain whose
         // entries aren't transformed on their own, which covers the copy.
-        let mut covering: Vec<(Bin<'a>, Key, String)> = Vec::new();
-        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
-            let kbe = kc.binary_encoding.as_ref();
-            let base = i + 1 < chain.len();
-            if tc && base && !edc_items(kbe).is_empty() {
-                return super::commands::base_check_transform(
-                    &what,
-                    &qname(kkey),
-                    "ErrorDetectCorrect",
-                );
-            }
-            if tc && base && has_transform(kbe) {
-                return super::commands::base_check_transform(
-                    &what,
-                    &qname(kkey),
-                    "transform algorithms",
-                );
-            }
-            let mut st = stack.to_vec();
-            st.push(kkey.clone());
-            if base && has_transform(kbe) {
-                // A base's own entries are transformed, as in a packet;
-                // its checks are in its transform.
-                let mk = self.next_id();
-                let before = scope.len();
-                let mut own = vec![Item::Mark(Mark { id: mk })];
-                own.extend(self.tm_items(kc, kp, &st, mk, &mut scope, false)?);
-                let outer = scope[..before].to_vec();
-                items.extend(self.wrap_transform(
-                    kbe,
-                    own,
-                    mk,
-                    &what,
-                    kp,
-                    &qname(kkey),
-                    Some((&outer, None)),
-                )?);
-            } else {
-                items.extend(self.tm_items(kc, kp, &st, m, &mut scope, false)?);
-                if !has_transform(kbe) && !edc_items(kbe).is_empty() {
-                    covering.push((kbe, kp.clone(), qname(kkey)));
-                }
-            }
-            let Some(rc) = kc
-                .base_container
-                .as_ref()
-                .and_then(|b| b.restriction_criteria.as_ref())
-            else {
-                continue;
-            };
-            let terms =
-                self.match_(CritRef::restriction(rc), kp, &scope, &what, None)?;
-            if tc {
-                items.extend(asserted(terms, qname(kkey), &self.recs));
-            } else {
-                let text = and_text(&terms, &self.recs);
-                items.push(Item::Require(Require {
-                    criteria: terms,
-                    container: qname(kkey),
-                    text,
-                    fixes: false,
-                    late: false,
-                }));
-            }
-        }
+        let (mut items, mut covering) = self.chain_items(
+            &chain, stack, m, &mut scope, &what, false, tc, true,
+        )?;
         let be = inc.binary_encoding.as_ref();
         let transformed = has_transform(be);
         if transformed
@@ -2506,7 +2523,7 @@ impl<'a> Compiler<'a> {
     pub fn copy_checks(
         &mut self,
         items: &mut Vec<Item>,
-        covering: Vec<(Bin<'a>, Key, String)>,
+        covering: Vec<Covering<'a>>,
         inside: Vec<Included<'a>>,
         start: i64,
         scope: &[Shared<Local>],

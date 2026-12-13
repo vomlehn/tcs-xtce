@@ -140,33 +140,19 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # a little-endian integer of 70 bits; time-scale-order:after-transform, for
 # a transformed time with a scale and offset; size-value:whole, for a size
 # from a float; and size-absent:runtime-error, for a size from an argument
-# with an IncludeCondition. ASG_MATCH copies Yamcs's departures
-# aggregate-array:yamcs and member-reference:yamcs, for an aggregate
-# member that is an array counted by the member before it.
+# with an IncludeCondition; and more, each described in the mission. It
+# copies Yamcs's departures aggregate-array:yamcs and
+# member-reference:yamcs, for an aggregate member that is an array counted
+# by the member before it. The options are in ASG_OPTS, one to a line,
+# which the tests read too.
 ASG      := tests/mission/demo-assigned.xtce
-ASG_RES  := included-assignment:fixed,overlap:runtime-error
-ASG_RES  := $(ASG_RES),negative-size:yamcs,size-range:characters
-ASG_RES  := $(ASG_RES),restriction-pattern:whole
-ASG_RES  := $(ASG_RES),signed-one-bit:arithmetic,bcd-size:nibbles
-ASG_RES  := $(ASG_RES),wide-calibration:double,float-size:green-book
-ASG_RES  := $(ASG_RES),number-text:xsd,lsb-partial:groups,little-endian:spp
-ASG_RES  := $(ASG_RES),time-scale-order:after-transform,size-value:whole
-ASG_RES  := $(ASG_RES),size-absent:runtime-error
-ASG_RES  := $(ASG_RES),check-field:raw,indirect-boolean:string
-ASG_RES  := $(ASG_RES),absent-compare:false,compare-whole:json-equal
-ASG_RES  := $(ASG_RES),order-kinds:natural,check-criteria:computed
-ASG_RES  := $(ASG_RES),inherited-size:shared,repeated-check:each-copy
-ASG_RES  := $(ASG_RES),foreign-command-container:own-arguments
-ASG_RES  := $(ASG_RES),command-base-other:named
-ASG_RES  := $(ASG_RES),segmented-check:first-segment
-ASG_MATCH := aggregate-array:yamcs,member-reference:yamcs
-ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
-	--resolve-open $(ASG_RES) --match-implementation $(ASG_MATCH)
+ASG_OPTS := tests/mission/demo-assigned.options
+ASG_RES  := $(strip $(file <$(ASG_OPTS)))
+ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_RES)
 # The same, but reading a comparison with an absent value as
 # absent-compare:optional does, for the generated Rust to be run with it.
 ASG_ORES := $(subst absent-compare:false,absent-compare:optional,$(ASG_RES))
-ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
-	--resolve-open $(ASG_ORES) --match-implementation $(ASG_MATCH)
+ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_ORES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             rust/tests/mission/demo_assigned_optional.rs \
             cpp/tests/mission/demo_assigned.h \
@@ -274,7 +260,7 @@ $(PKT_GEN) &: $(MISSION) $(TCS_XTCE)
 	$(PKT) $(PKT_PY) --lang python
 	@touch $(PKT_GEN)
 
-$(ASG_GEN) &: $(ASG) $(TCS_XTCE)
+$(ASG_GEN) &: $(ASG) $(ASG_OPTS) $(TCS_XTCE)
 	$(ASG_PKT) rust/tests/mission/demo_assigned.rs --lang rust
 	$(ASG_OPT) rust/tests/mission/demo_assigned_optional.rs --lang rust
 	$(ASG_PKT) cpp/tests/mission/demo_assigned.h --lang c
