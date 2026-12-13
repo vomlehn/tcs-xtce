@@ -804,7 +804,8 @@ class GivenInputsTest(unittest.TestCase):
     def test_stream_algorithms_are_given_their_constants(self):
         # Veiled's bytes are XORed with its Unveil's mask, 0x0F; Unveiled
         # finds Clear's frames among them once Turn, given ones, inverts.
-        m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS)
         set_algorithms(m, [])
         lines = dict(line.split("#")[0].split()
                      for line in (MISSION

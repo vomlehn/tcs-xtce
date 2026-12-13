@@ -10,8 +10,8 @@
 //! largest size, are checked too.
 
 mod common;
-mod xtce;
 mod demo;
+mod xtce;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;

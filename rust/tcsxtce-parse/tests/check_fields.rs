@@ -311,7 +311,7 @@ fn a_wide_little_endian_checksum_field_is_read_back_after_packing() {
     // little-endian one overflowed, a panic in a debug build and 0 in a
     // release build, and the value replaced S's storage, made at setup as
     // a wide integer's.
-    let m = run_time(&wide_le_sum(), &[]);
+    let m = run_time(&wide_le_sum(), &[xtce::TCSXTCE_0]);
     // X is 0x5A01; S, the sum of its bytes, 0x5B, least significant
     // byte first.
     let p = [0x5A, 0x01, 0x5B, 0, 0, 0, 0, 0, 0, 0, 0];
