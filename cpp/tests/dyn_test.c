@@ -1444,6 +1444,153 @@ static void run_given(const char *dir)
 	xtce_dyn_mission_free(m);
 }
 
+/** The kind of U's value that peek was given, or -1 before it is. */
+static int peeked_kind = -1;
+
+/** The bytes of U's value that peek was given. */
+static uint8_t peeked[32];
+
+/** How many bytes of U's value peek was given. */
+static size_t peeked_len;
+
+/** Keeps the value of U it is given, its only input, and gives the
+ * checksum 7: Peek.
+ *
+ * @param ctx    Unused.
+ * @param in     The inputs: U.
+ * @param data   The packet.
+ * @param len    Its bytes.
+ * @param start  The first bit covered.
+ * @param end    The bit after the last.
+ * @return       7. */
+static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
+		     const uint8_t *data, size_t len, size_t start, size_t end)
+{
+	xtce_dyn_input at = xtce_dyn_input_at(0);
+	xtce_dyn_datum d;
+	uint8_t wide[32];
+	bool has = false;
+
+	(void)ctx;
+	(void)data;
+	(void)len;
+	(void)start;
+	(void)end;
+	if (xtce_dyn_input_get(in, &at, wide, sizeof wide, &d, &has).status
+		    == XTCE_DYN_STATUS_OK
+	    && has && d.len <= sizeof peeked) {
+		peeked_kind = (int)d.kind;
+		if (d.len != 0)
+			memcpy(peeked, d.bytes, d.len);
+		peeked_len = d.len;
+	}
+	return 7;
+}
+
+/** Says whether a datum is the wide integer 2^127 + 5: its bytes, least
+ * significant first, 05, fourteen zeros, 80, then zeros for its sign.
+ *
+ * @param kind   The datum's kind.
+ * @param bytes  Its bytes.
+ * @param len    How many.
+ * @return       Whether it is. */
+static int is_2_127_plus_5(int kind, const uint8_t *bytes, size_t len)
+{
+	size_t i;
+
+	if (kind != XTCE_DYN_KIND_BIG || len < 17 || bytes[0] != 5
+	    || bytes[15] != 0x80)
+		return 0;
+	for (i = 1; i < len; i++)
+		if (i != 15 && bytes[i] != 0)
+			return 0;
+	return 1;
+}
+
+/** Checks that a raw value of 2^127 or more, for U, a float halved from
+ * a 128-bit unsigned encoding, is packed as it is, is given whole to
+ * Peek, the custom algorithm of P's checksum S, while P is packed, and
+ * is given back after packing and after unpacking. */
+static void run_raw_u128(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"UT\" sizeInBits=\"64\">"
+		"<IntegerDataEncoding sizeInBits=\"128\"><DefaultCalibrator>"
+		"<PolynomialCalibrator>"
+		"<Term coefficient=\"0.5\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></FloatParameterType>"
+		"<IntegerParameterType name=\"ST\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"U\" parameterTypeRef=\"UT\"/>"
+		"<Parameter name=\"S\" parameterTypeRef=\"ST\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<BinaryEncoding><ErrorDetectCorrect>"
+		"<Checksum name=\"custom\" parameterRef=\"S\">"
+		"<InputAlgorithm name=\"Peek\"><InputSet>"
+		"<InputParameterInstanceRef parameterRef=\"U\""
+		" inputName=\"u\"/></InputSet></InputAlgorithm></Checksum>"
+		"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+		"<ParameterRefEntry parameterRef=\"U\"/>"
+		"<ParameterRefEntry parameterRef=\"S\"/></EntryList>"
+		"</SequenceContainer></ContainerSet></TelemetryMetaData>"
+		"</SpaceSystem>";
+	/* U's 16 bytes, 80, fourteen zeros, 05, most significant first,
+	 * then S's 7. */
+	static const uint8_t want[17] = {0x80, [15] = 5, [16] = 7};
+	/* 2^127 + 5, least significant byte first, with a zero for its
+	 * sign. */
+	static const uint8_t raw[17] = {5, [15] = 0x80};
+	xtce_bytes_ref docs[1], out;
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, got;
+	xtce_dyn_slot u;
+	xtce_dyn_datum d;
+	bool has = false;
+
+	docs[0] = XTCE_REF(doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "wide-calibration:double",
+					       &m, NULL),
+		NULL, "read the raw U mission"))
+		return;
+	ok(xtce_dyn_set_checksum_in(m, "Peek", peek, NULL, NULL, NULL, 0,
+				    NULL), m, "Peek");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL), m, "P");
+	ok(xtce_dyn_entry(m, p, "U", &u, NULL, 0, NULL), m, "U");
+	d = xtce_dyn_bytes_datum(XTCE_DYN_KIND_BIG, raw, sizeof raw);
+	ok(xtce_dyn_store_set_raw(m, store, u, &d), m, "set U's raw value");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack P")
+	      && out.len == sizeof want
+	      && memcmp(out.ptr, want, sizeof want) == 0,
+	      "U's raw value 2^127 + 5 packed as it is");
+	check(is_2_127_plus_5(peeked_kind, peeked, peeked_len),
+	      "Peek given U's raw value 2^127 + 5 whole");
+	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
+		 "get U's raw value")
+	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	      "U's raw value given back after packing");
+	ok(xtce_dyn_unpack(m, p, want, sizeof want, scratch, &got), m,
+	   "unpack P");
+	ok(xtce_dyn_commit(store, scratch), m, "commit P");
+	has = false;
+	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
+		 "get U's unpacked raw value")
+	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	      "U's raw value given back after unpacking");
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -2904,6 +3051,7 @@ int main(int argc, char **argv)
 	run_copies(m);
 	run_constants(m);
 	run_given(argv[1]);
+	run_raw_u128();
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

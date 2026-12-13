@@ -805,6 +805,45 @@ class GivenInputsTest(unittest.TestCase):
             frames = stream.push(bytes.fromhex(lines[name]))
             self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
+    def test_a_raw_value_of_2_127_or_more_is_given_whole(self):
+        # U, a float halved from a 128-bit unsigned encoding, has the raw
+        # value 2^127 + 5, which Peek is given while P is packed; S is
+        # Peek's checksum, 7.
+        doc = (
+            '<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+            'name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+            '<FloatParameterType name="UT" sizeInBits="64">'
+            '<IntegerDataEncoding sizeInBits="128"><DefaultCalibrator>'
+            '<PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>'
+            '</PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>'
+            f'</FloatParameterType>{U8}</ParameterTypeSet><ParameterSet>'
+            '<Parameter name="U" parameterTypeRef="UT"/><Parameter name="S" '
+            'parameterTypeRef="U8"/></ParameterSet><ContainerSet>'
+            '<SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>'
+            '<Checksum name="custom" parameterRef="S"><InputAlgorithm '
+            'name="Peek"><InputSet><InputParameterInstanceRef '
+            'parameterRef="U" inputName="u"/></InputSet></InputAlgorithm>'
+            '</Checksum></ErrorDetectCorrect></BinaryEncoding><EntryList>'
+            '<ParameterRefEntry parameterRef="U"/><ParameterRefEntry '
+            'parameterRef="S"/></EntryList></SequenceContainer></ContainerSet>'
+            '</TelemetryMetaData></SpaceSystem>').encode()
+        m = Mission([doc], resolve_open=["wide-calibration:double"])
+        seen = []
+        m.set_algorithm("Peek", lambda d, s, e, u: seen.append(u) or 7)
+        p = m.container(m.top, "/Sat/P")
+        u = m.entry(p, "U")
+        x = (1 << 127) + 5
+        store = m.store()
+        store.set_raw(u, x)
+        self.assertEqual(store.get_raw(u), x)
+        want = x.to_bytes(16, "big") + bytes([7])
+        self.assertEqual(m.pack(p, store), want)
+        self.assertEqual(seen, [x])
+        scratch, back = m.scratch(), m.store()
+        m.unpack(p, want, scratch)
+        back.commit(scratch)
+        self.assertEqual(back.get_raw(u), x)
+
 
 class RefusedExtensionsTest(unittest.TestCase):
     """AncillaryData kept for tcs-xtce, and Yamcs's extensions to XTCE,
