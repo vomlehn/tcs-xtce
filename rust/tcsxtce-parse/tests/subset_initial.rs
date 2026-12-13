@@ -99,8 +99,10 @@ const INDICES_CURRENT: &str =
 ///
 /// The text of the error, if the document doesn't compile.
 fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
-    let mut opts = Options::default();
-    opts.resolve = resolve.split(',').filter(|r| !r.is_empty()).collect();
+    let opts = Options {
+        resolve: resolve.split(',').filter(|r| !r.is_empty()).collect(),
+        ..Options::default()
+    };
     try_compile_with(&[text], &opts).map_err(|e| e.to_string())
 }
 
