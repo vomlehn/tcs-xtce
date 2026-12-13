@@ -58,8 +58,210 @@
      sends an aggregate whose member is an aggregate holding an array
      counted by a member of the outer aggregate, which Yamcs finds by
      searching the aggregates that enclose the array, innermost first.
+
+     Telemetry: Raw's checksum field RawSum is a signed byte holding the
+     XOR of RawData, which the resolution check-field:raw (also in the
+     Makefile) takes in its raw bits. Picked's IndirectParameterRefEntry
+     is chosen by the boolean PickSel, whose oneStringValue and
+     zeroStringValue name PickTemp and PickVolt, as the resolution
+     indirect-boolean:string reads them. Absent includes AbsLow when
+     AbsOpt, which may be absent, is below AbsRef, and AbsDiff when they
+     differ: the resolution absent-compare:false makes both false when
+     AbsOpt is absent. Whole includes WholeHit when the array WholeArr is
+     [1, 2] and WholeAggHit when the aggregate WholeAgg is {"Lo": 3,
+     "Hi": 4}, which the resolution compare-whole:json-equal compares
+     element by element. Ordered includes OrdText when OrdName is before
+     "M", OrdBits when OrdBlob is after 0102, OrdOn when OrdFlag is after
+     false, and OrdPair when OrdName is before OrdOther, in the order the
+     resolution order-kinds:natural gives them.
      -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="S8" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+      </IntegerParameterType>
+      <BooleanParameterType name="Pick" oneStringValue="PickTemp"
+          zeroStringValue="PickVolt">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+      <BooleanParameterType name="Flag">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+      <StringParameterType name="Char">
+        <StringDataEncoding>
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>8</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+      <BinaryParameterType name="Two">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <ArrayParameterType name="Pair" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+      <AggregateParameterType name="LoHi">
+        <MemberList>
+          <Member name="Lo" typeRef="U8"/>
+          <Member name="Hi" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="RawData" parameterTypeRef="U8"/>
+      <Parameter name="RawSum" parameterTypeRef="S8"/>
+      <Parameter name="PickSel" parameterTypeRef="Pick"/>
+      <Parameter name="PickTemp" parameterTypeRef="U8"/>
+      <Parameter name="PickVolt" parameterTypeRef="U16"/>
+      <Parameter name="AbsFlag" parameterTypeRef="U8"/>
+      <Parameter name="AbsOpt" parameterTypeRef="U8"/>
+      <Parameter name="AbsRef" parameterTypeRef="U8"/>
+      <Parameter name="AbsLow" parameterTypeRef="U8"/>
+      <Parameter name="AbsDiff" parameterTypeRef="U8"/>
+      <Parameter name="WholeArr" parameterTypeRef="Pair"/>
+      <Parameter name="WholeAgg" parameterTypeRef="LoHi"/>
+      <Parameter name="WholeHit" parameterTypeRef="U8"/>
+      <Parameter name="WholeAggHit" parameterTypeRef="U8"/>
+      <Parameter name="OrdName" parameterTypeRef="Char"/>
+      <Parameter name="OrdOther" parameterTypeRef="Char"/>
+      <Parameter name="OrdBlob" parameterTypeRef="Two"/>
+      <Parameter name="OrdFlag" parameterTypeRef="Flag"/>
+      <Parameter name="OrdText" parameterTypeRef="U8"/>
+      <Parameter name="OrdBits" parameterTypeRef="U8"/>
+      <Parameter name="OrdOn" parameterTypeRef="U8"/>
+      <Parameter name="OrdPair" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Raw">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <XOR parameterRef="RawSum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="RawData"/>
+          <ParameterRefEntry parameterRef="RawSum"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Picked">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PickSel"/>
+          <IndirectParameterRefEntry>
+            <ParameterInstance parameterRef="PickSel"/>
+          </IndirectParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Absent">
+        <EntryList>
+          <ParameterRefEntry parameterRef="AbsFlag"/>
+          <ParameterRefEntry parameterRef="AbsOpt">
+            <IncludeCondition>
+              <Comparison parameterRef="AbsFlag" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="AbsRef"/>
+          <ParameterRefEntry parameterRef="AbsLow">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="AbsOpt"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="AbsRef"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="AbsDiff">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="AbsOpt"/>
+                  <ComparisonOperator>!=</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="AbsRef"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Whole">
+        <EntryList>
+          <ParameterRefEntry parameterRef="WholeArr"/>
+          <ParameterRefEntry parameterRef="WholeAgg"/>
+          <ParameterRefEntry parameterRef="WholeHit">
+            <IncludeCondition>
+              <Comparison parameterRef="WholeArr" value="[1, 2]"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="WholeAggHit">
+            <IncludeCondition>
+              <Comparison parameterRef="WholeAgg"
+                  value='{"Lo": 3, "Hi": 4}'/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Ordered">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OrdName"/>
+          <ParameterRefEntry parameterRef="OrdOther"/>
+          <ParameterRefEntry parameterRef="OrdBlob"/>
+          <ParameterRefEntry parameterRef="OrdFlag"/>
+          <ParameterRefEntry parameterRef="OrdText">
+            <IncludeCondition>
+              <Comparison parameterRef="OrdName" comparisonOperator="&lt;"
+                  value="M"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="OrdBits">
+            <IncludeCondition>
+              <Comparison parameterRef="OrdBlob" comparisonOperator="&gt;"
+                  value="0102"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="OrdOn">
+            <IncludeCondition>
+              <Comparison parameterRef="OrdFlag" comparisonOperator="&gt;"
+                  value="false"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="OrdPair">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="OrdName"/>
+                  <ComparisonOperator>&lt;</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="OrdOther"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
   <CommandMetaData>
     <ArgumentTypeSet>
       <IntegerArgumentType name="U8" signed="false">

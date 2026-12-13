@@ -29,7 +29,7 @@ use super::common::{
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
     mask_hex, member_sources, monitor_summary, notes, num_str, outward,
     patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, region, rounding, scaled_time, seek_call,
+    raws_read, record_raws, region, resolved, rounding, scaled_time, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
     stream_fn, string_spec, terms_hooks, unscaled_time, validity_inputs,
     validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
@@ -1689,7 +1689,42 @@ impl Exprs for Cx<'_> {
             self.raw_at(lc, path, &place(lc))
         };
         let x = place(&c.local);
-        // A value a copy is fixed at is its literal, never absent.
+        // Whether a value may be absent: a value a copy is fixed at is its
+        // literal, never absent.
+        let present = |lc: &Shared<Local>| {
+            let p = place(lc);
+            (self.local(lc).optional && !is_literal(&p))
+                .then(|| format!("{p} is not None"))
+        };
+        if let Some(o) = c.other {
+            let (pa, pb) = (present(&c.local), present(&o));
+            let cond = self.condition(
+                c,
+                &at(&c.local, c.raw, &c.path),
+                Some(&at(&o, c.other_raw, &c.other_path)),
+            );
+            if pa.is_none() && pb.is_none() {
+                return cond;
+            }
+            // One that may be absent compares as --resolve-open
+            // absent-compare says: false, or as std::optional's do.
+            let both: Vec<&str> = [&pa, &pb]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            let both = both.join(" and ");
+            if resolved(self.m, "absent-compare:false") {
+                return format!("({both} and {cond})");
+            }
+            // Absent, False, is below present, True.
+            return format!(
+                "({cond} if {both} else ({}) {} ({}))",
+                pa.as_deref().unwrap_or("True"),
+                c.op,
+                pb.as_deref().unwrap_or("True")
+            );
+        }
         if self.local(&c.local).optional && !is_literal(&x) {
             // An absent value compares as std::optional's does: less than
             // any.

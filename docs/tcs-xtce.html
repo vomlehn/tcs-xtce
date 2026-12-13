@@ -2825,6 +2825,12 @@ field: encoding needs the size to lay out the data the check covers,
 and the data to compute the check the size would come from, a cycle.
 It is refused as unsupported, naming the field and the cycle; size the
 data from another value.</dd>
+<dt>Checks in raw bits least significant bit first</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, a checksum field whose bits
+are sent least significant bit first, or that is little-endian in part
+of a byte, is refused as unsupported: tcs-xtce writes a check into a
+field most significant bit first, in whole bytes when little-endian.
+XTCE sets no such limit.</dd>
 <dt>Counts from aggregate members (<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt>)</dt>
 <dd><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">member-reference:yamcs</span></tt> reads a count as
 Yamcs does, except in two places, where tcs-xtce also decodes and
@@ -3387,8 +3393,11 @@ and is ignored.) That field is not a field of the generated struct:
 encoding computes it once the packet is written, and decoding
 computes it and fails with
 <tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
-unsigned binary integer, big or little endian in whole bytes, and
-nothing may compare it or take a size from it. A value wider than its field (a 16-bit CRC in an 8-bit
+unsigned binary integer, big or little endian in whole bytes, or, with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, any value on an
+<tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
+the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may compare it or take a size from
+it. A value wider than its field (a 16-bit CRC in an 8-bit
 field, say) is unsupported, since XTCE doesn't say how it would fit;
 a wider field holds the value with zeros above it. A check digit
 (<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
@@ -3459,11 +3468,15 @@ take a <tt class="docutils literal">Comparison</tt>, a <tt class="docutils liter
 <tt class="docutils literal">BooleanExpression</tt>: a <tt class="docutils literal">Condition</tt>, or <tt class="docutils literal">ANDedConditions</tt> and
 <tt class="docutils literal">ORedConditions</tt> nested to any depth. Comparisons use the operators
 <tt class="docutils literal">== != &lt; &lt;= &gt; &gt;=</tt> on calibrated or raw values (only <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>
-for booleans, strings and binary), on values that are not arrays or
-aggregates. A <tt class="docutils literal">Condition</tt> may compare two values of the packet
-instead of a value and a constant: both of the same kind (integer,
-enumeration, float, boolean or string) and calibrated; a signed
-integer may be compared with an unsigned one, by value. In the demo,
+for booleans, strings and binary, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">order-kinds:natural</span></tt> orders them, <a class="reference external" href="xtce-issues.html#undefined-78">undefined 78</a>), on values that
+are not arrays or aggregates (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-whole:json-equal</span></tt>
+takes <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> on one, <a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>). A <tt class="docutils literal">Condition</tt> may
+compare two values of the packet instead of a value and a constant:
+both of the same kind (integer, enumeration, float, boolean, string or
+binary data), as a comparison of different kinds is refused
+(<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>); a signed integer may be compared with an unsigned
+one, by value. In the demo,
 <tt class="docutils literal">Gate</tt>'s <tt class="docutils literal">GateSpan</tt> is included when <tt class="docutils literal">GateLo &lt; GateHi</tt> or both
 are zero, <tt class="docutils literal">Open</tt>'s <tt class="docutils literal">Data</tt> is 2 bytes when its <tt class="docutils literal">Lo &lt; Hi</tt>, and
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpBelow</tt> is included when the signed <tt class="docutils literal">CmpNeg</tt> is
@@ -3484,8 +3497,9 @@ compares its raw integer, and <tt class="docutils literal">2</tt> is not <tt cla
 <tt class="docutils literal">xs:double</tt>, a string encoding a string, and a binary encoding an
 <tt class="docutils literal">xs:hexBinary</tt>.
 A boolean held as text compares its string, <tt class="docutils literal">oneStringValue</tt> or
-<tt class="docutils literal">zeroStringValue</tt> exactly, and only with <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>; any
-other string is refused as invalid. Two values compared raw must
+<tt class="docutils literal">zeroStringValue</tt> exactly, and only with <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>, unless
+<tt class="docutils literal"><span class="pre">order-kinds:natural</span></tt> orders it as a string; with <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt>,
+any other string is refused as invalid. Two values compared raw must
 have raw values of the same kind; a boolean held as text may be
 compared with another one, or with a string. The demo's
 <tt class="docutils literal">RawCompared</tt> includes <tt class="docutils literal">RawCountBig</tt> when <tt class="docutils literal">RawCount</tt>'s raw value
@@ -3568,8 +3582,9 @@ As with C++'s <tt class="docutils literal"><span class="pre">std::optional</span
 value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any constant, and not <tt class="docutils literal">==</tt>,
 <tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it. <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when
 <tt class="docutils literal">CmpOpt</tt> is present and 5, and <tt class="docutils literal">CmpNotFive</tt> otherwise. Values that
-may be absent can't be compared with another value of the packet or
-used by a calibrator. Only a plain <tt class="docutils literal">==</tt>
+may be absent can't be used by a calibrator, nor compared with another
+value of the packet unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare</span></tt> says how
+(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Only a plain <tt class="docutils literal">==</tt>
 comparison with a constant fixes a field's value, so derived packets
 chosen by other criteria keep those fields, and encoding checks them.</p>
 </dd>
@@ -3862,7 +3877,14 @@ labels, or an integer or string whose values, are aliases in that name
 space, as Yamcs reads it. Each parameter the value can name gives an
 optional field, present when the value names it. An enumeration
 label that names no parameter is an issue, since the value must name
-one (Element Description 4.3.4.8.8), and so is a float selector. A
+one (Element Description 4.3.4.8.8), and so is a selector that is a
+float, binary data, a time, an array or an aggregate, which can't be a
+name. A boolean selector is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">indirect-boolean:string</span></tt> takes its <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt> as the name, as an enumeration's label
+(<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). An entry may not choose a checksum field
+(<a class="reference external" href="xtce-issues.html#undefined-76">undefined 76</a>), nor be chosen by a value decoded after it
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). A
 value that is none of the enumeration's labels, or (for an integer or
 string) names no parameter, fails with <tt class="docutils literal">Mismatch</tt>, when decoding
 and when encoding, before anything after it. In the demo's <tt class="docutils literal">Dwell</tt> packet, <tt class="docutils literal">DwellSel</tt> chooses
@@ -4678,23 +4700,9 @@ transformed container on a field inside it that covers the
 container's bytes; and a check inside a transformed container whose
 size varies that covers bytes after the container (<a class="reference external" href="xtce-issues.html#undefined-32">undefined
 32</a>).</li>
-<li>A checksum field that isn't an uncalibrated unsigned binary integer
-in whole bytes, most significant bit first; a check value wider
-than its field; and criteria or assignments on a checksum field
+<li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>), and criteria,
+<tt class="docutils literal">IncludeCondition</tt> and assignments on a checksum field
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
-<li>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a value that isn't an
-integer, a string or an enumeration (a float is an issue, as it
-can't be a name; see <a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>), or that selects a checksum
-field.</li>
-<li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value decoded after it
-(<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>) or on a checksum field.</li>
-<li>A comparison of a value that may be absent with another value
-(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</li>
-<li>A criterion on a whole array or aggregate; <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and
-<tt class="docutils literal">&gt;=</tt> on a boolean, a string or binary data; a comparison of two
-values of different kinds, or of two held as text; and an ordering
-by an enumeration label that stands for more than one raw value
-(see <a class="reference external" href="xtce-issues.html#undefined-50">undefined 50</a>).</li>
 <li>A <tt class="docutils literal">CommandContainer</tt> that extends a container other than its
 <tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
 <li>Transform algorithms in a base container of a command, and
@@ -5359,15 +5367,27 @@ repeated container, and criteria and assignments on a checksum field.</p>
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). tcs-xtce takes an enumeration's label as the name or
 alias, a label that names no parameter being an issue, and matches an
 integer's decimal text against the names, or aliases, that are integer
-texts.</p>
+texts. A boolean is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">indirect-boolean:reject</span></tt>), naming the issue;
+<tt class="docutils literal"><span class="pre">indirect-boolean:string</span></tt> takes its <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt> as the name or alias, as an enumeration's label,
+and one that names no parameter is an issue. A float, binary data, a
+time, an array or an aggregate is an issue, as none of them can be a
+parameter's name or alias.</p>
 </li>
 <li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). tcs-xtce:
 as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
-constant (see Comparisons under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); comparing one with
-another value of the packet is refused.</p>
+constant (see Comparisons under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Comparing one with
+another value of the packet is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">absent-compare:reject</span></tt>), naming the issue; <tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>
+compares as with a constant, an absent value below any value and equal
+to another absent one, and <tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such
+comparison false, as SQL's <tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the
+raw text of a boolean that may be absent isn't compared with another
+value.</p>
 </li>
-<li><p id="reading-undefined-35"><strong>A condition on a value that comes later</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>).
-tcs-xtce refuses it.</p>
+<li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
 </li>
 <li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). tcs-xtce:
 argument assignments and <tt class="docutils literal">==</tt> criteria choose a command, among those
@@ -5474,6 +5494,26 @@ repeated part whose size another value gives is refused, as is a
 part of an array whose own size another value gives. A
 <tt class="docutils literal">DimensionList</tt> of the whole array, which XTCE says is not a
 subset, keeps the <tt class="docutils literal">initialValue</tt> under either reading.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="75">
+<li><p id="reading-undefined-75"><strong>A checksum field that isn't a plain unsigned integer</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>). tcs-xtce refuses a checksum field that isn't an
+uncalibrated unsigned binary integer, big or little endian in whole
+bytes, most significant bit first, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-field:reject</span></tt>), naming the issue. <tt class="docutils literal"><span class="pre">check-field:raw</span></tt> holds the
+check in the field's raw bits: an unsigned integer of the field's size
+in its byte order, its calibrator, signedness, BCD and kind left aside,
+so the run-time codec gives the field's value as those bits. A field
+with no <tt class="docutils literal">IntegerDataEncoding</tt>, or with alarms, is still refused, and
+so is one sent least significant bit first, or little-endian in part of
+a byte (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+</li>
+<li><p id="reading-undefined-76"><strong>An indirect entry that chooses a checksum field</strong> (<a class="reference external" href="xtce-issues.html#undefined-76">undefined 76</a>).
+tcs-xtce refuses it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">indirect-checksum:reject</span></tt>, its
+only resolution), naming the issue: no reading is reasonable, as the
+check would cover a packet whose layout only the selector, decoded
+first, gives, and nothing says when it is computed.</p>
 </li>
 </ol>
 </div>
@@ -5630,6 +5670,31 @@ SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
 <tt class="docutils literal">AliasSet</tt> is ignored: a step that is no SpaceSystem's name or alias
 names nothing, as before. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path</span></tt> has
 only <tt class="docutils literal">reject</tt> for now.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="77">
+<li><p id="reading-undefined-77"><strong>Comparing a whole array or aggregate</strong> (<a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>). tcs-xtce
+refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-whole:reject</span></tt>), naming
+the issue. <tt class="docutils literal"><span class="pre">compare-whole:json-equal</span></tt> takes <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a
+value written as a JSON <tt class="docutils literal">initialValue</tt> is (<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): equal
+when every element and member is, each compared as a value of its own
+type is. The value must give every member; <tt class="docutils literal">&lt;</tt> and the like, an array
+whose size varies, and two whole values compared with each other are
+still refused.</p>
+</li>
+<li><p id="reading-undefined-78"><strong>Ordering booleans, strings and binary data</strong> (<a class="reference external" href="xtce-issues.html#undefined-78">undefined 78</a>).
+tcs-xtce refuses <tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> on them by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">order-kinds:reject</span></tt>), naming the issue.
+<tt class="docutils literal"><span class="pre">order-kinds:natural</span></tt> orders false before true, strings by Unicode
+code point, and binary data as unsigned bytes, the first that differ
+deciding and a shorter one first when it is the start of the other. A
+boolean's raw text is ordered as a string. Numbers held as text
+(<tt class="docutils literal"><span class="pre">number-text:xsd</span></tt>) are numbers, and are compared as numbers.</p>
+</li>
+<li><p id="reading-undefined-79"><strong>Comparing values of different kinds</strong> (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). tcs-xtce
+refuses it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:reject</span></tt>, its only
+resolution), naming the issue: no reading is reasonable, as XTCE
+assumes both are of one type and gives no conversion between kinds.</p>
 </li>
 </ol>
 </div>
@@ -6134,6 +6199,17 @@ container's bases' entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
 tcs-xtce follows the schema: an abstract container is never a packet.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="79">
+<li><p id="reading-contradictory-79"><strong>A condition on a value that comes later</strong> (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>).
+tcs-xtce refuses a criterion, an <tt class="docutils literal">IncludeCondition</tt> or an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> on a value the telemetry packet decodes
+after it as an issue (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>, its
+only resolution), citing the Green Book (5.8.4): no reading is
+reasonable, as the value isn't known when the condition is. A value the
+packet doesn't hold at all is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>).</p>
 </li>
 </ol>
 </div>
@@ -7448,6 +7524,91 @@ absent.</td>
 from is refused as unsupported, as XTCE's documents disagree on
 what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). It is the only resolution
 for now.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-field</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A checksum field that isn't an uncalibrated unsigned binary integer,
+big or little endian in whole bytes, most significant bit first, is
+refused as unsupported, as XTCE doesn't say how a check is held in
+another (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>The check is the field's raw bits, an unsigned integer of its size
+in its byte order; its calibrator, signedness, BCD and kind are left
+aside, and the field's value is those bits.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">indirect-boolean</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a boolean is refused as
+unsupported, as XTCE doesn't say how a boolean names a parameter
+(<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">string</tt></td>
+<td>The boolean's <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt> is the
+parameter's name, or its alias with <tt class="docutils literal">aliasNameSpace</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">indirect-checksum</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">IndirectParameterRefEntry</tt> that chooses a checksum field is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-76">undefined 76</a>). It is the only resolution,
+as no reading is reasonable: the check would cover a packet whose
+layout only the selector gives.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">forward-condition</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
+a value the telemetry packet decodes after it is refused as an issue
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution, as no reading is
+reasonable: the Green Book says such a reference can't be made, and
+the value isn't known when the condition is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">absent-compare</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A comparison of a value that may be absent with another value of the
+packet is refused as unsupported, as XTCE doesn't say what it gives
+(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">optional</tt></td>
+<td>An absent value is below any value and equal to another absent one,
+as with a constant and C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">false</tt></td>
+<td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
+<tt class="docutils literal">NULL</tt> compares.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">compare-whole</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A criterion on a whole array or aggregate is refused as unsupported,
+as XTCE gives no form for a value to compare it with (<a class="reference external" href="xtce-issues.html#undefined-77">undefined
+77</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">json-equal</span></tt></td>
+<td><tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a value written as a JSON <tt class="docutils literal">initialValue</tt> is:
+equal when every element and member is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">order-kinds</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> on a boolean, a string, binary data or
+a boolean's raw text are refused as unsupported, as XTCE gives them
+no order (<a class="reference external" href="xtce-issues.html#undefined-78">undefined 78</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">natural</tt></td>
+<td>False before true; strings, and a boolean's raw text, by Unicode code
+point; binary data as unsigned bytes, a shorter one first when it
+is the start of the other.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">compare-kinds</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A comparison of two values of different kinds is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). It is the only resolution, as no
+reading is reasonable: XTCE assumes both are of one type and gives
+no conversion between kinds.</td>
 </tr>
 </tbody>
 </table>

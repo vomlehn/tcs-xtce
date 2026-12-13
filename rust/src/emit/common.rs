@@ -1789,6 +1789,20 @@ pub fn empty(op: &str) -> bool {
     }
 }
 
+/// Says whether a comparison operator orders, rather than tests
+/// equality.
+///
+/// # Arguments
+///
+/// * `op` - The operator, such as `<`.
+///
+/// # Returns
+///
+/// True for `<`, `<=`, `>` and `>=`.
+pub fn ordering(op: &str) -> bool {
+    !matches!(op, "==" | "!=")
+}
+
 /// Says whether a type is a string or binary value whose bytes are least
 /// significant bit first.
 ///

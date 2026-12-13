@@ -30,13 +30,13 @@ use super::common::{
     inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
     invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
     mark, mask_hex, math_op, math_value, member_sources, monitor_summary,
-    notes, num_lit, num_str, outward, patched_at, pattern_name, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
-    takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    notes, num_lit, num_str, ordering, outward, patched_at, pattern_name,
+    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, resolved, rounding, scaled_time, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
+    string_spec, takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs,
+    validity_of, wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
     MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
@@ -2559,6 +2559,57 @@ impl<'m> Cx<'m> {
         }
     }
 
+    /// Writes the comparison of two values of which one or both may be
+    /// absent: as `--resolve-open absent-compare` says, false when either
+    /// is absent (`false`), or with an absent value below any value and
+    /// equal to another absent one (`optional`), as Rust's `Option` and
+    /// C++'s `std::optional` compare.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion.
+    /// * `o`     - The other value's Local.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression.
+    fn absent_pair(
+        &self,
+        c: &tcsxtce_parse::model::Criterion,
+        o: &Shared<Local>,
+        place: Place<'_>,
+    ) -> String {
+        let opt = |lc: &Shared<Local>| {
+            if self.local(lc).optional {
+                format!("{}.as_ref()", place(lc))
+            } else {
+                format!("Some(&{})", place(lc))
+            }
+        };
+        let side = |lc: &Shared<Local>, raw: bool, path: &[PathStep], v| {
+            if raw {
+                self.raw_at(lc, path, v)
+            } else {
+                v.to_string()
+            }
+        };
+        let x = side(&c.local, c.raw, &c.path, "(*x)");
+        let y = side(o, c.other_raw, &c.other_path, "(*y)");
+        let absent = if resolved(self.m, "absent-compare:false") {
+            "false".to_string()
+        } else {
+            // Absent, false, is below present, true.
+            format!("x.is_some() {} y.is_some()", c.op)
+        };
+        format!(
+            "match ({}, {}) {{ (Some(x), Some(y)) => {}, (x, y) => {absent} }}",
+            opt(&c.local),
+            opt(o),
+            self.condition(c, &x, Some(&y))
+        )
+    }
+
     /// Writes the comparison of one criterion.
     ///
     /// # Arguments
@@ -2612,6 +2663,10 @@ impl<'m> Cx<'m> {
             if vt.kind == "enum" {
                 return format!("{x}.0 {op} {y}.0");
             }
+            if vt.kind == "binary" || (vt.kind == "string" && ordering(op)) {
+                // As text, or bytes, whatever their capacities.
+                return format!("{x}[..] {op} {y}[..]");
+            }
             return format!("{x} {op} {y}");
         }
         let value = c.value.as_ref().expect("a criterion's value");
@@ -2647,7 +2702,7 @@ impl<'m> Cx<'m> {
         if vt.kind == "int" {
             return format!("({x} as i128) {op} {}", lit_int(value));
         }
-        if vt.kind == "binary" {
+        if vt.kind == "binary" || (vt.kind == "string" && ordering(op)) {
             return format!("{x}[..] {op} *{}", literal(vt, value));
         }
         format!("{x} {op} {}", literal(vt, value))
@@ -2752,6 +2807,12 @@ impl Exprs for Cx<'_> {
                 place(lc)
             }
         };
+        if let Some(o) = c
+            .other
+            .filter(|o| self.local(&c.local).optional || self.local(o).optional)
+        {
+            return self.absent_pair(c, &o, place);
+        }
         if self.local(&c.local).optional {
             // An absent value compares as std::optional's does: less than
             // any.

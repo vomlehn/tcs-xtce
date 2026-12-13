@@ -604,3 +604,101 @@ fn yamcs_count_from_an_enclosing_aggregate() {
     wrong.group.width = 3;
     assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
 }
+
+#[test]
+fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
+    // check-field:raw: RawSum's raw bits are the XOR of RawData.
+    let p = Raw { raw_data: 0xf0 };
+    assert_eq!(p.to_bytes().unwrap(), [0xf0, 0xf0]);
+    assert_eq!(Raw::decode(&[0xf0, 0xf0]).unwrap(), p);
+    assert!(matches!(
+        Raw::decode(&[0xf0, 0x0f]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn a_boolean_names_the_parameter_an_indirect_entry_holds() {
+    // indirect-boolean:string: true is PickTemp, false PickVolt.
+    let temp = Picked {
+        pick_sel: true,
+        pick_temp: Some(0x42),
+        pick_volt: None,
+    };
+    assert_eq!(temp.to_bytes().unwrap(), [1, 0x42]);
+    assert_eq!(Picked::decode(&[1, 0x42]).unwrap(), temp);
+    let volt = Picked {
+        pick_sel: false,
+        pick_temp: None,
+        pick_volt: Some(0x1234),
+    };
+    assert_eq!(volt.to_bytes().unwrap(), [0, 0x12, 0x34]);
+    assert_eq!(Picked::decode(&[0, 0x12, 0x34]).unwrap(), volt);
+}
+
+#[test]
+fn a_comparison_with_an_absent_value_is_false() {
+    // absent-compare:false: AbsOpt absent, so neither < nor != holds.
+    let none = Absent {
+        abs_flag: 0,
+        abs_opt: None,
+        abs_ref: 5,
+        abs_low: None,
+        abs_diff: None,
+    };
+    assert_eq!(none.to_bytes().unwrap(), [0, 5]);
+    assert_eq!(Absent::decode(&[0, 5]).unwrap(), none);
+    // AbsOpt 3 is below AbsRef 5, and differs from it.
+    let both = Absent {
+        abs_flag: 1,
+        abs_opt: Some(3),
+        abs_ref: 5,
+        abs_low: Some(7),
+        abs_diff: Some(8),
+    };
+    assert_eq!(both.to_bytes().unwrap(), [1, 3, 5, 7, 8]);
+    assert_eq!(Absent::decode(&[1, 3, 5, 7, 8]).unwrap(), both);
+    // AbsOpt 5 is neither.
+    let same = Absent::decode(&[1, 5, 5]).unwrap();
+    assert_eq!((same.abs_low, same.abs_diff), (None, None));
+}
+
+#[test]
+fn a_whole_array_or_aggregate_equals_a_json_value() {
+    // compare-whole:json-equal: [1, 2] and {"Lo": 3, "Hi": 4}.
+    let hit = Whole {
+        whole_arr: vec![1, 2],
+        whole_agg: LoHi { lo: 3, hi: 4 },
+        whole_hit: Some(9),
+        whole_agg_hit: Some(10),
+    };
+    assert_eq!(hit.to_bytes().unwrap(), [1, 2, 3, 4, 9, 10]);
+    assert_eq!(Whole::decode(&[1, 2, 3, 4, 9, 10]).unwrap(), hit);
+    let miss = Whole::decode(&[1, 3, 3, 5]).unwrap();
+    assert_eq!((miss.whole_hit, miss.whole_agg_hit), (None, None));
+}
+
+#[test]
+fn strings_binary_data_and_booleans_are_ordered() {
+    // order-kinds:natural: "A" < "M", 0103 > 0102, true > false and
+    // "A" < "B" all hold.
+    let all = Ordered {
+        ord_name: "A".into(),
+        ord_other: "B".into(),
+        ord_blob: vec![1, 3],
+        ord_flag: true,
+        ord_text: Some(5),
+        ord_bits: Some(6),
+        ord_on: Some(7),
+        ord_pair: Some(8),
+    };
+    let want = [0x41, 0x42, 1, 3, 1, 5, 6, 7, 8];
+    assert_eq!(all.to_bytes().unwrap(), want);
+    assert_eq!(Ordered::decode(&want).unwrap(), all);
+    // "Z" < "M", 0102 > 0102, false > false and "Z" < "B" don't.
+    let none = Ordered::decode(&[0x5a, 0x42, 1, 2, 0]).unwrap();
+    assert_eq!(
+        (none.ord_text, none.ord_bits, none.ord_on, none.ord_pair),
+        (None, None, None, None)
+    );
+}

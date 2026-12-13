@@ -40,11 +40,12 @@ use super::common::{
     int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
     num_lit, outward, patched_at, pattern_name, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, str_cap, stream_doc,
-    stream_fn, string_spec, takes_inputs, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    raws_field, raws_read, record_raws, refusal, region, resolved, rounding,
+    scaled_time, seek_call, site_level_summary, site_state, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
+    unscaled_time, validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1060,45 +1061,24 @@ impl<'m> Cx<'m> {
         let op = &c.op;
         let k = vt.kind.as_str();
         if let Some(other) = other {
-            // Both values are present: the compiler rejects optional ones.
-            let y = if c.other_raw {
-                other.expr.clone()
-            } else {
-                access(&other.expr, &c.other_path)
-            };
-            let ovt: &VType = match &c.other_target {
-                Some(t) => t,
-                None => self
-                    .local(&c.other.expect("a comparison of two values"))
-                    .vt(),
-            };
-            let int = matches!(k, "int" | "enum");
-            if int && (vt.wide() || ovt.wide()) {
-                let a = self.wide_operand(vt, &x);
-                let b = self.wide_operand(ovt, &y);
-                return wide_cmp(a, b, op);
+            let cond = self.two_condition(c, &x, other);
+            // One that may be absent compares as --resolve-open
+            // absent-compare says: false, or as std::optional's do.
+            let (pa, pb) = (acc.present.as_deref(), other.present.as_deref());
+            if pa.is_none() && pb.is_none() {
+                return cond;
             }
-            if int {
-                let a = if k == "enum" || vt.signed() { "i" } else { "u" };
-                let b = if k == "enum" || ovt.signed() {
-                    "i"
-                } else {
-                    "u"
-                };
-                let s = if a == b {
-                    a.to_string()
-                } else {
-                    format!("{a}{b}")
-                };
-                return format!("xtce_pk_cmp_{s}({x}, {y}) {op} 0");
+            let both: Vec<&str> = [pa, pb].into_iter().flatten().collect();
+            let both = both.join(" && ");
+            if resolved(self.m, "absent-compare:false") {
+                return format!("({both} && ({cond}))");
             }
-            if k == "string" {
-                return format!(
-                    "xtce_pk_bytes_cmp({x}.data, {x}.len, {y}.data, {y}.len) \
-                     {op} 0"
-                );
-            }
-            return format!("{x} {op} {y}");
+            // Absent, 0, is below present, 1.
+            return format!(
+                "(({both}) ? ({cond}) : ((int)({}) {op} (int)({})))",
+                pa.unwrap_or("1"),
+                pb.unwrap_or("1")
+            );
         }
         let v = c.value.as_ref().expect("a criterion's value");
         let cond = match k {
@@ -1141,12 +1121,7 @@ impl<'m> Cx<'m> {
             ),
             "binary" => format!(
                 "xtce_pk_bytes_cmp({x}.data, {}, {}, {}) {op} 0",
-                // A variable size's bytes are those it holds.
-                if variable(vt) {
-                    format!("{x}.len")
-                } else {
-                    vt.enc.bytes().to_string()
-                },
+                binary_len(vt, &x),
                 cstr(lit_bytes(v)),
                 py_len(v)
             ),
@@ -1157,6 +1132,68 @@ impl<'m> Cx<'m> {
             Some(p) if empty(op) => format!("!{p} || ({cond})"),
             Some(p) => format!("{p} && ({cond})"),
         }
+    }
+
+    /// Gives the condition comparing two values, both present.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion.
+    /// * `x`     - The expression for the first value, reached.
+    /// * `other` - How to reach the value it is compared with.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    fn two_condition(&self, c: &Criterion, x: &str, other: &Acc) -> String {
+        let vt: &VType = c.vtype(self.recs);
+        let op = &c.op;
+        let k = vt.kind.as_str();
+        let y = if c.other_raw {
+            other.expr.clone()
+        } else {
+            access(&other.expr, &c.other_path)
+        };
+        let ovt: &VType = match &c.other_target {
+            Some(t) => t,
+            None => self
+                .local(&c.other.expect("a comparison of two values"))
+                .vt(),
+        };
+        let int = matches!(k, "int" | "enum");
+        if int && (vt.wide() || ovt.wide()) {
+            let a = self.wide_operand(vt, x);
+            let b = self.wide_operand(ovt, &y);
+            return wide_cmp(a, b, op);
+        }
+        if int {
+            let a = if k == "enum" || vt.signed() { "i" } else { "u" };
+            let b = if k == "enum" || ovt.signed() {
+                "i"
+            } else {
+                "u"
+            };
+            let s = if a == b {
+                a.to_string()
+            } else {
+                format!("{a}{b}")
+            };
+            return format!("xtce_pk_cmp_{s}({x}, {y}) {op} 0");
+        }
+        if k == "string" {
+            return format!(
+                "xtce_pk_bytes_cmp({x}.data, {x}.len, {y}.data, {y}.len) \
+                 {op} 0"
+            );
+        }
+        if k == "binary" {
+            return format!(
+                "xtce_pk_bytes_cmp({x}.data, {}, {y}.data, {}) {op} 0",
+                binary_len(vt, x),
+                binary_len(ovt, &y)
+            );
+        }
+        format!("{x} {op} {y}")
     }
 
     /// Lists the fields of a custom algorithm's inputs that one input
@@ -1614,6 +1651,25 @@ impl Exprs for Cx<'_> {
         };
         let other = c.other.map(|o| reach(&o, c.other_raw, &c.other_path));
         self.condition(c, &reach(&c.local, c.raw, &c.path), other.as_ref())
+    }
+}
+
+/// Gives the number of bytes binary data holds.
+///
+/// # Arguments
+///
+/// * `vt` - Its type.
+/// * `x`  - The expression for it.
+///
+/// # Returns
+///
+/// The expression: a variable size's bytes are those it holds, a fixed
+/// size's its encoding's.
+fn binary_len(vt: &VType, x: &str) -> String {
+    if variable(vt) {
+        format!("{x}.len")
+    } else {
+        vt.enc.bytes().to_string()
     }
 }
 

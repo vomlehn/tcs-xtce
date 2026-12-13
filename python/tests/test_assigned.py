@@ -370,6 +370,62 @@ class AssignedTest(unittest.TestCase):
             p.to_bytes()
         self.assertEqual(e.exception.kind, "BadSize")
 
+    def test_a_signed_checksum_field_holds_the_check_in_its_raw_bits(self):
+        # check-field:raw: RawSum's raw bits are the XOR of RawData.
+        p = asg.Raw(raw_data=0xf0)
+        self.assertEqual(p.to_bytes(), bytes([0xf0, 0xf0]))
+        self.assertEqual(asg.Raw.decode(bytes([0xf0, 0xf0])), p)
+        with self.assertRaises(PacketError) as e:
+            asg.Raw.decode(bytes([0xf0, 0x0f]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_a_boolean_names_the_parameter_an_indirect_entry_holds(self):
+        # indirect-boolean:string: true is PickTemp, false PickVolt.
+        temp = asg.Picked(pick_sel=True, pick_temp=0x42)
+        self.assertEqual(temp.to_bytes(), bytes([1, 0x42]))
+        self.assertEqual(asg.Picked.decode(bytes([1, 0x42])), temp)
+        volt = asg.Picked(pick_sel=False, pick_volt=0x1234)
+        self.assertEqual(volt.to_bytes(), bytes([0, 0x12, 0x34]))
+        self.assertEqual(asg.Picked.decode(bytes([0, 0x12, 0x34])), volt)
+
+    def test_a_comparison_with_an_absent_value_is_false(self):
+        # absent-compare:false: AbsOpt absent, so neither < nor != holds.
+        none = asg.Absent(abs_flag=0, abs_ref=5)
+        self.assertEqual(none.to_bytes(), bytes([0, 5]))
+        self.assertEqual(asg.Absent.decode(bytes([0, 5])), none)
+        # AbsOpt 3 is below AbsRef 5, and differs from it.
+        both = asg.Absent(abs_flag=1, abs_opt=3, abs_ref=5, abs_low=7,
+                          abs_diff=8)
+        self.assertEqual(both.to_bytes(), bytes([1, 3, 5, 7, 8]))
+        self.assertEqual(asg.Absent.decode(bytes([1, 3, 5, 7, 8])), both)
+        # AbsOpt 5 is neither.
+        same = asg.Absent.decode(bytes([1, 5, 5]))
+        self.assertEqual((same.abs_low, same.abs_diff), (None, None))
+
+    def test_a_whole_array_or_aggregate_equals_a_json_value(self):
+        # compare-whole:json-equal: [1, 2] and {"Lo": 3, "Hi": 4}.
+        hit = asg.Whole(whole_arr=[1, 2], whole_agg=asg.LoHi(lo=3, hi=4),
+                        whole_hit=9, whole_agg_hit=10)
+        want = bytes([1, 2, 3, 4, 9, 10])
+        self.assertEqual(hit.to_bytes(), want)
+        self.assertEqual(asg.Whole.decode(want), hit)
+        miss = asg.Whole.decode(bytes([1, 3, 3, 5]))
+        self.assertEqual((miss.whole_hit, miss.whole_agg_hit), (None, None))
+
+    def test_strings_binary_data_and_booleans_are_ordered(self):
+        # order-kinds:natural: "A" < "M", 0103 > 0102, true > false and
+        # "A" < "B" all hold.
+        every = asg.Ordered(ord_name="A", ord_other="B", ord_blob=bytes([1, 3]),
+                            ord_flag=True, ord_text=5, ord_bits=6, ord_on=7,
+                            ord_pair=8)
+        want = bytes([0x41, 0x42, 1, 3, 1, 5, 6, 7, 8])
+        self.assertEqual(every.to_bytes(), want)
+        self.assertEqual(asg.Ordered.decode(want), every)
+        # "Z" < "M", 0102 > 0102, false > false and "Z" < "B" don't.
+        none = asg.Ordered.decode(bytes([0x5a, 0x42, 1, 2, 0]))
+        self.assertEqual((none.ord_text, none.ord_bits, none.ord_on,
+                          none.ord_pair), (None, None, None, None))
+
 
 if __name__ == "__main__":
     unittest.main()

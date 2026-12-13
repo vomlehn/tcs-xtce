@@ -711,6 +711,120 @@ static void yamcs_group(void) {
 	      == XTCE_PK_BAD_SIZE);
 }
 
+/** Checks a signed checksum field, whose raw bits check-field:raw takes as
+ * the XOR of RawData. */
+static void raw_check(void) {
+	static uint8_t buf[asg_Raw_MAX_BYTES];
+	const uint8_t want[] = {0xf0, 0xf0};
+	const uint8_t bad[] = {0xf0, 0x0f};
+	asg_Raw p = {.raw_data = 0xf0}, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Raw_encode(&p, buf, sizeof buf, &len, &err) == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_Raw_decode(&back, want, sizeof want, &err) == XTCE_PK_OK);
+	CHECK(back.raw_data == 0xf0);
+	CHECK(asg_Raw_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
+/** Checks an indirect entry chosen by a boolean, whose strings name
+ * PickTemp and PickVolt, as indirect-boolean:string reads them. */
+static void boolean_pick(void) {
+	static uint8_t buf[asg_Picked_MAX_BYTES];
+	const uint8_t temp[] = {1, 0x42};
+	const uint8_t volt[] = {0, 0x12, 0x34};
+	asg_Picked p, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Picked_init(&p);
+	p.pick_sel = true;
+	p.has_pick_temp = true;
+	p.pick_temp = 0x42;
+	CHECK(asg_Picked_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof temp && memcmp(buf, temp, len) == 0);
+	CHECK(asg_Picked_decode(&back, volt, sizeof volt, &err)
+	      == XTCE_PK_OK);
+	CHECK(!back.pick_sel && !back.has_pick_temp && back.has_pick_volt
+	      && back.pick_volt == 0x1234);
+}
+
+/** Checks comparisons with a value that may be absent, which
+ * absent-compare:false makes false when it is. */
+static void absent_compare(void) {
+	static uint8_t buf[asg_Absent_MAX_BYTES];
+	const uint8_t none[] = {0, 5};
+	const uint8_t both[] = {1, 3, 5, 7, 8};
+	const uint8_t same[] = {1, 5, 5};
+	asg_Absent p, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Absent_init(&p);
+	p.abs_ref = 5;
+	CHECK(asg_Absent_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof none && memcmp(buf, none, len) == 0);
+	CHECK(asg_Absent_decode(&back, none, sizeof none, &err)
+	      == XTCE_PK_OK);
+	CHECK(!back.has_abs_low && !back.has_abs_diff);
+	/* AbsOpt 3 is below AbsRef 5, and differs from it. */
+	CHECK(asg_Absent_decode(&back, both, sizeof both, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.has_abs_low && back.abs_low == 7 && back.has_abs_diff
+	      && back.abs_diff == 8);
+	CHECK(asg_Absent_encode(&back, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof both && memcmp(buf, both, len) == 0);
+	/* AbsOpt 5 is neither. */
+	CHECK(asg_Absent_decode(&back, same, sizeof same, &err)
+	      == XTCE_PK_OK);
+	CHECK(!back.has_abs_low && !back.has_abs_diff);
+}
+
+/** Checks criteria on a whole array and aggregate, which
+ * compare-whole:json-equal compares element by element. */
+static void whole_compare(void) {
+	static uint8_t buf[asg_Whole_MAX_BYTES];
+	const uint8_t hit[] = {1, 2, 3, 4, 9, 10};
+	const uint8_t miss[] = {1, 3, 3, 5};
+	asg_Whole back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Whole_decode(&back, hit, sizeof hit, &err) == XTCE_PK_OK);
+	CHECK(back.has_whole_hit && back.whole_hit == 9
+	      && back.has_whole_agg_hit && back.whole_agg_hit == 10);
+	CHECK(asg_Whole_encode(&back, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof hit && memcmp(buf, hit, len) == 0);
+	CHECK(asg_Whole_decode(&back, miss, sizeof miss, &err)
+	      == XTCE_PK_OK);
+	CHECK(!back.has_whole_hit && !back.has_whole_agg_hit);
+}
+
+/** Checks orderings of strings, binary data and booleans, as
+ * order-kinds:natural gives them. */
+static void natural_order(void) {
+	static uint8_t buf[asg_Ordered_MAX_BYTES];
+	/* "A" < "M", 0103 > 0102, true > false and "A" < "B". */
+	const uint8_t all[] = {0x41, 0x42, 1, 3, 1, 5, 6, 7, 8};
+	/* "Z" < "M", 0102 > 0102, false > false and "Z" < "B" don't. */
+	const uint8_t none[] = {0x5a, 0x42, 1, 2, 0};
+	asg_Ordered back;
+	size_t len = 0;
+	xtce_pk_error err;
+	CHECK(asg_Ordered_decode(&back, all, sizeof all, &err) == XTCE_PK_OK);
+	CHECK(back.has_ord_text && back.has_ord_bits && back.has_ord_on
+	      && back.has_ord_pair && back.ord_pair == 8);
+	CHECK(asg_Ordered_encode(&back, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof all && memcmp(buf, all, len) == 0);
+	CHECK(asg_Ordered_decode(&back, none, sizeof none, &err)
+	      == XTCE_PK_OK);
+	CHECK(!back.has_ord_text && !back.has_ord_bits && !back.has_ord_on
+	      && !back.has_ord_pair);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -736,6 +850,11 @@ int main(void) {
 	absent_size();
 	yamcs_batches();
 	yamcs_group();
+	raw_check();
+	boolean_pick();
+	absent_compare();
+	whole_compare();
+	natural_order();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

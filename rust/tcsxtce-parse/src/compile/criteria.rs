@@ -161,7 +161,8 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
-/// Refuses criteria or an input on a value not decoded before them.
+/// Refuses criteria or an input on a value not decoded before them, which
+/// the packet doesn't hold.
 ///
 /// # Arguments
 ///
@@ -2073,6 +2074,127 @@ fn label_term(
     }
 }
 
+/// Lists the scalar parts of an array's or aggregate's value, each with
+/// the path to it and its type, for [`Compiler::whole_compare`].
+///
+/// # Arguments
+///
+/// * `vt`     - The type of the value.
+/// * `path`   - The path to it.
+/// * `value`  - The value, as [`super::json::compound_initial`] gives it.
+/// * `name`   - The name of what is compared, for messages.
+/// * `where_` - What it is in, for messages.
+/// * `out`    - Where the parts go, in order.
+///
+/// # Errors
+///
+/// Unsupported, for an array whose size varies, or whose layout several
+/// values give; Invalid, for a member the value leaves out.
+fn whole_leaves(
+    vt: &Arc<VType>,
+    path: Vec<PathStep>,
+    value: &Lit,
+    name: &str,
+    where_: &str,
+    out: &mut Vec<(Vec<PathStep>, Arc<VType>, Lit)>,
+) -> Result<()> {
+    match (&vt.enc, value) {
+        (Encoding::Array(e), Lit::Array(items)) => {
+            let crate::model::Count::Int(n) = e.count else {
+                return unsupported(format!(
+                    "{where_}: a comparison of {name} with an array of type \
+                     {} whose size another value gives",
+                    vt.key
+                ));
+            };
+            if e.irregular {
+                return unsupported(format!(
+                    "{where_}: a comparison of {name} with an array of type \
+                     {} whose layout several values give",
+                    vt.key
+                ));
+            }
+            for (i, item) in items.iter().enumerate() {
+                let mut p = path.clone();
+                p.push(PathStep::Index(crate::model::Index {
+                    i: i as i64,
+                    count: Some(n),
+                    stride: 0,
+                    per: 1,
+                    need: 0,
+                }));
+                whole_leaves(&e.elem, p, item, name, where_, out)?;
+            }
+            Ok(())
+        }
+        (Encoding::Aggregate(e), Lit::Aggregate(members)) => {
+            for (m, v) in e.members.iter().zip(members) {
+                let Some(v) = v else {
+                    return invalid(format!(
+                        "{where_}: the value {name} is compared with leaves \
+                         out member {}, so there is nothing to compare it \
+                         with; give every member",
+                        repr(&m.name)
+                    ));
+                };
+                let mut p = path.clone();
+                p.push(PathStep::Field(m.ident.clone()));
+                whole_leaves(&m.vtype, p, v, name, where_, out)?;
+            }
+            Ok(())
+        }
+        (_, v) => {
+            out.push((path, vt.clone(), v.clone()));
+            Ok(())
+        }
+    }
+}
+
+/// Gives the operator that compares the other way: `b flipped(op) a`
+/// holds when `a op b` does.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator.
+///
+/// # Returns
+///
+/// The flipped operator.
+fn flipped(op: &str) -> &'static str {
+    match op {
+        "==" => "==",
+        "!=" => "!=",
+        "<" => ">",
+        "<=" => ">=",
+        ">" => "<",
+        ">=" => "<=",
+        o => panic!("unknown comparison {o}"),
+    }
+}
+
+/// Says whether a comparison operator holds of an ordering.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator.
+/// * `o`  - How the first value compares with the second.
+///
+/// # Returns
+///
+/// Whether `first op second` holds.
+fn op_holds(op: &str, o: std::cmp::Ordering) -> bool {
+    use std::cmp::Ordering::*;
+    match op {
+        "==" => o == Equal,
+        "!=" => o != Equal,
+        "<" => o == Less,
+        "<=" => o != Greater,
+        ">" => o == Greater,
+        ">=" => o != Less,
+        o => panic!("unknown comparison {o}"),
+    }
+}
+
 /// One side of a comparison of two values: a value of the packet, and
 /// how a comparison with `useCalibratedValue` false reads it.
 #[derive(Debug, Clone)]
@@ -2528,6 +2650,22 @@ impl Compiler<'_> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
         let Some(local) = found else {
+            // The Green Book says a condition can't refer forward, and
+            // gives an example that does (contradictory 79).
+            if !r.arg && self.ahead.contains(&pkey) {
+                return crate::resolve::rejected(
+                    "forward-condition",
+                    where_,
+                    &format!(
+                        "a criterion or IncludeCondition on {pkey}, which the \
+                         packet decodes after it; the Green Book (5.8.4) \
+                         says a condition \"cannot refer 'forward'\", though \
+                         its own example there does (contradictory 79): \
+                         move the condition after {pkey}, or name a value \
+                         decoded before it"
+                    ),
+                );
+            }
             return not_decoded(where_, &pkey);
         };
         let lvt = local.get(&self.recs).vt().clone();
@@ -2669,15 +2807,21 @@ impl Compiler<'_> {
     ) -> Result<Term> {
         let a = self.side(r, path, scope, where_, arg_key, false)?;
         if op != "==" && op != "!=" && !a.ordered() {
-            return unsupported(format!(
-                "{where_}: {op} on {} parameter {}",
-                a.kind(),
-                a.name
-            ));
+            self.order_kind(&a, op, where_)?;
         }
         if let Some(o) = other {
             let b = self.side(o, path, scope, where_, arg_key, false)?;
             return self.two_values(a, b, op, where_);
+        }
+        if matches!(a.vt.kind.as_str(), "array" | "aggregate") {
+            let lit = text.expect("a value to compare with");
+            return self.whole_compare(&a, op, lit, where_);
+        }
+        if a.is_text() && op != "==" && op != "!=" {
+            // Ordered as text, as order-kinds:natural asks.
+            let lit = text.expect("a value to compare with");
+            let ctext = format!("{} {op} {lit}", a.name);
+            return Ok(self.text_order(&a, op, lit, &ctext));
         }
         let Side {
             local,
@@ -2727,45 +2871,7 @@ impl Compiler<'_> {
                 false,
             ),
         };
-        // A float is compared at double precision, or at its field's, as
-        // the schema's "truncated" to its size may mean (undefined 49).
-        let value = match (&value, field.map(|f| &f.enc)) {
-            (Lit::Float(y), Some(Encoding::Float(e)))
-                if self.resolve.is("float-compare", "reject")
-                    && crate::dynxtce::interp::float_held(e, *y)
-                        != Some(*y) =>
-            {
-                return crate::resolve::rejected(
-                    "float-compare",
-                    where_,
-                    &format!(
-                        "value {} isn't one the float encoding of {pkey} \
-                         holds exactly, so it is compared as a double by \
-                         one reading and at the encoding's precision by \
-                         another (undefined 49)",
-                        repr(text)
-                    ),
-                );
-            }
-            (Lit::Float(y), Some(Encoding::Float(e)))
-                if self.resolve.is("float-compare", "encoded") =>
-            {
-                match crate::dynxtce::interp::float_held(e, *y) {
-                    Some(h) => Lit::Float(h),
-                    None => {
-                        return invalid(format!(
-                            "{where_}: value {} is outside what the float \
-                             encoding of {pkey} holds, so it can't be \
-                             compared at that encoding's precision, as \
-                             --resolve-open float-compare:encoded asks; \
-                             write a value the encoding holds",
-                            repr(text)
-                        ))
-                    }
-                }
-            }
-            _ => value,
-        };
+        let value = self.float_value(value, field, &pkey, text, where_)?;
         let spans: Vec<(i64, i64)> = if vt.kind == "enum" && raw.is_none() {
             vt.labels
                 .iter()
@@ -2827,6 +2933,183 @@ impl Compiler<'_> {
         )))
     }
 
+    /// Gives the float a value of the document is compared as: at double
+    /// precision, or at its field's, as the schema's "truncated" to its
+    /// size may mean (undefined 49).
+    ///
+    /// # Arguments
+    ///
+    /// * `value`  - The value, as read.
+    /// * `field`  - The type of the field compared, when what is compared
+    ///              is what it holds, or `None`.
+    /// * `pkey`   - The name of what is compared, for messages.
+    /// * `text`   - The value as written, for messages.
+    /// * `where_` - What it is in, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The value compared.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if `float-compare` refuses it, or it is outside what the
+    /// field holds under `float-compare:encoded`.
+    fn float_value(
+        &self,
+        value: Lit,
+        field: Option<&VType>,
+        pkey: &str,
+        text: &str,
+        where_: &str,
+    ) -> Result<Lit> {
+        // A float is compared at double precision, or at its field's, as
+        // the schema's "truncated" to its size may mean (undefined 49).
+        Ok(match (&value, field.map(|f| &f.enc)) {
+            (Lit::Float(y), Some(Encoding::Float(e)))
+                if self.resolve.is("float-compare", "reject")
+                    && crate::dynxtce::interp::float_held(e, *y)
+                        != Some(*y) =>
+            {
+                return crate::resolve::rejected(
+                    "float-compare",
+                    where_,
+                    &format!(
+                        "value {} isn't one the float encoding of {pkey} \
+                         holds exactly, so it is compared as a double by \
+                         one reading and at the encoding's precision by \
+                         another (undefined 49)",
+                        repr(text)
+                    ),
+                );
+            }
+            (Lit::Float(y), Some(Encoding::Float(e)))
+                if self.resolve.is("float-compare", "encoded") =>
+            {
+                match crate::dynxtce::interp::float_held(e, *y) {
+                    Some(h) => Lit::Float(h),
+                    None => {
+                        return invalid(format!(
+                            "{where_}: value {} is outside what the float \
+                             encoding of {pkey} holds, so it can't be \
+                             compared at that encoding's precision, as \
+                             --resolve-open float-compare:encoded asks; \
+                             write a value the encoding holds",
+                            repr(text)
+                        ))
+                    }
+                }
+            }
+            _ => value,
+        })
+    }
+
+    /// Compiles `==` or `!=` on a whole array or aggregate and a value
+    /// written as a JSON initialValue is, as `--resolve-open
+    /// compare-whole:json-equal` asks: equal when every element and
+    /// member is.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The array or aggregate compared.
+    /// * `op`     - The comparison operator.
+    /// * `lit`    - The value compared with, as written.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The terms: for `==`, all of the elements' and members' criteria;
+    /// for `!=`, any of theirs.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for an operator that orders, or an array whose size
+    /// varies; Invalid, if the value isn't one of the type, or leaves out
+    /// a member; and as [`Compiler::float_value`] says.
+    fn whole_compare(
+        &mut self,
+        a: &Side,
+        op: &str,
+        lit: &str,
+        where_: &str,
+    ) -> Result<Term> {
+        let ctext = format!("{} {op} {lit}", a.name);
+        if op != "==" && op != "!=" {
+            return unsupported(format!(
+                "{where_}: {op} on {}, a whole {}, which --resolve-open \
+                 compare-whole:json-equal compares only with == and !=",
+                a.name, a.vt.kind
+            ));
+        }
+        let value = super::json::compound_initial(
+            &a.vt,
+            lit,
+            None,
+            where_,
+            ValueRules {
+                leap: &self.leap,
+                resolve: &self.resolve,
+            },
+        )?;
+        let mut leaves = Vec::new();
+        whole_leaves(
+            &a.vt,
+            a.path.clone(),
+            &value,
+            &a.name,
+            where_,
+            &mut leaves,
+        )?;
+        let mut terms = Vec::with_capacity(leaves.len());
+        for (path, vt, v) in leaves {
+            let field = vt.calibrator.is_none().then_some(vt.as_ref());
+            let v = self.float_value(v, field, &a.name, lit, where_)?;
+            let spans: Vec<(i64, i64)> = match (&vt.enc, vt.kind.as_str(), &v) {
+                (_, "enum", Lit::Int(n)) => {
+                    let named = vt
+                        .labels
+                        .iter()
+                        .find(|l| BigInt::from(l.value) == *n)
+                        .map(|l| l.label.clone());
+                    vt.labels
+                        .iter()
+                        .filter(|l| Some(&l.label) == named.as_ref())
+                        .map(|l| (l.value, l.max_value))
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
+            if spans.len() > 1 || spans.first().is_some_and(|(l, h)| l != h) {
+                terms.push(label_term(
+                    &a.local,
+                    op,
+                    &spans,
+                    &ctext,
+                    &path,
+                    Some(vt.clone()),
+                    &mut self.recs,
+                ));
+                continue;
+            }
+            terms.push(Term::Criterion(Shared::new(
+                &mut self.recs,
+                Criterion {
+                    local: a.local,
+                    op: op.into(),
+                    value: Some(v),
+                    text: ctext.clone(),
+                    path,
+                    target: Some(vt),
+                    other: None,
+                    other_path: Vec::new(),
+                    other_target: None,
+                    raw: false,
+                    other_raw: false,
+                },
+            )));
+        }
+        Ok(self.join(op == "!=", terms, &ctext))
+    }
+
     /// Finds one side of a comparison: the value a reference names, and
     /// how its raw value is read if the reference reads that. A raw
     /// value that differs from the value held is then kept beside it.
@@ -2864,7 +3147,26 @@ impl Compiler<'_> {
         let (local, member, vt, name) = if whole {
             self.value_ref_whole(r, path, scope, where_, arg_key)?
         } else {
-            self.value_ref(r, path, scope, where_, arg_key)?
+            let found =
+                self.value_ref_whole(r, path, scope, where_, arg_key)?;
+            // Nothing says how a whole array or aggregate is compared
+            // (undefined 77): refused, or with == and != only, as a JSON
+            // initialValue gives it.
+            if matches!(found.2.kind.as_str(), "array" | "aggregate")
+                && self.resolve.is("compare-whole", "reject")
+            {
+                return crate::resolve::rejected_unsupported(
+                    "compare-whole",
+                    where_,
+                    &format!(
+                        "a criterion on {}, which is a whole {}, and XTCE \
+                         gives no form for a value to compare it with \
+                         (undefined 77)",
+                        found.3, found.2.kind
+                    ),
+                );
+            }
+            found
         };
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
@@ -2922,6 +3224,36 @@ impl Compiler<'_> {
         })
     }
 
+    /// Refuses `<`, `<=`, `>` or `>=` on a boolean, a string, binary data
+    /// or a boolean's raw text, which XTCE gives no order (undefined 78),
+    /// unless `--resolve-open order-kinds:natural` orders them.
+    ///
+    /// # Arguments
+    ///
+    /// * `s`      - The side ordered.
+    /// * `op`     - The comparison operator.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, unless the order is natural.
+    fn order_kind(&self, s: &Side, op: &str, where_: &str) -> Result<()> {
+        if self.resolve.is("order-kinds", "natural") {
+            return Ok(());
+        }
+        crate::resolve::rejected_unsupported(
+            "order-kinds",
+            where_,
+            &format!(
+                "{op} on {} {}, which XTCE allows but gives no order: false \
+                 before true, text by character and bytes by value are one \
+                 reading (undefined 78)",
+                s.described(),
+                s.name
+            ),
+        )
+    }
+
     /// Compiles a comparison of two values of the packet.
     ///
     /// # Arguments
@@ -2938,8 +3270,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if either has an IncludeCondition, or the two are of
-    /// different kinds, or of a kind that isn't compared with another.
+    /// Unsupported, if either has an IncludeCondition and
+    /// `--resolve-open absent-compare` is `reject`, or is a boolean's raw
+    /// text; if the two are of different kinds (undefined 79), or of a
+    /// kind that isn't compared with another.
     fn two_values(
         &mut self,
         a: Side,
@@ -2947,21 +3281,45 @@ impl Compiler<'_> {
         op: &str,
         where_: &str,
     ) -> Result<Term> {
-        if a.local.get(&self.recs).optional {
-            return unsupported(format!(
-                "{where_}: comparison of {}, which has an IncludeCondition, \
-                 with another value",
-                a.name
-            ));
-        }
-        if b.local.get(&self.recs).optional {
-            return unsupported(format!(
-                "{where_}: comparison with {}, which has an IncludeCondition",
-                b.name
-            ));
-        }
-        let (ka, kb) = (a.kind(), b.kind());
         let text = format!("{} {op} {}", a.name, b.name);
+        if let Some(w) = [&a, &b]
+            .into_iter()
+            .find(|s| matches!(s.vt.kind.as_str(), "array" | "aggregate"))
+        {
+            return unsupported(format!(
+                "{where_}: comparison {text} of {}, a whole {}, with another \
+                 value; --resolve-open compare-whole:json-equal compares one \
+                 only with a value written as a JSON initialValue is",
+                w.name, w.vt.kind
+            ));
+        }
+        let absent = [&a, &b]
+            .into_iter()
+            .find(|s| s.local.get(&self.recs).optional)
+            .map(|s| s.name.clone());
+        if let Some(name) = absent {
+            // Nothing says what a comparison with an absent value gives
+            // (undefined 34): refused, absent below every value, or false.
+            if self.resolve.is("absent-compare", "reject") {
+                return crate::resolve::rejected_unsupported(
+                    "absent-compare",
+                    where_,
+                    &format!(
+                        "comparison {text}, where {name} has an \
+                         IncludeCondition, so may be absent, and XTCE \
+                         doesn't say what a comparison with an absent value \
+                         gives (undefined 34)"
+                    ),
+                );
+            }
+            if a.is_text() || b.is_text() {
+                return unsupported(format!(
+                    "{where_}: comparison {text} of the raw text of a \
+                     boolean, where {name} may be absent; compare the \
+                     boolean's value instead"
+                ));
+            }
+        }
         // The raw text of a boolean held as text, with that of another or
         // with a string.
         let texts = |x: &Side, y: &Side| {
@@ -2971,13 +3329,28 @@ impl Compiler<'_> {
             return Ok(self.text_terms(&a, &b, op, &text));
         }
         if texts(&b, &a) {
-            return Ok(self.text_terms(&b, &a, op, &text));
+            return Ok(self.text_terms(&b, &a, flipped(op), &text));
         }
-        if ka != kb
-            || a.is_text()
-            || b.is_text()
-            || !matches!(ka, "int" | "enum" | "float" | "bool" | "string")
-        {
+        if a.is_text() != b.is_text() || a.kind() != b.kind() {
+            return crate::resolve::rejected_unsupported(
+                "compare-kinds",
+                where_,
+                &format!(
+                    "comparison of {} {} and {} {}, values of different \
+                     kinds, which XTCE gives no way to compare (undefined \
+                     79)",
+                    a.described(),
+                    a.name,
+                    b.described(),
+                    b.name
+                ),
+            );
+        }
+        let ka = a.kind();
+        if !matches!(
+            ka,
+            "int" | "enum" | "float" | "bool" | "string" | "binary"
+        ) {
             return unsupported(format!(
                 "{where_}: comparison of {} {} and {} {}",
                 a.described(),
@@ -3004,6 +3377,58 @@ impl Compiler<'_> {
         )))
     }
 
+    /// Compiles `<`, `<=`, `>` or `>=` on the raw text of a boolean held
+    /// as text and a constant, ordered as text, as `--resolve-open
+    /// order-kinds:natural` asks: the values whose text compares so.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`    - The boolean held as text.
+    /// * `op`   - The comparison operator.
+    /// * `lit`  - The constant, as written.
+    /// * `text` - The comparison as written.
+    ///
+    /// # Returns
+    ///
+    /// The term: any of the values whose text compares so, or none.
+    fn text_order(
+        &mut self,
+        a: &Side,
+        op: &str,
+        lit: &str,
+        text: &str,
+    ) -> Term {
+        let mut terms = Vec::new();
+        for (va, sa) in a.texts() {
+            if op_holds(op, sa.as_str().cmp(lit)) {
+                terms.push(self.lit_term(a, "==", va, text));
+            }
+        }
+        if terms.is_empty() {
+            return self.never(a, text);
+        }
+        self.join(true, terms, text)
+    }
+
+    /// Makes a term that never holds, on a boolean side: that it is both
+    /// true and false.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`    - The boolean side.
+    /// * `text` - The comparison it stands for, as written.
+    ///
+    /// # Returns
+    ///
+    /// The term.
+    fn never(&mut self, a: &Side, text: &str) -> Term {
+        let both = vec![
+            self.lit_term(a, "==", Lit::Bool(true), text),
+            self.lit_term(a, "==", Lit::Bool(false), text),
+        ];
+        self.join(false, both, text)
+    }
+
     /// Compiles `a == b` or `a != b` of the raw text of a boolean held as
     /// text and another's raw text, or a string, as terms on the values
     /// held: the texts are equal when the boolean has the value whose
@@ -3013,7 +3438,8 @@ impl Compiler<'_> {
     ///
     /// * `a`    - The boolean held as text.
     /// * `b`    - The other boolean held as text, or the string.
-    /// * `op`   - `==` or `!=`.
+    /// * `op`   - `==` or `!=`; any other operator orders the texts (see
+    ///            [`Compiler::text_order_terms`]).
     /// * `text` - The comparison as written.
     ///
     /// # Returns
@@ -3021,6 +3447,9 @@ impl Compiler<'_> {
     /// The terms: for `==`, any of the pairs of values whose texts are the
     /// same; for `!=`, none of them.
     fn text_terms(&mut self, a: &Side, b: &Side, op: &str, text: &str) -> Term {
+        if op != "==" && op != "!=" {
+            return self.text_order_terms(a, b, op, text);
+        }
         let eq = op == "==";
         // ==: a is va and b is vb; !=: a isn't va or b isn't vb.
         let o = if eq { "==" } else { "!=" };
@@ -3055,6 +3484,56 @@ impl Compiler<'_> {
             return self.join(!eq, both, text);
         }
         self.join(eq, terms, text)
+    }
+
+    /// Compiles `<`, `<=`, `>` or `>=` of the raw text of a boolean held
+    /// as text and another's raw text, or a string, ordered as text, as
+    /// `--resolve-open order-kinds:natural` asks.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`    - The boolean held as text.
+    /// * `b`    - The other boolean held as text, or the string.
+    /// * `op`   - The comparison operator.
+    /// * `text` - The comparison as written.
+    ///
+    /// # Returns
+    ///
+    /// The terms: any of the pairs of values whose texts compare so; with
+    /// a string, any of `a`'s values whose text the string compares with
+    /// the other way.
+    fn text_order_terms(
+        &mut self,
+        a: &Side,
+        b: &Side,
+        op: &str,
+        text: &str,
+    ) -> Term {
+        let mut terms = Vec::new();
+        for (va, sa) in a.texts() {
+            if !b.is_text() {
+                // a op b, where a's text is sa: b flipped(op) sa.
+                let pair = vec![
+                    self.lit_term(a, "==", va, text),
+                    self.lit_term(b, flipped(op), Lit::Str(sa), text),
+                ];
+                terms.push(self.join(false, pair, text));
+                continue;
+            }
+            for (vb, sb) in b.texts() {
+                if op_holds(op, sa.cmp(&sb)) {
+                    let pair = vec![
+                        self.lit_term(a, "==", va.clone(), text),
+                        self.lit_term(b, "==", vb, text),
+                    ];
+                    terms.push(self.join(false, pair, text));
+                }
+            }
+        }
+        if terms.is_empty() {
+            return self.never(a, text);
+        }
+        self.join(true, terms, text)
     }
 
     /// Joins terms with AnyOf or AllOf.

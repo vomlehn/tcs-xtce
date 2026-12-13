@@ -969,7 +969,7 @@ fn error_detection_rejected() {
     let cases = [
         (
             checked_mission(xor, "", "S8"),
-            "checksum field K must be an uncalibrated unsigned",
+            "checksum field K isn't an uncalibrated unsigned",
         ),
         (
             checked_mission(xor, a, "U8"),

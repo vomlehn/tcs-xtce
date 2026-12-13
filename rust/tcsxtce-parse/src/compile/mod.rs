@@ -785,6 +785,13 @@ pub struct Compiler<'a> {
     /// table: the value as read, as the first packet fitted it, and that
     /// packet's key, so that the packets that share it fit it alike.
     pub fitted: HashMap<usize, (Lit, Lit, String)>,
+    /// The qualified names of the parameters the telemetry packet being
+    /// compiled lays out, for telling a criterion on a value it decodes
+    /// later from one on a value it doesn't hold.
+    pub ahead: HashSet<String>,
+    /// The values an `IndirectParameterRefEntry` may choose, by their
+    /// locals' places, which may not be checksum fields (undefined 76).
+    pub chosen: HashSet<usize>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
@@ -928,6 +935,8 @@ impl<'a> Compiler<'a> {
             included_checks: Vec::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
+            ahead: HashSet::new(),
+            chosen: HashSet::new(),
             derived: None,
             node_included: HashMap::new(),
             node_assign: HashMap::new(),

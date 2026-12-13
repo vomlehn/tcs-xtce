@@ -1480,6 +1480,10 @@ pub struct Rules {
     /// by CORE-MATH, as `calibration-precision:correctly-rounded` asks,
     /// rather than by libm; only with the coremath-c feature.
     pub correctly_rounded: bool,
+    /// Whether a comparison of two values is false when either is absent,
+    /// as `absent-compare:false` asks, rather than an absent value being
+    /// below any value and equal to another absent one.
+    pub absent_false: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -2798,6 +2802,7 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
         (Val::Float(x), Val::Float(y)) => x.partial_cmp(y),
         (Val::Bool(x), Val::Bool(y)) => x.partial_cmp(y),
         (Val::Str(x), Val::Str(y)) => x.partial_cmp(y),
+        (Val::Bytes(x), Val::Bytes(y)) => x.partial_cmp(y),
         _ => None,
     }
 }
@@ -2912,20 +2917,28 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
+    if let Some(o) = &c.other {
+        let o = o.get(fz);
+        let (w, ovt) = side(o, c.other_raw, &c.other_target);
+        let (Some(v), Some(w)) = (v, w) else {
+            // Absent: false, as absent-compare:false asks, or less than
+            // any value and equal to another absent one, as absent-compare
+            // optional asks; a value that may be absent is compared with
+            // another under one of them only.
+            if vals.rules().absent_false {
+                return Ok(false);
+            }
+            return Ok(holds(&c.op, Some(v.is_some().cmp(&w.is_some()))));
+        };
+        let (x, _) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
+        return Ok(holds(&c.op, cmp_vals(x, y)));
+    }
     let Some(v) = v else {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
     let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
-    if let Some(o) = &c.other {
-        let o = o.get(fz);
-        let (w, ovt) = side(o, c.other_raw, &c.other_target);
-        let Some(w) = w else {
-            return Ok(false);
-        };
-        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
-        return Ok(holds(&c.op, cmp_vals(x, y)));
-    }
     let lit = c.value.as_ref().expect("a literal");
     Ok(holds(&c.op, cmp_lit(x, xvt, lit)))
 }

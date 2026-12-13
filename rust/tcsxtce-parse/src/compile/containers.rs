@@ -1191,27 +1191,66 @@ impl<'a> Compiler<'a> {
         }
         let sel = XRef::param(instance);
         let (_, _, vt, pkey) =
-            self.value_ref(&sel, path, scope, where_, arg_key)?;
+            self.value_ref_whole(&sel, path, scope, where_, arg_key)?;
+        let time = vt.doc.contains(" time, seconds ");
+        if matches!(
+            vt.kind.as_str(),
+            "float" | "binary" | "array" | "aggregate"
+        ) {
+            // The value must be a parameter's name or alias (Element
+            // Description, 4.3.4.8.8), which none of these can be.
+            let kind = if time { "time" } else { vt.kind.as_str() };
+            return invalid(format!(
+                "{where_}: an IndirectParameterRefEntry chosen by {kind} value \
+                 {pkey}, which can't be a parameter's name or alias, as the \
+                 entry's value must be; choose it by an integer, a string, an \
+                 enumeration or a boolean"
+            ));
+        }
+        // Nothing says how a boolean names a parameter (undefined 33):
+        // refused, or by its oneStringValue or zeroStringValue.
+        if vt.kind == "bool" && self.resolve.is("indirect-boolean", "reject") {
+            return crate::resolve::rejected_unsupported(
+                "indirect-boolean",
+                where_,
+                &format!(
+                    "an IndirectParameterRefEntry chosen by boolean value \
+                     {pkey}, which XTCE doesn't say names a parameter by its \
+                     strings (undefined 33)"
+                ),
+            );
+        }
         let aliases = alias.map(|s| self.aliases(s));
-        let choices: Vec<(Vec<String>, Key)> = if vt.kind == "enum" {
-            let mut out = Vec::new();
-            for lab in &vt.labels {
+        let labels: Vec<String> = match vt.kind.as_str() {
+            "enum" => vt.labels.iter().map(|l| l.label.clone()).collect(),
+            "bool" => vec![vt.one_string.clone(), vt.zero_string.clone()],
+            _ => Vec::new(),
+        };
+        let choices: Vec<(Vec<String>, Key)> = if !labels.is_empty() {
+            let mut out: Vec<(Vec<String>, Key)> = Vec::new();
+            for label in &labels {
+                // A label listed twice, as several Enumerations may give
+                // it, chooses one parameter.
+                if out.iter().any(|(t, _)| t[0] == *label) {
+                    continue;
+                }
                 // A label that names no parameter could never select one:
                 // an issue, as the Element Description (4.3.4.8.8) has the
                 // value be a parameter's name or alias.
                 let found = match &aliases {
                     Some(a) => {
-                        a.iter().find(|x| x.0 == lab.label).map(|x| x.1.clone())
+                        a.iter().find(|x| x.0 == *label).map(|x| x.1.clone())
                     }
-                    None => self.resolve_param(&lab.label, path).ok(),
+                    None => self.resolve_param(label, path).ok(),
                 };
                 let Some(key) = found else {
                     return invalid(format!(
-                        "{where_}: label {} of {pkey} names no parameter",
-                        repr(&lab.label)
+                        "{where_}: {} {} of {pkey} names no parameter",
+                        if vt.kind == "bool" { "string" } else { "label" },
+                        repr(label)
                     ));
                 };
-                out.push((vec![lab.label.clone()], key));
+                out.push((vec![label.clone()], key));
             }
             out
         } else if aliases.is_some() && (vt.kind == "int" || vt.kind == "string")
@@ -1225,13 +1264,6 @@ impl<'a> Compiler<'a> {
                 .collect()
         } else if vt.kind == "int" || vt.kind == "string" {
             self.named_by(&vt, path)
-        } else if vt.kind == "float" {
-            // The value must be a parameter's name or alias (Element
-            // Description, 4.3.4.8.8), which a float can't be.
-            return invalid(format!(
-                "{where_}: an IndirectParameterRefEntry chosen by float value \
-                 {pkey}, which can't be a parameter's name or alias"
-            ));
         } else {
             return unsupported(format!(
                 "{where_}: an IndirectParameterRefEntry chosen by {} value \
@@ -1277,13 +1309,6 @@ impl<'a> Compiler<'a> {
             let tried: Result<Shared<Local>> = (|| {
                 let lc = self.param_local(&qname(key), &[])?;
                 let lc = self.bind(lc, &before, where_, arg_key)?;
-                if lc.get(&self.recs).computed() {
-                    return unsupported(format!(
-                        "{where_}: an IndirectParameterRefEntry selects \
-                         checksum field {}",
-                        lc.get(&self.recs).name
-                    ));
-                }
                 Ok(lc)
             })();
             let lc = match tried {
@@ -1323,6 +1348,7 @@ impl<'a> Compiler<'a> {
                 Err(e) => return Err(e),
             };
             lc.get_mut(&mut self.recs).optional = true;
+            self.chosen.insert(lc.index());
             out.push(Item::Cond(Cond {
                 criteria: vec![crit],
                 items: vec![Item::Value(Value {
@@ -3063,6 +3089,116 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         let nkey = node.get(&self.recs).key.clone();
         let where_ = format!("container {nkey}");
+        if let Some(bc) = &sc.base_container {
+            // The base is built first, with its own.
+            let bkey = self.container_key(&bc.container_ref, path)?;
+            self.tm_node(&bkey)?;
+        }
+        let mut ahead = HashSet::new();
+        self.laid_out(sc, path, &mut vec![key.clone()], &mut ahead);
+        let outer = std::mem::replace(&mut self.ahead, ahead);
+        let built = self.tm_build_with(node, key, path, sc, &where_);
+        self.ahead = outer;
+        built
+    }
+
+    /// Lists the parameters a container's entries lay out, those of the
+    /// containers it includes too, for [`Compiler::ahead`]. A reference
+    /// that doesn't resolve, or a container that includes itself, is
+    /// left for compiling the entries to report.
+    ///
+    /// # Arguments
+    ///
+    /// * `sc`    - The container.
+    /// * `path`  - The key of the SpaceSystem it is in.
+    /// * `stack` - The keys of the containers being walked, to stop at a
+    ///             loop.
+    /// * `out`   - The parameters' qualified names.
+    fn laid_out(
+        &self,
+        sc: &'a x::SequenceContainerType,
+        path: &Key,
+        stack: &mut Vec<Key>,
+        out: &mut HashSet<String>,
+    ) {
+        use x::EntryListChoice as E;
+        for ch in &sc.entry_list.items {
+            let pref = match ch {
+                E::ParameterRefEntry(e) => Some(&e.parameter_ref),
+                E::ArrayParameterRefEntry(e) => Some(&e.parameter_ref),
+                E::ParameterSegmentRefEntry(e) => Some(&e.parameter_ref),
+                _ => None,
+            };
+            if let Some(r) = pref {
+                if let Ok((k, _)) = self.param_ref(r, path) {
+                    out.insert(qname(&k));
+                }
+            }
+            // A repeated container's values are held in its copies, not
+            // as values of the packet a criterion can name.
+            let cref = match ch {
+                E::ContainerRefEntry(e) if e.repeat_entry.is_none() => {
+                    Some(&e.container_ref)
+                }
+                E::ContainerSegmentRefEntry(e) if e.repeat_entry.is_none() => {
+                    Some(&e.container_ref)
+                }
+                _ => None,
+            };
+            let Some(ckey) =
+                cref.and_then(|r| self.container_key(r, path).ok())
+            else {
+                continue;
+            };
+            if stack.contains(&ckey) {
+                continue;
+            }
+            let Some((cpath, inc)) = self.containers.get(&ckey).cloned() else {
+                continue;
+            };
+            stack.push(ckey);
+            if let Some(bkey) = inc
+                .base_container
+                .as_ref()
+                .and_then(|b| self.container_key(&b.container_ref, &cpath).ok())
+            {
+                if let Some((bpath, b)) = self.containers.get(&bkey).cloned() {
+                    if !stack.contains(&bkey) {
+                        stack.push(bkey);
+                        self.laid_out(b, &bpath, stack, out);
+                        stack.pop();
+                    }
+                }
+            }
+            self.laid_out(inc, &cpath, stack, out);
+            stack.pop();
+        }
+    }
+
+    /// Builds a SequenceContainer's node, for `tm_build`, with
+    /// [`Compiler::ahead`] set to what it lays out.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The node, being built.
+    /// * `key`    - The container's key.
+    /// * `path`   - The key of the SpaceSystem it is defined in.
+    /// * `sc`     - The container.
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it can't be compiled; Cycle, for a loop.
+    fn tm_build_with(
+        &mut self,
+        node: &Shared<Node>,
+        key: &Key,
+        path: &Key,
+        sc: &'a x::SequenceContainerType,
+        where_: &str,
+    ) -> Result<()> {
+        let where_ = where_.to_string();
+        let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
         if let Some(bc) = &sc.base_container {

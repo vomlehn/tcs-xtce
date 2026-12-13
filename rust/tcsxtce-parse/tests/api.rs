@@ -1830,6 +1830,8 @@ fn assigned(path: PathBuf) -> Mission {
         "float-size:green-book,number-text:xsd,lsb-partial:groups",
         "little-endian:spp,time-scale-order:after-transform",
         "size-value:whole,size-absent:runtime-error",
+        "check-field:raw,indirect-boolean:string,absent-compare:false",
+        "compare-whole:json-equal,order-kinds:natural",
     ])
     .unwrap();
     r.match_implementations([

@@ -15,9 +15,10 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Check, Encoding, Item, Key, Local, Mark, Node,
-    Result, Spec, Transform,
+    invalid, unsupported, walk, Check, Encoding, IntEnc, Item, Key, Local,
+    Mark, Node, Result, Spec, Transform, VType,
 };
+use std::sync::Arc;
 
 /// Lists the ErrorDetectCorrect items of a container's BinaryEncoding
 /// that name the parameter holding their value; the others only document
@@ -139,17 +140,14 @@ impl<'a> Compiler<'a> {
                  {container}"
             ));
         };
-        let vt = local.get(&self.recs).vt().clone();
+        let mut vt = local.get(&self.recs).vt().clone();
         let lname = local.get(&self.recs).name.clone();
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
                 && vt.calibrator.is_none() && plain_order(e));
         if !plain {
-            return unsupported(format!(
-                "{where_}: checksum field {lname} must be an uncalibrated \
-                 unsigned binary integer, big or little endian in whole bytes, \
-                 most significant bit first"
-            ));
+            vt = self.raw_check_field(&vt, &lname, where_)?;
+            local.get_mut(&mut self.recs).vtype = Some(vt.clone());
         }
         if self.segmented.contains(&local.get(&self.recs).id) {
             return unsupported(format!(
@@ -308,6 +306,79 @@ impl<'a> Compiler<'a> {
         ))
     }
 
+    /// Reads a checksum field that isn't an uncalibrated unsigned binary
+    /// integer, most significant bit first, as `--resolve-open
+    /// check-field:raw` asks: as its raw bits, an unsigned integer of its
+    /// size in its byte order, its calibrator, signedness and kind left
+    /// aside (undefined 75).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The field's type.
+    /// * `lname`  - The field's name, for messages.
+    /// * `where_` - What the check is in, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The type the field is read and written as.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported: under `check-field:reject`, naming the issue; under
+    /// `check-field:raw`, for a field without an integer encoding, one
+    /// whose bits are least significant first or not whole bytes
+    /// little-endian, which tcs-xtce doesn't write a check into, or one
+    /// with alarms, which would read the raw bits.
+    fn raw_check_field(
+        &self,
+        vt: &Arc<VType>,
+        lname: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        if self.resolve.is("check-field", "reject") {
+            return crate::resolve::rejected_unsupported(
+                "check-field",
+                where_,
+                &format!(
+                    "checksum field {lname} isn't an uncalibrated unsigned \
+                     binary integer, big or little endian in whole bytes, \
+                     most significant bit first, and XTCE doesn't say how a \
+                     check is held in another (undefined 75)"
+                ),
+            );
+        }
+        let Encoding::Int(e) = &vt.enc else {
+            return unsupported(format!(
+                "{where_}: checksum field {lname} has no IntegerDataEncoding, \
+                 so it has no raw bits in a byte order for --resolve-open \
+                 check-field:raw to hold the check in"
+            ));
+        };
+        if !plain_order(e) {
+            return unsupported(format!(
+                "{where_}: checksum field {lname} is least significant bit \
+                 first, or little-endian in a part of a byte, which tcs-xtce \
+                 doesn't write a check into (see Limitations)"
+            ));
+        }
+        if vt.alarm.is_some() {
+            return unsupported(format!(
+                "{where_}: checksum field {lname} has alarms, which \
+                 --resolve-open check-field:raw would apply to its raw bits"
+            ));
+        }
+        let enc = IntEnc {
+            encoding: "unsigned".into(),
+            ..e.clone()
+        };
+        Ok(Arc::new(VType::new(
+            &format!("{} (raw)", vt.key),
+            &vt.name,
+            "int",
+            Encoding::Int(enc),
+        )))
+    }
+
     /// Compiles the ErrorDetectCorrect checks of a concrete packet: those
     /// of the containers in its inheritance chain, which cover the packet,
     /// and those of the containers it includes.
@@ -375,6 +446,24 @@ impl<'a> Compiler<'a> {
                         where_,
                     )?);
                 }
+            }
+        }
+        // A check's field an indirect entry chooses would be in the packet
+        // only when the selector names it (undefined 76).
+        for c in &out {
+            let l = c.get(&self.recs).local;
+            if self.chosen.contains(&l.index()) {
+                return crate::resolve::rejected_unsupported(
+                    "indirect-checksum",
+                    where_,
+                    &format!(
+                        "an IndirectParameterRefEntry may choose {}, a \
+                         checksum field, and XTCE doesn't say what its \
+                         check covers, or where, when only the selector \
+                         puts it in the packet (undefined 76)",
+                        l.get(&self.recs).name
+                    ),
+                );
             }
         }
         for c in &out {
