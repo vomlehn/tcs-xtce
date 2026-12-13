@@ -1128,7 +1128,11 @@ fn time_text_and_bytes() {
         </AbsoluteTimeParameterType>"#,
         "T",
     ));
-    assert!(got.contains("with units, scale or offset"), "{got}");
+    assert!(
+        got.contains("with units, a scale or an offset")
+            && got.contains("(undefined 15 and undefined 19)"),
+        "{got}"
+    );
 }
 
 // --- ContainerFeatureTests ----------------------------------------------

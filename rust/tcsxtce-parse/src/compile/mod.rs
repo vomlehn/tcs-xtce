@@ -735,6 +735,10 @@ pub struct Compiler<'a> {
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
+    /// Whether every type is being checked, used or not, so that what is
+    /// an issue only in a type a packet lays out, such as a time type
+    /// without an `Encoding`, is left for where a packet uses it.
+    pub checking: bool,
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
@@ -913,6 +917,7 @@ impl<'a> Compiler<'a> {
             vtypes: HashMap::new(),
             ids: 0,
             aggregating: HashSet::new(),
+            checking: false,
             sources,
             node_at: HashMap::new(),
             nodes: Table::default(),

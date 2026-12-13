@@ -3,8 +3,10 @@
 //! included-assignment:fixed, overlap:runtime-error, negative-size:yamcs,
 //! size-range:characters, restriction-pattern:whole,
 //! signed-one-bit:arithmetic, bcd-size:nibbles, wide-calibration:double,
-//! float-size:green-book, number-text:xsd, lsb-partial:groups and
-//! little-endian:spp, as the Makefile generates it) hold every kind of
+//! float-size:green-book, number-text:xsd, lsb-partial:groups,
+//! little-endian:spp, time-scale-order:after-transform, size-value:whole
+//! and size-absent:runtime-error, and the departures aggregate-array:yamcs
+//! and member-reference:yamcs, as the Makefile generates it) hold every kind of
 //! codec item the generators write, and each way the generators handle
 //! one: so that a change to how the generators walk the items can't go
 //! unseen because no generated test mission has the item it breaks.
@@ -194,7 +196,11 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "number-text:xsd",
             "lsb-partial:groups",
             "little-endian:spp",
+            "time-scale-order:after-transform",
+            "size-value:whole",
+            "size-absent:runtime-error",
         ],
+        matching: vec!["aggregate-array:yamcs", "member-reference:yamcs"],
         ..Options::default()
     };
     note_mission(&compile_with(&[&assigned], &fixed), &mut seen);

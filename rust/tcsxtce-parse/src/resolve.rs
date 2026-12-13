@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 69] = [
+pub const ISSUES: [Issue; 73] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -253,6 +253,21 @@ pub const ISSUES: [Issue; 69] = [
     // first as one string, or groups of 8 bits from its start, each
     // least significant bit first, ordered as byteOrder says.
     issue("lsb-partial", &["reject", "whole-value", "groups"], &[]),
+    // A time held as binary data whose transform algorithms give seconds,
+    // with units, a scale or an offset (undefined 15): refused, or the
+    // seconds scaled and offset after the transform.
+    issue("time-scale-order", &["reject", "after-transform"], &[]),
+    // A size or count from a value that isn't an integer (undefined 71):
+    // refused, or taken when it is a whole number, decoding and encoding
+    // failing with BadSize otherwise.
+    issue("size-value", &["reject", "whole"], &[]),
+    // A size or count from a value with an IncludeCondition (undefined
+    // 72): refused, or decoding and encoding failing with Missing when the
+    // value is absent.
+    issue("size-absent", &["reject", "runtime-error"], &[]),
+    // A ContainerRefEntry to an abstract container others derive from
+    // (contradictory 22): refused, the only reading so far.
+    issue("dynamic-match", &["reject"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -274,7 +289,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 7] = [
+pub const DEPARTURES: [Departure; 9] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -310,6 +325,18 @@ pub const DEPARTURES: [Departure; 7] = [
         implementations: &[("yamcs", "names")],
         statement: "a parameter reference names a parameter the documents \
                     define",
+    },
+    Departure {
+        tag: "aggregate-array",
+        implementations: &[("yamcs", "packed")],
+        statement: "an aggregate's member is not an array, as MemberType \
+                    says",
+    },
+    Departure {
+        tag: "member-reference",
+        implementations: &[("yamcs", "sibling")],
+        statement: "a DynamicValue's reference names a parameter or an \
+                    argument",
     },
 ];
 

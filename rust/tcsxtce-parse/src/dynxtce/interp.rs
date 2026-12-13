@@ -1072,8 +1072,8 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         // A member's size from an earlier member of its aggregate.
         let i = inner.0.iter().position(|x| &x.ident == m);
         return match i.and_then(|i| inner.1.get(i)) {
-            Some(Val::Int(i)) => Ok(*i as f64),
-            _ => Err(PacketError::BadSize { field: F }),
+            Some(x) => as_size(x),
+            None => Err(PacketError::BadSize { field: F }),
         };
     }
     if let Some(lookup) = &d.lookup {
@@ -1092,10 +1092,33 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         return Ok(d.default as f64);
     }
     let l = d.local.as_ref().expect("a bound DynSize");
-    let v = vals
-        .val(l.get(vals.recs()).id)
-        .ok_or(PacketError::BadSize { field: F })?;
+    // A value with an IncludeCondition is absent when it doesn't hold
+    // (size-absent:runtime-error).
+    let absent = if l.get(vals.recs()).optional {
+        PacketError::Missing { field: F }
+    } else {
+        PacketError::BadSize { field: F }
+    };
+    let v = vals.val(l.get(vals.recs()).id).ok_or(absent)?;
     let (x, _) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
+    as_size(x)
+}
+
+/// Gives the number a value that gives a size or count stands for.
+///
+/// # Arguments
+///
+/// * `x` - The value: an integer, or under `--resolve-open
+///         size-value:whole` a float or an enumeration.
+///
+/// # Returns
+///
+/// The number, as a float.
+///
+/// # Errors
+///
+/// BadSize, if the value isn't a number.
+fn as_size(x: &Val) -> pk::Result<f64> {
     Ok(match x {
         Val::Int(i) => *i as f64,
         Val::Big(i) => crate::dynxtce::wide::to_f64(i),
@@ -1117,26 +1140,43 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
 ///
 /// # Returns
 ///
-/// The size, scaled by its factor.
+/// The size, less the StartingIndex it subtracts, times the sizes of the
+/// other dimensions and its factor.
 ///
 /// # Errors
 ///
-/// BadSize, if it isn't a size the DynSize allows.
+/// BadSize, if a size isn't one its DynSize allows.
 fn size_of(
     d: &DynSize,
     vals: &dyn Look,
     inner: Inner<'_>,
 ) -> pk::Result<usize> {
     let x = source(d, vals, inner)?;
+    let (x, slope, intercept) = match &d.minus {
+        // The EndingIndex's adjusted value less the StartingIndex's.
+        Some(m) => {
+            let y = source(m, vals, inner)?;
+            (
+                d.slope * x + d.intercept - (m.slope * y + m.intercept),
+                1.0,
+                0.0,
+            )
+        }
+        None => (x, d.slope, d.intercept),
+    };
     let n = pk::dynamic_size(
         x,
-        d.slope,
-        d.intercept,
+        slope,
+        intercept,
         d.unit as u32,
         d.max as usize,
         F,
     )?;
-    let n = if d.positive { pk::positive(n, F)? } else { n };
+    let mut n = if d.positive { pk::positive(n, F)? } else { n };
+    // The sizes of the other dimensions that other values give.
+    for t in &d.times {
+        n *= size_of(t, vals, inner)?;
+    }
     Ok(n * d.factor as usize)
 }
 
@@ -1706,7 +1746,12 @@ fn read_plain(
             };
             if e.time {
                 let f = time_from(&e.decode, vals)?;
-                *dst = Val::Float(r.time_from(f.f, raw, F)?);
+                let t = r.time_from(f.f, raw, F)?;
+                *dst = Val::Float(if (e.scale, e.offset) == (1.0, 0.0) {
+                    t
+                } else {
+                    t * e.scale + e.offset
+                });
                 return Ok(());
             }
             if !matches!(dst, Val::Bytes(_)) {
@@ -5323,7 +5368,12 @@ fn write_plain(
             match v {
                 Val::Float(x) if e.time => {
                     let f = time_to(&e.encode, vals)?;
-                    w.time_to(f.f, *x, raw, cap, F)
+                    let t = if (e.scale, e.offset) == (1.0, 0.0) {
+                        *x
+                    } else {
+                        (*x - e.offset) / e.scale
+                    };
+                    w.time_to(f.f, t, raw, cap, F)
                 }
                 Val::Bytes(b) if !e.time => {
                     let f = binary_to(&e.encode, vals)?;

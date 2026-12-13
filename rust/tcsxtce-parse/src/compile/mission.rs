@@ -221,6 +221,46 @@ fn span_dyns(s: &Option<crate::model::Span>) -> Vec<DynSize> {
     }
 }
 
+/// Gives the DynSizes an entry uses for its sizes, counts and
+/// locations, the parts of compound ones not apart.
+///
+/// # Arguments
+///
+/// * `it`   - The entry.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The DynSizes.
+pub fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
+    let mut dyns: Vec<DynSize> = Vec::new();
+    match it {
+        Item::Transform(t) => dyns.extend(t.get(recs).dyn_.iter().cloned()),
+        Item::Seek(s) => {
+            dyns.extend(count_dyn(&s.offset));
+            dyns.extend(span_dyns(&s.span));
+            dyns.extend(s.dist.iter().cloned());
+        }
+        Item::TailSeek(s) => {
+            dyns.extend(span_dyns(&s.span));
+            dyns.extend(s.dist.iter().cloned());
+        }
+        Item::TailPad(p) => dyns.extend(count_dyn(&p.bits)),
+        Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
+        Item::Fixed(f) => {
+            dyns.extend(count_dyn(&f.count));
+            dyns.extend(count_dyn(&f.gap));
+        }
+        Item::Value(v) => {
+            for t in tree(v.local.get(recs).vt()) {
+                dyns.extend(t.dyn_size().cloned());
+            }
+        }
+        _ => {}
+    }
+    dyns
+}
+
 /// Lists the hooks that reading or writing entries calls.
 ///
 /// # Arguments
@@ -238,7 +278,6 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
     let mut transforms: Vec<Shared<Hook>> = Vec::new();
     // Copies of repeated containers too, whose entries have their own.
     for it in walk_copies(items, recs) {
-        let mut dyns: Vec<DynSize> = Vec::new();
         if let Item::Value(v) = &it {
             let vt = v.local.get(recs).vtype.as_deref();
             if let Some((_, _, body)) = vt.and_then(copy_parts) {
@@ -250,30 +289,11 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
                 let t = t.get(recs);
                 transforms
                     .extend(t.decode.iter().chain(t.encode.iter()).cloned());
-                dyns.extend(t.dyn_.iter().cloned());
             }
             Item::Require(r) => terms.extend(r.criteria.iter().cloned()),
             Item::Verify(v) => checks.push(v.check),
-            Item::Seek(s) => {
-                dyns.extend(count_dyn(&s.offset));
-                dyns.extend(span_dyns(&s.span));
-                dyns.extend(s.dist.iter().cloned());
-            }
-            Item::TailSeek(s) => {
-                dyns.extend(span_dyns(&s.span));
-                dyns.extend(s.dist.iter().cloned());
-            }
-            Item::TailPad(p) => dyns.extend(count_dyn(&p.bits)),
-            Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
-            Item::Fixed(f) => {
-                dyns.extend(count_dyn(&f.count));
-                dyns.extend(count_dyn(&f.gap));
-            }
             Item::Value(v) => {
                 let vt = v.local.get(recs).vt().clone();
-                for t in tree(&vt) {
-                    dyns.extend(t.dyn_size().cloned());
-                }
                 for t in tree(&vt) {
                     if let Encoding::Xform(e) = &t.enc {
                         transforms.extend(
@@ -284,7 +304,8 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
             }
             _ => {}
         }
-        for d in dyns {
+        let dyns = item_dyns(&it, recs);
+        for d in dyns.iter().flat_map(|d| d.parts()) {
             for (crit, _) in d.lookup.iter().flatten() {
                 terms.extend(crit.iter().cloned());
             }
@@ -372,6 +393,20 @@ fn derived_sizes(
         read: bool,
         recs: &Records,
     ) {
+        if d.compound() {
+            // Encoding can't work out one of several values from the
+            // count they make together: each stays a field that is set.
+            let single = DynSize {
+                minus: None,
+                times: Vec::new(),
+                ..d.clone()
+            };
+            dyn_uses(add, &single, None, false, recs);
+            for part in d.minus.as_deref().into_iter().chain(&d.times) {
+                dyn_uses(add, part, None, false, recs);
+            }
+            return;
+        }
         if let Some(lk) = &d.lookup {
             for (crit, _) in lk {
                 for lc in crit.iter().flat_map(|c| c.locals(recs)) {
@@ -543,6 +578,27 @@ impl<'a> Compiler<'a> {
             (self.hook_order.len(), self.warnings.len(), self.ids);
         let cached: HashSet<(TypeTable, super::Key)> =
             self.vtypes.keys().cloned().collect();
+        self.checking = true;
+        let r = self.check_each();
+        self.checking = false;
+        r?;
+        for h in self.hook_order.drain(hooks..) {
+            let h = h.get(&self.recs);
+            self.hooks.remove(&(h.kind.clone(), h.name.clone()));
+        }
+        self.warnings.truncate(warnings);
+        self.ids = ids;
+        self.vtypes.retain(|k, _| cached.contains(k));
+        Ok(())
+    }
+
+    /// Checks each parameter type, argument type, parameter and
+    /// algorithm, for [`Compiler::check_all`].
+    ///
+    /// # Errors
+    ///
+    /// Cycle, for a loop; the issues go on `invalid`.
+    fn check_each(&mut self) -> Result<()> {
         for key in self.ptypes.keys().to_vec() {
             let at = self.ptypes.get(&key).unwrap().1.at();
             let r = self.vtype(&key, TypeTable::Param);
@@ -563,13 +619,6 @@ impl<'a> Compiler<'a> {
             let r = self.check_algorithm(&key);
             self.keep_issue(r, &key, at)?;
         }
-        for h in self.hook_order.drain(hooks..) {
-            let h = h.get(&self.recs);
-            self.hooks.remove(&(h.kind.clone(), h.name.clone()));
-        }
-        self.warnings.truncate(warnings);
-        self.ids = ids;
-        self.vtypes.retain(|k, _| cached.contains(k));
         Ok(())
     }
 

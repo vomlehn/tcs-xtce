@@ -29,11 +29,11 @@ use super::common::{
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
     mask_hex, monitor_summary, notes, num_str, patched_at, pattern_name,
     py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, region,
-    rounding, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, stream_doc, stream_fn, string_spec, terms_hooks,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, stream_doc, stream_fn, string_spec, terms_hooks,
+    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1026,13 +1026,13 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     // What the algorithm takes of the rest of the packet.
                     None if e.rest => "None".into(),
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    format!("r.time_from({h}, {raw}, {f})")
+                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})"))
                 } else {
                     format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
                 };
@@ -1048,7 +1048,7 @@ impl<'m> Cx<'m> {
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
                     Some(d) => {
-                        format!("r.bytes({}, {f})", self.size(d, &r.call(d), f))
+                        format!("r.bytes({}, {f})", self.size(d, r, f))
                     }
                     // The rest of the packet (negative-size:yamcs).
                     None if e.rest => format!(
@@ -1336,10 +1336,15 @@ impl<'m> Cx<'m> {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let way = if e.time { "time_to" } else { "binary_to" };
                 let raw = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     // What the algorithm makes, up to the most.
                     None if e.rest => "None".into(),
                     None => e.raw.to_string(),
+                };
+                let x = if e.time {
+                    unscaled_time(e, x)
+                } else {
+                    x.to_string()
                 };
                 let x =
                     format!("w.{way}({h}, {x}, {raw}, {}, {f})", e.bits() / 8);
@@ -1619,7 +1624,7 @@ impl<'m> Cx<'m> {
         };
         match &e.dyn_ {
             Some(d) => {
-                format!("pk.sized({t}, {})", self.size(d, &r.call(d), f))
+                format!("pk.sized({t}, {})", self.size(d, r, f))
             }
             None => t,
         }
@@ -1713,6 +1718,10 @@ impl ValueExprs for Cx<'_> {
 
     fn fallible(&self, x: String) -> String {
         x
+    }
+
+    fn present(&self, x: &str, name: &str, _by_ref: bool) -> String {
+        format!("pk.present({x}, {name})")
     }
 
     fn boolean(&self, b: bool) -> &'static str {
@@ -2542,7 +2551,7 @@ impl<'m> PythonEmitter<'m> {
                 self.line(
                     &format!(
                         "pk.check_size({data}, {}, {f})",
-                        self.cx.size(d, &r.call(d), f)
+                        self.cx.size(d, r, f)
                     ),
                     depth,
                 );

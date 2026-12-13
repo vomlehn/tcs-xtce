@@ -414,29 +414,24 @@ fn a_size_from_an_array_varying_after_its_first_dimension_is_refused() {
 }
 
 #[test]
-fn a_binary_member_is_fitted_to_an_earlier_members_initial_value() {
-    // The parameter's own JSON, fitted in the packet.
-    let text = member_sized("", r#" initialValue='{"L": 1, "V": "ABCD"}'"#);
-    let want = Lit::Aggregate(vec![
-        Some(Lit::Int(Int::from(1))),
-        Some(Lit::Bytes(vec![0xcd])),
-    ]);
-    assert_eq!(d_initial(&text, BIN), Some(want.clone()));
-    // The type's, fitted in the type.
-    let text = member_sized(r#" initialValue='{"L": 1, "V": "ABCD"}'"#, "");
-    assert_eq!(d_initial(&text, BIN), Some(want));
-    // The member that gives the size has no initial value.
-    let text = member_sized("", r#" initialValue='{"V": "ABCD"}'"#);
-    let got = refusal(&text, BIN);
-    assert!(
-        got.contains("member L gives, which has no initial"),
-        "{got}"
-    );
-    let got = refusal(&text, "");
-    assert!(
-        got.contains("initial-binary-size:reject rejects it"),
-        "{got}"
-    );
+fn a_binary_member_sized_by_an_earlier_member_is_refused() {
+    // XTCE's DynamicValue names a parameter, not a member of the
+    // aggregate, so the size of V names a parameter L that isn't defined,
+    // whatever the initial values; member-reference:yamcs reads member
+    // references only for a command's array counts, as Yamcs does.
+    for (t_init, d_init) in [
+        ("", r#" initialValue='{"L": 1, "V": "ABCD"}'"#),
+        (r#" initialValue='{"L": 1, "V": "ABCD"}'"#, ""),
+    ] {
+        let text = member_sized(t_init, d_init);
+        for resolve in [BIN, ""] {
+            let got = refusal(&text, resolve);
+            assert!(
+                got.contains("unresolved parameter reference 'L'"),
+                "{got}"
+            );
+        }
+    }
 }
 
 #[test]

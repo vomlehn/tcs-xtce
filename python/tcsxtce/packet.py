@@ -234,6 +234,25 @@ def not_invertible(field: str):
     raise PacketError("NotInvertible", field)
 
 
+def present(value, field: str):
+    """Gives a value that may be absent, which a size or count comes from
+    (``--resolve-open size-absent:runtime-error``).
+
+    Args:
+        value: The value, ``None`` when it is absent.
+        field: Its name, for the error.
+
+    Returns:
+        The value.
+
+    Raises:
+        PacketError: ``Missing``, when it is absent.
+    """
+    if value is None:
+        raise PacketError("Missing", field)
+    return value
+
+
 def read_list_at(r: BitReader, n: int, gap: int, field: str, read) -> list:
     """Reads ``n`` values, with ``gap`` bits between them, each read
     knowing its place.

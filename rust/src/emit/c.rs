@@ -40,11 +40,11 @@ use super::common::{
     int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
     lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
     num_lit, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, rounding, seek_call,
+    raws_read, record_raws, refusal, region, rounding, scaled_time, seek_call,
     site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
-    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN,
+    string_spec, takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs,
+    validity_of, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -2338,29 +2338,36 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         out: &str,
     ) {
-        let recs = self.cx.recs;
-        if d.member.is_none() {
-            let refs: Vec<(Shared<Local>, Vec<PathStep>)> = match &d.lookup {
-                None => {
-                    vec![(d.local.expect("a bound DynSize"), d.path.clone())]
-                }
-                Some(lookup) => lookup
-                    .iter()
-                    .flat_map(|(criteria, _)| criteria.iter())
-                    .flat_map(|c| c.paths(recs))
-                    .collect(),
-            };
-            self.element_guards(&refs, r.place, err, depth);
-        }
-        self.line(&format!("size_t {out};"), depth);
-        let x = match &d.wide_type {
+        self.size_guards(d, err, r, depth);
+        let value = |d: &DynSize| match &d.wide_type {
             Some(wt) => math_value(wt, &r.call(d), Lang::C),
             None => format!("(double)({})", r.call(d)),
         };
+        let x = value(d);
+        let (x, slope, intercept) = match &d.minus {
+            // The EndingIndex's adjusted value less the StartingIndex's.
+            Some(m) => {
+                self.size_guards(m, err, r, depth);
+                (
+                    format!(
+                        "({} * {x} + {} - ({} * {} + {}))",
+                        flt(d.slope),
+                        flt(d.intercept),
+                        flt(m.slope),
+                        value(m),
+                        flt(m.intercept)
+                    ),
+                    1.0,
+                    0.0,
+                )
+            }
+            None => (x, d.slope, d.intercept),
+        };
+        self.line(&format!("size_t {out};"), depth);
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
-            flt(d.slope),
-            flt(d.intercept),
+            flt(slope),
+            flt(intercept),
             d.unit,
             d.max
         );
@@ -2374,8 +2381,62 @@ impl<'m> CEmitter<'m> {
                 depth,
             );
         }
+        // The sizes of the other dimensions that other values give.
+        for (k, t) in d.times.iter().enumerate() {
+            let o = format!("{out}_{k}");
+            self.size_dyn(t, err, f, r, depth, &o);
+            self.line(&format!("{out} *= {o};"), depth);
+        }
         if d.factor != 1 {
             self.line(&format!("{out} *= {};", d.factor), depth);
+        }
+    }
+
+    /// Writes checks that the values a size or count reads are there:
+    /// the elements of arrays whose count varies, and a value with an
+    /// IncludeCondition (`--resolve-open size-absent:runtime-error`).
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The DynSize.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `r`     - Gives the expression for the value of a DynSize, and the
+    ///             Acc of a Local.
+    /// * `depth` - The indentation level.
+    fn size_guards(
+        &mut self,
+        d: &DynSize,
+        err: &str,
+        r: CRef<'_>,
+        depth: usize,
+    ) {
+        let recs = self.cx.recs;
+        if d.member.is_none() {
+            let refs: Vec<(Shared<Local>, Vec<PathStep>)> = match &d.lookup {
+                None => {
+                    vec![(d.local.expect("a bound DynSize"), d.path.clone())]
+                }
+                Some(lookup) => lookup
+                    .iter()
+                    .flat_map(|(criteria, _)| criteria.iter())
+                    .flat_map(|c| c.paths(recs))
+                    .collect(),
+            };
+            self.element_guards(&refs, r.place, err, depth);
+            if let Some(lc) = d.local.filter(|lc| lc.get(recs).optional) {
+                // size-absent:runtime-error.
+                if let Some(p) = (r.place)(&lc).present {
+                    let name = cs(&lc.get(recs).name);
+                    self.line(&format!("if (!({p}))"), depth);
+                    self.line(
+                        &format!(
+                            "return xtce_pk_fail({err}, XTCE_PK_MISSING, \
+                             {name}, NULL);"
+                        ),
+                        depth + 1,
+                    );
+                }
+            }
         }
     }
 
@@ -2632,6 +2693,10 @@ impl<'m> CEmitter<'m> {
                     )
                 };
                 self.line(&text, depth);
+                if e.time && (e.scale, e.offset) != (1.0, 0.0) {
+                    let t = scaled_time(e, dst);
+                    self.line(&format!("{dst} = {t};"), depth);
+                }
                 self.keep_wire_end(kept, "r", "data", depth);
                 if e.dyn_.is_some() {
                     self.line("}", outer);
@@ -3624,6 +3689,7 @@ impl<'m> CEmitter<'m> {
                 let has = tf(!e.rest);
                 let kept = self.keep_wire_start("w", depth);
                 if e.time {
+                    let x = unscaled_time(e, x);
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_write_time_to(w, {h}, {x}, \

@@ -31,12 +31,12 @@ use super::common::{
     invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
     mark, mask_hex, math_op, math_value, monitor_summary, notes, num_lit,
     num_str, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, rounding, seek_call,
+    raws_read, record_raws, refusal, region, rounding, scaled_time, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
     stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
+    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1473,7 +1473,7 @@ impl<'m> Cx<'m> {
         );
         match &e.dyn_ {
             Some(d) => {
-                format!("&({text}).sized({})", self.size(d, &r.call(d), f))
+                format!("&({text}).sized({})", self.size(d, r, f))
             }
             None => format!("&{text}"),
         }
@@ -1574,13 +1574,13 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm takes of the rest of the packet.
                     None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let x = if e.time {
-                    format!("r.time_from({h}, {raw}, {f})?")
+                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})?"))
                 } else if alloc {
                     format!(
                         "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
@@ -1641,7 +1641,7 @@ impl<'m> Cx<'m> {
                     format!("fixed_{way}::<{}>", e.bytes())
                 };
                 let n = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     None if e.rest => {
                         // The rest of the packet (negative-size:yamcs).
                         return format!(
@@ -2182,13 +2182,14 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm makes, up to the most.
                     None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let cap = e.bits() / 8;
                 let s = if e.time {
+                    let x = unscaled_time(e, x);
                     format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
                     format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
@@ -2209,7 +2210,7 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");
-                let n = self.size(d, &r.call(d), f);
+                let n = self.size(d, r, f);
                 format!(
                     "{{ let n = {n}; if {x}.len() != n {{ {bad} }} \
                          w.bytes({data})?; }}"
@@ -2699,6 +2700,11 @@ impl ValueExprs for Cx<'_> {
 
     fn fallible(&self, x: String) -> String {
         x + "?"
+    }
+
+    fn present(&self, x: &str, name: &str, by_ref: bool) -> String {
+        let r = if by_ref { ".as_ref()" } else { "" };
+        format!("({x}{r}.ok_or(PacketError::Missing {{ field: {name} }})?)")
     }
 
     fn boolean(&self, b: bool) -> &'static str {

@@ -710,12 +710,17 @@ impl<'a> Compiler<'a> {
         let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
         if inc.abstract_.unwrap_or(false) && self.derived_keys().contains(&ckey)
         {
-            return unsupported(format!(
-                "{where_}: it includes abstract container {}, which others \
-                 derive from: dynamic container matching (Element \
-                 Description, 4.3.4.8.5.2) is not supported",
-                qname(&ckey)
-            ));
+            return crate::resolve::rejected_unsupported(
+                "dynamic-match",
+                where_,
+                &format!(
+                    "it includes abstract container {}, which others derive \
+                     from, but XTCE's documents disagree on what that \
+                     includes: whichever derived container matches, or the \
+                     abstract one (contradictory 22)",
+                    qname(&ckey)
+                ),
+            );
         }
         let mut out = Vec::new();
         if e.repeat_entry.is_some() {
@@ -2313,6 +2318,8 @@ impl<'a> Compiler<'a> {
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
             time: false,
             rest: false,
+            scale: 1.0,
+            offset: 0.0,
         }))
     }
 
@@ -2520,6 +2527,8 @@ impl<'a> Compiler<'a> {
                             cap: t.cap,
                             time: false,
                             rest: false,
+                            scale: 1.0,
+                            offset: 0.0,
                         }),
                         "an included container, transformed on the wire",
                     )?;

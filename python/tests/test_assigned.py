@@ -7,6 +7,7 @@ which reads binary data of size -1 as Yamcs does; and with the other
 resolutions the Makefile lists, each tested here.
 """
 
+import dataclasses
 import sys
 import unittest
 from pathlib import Path
@@ -265,6 +266,86 @@ class AssignedTest(unittest.TestCase):
         with self.assertRaises(PacketError) as e:
             asg.SetSpp(wide=0x40, spare=0).to_bytes()
         self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_a_transformed_time_is_scaled_after_its_transform(self):
+        # time-scale-order:after-transform: the byte 5 is 5 minutes, then
+        # (5 * 2 + 10) minutes, 1200 seconds.
+        def untick(b):
+            """Takes a byte as a time in minutes.
+
+            Args:
+                b: The rest of the packet.
+
+            Returns:
+                How many bytes it took, and the time.
+            """
+            return 1, float(b[0])
+
+        def tick(t):
+            """Writes a time in minutes as a byte.
+
+            Args:
+                t: The time.
+
+            Returns:
+                The bytes it made.
+            """
+            return bytes([int(t)])
+
+        asg.HOOKS.update(untick=untick, tick=tick)
+        p = asg.SetTime(when=1200.0)
+        self.assertEqual(p.to_bytes(), bytes([5]))
+        self.assertEqual(asg.SetTime.decode(bytes([5])), p)
+
+    def test_starting_indexes_and_dimensions_from_arguments(self):
+        # A1 is S to 3, A2 N by M, A3 S to E: 3, 2 and 2 elements.
+        p = asg.SetDims(s=1, e=2, n=2, m=1, a1=[1, 2, 3], a2=[4, 5], a3=[6, 7])
+        want = bytes([1, 2, 2, 1, 1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetDims.decode(want), p)
+        # S 4 to E 3 is no elements; to E 2, a count of -1.
+        asg.SetDims.decode(bytes([4, 3, 0, 0]))
+        for bad in [lambda: asg.SetDims.decode(bytes([4, 2, 0, 0])),
+                    lambda: dataclasses.replace(p, a2=[4]).to_bytes()]:
+            with self.assertRaises(PacketError) as e:
+                bad()
+            self.assertEqual(e.exception.kind, "BadSize")
+
+    def test_a_size_from_a_float(self):
+        # size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+        p = asg.SetSized(size=2.0, data_=bytes([0xab, 0xcd]))
+        want = bytes([0x40, 0, 0, 0, 0xab, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetSized.decode(want), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SetSized.decode(bytes([0x40, 0x20, 0, 0, 1, 2]))
+        self.assertEqual(e.exception.kind, "BadSize")
+
+    def test_a_size_from_an_absent_argument_is_an_error(self):
+        # size-absent:runtime-error: Len is there only when Has is 1.
+        p = asg.SetOptional(has=1, len_=2, data_=bytes([0xab, 0xcd]))
+        want = bytes([1, 2, 0xab, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetOptional.decode(want), p)
+        absent = asg.SetOptional(has=0, len_=None, data_=b"")
+        for bad in [absent.to_bytes,
+                    lambda: asg.SetOptional.decode(bytes([0]))]:
+            with self.assertRaises(PacketError) as e:
+                bad()
+            self.assertEqual(e.exception.kind, "Missing")
+
+    def test_yamcs_array_in_array_argument(self):
+        # Yamcs's ArrayInArrayArgTest: 0002 | 02 00AB 00CD | 01 0088.
+        p = asg.SetBatches(batch=[asg.BatchType(used=2, words=[0xab, 0xcd]),
+                                  asg.BatchType(used=1, words=[0x88])])
+        want = bytes.fromhex("00020200ab00cd010088")
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetBatches.decode(want), p)
+        # A count that doesn't match its array.
+        wrong = asg.SetBatches(batch=[asg.BatchType(used=3, words=[0xab])])
+        with self.assertRaises(PacketError) as e:
+            wrong.to_bytes()
+        self.assertEqual(e.exception.kind, "BadSize")
 
 
 if __name__ == "__main__":

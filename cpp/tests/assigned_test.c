@@ -1,9 +1,10 @@
 /* Tests of the codecs generated from tests/mission/demo-assigned.xtce
  * with --resolve-open included-assignment:fixed: every copy of an included
  * container that an argument assignment fixes is written by the codec, and
- * has no member; and with negative-size:yamcs, which reads binary data of
- * size -1 as Yamcs does.  The Makefile builds this file both as C and as
- * C++.
+ * has no member; with negative-size:yamcs, which reads binary data of
+ * size -1 as Yamcs does; and with the other resolutions and departures the
+ * Makefile lists, each tested here.  The Makefile builds this file both as
+ * C and as C++.
  */
 #include <stdio.h>
 #include <string.h>
@@ -507,6 +508,169 @@ static void spp_wide(void) {
 	      == XTCE_PK_OUT_OF_RANGE);
 }
 
+/** Takes a byte as a time in minutes, as Untick does.
+ *
+ * @param in        The rest of the packet.
+ * @param n         Its size in bytes.
+ * @param consumed  Set to how many bytes it took.
+ * @param s         Set to the time.
+ * @return          Whether there was a byte. */
+static bool untick(const uint8_t* in, size_t n, size_t* consumed,
+	double* s) {
+	if (n < 1)
+		return false;
+	*consumed = 1;
+	*s = in[0];
+	return true;
+}
+
+/** Writes a time in minutes as a byte, as Tick does.
+ *
+ * @param s    The time.
+ * @param out  Where the byte goes.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made. */
+static size_t tick(double s, uint8_t* out, size_t cap) {
+	if (cap >= 1)
+		out[0] = (uint8_t)s;
+	return 1;
+}
+
+/** Checks a transformed time under time-scale-order:after-transform: the
+ * byte 5 is 5 minutes, then (5 * 2 + 10) minutes, 1200 seconds. */
+static void scaled_time(void) {
+	uint8_t buf[asg_SetTime_MAX_BYTES];
+	asg_SetTime c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_hook_untick = untick;
+	asg_hook_tick = tick;
+	c.when = 1200.0;
+	CHECK(asg_SetTime_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == 1 && buf[0] == 5);
+	CHECK(asg_SetTime_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.when == 1200.0);
+}
+
+/** Checks arrays whose StartingIndex, or more than one of whose
+ * dimensions, arguments give: A1 is S to 3, A2 N by M, A3 S to E. */
+static void dynamic_dims(void) {
+	uint8_t buf[asg_SetDims_MAX_BYTES];
+	const uint8_t want[] = {1, 2, 2, 1, 1, 2, 3, 4, 5, 6, 7};
+	const uint8_t none[] = {4, 3, 0, 0};
+	const uint8_t minus[] = {4, 2, 0, 0};
+	asg_SetDims c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SetDims_init(&c);
+	c.s = 1;
+	c.e = 2;
+	c.n = 2;
+	c.m = 1;
+	c.a1.len = 3;
+	memcpy(c.a1.data, want + 4, 3);
+	c.a2.len = 2;
+	memcpy(c.a2.data, want + 7, 2);
+	c.a3.len = 2;
+	memcpy(c.a3.data, want + 9, 2);
+	CHECK(asg_SetDims_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetDims_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.a1.len == 3 && back.a2.len == 2 && back.a3.len == 2
+	      && back.a3.data[1] == 7);
+	/* S 4 to E 3 is no elements; to E 2, a count of -1. */
+	CHECK(asg_SetDims_decode(&back, none, sizeof none, &err)
+	      == XTCE_PK_OK);
+	CHECK(asg_SetDims_decode(&back, minus, sizeof minus, &err)
+	      == XTCE_PK_BAD_SIZE);
+	c.a2.len = 1;
+	CHECK(asg_SetDims_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_BAD_SIZE);
+}
+
+/** Checks a size from a float under size-value:whole: 2.0 is 2 bytes, and
+ * 2.5 isn't a size. */
+static void float_sized(void) {
+	uint8_t buf[asg_SetSized_MAX_BYTES];
+	const uint8_t want[] = {0x40, 0, 0, 0, 0xab, 0xcd};
+	const uint8_t half[] = {0x40, 0x20, 0, 0, 1, 2};
+	asg_SetSized c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.size = 2.0;
+	c.data_.len = 2;
+	memcpy(c.data_.data, want + 4, 2);
+	CHECK(asg_SetSized_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetSized_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.size == 2.0 && back.data_.len == 2);
+	CHECK(asg_SetSized_decode(&back, half, sizeof half, &err)
+	      == XTCE_PK_BAD_SIZE);
+}
+
+/** Checks a size from an argument with an IncludeCondition under
+ * size-absent:runtime-error: Len is there only when Has is 1. */
+static void absent_size(void) {
+	uint8_t buf[asg_SetOptional_MAX_BYTES];
+	const uint8_t want[] = {1, 2, 0xab, 0xcd};
+	const uint8_t absent[] = {0};
+	asg_SetOptional c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.has = 1;
+	c.has_len_ = true;
+	c.len_ = 2;
+	c.data_.len = 2;
+	memcpy(c.data_.data, want + 2, 2);
+	CHECK(asg_SetOptional_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetOptional_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.has_len_ && back.len_ == 2 && back.data_.len == 2);
+	c.has = 0;
+	c.has_len_ = false;
+	c.data_.len = 0;
+	CHECK(asg_SetOptional_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_MISSING);
+	CHECK(asg_SetOptional_decode(&back, absent, sizeof absent, &err)
+	      == XTCE_PK_MISSING);
+}
+
+/** Checks Yamcs's ArrayInArrayArgTest under aggregate-array:yamcs and
+ * member-reference:yamcs: 0002 | 02 00AB 00CD | 01 0088. */
+static void yamcs_batches(void) {
+	static uint8_t buf[asg_SetBatches_MAX_BYTES];
+	const uint8_t want[] = {0, 2, 2, 0, 0xab, 0, 0xcd, 1, 0, 0x88};
+	static asg_SetBatches c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.batch.len = 2;
+	c.batch.data[0].used = 2;
+	c.batch.data[0].words.len = 2;
+	c.batch.data[0].words.data[0] = 0xab;
+	c.batch.data[0].words.data[1] = 0xcd;
+	c.batch.data[1].used = 1;
+	c.batch.data[1].words.len = 1;
+	c.batch.data[1].words.data[0] = 0x88;
+	CHECK(asg_SetBatches_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetBatches_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.batch.len == 2 && back.batch.data[1].words.len == 1
+	      && back.batch.data[1].words.data[0] == 0x88);
+	/* A count that doesn't match its array. */
+	c.batch.data[1].used = 3;
+	CHECK(asg_SetBatches_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_BAD_SIZE);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -526,6 +690,11 @@ int main(void) {
 	number_text();
 	lsb_groups();
 	spp_wide();
+	scaled_time();
+	dynamic_dims();
+	float_sized();
+	absent_size();
+	yamcs_batches();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

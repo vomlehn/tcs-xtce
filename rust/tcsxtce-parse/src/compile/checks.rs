@@ -6,8 +6,9 @@ use crate::generated as x;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
-use super::bind::plain_order;
+use super::bind::{checksum_size, plain_order};
 use super::layout::{conds, fixed_bits, max_bits};
+use super::mission::item_dyns;
 use super::types::hex_bytes;
 use super::{qname, AlgorithmDef, Bin, Compiler};
 
@@ -378,6 +379,19 @@ impl<'a> Compiler<'a> {
         }
         for c in &out {
             self.early_check(node, c, &out, where_)?;
+        }
+        // A size, count or location from a checksum field of the packet:
+        // encoding needs it to lay out what the checksum covers, a cycle.
+        let fields: Vec<Shared<Local>> =
+            out.iter().map(|c| c.get(&self.recs).local).collect();
+        for it in walk(&node.all_items(&self.recs), true, &self.recs) {
+            for d in item_dyns(&it, &self.recs) {
+                for part in d.parts() {
+                    if let Some(l) = part.local.filter(|l| fields.contains(l)) {
+                        return checksum_size(where_, &l.get(&self.recs).name);
+                    }
+                }
+            }
         }
         let items = node.all_items(&self.recs);
         let mut criteria = node.all_criteria(&self.recs);

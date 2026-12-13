@@ -343,6 +343,21 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// The expression, which leaves the function with the call's error.
     fn fallible(&self, x: String) -> String;
 
+    /// Gives a value that may be absent, failing with `Missing` when it
+    /// is (`--resolve-open size-absent:runtime-error`).
+    ///
+    /// # Arguments
+    ///
+    /// * `x`      - The expression for the value, which may be absent.
+    /// * `name`   - Its name, as a string literal, for the error.
+    /// * `by_ref` - Whether to give it by reference, for a member to be
+    ///              taken from it.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the value when it is present.
+    fn present(&self, x: &str, name: &str, by_ref: bool) -> String;
+
     /// Gives a boolean literal.
     ///
     /// # Arguments
@@ -666,7 +681,12 @@ pub trait ValueExprs: Exprs<Acc = String> {
     fn source(&self, d: &DynSize, place: PlaceOf<'_, String>) -> String {
         let Some(lookup) = &d.lookup else {
             let lc = d.local.expect("a bound DynSize");
-            return self.member(&lc, &place(&lc), &d.path);
+            let mut x = place(&lc);
+            if lc.get(self.recs()).optional {
+                // size-absent:runtime-error.
+                x = self.present(&x, &self.name(&lc), !d.path.is_empty());
+            }
+            return self.member(&lc, &x, &d.path);
         };
         let cases: Vec<(String, String)> = lookup
             .iter()
@@ -684,21 +704,38 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// # Arguments
     ///
     /// * `d` - The DynSize.
-    /// * `x` - The expression for the value.
+    /// * `r` - Gives the expression for the value a DynSize uses.
     /// * `f` - The field's name, as a string literal, for errors.
     ///
     /// # Returns
     ///
-    /// The size, scaled by the DynSize's factor; it fails with BadSize
-    /// when the result isn't a size the DynSize allows.
-    fn size(&self, d: &DynSize, x: &str, f: &str) -> String {
-        let v = self.to_f64(x, d.wide_type.is_some());
+    /// The size, less the StartingIndex it subtracts, times the sizes of
+    /// the other dimensions and its factor; it fails with BadSize when a
+    /// size isn't one its DynSize allows.
+    fn size(&self, d: &DynSize, r: Ref<'_>, f: &str) -> String {
+        let v = self.size_value(d, r);
+        let (v, slope, intercept) = match &d.minus {
+            // The EndingIndex's adjusted value less the StartingIndex's.
+            Some(m) => (
+                format!(
+                    "({} * {v} + {} - ({} * {} + {}))",
+                    flt(d.slope),
+                    flt(d.intercept),
+                    flt(m.slope),
+                    self.size_value(m, r),
+                    flt(m.intercept)
+                ),
+                1.0,
+                0.0,
+            ),
+            None => (v, d.slope, d.intercept),
+        };
         let mut n = self.fallible(self.call(
             "dynamic_size",
             &[
                 &v,
-                &flt(d.slope),
-                &flt(d.intercept),
+                &flt(slope),
+                &flt(intercept),
                 &d.unit.to_string(),
                 &d.max.to_string(),
                 f,
@@ -707,10 +744,31 @@ pub trait ValueExprs: Exprs<Acc = String> {
         if d.positive {
             n = self.fallible(self.call("positive", &[&n, f]));
         }
+        for t in &d.times {
+            n = format!("{n} * {}", self.size(t, r, f));
+        }
         if d.factor != 1 {
             format!("{n} * {}", d.factor)
         } else {
             n
+        }
+    }
+
+    /// Gives the value a size or count uses, as a double.
+    ///
+    /// # Arguments
+    ///
+    /// * `d` - The DynSize.
+    /// * `r` - Gives the expression for the value a DynSize uses.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn size_value(&self, d: &DynSize, r: Ref<'_>) -> String {
+        let x = r.call(d);
+        match &d.wide_type {
+            Some(vt) => math_value(vt, &x, self.lang()),
+            None => self.to_f64(&x, false),
         }
     }
 
@@ -738,7 +796,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
         let cast = |x: String| if signed { self.to_i64(&x) } else { x };
         match a {
             Amount::Const(n) => n.to_string(),
-            Amount::Dyn(d) => cast(self.size(d, &r.call(d), f)),
+            Amount::Dyn(d) => cast(self.size(d, r, f)),
             Amount::Span(count, each, gap) => cast(self.call(
                 "span_bits",
                 &[
@@ -780,7 +838,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
     /// The count.
     fn count(&self, e: &ArrayEnc, r: Ref<'_>, f: &str) -> String {
         match &e.count {
-            Count::Dyn(d) => self.size(d, &r.call(d), f),
+            Count::Dyn(d) => self.size(d, r, f),
             Count::Int(c) => self.usize(*c),
         }
     }

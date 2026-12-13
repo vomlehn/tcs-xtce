@@ -909,8 +909,9 @@ without the prefix and any ``_t`` (``demo_int16_list6``,
 (``PositionType``, ``demo_PositionType`` in C), with one field per
 member, named like packet fields (snake_case, with a trailing ``_`` for
 reserved names). Members are encoded one after another in the order of
-the ``MemberList`` and may have any supported type, including arrays
-and other aggregates. In Rust the struct derives ``Debug``, ``Clone``,
+the ``MemberList`` and may have any supported type, including other
+aggregates, and arrays with ``--match-implementation
+aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
 ``PartialEq`` and ``Default``. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -1014,14 +1015,14 @@ argument, named with XTCE's dot syntax: in the demo, ``Route``'s
 included when ``RouteHdr.Kind`` is 2, and ``Plan``'s ``Points`` are
 counted by its argument ``Leg.Count``. Criteria use the same syntax.
 
-Inside an aggregate type, a reference may instead name an earlier member
-of the aggregate, as Yamcs reads it. Each value of the aggregate then
-uses its own member: in the demo, each ``BatchType`` in ``Batches`` has
-a ``Size`` that counts its ``Values``. The member's name wins over a
-parameter or argument with the same name. Any other reference from
-inside an aggregate type, and a ``DiscreteLookupList``, reads the values
+Inside an aggregate type, a reference names a parameter or argument, as
+XTCE says, and so does a ``DiscreteLookupList``: each reads the values
 decoded before the aggregate where it is used, as for a value outside
 one: the demo's ``OuterSized`` has its ``Body`` sized by ``OuterLen``.
+Yamcs reads a command's reference to a member of the same aggregate as
+that member, for an array member's count; ``--match-implementation
+member-reference:yamcs`` does too (see `Matching other implementations:
+--match-implementation`_).
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
@@ -2199,9 +2200,11 @@ words:
      WordCount             8 bits, 0 to 20
      Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
 
-An array type can have only one dimension whose size varies (see
-"Arrays" under `Supported XTCE`_), and an aggregate member can't be an
-array (see "Aggregates"), so each line is a copy of a container,
+An array's dimension has one size for all its elements (see "Arrays"
+under `Supported XTCE`_), so lines of different lengths can't be one
+array, and an aggregate member can't be an array without
+``--match-implementation aggregate-array:yamcs`` (see "Aggregates"), so
+each line is a copy of a container,
 ``Line``, holding ``WordCount`` and the array ``Words``, which
 ``Paragraph`` repeats ``LineCount`` times:
 
@@ -2457,6 +2460,23 @@ Numbers held as text
    1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
    such limit.
 
+Sizes from checksum fields
+   A size, count or location may not come from a checksum, CRC or XOR's
+   field: encoding needs the size to lay out the data the check covers,
+   and the data to compute the check the size would come from, a cycle.
+   It is refused as unsupported, naming the field and the cycle; size the
+   data from another value.
+
+Arrays whose layout several values give
+   An array whose ``StartingIndex`` another value gives, or more than one
+   of whose dimensions' sizes other values give, is held as one list of
+   its elements in the order they are encoded, the last index fastest. Its
+   elements are numbered from 0 in that list, in the run-time codec's
+   slots and in alarms, as their XTCE indexes depend on values known only
+   at run time; and a criterion, lookup or size may not index into it.
+   An aggregate member's array may take only one dimension's
+   ``EndingIndex`` from another member.
+
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
    32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
@@ -2514,11 +2534,10 @@ Ancillary data
 
 Aggregates
    Members of any supported type except the aggregate itself and
-   arrays. A member's size may come from another value: a reference to
-   an earlier member's name means that member of the same aggregate
-   value, as Yamcs reads it; any other reference, and a
-   ``DiscreteLookupList``, is to the values of the packet decoded before
-   the aggregate, bound where the aggregate is used, as the demo's
+   arrays. A member's size may come from another value: a reference, and
+   a ``DiscreteLookupList``, is to the values of the packet decoded before
+   the aggregate, as XTCE's reference names a parameter or argument,
+   bound where the aggregate is used, as the demo's
    ``OuterSized`` has its ``Body`` sized by ``OuterLen`` and its ``Pick``
    by a lookup on ``OuterKind``. Each use of the aggregate holds such a
    member in the room its type gives it.
@@ -2531,10 +2550,15 @@ Aggregates
 
    A member may not be an array. The documentation of ``MemberType`` in
    the XTCE 1.2 and 1.3 schemas says "References to an array data type
-   is currently not supported", though the schemas accept such a member;
-   tcs-xtce refuses one as unsupported. Members of their own, as the demo's ``Probes`` has
-   (``Gain0`` and ``Gain1``), or a repeated container, as the
-   variable-array example's ``Line`` is, do instead.
+   is currently not supported", though the schemas accept such a member
+   and the Element Description allows one (`contradictory 77`_);
+   tcs-xtce refuses one as unsupported, and ``--match-implementation
+   aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
+   ``member-reference:yamcs`` too, a command's array member may be
+   counted by the member before it, as in Yamcs's test document
+   ``array-in-array-arg.xml``. Members of their own, as the demo's
+   ``Probes`` has (``Gain0`` and ``Gain1``), or a repeated container, as
+   the variable-array example's ``Line`` is, do instead.
 
 Array elements
    Criteria, lookups and sizes can refer to an element with XTCE's
@@ -2562,9 +2586,12 @@ Array elements
 Arrays
    Elements of any supported type, arrays among them (an array of
    arrays is a list of lists), and values whose size another field
-   gives, which every element then has. Each dimension's ``StartingIndex`` is a
-   ``FixedValue``; its ``EndingIndex`` is a ``FixedValue`` or, in at most
-   one dimension, a ``DynamicValue``. ``ArrayParameterRefEntry`` and
+   gives, which every element then has. Each dimension's ``StartingIndex``
+   and ``EndingIndex`` is a ``FixedValue`` or a ``DynamicValue``, in any
+   number of dimensions; the dimension's size is ``EndingIndex -
+   StartingIndex + 1`` (`ambiguous 7`_), and one below 0 fails decoding
+   and encoding with ``BadSize`` (see Arrays whose layout several values
+   give under `Limitations`_). ``ArrayParameterRefEntry`` and
    ``ArrayArgumentRefEntry`` (or a plain ``ParameterRefEntry`` or
    ``ArgumentRefEntry``) use the whole array, or with a ``DimensionList``
    a subset, with as many dimensions as the type and within its bounds
@@ -2595,12 +2622,17 @@ Sizes and counts from other fields
    argument types, ``ArgumentInstanceRef``, and an optional
    ``LinearAdjustment``, in array ``EndingIndex``, ``RepeatEntry``
    ``Count`` and ``Offset``, binary ``SizeInBits``, variable string sizes,
-   container ``SizeInBits`` and locations. It must refer to an integer value decoded earlier in the
-   packet, outside any ``IncludeCondition``, or, inside an aggregate
-   type, to an earlier integer member. ``DiscreteLookupList`` works in
-   the same places except aggregate members, with comparisons on values
-   decoded earlier. See `Generated packet types`_ for the checks and
-   bounds.
+   container ``SizeInBits`` and locations. It must refer to an integer
+   value decoded earlier in the packet, outside any ``IncludeCondition``;
+   a float or an enumeration only with ``--resolve-open size-value:whole``
+   (`undefined 71`_), and a value with an ``IncludeCondition`` only with
+   ``--resolve-open size-absent:runtime-error`` (`undefined 72`_). Inside
+   an aggregate type, it names a parameter or argument, as anywhere else;
+   it names an earlier member of the aggregate only in a command, for an
+   array member's count, with ``--match-implementation
+   member-reference:yamcs``. ``DiscreteLookupList`` works in the same
+   places except aggregate members, with comparisons on values decoded
+   earlier. See `Generated packet types`_ for the checks and bounds.
 
 Integer encoding
    1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
@@ -4302,28 +4334,6 @@ Medium priority
    None left.
 
 Low priority
-   * A type of any other kind without a data encoding, and a data
-     encoding on a type whose base type has none, which the Element
-     Description doesn't allow (Table 4-1); a time type without an
-     ``Encoding``; and a time held as text or bytes with units, a scale
-     or an offset.
-   * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
-     one dimension from one.
-   * An aggregate member that is an array (see Aggregates), which the
-     schema accepts and ``MemberType``'s
-     documentation says is "not supported". Evidence: one Yamcs test
-     document.
-   * A size or count from a value that isn't an integer, from a value
-     with an ``IncludeCondition``, or from a checksum field; the same
-     for an aggregate member's size or count.
-   * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
-     container that others derive from, which the Element Description
-     (4.3.4.8.5.2) says includes whichever derived container matches,
-     and elsewhere contradicts. Yamcs does it, starting from the root of
-     the included container's tree; matching as Yamcs does may be added
-     later, as a ``--resolve-open`` issue ``dynamic-match`` (see
-     `contradictory 22`_). No public document includes an abstract
-     container so.
    * A ``SizeInBits`` on a concrete container that others derive from,
      which would size their packets too; a container ``SizeInBits``
      with entries whose size or position varies, or after entries that
@@ -4675,7 +4685,10 @@ Bit layout
    first, little-endian one as space_packet_parser does, of up to 128
    bits; a least significant bit first one only with
    ``--match-implementation bit-order:spp`` too, as space_packet_parser
-   ignores ``bitOrder``.
+   ignores ``bitOrder``. Binary data of more than a byte that isn't whole
+   bytes, least significant bit first, is refused as unsupported, naming
+   the issue, whatever ``lsb-partial`` says: both its readings are of
+   integers, and binary data has no most significant bit to order by.
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
@@ -4770,7 +4783,17 @@ Types and encodings
     TT (see `XTCE extensions`_). An ``xs:dateTime`` value of a time whose
     reference is an ``OffsetFrom`` is rejected (``--resolve-open
     offset-from-value:reject``, its only resolution), as its seconds
-    depend on the other time's value at run time.
+    depend on the other time's value at run time. A time held as bytes
+    that transform algorithms make into seconds, with units, a ``scale``
+    or an ``offset``, is refused by default (``--resolve-open
+    time-scale-order:reject``), as nothing says whether they apply to what
+    the algorithm gives; ``time-scale-order:after-transform`` takes the
+    algorithm's value in the units, then the ``scale`` and ``offset``, as
+    a calibrator comes before them, and refuses a ``scale`` of 0, which
+    can't be undone to encode. A time held as text, or as bytes with no
+    transform, with units, a ``scale`` or an ``offset``, is refused as
+    unsupported, naming this issue and `undefined 19`_, as it has no
+    number to scale.
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
@@ -4953,6 +4976,26 @@ Types and encodings
     number held as text is `reading-undefined-19`_; a boolean held as
     text, a float with an ``IntegerDataEncoding`` and a string held as
     binary data are read as `Supported XTCE`_ says.
+
+71. .. _reading-undefined-71:
+
+    **A size or count from a value that isn't an integer**
+    (`undefined 71`_). tcs-xtce refuses it by default (``--resolve-open
+    size-value:reject``). ``size-value:whole`` takes a float's value, or an
+    enumeration's integer value, adjusted by the ``LinearAdjustment``, and
+    decoding and encoding fail with ``BadSize`` unless the result is a
+    whole number from 0 to the size's largest, as for an integer. A
+    float's largest size comes from its ``ValidRange``, if it has one. A
+    boolean, a time, a string or binary data can't give a size under
+    either. A calibrated integer gives its calibrated value, which must be
+    whole, under both.
+72. .. _reading-undefined-72:
+
+    **A size or count from a value with an** ``IncludeCondition``
+    (`undefined 72`_). tcs-xtce refuses it by default (``--resolve-open
+    size-absent:reject``). ``size-absent:runtime-error`` makes decoding and
+    encoding fail with ``Missing``, naming the value, when the value is
+    absent; when it is there, it gives the size as any value does.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5374,6 +5417,13 @@ Types and encodings
    ``--resolve-open initial-binary-short:pad`` pads it with zeros at the
    front, as a number is padded and as tcs-xtce did before, so that
    ``0A`` in a 16-bit field is ``00 0A``.
+3. .. _reading-incomplete-3:
+
+   **A value of a type without a data encoding in a packet**
+   (`incomplete 3`_). tcs-xtce takes such a type where no packet lays
+   it out, as for a local or derived value, and refuses as unsupported,
+   naming the issue, a container or command that lays one out: give the
+   type a data encoding. It has no ``--resolve-open`` reading.
 
 Ambiguous
 ---------
@@ -5646,8 +5696,10 @@ Types and encodings
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
-    tcs-xtce refuses a time type without an ``Encoding``, and supports
-    all four encodings.
+    tcs-xtce takes a time type without an ``Encoding`` where no packet
+    lays it out, as for a local value, and refuses as an issue a packet
+    that lays one out, as a time telemetered needs one; it supports all
+    four encodings.
 13. .. _reading-contradictory-13:
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
@@ -5749,13 +5801,26 @@ Types and encodings
 
     **A parameter without a** ``dataSource`` (`contradictory 56`_). No reading
     needed: tcs-xtce ignores ``dataSource`` (see `Not implemented`_), and a
-    parameter in a packet must have an encoding, whatever its data source.
+    parameter in a packet must have an encoding, whatever its data source
+    (`incomplete 3`_).
 57. .. _reading-contradictory-57:
 
     **Which way a command's calibrator runs** (`contradictory 57`_). tcs-xtce
     follows the schema: a calibrator maps the raw value to the engineering
     value, for arguments too, and encoding inverts it (see Calibrators under
     `Supported XTCE`_).
+
+77. .. _reading-contradictory-77:
+
+    **An aggregate member that is an array** (`contradictory 77`_).
+    tcs-xtce follows the schema's annotation, and refuses such a member as
+    unsupported, naming the issue. ``--match-implementation
+    aggregate-array:yamcs`` lays it out as Yamcs does, and as the Element
+    Description allows: packed, with no alignment or padding, as any
+    member (`ambiguous 4`_). Its size may come from a parameter or
+    argument decoded before the aggregate, as any member's may; from
+    another member of the same aggregate only with ``member-reference:yamcs``
+    too (see `Matching other implementations: --match-implementation`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5801,9 +5866,14 @@ Containers and streams
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
-    (`contradictory 22`_). tcs-xtce doesn't do this dynamic matching, and
-    refuses a container that includes an abstract container others derive
-    from (see `Not implemented`_).
+    (`contradictory 22`_). tcs-xtce refuses a container that includes an
+    abstract container others derive from (``--resolve-open
+    dynamic-match:reject``, its only resolution), as the Element
+    Description gives two answers to what it includes. Yamcs includes the
+    first derived container that matches, starting from the root of the
+    included container's tree; that may be added later, as a
+    ``dynamic-match`` resolution. No public document includes an abstract
+    container so.
 
 43. .. _reading-contradictory-43:
 
@@ -6121,8 +6191,11 @@ Alarms, algorithms and names
 .. _undefined 68: xtce-issues.html#undefined-68
 .. _undefined 69: xtce-issues.html#undefined-69
 .. _undefined 70: xtce-issues.html#undefined-70
+.. _undefined 71: xtce-issues.html#undefined-71
+.. _undefined 72: xtce-issues.html#undefined-72
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
+.. _incomplete 3: xtce-issues.html#incomplete-3
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -6229,6 +6302,7 @@ Alarms, algorithms and names
 .. _contradictory 74: xtce-issues.html#contradictory-74
 .. _contradictory 75: xtce-issues.html#contradictory-75
 .. _contradictory 76: xtce-issues.html#contradictory-76
+.. _contradictory 77: xtce-issues.html#contradictory-77
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7140,6 +7214,42 @@ The issues, each with its resolutions, the default first:
        ``mostSignificantByteFirst`` the first group is the most
        significant, and under ``leastSignificantByteFirst`` the least,
        which lays a value out as ``whole-value`` does.
+   * - ``time-scale-order``
+     - ``reject``
+     - A time held as bytes that transform algorithms make into seconds,
+       with units, a ``scale`` or an ``offset``, is refused as
+       unsupported, as XTCE doesn't say whether they apply to what the
+       algorithm gives (`undefined 15`_).
+   * -
+     - ``after-transform``
+     - The algorithm's value is taken in the units, then multiplied by
+       the ``scale`` and the ``offset`` added; a ``scale`` of 0 is
+       refused.
+   * - ``size-value``
+     - ``reject``
+     - A size, count or index from a float or an enumeration is refused
+       as unsupported, as XTCE doesn't say what a size that isn't a whole
+       number is (`undefined 71`_).
+   * -
+     - ``whole``
+     - The float's value, or the enumeration's integer value, adjusted,
+       gives the size; decoding and encoding fail with ``BadSize`` unless
+       it is a whole number from 0 to the size's largest.
+   * - ``size-absent``
+     - ``reject``
+     - A size, count or index from a value with an ``IncludeCondition`` is
+       refused as unsupported, as XTCE doesn't say what it is when the
+       value is absent (`undefined 72`_).
+   * -
+     - ``runtime-error``
+     - Decoding and encoding fail with ``Missing`` when the value is
+       absent.
+   * - ``dynamic-match``
+     - ``reject``
+     - A ``ContainerRefEntry`` to an abstract container that others derive
+       from is refused as unsupported, as XTCE's documents disagree on
+       what it includes (`contradictory 22`_). It is the only resolution
+       for now.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
@@ -7217,6 +7327,26 @@ departure given two implementations that depart differently.
        its name alone, with no type, so its values aren't checked.
        Without it, the reference is unresolved, as XTCE defines only the
        documents' parameters.
+   * - ``aggregate-array``
+     - ``yamcs``
+     - Lays out an aggregate's member of an array type, packed, with no
+       alignment or padding, as Yamcs does. Without it, such a member is
+       refused as unsupported, as ``MemberType``'s documentation says it
+       is "not supported" (`contradictory 77`_).
+   * - ``member-reference``
+     - ``yamcs``
+     - In a command, an ``ArgumentInstanceRef`` that gives the count of an
+       array member of an aggregate, naming a member of the same aggregate
+       before the array, is read as that member of each value of the
+       aggregate, as Yamcs does since 5.11.9 (with
+       ``aggregate-array:yamcs``, as only an array member has such a
+       count). A count from the member's raw value
+       (``useCalibratedValue="false"``), or of an array of more than one
+       dimension, is refused, as Yamcs refuses it; so is one from a member
+       after the array, which decoding can't know before it reads the
+       array. In telemetry a reference is never a member, as in Yamcs.
+       Without it, the reference names an argument, as XTCE says, and one
+       the command doesn't have is an issue.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

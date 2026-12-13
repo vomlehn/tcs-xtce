@@ -1469,15 +1469,16 @@ arrays and in each other without new runtime functions. Each language
 gets a named struct, so values can be built and compared as a unit.
 <tt class="docutils literal">Mission.aggregates</tt> lists them inner first, which is the order C
 needs to declare them in.</p>
-<p>A member can take its size or count from an earlier member of the same
-aggregate. XTCE has no clear way to say this: references name parameters
-and arguments. Yamcs reads a reference to a member's name as that member
-of the same value, and its test documents depend on it, so the parser
-does the same. Inside an aggregate type, a <tt class="docutils literal">DynamicValue</tt> whose
-reference, as written, is the name of an earlier member binds to that
-member, even if a parameter or argument has the same name. Any other
-reference from inside an aggregate is still unsupported, since one type
-can be used in packets where the referenced value is not decoded first.</p>
+<p>A member's size or count comes from a parameter or argument, as XTCE's
+references name them, bound where the aggregate is used. Yamcs reads a
+command's reference to a member's name as that member of the same value,
+for an array member's count, and its test document
+<tt class="docutils literal"><span class="pre">array-in-array-arg.xml</span></tt> depends on it; with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">member-reference:yamcs</span></tt> the parser does the same: in a command's
+aggregate, an array member's <tt class="docutils literal">DynamicValue</tt> whose
+<tt class="docutils literal">ArgumentInstanceRef</tt>, as written, is the name of a member before it
+binds to that member (<tt class="docutils literal"><span class="pre">Compiler::sibling_sized</span></tt>), even if an argument
+has the same name.</p>
 <p>A member's calibrator that uses other values is bound per packet, as a
 parameter's is, so a packet that uses the aggregate gets a copy of its
 type with the members' calibrators bound to its own values. The copy

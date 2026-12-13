@@ -14,7 +14,7 @@ use super::criteria::{
 };
 use super::fit::{REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
-use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
+use super::types::{dyn_units, int_bounds, value_range, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
 use crate::dump::{Elem, Shared};
 use crate::model::InitialFill;
@@ -191,6 +191,11 @@ pub fn dims_a(
         })
         .collect()
 }
+
+/// What a value that gives a size or count is: the range (lo, hi) of its
+/// whole values, and its type where the size converts from it as a double
+/// (a wide integer, a float or an enumeration), else `None`.
+type SizeValue = ((BigInt, BigInt), Option<Arc<VType>>);
 
 impl Compiler<'_> {
     /// Makes a new value.
@@ -556,6 +561,7 @@ impl Compiler<'_> {
                 starts: vec![0],
                 shape,
                 sizes: vec![size],
+                irregular: false,
             })),
         );
         nvt.doc = vt.doc.clone();
@@ -1298,7 +1304,54 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// Binds a DynSize to the values in the scope.
+    /// Binds a DynSize to the values in the scope, with the StartingIndex
+    /// it subtracts and the other dimensions' sizes it multiplies in.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`       - The DynSize.
+    /// * `scope`   - The Locals decoded before the value it sizes.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    ///
+    /// # Returns
+    ///
+    /// A bound copy, and the range (lo, hi) of the value it adjusts; its
+    /// `minus` has its `low`, and each of its `times` its `max`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a value it names isn't there, or can't give a
+    /// size.
+    pub fn bind_dyn(
+        &mut self,
+        d: &DynSize,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+    ) -> Result<(DynSize, (BigInt, BigInt))> {
+        let (mut b, rng) = self.bind_one(d, scope, where_, arg_key)?;
+        if let Some(m) = &d.minus {
+            let (mut mb, mr) = self.bind_one(m, scope, where_, arg_key)?;
+            let f = |v: &BigInt| {
+                num_traits::ToPrimitive::to_f64(v).unwrap_or(f64::INFINITY)
+            };
+            mb.low =
+                (mb.slope * f(&mr.0)).min(mb.slope * f(&mr.1)) + mb.intercept;
+            b.minus = Some(Box::new(mb));
+        }
+        let mut times = Vec::new();
+        for t in &d.times {
+            let (tb, tr) = self.bind_dyn(t, scope, where_, arg_key)?;
+            let mut tb = tb;
+            tb.max = dyn_units(&tb, &tr, MAX_FIELD_BITS);
+            times.push(tb);
+        }
+        b.times = times;
+        Ok((b, rng))
+    }
+
+    /// Binds one value of a DynSize to the values in the scope.
     ///
     /// # Arguments
     ///
@@ -1315,7 +1368,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the value it names isn't there, or can't give a
     /// size.
-    pub fn bind_dyn(
+    fn bind_one(
         &mut self,
         d: &DynSize,
         scope: &[Shared<Local>],
@@ -1349,10 +1402,7 @@ impl Compiler<'_> {
             for (crit, _) in &lookup {
                 for lc in crit.iter().flat_map(|c| c.locals(&self.recs)) {
                     if lc.get(&self.recs).computed() {
-                        return unsupported(format!(
-                            "{where_}: size or count from checksum field {}",
-                            lc.get(&self.recs).name
-                        ));
+                        return checksum_size(where_, &lc.get(&self.recs).name);
                     }
                 }
             }
@@ -1404,16 +1454,23 @@ impl Compiler<'_> {
                  before it"
             ));
         };
-        if r.get(&self.recs).optional {
-            return unsupported(format!(
-                "{where_}: size or count from {name}, which has an \
-                 IncludeCondition"
-            ));
-        }
         if r.get(&self.recs).computed() {
-            return unsupported(format!(
-                "{where_}: size or count from checksum field {name}"
-            ));
+            return checksum_size(where_, &name);
+        }
+        if r.get(&self.recs).optional
+            && self.resolve.is("size-absent", "reject")
+        {
+            return crate::resolve::rejected_unsupported(
+                "size-absent",
+                where_,
+                &format!(
+                    "a size or count from {name}, which has an \
+                     IncludeCondition and so may be absent, but XTCE doesn't \
+                     say what size an absent value gives (undefined 72); \
+                     runtime-error makes decoding and encoding fail with \
+                     Missing when it is absent"
+                ),
+            );
         }
         let rvt = r.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
@@ -1421,15 +1478,8 @@ impl Compiler<'_> {
             &d.members,
             &format!("{where_}: size or count from {}", d.name),
         )?;
-        if vt.kind != "int" {
-            return unsupported(format!(
-                "{where_}: size or count from {} value {}",
-                vt.kind,
-                if d.name.is_empty() { &name } else { &d.name }
-            ));
-        }
-        let rng = int_bounds(&vt);
-        let wide = if vt.wide() { Some(vt.clone()) } else { None };
+        let shown = if d.name.is_empty() { &name } else { &d.name };
+        let (rng, wide) = self.size_value(&vt, shown, where_)?;
         Ok((
             DynSize {
                 local: Some(r),
@@ -1439,6 +1489,70 @@ impl Compiler<'_> {
             },
             rng,
         ))
+    }
+
+    /// Checks that a value can give a size or count, as `--resolve-open
+    /// size-value` says: an integer always; a float or an enumeration (by
+    /// its integer value) only under `size-value:whole`, as XTCE doesn't
+    /// say what a size that isn't a whole number is (undefined 71); and
+    /// nothing else, a time included.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `name`   - The value, for error messages.
+    /// * `where_` - What it sizes, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The range (lo, hi) of the value, and the type a value that isn't
+    /// an integer of at most 64 bits is made a double by.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the value can't give one, naming the reading that
+    /// takes it where there is one.
+    pub fn size_value(
+        &self,
+        vt: &Arc<VType>,
+        name: &str,
+        where_: &str,
+    ) -> Result<SizeValue> {
+        if vt.kind == "int" {
+            let wide = if vt.wide() { Some(vt.clone()) } else { None };
+            return Ok((int_bounds(vt), wide));
+        }
+        let time = vt.absolute_time || vt.relative_time;
+        if time || !matches!(vt.kind.as_str(), "float" | "enum") {
+            let kind = if time { "time" } else { vt.kind.as_str() };
+            return unsupported(format!(
+                "{where_}: size or count from {kind} value {name}, but only \
+                 a number can give one: use an integer"
+            ));
+        }
+        if self.resolve.is("size-value", "reject") {
+            let kind = if vt.kind == "enum" {
+                "an enumeration"
+            } else {
+                "a float"
+            };
+            return crate::resolve::rejected_unsupported(
+                "size-value",
+                where_,
+                &format!(
+                    "a size or count from {name}, {kind} rather than an \
+                     integer, but XTCE doesn't say what a size that isn't a \
+                     whole number is (undefined 71); whole takes it when it \
+                     is a whole number, an enumeration by its integer value"
+                ),
+            );
+        }
+        let rng = if vt.kind == "enum" {
+            value_range(vt)
+        } else {
+            float_bounds(vt)
+        };
+        Ok((rng, Some(vt.clone())))
     }
 
     /// Makes a new value of a parameter, for an entry that holds it.
@@ -1763,5 +1877,58 @@ impl<'b> RepeatRef<'b> {
             count: IntValueRef::A(&r.count),
             offset: r.offset.as_ref().map(IntValueRef::A),
         })
+    }
+}
+
+/// Refuses a size or count from a checksum field: encoding needs the size
+/// before it can compute the check, which covers the sized data, so
+/// neither can come first; a limit of tcs-xtce, not an issue in XTCE.
+///
+/// # Arguments
+///
+/// * `where_` - What it sizes, for the message.
+/// * `name`   - The checksum field.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the cycle.
+pub fn checksum_size<T>(where_: &str, name: &str) -> Result<T> {
+    unsupported(format!(
+        "{where_}: size or count from checksum field {name}, a cycle: \
+         encoding needs the size to lay out the data, and the data to \
+         compute the checksum the size would come from; size it from \
+         another value"
+    ))
+}
+
+/// Gives the whole numbers a float's value lies between, for the largest
+/// size it can give.
+///
+/// # Arguments
+///
+/// * `vt` - The float's type.
+///
+/// # Returns
+///
+/// Its ValidRange, widened to whole numbers, when it has one range with
+/// both bounds; else the range of a 64-bit integer.
+fn float_bounds(vt: &VType) -> (BigInt, BigInt) {
+    let f = |n: &Option<crate::model::Num>| {
+        n.as_ref().map(|x| x.as_f64()).filter(|x| x.is_finite())
+    };
+    let wide = (BigInt::from(i64::MIN), BigInt::from(i64::MAX));
+    let [b] = vt.valid.as_slice() else {
+        return wide;
+    };
+    match (f(&b.lo), f(&b.hi)) {
+        (Some(lo), Some(hi)) if b.inside => (
+            num_traits::FromPrimitive::from_f64(lo.floor()).unwrap_or(wide.0),
+            num_traits::FromPrimitive::from_f64(hi.ceil()).unwrap_or(wide.1),
+        ),
+        _ => wide,
     }
 }

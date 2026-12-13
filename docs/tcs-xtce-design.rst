@@ -1150,15 +1150,16 @@ gets a named struct, so values can be built and compared as a unit.
 ``Mission.aggregates`` lists them inner first, which is the order C
 needs to declare them in.
 
-A member can take its size or count from an earlier member of the same
-aggregate. XTCE has no clear way to say this: references name parameters
-and arguments. Yamcs reads a reference to a member's name as that member
-of the same value, and its test documents depend on it, so the parser
-does the same. Inside an aggregate type, a ``DynamicValue`` whose
-reference, as written, is the name of an earlier member binds to that
-member, even if a parameter or argument has the same name. Any other
-reference from inside an aggregate is still unsupported, since one type
-can be used in packets where the referenced value is not decoded first.
+A member's size or count comes from a parameter or argument, as XTCE's
+references name them, bound where the aggregate is used. Yamcs reads a
+command's reference to a member's name as that member of the same value,
+for an array member's count, and its test document
+``array-in-array-arg.xml`` depends on it; with ``--match-implementation
+member-reference:yamcs`` the parser does the same: in a command's
+aggregate, an array member's ``DynamicValue`` whose
+``ArgumentInstanceRef``, as written, is the name of a member before it
+binds to that member (``Compiler::sibling_sized``), even if an argument
+has the same name.
 
 A member's calibrator that uses other values is bound per packet, as a
 parameter's is, so a packet that uses the aggregate gets a copy of its

@@ -426,3 +426,127 @@ fn little_endian_as_space_packet_parser_reads_it() {
     };
     assert!(matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })));
 }
+
+/// Takes a byte as a time in minutes, as `Untick` does.
+///
+/// # Arguments
+///
+/// * `b` - The rest of the packet.
+///
+/// # Returns
+///
+/// How many bytes it took, and the time.
+fn untick(b: &[u8]) -> Option<(usize, f64)> {
+    Some((1, f64::from(*b.first()?)))
+}
+
+/// Writes a time in minutes as a byte, as `Tick` does.
+///
+/// # Arguments
+///
+/// * `t`   - The time.
+/// * `out` - Where the byte goes.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn tick(t: f64, out: &mut [u8]) -> Option<usize> {
+    *out.first_mut()? = t as u8;
+    Some(1)
+}
+
+#[test]
+fn a_transformed_time_is_scaled_after_its_transform() {
+    // time-scale-order:after-transform: the byte 5 is 5 minutes, then
+    // (5 * 2 + 10) minutes, 1200 seconds.
+    hooks::UNTICK.set(untick).ok();
+    hooks::TICK.set(tick).ok();
+    let p = SetTime { when: 1200.0 };
+    assert_eq!(p.to_bytes().unwrap(), [5]);
+    assert_eq!(SetTime::decode(&[5]).unwrap(), p);
+}
+
+#[test]
+fn starting_indexes_and_dimensions_from_arguments() {
+    // A1 is S to 3, A2 N by M, A3 S to E: 3, 2 and 2 elements.
+    let p = SetDims {
+        s: 1,
+        e: 2,
+        n: 2,
+        m: 1,
+        a1: vec![1, 2, 3],
+        a2: vec![4, 5],
+        a3: vec![6, 7],
+    };
+    let want = [1, 2, 2, 1, 1, 2, 3, 4, 5, 6, 7];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetDims::decode(&want).unwrap(), p);
+    // S 4 to E 3 is no elements; to E 2, a count of -1.
+    assert!(SetDims::decode(&[4, 3, 0, 0]).is_ok());
+    let got = SetDims::decode(&[4, 2, 0, 0]).unwrap_err();
+    assert_eq!(got.kind(), "BadSize");
+    let short = SetDims { a2: vec![4], ..p };
+    assert_eq!(short.to_bytes().unwrap_err().kind(), "BadSize");
+}
+
+#[test]
+fn a_size_from_a_float() {
+    // size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+    let p = SetSized {
+        size: 2.0,
+        data_: vec![0xab, 0xcd],
+    };
+    let want = [0x40, 0, 0, 0, 0xab, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetSized::decode(&want).unwrap(), p);
+    let got = SetSized::decode(&[0x40, 0x20, 0, 0, 1, 2]).unwrap_err();
+    assert_eq!(got.kind(), "BadSize");
+}
+
+#[test]
+fn a_size_from_an_absent_argument_is_an_error() {
+    // size-absent:runtime-error: Len is there only when Has is 1.
+    let p = SetOptional {
+        has: 1,
+        len_: Some(2),
+        data_: vec![0xab, 0xcd],
+    };
+    let want = [1, 2, 0xab, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetOptional::decode(&want).unwrap(), p);
+    let absent = SetOptional {
+        has: 0,
+        len_: None,
+        data_: Vec::new(),
+    };
+    assert_eq!(absent.to_bytes().unwrap_err().kind(), "Missing");
+    assert_eq!(SetOptional::decode(&[0]).unwrap_err().kind(), "Missing");
+}
+
+#[test]
+fn yamcs_array_in_array_argument() {
+    // Yamcs's ArrayInArrayArgTest: 0002 | 02 00AB 00CD | 01 0088.
+    let p = SetBatches {
+        batch: vec![
+            BatchType {
+                used: 2,
+                words: vec![0xab, 0xcd],
+            },
+            BatchType {
+                used: 1,
+                words: vec![0x88],
+            },
+        ],
+    };
+    let want = [0, 2, 2, 0, 0xab, 0, 0xcd, 1, 0, 0x88];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetBatches::decode(&want).unwrap(), p);
+    // A count that doesn't match its array.
+    let wrong = SetBatches {
+        batch: vec![BatchType {
+            used: 3,
+            words: vec![0xab],
+        }],
+    };
+    assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
+}

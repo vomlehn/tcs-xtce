@@ -1329,8 +1329,9 @@ without the prefix and any <tt class="docutils literal">_t</tt> (<tt class="docu
 (<tt class="docutils literal">PositionType</tt>, <tt class="docutils literal">demo_PositionType</tt> in C), with one field per
 member, named like packet fields (snake_case, with a trailing <tt class="docutils literal">_</tt> for
 reserved names). Members are encoded one after another in the order of
-the <tt class="docutils literal">MemberList</tt> and may have any supported type, including arrays
-and other aggregates. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
+the <tt class="docutils literal">MemberList</tt> and may have any supported type, including other
+aggregates, and arrays with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">aggregate-array:yamcs</span></tt>. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
 <tt class="docutils literal">PartialEq</tt> and <tt class="docutils literal">Default</tt>. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -1426,14 +1427,14 @@ argument, named with XTCE's dot syntax: in the demo, <tt class="docutils literal
 <tt class="docutils literal">Stops</tt> are counted by <tt class="docutils literal">RouteHdr.Count</tt> and its <tt class="docutils literal">Detour</tt> is
 included when <tt class="docutils literal">RouteHdr.Kind</tt> is 2, and <tt class="docutils literal">Plan</tt>'s <tt class="docutils literal">Points</tt> are
 counted by its argument <tt class="docutils literal">Leg.Count</tt>. Criteria use the same syntax.</p>
-<p>Inside an aggregate type, a reference may instead name an earlier member
-of the aggregate, as Yamcs reads it. Each value of the aggregate then
-uses its own member: in the demo, each <tt class="docutils literal">BatchType</tt> in <tt class="docutils literal">Batches</tt> has
-a <tt class="docutils literal">Size</tt> that counts its <tt class="docutils literal">Values</tt>. The member's name wins over a
-parameter or argument with the same name. Any other reference from
-inside an aggregate type, and a <tt class="docutils literal">DiscreteLookupList</tt>, reads the values
+<p>Inside an aggregate type, a reference names a parameter or argument, as
+XTCE says, and so does a <tt class="docutils literal">DiscreteLookupList</tt>: each reads the values
 decoded before the aggregate where it is used, as for a value outside
-one: the demo's <tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt>.</p>
+one: the demo's <tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt>.
+Yamcs reads a command's reference to a member of the same aggregate as
+that member, for an array member's count; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">member-reference:yamcs</span></tt> does too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations:
+--match-implementation</a>).</p>
 <p>When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
 field of the generated struct. Criteria, locations and lookups may read
@@ -2585,9 +2586,11 @@ Line, LineCount times
   WordCount             8 bits, 0 to 20
   Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
 </pre>
-<p>An array type can have only one dimension whose size varies (see
-&quot;Arrays&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), and an aggregate member can't be an
-array (see &quot;Aggregates&quot;), so each line is a copy of a container,
+<p>An array's dimension has one size for all its elements (see &quot;Arrays&quot;
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so lines of different lengths can't be one
+array, and an aggregate member can't be an array without
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> (see &quot;Aggregates&quot;), so
+each line is a copy of a container,
 <tt class="docutils literal">Line</tt>, holding <tt class="docutils literal">WordCount</tt> and the array <tt class="docutils literal">Words</tt>, which
 <tt class="docutils literal">Paragraph</tt> repeats <tt class="docutils literal">LineCount</tt> times:</p>
 <pre class="code xml literal-block">
@@ -2813,6 +2816,21 @@ are passed (see <a class="reference internal" href="#not-implemented">Not implem
 <dd>An integer type held as text (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:xsd</span></tt>) is
 1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
 such limit.</dd>
+<dt>Sizes from checksum fields</dt>
+<dd>A size, count or location may not come from a checksum, CRC or XOR's
+field: encoding needs the size to lay out the data the check covers,
+and the data to compute the check the size would come from, a cycle.
+It is refused as unsupported, naming the field and the cycle; size the
+data from another value.</dd>
+<dt>Arrays whose layout several values give</dt>
+<dd>An array whose <tt class="docutils literal">StartingIndex</tt> another value gives, or more than one
+of whose dimensions' sizes other values give, is held as one list of
+its elements in the order they are encoded, the last index fastest. Its
+elements are numbered from 0 in that list, in the run-time codec's
+slots and in alarms, as their XTCE indexes depend on values known only
+at run time; and a criterion, lookup or size may not index into it.
+An aggregate member's array may take only one dimension's
+<tt class="docutils literal">EndingIndex</tt> from another member.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -2867,11 +2885,10 @@ of its <tt class="docutils literal">AlgorithmSet</tt>, a service or a <tt class=
 change every packet, it always fails the run.</dd>
 <dt>Aggregates</dt>
 <dd><p class="first">Members of any supported type except the aggregate itself and
-arrays. A member's size may come from another value: a reference to
-an earlier member's name means that member of the same aggregate
-value, as Yamcs reads it; any other reference, and a
-<tt class="docutils literal">DiscreteLookupList</tt>, is to the values of the packet decoded before
-the aggregate, bound where the aggregate is used, as the demo's
+arrays. A member's size may come from another value: a reference, and
+a <tt class="docutils literal">DiscreteLookupList</tt>, is to the values of the packet decoded before
+the aggregate, as XTCE's reference names a parameter or argument,
+bound where the aggregate is used, as the demo's
 <tt class="docutils literal">OuterSized</tt> has its <tt class="docutils literal">Body</tt> sized by <tt class="docutils literal">OuterLen</tt> and its <tt class="docutils literal">Pick</tt>
 by a lookup on <tt class="docutils literal">OuterKind</tt>. Each use of the aggregate holds such a
 member in the room its type gives it.
@@ -2883,10 +2900,15 @@ the aggregate: the demo's <tt class="docutils literal">ScaledPair</tt> has a <tt
 <tt class="docutils literal">ScaleMode</tt> chooses the calibrator of.</p>
 <p class="last">A member may not be an array. The documentation of <tt class="docutils literal">MemberType</tt> in
 the XTCE 1.2 and 1.3 schemas says &quot;References to an array data type
-is currently not supported&quot;, though the schemas accept such a member;
-tcs-xtce refuses one as unsupported. Members of their own, as the demo's <tt class="docutils literal">Probes</tt> has
-(<tt class="docutils literal">Gain0</tt> and <tt class="docutils literal">Gain1</tt>), or a repeated container, as the
-variable-array example's <tt class="docutils literal">Line</tt> is, do instead.</p>
+is currently not supported&quot;, though the schemas accept such a member
+and the Element Description allows one (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>);
+tcs-xtce refuses one as unsupported, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, packed. With
+<tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too, a command's array member may be
+counted by the member before it, as in Yamcs's test document
+<tt class="docutils literal"><span class="pre">array-in-array-arg.xml</span></tt>. Members of their own, as the demo's
+<tt class="docutils literal">Probes</tt> has (<tt class="docutils literal">Gain0</tt> and <tt class="docutils literal">Gain1</tt>), or a repeated container, as
+the variable-array example's <tt class="docutils literal">Line</tt> is, do instead.</p>
 </dd>
 <dt>Array elements</dt>
 <dd><p class="first">Criteria, lookups and sizes can refer to an element with XTCE's
@@ -2913,9 +2935,12 @@ two rows of <tt class="docutils literal">TwoRowCols</tt> bytes, and <tt class="d
 <dt>Arrays</dt>
 <dd>Elements of any supported type, arrays among them (an array of
 arrays is a list of lists), and values whose size another field
-gives, which every element then has. Each dimension's <tt class="docutils literal">StartingIndex</tt> is a
-<tt class="docutils literal">FixedValue</tt>; its <tt class="docutils literal">EndingIndex</tt> is a <tt class="docutils literal">FixedValue</tt> or, in at most
-one dimension, a <tt class="docutils literal">DynamicValue</tt>. <tt class="docutils literal">ArrayParameterRefEntry</tt> and
+gives, which every element then has. Each dimension's <tt class="docutils literal">StartingIndex</tt>
+and <tt class="docutils literal">EndingIndex</tt> is a <tt class="docutils literal">FixedValue</tt> or a <tt class="docutils literal">DynamicValue</tt>, in any
+number of dimensions; the dimension's size is <tt class="docutils literal">EndingIndex -
+StartingIndex + 1</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>), and one below 0 fails decoding
+and encoding with <tt class="docutils literal">BadSize</tt> (see Arrays whose layout several values
+give under <a class="reference internal" href="#limitations">Limitations</a>). <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">ArrayArgumentRefEntry</tt> (or a plain <tt class="docutils literal">ParameterRefEntry</tt> or
 <tt class="docutils literal">ArgumentRefEntry</tt>) use the whole array, or with a <tt class="docutils literal">DimensionList</tt>
 a subset, with as many dimensions as the type and within its bounds
@@ -2944,12 +2969,17 @@ one (<a class="reference external" href="xtce-issues.html#contradictory-15">cont
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional
 <tt class="docutils literal">LinearAdjustment</tt>, in array <tt class="docutils literal">EndingIndex</tt>, <tt class="docutils literal">RepeatEntry</tt>
 <tt class="docutils literal">Count</tt> and <tt class="docutils literal">Offset</tt>, binary <tt class="docutils literal">SizeInBits</tt>, variable string sizes,
-container <tt class="docutils literal">SizeInBits</tt> and locations. It must refer to an integer value decoded earlier in the
-packet, outside any <tt class="docutils literal">IncludeCondition</tt>, or, inside an aggregate
-type, to an earlier integer member. <tt class="docutils literal">DiscreteLookupList</tt> works in
-the same places except aggregate members, with comparisons on values
-decoded earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and
-bounds.</dd>
+container <tt class="docutils literal">SizeInBits</tt> and locations. It must refer to an integer
+value decoded earlier in the packet, outside any <tt class="docutils literal">IncludeCondition</tt>;
+a float or an enumeration only with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-value:whole</span></tt>
+(<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>), and a value with an <tt class="docutils literal">IncludeCondition</tt> only with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-absent:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). Inside
+an aggregate type, it names a parameter or argument, as anywhere else;
+it names an earlier member of the aggregate only in a command, for an
+array member's count, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">member-reference:yamcs</span></tt>. <tt class="docutils literal">DiscreteLookupList</tt> works in the same
+places except aggregate members, with comparisons on values decoded
+earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and bounds.</dd>
 <dt>Integer encoding</dt>
 <dd><p class="first">1 to 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>); <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
 <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt>, in any
@@ -4604,28 +4634,6 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>A type of any other kind without a data encoding, and a data
-encoding on a type whose base type has none, which the Element
-Description doesn't allow (Table 4-1); a time type without an
-<tt class="docutils literal">Encoding</tt>; and a time held as text or bytes with units, a scale
-or an offset.</li>
-<li>An array's <tt class="docutils literal">StartingIndex</tt> from a <tt class="docutils literal">DynamicValue</tt>, and more than
-one dimension from one.</li>
-<li>An aggregate member that is an array (see Aggregates), which the
-schema accepts and <tt class="docutils literal">MemberType</tt>'s
-documentation says is &quot;not supported&quot;. Evidence: one Yamcs test
-document.</li>
-<li>A size or count from a value that isn't an integer, from a value
-with an <tt class="docutils literal">IncludeCondition</tt>, or from a checksum field; the same
-for an aggregate member's size or count.</li>
-<li>Dynamic container matching: a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract
-container that others derive from, which the Element Description
-(4.3.4.8.5.2) says includes whichever derived container matches,
-and elsewhere contradicts. Yamcs does it, starting from the root of
-the included container's tree; matching as Yamcs does may be added
-later, as a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue <tt class="docutils literal"><span class="pre">dynamic-match</span></tt> (see
-<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). No public document includes an abstract
-container so.</li>
 <li>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from,
 which would size their packets too; a container <tt class="docutils literal">SizeInBits</tt>
 with entries whose size or position varies, or after entries that
@@ -4966,7 +4974,10 @@ says (see Bit order under <a class="reference internal" href="#supported-xtce">S
 first, little-endian one as space_packet_parser does, of up to 128
 bits; a least significant bit first one only with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, as space_packet_parser
-ignores <tt class="docutils literal">bitOrder</tt>.</p>
+ignores <tt class="docutils literal">bitOrder</tt>. Binary data of more than a byte that isn't whole
+bytes, least significant bit first, is refused as unsupported, naming
+the issue, whatever <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> says: both its readings are of
+integers, and binary data has no most significant bit to order by.</p>
 </li>
 <li><p id="reading-undefined-4"><strong>Bit and byte order on strings and binary</strong> (<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>).
 tcs-xtce: <tt class="docutils literal">leastSignificantBitFirst</tt> makes each byte, and the size
@@ -5050,7 +5061,17 @@ GPS time; and <tt class="docutils literal">J2000</tt>, 2000-01-01T12:00:00 TT, c
 TT (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>). An <tt class="docutils literal">xs:dateTime</tt> value of a time whose
 reference is an <tt class="docutils literal">OffsetFrom</tt> is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">offset-from-value:reject</span></tt>, its only resolution), as its seconds
-depend on the other time's value at run time.</p>
+depend on the other time's value at run time. A time held as bytes
+that transform algorithms make into seconds, with units, a <tt class="docutils literal">scale</tt>
+or an <tt class="docutils literal">offset</tt>, is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">time-scale-order:reject</span></tt>), as nothing says whether they apply to what
+the algorithm gives; <tt class="docutils literal"><span class="pre">time-scale-order:after-transform</span></tt> takes the
+algorithm's value in the units, then the <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt>, as
+a calibrator comes before them, and refuses a <tt class="docutils literal">scale</tt> of 0, which
+can't be undone to encode. A time held as text, or as bytes with no
+transform, with units, a <tt class="docutils literal">scale</tt> or an <tt class="docutils literal">offset</tt>, is refused as
+unsupported, naming this issue and <a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>, as it has no
+number to scale.</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
 tcs-xtce refuses it as unsupported, naming the issue, as nothing says
@@ -5222,6 +5243,25 @@ type with an <tt class="docutils literal">IntegerDataEncoding</tt>, a <tt class=
 number held as text is <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>; a boolean held as
 text, a float with an <tt class="docutils literal">IntegerDataEncoding</tt> and a string held as
 binary data are read as <a class="reference internal" href="#supported-xtce">Supported XTCE</a> says.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="71">
+<li><p id="reading-undefined-71"><strong>A size or count from a value that isn't an integer</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>). tcs-xtce refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-value:reject</span></tt>). <tt class="docutils literal"><span class="pre">size-value:whole</span></tt> takes a float's value, or an
+enumeration's integer value, adjusted by the <tt class="docutils literal">LinearAdjustment</tt>, and
+decoding and encoding fail with <tt class="docutils literal">BadSize</tt> unless the result is a
+whole number from 0 to the size's largest, as for an integer. A
+float's largest size comes from its <tt class="docutils literal">ValidRange</tt>, if it has one. A
+boolean, a time, a string or binary data can't give a size under
+either. A calibrated integer gives its calibrated value, which must be
+whole, under both.</p>
+</li>
+<li><p id="reading-undefined-72"><strong>A size or count from a value with an</strong> <tt class="docutils literal">IncludeCondition</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>). tcs-xtce refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-absent:reject</span></tt>). <tt class="docutils literal"><span class="pre">size-absent:runtime-error</span></tt> makes decoding and
+encoding fail with <tt class="docutils literal">Missing</tt>, naming the value, when the value is
+absent; when it is there, it gives the size as any value does.</p>
 </li>
 </ol>
 </div>
@@ -5613,6 +5653,12 @@ both fit it to; and in the cases under Initial values in
 front, as a number is padded and as tcs-xtce did before, so that
 <tt class="docutils literal">0A</tt> in a 16-bit field is <tt class="docutils literal">00 0A</tt>.</p>
 </li>
+<li><p id="reading-incomplete-3"><strong>A value of a type without a data encoding in a packet</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>). tcs-xtce takes such a type where no packet lays
+it out, as for a local or derived value, and refuses as unsupported,
+naming the issue, a container or command that lays one out: give the
+type a data encoding. It has no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -5860,8 +5906,10 @@ unsigned value is refused (see Criteria under <a class="reference internal" href
 as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
 </li>
 <li><p id="reading-contradictory-12"><strong>Whether a time type needs an encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>).
-tcs-xtce refuses a time type without an <tt class="docutils literal">Encoding</tt>, and supports
-all four encodings.</p>
+tcs-xtce takes a time type without an <tt class="docutils literal">Encoding</tt> where no packet
+lays it out, as for a local value, and refuses as an issue a packet
+that lays one out, as a time telemetered needs one; it supports all
+four encodings.</p>
 </li>
 <li><p id="reading-contradictory-13"><strong>A context with no calibrator</strong> (<a class="reference external" href="xtce-issues.html#contradictory-13">contradictory 13</a>). tcs-xtce
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
@@ -5951,12 +5999,25 @@ example's 176 bits hold 10 characters.</p>
 </li>
 <li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). No reading
 needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>), and a
-parameter in a packet must have an encoding, whatever its data source.</p>
+parameter in a packet must have an encoding, whatever its data source
+(<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
 </li>
 <li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>). tcs-xtce
 follows the schema: a calibrator maps the raw value to the engineering
 value, for arguments too, and encoding inverts it (see Calibrators under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="77">
+<li><p id="reading-contradictory-77"><strong>An aggregate member that is an array</strong> (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).
+tcs-xtce follows the schema's annotation, and refuses such a member as
+unsupported, naming the issue. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, and as the Element
+Description allows: packed, with no alignment or padding, as any
+member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). Its size may come from a parameter or
+argument decoded before the aggregate, as any member's may; from
+another member of the same aggregate only with <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt>
+too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
 </li>
 </ol>
 </div>
@@ -5995,9 +6056,14 @@ sent when there is no telemetry, which a packet codec never makes, so
 it ignores it, and unallocated bits are zero (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>).</p>
 </li>
 <li><p id="reading-contradictory-22"><strong>Including an abstract container that others derive from</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). tcs-xtce doesn't do this dynamic matching, and
-refuses a container that includes an abstract container others derive
-from (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). tcs-xtce refuses a container that includes an
+abstract container others derive from (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">dynamic-match:reject</span></tt>, its only resolution), as the Element
+Description gives two answers to what it includes. Yamcs includes the
+first derived container that matches, starting from the root of the
+included container's tree; that may be added later, as a
+<tt class="docutils literal"><span class="pre">dynamic-match</span></tt> resolution. No public document includes an abstract
+container so.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="43">
@@ -7309,6 +7375,49 @@ shorter, each sent least significant bit first; under
 significant, and under <tt class="docutils literal">leastSignificantByteFirst</tt> the least,
 which lays a value out as <tt class="docutils literal"><span class="pre">whole-value</span></tt> does.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">time-scale-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A time held as bytes that transform algorithms make into seconds,
+with units, a <tt class="docutils literal">scale</tt> or an <tt class="docutils literal">offset</tt>, is refused as
+unsupported, as XTCE doesn't say whether they apply to what the
+algorithm gives (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">after-transform</span></tt></td>
+<td>The algorithm's value is taken in the units, then multiplied by
+the <tt class="docutils literal">scale</tt> and the <tt class="docutils literal">offset</tt> added; a <tt class="docutils literal">scale</tt> of 0 is
+refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A size, count or index from a float or an enumeration is refused
+as unsupported, as XTCE doesn't say what a size that isn't a whole
+number is (<a class="reference external" href="xtce-issues.html#undefined-71">undefined 71</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">whole</tt></td>
+<td>The float's value, or the enumeration's integer value, adjusted,
+gives the size; decoding and encoding fail with <tt class="docutils literal">BadSize</tt> unless
+it is a whole number from 0 to the size's largest.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-absent</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A size, count or index from a value with an <tt class="docutils literal">IncludeCondition</tt> is
+refused as unsupported, as XTCE doesn't say what it is when the
+value is absent (<a class="reference external" href="xtce-issues.html#undefined-72">undefined 72</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding and encoding fail with <tt class="docutils literal">Missing</tt> when the value is
+absent.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">dynamic-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
+from is refused as unsupported, as XTCE's documents disagree on
+what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). It is the only resolution
+for now.</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -7399,6 +7508,28 @@ Yamcs's own system parameters, such as <tt class="docutils literal">/yamcs/cmd/a
 its name alone, with no type, so its values aren't checked.
 Without it, the reference is unresolved, as XTCE defines only the
 documents' parameters.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Lays out an aggregate's member of an array type, packed, with no
+alignment or padding, as Yamcs does. Without it, such a member is
+refused as unsupported, as <tt class="docutils literal">MemberType</tt>'s documentation says it
+is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">member-reference</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>In a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that gives the count of an
+array member of an aggregate, naming a member of the same aggregate
+before the array, is read as that member of each value of the
+aggregate, as Yamcs does since 5.11.9 (with
+<tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, as only an array member has such a
+count). A count from the member's raw value
+(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>), or of an array of more than one
+dimension, is refused, as Yamcs refuses it; so is one from a member
+after the array, which decoding can't know before it reads the
+array. In telemetry a reference is never a member, as in Yamcs.
+Without it, the reference names an argument, as XTCE says, and one
+the command doesn't have is an issue.</td>
 </tr>
 </tbody>
 </table>

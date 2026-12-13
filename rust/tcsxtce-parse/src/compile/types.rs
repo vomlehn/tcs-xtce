@@ -26,7 +26,7 @@ use super::{
 use crate::dump::{Elem, Shared};
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
-    Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Error, Expr,
+    Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Expr,
     FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, Num, Order,
     Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef, XformEnc,
 };
@@ -769,7 +769,8 @@ pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
 /// 0 and at most `cap`.
 pub fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
     let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
-    let top = (b.slope * f(&rng.0)).max(b.slope * f(&rng.1)) + b.intercept;
+    let top = (b.slope * f(&rng.0)).max(b.slope * f(&rng.1)) + b.intercept
+        - b.minus.as_ref().map_or(0.0, |m| m.low);
     if !top.is_finite() {
         return cap;
     }
@@ -831,8 +832,12 @@ pub fn bounded(
         Encoding::Array(e) => {
             let gap = e.gap.max_total();
             let step = (item_bits(&e.elem) + gap).max(1);
-            b.max =
-                units.min((cap + gap).div_euclid(step).div_euclid(b.factor));
+            // The other dimensions' sizes divide the room among them.
+            let others = b
+                .times
+                .iter()
+                .fold(b.factor, |n, t| n * t.max_total().max(1));
+            b.max = units.min((cap + gap).div_euclid(step).div_euclid(others));
             Encoding::Array(Box::new(ArrayEnc {
                 count: Count::Dyn(Box::new(b)),
                 ..*e.clone()
@@ -1150,7 +1155,17 @@ impl Compiler<'_> {
             }
         }
         let Some(e) = t.data_encoding() else {
-            return unsupported(format!("{where_}: no data encoding"));
+            // BaseDataType: "Encoding is only necessary when the type is
+            // telemetered in some form", without saying what a type
+            // without one is when it is (incomplete 3). One no packet lays
+            // out is never compiled but when every type is checked.
+            return unsupported(format!(
+                "{where_}: a type without a data encoding, laid out in a \
+                 packet; XTCE needs an encoding only for a value that is \
+                 telemetered in some form, but doesn't say what bits one \
+                 without it takes (incomplete 3): give the type a data \
+                 encoding"
+            ));
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
@@ -1550,9 +1565,19 @@ impl Compiler<'_> {
     ) -> Result<VType> {
         let (enc, rt) = t.time();
         let Some(enc) = enc else {
-            return unsupported(format!(
-                "{where_}: time type without Encoding"
-            ));
+            // The schema says a time type "must have a data encoding set"
+            // (contradictory 12): an issue where a packet lays it out, and
+            // left for there while every type is checked.
+            let what = format!(
+                "{where_}: a time type without an Encoding, laid out in a \
+                 packet, but XTCE says a time type must have one \
+                 (contradictory 12): give the type an Encoding"
+            );
+            return if self.checking {
+                unsupported(what)
+            } else {
+                invalid(what)
+            };
         };
         let units = enc.units.map(|u| u.as_str()).unwrap_or("seconds");
         let scale = enc.scale.unwrap_or(1.0);
@@ -1574,18 +1599,49 @@ impl Compiler<'_> {
         let name = t.name();
         match &enc_v {
             Encoding::String(_) | Encoding::Binary(_) => {
-                if (units, scale, offset) != ("seconds", 1.0, 0.0) {
+                let adjusted = (units, scale, offset) != ("seconds", 1.0, 0.0);
+                let transformed = matches!(
+                    &enc_v,
+                    Encoding::Binary(b) if b.transform.is_some()
+                );
+                if adjusted && !transformed {
                     return unsupported(format!(
-                        "{where_}: a time encoded as {} with units, scale or \
-                         offset",
+                        "{where_}: a time held as {} with units, a scale or \
+                         an offset, but XTCE doesn't say what number the \
+                         text or bytes are before they are scaled \
+                         (undefined 15 and undefined 19): remove the \
+                         units, scale and offset, or give the time a \
+                         numeric encoding",
                         e.name()
                     ));
                 }
+                if adjusted && scale == 0.0 {
+                    return unsupported(format!(
+                        "{where_}: a time held as transformed binary data \
+                         with a scale of 0, which makes every time the \
+                         same and can't be encoded: give a scale other \
+                         than 0"
+                    ));
+                }
+                if adjusted && self.resolve.is("time-scale-order", "reject") {
+                    return crate::resolve::rejected_unsupported(
+                        "time-scale-order",
+                        where_,
+                        "a time held as transformed binary data with \
+                         units, a scale or an offset, but XTCE doesn't say \
+                         whether they apply to what the transform \
+                         algorithm gives or to the bytes before it \
+                         (undefined 15); after-transform scales and offsets \
+                         the algorithm's number",
+                    );
+                }
                 if let Encoding::Binary(b) = &enc_v {
                     if b.transform.is_some() {
-                        // The transform algorithms give the time in
-                        // seconds.
-                        let xf = self.xform(b, true, where_)?;
+                        // The transform algorithms give the time in its
+                        // units, which its scale and offset then adjust.
+                        let mut xf = self.xform(b, true, where_)?;
+                        xf.scale = scale * time_unit(units);
+                        xf.offset = offset * time_unit(units);
                         let mut vt = VType::new(
                             &qname(key),
                             name,
@@ -1594,6 +1650,7 @@ impl Compiler<'_> {
                         );
                         vt.doc = format!("{what} time, seconds {ref_}");
                         vt.absolute_time = base == "AbsoluteTime";
+                        vt.relative_time = base == "RelativeTime";
                         return Ok(vt);
                     }
                 }
@@ -1613,6 +1670,7 @@ impl Compiler<'_> {
                 vt.calibrator = cal;
                 vt.doc = format!("{what} time, seconds {ref_}");
                 vt.absolute_time = base == "AbsoluteTime";
+                vt.relative_time = base == "RelativeTime";
                 Ok(vt)
             }
         }
@@ -1696,7 +1754,8 @@ impl Compiler<'_> {
     }
 
     /// Compiles a DimensionList, flattened with the last dimension varying
-    /// fastest.
+    /// fastest. A dimension's size is `EndingIndex - StartingIndex + 1`
+    /// (ambiguous 7), either of which other values may give.
     ///
     /// # Arguments
     ///
@@ -1707,13 +1766,14 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The ArrayEnc of the elements.
+    /// The ArrayEnc of the elements: its count the product of the
+    /// dimensions' sizes, the first that another value gives holding the
+    /// others that do in its `times`.
     ///
     /// # Errors
     ///
-    /// Unsupported, if there are no dimensions, a StartingIndex comes from
-    /// another value, an EndingIndex is before its StartingIndex, or more
-    /// than one dimension's size comes from another value.
+    /// Invalid, if there are no dimensions or a fixed EndingIndex is
+    /// before its fixed StartingIndex.
     pub fn dimensions(
         &mut self,
         elem: Arc<VType>,
@@ -1725,22 +1785,18 @@ impl Compiler<'_> {
             return invalid(format!("{where_}: array without dimensions"));
         }
         let mut fixed: i64 = 1;
-        let mut dyn_: Option<DynSize> = None;
+        let mut dyns: Vec<DynSize> = Vec::new();
         let mut starts = Vec::new();
         let mut sizes = Vec::new();
         let mut all_sizes = Vec::new();
+        let mut dyn_start = false;
         for (s, e) in dims {
             let start =
                 self.int_value(*s, path, "array StartingIndex", where_)?;
             let end = self.int_value(*e, path, "array EndingIndex", where_)?;
-            let IntValue::Int(start) = start else {
-                return unsupported(format!(
-                    "{where_}: StartingIndex from DynamicValue"
-                ));
-            };
-            starts.push(start);
-            match end {
-                IntValue::Int(end) => {
+            let d = match (start, end) {
+                (IntValue::Int(start), IntValue::Int(end)) => {
+                    starts.push(start);
                     if end < start - 1 {
                         return invalid(format!(
                             "{where_}: EndingIndex {end} is before \
@@ -1750,27 +1806,43 @@ impl Compiler<'_> {
                     fixed *= end - start + 1;
                     sizes.push(end - start + 1);
                     all_sizes.push(Some(end - start + 1));
+                    continue;
                 }
-                IntValue::Dyn(_) if dyn_.is_some() => {
-                    return unsupported(format!(
-                        "{where_}: more than one dimension from DynamicValue"
-                    ))
-                }
-                IntValue::Dyn(mut d) => {
-                    // The count is end - start + 1.
+                // The size is end - start + 1.
+                (IntValue::Int(start), IntValue::Dyn(mut d)) => {
+                    starts.push(start);
                     d.intercept += (1 - start) as f64;
-                    dyn_ = Some(*d);
-                    all_sizes.push(None);
+                    *d
                 }
-            }
+                (IntValue::Dyn(s), IntValue::Int(end)) => {
+                    starts.push(0);
+                    dyn_start = true;
+                    DynSize {
+                        slope: -s.slope,
+                        intercept: (end + 1) as f64 - s.intercept,
+                        ..*s
+                    }
+                }
+                (IntValue::Dyn(s), IntValue::Dyn(mut d)) => {
+                    starts.push(0);
+                    dyn_start = true;
+                    d.intercept += 1.0;
+                    d.minus = Some(s);
+                    *d
+                }
+            };
+            dyns.push(d);
+            all_sizes.push(None);
         }
-        let shape = if dyn_.is_none() { sizes } else { Vec::new() };
-        let count = match dyn_ {
-            Some(mut d) => {
-                d.factor = fixed;
-                Count::Dyn(Box::new(d))
-            }
-            None => Count::Int(fixed),
+        let shape = if dyns.is_empty() { sizes } else { Vec::new() };
+        let irregular = dyn_start || dyns.len() > 1;
+        let count = if dyns.is_empty() {
+            Count::Int(fixed)
+        } else {
+            let mut d = dyns.remove(0);
+            d.factor = fixed;
+            d.times = dyns;
+            Count::Dyn(Box::new(d))
         };
         Ok(ArrayEnc {
             elem,
@@ -1780,6 +1852,7 @@ impl Compiler<'_> {
             starts,
             shape,
             sizes: all_sizes,
+            irregular,
         })
     }
 
@@ -1867,24 +1940,84 @@ impl Compiler<'_> {
         role: &str,
         where_: &str,
     ) -> Result<Arc<VType>> {
-        if sib.vtype.kind != "int" {
+        if d.compound() {
             return unsupported(format!(
-                "{where_}: size or count from {} {role} {}",
-                sib.vtype.kind, sib.name
+                "{where_}: an array whose size comes from {role} {} and \
+                 another value, as a StartingIndex or a second dimension; \
+                 only one dimension's EndingIndex may come from a {role}",
+                sib.name
             ));
         }
-        let wide = if sib.vtype.wide() {
-            Some(sib.vtype.clone())
-        } else {
-            None
-        };
+        let (rng, wide) = self.size_value(
+            &sib.vtype,
+            &format!("{role} {}", sib.name),
+            where_,
+        )?;
         let b = DynSize {
             member: Some(sib.ident.clone()),
             wide_type: wide,
             ..d
         };
-        let rng = int_bounds(&sib.vtype);
         Ok(Arc::new(self.bound(vt, b, &rng, where_)))
+    }
+
+    /// Binds the count of an array member of a command's aggregate to the
+    /// member of the same aggregate its ArgumentInstanceRef names, as
+    /// Yamcs does (`--match-implementation member-reference:yamcs`).
+    ///
+    /// # Arguments
+    ///
+    /// * `mt`      - The array member's type.
+    /// * `d`       - Its count.
+    /// * `members` - The members compiled so far, before the array.
+    /// * `at`      - The place of the member it names in the aggregate.
+    /// * `name`    - The array member's name, for error messages.
+    /// * `where_`  - What the aggregate is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The array's type, its count bound to the member.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the reference asks for the raw value, or the array
+    /// has more than one dimension, which Yamcs refuses; or it names the
+    /// array itself or a member after it, which a decoder can't know
+    /// before it reads the array.
+    fn sibling_sized(
+        &mut self,
+        mt: &Arc<VType>,
+        d: DynSize,
+        members: &[Member],
+        at: usize,
+        name: &str,
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        let named = d.arg.clone().unwrap_or_default();
+        if !d.calibrated {
+            return unsupported(format!(
+                "{where_}: member {name} is an array counted by the raw value \
+                 of member {named} (useCalibratedValue=\"false\"), which \
+                 Yamcs refuses, and member-reference:yamcs reads only as \
+                 Yamcs does: use the calibrated value"
+            ));
+        }
+        if matches!(&mt.enc, Encoding::Array(e) if e.dims > 1) {
+            return unsupported(format!(
+                "{where_}: member {name} is an array of more than one \
+                 dimension counted by member {named}, which Yamcs refuses, \
+                 and member-reference:yamcs reads only as Yamcs does: give \
+                 the array one dimension"
+            ));
+        }
+        let Some(sib) = members.get(at) else {
+            return unsupported(format!(
+                "{where_}: member {name} is an array counted by member \
+                 {named}, which isn't before it: decoding can't know the \
+                 count before it reads the array; put {named} first"
+            ));
+        };
+        self.member_sized(mt, d, sib, "member", where_)
     }
 
     /// Compiles the members of an aggregate type.
@@ -1926,25 +2059,40 @@ impl Compiler<'_> {
                     qname(&mkey)
                 ));
             }
-            if matches!(mt.enc, Encoding::Array(_)) {
+            if matches!(mt.enc, Encoding::Array(_))
+                && self.resolve.departs("aggregate-array").is_none()
+            {
                 // XTCE's MemberType: "References to an array data type is
-                // currently not supported."
+                // currently not supported", though the schema allows one
+                // (contradictory 77).
                 return unsupported(format!(
-                    "{where_}: member {} of array type {}, which XTCE's \
-                     MemberType does not allow, {YAMCS_EXTENSION}",
+                    "{where_}: member {} of array type {}, which the schema \
+                     allows but MemberType's documentation says is \"not \
+                     supported\" (contradictory 77): make the member not an \
+                     array, or give --match-implementation \
+                     aggregate-array:yamcs to lay it out as Yamcs does",
                     m.name,
                     qname(&mkey)
                 ));
             }
             if let Some(d) = mt.dyn_size().cloned() {
-                // Like Yamcs, a reference to an earlier member's name means
-                // that member of the same aggregate value. Any other size,
-                // from a value outside the aggregate or a
-                // DiscreteLookupList, is bound where the aggregate is
-                // used, to the values decoded before it.
-                let sib = members.iter().find(|x| x.name == d.name);
-                if let (None, Some(sib)) = (&d.table, sib) {
-                    mt = self.member_sized(&mt, d, sib, "member", where_)?;
+                // XTCE's reference names a parameter or argument, bound
+                // where the aggregate is used, to the values decoded before
+                // it. Yamcs reads one in a command's aggregate that names
+                // a member of it as that member, for an array's size
+                // (member-reference:yamcs).
+                let yamcs = self.resolve.departs("member-reference").is_some()
+                    && table == TypeTable::Arg;
+                let sib = ml.member.iter().position(|x| {
+                    d.arg.as_deref() == Some(x.name.as_str())
+                        && d.members.is_empty()
+                });
+                if let (true, Some(at)) = (yamcs, sib) {
+                    if matches!(mt.enc, Encoding::Array(_)) {
+                        mt = self.sibling_sized(
+                            &mt, d, &members, at, &m.name, where_,
+                        )?;
+                    }
                 }
             }
             // The member's initialValue takes precedence over its type's,
@@ -2101,6 +2249,11 @@ impl Compiler<'_> {
             R::P(p) => p.instance.unwrap_or(0),
             R::A(_) => 0,
         };
+        let calibrated = match &r {
+            R::P(p) => p.use_calibrated_value,
+            R::A(a) => a.use_calibrated_value,
+        }
+        .unwrap_or(true);
         if instance > 0 {
             return unsupported(format!(
                 "{where_}: {what} from instance {instance} of a parameter, a \
@@ -2116,24 +2269,29 @@ impl Compiler<'_> {
         }
         match r {
             R::P(p) => {
+                // XTCE's reference names a parameter (no member of the
+                // aggregate the type may be in), and one that names none
+                // is an issue.
                 let name = p.parameter_ref.trim().to_string();
-                let mut members = member_path(&name)?.1;
-                let key = match self.param_ref(&name, path) {
-                    Ok((k, m)) => {
-                        members = m;
-                        Some(qname(&k))
+                let (k, members) = match self.param_ref(&name, path) {
+                    Ok(km) => km,
+                    // Left for the string size to refuse, naming Yamcs.
+                    Err(_) if name == YAMCS_IGNORE => {
+                        return Ok(DynSize {
+                            name,
+                            ..DynSize::default()
+                        });
                     }
-                    // An issue unless it names an aggregate member.
-                    Err(Error::Invalid(_)) => None,
                     Err(e) => return Err(e),
                 };
                 Ok(DynSize {
-                    key,
+                    key: Some(qname(&k)),
                     name,
                     members,
                     slope,
                     intercept,
                     instance,
+                    calibrated,
                     ..DynSize::default()
                 })
             }
@@ -2146,6 +2304,7 @@ impl Compiler<'_> {
                     members,
                     slope,
                     intercept,
+                    calibrated,
                     ..DynSize::default()
                 })
             }
@@ -2218,11 +2377,15 @@ impl Compiler<'_> {
                 Encoding::Binary(b) => {
                     b.lsb = true;
                     if b.partial() && b.bits > 8 {
+                        // Not even lsb-partial's readings, which are of
+                        // integers, say which of its bits come first.
                         return unsupported(format!(
                             "{where_}: binary data of {} bits, more than a \
                              byte but not whole bytes, with bitOrder \
-                             leastSignificantBitFirst: XTCE doesn't say how \
-                             that order lays it out",
+                             leastSignificantBitFirst, which XTCE gives no \
+                             layout for (undefined 3), and no --resolve-open \
+                             reading reads: make it whole bytes, or \
+                             mostSignificantBitFirst",
                             b.bits
                         ));
                     }
@@ -2899,6 +3062,8 @@ impl Compiler<'_> {
             cap: MAX_FIELD_BITS / 8,
             time,
             rest: e.rest,
+            scale: 1.0,
+            offset: 0.0,
         })
     }
 

@@ -446,18 +446,34 @@ pub struct DynSize {
     /// Bound, the largest value of `(slope * value + intercept) / unit`
     /// that the packet can hold.
     pub max: i64,
-    /// Bound to an integer of more than 64 bits: its type.
+    /// Bound to an integer of more than 64 bits, or under `--resolve-open
+    /// size-value:whole` to a float or an enumeration: its type, which
+    /// says how the value is made a double.
     pub wide_type: Option<Arc<VType>>,
     /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails
     /// with BadSize.
     pub positive: bool,
+    /// An array dimension's StartingIndex, when another value gives it
+    /// and another its EndingIndex: the count is then `slope * value +
+    /// intercept` less this one's `slope * value + intercept`.
+    pub minus: Option<Box<DynSize>>,
+    /// For a DynSize that is another's `minus`, bound: the least its
+    /// `slope * value + intercept` can be.
+    pub low: f64,
+    /// The sizes of an array's other dimensions that other values give,
+    /// outermost first, multiplied in.
+    pub times: Vec<DynSize>,
+    /// The reference's `useCalibratedValue`: false where it asks for the
+    /// raw value.
+    pub calibrated: bool,
 }
 value_record!(
     DynSize,
     "DynSize",
     [
         key, arg, name, member, table, lookup, default, members, path, slope,
-        intercept, factor, unit, instance, local, max, wide_type, positive
+        intercept, factor, unit, instance, local, max, wide_type, positive,
+        minus, low, times, calibrated
     ]
 );
 
@@ -482,6 +498,10 @@ impl Default for DynSize {
             max: 0,
             wide_type: None,
             positive: false,
+            minus: None,
+            low: 0.0,
+            times: Vec::new(),
+            calibrated: true,
         }
     }
 }
@@ -491,9 +511,35 @@ impl DynSize {
     ///
     /// # Returns
     ///
-    /// `factor * max`.
+    /// `factor * max`, times the most of each of `times`.
     pub fn max_total(&self) -> i64 {
-        self.factor * self.max
+        self.times
+            .iter()
+            .fold(self.factor * self.max, |n, t| n * t.max_total())
+    }
+
+    /// Gives it and each DynSize in it: the StartingIndex it subtracts and
+    /// the other dimensions' sizes, and theirs.
+    ///
+    /// # Returns
+    ///
+    /// The DynSizes, itself first.
+    pub fn parts(&self) -> Vec<&DynSize> {
+        let mut out = vec![self];
+        for p in self.minus.as_deref().into_iter().chain(&self.times) {
+            out.extend(p.parts());
+        }
+        out
+    }
+
+    /// Says whether it is more than one value: a StartingIndex taken from
+    /// an EndingIndex, or several dimensions' sizes.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn compound(&self) -> bool {
+        self.minus.is_some() || !self.times.is_empty()
     }
 
     /// Names the value that gives the size, for messages and reports.
@@ -675,13 +721,18 @@ pub struct ArrayEnc {
     pub starts: Vec<i64>,
     /// Each dimension's size when every size is fixed; empty otherwise.
     pub shape: Vec<i64>,
-    /// Each dimension's size, `None` for the one another value gives.
+    /// Each dimension's size, `None` for one another value gives.
     pub sizes: Vec<Option<i64>>,
+    /// Whether another value gives a StartingIndex, or more than one
+    /// dimension's size: the elements are then numbered as one dimension,
+    /// from 0, the last dimension's index changing fastest, as XTCE
+    /// flattens arrays.
+    pub irregular: bool,
 }
 value_record!(
     ArrayEnc,
     "ArrayEnc",
-    [elem, count, gap, dims, starts, shape, sizes]
+    [elem, count, gap, dims, starts, shape, sizes, irregular]
 );
 
 impl ArrayEnc {
@@ -696,7 +747,12 @@ impl ArrayEnc {
     pub fn index_dims(
         &self,
     ) -> ([u32; MAX_ALARM_RANK], [u32; MAX_ALARM_RANK], usize) {
-        let dims = (self.dims.max(1) as usize).min(MAX_ALARM_RANK);
+        // An irregular array's elements are numbered as one dimension.
+        let dims = if self.irregular {
+            1
+        } else {
+            (self.dims.max(1) as usize).min(MAX_ALARM_RANK)
+        };
         let mut sizes = [0u32; MAX_ALARM_RANK];
         let mut starts = [0u32; MAX_ALARM_RANK];
         for k in 0..dims {
@@ -705,7 +761,11 @@ impl ArrayEnc {
                 _ => self.shape.get(k).copied().unwrap_or(0),
             };
             sizes[k] = u32::try_from(size).unwrap_or(0);
-            let start = self.starts.get(k).copied().unwrap_or(0);
+            let start = if self.irregular {
+                0
+            } else {
+                self.starts.get(k).copied().unwrap_or(0)
+            };
             starts[k] = u32::try_from(start).unwrap_or(0);
         }
         if dims == 1 {
@@ -725,13 +785,18 @@ impl ArrayEnc {
     }
 
     /// Gives how many dimensions the elements are laid out in: those of
-    /// an array type of more than one, else one.
+    /// an array type of more than one, else one, as for an irregular
+    /// array.
     ///
     /// # Returns
     ///
     /// The number.
     pub fn rank(&self) -> usize {
-        self.sizes.len().max(1)
+        if self.irregular {
+            1
+        } else {
+            self.sizes.len().max(1)
+        }
     }
 
     /// Gives the size of a dimension when the dimension another value
@@ -746,7 +811,7 @@ impl ArrayEnc {
     ///
     /// The size.
     pub fn dim_size(&self, k: usize, n: i64) -> i64 {
-        match (&self.count, self.sizes.len() > 1) {
+        match (&self.count, self.rank() > 1) {
             (_, true) => self.sizes.get(k).copied().flatten().unwrap_or(n),
             // A single dimension's size is the array's count.
             (Count::Int(c), false) => *c,
@@ -759,9 +824,11 @@ impl ArrayEnc {
     ///
     /// # Returns
     ///
-    /// The size, 0 for an array whose size is fixed.
+    /// The size, 0 for an array whose size is fixed; for an irregular
+    /// one, the most elements it can have.
     pub fn max_varying(&self) -> i64 {
         match &self.count {
+            Count::Dyn(_) if self.irregular => self.max_count().max(0),
             Count::Dyn(d) => d.max.max(0),
             Count::Int(_) => 0,
         }
@@ -776,7 +843,7 @@ impl ArrayEnc {
     /// Whether it is.
     pub fn varies_inside(&self) -> bool {
         matches!(self.count, Count::Dyn(_))
-            && self.sizes.len() > 1
+            && self.rank() > 1
             && self.sizes[0].is_some()
     }
 
@@ -819,7 +886,12 @@ impl ArrayEnc {
     ///
     /// The index.
     pub fn xtce_index(&self, place: usize, k: usize) -> i64 {
-        let start = self.starts.get(k).copied().unwrap_or(0);
+        // An irregular array's elements are numbered from 0.
+        let start = if self.irregular {
+            0
+        } else {
+            self.starts.get(k).copied().unwrap_or(0)
+        };
         start + self.index_at(place, k, self.max_varying())
     }
 
@@ -1015,11 +1087,18 @@ pub struct XformEnc {
     /// at most `raw` bytes, and says how many it took (the Yamcs reading
     /// of a SizeInBits of -1, `negative-size:yamcs`).
     pub rest: bool,
+    /// For a time, what the seconds the decoding algorithm gives are
+    /// multiplied by, its units' seconds times its scale
+    /// (`time-scale-order:after-transform`); 1 otherwise.
+    pub scale: f64,
+    /// For a time, the seconds added after `scale`, its units' seconds
+    /// times its offset; 0 otherwise.
+    pub offset: f64,
 }
 value_record!(
     XformEnc,
     "XformEnc",
-    [raw, dyn_, decode, encode, cap, time, rest]
+    [raw, dyn_, decode, encode, cap, time, rest, scale, offset]
 );
 
 impl XformEnc {
@@ -1464,6 +1543,9 @@ pub struct VType {
     /// Whether it is an absolute time, whose value is seconds since its
     /// reference time. Not in the dump: `doc` already says so.
     pub absolute_time: bool,
+    /// Whether it is a relative time, whose value is seconds. Not in the
+    /// dump: `doc` already says so.
+    pub relative_time: bool,
 }
 value_record!(
     VType,
@@ -1524,6 +1606,7 @@ impl VType {
             chars: None,
             pattern: None,
             absolute_time: false,
+            relative_time: false,
         }
     }
 

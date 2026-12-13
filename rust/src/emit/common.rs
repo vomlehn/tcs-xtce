@@ -13,7 +13,7 @@ use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize, Encoding, Expr,
     FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Seek, Stream, Term, VType, Watched,
+    PathStep, Records, Seek, Stream, Term, VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -127,6 +127,45 @@ pub fn flt(x: f64) -> String {
         panic!("non-finite constant {}", dump::float(x));
     }
     dump::float(x)
+}
+
+/// Writes the time a transformed time's decoding algorithm gives, in
+/// seconds, after its units, scale and offset
+/// (`time-scale-order:after-transform`): an expression valid in Rust, C
+/// and Python.
+///
+/// # Arguments
+///
+/// * `e` - The transformed time's encoding.
+/// * `x` - The expression for what the algorithm gives, a double.
+///
+/// # Returns
+///
+/// `x`, or `(x * scale + offset)` when they change it.
+pub fn scaled_time(e: &XformEnc, x: &str) -> String {
+    if (e.scale, e.offset) == (1.0, 0.0) {
+        return x.to_string();
+    }
+    format!("({x} * {} + {})", flt(e.scale), flt(e.offset))
+}
+
+/// Writes what a transformed time's encoding algorithm is given for a
+/// time in seconds, undoing its units, scale and offset: the inverse of
+/// [`scaled_time`].
+///
+/// # Arguments
+///
+/// * `e` - The transformed time's encoding.
+/// * `x` - The expression for the time in seconds, a double.
+///
+/// # Returns
+///
+/// `x`, or `((x - offset) / scale)` when they change it.
+pub fn unscaled_time(e: &XformEnc, x: &str) -> String {
+    if (e.scale, e.offset) == (1.0, 0.0) {
+        return x.to_string();
+    }
+    format!("(({x} - {}) / {})", flt(e.offset), flt(e.scale))
 }
 
 /// Names the runtimes' integer encoding of a type's integer encoding.

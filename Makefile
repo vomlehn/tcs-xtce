@@ -136,8 +136,13 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # wide-calibration:double, for a calibrated integer of 128 bits;
 # float-size:green-book, for 128-bit IBM and 16-bit TI floats;
 # number-text:xsd, for numbers held as text; lsb-partial:groups, for
-# least significant bit first values of 12 bits; and little-endian:spp, for
-# a little-endian integer of 70 bits.
+# least significant bit first values of 12 bits; little-endian:spp, for
+# a little-endian integer of 70 bits; time-scale-order:after-transform, for
+# a transformed time with a scale and offset; size-value:whole, for a size
+# from a float; and size-absent:runtime-error, for a size from an argument
+# with an IncludeCondition. ASG_MATCH copies Yamcs's departures
+# aggregate-array:yamcs and member-reference:yamcs, for an aggregate
+# member that is an array counted by the member before it.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_RES  := included-assignment:fixed,overlap:runtime-error
 ASG_RES  := $(ASG_RES),negative-size:yamcs,size-range:characters
@@ -145,7 +150,11 @@ ASG_RES  := $(ASG_RES),restriction-pattern:whole
 ASG_RES  := $(ASG_RES),signed-one-bit:arithmetic,bcd-size:nibbles
 ASG_RES  := $(ASG_RES),wide-calibration:double,float-size:green-book
 ASG_RES  := $(ASG_RES),number-text:xsd,lsb-partial:groups,little-endian:spp
-ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) --resolve-open $(ASG_RES)
+ASG_RES  := $(ASG_RES),time-scale-order:after-transform,size-value:whole
+ASG_RES  := $(ASG_RES),size-absent:runtime-error
+ASG_MATCH := aggregate-array:yamcs,member-reference:yamcs
+ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
+	--resolve-open $(ASG_RES) --match-implementation $(ASG_MATCH)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py

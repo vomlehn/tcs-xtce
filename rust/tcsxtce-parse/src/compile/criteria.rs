@@ -478,6 +478,17 @@ pub fn walk_members(
                         vt.kind, vt.key
                     ));
                 };
+                if e.irregular {
+                    // Where an element is depends on several values.
+                    return unsupported(format!(
+                        "{what}: an index into an array of type {} whose \
+                         StartingIndex, or more than one of whose \
+                         dimensions' sizes, another value gives, so that \
+                         where an element lies depends on more than one \
+                         value; refer to a value outside the array",
+                        vt.key
+                    ));
+                }
                 // One index per dimension, flattened with the last fastest.
                 let mut index = vec![first];
                 while (index.len() as i64) < e.dims {
