@@ -3,7 +3,7 @@
 //! as the schema or Yamcs does, through the run-time codec.
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
 
 /// Reads a mission from its document, with resolutions.
 ///
@@ -16,7 +16,8 @@ use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 ///
 /// The mission.
 fn read(text: &str, flags: &str) -> Mission {
-    let r = Resolutions::parse([flags]).unwrap();
+    // tcs-xtce 0's defaults, which these tests were written for.
+    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
     let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
@@ -33,7 +34,8 @@ fn read(text: &str, flags: &str) -> Mission {
 ///
 /// The error's message, or "" if it can be read.
 fn refusal(text: &str, flags: &str) -> String {
-    let r = Resolutions::parse([flags]).unwrap();
+    // tcs-xtce 0's defaults, which these tests were written for.
+    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
     match Mission::read_from_with([text.as_bytes()], &r) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.to_string(),
@@ -409,7 +411,7 @@ fn names_and_paths() {
         .contains("unresolved parameter reference 'Sat/X'"));
     // Yamcs looks for Sat/X from /Sat and from the top too, which finds
     // /Sat/X; --match-implementation name-path:yamcs copies it.
-    let mut r = Resolutions::default();
+    let mut r = Resolutions::parse(["name-scope:upward"]).unwrap();
     r.match_implementations(["name-path:yamcs"]).unwrap();
     let m = Mission::read_from_with([nested("Sat/X").as_bytes()], &r);
     assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
@@ -419,7 +421,7 @@ fn names_and_paths() {
     assert!(m.parameter(sub, "Sat/X").is_ok());
     let plain = Mission::read_from_with(
         [nested("X").as_bytes()],
-        &Resolutions::default(),
+        &Resolutions::parse(["name-scope:upward"]).unwrap(),
     )
     .unwrap();
     let sub = plain.space_system(plain.top(), "Sat/Sub").unwrap();
@@ -736,8 +738,10 @@ fn rounding_is_each_missions_own() {
     });
 }
 
-/// Asserts that an issue's `reject` rejects a document, naming the issue,
-/// and takes another.
+/// Asserts that an issue's `reject` rejects a document, naming the issue
+/// and the pins that take tcs-xtce 0's reading, and takes another; that
+/// this version's defaults reject the first too; and that the pins take
+/// it.
 ///
 /// # Arguments
 ///
@@ -748,6 +752,15 @@ fn assert_rejects(bad: &str, fine: &str, reject: &str) {
     let got = refusal(bad, reject);
     assert!(got.contains(&format!("{reject} rejects it")), "{got}");
     assert_eq!(refusal(fine, reject), "", "{reject}");
+    let tag = reject.strip_suffix(":reject").unwrap();
+    let pins = format!("{tag}:tcsxtce-0 or all:tcsxtce-0");
+    assert!(got.contains(&pins), "{got}");
+    match Mission::read_from_with([bad.as_bytes()], &Resolutions::default()) {
+        Err(Error::Unsupported(_)) => {}
+        other => panic!("{tag}: by default {other:?}"),
+    }
+    assert_eq!(refusal(bad, &format!("{tag}:tcsxtce-0")), "", "{tag}");
+    assert_eq!(refusal(bad, ""), "", "{tag}");
 }
 
 #[test]

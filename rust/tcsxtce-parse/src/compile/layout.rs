@@ -420,7 +420,7 @@ pub fn copy_alignment(
 ///
 /// Always Unsupported, naming the issue.
 fn misaligned<T>(where_: &str, name: &str) -> Result<T> {
-    crate::resolve::rejected_unsupported(
+    crate::resolve::rejected(
         "transform-start",
         where_,
         &format!(

@@ -13,6 +13,15 @@ from tcsxtce_parse.dynxtce import (InvalidError, Mission, PacketError, SetError,
                                    UnsupportedError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
+# The --resolve-open readings the demo mission is read with, as the
+# Makefile reads them.
+DEMO_READINGS = [
+    line
+    for line in (MISSION / "demo-resolve-open.txt").read_text().splitlines()
+    if line and not line.startswith("#")]
+# The reading tcs-xtce 0 took by default of an enumerated value no label
+# lists, which commanding.xtce's enumerations need.
+COMMANDING_READINGS = ["unlisted-enum:runtime-error"]
 
 
 def ms(s: float):
@@ -221,7 +230,7 @@ class DynamicTest(unittest.TestCase):
 
     def test_dynamic_allocations_is_keyword_only(self):
         doc = (MISSION / "demo.xtce").read_bytes()
-        m = Mission([doc], dynamic_allocations=True)
+        m = Mission([doc], resolve_open=DEMO_READINGS, dynamic_allocations=True)
         self.assertIsNotNone(m.top)
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
@@ -231,9 +240,9 @@ class DynamicTest(unittest.TestCase):
         # is refused, saying so.
         doc = (MISSION / "demo.xtce").read_bytes()
         published = (MISSION.parent / "leap-seconds.list").read_text()
-        Mission([doc], leap_seconds=published)
+        Mission([doc], resolve_open=DEMO_READINGS, leap_seconds=published)
         with self.assertRaisesRegex(ValueError, "hash doesn't match"):
-            Mission([doc],
+            Mission([doc], resolve_open=DEMO_READINGS,
                     leap_seconds=published.replace("3692217600      37",
                                                    "3692217600      38"))
 
@@ -268,13 +277,15 @@ class DynamicTest(unittest.TestCase):
             Mission([doc])
 
     def test_a_type_sized_by_another_is_refused_alone(self):
-        m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS)
         t = m.parameter_type(m.top, "/Demo/BatchValuesType")
         with self.assertRaisesRegex(UnsupportedError, "another value's"):
             m.decode(t, bytes([1, 2]))
 
     def setUp(self):
-        self.m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        self.m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                         resolve_open=DEMO_READINGS)
         self.calls = []
         set_algorithms(self.m, self.calls)
 
@@ -385,7 +396,8 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.labels(mode_type), m.labels(mode))
         self.assertFalse(m.calibrated(mode_type))
         with self.assertRaises(ValueError):
-            Mission([(MISSION / "demo.xtce").read_bytes()]).kind(mode_type)
+            Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS).kind(mode_type)
         self.assertTrue(all(a[2] for a in m.algorithms()))
         dl = m.stream("/Demo/Downlink")
         frame = bytes.fromhex("1acffc1d011111111111111111111111")
@@ -576,7 +588,7 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(SetError):
             m.encode(mode, [5])
         lax = Mission([(MISSION / "demo.xtce").read_bytes()],
-                      resolve_open=["unlisted-enum:accept"])
+                      resolve_open=DEMO_READINGS + ["unlisted-enum:accept"])
         lax_mode = lax.parameter_type(lax.top, "/Demo/ModeType")
         self.assertEqual(lax.decode(lax_mode, bytes([5])), ([5], 1))
         self.assertEqual(lax.encode(lax_mode, [5]), bytes([5]))
@@ -610,7 +622,8 @@ class DynamicTest(unittest.TestCase):
             m.encode(mode, ["Safe"], space=space)
         with self.assertRaisesRegex(ValueError, "another type"):
             m.decode(mode, bytes([0]), space=space)
-        other = Mission([(MISSION / "demo.xtce").read_bytes()])
+        other = Mission([(MISSION / "demo.xtce").read_bytes()],
+                        resolve_open=DEMO_READINGS)
         foreign = other.value_space(
             other.parameter_type(other.top, "/Demo/ProbesType"))
         with self.assertRaises(ValueError):
@@ -948,7 +961,8 @@ class CommandingTest(unittest.TestCase):
     tests/mission/commanding.xtce."""
 
     def setUp(self):
-        self.m = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        self.m = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                         resolve_open=COMMANDING_READINGS)
         self.cmd = self.m.meta_command(self.m.top, "/Sat/Sub/Cmd")
 
     def test_each_kind_of_verifier(self):
@@ -1078,7 +1092,8 @@ class CommandingTest(unittest.TestCase):
                           {"command": self.cmd, "arguments": [("Op", "6")]}])
         with self.assertRaises(LookupError):
             self.m.block(self.m.top, "/Sat/Sub/Cmd")
-        other = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        other = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                        resolve_open=COMMANDING_READINGS)
         for f in (other.block_path, other.block_steps):
             with self.assertRaises(ValueError):
                 f(seq)
@@ -1094,7 +1109,8 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(self.m.alarm_suspensions(ack), [])
 
     def test_another_missions_node_is_refused(self):
-        other = Mission([(MISSION / "commanding.xtce").read_bytes()])
+        other = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                        resolve_open=COMMANDING_READINGS)
         for f in (other.verifiers, other.significance,
                   other.default_significance, other.constraints,
                   other.interlock, other.parameters_to_set,

@@ -119,6 +119,10 @@ fn simple(stage: &str, name: &str, value: u8) -> String {
     )
 }
 
+/// The reading tcs-xtce 0 took by default of an enumerated value no label
+/// lists, which the verifiers' documents need.
+const UNLISTED: &str = "unlisted-enum:runtime-error";
+
 /// Reads a document, resolving open issues as given.
 ///
 /// # Arguments
@@ -230,7 +234,7 @@ fn each_kind_of_verifier_is_reported_as_data() {
         <CheckWindow timeToStopChecking="PT2S"/>
         <ReturnParmRef parameterRef="/Sat/F"/>
       </FailedVerifier>"#);
-    let (m, cmd) = read(&doc("", &verifiers), &[]).unwrap();
+    let (m, cmd) = read(&doc("", &verifiers), &[UNLISTED]).unwrap();
     let v = m.verifiers(cmd);
     assert_eq!(
         names(&m, cmd),
@@ -516,7 +520,7 @@ fn the_bridges_fixture_reads_as_they_expect() {
         "/../../tests/mission/commanding.xtce"
     );
     let text = std::fs::read_to_string(path).unwrap();
-    let (m, cmd) = read(&text, &[]).unwrap();
+    let (m, cmd) = read(&text, &[UNLISTED]).unwrap();
     assert_eq!(
         names(&m, cmd),
         [

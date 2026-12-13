@@ -1,0 +1,26 @@
+# The --resolve-open readings the demo mission, demo.xtce, is read with:
+# the readings tcs-xtce 0 took by default for the issues the mission
+# reaches, each named explicitly, as reject is every issue's default now.
+# One issue:reading per line, joined with commas wherever they are given;
+# lines starting with # are comments. The Makefile, and the tests of every
+# language that read the mission with the run-time codec, read this file.
+alarm-bounds:green-book
+algorithm-names:share
+argument-calibrated:schema
+boolean-strings:schema
+calibration-precision:libm
+check-size:low-bits
+fixed-string:field
+included-assignment:checked
+min-conformance:one
+multi-range-outside:watch
+overlap:overwrite
+range-form:outside
+repeat-count:xtce
+rounding:yamcs
+segment-order:msb-first
+string-sizes:schema
+transform-check:before
+unlisted-enum:runtime-error
+unused-bits:ignore
+valid-range:runtime-error

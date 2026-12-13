@@ -383,8 +383,10 @@ gives each one. So the numbers are the document's business alone:
 renumbering the modes in <tt class="docutils literal">modes.xtce</tt> changes the bytes on the wire, and
 nothing else — not the conditions, not the alarm, not a line of the
 programs. The example also shows a label that names a range of values,
-and a value that no label names, which decoding refuses, as tcs-xtce does
-unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt> is given.</p>
+and a value that no label names, which decoding refuses under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:runtime-error</span></tt>, the reading the example
+gives; <tt class="docutils literal"><span class="pre">unlisted-enum:accept</span></tt> keeps such a value, and by default
+tcs-xtce refuses the document, as XTCE doesn't say which is meant.</p>
 <p>Each program does the same thing:</p>
 <ol class="arabic simple">
 <li>It prints the label of a few values: <tt class="docutils literal">TEST</tt> names 16 to 31, so 20
@@ -462,15 +464,19 @@ with cargo if it is out of date:</p>
 <pre class="code sh literal-block">
 <span class="name builtin">cd</span><span class="whitespace"> </span>../..<span class="whitespace">
 </span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="whitespace"> </span>unlisted-enum:runtime-error<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>examples/enum-labels/rust/src/probe.rs<span class="whitespace"> </span>--lang<span class="whitespace"> </span>rust<span class="whitespace">
 </span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="whitespace"> </span>unlisted-enum:runtime-error<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>examples/enum-labels/c/probe.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace">
 </span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="whitespace"> </span>unlisted-enum:runtime-error<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>examples/enum-labels/cxx/probe.h<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c++<span class="whitespace">
 </span>rust/target/release/tcs-xtce<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="whitespace"> </span>unlisted-enum:runtime-error<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>--source-name<span class="whitespace"> </span>examples/enum-labels/modes.xtce<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>examples/enum-labels/python/probe.py<span class="whitespace"> </span>--lang<span class="whitespace"> </span>python
 </pre>

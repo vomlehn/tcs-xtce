@@ -12,9 +12,9 @@ use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::Document;
 use xtce::{
-    assert_invalid, assert_loop, command, compile, compile_skipping,
-    compile_with, field_vt, invalid, mission, node, try_compile_with,
-    unsupported, Options, U8_ARG,
+    assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
+    command, compile, compile_skipping, compile_with, field_vt, invalid,
+    mission, node, try_compile_with, unsupported, Options, U8_ARG,
 };
 
 /// Checks that a document is refused as unsupported, saying something.
@@ -33,8 +33,9 @@ fn refused(text: &str, want: &str, case: &str) {
     assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
 }
 
-/// Checks that a document is refused as an issue in it, with and
-/// without `--skip-unsupported`, saying something.
+/// Checks that a document is refused, saying something: as an issue in
+/// it, with and without `--skip-unsupported`, or, where an issue's
+/// `reject` refuses it, as unsupported.
 ///
 /// # Arguments
 ///
@@ -47,7 +48,11 @@ fn refused(text: &str, want: &str, case: &str) {
 /// If the document compiles, fails otherwise, or the error says
 /// something else.
 fn wrong(text: &str, want: &str, case: &str) {
-    let got = invalid(text);
+    let got = if want.contains(":reject rejects it") {
+        unsupported(text)
+    } else {
+        invalid(text)
+    };
     assert!(got.contains(want), "{case}: {got:?} does not say {want:?}");
 }
 
@@ -506,6 +511,10 @@ fn binary_data_not_whole_bytes() {
     ] {
         refused(&one_param(&ptype, "T"), why, &ptype);
     }
+    assert_reject_only(
+        &unsupported(&one_param(&bin(lsb, "12", "Binary"), "T")),
+        "lsb-partial-binary",
+    );
 }
 
 #[test]
@@ -664,7 +673,7 @@ fn size_ranged(range: &str, attrs: &str) -> String {
 fn a_size_range_in_characters_is_refused_by_default() {
     // Its documents read it three ways (contradictory 8).
     let text = size_ranged(r#"minInclusive="1" maxInclusive="3""#, "");
-    let got = invalid(&text);
+    let got = unsupported(&text);
     assert!(
         got.contains("type /Sat/S: a SizeRangeInCharacters"),
         "{got}"
@@ -790,6 +799,7 @@ fn values_in_xtces_forms() {
     let text = mission(FORMS, "");
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
     // Reads a value of a type as a comparison would.
     let mut value = |t: &str, v: &str, raw: bool| {
         let key = vec!["Sat".to_string(), t.to_string()];
@@ -921,6 +931,11 @@ fn values_in_xtces_forms() {
         ),
         ("Unix", "PT5S", false, "does not fit float type"),
     ];
+    // A date and time without a zone, for a TAI epoch, has no reading.
+    match value("Tai", "2020-01-01T00:00:00", false) {
+        Ok(got) => panic!("gave {got:?}"),
+        Err(e) => assert_reject_only(e.message(), "time-zone"),
+    }
     for (t, v, raw, why) in bad {
         let want = format!("here: value '{v}' {why}");
         match value(t, v, raw) {
@@ -1445,6 +1460,7 @@ fn more_than_one_string_size_is_refused_on_request() {
         got.contains("both a LeadingSize and a TerminationChar"),
         "{got}"
     );
+    assert_default_rejects(&fixed, "string-sizes");
     let variable = one_param(
         "<StringParameterType name='T'><StringDataEncoding>\
          <Variable maxSizeInBits='64'><DynamicValue>\
@@ -1473,6 +1489,7 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
     );
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["unlisted-enum:runtime-error"]).unwrap();
     let key = vec!["Sat".to_string(), "E".to_string()];
     let vt = c.vtype(&key, TypeTable::Param).unwrap();
     let read = |rule: &str, v: &str| {
@@ -1768,7 +1785,7 @@ fn a_json_array_of_several_dimensions_is_read_on_request() {
     // one array (ambiguous 18).
     let types = json_array("E", &[1, 2], "");
     let nested = " initialValue='[[1, 2, 3], [4, 5, 6]]'";
-    let got = invalid(&go(&types, nested));
+    let got = unsupported(&go(&types, nested));
     for want in [
         "(ambiguous 18)",
         "json-dimensions:reject rejects it",

@@ -9,6 +9,20 @@ use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
 use xtce::{mission, typed};
 
+/// The readings these tests start from: those tcs-xtce 0 took by
+/// default, which they were written for, before `reject` became every
+/// issue's default.
+const TCSXTCE_0: &str = "all:tcsxtce-0";
+
+/// Gives the readings these tests start from.
+///
+/// # Returns
+///
+/// tcs-xtce 0's defaults.
+fn old() -> tcsxtce_parse::dynxtce::Resolutions {
+    tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0]).unwrap()
+}
+
 /// Reads a mission from its document.
 ///
 /// # Arguments
@@ -19,7 +33,7 @@ use xtce::{mission, typed};
 ///
 /// The mission.
 fn read(text: &str) -> Mission {
-    let m = Mission::read_from([text.as_bytes()]).unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &old()).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
 }
@@ -200,7 +214,7 @@ fn a_fixed_string_without_a_terminator_is_its_whole_field() {
 ///
 /// The messages, one a line.
 fn refusal(text: &str) -> String {
-    match Mission::read_from([text.as_bytes()]) {
+    match Mission::read_from_with([text.as_bytes()], &old()) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.to_string(),
     }
@@ -542,9 +556,10 @@ fn string_constraints_are_refused_by_default() {
 
 #[test]
 fn commanding_behaviour_is_reported_without_a_warning() {
-    let m = Mission::read_from([mission(
-        "",
-        r#"<MetaCommandSet><MetaCommand name="Go">
+    let m = Mission::read_from_with(
+        [mission(
+            "",
+            r#"<MetaCommandSet><MetaCommand name="Go">
              <CommandContainer name="GoC"><EntryList/></CommandContainer>
              <DefaultSignificance consequenceLevel="vital"/>
              <Interlock/>
@@ -553,8 +568,10 @@ fn commanding_behaviour_is_reported_without_a_warning() {
              <MetaCommandStep metaCommandRef="Go"/>
              <MetaCommandStep metaCommandRef="Go"/>
            </MetaCommandStepList></BlockMetaCommand></MetaCommandSet>"#,
+        )
+        .as_bytes()],
+        &old(),
     )
-    .as_bytes()])
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     // A significance, an Interlock and a block are reported as data, not
@@ -873,9 +890,11 @@ fn a_value_too_large_is_cut_on_request() {
     // Two annotations refuse a value outside the field; a third cuts it
     // to the field's bits (contradictory 11): 300 in 8 bits is 44.
     let text = compared(r#"parameterRef="X" value="300""#);
-    let resolve =
-        tcsxtce_parse::dynxtce::Resolutions::parse(["compare-range:truncate"])
-            .unwrap();
+    let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
+        TCSXTCE_0,
+        "compare-range:truncate",
+    ])
+    .unwrap();
     let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -925,7 +944,8 @@ fn an_argument_compares_raw_by_default_on_request() {
     );
     let sent = |rule: &str, x: i128| {
         let resolve =
-            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
+                .unwrap();
         let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
         assert_eq!(m.unsupported(), Vec::<String>::new());
         let go = m.meta_command(m.top(), "/Sat/Go").unwrap();
@@ -970,7 +990,8 @@ fn a_float_is_compared_at_its_fields_precision_on_request() {
          </TelemetryMetaData></SpaceSystem>"#;
     let y_of = |rule: &str| {
         let resolve =
-            tcsxtce_parse::dynxtce::Resolutions::parse([rule]).unwrap();
+            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
+                .unwrap();
         let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
         assert_eq!(m.unsupported(), Vec::<String>::new());
         let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -997,9 +1018,11 @@ fn a_label_of_several_values_orders_by_its_first_on_request() {
     );
     let why = refusal(&text);
     assert!(why.contains("enum-order:first-value"), "{why}");
-    let resolve =
-        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-order:first-value"])
-            .unwrap();
+    let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
+        TCSXTCE_0,
+        "enum-order:first-value",
+    ])
+    .unwrap();
     let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -1034,9 +1057,11 @@ fn a_one_bit_twos_complement_integer_holds_0_and_minus_1_on_request() {
          </TelemetryMetaData></SpaceSystem>"#;
     let why = refusal(text);
     assert!(why.contains("signed-one-bit:twos"), "{why}");
-    let resolve =
-        tcsxtce_parse::dynxtce::Resolutions::parse(["signed-one-bit:twos"])
-            .unwrap();
+    let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
+        TCSXTCE_0,
+        "signed-one-bit:twos",
+    ])
+    .unwrap();
     let m = Mission::read_from_with([text.as_bytes()], &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -1096,9 +1121,11 @@ fn overlapping_labels_take_the_first_on_request() {
     // (undefined 20).
     let why = refusal(OVERLAPPING);
     assert!(why.contains("cannot be duplicated"), "{why}");
-    let resolve =
-        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-overlap:first"])
-            .unwrap();
+    let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
+        TCSXTCE_0,
+        "enum-overlap:first",
+    ])
+    .unwrap();
     let m =
         Mission::read_from_with([OVERLAPPING.as_bytes()], &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());

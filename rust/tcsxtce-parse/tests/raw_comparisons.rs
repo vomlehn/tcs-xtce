@@ -3,6 +3,7 @@
 //! run-time codec makes of the demo's `RawCompared` and `RawAlarmed`
 //! packets.
 
+mod demo;
 mod xtce;
 
 mod common;
@@ -233,7 +234,11 @@ fn the_run_time_codec_alarms_on_raw_values() {
 fn demo() -> dynxtce::Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    dynxtce::Mission::read_from([File::open(path).unwrap()]).unwrap()
+    dynxtce::Mission::read_from_with(
+        [File::open(path).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap()
 }
 
 /// Reads hexadecimal.

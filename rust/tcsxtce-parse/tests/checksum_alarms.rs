@@ -69,9 +69,9 @@ fn a_context_may_read_a_checksum_field() {
 ///
 /// The mission.
 fn read(text: &str) -> Mission {
-    let mut m =
-        Mission::read_from_with([text.as_bytes()], &Resolutions::default())
-            .unwrap();
+    let r = Resolutions::parse(["range-form:outside,alarm-bounds:green-book"])
+        .unwrap();
+    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     if m.algorithms().iter().any(|a| a.0 == "Level") {
         let level = |x: &Inputs<'_>| match x.get(0) {

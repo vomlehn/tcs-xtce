@@ -16,7 +16,7 @@ use tcsxtce_parse::model::{
     AggregateEnc, ArrayEnc, Criterion, Encoding, Error, Item, Lit, Local,
     Mission, Node, Term, VType,
 };
-use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::resolve::{Resolutions, ISSUES};
 use tcsxtce_parse::Document;
 
 /// The namespace of XTCE 1.3.
@@ -32,7 +32,15 @@ pub struct Options {
     /// The departures from XTCE to copy, as `--match-implementation`
     /// gives them.
     pub matching: Vec<&'static str>,
+    /// Whether to start from this version's defaults, which reject every
+    /// issue, rather than the readings tcs-xtce 0 took by default, which
+    /// the tests written before `reject` became the default rely on.
+    pub current: bool,
 }
+
+/// The `--resolve-open` value that the tests start from unless
+/// [`Options::current`] is set: tcs-xtce 0's defaults.
+pub const TCSXTCE_0: &str = "all:tcsxtce-0";
 
 /// Makes a document whose root SpaceSystem is `name`.
 ///
@@ -277,6 +285,31 @@ pub fn assert_unsupported(text: &str, want: &str) {
     assert!(got.contains(want), "{got:?} does not say {want:?}");
 }
 
+/// Checks that a refusal of a point XTCE leaves open with no reading
+/// names the `--resolve-open` flag it is under, and says that tcs-xtce
+/// has no reading of it.
+///
+/// # Arguments
+///
+/// * `got` - The refusal's message.
+/// * `tag` - The issue's tag, whose only resolution is `reject`.
+///
+/// # Panics
+///
+/// If the message doesn't say so.
+pub fn assert_reject_only(got: &str, tag: &str) {
+    let issue = ISSUES
+        .iter()
+        .find(|i| i.tag == tag)
+        .unwrap_or_else(|| panic!("no issue {tag}"));
+    assert_eq!(issue.resolutions, ["reject"], "{tag}");
+    assert!(
+        got.contains(&format!("--resolve-open {tag}:reject rejects it"))
+            && got.contains("tcs-xtce has no reading of it"),
+        "{got:?} does not name {tag}:reject"
+    );
+}
+
 /// Checks that a document is refused as an issue in it or as
 /// unsupported, saying something.
 ///
@@ -457,12 +490,13 @@ impl Options {
     /// The options tests/mission/demo-assigned.xtce is compiled with,
     /// which tests/mission/demo-assigned.options gives for the Makefile
     /// and the tests alike: a `--resolve-open` or
-    /// `--match-implementation` and its value on each line.
+    /// `--match-implementation` and its value on each line. They start
+    /// from this version's defaults, as the Makefile's do.
     ///
     /// # Returns
     ///
-    /// The default options, but resolving and copying departures as
-    /// that file says.
+    /// This version's default options, but resolving and copying
+    /// departures as that file says.
     ///
     /// # Panics
     ///
@@ -470,7 +504,10 @@ impl Options {
     pub fn demo_assigned() -> Self {
         const FILE: &str =
             include_str!("../../../../tests/mission/demo-assigned.options");
-        let mut opts = Options::default();
+        let mut opts = Options {
+            current: true,
+            ..Options::default()
+        };
         for line in FILE.lines() {
             match line.split_once(' ') {
                 Some(("--resolve-open", v)) => opts.resolve.push(v),
@@ -485,7 +522,8 @@ impl Options {
     }
 
     /// The resolutions these options give, as the command line makes
-    /// them.
+    /// them: starting from tcs-xtce 0's defaults unless
+    /// [`Options::current`] is set.
     ///
     /// # Returns
     ///
@@ -496,12 +534,34 @@ impl Options {
     /// If a `--resolve-open` or `--match-implementation` value is
     /// invalid, as it is the test that is wrong.
     pub fn resolutions(&self) -> Resolutions {
-        let mut resolve = Resolutions::parse(self.resolve.iter().copied())
-            .expect("valid --resolve-open");
+        let start = (!self.current).then_some(TCSXTCE_0);
+        let mut resolve = Resolutions::parse(
+            start.into_iter().chain(self.resolve.iter().copied()),
+        )
+        .expect("valid --resolve-open");
         resolve
             .match_implementations(self.matching.iter().copied())
             .expect("valid --match-implementation");
         resolve
+    }
+
+    /// The options of this version's defaults, which reject every issue.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - A `--resolve-open` value on top of them, as
+    ///             `issue:resolution`, several separated by commas; empty
+    ///             for none.
+    ///
+    /// # Returns
+    ///
+    /// The options.
+    pub fn current(flags: &'static str) -> Self {
+        Options {
+            resolve: vec![flags],
+            current: true,
+            ..Options::default()
+        }
     }
 
     /// The options of one `--match-implementation` value.
@@ -538,7 +598,9 @@ pub fn resolved(text: &str, resolve: &'static str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Asserts that an issue's `reject` rejects a document, naming the issue.
+/// Asserts that an issue's `reject` rejects a document, naming the issue,
+/// and, where tcs-xtce 0 read the issue otherwise by default, that this
+/// version's defaults reject it too and the `tcsxtce-0` pins take it.
 ///
 /// # Arguments
 ///
@@ -551,6 +613,27 @@ pub fn resolved(text: &str, resolve: &'static str) -> Result<(), String> {
 pub fn assert_rejected(text: &str, reject: &'static str) {
     let got = resolved(text, reject).unwrap_err();
     assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+    let tag = reject.strip_suffix(":reject").expect("an issue's reject");
+    if was_other(tag) {
+        assert_default_rejects(text, tag);
+    }
+}
+
+/// Says whether an issue's default was another reading than `reject`
+/// in tcs-xtce 0.
+///
+/// # Arguments
+///
+/// * `tag` - The issue's tag.
+///
+/// # Returns
+///
+/// Whether `tcsxtce-0` gives another reading.
+pub fn was_other(tag: &str) -> bool {
+    ISSUES
+        .iter()
+        .find(|is| is.tag == tag)
+        .is_some_and(|is| is.versions[0] != "reject")
 }
 
 /// Asserts that an issue's `reject` rejects one document and takes
@@ -568,6 +651,56 @@ pub fn assert_rejected(text: &str, reject: &'static str) {
 pub fn assert_rejects(bad: &str, fine: &str, reject: &'static str) {
     assert_rejected(bad, reject);
     assert_eq!(resolved(fine, reject), Ok(()), "{reject}");
+}
+
+/// Asserts that this version's defaults refuse a document that an
+/// issue's readings differ on, as unsupported, and that the issue's
+/// `tcsxtce-0` pin, alone and through `all:tcsxtce-0`, takes it, as
+/// tcs-xtce 0's default reading of the issue did.
+///
+/// With every other issue read as tcs-xtce 0 did, the refusal names the
+/// issue's `reject` and the pins that relax it. With this version's
+/// defaults throughout, the document may reach another issue's `reject`
+/// first, so only the kind is checked; and with the issue's own pin, no
+/// refusal names the issue.
+///
+/// # Arguments
+///
+/// * `text` - A document the issue's readings differ on.
+/// * `tag`  - The issue's tag.
+///
+/// # Panics
+///
+/// If any of that isn't so.
+pub fn assert_default_rejects(text: &str, tag: &'static str) {
+    let want = format!("{tag}:reject rejects it");
+    match try_compile_with(&[text], &Options::current("")) {
+        Err(Error::Unsupported(m)) => {
+            assert!(m.contains(":reject rejects it"), "{tag}: {m:?}")
+        }
+        Err(e) => panic!("{tag}: {}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("{tag}: compiled, but its default should reject"),
+    }
+    let reject: &'static str = Box::leak(format!("{tag}:reject").into());
+    match try_compile_with(&[text], &Options::resolving(reject)) {
+        Err(Error::Unsupported(m)) => {
+            assert!(m.contains(&want), "{m:?} does not say {want:?}");
+            let pins = format!("{tag}:tcsxtce-0 or all:tcsxtce-0");
+            assert!(m.contains(&pins), "{m:?} does not say {pins:?}");
+        }
+        Err(e) => panic!("{reject}: {}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("{reject}: compiled"),
+    }
+    let one: &'static str = Box::leak(format!("{tag}:tcsxtce-0").into());
+    if let Err(e) = try_compile_with(&[text], &Options::current(one)) {
+        let m = e.to_string();
+        assert!(!m.contains(&want), "{one}: {m}");
+    }
+    for pins in ["", one] {
+        if let Err(e) = try_compile_with(&[text], &Options::resolving(pins)) {
+            panic!("{TCSXTCE_0},{pins}: {}: {e}", e.class());
+        }
+    }
 }
 
 // --- document pieces ----------------------------------------------------
@@ -1149,8 +1282,9 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
     r#"<ArrayParameterRefEntry parameterRef="Arr"/>"#
 );
 
-/// Reads a mission into the run-time codec with resolutions, which must
-/// leave nothing unsupported.
+/// Reads a mission into the run-time codec with resolutions, on top of
+/// tcs-xtce 0's defaults, which the tests that use it were written for;
+/// the run-time codec must support everything in it.
 ///
 /// # Arguments
 ///
@@ -1166,7 +1300,7 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
 ///
 /// If it can't be read, or has something the codec can't run.
 pub fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
-    let resolve = Resolutions::parse([flags]).unwrap();
+    let resolve = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
     let m = dynxtce::Mission::read_from_with([text.as_bytes()], &resolve)
         .unwrap_or_else(|e| panic!("{flags}: {e}"));
     assert_eq!(m.unsupported(), Vec::<String>::new());

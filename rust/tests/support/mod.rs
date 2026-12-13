@@ -32,6 +32,25 @@ pub fn demo() -> String {
         .into_owned()
 }
 
+/// Gives the `--resolve-open` readings the demo mission is read with, from
+/// `tests/mission/demo-resolve-open.txt`, which the Makefile reads too.
+///
+/// # Returns
+///
+/// The readings, separated by commas.
+///
+/// # Panics
+///
+/// If the file can't be read.
+pub fn demo_readings() -> String {
+    let path = top().join("tests/mission/demo-resolve-open.txt");
+    let text = std::fs::read_to_string(path).expect("the demo's readings");
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// Says whether a C compiler is at hand, for the tests that compile a
 /// generated header.
 ///

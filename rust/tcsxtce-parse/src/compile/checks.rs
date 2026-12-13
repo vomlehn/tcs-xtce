@@ -71,7 +71,7 @@ pub fn edc_items(
 ///
 /// Always Unsupported, naming the issue.
 fn into_transform<T>(why: &str, runs: &str) -> Result<T> {
-    crate::resolve::rejected_unsupported(
+    crate::resolve::rejected(
         "check-into-transform",
         why,
         &format!(
@@ -182,7 +182,7 @@ impl<'a> Compiler<'a> {
             && !matches!(self.param_parts(&pk)?.0.enc, Encoding::Array(_))
         {
             // An array only by its entry's RepeatEntry.
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "repeated-check-field",
                 where_,
                 &format!(
@@ -342,14 +342,17 @@ impl<'a> Compiler<'a> {
             // Nothing says how a smaller value fills its field
             // (undefined 26): its low bits, or refused.
             if bits < vt.enc.bits() && self.resolve.is("check-size", "reject") {
-                return invalid(format!(
-                    "{where_}: the {bits}-bit value of its {what} is smaller \
-                     than its {}-bit field {lname}, and XTCE doesn't say how \
-                     it fills the field; make the field {bits} bits, or \
-                     leave out --resolve-open check-size:reject to put the \
-                     value in its low bits, with zeros above",
-                    vt.enc.bits()
-                ));
+                return crate::resolve::rejected(
+                    "check-size",
+                    where_,
+                    &format!(
+                        "the {bits}-bit value of its {what} is smaller than \
+                         its {}-bit field {lname}, and XTCE doesn't say how \
+                         it fills the field (undefined 26); make the field \
+                         {bits} bits",
+                        vt.enc.bits()
+                    ),
+                );
             }
             if bits > vt.enc.bits() {
                 return unsupported(format!(
@@ -506,7 +509,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<()> {
         if !self.resolve.is("segmented-check", "first-segment") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "segmented-check",
                 where_,
                 &format!(
@@ -564,7 +567,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Arc<VType>> {
         if self.resolve.is("check-field", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "check-field",
                 where_,
                 &format!(
@@ -688,7 +691,7 @@ impl<'a> Compiler<'a> {
         for c in &out {
             let l = c.get(&self.recs).local;
             if self.chosen.contains(&l.index()) {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "indirect-checksum",
                     where_,
                     &format!(
@@ -940,7 +943,7 @@ impl<'a> Compiler<'a> {
             return Ok(());
         };
         if !self.resolve.is("check-criteria", "computed") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "check-criteria",
                 where_,
                 &format!(
@@ -1099,7 +1102,7 @@ impl<'a> Compiler<'a> {
                     Some(r) if bits + 8 * r <= skip => {}
                     Some(_) => return into_transform(&why, "run into it"),
                     None => {
-                        return crate::resolve::rejected_unsupported(
+                        return crate::resolve::rejected(
                             "check-after-transform",
                             &why,
                             "they start in or after the container, whose \

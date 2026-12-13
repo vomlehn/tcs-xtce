@@ -67,8 +67,20 @@ fn decoded(m: &Mission) -> Vec<f64> {
 }
 
 #[test]
-fn by_default_the_functions_are_libms() {
-    let got = decoded(&read("").unwrap());
+fn by_default_an_elementary_function_is_rejected() {
+    let why = read("").unwrap_err();
+    assert!(
+        why.contains("calibration-precision:reject rejects it"),
+        "{why}"
+    );
+    let old = decoded(&read("calibration-precision:tcsxtce-0").unwrap());
+    assert_eq!(old, decoded(&read("all:tcsxtce-0").unwrap()));
+    assert_eq!(old, decoded(&read("calibration-precision:libm").unwrap()));
+}
+
+#[test]
+fn with_libm_the_functions_are_libms() {
+    let got = decoded(&read("calibration-precision:libm").unwrap());
     for (raw, v) in got.iter().enumerate() {
         let want = pk::math(MathOperator::Asinh, raw as f64, 0.0);
         assert_eq!(v.to_bits(), want.to_bits(), "{raw}");

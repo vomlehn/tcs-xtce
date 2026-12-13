@@ -13,6 +13,7 @@ use tcsxtce_parse::dynxtce::{
 };
 
 mod common;
+mod demo;
 mod xtce;
 
 /// Reads the demo mission.
@@ -23,7 +24,8 @@ mod xtce;
 fn demo() -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    Mission::read_from([File::open(path).unwrap()]).unwrap()
+    Mission::read_from_with([File::open(path).unwrap()], &demo::resolutions())
+        .unwrap()
 }
 
 /// Reads hexadecimal.
@@ -40,6 +42,21 @@ fn bytes(h: &str) -> Vec<u8> {
         .step_by(2)
         .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
         .collect()
+}
+
+/// Reads a mission from one document, with `--resolve-open` readings.
+///
+/// # Arguments
+///
+/// * `doc`      - The document.
+/// * `readings` - The readings, as `--resolve-open` takes them.
+///
+/// # Returns
+///
+/// The mission.
+fn read_with(doc: &str, readings: &str) -> Mission {
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse([readings]).unwrap();
+    Mission::read_from_with([doc.as_bytes()], &r).unwrap()
 }
 
 /// The first housekeeping vector, and the bytes the generated codecs
@@ -771,7 +788,7 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
         <ParameterRefEntry parameterRef="A"/></EntryList>
       </CommandContainer></CommandContainerSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let m = read_with(doc, "valid-range:runtime-error,repeat-count:xtce");
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
     for name in ["Pair", "Pair[0].A"] {
         let e = m.entry_slots(cmd, name).unwrap_err();
@@ -863,7 +880,7 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
         </SequenceContainer>
       </ContainerSet>
     </TelemetryMetaData></SpaceSystem>"#;
-    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let m = read_with(doc, "valid-range:runtime-error,repeat-count:xtce");
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let e = m.entry_slots(p, "Pair").unwrap_err();
     assert_eq!(
@@ -1068,7 +1085,10 @@ fn shown_copy(k: u8, g: f32, t: &[u8]) -> Vec<u8> {
 #[test]
 fn requires_messages_show_floats_and_text() {
     let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
-    let m = Mission::read_from([doc.as_bytes()]).unwrap();
+    let m = read_with(
+        &doc,
+        "fixed-string:field,included-assignment:checked,repeat-count:xtce",
+    );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
     // Fifty characters, in the field's 120 bytes, are shown whole; more
@@ -1655,7 +1675,7 @@ fn slot_path(m: &Mission, cmd: &str, name: &str) -> String {
 
 #[test]
 fn copies_are_named_through_every_include() {
-    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let m = read_with(INCLUDES, "valid-range:runtime-error,repeat-count:xtce");
     let p = |cmd: &str, name: &str| slot_path(&m, cmd, name);
     // The first copy by its own name and its path; later ones by theirs.
     assert_eq!(p("Nest", "Z"), "/Sat/Inner#Z");
@@ -1687,7 +1707,7 @@ fn copies_are_named_through_every_include() {
 
 #[test]
 fn a_store_the_program_fills_packs_each_copy() {
-    let m = Mission::read_from([INCLUDES.as_bytes()]).unwrap();
+    let m = read_with(INCLUDES, "valid-range:runtime-error,repeat-count:xtce");
     let cmd = m.meta_command(m.top(), "/Sat/Nest").unwrap();
     let mut store = m.store();
     for (n, v) in [("Y", 1), ("Z", 2), ("AC[1].Y", 3), ("AC[1].BC[0].Z", 0)] {
@@ -1770,7 +1790,7 @@ fn a_checksum_set_must_agree_with_the_packet() {
     );
 }
 
-/// Reads the demo mission with `--resolve-open
+/// Reads the demo mission with its readings, but `--resolve-open
 /// included-assignment:fixed`.
 ///
 /// # Returns
@@ -1780,6 +1800,7 @@ fn demo_fixed() -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
     let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        demo::readings().as_str(),
         "included-assignment:fixed",
     ])
     .unwrap();

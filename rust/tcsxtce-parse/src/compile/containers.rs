@@ -367,7 +367,7 @@ impl<'a> Compiler<'a> {
                 qname(path)
             );
             if self.mc_containers.contains_key(&key) {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "telemetry-command-container",
                     &where_,
                     &format!(
@@ -482,7 +482,7 @@ impl<'a> Compiler<'a> {
             && be.is_some_and(|b| b.size_in_bits.is_some())
         {
             if self.resolve.is("inherited-size", "reject") {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "inherited-size",
                     where_,
                     "a SizeInBits on a concrete container that others \
@@ -756,7 +756,7 @@ impl<'a> Compiler<'a> {
         let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
         if inc.abstract_.unwrap_or(false) && self.derived_keys().contains(&ckey)
         {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "dynamic-match",
                 where_,
                 &format!(
@@ -1511,7 +1511,7 @@ impl<'a> Compiler<'a> {
         // Nothing says how a boolean names a parameter (undefined 33):
         // refused, or by its oneStringValue or zeroStringValue.
         if vt.kind == "bool" && self.resolve.is("indirect-boolean", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "indirect-boolean",
                 where_,
                 &format!(
@@ -2620,7 +2620,7 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         if self.resolve.is("repeated-check", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "repeated-check",
                 what,
                 "it has an ErrorDetectCorrect check, and XTCE doesn't say \
@@ -2725,7 +2725,7 @@ impl<'a> Compiler<'a> {
                     let b = self.copy_size(*d, scope, outer, what)?;
                     (b.max, Some(b))
                 }
-                _ => return crate::resolve::rejected_unsupported(
+                _ => return crate::resolve::rejected(
                     "transform-size",
                     what,
                     "it has transform algorithms and no SizeInBits of whole \
@@ -3435,7 +3435,7 @@ impl<'a> Compiler<'a> {
             match (size, before) {
                 (IntValue::Int(n), _) if n % 8 == 0 => raw = Some(n / 8),
                 (IntValue::Int(n), _) => {
-                    return crate::resolve::rejected_unsupported(
+                    return crate::resolve::rejected(
                         "transform-size",
                         where_,
                         &format!(
@@ -3465,7 +3465,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         } else if !packet {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "transform-size",
                 where_,
                 "an included container with transform algorithms and no \

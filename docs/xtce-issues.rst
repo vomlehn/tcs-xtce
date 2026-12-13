@@ -119,9 +119,9 @@ Each issue is of one of four kinds:
   Description), say different things. An example that the schema
   refuses, or whose text and figures disagree, is counted here too.
 
-Together they are the **UAC issues**, for undefined, ambiguous and
-contradictory; incomplete issues were added as a kind of their own
-later, and are counted among them. Issues found before then that are
+Together they are the **issues in XTCE**, of four kinds: undefined,
+incomplete, ambiguous and contradictory. Incomplete issues were added as
+a kind of their own later. Issues found before then that are
 incomplete rather than undefined, such as `undefined 57`_, keep their
 kind and number, so that what cites them stays right.
 

@@ -178,15 +178,46 @@ fn read(text: &[u8]) -> repr_c::Box<xtce_dyn_mission> {
     made(|o| xtce_dyn_mission_read(c_slice::Ref::from(&docs[..]), o, None))
 }
 
-/// Reads the demo mission.
+/// Reads a mission, resolving what XTCE leaves open as `--resolve-open`
+/// does.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The mission.
+fn read_resolved(text: &[u8], resolve: &CStr) -> repr_c::Box<xtce_dyn_mission> {
+    let docs = [c_slice::Ref::from(text)];
+    made(|o| {
+        xtce_dyn_mission_read_resolved(
+            c_slice::Ref::from(&docs[..]),
+            Some(resolve.into()),
+            o,
+            None,
+        )
+    })
+}
+
+/// Reads the demo mission, with the readings the Makefile gives it, from
+/// tests/mission/demo-resolve-open.txt.
 ///
 /// # Returns
 ///
 /// The mission.
 fn demo() -> repr_c::Box<xtce_dyn_mission> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/mission/demo.xtce");
-    read(&fs::read(path).unwrap())
+    let mission =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/mission");
+    let text = fs::read_to_string(mission.join("demo-resolve-open.txt"))
+        .expect("the demo's readings");
+    let readings: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .collect();
+    let resolve = std::ffi::CString::new(readings.join(",")).unwrap();
+    read_resolved(&fs::read(mission.join("demo.xtce")).unwrap(), &resolve)
 }
 
 /// Gives a path as C gives it.
@@ -584,7 +615,12 @@ fn the_c_interface_deframes_without_allocating() {
 fn commanding() -> (repr_c::Box<xtce_dyn_mission>, xtce_dyn_node) {
     let path_of = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/commanding.xtce");
-    let m = read(&fs::read(path_of).unwrap());
+    // Its enumerations can hold values no label lists, which decoding
+    // refuses, as tcs-xtce 0 read them by default.
+    let m = read_resolved(
+        &fs::read(path_of).unwrap(),
+        c"unlisted-enum:runtime-error",
+    );
     let mut cmd = xtce_dyn_node {
         mission: 0,
         index: 0,

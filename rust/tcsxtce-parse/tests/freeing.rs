@@ -11,6 +11,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Mission;
 
 mod common;
+mod demo;
 
 /// Counts the bytes allocated and not yet freed.
 struct Counting;
@@ -45,7 +46,7 @@ static GLOBAL: Counting = Counting;
 ///
 /// * `text` - The mission's document.
 fn read_run_and_drop(text: &[u8]) {
-    let mut m = Mission::read_from([text]).unwrap();
+    let mut m = Mission::read_from_with([text], &demo::resolutions()).unwrap();
     common::set_algorithms(&mut m);
     let top = m.top();
     let root = m.container(top, "/Demo/CCSDSPacket").unwrap();

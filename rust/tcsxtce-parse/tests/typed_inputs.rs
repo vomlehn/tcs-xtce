@@ -6,7 +6,9 @@ mod xtce;
 
 use std::sync::{Arc, Mutex};
 
-use tcsxtce_parse::dynxtce::{Algorithm, InputView, Inputs, Mission};
+use tcsxtce_parse::dynxtce::{
+    Algorithm, InputView, Inputs, Mission, Resolutions,
+};
 use xtce::mission;
 
 /// A mission whose container P holds X, a U8; T, a boolean held as the
@@ -140,7 +142,9 @@ fn describe_all(x: &Inputs<'_>) -> String {
 ///
 /// What Look's function was given, described.
 fn inputs_of(hex: &str) -> String {
-    let mut m = Mission::read_from([mission(DOC, "").as_bytes()]).unwrap();
+    let r = Resolutions::parse(["fixed-string:field"]).unwrap();
+    let mut m =
+        Mission::read_from_with([mission(DOC, "").as_bytes()], &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     let seen = Arc::new(Mutex::new(String::new()));
     let keep = seen.clone();

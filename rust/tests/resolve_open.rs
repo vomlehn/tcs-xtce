@@ -17,7 +17,9 @@ use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::{Error, Mission};
 use tcsxtce_parse::resolve::DEPARTURES;
-use xtce::{compile_with, mission, try_compile_with, Options};
+use xtce::{
+    assert_default_rejects, compile_with, mission, try_compile_with, Options,
+};
 
 /// What every Python script run on a generated module starts with: the
 /// module, imported as `sat`, and two helpers. `vals` gives a decoded
@@ -169,7 +171,9 @@ fn in_python(
 /// If it can't be read.
 fn runtime(text: &str, flags: &'static str) -> dynxtce::Mission {
     let o = options(flags);
-    let mut r = Resolutions::parse(o.resolve).unwrap();
+    // tcs-xtce 0's defaults, which these tests were written for.
+    let given = std::iter::once(xtce::TCSXTCE_0).chain(o.resolve);
+    let mut r = Resolutions::parse(given).unwrap();
     r.match_implementations(o.matching).unwrap();
     dynxtce::Mission::read_from_with([text.as_bytes()], &r)
         .unwrap_or_else(|e| panic!("{flags}: {e}"))
@@ -285,7 +289,8 @@ fn parse_errors_say_what_is_wrong() {
 
 #[test]
 fn the_generated_header_names_them() {
-    let m = generated(&mission("", ""), "overlap:runtime-error");
+    let only = Options::current("overlap:runtime-error");
+    let m = compile_with(&[&mission("", "")], &only);
     assert_eq!(m.resolve_open, ["overlap:runtime-error"]);
     let codes = [
         ("python", python::emit(&m, "test.xtce").unwrap()),
@@ -445,7 +450,7 @@ fn interop_13(doc: &str) -> String {
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
 const YAMCS: &str = "fixed-value-short:reject,base-type:yamcs,\
-                     alarm-bounds:yamcs,command-base:yamcs,\
+                     alarm-bounds:yamcs,command-base:yamcs,rounding:yamcs,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      little-endian:yamcs,byte-order-mark:yamcs,\
                      container-size:yamcs,name-path:yamcs";
@@ -650,6 +655,7 @@ fn charset_byte_order() {
         assert_eq!(got, ["020041"]);
     }
     refused(&doc, "charset-byte-order:reject");
+    assert_default_rejects(&doc, "charset-byte-order");
 }
 
 /// A document with one meta-command, C, of one 8-bit argument A.
@@ -689,6 +695,7 @@ fn fixed_value_short() {
     }
     let got = refused(&doc, "fixed-value-short:reject");
     assert!(got.contains("fewer than its 16 bits"), "{got}");
+    assert_default_rejects(&doc, "fixed-value-short");
 }
 
 #[test]
@@ -1598,7 +1605,7 @@ fn subset_initial() {
     let init = r#" initialValue="[1, 2, 3, 4]""#;
     let doc = subset_initial_doc(init, two);
     for flags in ["", "repeat-initial:each"] {
-        let got = invalid_under(&doc, flags);
+        let got = refused(&doc, flags);
         assert!(got.contains("undefined 66"), "{flags}: {got}");
         assert!(
             got.contains("subset-initial:reject rejects it"),
@@ -1679,14 +1686,14 @@ fn repeat_initial() {
            </DynamicValue>"#,
     );
     for doc in [&fixed, &dynamic] {
-        let got = invalid_under(doc, "");
+        let got = refused(doc, "");
         assert!(got.contains("repeat-initial:reject rejects it"), "{got}");
         assert!(got.contains("other resolution, each"), "{got}");
     }
     // With each and a count from N, the count is refused as
     // initial-array-count:reject says, or is N's initial value under its
     // current.
-    let got = invalid_under(&dynamic, "repeat-initial:each");
+    let got = refused(&dynamic, "repeat-initial:each");
     assert!(
         got.contains("initial-array-count:reject rejects it"),
         "{got}"
@@ -1744,7 +1751,7 @@ fn initial_binary_size() {
     // XTCE doesn't say what size a binary initialValue is fitted to when
     // another value gives it (incomplete 1).
     let doc = initial_size_doc();
-    let got = invalid_under(&doc, "");
+    let got = refused(&doc, "");
     assert!(
         got.contains("initial-binary-size:reject rejects it"),
         "{got}"
@@ -1930,6 +1937,7 @@ fn the_raw_value_of_a_number_held_as_text_is_refused() {
     let got = refused(&text_sized_doc("false"), "number-text:xsd");
     assert!(got.contains("a number held as text"), "{got}");
     assert!(got.contains("(undefined 19)"), "{got}");
+    xtce::assert_reject_only(&got, "raw-text");
 }
 
 /// Writes bytes as hexadecimal.
@@ -1975,10 +1983,12 @@ fn a_type_without_a_data_encoding() {
             && got.contains("(incomplete 3)"),
         "{got}"
     );
-    // A time type without an Encoding is invalid there (contradictory 12).
+    xtce::assert_reject_only(&got, "no-encoding");
+    // A time type without an Encoding is refused there (contradictory 12).
     let t = r#"<ParameterRefEntry parameterRef="Tl"/>"#;
-    let got = invalid_under(&container(types, params, t, ""), "");
+    let got = refused(&container(types, params, t, ""), "");
     assert!(got.contains("(contradictory 12)"), "{got}");
+    xtce::assert_reject_only(&got, "time-no-encoding");
 }
 
 /// A container P of T, a time held as one byte that algorithms Untick and

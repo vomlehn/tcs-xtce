@@ -32,9 +32,14 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 # Linked with --gc-sections, which leaves out what the program doesn't
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
+# Its RepeatEntry's Count, and a type whose encoding can hold values
+# outside its ValidRange, are points XTCE leaves open (contradictory 15
+# and 34): the Count is the number of entries, and decoding refuses such
+# a value, as tcs-xtce 0 read them by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/variable-array/$(XML) \
-           --source-name examples/variable-array/$(XML)
+           --source-name examples/variable-array/$(XML) \
+           --resolve-open repeat-count:xtce,valid-range:runtime-error
 
 .PHONY: all
 all: run lto

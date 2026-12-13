@@ -17,7 +17,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
-use xtce::{assert_rejected, resolved, runtime, typed};
+use xtce::{assert_reject_only, assert_rejected, resolved, runtime, typed};
 
 /// Decodes container P with the run-time codec and gives X's value.
 ///
@@ -539,6 +539,7 @@ fn types_with_another_kinds_encoding_are_refused() {
         );
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("(undefined 65)"), "{kind}: {got}");
+        assert_reject_only(&got, "encoding-kind");
     }
 }
 
@@ -564,6 +565,7 @@ fn a_calibrator_on_an_enumeration_or_boolean_is_refused() {
         );
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("(undefined 16)"), "{kind}: {got}");
+        assert_reject_only(&got, "enum-calibrator");
     }
 }
 

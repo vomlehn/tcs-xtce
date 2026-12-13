@@ -188,15 +188,19 @@ with cargo if it is out of date:
 
    cd ../..
    rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --resolve-open repeat-count:xtce,valid-range:runtime-error \
        --source-name examples/variable-array/variable_array.xtce \
        examples/variable-array/rust/src/variable_array.rs --lang rust
    rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --resolve-open repeat-count:xtce,valid-range:runtime-error \
        --source-name examples/variable-array/variable_array.xtce \
        examples/variable-array/c/variable_array.h --lang c
    rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --resolve-open repeat-count:xtce,valid-range:runtime-error \
        --source-name examples/variable-array/variable_array.xtce \
        examples/variable-array/cxx/variable_array.h --lang c++
    rust/target/release/tcs-xtce examples/variable-array/variable_array.xtce \
+       --resolve-open repeat-count:xtce,valid-range:runtime-error \
        --source-name examples/variable-array/variable_array.xtce \
        examples/variable-array/python/variable_array.py --lang python
 

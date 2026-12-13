@@ -21,8 +21,10 @@ gives each one. So the numbers are the document's business alone:
 renumbering the modes in ``modes.xtce`` changes the bytes on the wire, and
 nothing else — not the conditions, not the alarm, not a line of the
 programs. The example also shows a label that names a range of values,
-and a value that no label names, which decoding refuses, as tcs-xtce does
-unless ``--resolve-open unlisted-enum:accept`` is given.
+and a value that no label names, which decoding refuses under
+``--resolve-open unlisted-enum:runtime-error``, the reading the example
+gives; ``unlisted-enum:accept`` keeps such a value, and by default
+tcs-xtce refuses the document, as XTCE doesn't say which is meant.
 
 Each program does the same thing:
 
@@ -117,15 +119,19 @@ with cargo if it is out of date:
 
    cd ../..
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --resolve-open unlisted-enum:runtime-error \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/rust/src/probe.rs --lang rust
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --resolve-open unlisted-enum:runtime-error \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/c/probe.h --lang c
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --resolve-open unlisted-enum:runtime-error \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/cxx/probe.h --lang c++
    rust/target/release/tcs-xtce examples/enum-labels/modes.xtce \
+       --resolve-open unlisted-enum:runtime-error \
        --source-name examples/enum-labels/modes.xtce \
        examples/enum-labels/python/probe.py --lang python
 

@@ -175,7 +175,13 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
     let read = |f: &str| fs::read_to_string(top.join(f)).unwrap();
     let mut seen = BTreeSet::new();
     let demo = read("tests/mission/demo.xtce");
-    note_mission(&compile_with(&[&demo], &Options::default()), &mut seen);
+    // The demo's readings, as the Makefile gives them.
+    let readings: &'static str =
+        Box::leak(support::demo_readings().into_boxed_str());
+    note_mission(
+        &compile_with(&[&demo], &Options::current(readings)),
+        &mut seen,
+    );
     let assigned = read("tests/mission/demo-assigned.xtce");
     let fixed = Options::demo_assigned();
     note_mission(&compile_with(&[&assigned], &fixed), &mut seen);

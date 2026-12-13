@@ -31,9 +31,13 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 # Linked with --gc-sections, which leaves out what the program doesn't
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -Wl,--gc-sections
+# ModeType's 8 bits can hold values no label lists, which XTCE leaves
+# open (undefined 13): decoding and encoding refuse them, as tcs-xtce 0
+# did by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/enum-labels/$(XML) \
-           --source-name examples/enum-labels/$(XML)
+           --source-name examples/enum-labels/$(XML) \
+           --resolve-open unlisted-enum:runtime-error
 
 .PHONY: all
 all: run lto

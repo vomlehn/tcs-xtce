@@ -267,7 +267,7 @@ impl Compiler<'_> {
                 out.flag_bits =
                     flag.flag_size_in_bits.filter(|b| *b != 0).unwrap_or(6);
                 if out.flag_bits < 2 {
-                    return crate::resolve::rejected_unsupported(
+                    return crate::resolve::rejected(
                         "short-flag",
                         &where_,
                         &format!(

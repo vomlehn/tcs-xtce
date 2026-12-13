@@ -212,7 +212,7 @@ fn a_meta_command_ref_names_the_meta_command_it_imports() {
             </ArgumentAssignmentList>
           </BaseMetaCommand>
         </MetaCommand>"#;
-    let m = read(&doc("", sub), &[]).unwrap();
+    let m = read(&doc("", sub), &["name-scope:upward"]).unwrap();
     let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
     assert_eq!(m.meta_command(m.top(), "/Sat/Sub/Valve").unwrap(), valve);
     let sub_id = m.space_system(m.top(), "/Sat/Sub").unwrap();

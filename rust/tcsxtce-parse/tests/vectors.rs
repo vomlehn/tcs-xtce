@@ -4,6 +4,7 @@
 //! whose constructs it runs so far.
 
 mod common;
+mod demo;
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -152,9 +153,11 @@ fn alarm_text(
 
 #[test]
 fn vectors_decode_and_encode_as_the_generated_codecs_do() {
-    let mut m =
-        Mission::read_from([File::open(mission_file("demo.xtce")).unwrap()])
-            .unwrap();
+    let mut m = Mission::read_from_with(
+        [File::open(mission_file("demo.xtce")).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     common::set_algorithms(&mut m);
     let model = m.model();
     let plan = m.plan();
@@ -252,9 +255,11 @@ fn vectors_decode_and_encode_as_the_generated_codecs_do() {
 
 #[test]
 fn every_vector_packs_again_from_a_store() {
-    let mut m =
-        Mission::read_from([File::open(mission_file("demo.xtce")).unwrap()])
-            .unwrap();
+    let mut m = Mission::read_from_with(
+        [File::open(mission_file("demo.xtce")).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     common::set_algorithms(&mut m);
     let top = m.top();
     let roots = [

@@ -75,6 +75,48 @@ static unsigned char *slurp(const char *path, size_t *len)
 	return b;
 }
 
+/** Reads the --resolve-open readings the demo mission is read with, one
+ * a line in demo-resolve-open.txt, as the Makefile reads them: lines
+ * starting with # and empty lines left out, the rest joined with commas.
+ *
+ * @param dir  The directory of the demo mission's files.
+ * @return     The readings, to free, or NULL. */
+static char *demo_readings(const char *dir)
+{
+	char path[4096];
+	size_t len, i, o = 0;
+	unsigned char *text;
+	char *out;
+	int start = 1, skip = 0;
+
+	snprintf(path, sizeof path, "%s/demo-resolve-open.txt", dir);
+	text = slurp(path, &len);
+	if (text == NULL)
+		return NULL;
+	out = malloc(len + 1);
+	if (out == NULL) {
+		free(text);
+		return NULL;
+	}
+	for (i = 0; i < len; i++) {
+		char c = (char)text[i];
+
+		if (start) {
+			skip = c == '#' || c == '\n';
+			if (!skip && o > 0)
+				out[o++] = ',';
+			start = 0;
+		}
+		if (c == '\n')
+			start = 1;
+		else if (!skip)
+			out[o++] = c;
+	}
+	out[o] = '\0';
+	free(text);
+	return out;
+}
+
 /** Reads hexadecimal.
  *
  * @param h    The digits, ended by a space, a NUL or a newline.
@@ -790,16 +832,23 @@ static void set_algorithms(xtce_dyn_mission *m)
  * label lists, the Targets packet's mode of 40, unless --resolve-open
  * unlisted-enum:accept was given.
  *
- * @param docs  The demo mission's document. */
-static void run_unlisted(xtce_bytes_ref *docs)
+ * @param docs      The demo mission's document.
+ * @param readings  The readings it is read with, which give
+ *                  unlisted-enum:runtime-error. */
+static void run_unlisted(xtce_bytes_ref *docs, const char *readings)
 {
 	static const char *hex =
 		"0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff"
 		"00010f0007fff9";
-	static const char *flags[2] = { "", "unlisted-enum:accept" };
+	char accept[2048];
+	const char *flags[2];
 	unsigned char data[64];
 	size_t n = unhex(hex, data, sizeof data);
 	int i;
+
+	snprintf(accept, sizeof accept, "%s,unlisted-enum:accept", readings);
+	flags[0] = readings;
+	flags[1] = accept;
 
 	for (i = 0; i < 2; i++) {
 		xtce_dyn_mission *m = NULL;
@@ -2875,8 +2924,12 @@ static void run_commanding(const char *dir)
 	if (doc == NULL)
 		return;
 	docs[0] = XTCE_REF(doc, len);
-	if (!ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
-		"read commanding.xtce")) {
+	/* Its enumerations can hold values no label lists, which decoding
+	 * refuses, as tcs-xtce 0 read them by default. */
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "unlisted-enum:runtime-error",
+					       &m, NULL),
+		NULL, "read commanding.xtce")) {
 		free(doc);
 		return;
 	}
@@ -2952,6 +3005,7 @@ int main(int argc, char **argv)
 	xtce_dyn_mission *m = NULL;
 	xtce_parse_error why;
 	xtce_dyn_result r;
+	char *readings;
 
 	if (argc != 2) {
 		fprintf(stderr, "usage: dyn_test MISSION_DIR\n");
@@ -2963,7 +3017,12 @@ int main(int argc, char **argv)
 	if (doc == NULL)
 		return 1;
 	docs[0] = XTCE_REF(doc, len);
-	if (!ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL, "read"))
+	readings = demo_readings(argv[1]);
+	check(readings != NULL, "the demo's readings");
+	if (readings == NULL)
+		return 1;
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, readings, &m, NULL),
+		NULL, "read"))
 		return 1;
 	{
 		/* Setup's designations: dynamic allocations, and a flag
@@ -2971,23 +3030,28 @@ int main(int argc, char **argv)
 		xtce_dyn_mission *dm = NULL;
 
 		check(ok(xtce_dyn_mission_read_opts(
-				 docs, 1, NULL, XTCE_DYN_DYNAMIC_ALLOCATIONS,
-				 &dm, NULL),
+				 docs, 1, readings,
+				 XTCE_DYN_DYNAMIC_ALLOCATIONS, &dm, NULL),
 			 NULL, "read with dynamic allocations")
 		      && dm != NULL, "a dynamic mission");
 		xtce_dyn_mission_free(dm);
 		dm = NULL;
-		r = xtce_dyn_mission_read_opts(docs, 1, NULL, 2u, &dm, NULL);
+		r = xtce_dyn_mission_read_opts(docs, 1, readings, 2u, &dm,
+					       NULL);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_FLAGS && dm == NULL,
 		      "an unknown flag");
 	}
 	{
-		/* --resolve-open values, known and not. */
+		/* --resolve-open values, known and not; a later one for an
+		 * issue wins. */
 		xtce_dyn_mission *rm = NULL;
+		char later[2048];
 
+		snprintf(later, sizeof later, "%s,overlap:runtime-error",
+			 readings);
 		check(ok(xtce_dyn_mission_read_resolved(
-				 docs, 1, "overlap:runtime-error", &rm, NULL),
+				 docs, 1, later, &rm, NULL),
 			 NULL, "read resolved")
 		      && rm != NULL, "a mission");
 		xtce_dyn_mission_free(rm);
@@ -3007,13 +3071,13 @@ int main(int argc, char **argv)
 					      "#h\t0 0 0 0 0\n";
 		xtce_dyn_mission *lm = NULL;
 
-		check(ok(xtce_dyn_mission_read_leap(docs, 1, NULL, 0, NULL,
+		check(ok(xtce_dyn_mission_read_leap(docs, 1, readings, 0, NULL,
 						    &lm, NULL),
 			 NULL, "read with the table built in")
 		      && lm != NULL, "a mission");
 		xtce_dyn_mission_free(lm);
 		lm = NULL;
-		r = xtce_dyn_mission_read_leap(docs, 1, NULL, 0, damaged,
+		r = xtce_dyn_mission_read_leap(docs, 1, readings, 0, damaged,
 					       &lm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_LEAP && lm == NULL
@@ -3025,14 +3089,15 @@ int main(int argc, char **argv)
 		 * isn't known is refused, saying why. */
 		xtce_dyn_mission *mm = NULL;
 
-		check(ok(xtce_dyn_mission_read_match(docs, 1, NULL,
+		check(ok(xtce_dyn_mission_read_match(docs, 1, readings,
 						     "name-path:yamcs", 0,
 						     NULL, &mm, NULL),
 			 NULL, "read matching Yamcs")
 		      && mm != NULL, "a mission");
 		xtce_dyn_mission_free(mm);
 		mm = NULL;
-		r = xtce_dyn_mission_read_match(docs, 1, NULL, "name-path:spp",
+		r = xtce_dyn_mission_read_match(docs, 1, readings,
+						"name-path:spp",
 						0, NULL, &mm, &why);
 		check(r.status == XTCE_DYN_STATUS_ARGUMENT
 		      && r.error == XTCE_DYN_ERROR_MATCH && mm == NULL
@@ -3040,9 +3105,10 @@ int main(int argc, char **argv)
 				 != NULL,
 		      "an unknown implementation");
 	}
-	run_unlisted(docs);
+	run_unlisted(docs, readings);
 	run_issue();
 	free(doc);
+	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
 	set_algorithms(m);
 	run_algorithms(m);

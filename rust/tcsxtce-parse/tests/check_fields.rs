@@ -236,7 +236,7 @@ fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
     // Before, it was refused as unsupported.
     let m = run_time(
         &split_sum(S8, "sum8", 4),
-        &["segmented-check:first-segment"],
+        &["segmented-check:first-segment", "segment-order:msb-first"],
     );
     // X is 0x5A01; S, the sum of its bytes, 0x5B: 5 in the first segment,
     // B in the second, after Y, 0x33.
@@ -256,7 +256,11 @@ fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
 fn a_segmented_little_endian_checksum_is_split_as_encoded() {
     let m = run_time(
         &split_sum(S16_LE, "sum16", 8),
-        &["segmented-check:first-segment", "little-endian:spp"],
+        &[
+            "segmented-check:first-segment",
+            "segment-order:msb-first",
+            "little-endian:spp",
+        ],
     );
     // X is 0xF020; S, the sum of its bytes, 0x0110, encoded 10 01: 10 in
     // the first segment, 01 in the second, after Y, 0x33.

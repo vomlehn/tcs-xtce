@@ -1,6 +1,7 @@
 //! The example in the crate's README, which must compile and run.
 
 use tcsxtce_parse::compile::Compiler;
+use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{Document, SpaceSystemType};
 
 /// Runs the README's example.
@@ -12,6 +13,9 @@ fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
         "/../../tests/mission/demo.xtce"
     ))?)?;
     let mut c = Compiler::new(vec![&doc.root], false)?;
+    // The demo mission reaches points XTCE leaves open, which tcs-xtce
+    // rejects by default; it is read as tcs-xtce 0 read them by default.
+    c.resolve = Resolutions::parse(["all:tcsxtce-0"])?;
     let mission = c.compile()?;
     println!("{} packets", mission.nodes.len());
     Ok(())

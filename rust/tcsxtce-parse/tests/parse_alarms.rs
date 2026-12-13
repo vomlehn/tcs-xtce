@@ -12,9 +12,10 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::regex::compile_pattern;
 use xtce::{
-    assert_invalid, assert_loop, assert_rejected, compile, compile_skipping,
-    compile_with, dim, fixed, mission, node, param_refs, resolved,
-    try_compile_with, typed, unsupported, Options,
+    assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
+    assert_rejected, compile, compile_skipping, compile_with, dim, fixed,
+    mission, node, param_refs, resolved, try_compile_with, typed, unsupported,
+    Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -591,6 +592,7 @@ fn change_per_second_alarms_on_a_time_without_seconds_are_refused() {
         </FixedValue></Fixed></SizeInBits></StringDataEncoding>"#;
     let e = unsupported(&time_alarm_mission(text));
     assert!(e.contains("(undefined 19)"), "{e}");
+    assert_reject_only(&e, "change-rate-text");
 }
 
 /// What says an alarm of A reads B, which isn't in the packet.
@@ -1232,15 +1234,18 @@ fn min_conformance_defaults_to_one_or_to_min_violations() {
 fn ranges_that_dont_nest_are_refused_on_request() {
     // The 1.2 and 1.3 schemas say static ranges nest; nothing says what
     // ranges that don't mean (undefined 45).
-    let alarm = |warning: &str, critical: &str, form: &str| {
-        let text = alarm_mission(
+    let text = |warning: &str, critical: &str, form: &str| {
+        alarm_mission(
             &format!(
                 r#"<DefaultAlarm><StaticAlarmRanges{form}>
                 <WarningRange {warning}/><CriticalRange {critical}/>
                 </StaticAlarmRanges></DefaultAlarm>"#
             ),
             "A",
-        );
+        )
+    };
+    let alarm = |warning: &str, critical: &str, form: &str| {
+        let text = text(warning, critical, form);
         let opts = Options::resolving("alarm-nesting:reject");
         try_compile_with(&[&text], &opts)
             .map(|_| ())
@@ -1255,6 +1260,7 @@ fn ranges_that_dont_nest_are_refused_on_request() {
         got.contains("the warning range and the critical range"),
         "{got}"
     );
+    assert_default_rejects(&text(c, w, ""), "alarm-nesting");
     // Inside: the reverse.
     let inside = r#" rangeForm="inside""#;
     assert_eq!(alarm(c, w, inside), Ok(()));

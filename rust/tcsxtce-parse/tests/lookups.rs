@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission};
 
+mod demo;
+
 /// Reads the demo mission.
 ///
 /// # Returns
@@ -14,7 +16,8 @@ use tcsxtce_parse::dynxtce::{Datum, Error, Mission};
 fn demo() -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    Mission::read_from([File::open(path).unwrap()]).unwrap()
+    Mission::read_from_with([File::open(path).unwrap()], &demo::resolutions())
+        .unwrap()
 }
 
 #[test]

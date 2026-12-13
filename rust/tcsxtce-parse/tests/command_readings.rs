@@ -9,7 +9,10 @@
 
 mod xtce;
 
-use xtce::{assert_rejected, mission, resolved, round_trip, runtime, U8_ARG};
+use xtce::{
+    assert_reject_only, assert_rejected, mission, resolved, round_trip,
+    runtime, U8_ARG,
+};
 
 /// Makes a document of commands, with the 8-bit argument type U8.
 ///
@@ -149,7 +152,7 @@ fn an_included_container_without_a_base_container_is_read_as_its_own() {
     // Contradictory 25. Before, I always held Base's container before
     // D's, whatever command-base said: under xtce, the default, D's
     // container is its own entries alone.
-    let m = runtime(&unbased_included(), "");
+    let m = runtime(&unbased_included(), "command-base:xtce");
     assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
     let m = runtime(&unbased_included(), "command-base:yamcs");
     assert_eq!(
@@ -197,6 +200,7 @@ fn next_container_on_a_command_container_is_not_planned() {
     let got = resolved(&doc, "").unwrap_err();
     assert!(got.contains("(contradictory 18)"), "{got}");
     assert!(got.contains("commanding system's work"), "{got}");
+    assert_reject_only(&got, "command-next-container");
 }
 
 // --- L26a: checks and transforms in a command's bases ----------------------
@@ -441,7 +445,7 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
         "",
     );
     assert_rejected(&doc, "repeated-check:reject");
-    let m = runtime(&doc, "repeated-check:each-copy");
+    let m = runtime(&doc, "repeated-check:each-copy,repeat-count:xtce");
     let good = [2, 1, 1, 0x12, 0x12];
     assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
     assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());

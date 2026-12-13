@@ -1,15 +1,21 @@
 //! The example in the crate's README, which must compile and run.
 
 use std::fs::File;
-use tcsxtce_parse::dynxtce::{Datum, Mission};
+use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 
 /// Runs the README's example.
 #[test]
 fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
-    let m = Mission::read_from([File::open(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/mission/demo.xtce"
-    ))?])?;
+    // The demo mission reaches points XTCE leaves open, which tcs-xtce
+    // rejects by default; it is read as tcs-xtce 0 read them by default.
+    let old = Resolutions::parse(["all:tcsxtce-0"])?;
+    let m = Mission::read_from_with(
+        [File::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/mission/demo.xtce"
+        ))?],
+        &old,
+    )?;
     let root = m.container(m.top(), "/Demo/CCSDSPacket")?;
     let (mut scratch, mut store) = (m.scratch(), m.store());
     // The demo mission's housekeeping packet, SeqCount 42.
