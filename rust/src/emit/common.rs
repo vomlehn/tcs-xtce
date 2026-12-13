@@ -1388,9 +1388,36 @@ pub fn wrap_words(
     first: &str,
     rest: &str,
 ) -> Vec<String> {
-    // TCS-XTCE-FORMAT: textwrap::wrap must keep long words and hyphenated
-    // words whole here (break_long_words=False, break_on_hyphens=False).
-    tcs_xtce_format::textwrap::wrap(text, width, first, rest)
+    let opts = tcs_xtce_format::textwrap::Options {
+        initial_indent: first,
+        subsequent_indent: rest,
+        break_long_words: false,
+        break_on_hyphens: false,
+    };
+    tcs_xtce_format::textwrap::wrap_with(text, width, &opts)
+}
+
+/// Wraps an option and its comma-separated values into lines of at most
+/// `width` columns, breaking only after a comma, so that the lines joined
+/// again give the option exactly as it was given.
+///
+/// # Arguments
+///
+/// * `lead`  - What comes before the values, ending with the option's `=`.
+/// * `items` - The values, none holding a comma or white space.
+/// * `width` - The widest line, in columns.
+///
+/// # Returns
+///
+/// The lines, without line ends; a value longer than a line is left whole.
+pub fn wrap_list(lead: &str, items: &[String], width: usize) -> Vec<String> {
+    // Spaces after the commas give textwrap its only places to break;
+    // they are taken out again, so no value is ever split.
+    let text = format!("{lead}{}", items.join(", "));
+    wrap_words(&text, width, "", "")
+        .into_iter()
+        .map(|l| l.replace(", ", ","))
+        .collect()
 }
 
 /// Writes the notice at the top of every generated file.
@@ -1429,25 +1456,17 @@ pub fn header_lines(mission: &Mission, source: &str) -> Vec<String> {
     out.push(format!("tcs-xtce: {REPOSITORY}"));
     out.push(format!("Runtime crate: {RUNTIME_CRATE}"));
     if !mission.resolve_named.is_empty() {
-        out.extend(wrap_words(
-            &format!(
-                "Open XTCE issues resolved with --resolve-open={}",
-                mission.resolve_named.join(",")
-            ),
+        out.extend(wrap_list(
+            "Open XTCE issues resolved with --resolve-open=",
+            &mission.resolve_named,
             76,
-            "",
-            "",
         ));
     }
     if !mission.match_named.is_empty() {
-        out.extend(wrap_words(
-            &format!(
-                "Departures from XTCE copied with --match-implementation={}",
-                mission.match_named.join(",")
-            ),
+        out.extend(wrap_list(
+            "Departures from XTCE copied with --match-implementation=",
+            &mission.match_named,
             76,
-            "",
-            "",
         ));
     }
     out
@@ -1938,6 +1957,32 @@ pub const MONITOR_PARAMS: [(&str, &str); 2] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hyphenated_words_are_kept_whole() {
+        let got = wrap_words("aaa float-size:green-book bbb", 20, "", "");
+        assert_eq!(got, ["aaa", "float-size:green-book", "bbb"]);
+    }
+
+    #[test]
+    fn option_lists_break_only_after_commas() {
+        let items: Vec<String> = ["little-endian:spp", "float-size:green-book"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let got = wrap_list("Read with --resolve-open=", &items, 50);
+        assert_eq!(
+            got,
+            [
+                "Read with --resolve-open=little-endian:spp,",
+                "float-size:green-book"
+            ]
+        );
+        assert_eq!(
+            got.concat(),
+            "Read with --resolve-open=little-endian:spp,float-size:green-book"
+        );
+    }
 
     #[test]
     fn floats_are_literals_in_every_language() {
