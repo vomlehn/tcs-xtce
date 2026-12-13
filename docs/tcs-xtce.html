@@ -5304,7 +5304,13 @@ every byte, whose high 4 bits are zero. Both are unsigned, and
 decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other bits. A size that
 isn't whole bytes is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bcd-size:reject</span></tt>);
 <tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes a size of 4<em>n</em> bits, packed BCD as <em>n</em>
-digits and BCD as a 4-bit digit first, then a digit in each byte.</p>
+digits and BCD as a 4-bit digit first, then a digit in each byte. A
+size that isn't a multiple of 4 bits leaves bits that hold no digit,
+and is refused as unsupported under either (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bcd-bits:reject</span></tt>, its only resolution). A reading would cost too
+much: the spare bits could come first or last, and be zero or
+anything, and each choice is a layout of its own in every language's
+codec, for a size no known document uses.</p>
 </li>
 <li><p id="reading-undefined-12"><strong>What a string's size tag counts, and what its sizes include</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>). tcs-xtce: a tag counts bytes, and the tag and the
@@ -7217,6 +7223,12 @@ the base type's one by one, and an empty enumeration list, which
 inherits the base type's. A data encoding where the base type has
 none is allowed.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">bcd-bits</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>BCD and packed BCD whose size isn't a multiple of 4 bits are refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). It is the only resolution, as a
+reading would cost too much (see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>BCD and packed BCD whose size isn't whole bytes are refused as
@@ -7227,7 +7239,7 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">
 <td>A size of 4<em>n</em> bits: packed BCD holds <em>n</em> digits, and BCD whole
 bytes, a digit in each, after one 4-bit group, first (most
 significant), holding a digit of its own. A size that isn't a
-multiple of 4 is still refused.</td>
+multiple of 4 is still refused (<tt class="docutils literal"><span class="pre">bcd-bits</span></tt>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-names</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

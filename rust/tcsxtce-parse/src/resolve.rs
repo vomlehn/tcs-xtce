@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 113] = [
+pub const ISSUES: [Issue; 114] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -144,6 +144,9 @@ pub const ISSUES: [Issue; 113] = [
         &["green-book"],
         &[],
     ),
+    // BCD and packed BCD whose size isn't whole 4-bit groups (undefined
+    // 11): refused, the only reading so far.
+    issue("bcd-bits", &["reject"], &[]),
     // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
     // or a size of 4-bit groups, each holding a digit.
     issue("bcd-size", &["reject", "nibbles"], &[]),

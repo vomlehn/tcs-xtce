@@ -5053,7 +5053,13 @@ Types and encodings
     decoding fails with ``InvalidValue`` for any other bits. A size that
     isn't whole bytes is rejected (``--resolve-open bcd-size:reject``);
     ``bcd-size:nibbles`` takes a size of 4\ *n* bits, packed BCD as *n*
-    digits and BCD as a 4-bit digit first, then a digit in each byte.
+    digits and BCD as a 4-bit digit first, then a digit in each byte. A
+    size that isn't a multiple of 4 bits leaves bits that hold no digit,
+    and is refused as unsupported under either (``--resolve-open
+    bcd-bits:reject``, its only resolution). A reading would cost too
+    much: the spare bits could come first or last, and be zero or
+    anything, and each choice is a layout of its own in every language's
+    codec, for a size no known document uses.
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
@@ -7283,6 +7289,11 @@ The issues, each with its resolutions, the default first:
        the base type's one by one, and an empty enumeration list, which
        inherits the base type's. A data encoding where the base type has
        none is allowed.
+   * - ``bcd-bits``
+     - ``reject``
+     - BCD and packed BCD whose size isn't a multiple of 4 bits are refused
+       as unsupported (`undefined 11`_). It is the only resolution, as a
+       reading would cost too much (see `reading-undefined-11`_).
    * - ``bcd-size``
      - ``reject``
      - BCD and packed BCD whose size isn't whole bytes are refused as
@@ -7292,7 +7303,7 @@ The issues, each with its resolutions, the default first:
      - A size of 4\ *n* bits: packed BCD holds *n* digits, and BCD whole
        bytes, a digit in each, after one 4-bit group, first (most
        significant), holding a digit of its own. A size that isn't a
-       multiple of 4 is still refused.
+       multiple of 4 is still refused (``bcd-bits``).
    * - ``block-names``
      - ``reject``
      - A ``BlockMetaCommand`` with the name of a meta-command in its

@@ -2688,13 +2688,18 @@ impl Compiler<'_> {
                     // byte (tcs-xtce's reading of undefined 11), which
                     // says nothing of a size that isn't whole bytes.
                     if bits % 4 != 0 {
-                        return unsupported(format!(
-                            "{where_}: {kind} in {bits} bits, which aren't \
-                             whole 4-bit groups, so no digit has a place in \
-                             its last {} bits; make it a multiple of 8 bits, \
-                             or of 4 with --resolve-open bcd-size:nibbles",
-                            bits % 4
-                        ));
+                        return crate::resolve::rejected(
+                            "bcd-bits",
+                            where_,
+                            &format!(
+                                "{kind} in {bits} bits, which aren't whole \
+                                 4-bit groups, so XTCE gives no digit a \
+                                 place in {} of its bits (undefined 11); \
+                                 make it a multiple of 8 bits, or of 4 with \
+                                 --resolve-open bcd-size:nibbles",
+                                bits % 4
+                            ),
+                        );
                     }
                     if self.resolve.is("bcd-size", "reject") {
                         let layout = if kind == "BCD" {
@@ -2735,11 +2740,18 @@ impl Compiler<'_> {
                         "give --resolve-open signed-one-bit:arithmetic to \
                          hold 0, as both of its bit patterns are (+0 and -0)"
                     };
-                    return unsupported(format!(
-                        "{where_}: a 1-bit {kind} integer, which XTCE doesn't \
-                         define (undefined 21); make it 2 bits or more, or \
-                         {how}"
-                    ));
+                    let what = format!(
+                        "a 1-bit {kind} integer, which XTCE doesn't define \
+                         (undefined 21): make it 2 bits or more, or {how}"
+                    );
+                    if self.resolve.is("signed-one-bit", "reject") {
+                        return crate::resolve::rejected(
+                            "signed-one-bit",
+                            where_,
+                            &what,
+                        );
+                    }
+                    return unsupported(format!("{where_}: {what}"));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(
@@ -3271,13 +3283,14 @@ impl Compiler<'_> {
                 b.rest = true;
                 Ok(b)
             }
-            IntValue::Int(-1) => unsupported(format!(
-                "{where_}: a binary SizeInBits of -1, which XTCE gives no \
-                 meaning (undefined 52): give it a size, or give \
-                 --resolve-open negative-size:yamcs to read it as Yamcs \
-                 does, as the rest of the packet, or what a decoding \
-                 algorithm takes of it"
-            )),
+            IntValue::Int(-1) => crate::resolve::rejected(
+                "negative-size",
+                where_,
+                "a binary SizeInBits of -1, which XTCE gives no meaning \
+                 (undefined 52): give it a size, or give --resolve-open \
+                 negative-size:yamcs to read it as Yamcs does, as the rest \
+                 of the packet, or what a decoding algorithm takes of it",
+            ),
             IntValue::Int(n) => {
                 // A size that isn't whole bytes is held right-aligned
                 // (tcs-xtce's reading of undefined 5).
