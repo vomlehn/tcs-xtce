@@ -381,20 +381,21 @@ ul.auto-toc {
 <li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-12">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-13">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-14">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-15">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-16">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-17">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-18">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#incomplete" id="toc-entry-13">Incomplete</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-14">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-15">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-16">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-17">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-18">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-19">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-19">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-20">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-21">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-22">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-2" id="toc-entry-23">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-24">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-20">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-21">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-22">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-23">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-2" id="toc-entry-24">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-25">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -403,8 +404,9 @@ ul.auto-toc {
 <h1><a class="toc-backref" href="#toc-entry-1">Purpose</a></h1>
 <p>This is a record of the issues found in the documents that define XTCE
 while implementing it in tcs-xtce: the places where they say nothing a
-tool needs, say something that can be read more than one way, or say
-different things in different places. It is for users of tcs-xtce, who
+tool needs, say only part of what a tool needs, say something that can
+be read more than one way, or say different things in different
+places. It is for users of tcs-xtce, who
 need to know where its reading is one choice among several, and for
 reporting the issues to the bodies that publish XTCE, the Object
 Management Group (OMG) and the Consultative Committee for Space Data
@@ -412,7 +414,7 @@ Systems (CCSDS).</p>
 <p>For each issue it gives the specifics, every place in the documents
 where the issue appears, and a link to what tcs-xtce does about it,
 which the <a class="reference external" href="tcs-xtce.html">tcs-xtce manual</a> describes (its section
-<a class="reference external" href="tcs-xtce.html#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined, ambiguous or contradictory</a>,
+<a class="reference external" href="tcs-xtce.html#where-xtce-is-undefined-ambiguous-or-contradictory">Where XTCE is undefined, incomplete, ambiguous or contradictory</a>,
 and <a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a> for the readings
 that can be chosen). Where other tools that read XTCE depart from these
 documents, <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> says how; that isn't an issue in
@@ -503,9 +505,12 @@ examined.</p>
 </div>
 <div class="section" id="kinds-of-issue">
 <h1><a class="toc-backref" href="#toc-entry-3">Kinds of issue</a></h1>
-<p>Each issue is of one of three kinds:</p>
+<p>Each issue is of one of four kinds:</p>
 <ul class="simple">
 <li><strong>undefined</strong>: the documents say nothing, so a tool must choose;</li>
+<li><strong>incomplete</strong>: they address the point but leave part of it unsaid,
+such as a rule given for some cases and not for others, so a tool must
+choose for the rest;</li>
 <li><strong>ambiguous</strong>: they say something that can be read more than one way,
 and the readings give different bits or values;</li>
 <li><strong>contradictory</strong>: two statements, in one document or in two (such as
@@ -514,7 +519,10 @@ Description), say different things. An example that the schema
 refuses, or whose text and figures disagree, is counted here too.</li>
 </ul>
 <p>Together they are the <strong>UAC issues</strong>, for undefined, ambiguous and
-contradictory.</p>
+contradictory; incomplete issues were added as a kind of their own
+later, and are counted among them. Issues found before then that are
+incomplete rather than undefined, such as <a class="reference internal" href="#undefined-57">undefined 57</a>, keep their
+kind and number, so that what cites them stays right.</p>
 <p>The issues are numbered through each kind, and grouped by area within
 it: how bits are laid out; types and encodings; containers and streams;
 commands; and alarms, algorithms and names. The numbers don't change
@@ -865,6 +873,29 @@ number leads to the issue itself.</p>
 <td>What a <tt class="docutils literal">MetaCommandRef</tt> imports</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-61">reading</a></td>
+</tr>
+</tbody>
+</table>
+<table border="1" class="docutils">
+<caption>The incomplete issues</caption>
+<colgroup>
+<col width="8%" />
+<col width="56%" />
+<col width="22%" />
+<col width="14%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">No.</th>
+<th class="head">Issue</th>
+<th class="head">Area</th>
+<th class="head">tcs-xtce's reading</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>--</td>
+<td>None yet.</td>
+<td>&nbsp;</td>
+<td>&nbsp;</td>
 </tr>
 </tbody>
 </table>
@@ -3361,10 +3392,14 @@ the element.&quot;</li>
 </div>
 </div>
 </div>
+<div class="section" id="incomplete">
+<h1><a class="toc-backref" href="#toc-entry-13">Incomplete</a></h1>
+<p>None yet.</p>
+</div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-13">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-14">Ambiguous</a></h1>
 <div class="section" id="bit-layout-1">
-<h2><a class="toc-backref" href="#toc-entry-14">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-15">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -3510,7 +3545,7 @@ p. 4-148: &quot;placed 'back to back' without gap&quot;.</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-1">
-<h2><a class="toc-backref" href="#toc-entry-15">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -3686,7 +3721,7 @@ matches the sequence of the Dimension elements in the DimensionList.&quot;</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">
-<h2><a class="toc-backref" href="#toc-entry-16">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -3795,7 +3830,7 @@ unannotated.</li>
 </div>
 </div>
 <div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-17">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -3876,7 +3911,7 @@ p. 3-2, lists neither.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-18">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -4059,9 +4094,9 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-19">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-20">Contradictory</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-20">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-21">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -4264,7 +4299,7 @@ major order.&quot;</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-21">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -5257,7 +5292,7 @@ its third bullet, as quoted.</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-22">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -5845,7 +5880,7 @@ container. Read by the schema, the example makes no packet.</p>
 </div>
 </div>
 <div class="section" id="commands-2">
-<h2><a class="toc-backref" href="#toc-entry-23">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -6236,7 +6271,7 @@ element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-24">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-25">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its

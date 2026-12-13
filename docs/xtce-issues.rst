@@ -11,8 +11,9 @@ Purpose
 
 This is a record of the issues found in the documents that define XTCE
 while implementing it in tcs-xtce: the places where they say nothing a
-tool needs, say something that can be read more than one way, or say
-different things in different places. It is for users of tcs-xtce, who
+tool needs, say only part of what a tool needs, say something that can
+be read more than one way, or say different things in different
+places. It is for users of tcs-xtce, who
 need to know where its reading is one choice among several, and for
 reporting the issues to the bodies that publish XTCE, the Object
 Management Group (OMG) and the Consultative Committee for Space Data
@@ -21,7 +22,7 @@ Systems (CCSDS).
 For each issue it gives the specifics, every place in the documents
 where the issue appears, and a link to what tcs-xtce does about it,
 which the `tcs-xtce manual <tcs-xtce.html>`__ describes (its section
-`Where XTCE is undefined, ambiguous or contradictory
+`Where XTCE is undefined, incomplete, ambiguous or contradictory
 <tcs-xtce.html#where-xtce-is-undefined-ambiguous-or-contradictory>`__,
 and `Resolving open issues: --resolve-open
 <tcs-xtce.html#resolving-open-issues-resolve-open>`__ for the readings
@@ -105,9 +106,12 @@ examined.
 Kinds of issue
 ==============
 
-Each issue is of one of three kinds:
+Each issue is of one of four kinds:
 
 * **undefined**: the documents say nothing, so a tool must choose;
+* **incomplete**: they address the point but leave part of it unsaid,
+  such as a rule given for some cases and not for others, so a tool must
+  choose for the rest;
 * **ambiguous**: they say something that can be read more than one way,
   and the readings give different bits or values;
 * **contradictory**: two statements, in one document or in two (such as
@@ -116,7 +120,10 @@ Each issue is of one of three kinds:
   refuses, or whose text and figures disagree, is counted here too.
 
 Together they are the **UAC issues**, for undefined, ambiguous and
-contradictory.
+contradictory; incomplete issues were added as a kind of their own
+later, and are counted among them. Issues found before then that are
+incomplete rather than undefined, such as `undefined 57`_, keep their
+kind and number, so that what cites them stays right.
 
 The issues are numbered through each kind, and grouped by area within
 it: how bits are laid out; types and encodings; containers and streams;
@@ -402,6 +409,19 @@ number leads to the issue itself.
      - What a ``MetaCommandRef`` imports
      - Commands
      - `reading <tcs-xtce.html#reading-undefined-61>`__
+
+.. list-table:: The incomplete issues
+   :header-rows: 1
+   :widths: 8 56 22 14
+
+   * - No.
+     - Issue
+     - Area
+     - tcs-xtce's reading
+   * - --
+     - None yet.
+     -
+     -
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -3088,6 +3108,11 @@ Locations:
 
 tcs-xtce's reading: `undefined 56 in the manual
 <tcs-xtce.html#reading-undefined-56>`__.
+
+Incomplete
+==========
+
+None yet.
 
 Ambiguous
 =========

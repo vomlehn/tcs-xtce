@@ -21,7 +21,7 @@ number, and ``Store.get_raw`` gives its number.  A value with no label
 raises ``PacketError``.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
-leaves undefined, ambiguous or contradictory as the parser's
+leaves undefined, incomplete, ambiguous or contradictory as the parser's
 ``--resolve-open`` does, and ``Mission(docs,
 match_implementation=["element-namespace:yamcs"])`` copies another
 implementation's departures from XTCE as its ``--match-implementation``

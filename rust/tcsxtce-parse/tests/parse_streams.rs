@@ -145,6 +145,29 @@ fn a_stream_of_a_service() {
 }
 
 #[test]
+fn every_pcm_type_xtce_allows_is_supported() {
+    // The schema's PCMType allows these six, and nothing else.
+    for pcm in ["NRZL", "NRZM", "NRZS", "BiPhaseL", "BiPhaseM", "BiPhaseS"] {
+        let m = compile(&stream_mission(&fixed(
+            r#"pattern="1ACFFC1D" patternLengthInBits="32""#,
+            "",
+            &format!(r#"pcmType="{pcm}""#),
+            64,
+        )));
+        assert_eq!(m.streams[0].get(&m.recs).pcm, pcm);
+    }
+    // Anything else breaks the schema, and the reader refuses it.
+    let doc = stream_mission(&fixed(
+        r#"pattern="1ACFFC1D" patternLengthInBits="32""#,
+        "",
+        r#"pcmType="Manchester""#,
+        64,
+    ));
+    let e = tcsxtce_parse::Document::from_bytes(doc.as_bytes()).unwrap_err();
+    assert_eq!(e.message, r#"invalid PCMType "Manchester""#);
+}
+
+#[test]
 fn biphase_and_long_patterns() {
     for pcm in ["BiPhaseL", "BiPhaseM", "BiPhaseS"] {
         let m = compile(&stream_mission(&fixed(

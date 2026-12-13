@@ -55,8 +55,8 @@ manual of its own:
 `Issues in the XTCE specifications <xtce-issues.html>`__
     The points where XTCE's documents, the OMG specifications and
     schemas of XTCE 1.1, 1.2 and 1.3 and the CCSDS Blue and Green Books,
-    are undefined, ambiguous or contradictory, each with every place it
-    appears and a link to what tcs-xtce does about it.
+    are undefined, incomplete, ambiguous or contradictory, each with
+    every place it appears and a link to what tcs-xtce does about it.
 
 `Issues with other XTCE implementations <xtce-implementation-issues.html>`__
     Where other tools that read XTCE, Yamcs, space_packet_parser and the
