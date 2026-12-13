@@ -5165,7 +5165,7 @@
       <BooleanArgumentType name="PresetFlagType" initialValue="True">
         <IntegerDataEncoding sizeInBits="8"/>
       </BooleanArgumentType>
-      <BinaryArgumentType name="PresetTagType" initialValue="BEEF">
+      <BinaryArgumentType name="PresetTagType" initialValue="00BEEF">
         <BinaryDataEncoding>
           <SizeInBits>
             <FixedValue>24</FixedValue>

@@ -1197,7 +1197,12 @@ pub fn chars_text(lo: i64, hi: i64) -> String {
 /// Reads an initialValue, the value a field starts with, in the forms
 /// `literal` reads. A string may have C's escapes, as XTCE says, and must
 /// fit its field; binary data is fitted to its fixed size, its extra bits
-/// "truncated from the MSB (leftmost)" and missing ones zeros there.
+/// "truncated from the MSB (leftmost)"; a shorter value is refused, or,
+/// under `--resolve-open initial-binary-short:pad`, padded with zeros
+/// at the front.
+/// Binary data whose size another value gives is kept whole, under
+/// `--resolve-open initial-binary-size:current`, for [`super::fit`] to
+/// fit where that value is known.
 ///
 /// # Arguments
 ///
@@ -1213,8 +1218,10 @@ pub fn chars_text(lo: i64, hi: i64) -> String {
 /// # Errors
 ///
 /// Unsupported, if it isn't a valid value of the type, or it is of
-/// binary data of a size that varies; and as
-/// [`super::json::compound_initial`]'s for an array or an aggregate.
+/// transformed binary data; Invalid, if it is of binary data whose size
+/// another value gives, as `--resolve-open initial-binary-size:reject`
+/// says; and as [`super::json::compound_initial`]'s for an array or an
+/// aggregate.
 pub fn initial(
     vt: &VType,
     value: InitialValue<'_>,
@@ -1285,6 +1292,27 @@ pub fn scalar_initial(
     if vt.kind == "binary" {
         let n = match &vt.enc {
             Encoding::Binary(e) if e.dyn_.is_none() => e.bytes() as usize,
+            Encoding::Binary(e) => {
+                let d = e.dyn_.as_ref().expect("a size another value gives");
+                if vx.resolve.is(super::fit::BINARY_ISSUE, "reject") {
+                    return crate::resolve::rejected(
+                        super::fit::BINARY_ISSUE,
+                        here,
+                        &format!(
+                            "an initialValue of binary type {}, whose size \
+                             {} gives, where XTCE says only that extra bits \
+                             are truncated from the most significant end, \
+                             not what size to fit it to when the size \
+                             varies (incomplete 1)",
+                            vt.key,
+                            repr(&d.name)
+                        ),
+                    );
+                }
+                // Kept whole: it is fitted where the value that gives its
+                // size is known (see super::fit).
+                return literal(vt, &text, false, here, vx);
+            }
             _ => {
                 return unsupported(format!(
                     "{where_}: an initialValue of binary data whose size \
@@ -1295,6 +1323,15 @@ pub fn scalar_initial(
         let Lit::Bytes(v) = literal(vt, &text, false, here, vx)? else {
             unreachable!("binary data's literal is bytes")
         };
+        // A shorter value is padded only as `--resolve-open
+        // initial-binary-short:pad` says.
+        super::fit::short(
+            v.len(),
+            n,
+            &vt.key,
+            vx.resolve.is(super::fit::SHORT_ISSUE, "pad"),
+            here,
+        )?;
         // Extra bits are truncated from the most significant end, as the
         // schema says, down to the field's bits.
         let mut out = if v.len() < n {

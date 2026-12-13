@@ -1066,8 +1066,17 @@ fn initial_values() {
         initial(&with(BINARY_T, r#" initialValue="ABCDEF""#), ""),
         Some(Lit::Bytes(vec![0xcd, 0xef]))
     );
+    // A shorter value: XTCE doesn't say what fills it out (incomplete
+    // 2), so it is refused, unless initial-binary-short:pad pads it with
+    // zeros at the front.
+    let short = go(&with(BINARY_T, r#" initialValue="0A""#), "");
+    wrong(&short, "initial-binary-short:reject rejects it", "short");
+    let m = compile_with(
+        &[&short],
+        &Options::resolving("initial-binary-short:pad"),
+    );
     assert_eq!(
-        initial(&with(BINARY_T, r#" initialValue="0A""#), ""),
+        m.nodes[0].get(&m.recs).fields[0].1.get(&m.recs).initial,
         Some(Lit::Bytes(vec![0x00, 0x0a]))
     );
     // Not whole bytes: right-aligned, truncated to the field's 12 bits.
@@ -1628,7 +1637,7 @@ fn json_values_take_json_forms() {
     );
     assert_eq!(three("N", r#"["On", "Off", "On"]"#), ints(&[1, 0, 1]));
     assert_eq!(
-        three("Y", r#"["BEEF", "0A", "ABCDEF"]"#),
+        three("Y", r#"["BEEF", "000A", "ABCDEF"]"#),
         Some(Lit::Array(vec![
             Lit::Bytes(vec![0xbe, 0xef]),
             Lit::Bytes(vec![0x00, 0x0a]),
@@ -1723,7 +1732,8 @@ fn a_json_array_has_one_value_for_each_element() {
         );
         wrong(&text, "where the array's dimension has 3", json);
     }
-    // An array whose size another value gives has no size to fill.
+    // An array whose size another value gives has no size to fill: XTCE
+    // doesn't say what count to fit it to (undefined 62).
     let varying = format!(
         r#"{JSON_TYPES}<ArrayArgumentType name="T" arrayTypeRef="E"
         initialValue="[1]"><DimensionList><Dimension><StartingIndex>
@@ -1744,11 +1754,7 @@ fn a_json_array_has_one_value_for_each_element() {
             )
             + "</MetaCommandSet>"),
     );
-    refused(
-        &text,
-        "an initialValue of an array whose size varies",
-        "dyn",
-    );
+    wrong(&text, "initial-array-count:reject rejects it", "dyn");
 }
 
 #[test]

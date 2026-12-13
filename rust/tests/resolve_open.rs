@@ -1495,3 +1495,71 @@ fn calibration_precision() {
         }
     }
 }
+
+/// A container P of an aggregate H, whose member Len starts at 2, and
+/// binary data D, whose size in bytes Len gives, starting with a longer
+/// value: Len is read through a member, so it stays a field rather than
+/// one encoding computes from D's length.
+///
+/// # Returns
+///
+/// The document.
+fn initial_size_doc() -> String {
+    container(
+        &(u(8)
+            + r#"<AggregateParameterType name="HT"><MemberList>
+                 <Member name="Len" typeRef="U8"/></MemberList>
+                 </AggregateParameterType>
+                 <BinaryParameterType name="T"><BinaryDataEncoding>
+                 <SizeInBits><DynamicValue><ParameterInstanceRef
+                 parameterRef="H.Len"/><LinearAdjustment slope="8"/>
+                 </DynamicValue></SizeInBits></BinaryDataEncoding>
+                 </BinaryParameterType>"#),
+        r#"<Parameter name="H" parameterTypeRef="HT"
+             initialValue='{"Len": 2}'/>
+           <Parameter name="D" parameterTypeRef="T" initialValue="ABCDEF"/>"#,
+        r#"<ParameterRefEntry parameterRef="H"/>
+           <ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn initial_binary_size() {
+    // XTCE doesn't say what size a binary initialValue is fitted to when
+    // another value gives it (incomplete 1).
+    let doc = initial_size_doc();
+    let got = invalid_under(&doc, "");
+    assert!(
+        got.contains("initial-binary-size:reject rejects it"),
+        "{got}"
+    );
+    // With current, fitted to Len's initial value: its last 2 bytes.
+    let m = generated(&doc, "initial-binary-size:current");
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("[0xcd, 0xef]"), "the Rust starts D with cd ef");
+    assert!(!rs.contains("0xab, 0xcd, 0xef"), "the Rust keeps D whole");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    // The C sets the length of binary data whose size varies, too.
+    assert!(cs.contains("p->d.len = 2;"), "{cs}");
+    assert!(
+        cs.contains(r#"memcpy(p->d.data, "\xcd""\xef""", 2);"#),
+        "{cs}"
+    );
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    let script = "print(sat.P().d.hex())\n";
+    let flags = "initial-binary-size:current";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["cdef"]);
+    }
+    // The run-time codec's D starts the same.
+    let rm = runtime(&doc, flags);
+    let store = rm.store();
+    let d = store.get(rm.parameter(rm.top(), "/Sat/D").unwrap());
+    assert_eq!(
+        d.map(|x| debug(&x)),
+        Some(debug(&Datum::Binary(b"\xcd\xef")))
+    );
+}

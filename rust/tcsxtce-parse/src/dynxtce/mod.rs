@@ -1420,6 +1420,80 @@ fn starting(
     }
 }
 
+/// Gives the value a parameter's or argument's slots start with where
+/// its type has binary data or an array whose size or count another value
+/// gives: the initial value the packets that hold it fitted it to (see
+/// [`crate::compile::fit`]), which they must agree on; in no packet, the
+/// value fitted as a type's own is.
+///
+/// # Arguments
+///
+/// * `key`   - The parameter's or argument's key, as its Locals have it.
+/// * `vt`    - Its type.
+/// * `init`  - The value its slots start with, as read.
+/// * `nodes` - The packets.
+/// * `recs`  - The records of the model.
+/// * `pad`   - Whether a binary value shorter than its size is padded
+///             (`--resolve-open initial-binary-short:pad`).
+///
+/// # Returns
+///
+/// The value, if it has one.
+///
+/// # Errors
+///
+/// Why it has none: packets fit it differently, or it can't be fitted
+/// outside a packet.
+fn fitted_start(
+    key: &str,
+    vt: &VType,
+    init: Option<Lit>,
+    nodes: &[Shared<Node>],
+    recs: &Records,
+    pad: bool,
+) -> std::result::Result<Option<Lit>, String> {
+    if !crate::compile::fit::varies(vt) {
+        return Ok(init);
+    }
+    let mut found: Option<Option<Lit>> = None;
+    for n in nodes {
+        for it in crate::model::walk_copies(&n.all_items(recs), recs) {
+            let crate::model::Item::Value(v) = it else {
+                continue;
+            };
+            let l = v.local.get(recs);
+            if l.key != key || l.vt().kind != vt.kind {
+                continue;
+            }
+            match &found {
+                None => found = Some(l.initial.clone()),
+                Some(f) if *f != l.initial => {
+                    return Err(format!(
+                        "{key}: packets fit its initialValue to different \
+                         sizes, so its slots have no one value to start \
+                         with: give the initialValue the size every packet \
+                         gives it"
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    match (found, init) {
+        (Some(f), _) => Ok(f),
+        (None, None) => Ok(None),
+        (None, Some(v)) => crate::compile::fit::fit(
+            vt,
+            &v,
+            false,
+            &crate::compile::fit::InType { pad },
+            &format!("{key}'s initialValue"),
+        )
+        .map(Some)
+        .map_err(|e| e.message().to_string()),
+    }
+}
+
 impl Mission {
     /// Reads and resolves a mission from its documents.
     ///
@@ -1608,6 +1682,7 @@ impl Mission {
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
         let widest = widest_bound(&model.nodes, &c.recs);
+        let pad = c.resolve.is(crate::compile::fit::SHORT_ISSUE, "pad");
         let mut params = Vec::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
@@ -1633,6 +1708,17 @@ impl Mission {
                     Ok((vt, init))
                 })
                 .map_err(|e| c.locate(e, &key, p.at).message().to_string())
+                .and_then(|(vt, init)| {
+                    let init = fitted_start(
+                        &pkey,
+                        &vt,
+                        init,
+                        &model.nodes,
+                        &c.recs,
+                        pad,
+                    )?;
+                    Ok((vt, init))
+                })
                 .and_then(|(vt, init)| {
                     let vt = sized(&pkey, &vt, widest.get(&pkey));
                     let first = slots.len();
@@ -1732,6 +1818,17 @@ impl Mission {
                             Ok((vt, init))
                         })
                         .map_err(|e| e.message().to_string())
+                        .and_then(|(vt, init)| {
+                            let init = fitted_start(
+                                &akey,
+                                &vt,
+                                init,
+                                &model.nodes,
+                                &c.recs,
+                                pad,
+                            )?;
+                            Ok((vt, init))
+                        })
                         .and_then(|(vt, init)| {
                             let vt = sized(&akey, &vt, widest.get(&akey));
                             let first = slots.len();

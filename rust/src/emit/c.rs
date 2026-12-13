@@ -956,11 +956,17 @@ impl<'m> Cx<'m> {
                     cstr(lit_bytes(v))
                 ));
             }
-            "binary" => out.push(format!(
-                "memcpy({x}.data, {}, {});",
-                cstr(lit_bytes(v)),
-                py_len(v)
-            )),
+            "binary" => {
+                // Binary data whose size varies holds its length too.
+                if variable(vt) {
+                    out.push(format!("{x}.len = {};", py_len(v)));
+                }
+                out.push(format!(
+                    "memcpy({x}.data, {}, {});",
+                    cstr(lit_bytes(v)),
+                    py_len(v)
+                ));
+            }
             _ => out.push(format!("{x} = {};", self.literal(vt, v))),
         }
     }

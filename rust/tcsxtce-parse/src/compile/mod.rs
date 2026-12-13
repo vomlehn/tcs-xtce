@@ -15,6 +15,7 @@ pub mod commanding;
 pub mod commands;
 pub mod containers;
 pub mod criteria;
+pub mod fit;
 pub mod inherit;
 pub mod json;
 pub mod layout;
@@ -31,7 +32,7 @@ use crate::generated as x;
 
 use crate::dump::Shared;
 use crate::model::{
-    invalid, unsupported, Error, Hook, Key, Node, Result, VType,
+    invalid, unsupported, Error, Hook, Key, Lit, Node, Result, VType,
 };
 use crate::pyfmt::repr;
 use crate::xml::{Lines, Pos};
@@ -565,6 +566,11 @@ pub struct Compiler<'a> {
     /// The place in its table of each container and meta-command adopted
     /// by its base, by the node's address.
     pub node_pos: HashMap<usize, usize>,
+    /// Each value whose initialValue a packet has fitted to the sizes
+    /// other values give it (see [`fit`]), by its Local's place in its
+    /// table: the value as read, as the first packet fitted it, and that
+    /// packet's key, so that the packets that share it fit it alike.
+    pub fitted: HashMap<usize, (Lit, Lit, String)>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
@@ -707,6 +713,7 @@ impl<'a> Compiler<'a> {
             node_included: HashMap::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),
+            fitted: HashMap::new(),
         };
         // Each root's name -> the place of its document.
         let mut seen: HashMap<&str, usize> = HashMap::new();

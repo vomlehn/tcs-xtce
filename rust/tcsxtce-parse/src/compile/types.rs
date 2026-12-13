@@ -1030,6 +1030,20 @@ impl Compiler<'_> {
                     }
                 }
             }
+            // An aggregate's members whose size an earlier member gives
+            // are fitted to it now; any other value whose size varies is
+            // fitted in each packet that holds it (see super::fit).
+            if vt.kind == "aggregate" {
+                lit = super::fit::fit(
+                    &vt,
+                    &lit,
+                    false,
+                    &super::fit::InType {
+                        pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
+                    },
+                    &format!("type {}'s initialValue", qname(key)),
+                )?;
+            }
             vt.initial = Some(lit);
         }
         let vt = Arc::new(vt);
@@ -1867,6 +1881,21 @@ impl Compiler<'_> {
                 key: String::new(),
                 optional: false,
             });
+        }
+        // A member's initialValue whose size an earlier member gives is
+        // fitted to that member's.
+        let vals: Vec<Option<Lit>> =
+            members.iter().map(|m| m.initial.clone()).collect();
+        let fitted = super::fit::fit_members(
+            &members,
+            &vals,
+            &super::fit::InType {
+                pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
+            },
+            where_,
+        )?;
+        for (m, v) in members.iter_mut().zip(fitted) {
+            m.initial = v;
         }
         Ok(members)
     }
