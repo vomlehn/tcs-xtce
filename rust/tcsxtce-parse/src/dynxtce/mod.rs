@@ -568,9 +568,10 @@ fn entry_owners(
                         continue;
                     };
                     // A repeated entry's copies start with its initial
-                    // value, under --resolve-open repeat-initial:each; an
-                    // array entry holding some elements starts empty.
-                    let init = l.fill.as_ref().and(l.initial.as_ref());
+                    // value, under --resolve-open repeat-initial:each,
+                    // and an array entry holding some elements with its
+                    // part of the array's, under subset-initial:indices.
+                    let init = l.initial.as_ref();
                     let mut more = Vec::new();
                     if expand(&l.key, &[], l.vt(), init, false, &mut more)
                         .is_err()
@@ -1490,7 +1491,7 @@ fn fitted_start(
             vt,
             &v,
             false,
-            None,
+            &crate::model::InitialFill::Element,
             &crate::compile::fit::InType { pad },
             &format!("{key}'s initialValue"),
         )

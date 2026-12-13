@@ -4104,7 +4104,11 @@ Initial values
    ``initialValue`` is refused by default, as XTCE doesn't say what the
    copies start with (`undefined 64`_); ``--resolve-open
    repeat-initial:each`` starts every copy with it (see
-   `reading-undefined-64`_).
+   `reading-undefined-64`_). One whose ``DimensionList`` gives part of
+   the array is refused by default, as XTCE doesn't say which elements
+   the part starts with (`undefined 66`_); ``--resolve-open
+   subset-initial:indices`` starts it with the elements at its indices
+   (see `reading-undefined-66`_).
 
    A field that an ``IncludeCondition`` makes optional still starts
    absent. The demo's ``Preset`` command has an argument of each kind
@@ -4917,6 +4921,29 @@ Containers and streams
     its ``current`` as many as that value's own ``initialValue`` gives,
     even where encoding computes the count from the copies, each the
     repeated ``initialValue`` rather than its type's.
+
+66. .. _reading-undefined-66:
+
+    **The** ``initialValue`` **of an entry that holds part of an array**
+    (`undefined 66`_). By default, tcs-xtce refuses an
+    ``ArrayParameterRefEntry`` or ``ArrayArgumentRefEntry`` whose
+    ``DimensionList`` gives less than the whole array, where the
+    parameter or argument has an ``initialValue``, its own or its
+    type's, as an issue. ``--resolve-open subset-initial:indices`` starts
+    the part with the ``initialValue``'s elements at the part's indices,
+    in the array type's index space: elements 1 to 2 of ``[1, 2, 3, 4]``
+    give ``[2, 3]``; with several dimensions, the same in each, the last
+    index fastest, as the part's elements are laid out. Where another
+    value gives the part's ``EndingIndex``, the part follows
+    ``initial-array-count`` (`reading-undefined-62`_): refused under its
+    ``reject``, and under its ``current`` as many elements as that
+    value's own ``initialValue`` gives, refused if that reaches past the
+    array's end. Under ``repeat-initial:each`` (`reading-undefined-64`_)
+    each copy of a repeated part starts with the part's elements; a
+    repeated part whose size another value gives is refused, as is a
+    part of an array whose own size another value gives. A
+    ``DimensionList`` of the whole array, which XTCE says is not a
+    subset, keeps the ``initialValue`` under either reading.
 
 Commands
 ~~~~~~~~
@@ -5816,6 +5843,7 @@ Alarms, algorithms and names
 .. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 62: xtce-issues.html#undefined-62
 .. _undefined 64: xtce-issues.html#undefined-64
+.. _undefined 66: xtce-issues.html#undefined-66
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
@@ -6706,6 +6734,17 @@ The issues, each with its resolutions, the default first:
      - Every copy starts with the ``initialValue``; where another value
        gives the count, as many as ``initial-array-count`` says (see
        `reading-undefined-64`_).
+   * - ``subset-initial``
+     - ``reject``
+     - An entry whose ``DimensionList`` gives part of an array, where the
+       parameter or argument has an ``initialValue``, is rejected, as XTCE
+       doesn't say which elements the part starts with
+       (`undefined 66`_).
+   * -
+     - ``indices``
+     - The part starts with the ``initialValue``'s elements at its
+       indices; where another value gives its size, as many as
+       ``initial-array-count`` says (see `reading-undefined-66`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

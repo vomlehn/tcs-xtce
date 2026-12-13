@@ -8,7 +8,9 @@
 //! the data's length, the initial value is kept whole instead. A repeated
 //! value whose count another value gives, under `--resolve-open
 //! repeat-initial:each` (undefined 64), is filled out with the copies'
-//! initialValue in the same way.
+//! initialValue in the same way; an entry holding part of an array whose
+//! size another value gives, under `subset-initial:indices` (undefined
+//! 66), is only cut, as its initial value runs to the array's end.
 //!
 //! Reading an initialValue keeps such a value whole; it is fitted where
 //! what gives the size is known: in a type, to an earlier member of the
@@ -20,8 +22,8 @@ use num_traits::ToPrimitive;
 
 use crate::dump::{Dict, Shared};
 use crate::model::{
-    invalid, unsupported, Count, DynSize, Encoding, Lit, Local, Member,
-    PathStep, Records, Result, VType,
+    invalid, unsupported, Count, DynSize, Encoding, InitialFill, Lit, Local,
+    Member, PathStep, Records, Result, VType,
 };
 use crate::pyfmt::repr;
 
@@ -36,6 +38,10 @@ pub const ARRAY_ISSUE: &str = "initial-array-count";
 
 /// The tag of the issue of a repeated value's initialValue.
 pub const REPEAT_ISSUE: &str = "repeat-initial";
+
+/// The tag of the issue of the initialValue of an entry that holds part
+/// of an array.
+pub const SUBSET_ISSUE: &str = "subset-initial";
 
 /// Gives the current value of what a size or count comes from, at the
 /// moment the initial values are set.
@@ -328,9 +334,8 @@ pub fn starting(vt: &VType) -> Option<Lit> {
 /// * `v`     - The value, as read, whole.
 /// * `whole` - Whether encoding computes the value's own size or count
 ///             from its length, which then keeps it whole.
-/// * `fill`  - For a repeated value, the value elements added to it start
-///             with (see [`Local::fill`]); `None` for the element type's
-///             initialValue.
+/// * `fill`  - What elements added to it start with (see
+///             [`Local::fill`]).
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the initialValue, for messages.
 ///
@@ -346,7 +351,7 @@ pub fn fit(
     vt: &VType,
     v: &Lit,
     whole: bool,
-    fill: Option<&Lit>,
+    fill: &InitialFill,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Lit> {
@@ -387,7 +392,7 @@ pub fn fit_members(
             &m.vtype,
             &x,
             false,
-            None,
+            &InitialFill::Element,
             Some((members, &out)),
             src,
             &place,
@@ -420,7 +425,7 @@ fn fit_in(
     vt: &VType,
     v: &Lit,
     whole: bool,
-    fill: Option<&Lit>,
+    fill: &InitialFill,
     inner: Option<(&[Member], &[Option<Lit>])>,
     src: &dyn Sources,
     here: &str,
@@ -469,10 +474,11 @@ fn fit_in(
                     } else {
                         0
                     };
-                    // A repeated value's copies have no length of their
-                    // own to keep: they follow the count's initial value
-                    // even where encoding computes the count.
-                    let want = if whole && fill.is_none() {
+                    // A repeated value's copies, or a part of an array,
+                    // have no length of their own to keep: they follow
+                    // the count's initial value even where encoding
+                    // computes the count.
+                    let want = if whole && *fill == InitialFill::Element {
                         if had > d.max || (d.positive && had == 0) {
                             return invalid(format!(
                                 "{here}: value of {} elements, where the \
@@ -488,6 +494,18 @@ fn fit_in(
                     } else {
                         size(d, inner, src, ARRAY_ISSUE, here)?
                     };
+                    if want > had && *fill == InitialFill::Within {
+                        return invalid(format!(
+                            "{here}: the part of the array the entry holds \
+                             starts with {want} elements, as the initial \
+                             value of {} gives (--resolve-open \
+                             {SUBSET_ISSUE}:indices), more than the {had} \
+                             from its first index to the array's end: give \
+                             {} an initialValue within the array",
+                            repr(&d.name),
+                            repr(&d.name)
+                        ));
+                    }
                     if want == had {
                         items.clone()
                     } else {
@@ -502,7 +520,7 @@ fn fit_in(
                     &a.elem,
                     x,
                     false,
-                    None,
+                    &InitialFill::Element,
                     None,
                     src,
                     &format!("{here}, element {i}"),
@@ -527,8 +545,8 @@ fn fit_in(
 /// * `items` - The elements, the last index fastest.
 /// * `had`   - The size of the dimension that varies in `items`.
 /// * `want`  - The size it is to have.
-/// * `fill`  - What elements added start with, if not the element
-///             type's initialValue.
+/// * `fill`  - What elements added start with: [`InitialFill::Copy`]'s value,
+///             else the element type's initialValue.
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the value, for messages.
 ///
@@ -545,12 +563,16 @@ fn resize(
     items: &[Lit],
     had: i64,
     want: i64,
-    fill: Option<&Lit>,
+    fill: &InitialFill,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Vec<Lit>> {
     let fill = if want > had {
-        let Some(e) = fill.or(a.elem.initial.as_ref()) else {
+        let own = match fill {
+            InitialFill::Copy(v) => Some(v),
+            _ => a.elem.initial.as_ref(),
+        };
+        let Some(e) = own else {
             return invalid(format!(
                 "{here}: an array of {had} where its size is now {want} \
                  (--resolve-open {ARRAY_ISSUE}:current), and its element \
@@ -560,7 +582,15 @@ fn resize(
                 a.elem.key
             ));
         };
-        Some(fit_in(&a.elem, e, false, None, None, src, here)?)
+        Some(fit_in(
+            &a.elem,
+            e,
+            false,
+            &InitialFill::Element,
+            None,
+            src,
+            here,
+        )?)
     } else {
         None
     };

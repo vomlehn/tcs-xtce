@@ -4409,7 +4409,11 @@ and <a class="reference internal" href="#reading-undefined-62">reading-undefined
 <tt class="docutils literal">initialValue</tt> is refused by default, as XTCE doesn't say what the
 copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">repeat-initial:each</span></tt> starts every copy with it (see
-<a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</p>
+<a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>). One whose <tt class="docutils literal">DimensionList</tt> gives part of
+the array is refused by default, as XTCE doesn't say which elements
+the part starts with (<a class="reference external" href="xtce-issues.html#undefined-66">undefined 66</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">subset-initial:indices</span></tt> starts it with the elements at its indices
+(see <a class="reference internal" href="#reading-undefined-66">reading-undefined-66</a>).</p>
 <p class="last">A field that an <tt class="docutils literal">IncludeCondition</tt> makes optional still starts
 absent. The demo's <tt class="docutils literal">Preset</tt> command has an argument of each kind
 with one.</p>
@@ -5173,6 +5177,29 @@ the <tt class="docutils literal">Count</tt>, the copies follow <tt class="docuti
 its <tt class="docutils literal">current</tt> as many as that value's own <tt class="docutils literal">initialValue</tt> gives,
 even where encoding computes the count from the copies, each the
 repeated <tt class="docutils literal">initialValue</tt> rather than its type's.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="66">
+<li><p id="reading-undefined-66"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of an entry that holds part of an array</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-66">undefined 66</a>). By default, tcs-xtce refuses an
+<tt class="docutils literal">ArrayParameterRefEntry</tt> or <tt class="docutils literal">ArrayArgumentRefEntry</tt> whose
+<tt class="docutils literal">DimensionList</tt> gives less than the whole array, where the
+parameter or argument has an <tt class="docutils literal">initialValue</tt>, its own or its
+type's, as an issue. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">subset-initial:indices</span></tt> starts
+the part with the <tt class="docutils literal">initialValue</tt>'s elements at the part's indices,
+in the array type's index space: elements 1 to 2 of <tt class="docutils literal">[1, 2, 3, 4]</tt>
+give <tt class="docutils literal">[2, 3]</tt>; with several dimensions, the same in each, the last
+index fastest, as the part's elements are laid out. Where another
+value gives the part's <tt class="docutils literal">EndingIndex</tt>, the part follows
+<tt class="docutils literal"><span class="pre">initial-array-count</span></tt> (<a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>): refused under its
+<tt class="docutils literal">reject</tt>, and under its <tt class="docutils literal">current</tt> as many elements as that
+value's own <tt class="docutils literal">initialValue</tt> gives, refused if that reaches past the
+array's end. Under <tt class="docutils literal"><span class="pre">repeat-initial:each</span></tt> (<a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>)
+each copy of a repeated part starts with the part's elements; a
+repeated part whose size another value gives is refused, as is a
+part of an array whose own size another value gives. A
+<tt class="docutils literal">DimensionList</tt> of the whole array, which XTCE says is not a
+subset, keeps the <tt class="docutils literal">initialValue</tt> under either reading.</p>
 </li>
 </ol>
 </div>
@@ -6860,6 +6887,19 @@ start with (<a class="reference external" href="xtce-issues.html#undefined-64">u
 <td>Every copy starts with the <tt class="docutils literal">initialValue</tt>; where another value
 gives the count, as many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">subset-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An entry whose <tt class="docutils literal">DimensionList</tt> gives part of an array, where the
+parameter or argument has an <tt class="docutils literal">initialValue</tt>, is rejected, as XTCE
+doesn't say which elements the part starts with
+(<a class="reference external" href="xtce-issues.html#undefined-66">undefined 66</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">indices</tt></td>
+<td>The part starts with the <tt class="docutils literal">initialValue</tt>'s elements at its
+indices; where another value gives its size, as many as
+<tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see <a class="reference internal" href="#reading-undefined-66">reading-undefined-66</a>).</td>
 </tr>
 </tbody>
 </table>

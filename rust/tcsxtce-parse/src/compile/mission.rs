@@ -1203,8 +1203,7 @@ impl<'a> Compiler<'a> {
                 pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
             };
             let fill = l.fill.clone();
-            let got =
-                super::fit::fit(&vt, &read, whole, fill.as_ref(), &src, &here)?;
+            let got = super::fit::fit(&vt, &read, whole, &fill, &src, &here)?;
             if let Some((_, first, by)) = self.fitted.get(&lc.index()) {
                 if *first != got {
                     return unsupported(format!(

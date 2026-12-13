@@ -1038,7 +1038,7 @@ impl Compiler<'_> {
                     &vt,
                     &lit,
                     false,
-                    None,
+                    &crate::model::InitialFill::Element,
                     &super::fit::InType {
                         pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
                     },

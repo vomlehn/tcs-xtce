@@ -887,6 +887,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-64">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-66">66</a></td>
+<td>The <tt class="docutils literal">initialValue</tt> of an entry that holds part of an array</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-66">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2999,6 +3004,45 @@ of its own element only.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-64">undefined 64 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-66-the-initialvalue-of-an-entry-that-holds-part-of-an-array">
+<span id="undefined-66"></span><h3>Undefined 66: The <tt class="docutils literal">initialValue</tt> of an entry that holds part of an array</h3>
+<p>An <tt class="docutils literal">ArrayParameterRefEntry</tt> or <tt class="docutils literal">ArrayArgumentRefEntry</tt> with a
+<tt class="docutils literal">DimensionList</tt> holds only part of its array, a subset, while the
+parameter's or argument's <tt class="docutils literal">initialValue</tt> gives every element of the
+whole array. Nothing says which elements the part starts with: those at
+the part's own indices; the first ones, as many as the part holds; or
+whether the <tt class="docutils literal">initialValue</tt> is allowed at all with a subset. A
+<tt class="docutils literal">DimensionList</tt> the same size as the type's is, the schema says, not a
+subset, and keeps the whole <tt class="docutils literal">initialValue</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 404 and 406):
+&quot;Specify the dimension sizes if you subsetting the array ... otherwise
+the ones in the ParameterType are assumed&quot;; its sequence (lines 410
+and 412): &quot;Only used for subsetting an array&quot;; its <tt class="docutils literal">DimensionList</tt>
+(lines 414 and 416): &quot;The dimension here if used for subsetting must be less than
+the ones in the type. It's not a subset if its the same size&quot;;
+<tt class="docutils literal">ArgumentArrayArgumentRefEntryType</tt>'s <tt class="docutils literal">DimensionList</tt> (lines 279
+and 281) and <tt class="docutils literal">ArgumentArrayParameterRefEntryType</tt>'s (lines 300 and
+302), the same. <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and
+1106) and <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691) give &quot;arrays using
+JSON syntax&quot;, and <tt class="docutils literal">ArrayDataTypeType</tt>'s (lines 3195 and 3197) &quot;the
+individual elements of the array&quot;, each of the whole array.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 367
+and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 379); no
+<tt class="docutils literal">initialValue</tt> on an array type, and <tt class="docutils literal">ParameterType</tt>'s
+<tt class="docutils literal">initialValue</tt> (lines 1067 and 1069) lists scalar forms only.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 537 and 539):
+&quot;the entry may represent only a part of the Array&quot;; no array
+<tt class="docutils literal">initialValue</tt>.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-66">undefined 66 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands">

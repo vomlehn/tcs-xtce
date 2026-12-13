@@ -1548,6 +1548,122 @@ fn repeat_initial_doc(count: &str) -> String {
     )
 }
 
+/// A container P of a count N, starting at 2, and elements from index 1
+/// of X, an array of 4 8-bit elements.
+///
+/// # Arguments
+///
+/// * `x_init` - X's attributes after its type, such as its initialValue.
+/// * `last`   - The content of the entry's EndingIndex.
+///
+/// # Returns
+///
+/// The document.
+fn subset_initial_doc(x_init: &str, last: &str) -> String {
+    container(
+        &(u(8)
+            + r#"<ArrayParameterType name="A" arrayTypeRef="U8">
+                 <DimensionList><Dimension><StartingIndex><FixedValue>0
+                 </FixedValue></StartingIndex><EndingIndex><FixedValue>3
+                 </FixedValue></EndingIndex></Dimension></DimensionList>
+                 </ArrayParameterType>"#),
+        &format!(
+            r#"<Parameter name="N" parameterTypeRef="U8" initialValue="2"/>
+               <Parameter name="X" parameterTypeRef="A"{x_init}/>"#
+        ),
+        &format!(
+            r#"<ParameterRefEntry parameterRef="N"/>
+               <ArrayParameterRefEntry parameterRef="X"><DimensionList>
+               <Dimension><StartingIndex><FixedValue>1</FixedValue>
+               </StartingIndex><EndingIndex>{last}</EndingIndex>
+               </Dimension></DimensionList></ArrayParameterRefEntry>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn subset_initial() {
+    // XTCE doesn't say which elements an entry holding part of an array
+    // starts with (undefined 66). The generated C wrote all of the
+    // initialValue's elements into the part's smaller storage before it
+    // was refused.
+    let two = "<FixedValue>2</FixedValue>";
+    let from_n = r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+        </DynamicValue>"#;
+    let init = r#" initialValue="[1, 2, 3, 4]""#;
+    let doc = subset_initial_doc(init, two);
+    for flags in ["", "repeat-initial:each"] {
+        let got = invalid_under(&doc, flags);
+        assert!(got.contains("undefined 66"), "{flags}: {got}");
+        assert!(
+            got.contains("subset-initial:reject rejects it"),
+            "{flags}: {got}"
+        );
+        assert!(got.contains("other resolution, indices"), "{got}");
+    }
+    // The run-time codec refuses it too.
+    let o = options("");
+    let r = Resolutions::parse(o.resolve).unwrap();
+    match dynxtce::Mission::read_from_with([doc.as_bytes()], &r) {
+        Err(e) => assert!(e.to_string().contains("undefined 66"), "{e}"),
+        Ok(_) => panic!("the run-time codec read it"),
+    }
+    // With indices, the part starts with elements 1 and 2, [2, 3], in
+    // two elements' storage; with a size from N, N's initial value 2.
+    let dynamic = subset_initial_doc(init, from_n);
+    for (doc, flags, len) in [
+        (&doc, "subset-initial:indices", None),
+        (
+            &dynamic,
+            "subset-initial:indices,initial-array-count:current",
+            Some("p->x.len = 2;"),
+        ),
+    ] {
+        let m = generated(doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        assert!(rs.contains("x: vec![2, 3]"), "{flags}: {rs}");
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(cs.contains("p->x.data[0] = UINT64_C(2);"), "{flags}: {cs}");
+        assert!(cs.contains("p->x.data[1] = UINT64_C(3);"), "{flags}: {cs}");
+        assert!(!cs.contains("p->x.data[2] ="), "{flags}: {cs}");
+        if let Some(len) = len {
+            assert!(cs.contains(len), "{flags}: {cs}");
+        }
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+        if let Some(got) = in_python(doc, flags, "print(sat.P().x)\n") {
+            assert_eq!(got, ["[2, 3]"], "{flags}");
+        }
+        // The run-time codec's part starts the same.
+        let rm = runtime(doc, flags);
+        let store = rm.store();
+        let p = rm.container(rm.top(), "/Sat/P").unwrap();
+        for (i, want) in [(1, "Int(2)"), (2, "Int(3)")] {
+            let e = rm.entry(p, &format!("X[{i}]")).unwrap();
+            let got = store.get(e).map(|v| debug(&v));
+            assert_eq!(got.as_deref(), Some(want), "{flags}: X[{i}]");
+        }
+    }
+    // Without an initialValue, the part generates as before: two
+    // elements, which start unset.
+    let doc = subset_initial_doc("", two);
+    let m = generated(&doc, "");
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("pub x: Vec<u8>,"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(cs.contains("uint8_t data[2];"), "{cs}");
+    assert!(!cs.contains("p->x.data[0] ="), "{cs}");
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    let script = "print(sat.P.decode(bytes([2, 5, 6])).x)\n";
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["[5, 6]"]);
+    }
+}
+
 #[test]
 fn repeat_initial() {
     // XTCE doesn't say what the copies of a repeated parameter with an

@@ -11,11 +11,12 @@ use num_bigint::BigInt;
 use super::criteria::{
     instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
 };
-use super::fit::REPEAT_ISSUE;
+use super::fit::{REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
 use crate::dump::{Elem, Shared};
+use crate::model::InitialFill;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
@@ -219,7 +220,7 @@ impl Compiler<'_> {
                 optional: false,
                 checksum: false,
                 initial: None,
-                fill: None,
+                fill: InitialFill::Element,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
@@ -575,25 +576,26 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The initial value of the copies together, and the value each copy
-    /// starts with, which fitting fills them out with where another value
-    /// gives the count (see [`Local::fill`]); both `None` for a value
-    /// with no initialValue.
+    /// The initial value of the copies together, and what fitting fills
+    /// them out with where another value gives the count (see
+    /// [`Local::fill`]): the value each copy starts with; `None` and the
+    /// element type's for a value with no initialValue.
     ///
     /// # Errors
     ///
     /// Invalid, as `repeat-initial:reject` rejects a value with an
     /// initialValue, or `initial-array-count:reject` one whose count
-    /// another value gives.
+    /// another value gives; Unsupported, for one that holds part of an
+    /// array whose size another value gives.
     fn repeat_initial(
         &self,
         local: &Shared<Local>,
         count: &Count,
         where_: &str,
-    ) -> Result<(Option<Lit>, Option<Lit>)> {
+    ) -> Result<(Option<Lit>, InitialFill)> {
         let l = local.get(&self.recs);
         let Some(v) = &l.initial else {
-            return Ok((None, None));
+            return Ok((None, InitialFill::Element));
         };
         let what = if l.key.contains('#') {
             "argument"
@@ -612,11 +614,22 @@ impl Compiler<'_> {
                 ),
             );
         }
+        if l.fill == InitialFill::Within {
+            return unsupported(format!(
+                "{where_}: a RepeatEntry on {what} {}, whose DimensionList \
+                 holds part of the array, as many elements as another value \
+                 gives, and which has an initialValue: tcs-xtce doesn't fit \
+                 the initial values of such parts inside repeated copies; \
+                 give the DimensionList a FixedValue EndingIndex, or leave \
+                 out the initialValue",
+                l.key
+            ));
+        }
+        let each = InitialFill::Copy(v.clone());
         match count {
-            Count::Int(c) => Ok((
-                Some(Lit::Array(vec![v.clone(); *c as usize])),
-                Some(v.clone()),
-            )),
+            Count::Int(c) => {
+                Ok((Some(Lit::Array(vec![v.clone(); *c as usize])), each))
+            }
             Count::Dyn(d) => {
                 if self.resolve.is(super::fit::ARRAY_ISSUE, "reject") {
                     return crate::resolve::rejected(
@@ -634,7 +647,7 @@ impl Compiler<'_> {
                     );
                 }
                 // No copies yet: fitting fills them out to the count.
-                Ok((Some(Lit::Array(Vec::new())), Some(v.clone())))
+                Ok((Some(Lit::Array(Vec::new())), each))
             }
         }
     }
@@ -644,7 +657,8 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `local`  - The entry's value; its type is replaced.
+    /// * `local`  - The entry's value; its type and initial value are
+    ///              replaced.
     /// * `dl`     - The entry's DimensionList, if it has one.
     /// * `path`   - The key of the SpaceSystem the entry is in.
     /// * `where_` - What the entry is in, for error messages.
@@ -657,7 +671,8 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the value isn't an array, or the subset has another
-    /// number of dimensions or lies outside it.
+    /// number of dimensions or lies outside it; and as
+    /// [`Self::subset_initial`]'s, for a value with an initialValue.
     pub fn subset(
         &mut self,
         local: Shared<Local>,
@@ -700,6 +715,13 @@ impl Compiler<'_> {
                 ));
             }
         }
+        // "It's not a subset if its the same size": a DimensionList that
+        // gives the whole array keeps the whole array's initial value.
+        let whole = !full.shape.is_empty()
+            && enc.shape == full.shape
+            && enc.starts == full.starts;
+        let (start, fill) =
+            self.subset_initial(&local, full, &enc, whole, where_)?;
         let doc = format!(
             "a subset of {}{}",
             vt.key,
@@ -716,8 +738,154 @@ impl Compiler<'_> {
             Encoding::Array(Box::new(enc)),
         );
         nvt.doc = doc;
-        local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
+        let l = local.get_mut(&mut self.recs);
+        l.vtype = Some(Arc::new(nvt));
+        l.initial = start;
+        l.fill = fill;
         Ok(local)
+    }
+
+    /// Gives the initial value of an array entry that holds part of the
+    /// array, as `--resolve-open subset-initial` reads it (undefined 66):
+    /// refused, or, under `indices`, the elements of the array's initial
+    /// value at the part's indices, in the array type's index space, the
+    /// last index fastest. Where another value gives the part's size, the
+    /// elements run to the array's end, for fitting to cut, as
+    /// `--resolve-open initial-array-count:current` says (see
+    /// [`super::fit`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value, its initial value still the whole array's.
+    /// * `full`   - The whole array's encoding.
+    /// * `part`   - The part's encoding.
+    /// * `whole`  - Whether the part is the whole array, which XTCE says
+    ///              isn't a subset, and keeps its initial value.
+    /// * `where_` - What the entry is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The part's initial value, and what fitting fills it out with:
+    /// nothing where another value gives its size.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, as `subset-initial:reject` rejects a value with an
+    /// initialValue, or `initial-array-count:reject` one whose part's size
+    /// another value gives; Unsupported, where another value gives the
+    /// whole array's size.
+    fn subset_initial(
+        &self,
+        local: &Shared<Local>,
+        full: &ArrayEnc,
+        part: &ArrayEnc,
+        whole: bool,
+        where_: &str,
+    ) -> Result<(Option<Lit>, InitialFill)> {
+        let l = local.get(&self.recs);
+        let Some(v) = &l.initial else {
+            return Ok((None, InitialFill::Element));
+        };
+        if whole {
+            return Ok((Some(v.clone()), InitialFill::Element));
+        }
+        let what = if l.key.contains('#') {
+            "argument"
+        } else {
+            "parameter"
+        };
+        if self.resolve.is(SUBSET_ISSUE, "reject") {
+            return crate::resolve::rejected(
+                SUBSET_ISSUE,
+                where_,
+                &format!(
+                    "a DimensionList on {what} {}, which has an initialValue \
+                     (its own or its type's), where XTCE doesn't say which \
+                     of the array's elements the entry's part of it starts \
+                     with (undefined 66)",
+                    l.key
+                ),
+            );
+        }
+        if full.shape.is_empty() {
+            return unsupported(format!(
+                "{where_}: a DimensionList on {what} {}, whose array type's \
+                 size another value gives, and which has an initialValue \
+                 (--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
+                 take part of the initial value of such an array; give the \
+                 array type FixedValue dimensions, or leave out the \
+                 initialValue",
+                l.key
+            ));
+        }
+        if let Count::Dyn(d) = &part.count {
+            if self.resolve.is(super::fit::ARRAY_ISSUE, "reject") {
+                return crate::resolve::rejected(
+                    super::fit::ARRAY_ISSUE,
+                    where_,
+                    &format!(
+                        "a DimensionList on {what} {}, which has an \
+                         initialValue whose elements the entry's part of the \
+                         array starts with (--resolve-open \
+                         {SUBSET_ISSUE}:indices), and a size {} gives, where \
+                         XTCE doesn't say what size to fit the part to \
+                         (undefined 62)",
+                        l.key,
+                        repr(&d.name)
+                    ),
+                );
+            }
+        }
+        let total: i64 = full.shape.iter().product();
+        let items = match v {
+            Lit::Array(items) if items.len() as i64 == total => items,
+            _ => {
+                return invalid(format!(
+                    "{where_}: the initialValue of {what} {} doesn't give \
+                     each of its array's {total} elements: give one value \
+                     for each",
+                    l.key
+                ))
+            }
+        };
+        // The part's size in each dimension; where another value gives
+        // it, to the array's end, for fitting to cut.
+        let ext: Vec<i64> = (0..full.shape.len())
+            .map(|k| {
+                let to_end = full.starts[k] + full.shape[k] - part.starts[k];
+                part.sizes
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .unwrap_or(to_end)
+                    .max(0)
+            })
+            .collect();
+        let count: i64 = ext.iter().product();
+        let mut out = Vec::with_capacity(count as usize);
+        let mut at = vec![0i64; ext.len()];
+        for _ in 0..count {
+            let mut flat = 0i64;
+            for (k, i) in at.iter().enumerate() {
+                let index = part.starts[k] + i - full.starts[k];
+                flat = flat * full.shape[k] + index;
+            }
+            out.push(items[flat as usize].clone());
+            // The last index fastest.
+            for k in (0..at.len()).rev() {
+                at[k] += 1;
+                if at[k] < ext[k] {
+                    break;
+                }
+                at[k] = 0;
+            }
+        }
+        let fill = if matches!(part.count, Count::Dyn(_)) {
+            InitialFill::Within
+        } else {
+            InitialFill::Element
+        };
+        Ok((Some(Lit::Array(out)), fill))
     }
 
     /// Binds the size or count of a value to what gives it, which must be
