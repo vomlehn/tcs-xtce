@@ -4405,6 +4405,11 @@ is filled out with its element type's <tt class="docutils literal">initialValue<
 encoding computes that other value from the data's length, the
 <tt class="docutils literal">initialValue</tt> is kept whole instead (see <a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>
 and <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</p>
+<p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
+<tt class="docutils literal">initialValue</tt> is refused by default, as XTCE doesn't say what the
+copies start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-initial:each</span></tt> starts every copy with it (see
+<a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</p>
 <p class="last">A field that an <tt class="docutils literal">IncludeCondition</tt> makes optional still starts
 absent. The demo's <tt class="docutils literal">Preset</tt> command has an argument of each kind
 with one.</p>
@@ -5153,6 +5158,21 @@ decoding it tells is refused; <tt class="docutils literal"><span class="pre">--r
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
 and it must end by the place the location gives (see Locations under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="64">
+<li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
+<tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an <tt class="docutils literal">initialValue</tt>,
+its own or its type's, as an issue; a <tt class="docutils literal">Count</tt> of 1, which XTCE says
+is no repetition, is not refused. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-initial:each</span></tt> starts every copy with the <tt class="docutils literal">initialValue</tt>: a
+fixed <tt class="docutils literal">Count</tt> gives that many copies. Where another value gives
+the <tt class="docutils literal">Count</tt>, the copies follow <tt class="docutils literal"><span class="pre">initial-array-count</span></tt>
+(<a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>): refused under its <tt class="docutils literal">reject</tt>, and under
+its <tt class="docutils literal">current</tt> as many as that value's own <tt class="docutils literal">initialValue</tt> gives,
+even where encoding computes the count from the copies, each the
+repeated <tt class="docutils literal">initialValue</tt> rather than its type's.</p>
 </li>
 </ol>
 </div>
@@ -6828,6 +6848,18 @@ XTCE doesn't say what fills it out (<a class="reference external" href="xtce-iss
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">pad</tt></td>
 <td>It is padded with zeros at the front, as tcs-xtce did before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose parameter or argument has an
+<tt class="docutils literal">initialValue</tt> is rejected, as XTCE doesn't say what the copies
+start with (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">each</tt></td>
+<td>Every copy starts with the <tt class="docutils literal">initialValue</tt>; where another value
+gives the count, as many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
+<a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
 </tbody>
 </table>

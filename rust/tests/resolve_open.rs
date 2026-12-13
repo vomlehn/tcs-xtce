@@ -1524,6 +1524,101 @@ fn initial_size_doc() -> String {
     )
 }
 
+/// A container P of a count N, starting at 2, and X, starting at 7,
+/// repeated as many times as a Count gives.
+///
+/// # Arguments
+///
+/// * `count` - The Count's content.
+///
+/// # Returns
+///
+/// The document.
+fn repeat_initial_doc(count: &str) -> String {
+    container(
+        &u(8),
+        r#"<Parameter name="N" parameterTypeRef="U8" initialValue="2"/>
+           <Parameter name="X" parameterTypeRef="U8" initialValue="7"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
+                parameterRef="X"><RepeatEntry><Count>{count}</Count>
+                </RepeatEntry></ParameterRefEntry>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn repeat_initial() {
+    // XTCE doesn't say what the copies of a repeated parameter with an
+    // initialValue start with (undefined 64). Every language crashed on
+    // it before it was refused.
+    let fixed = repeat_initial_doc("<FixedValue>3</FixedValue>");
+    let dynamic = repeat_initial_doc(
+        r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+           </DynamicValue>"#,
+    );
+    for doc in [&fixed, &dynamic] {
+        let got = invalid_under(doc, "");
+        assert!(got.contains("repeat-initial:reject rejects it"), "{got}");
+        assert!(got.contains("other resolution, each"), "{got}");
+    }
+    // With each and a count from N, the count is refused as
+    // initial-array-count:reject says, or is N's initial value under its
+    // current.
+    let got = invalid_under(&dynamic, "repeat-initial:each");
+    assert!(
+        got.contains("initial-array-count:reject rejects it"),
+        "{got}"
+    );
+    for (doc, flags, rust_x, c_len, py_x, n) in [
+        (
+            &fixed,
+            "repeat-initial:each",
+            "vec![7, 7, 7]",
+            None,
+            "[7, 7, 7]",
+            3,
+        ),
+        (
+            &dynamic,
+            "repeat-initial:each,initial-array-count:current",
+            "vec![7, 7]",
+            Some("p->x.len = 2;"),
+            "[7, 7]",
+            2,
+        ),
+    ] {
+        let m = generated(doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        assert!(rs.contains(&format!("x: {rust_x}")), "{flags}: {rs}");
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        for i in 0..n {
+            let set = format!("p->x.data[{i}] = UINT64_C(7);");
+            assert!(cs.contains(&set), "{flags}: {cs}");
+        }
+        assert!(!cs.contains(&format!("p->x.data[{n}]")), "{flags}: {cs}");
+        if let Some(len) = c_len {
+            assert!(cs.contains(len), "{flags}: {cs}");
+        }
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+        if let Some(got) = in_python(doc, flags, "print(sat.P().x)\n") {
+            assert_eq!(got, [py_x], "{flags}");
+        }
+        // The run-time codec's copies of X start the same.
+        let rm = runtime(doc, flags);
+        let store = rm.store();
+        let p = rm.container(rm.top(), "/Sat/P").unwrap();
+        for i in 0..n {
+            let e = rm.entry(p, &format!("X[{i}]")).unwrap();
+            let got = store.get(e).map(|v| debug(&v));
+            assert_eq!(got.as_deref(), Some("Int(7)"), "{flags}: X[{i}]");
+        }
+    }
+}
+
 #[test]
 fn initial_binary_size() {
     // XTCE doesn't say what size a binary initialValue is fitted to when

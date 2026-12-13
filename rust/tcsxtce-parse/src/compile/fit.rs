@@ -5,7 +5,10 @@
 //! size has its own initial value then, and binary data is cut or padded
 //! at the front, and an array cut or filled out with its element type's
 //! initialValue, to fit it. Where encoding computes the size or count from
-//! the data's length, the initial value is kept whole instead.
+//! the data's length, the initial value is kept whole instead. A repeated
+//! value whose count another value gives, under `--resolve-open
+//! repeat-initial:each` (undefined 64), is filled out with the copies'
+//! initialValue in the same way.
 //!
 //! Reading an initialValue keeps such a value whole; it is fitted where
 //! what gives the size is known: in a type, to an earlier member of the
@@ -30,6 +33,9 @@ pub const SHORT_ISSUE: &str = "initial-binary-short";
 
 /// The tag of the issue of an array's initialValue.
 pub const ARRAY_ISSUE: &str = "initial-array-count";
+
+/// The tag of the issue of a repeated value's initialValue.
+pub const REPEAT_ISSUE: &str = "repeat-initial";
 
 /// Gives the current value of what a size or count comes from, at the
 /// moment the initial values are set.
@@ -322,6 +328,9 @@ pub fn starting(vt: &VType) -> Option<Lit> {
 /// * `v`     - The value, as read, whole.
 /// * `whole` - Whether encoding computes the value's own size or count
 ///             from its length, which then keeps it whole.
+/// * `fill`  - For a repeated value, the value elements added to it start
+///             with (see [`Local::fill`]); `None` for the element type's
+///             initialValue.
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the initialValue, for messages.
 ///
@@ -337,10 +346,11 @@ pub fn fit(
     vt: &VType,
     v: &Lit,
     whole: bool,
+    fill: Option<&Lit>,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Lit> {
-    fit_in(vt, v, whole, None, src, here)
+    fit_in(vt, v, whole, fill, None, src, here)
 }
 
 /// Fits the initial values of an aggregate's members, each to the sizes
@@ -377,6 +387,7 @@ pub fn fit_members(
             &m.vtype,
             &x,
             false,
+            None,
             Some((members, &out)),
             src,
             &place,
@@ -392,6 +403,7 @@ pub fn fit_members(
 /// * `vt`    - The value's type.
 /// * `v`     - The value.
 /// * `whole` - Whether its own size or count is computed from it.
+/// * `fill`  - What elements added to it start with, as [`fit`] says.
 /// * `inner` - The members of the aggregate it is a member of, and their
 ///             values so far, which its size may come from.
 /// * `src`   - Gives the current values of what sizes come from.
@@ -408,6 +420,7 @@ fn fit_in(
     vt: &VType,
     v: &Lit,
     whole: bool,
+    fill: Option<&Lit>,
     inner: Option<(&[Member], &[Option<Lit>])>,
     src: &dyn Sources,
     here: &str,
@@ -456,7 +469,10 @@ fn fit_in(
                     } else {
                         0
                     };
-                    let want = if whole {
+                    // A repeated value's copies have no length of their
+                    // own to keep: they follow the count's initial value
+                    // even where encoding computes the count.
+                    let want = if whole && fill.is_none() {
                         if had > d.max || (d.positive && had == 0) {
                             return invalid(format!(
                                 "{here}: value of {} elements, where the \
@@ -475,7 +491,7 @@ fn fit_in(
                     if want == had {
                         items.clone()
                     } else {
-                        resize(a, items, had, want, src, here)?
+                        resize(a, items, had, want, fill, src, here)?
                     }
                 }
                 Count::Int(_) => items.clone(),
@@ -486,6 +502,7 @@ fn fit_in(
                     &a.elem,
                     x,
                     false,
+                    None,
                     None,
                     src,
                     &format!("{here}, element {i}"),
@@ -501,8 +518,8 @@ fn fit_in(
 }
 
 /// Cuts an array's initial value, or fills it out with its element
-/// type's initialValue, to the size its dimension that varies now has;
-/// the others keep theirs.
+/// type's initialValue (or, for a repeated value, the copies'), to the
+/// size its dimension that varies now has; the others keep theirs.
 ///
 /// # Arguments
 ///
@@ -510,6 +527,8 @@ fn fit_in(
 /// * `items` - The elements, the last index fastest.
 /// * `had`   - The size of the dimension that varies in `items`.
 /// * `want`  - The size it is to have.
+/// * `fill`  - What elements added start with, if not the element
+///             type's initialValue.
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the value, for messages.
 ///
@@ -526,11 +545,12 @@ fn resize(
     items: &[Lit],
     had: i64,
     want: i64,
+    fill: Option<&Lit>,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Vec<Lit>> {
     let fill = if want > had {
-        let Some(e) = &a.elem.initial else {
+        let Some(e) = fill.or(a.elem.initial.as_ref()) else {
             return invalid(format!(
                 "{here}: an array of {had} where its size is now {want} \
                  (--resolve-open {ARRAY_ISSUE}:current), and its element \
@@ -540,7 +560,7 @@ fn resize(
                 a.elem.key
             ));
         };
-        Some(fit_in(&a.elem, e, false, None, src, here)?)
+        Some(fit_in(&a.elem, e, false, None, None, src, here)?)
     } else {
         None
     };

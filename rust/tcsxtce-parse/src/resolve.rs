@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 56] = [
+pub const ISSUES: [Issue; 57] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -206,6 +206,9 @@ pub const ISSUES: [Issue; 56] = [
     // A binary initialValue shorter than its size (incomplete 2): refused,
     // or padded with zeros at the front.
     issue("initial-binary-short", &["reject", "pad"], &[]),
+    // A repeated parameter's or argument's initialValue (undefined 64):
+    // refused, or every copy starting with it.
+    issue("repeat-initial", &["reject", "each"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

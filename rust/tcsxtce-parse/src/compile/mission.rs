@@ -1155,6 +1155,9 @@ impl<'a> Compiler<'a> {
     /// whose size or count encoding computes from its length stays whole.
     /// A fixed-size array whose elements vary starts with its elements'
     /// initial values, fitted, where fitting changes them.
+    /// A value repeated as many times as another value gives starts with
+    /// that many copies of its initialValue, under `--resolve-open
+    /// repeat-initial:each` (see [`crate::model::Local::fill`]).
     ///
     /// # Arguments
     ///
@@ -1199,7 +1202,9 @@ impl<'a> Compiler<'a> {
                 value: lc,
                 pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
             };
-            let got = super::fit::fit(&vt, &read, whole, &src, &here)?;
+            let fill = l.fill.clone();
+            let got =
+                super::fit::fit(&vt, &read, whole, fill.as_ref(), &src, &here)?;
             if let Some((_, first, by)) = self.fitted.get(&lc.index()) {
                 if *first != got {
                     return unsupported(format!(

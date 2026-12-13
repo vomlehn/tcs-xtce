@@ -1038,6 +1038,7 @@ impl Compiler<'_> {
                     &vt,
                     &lit,
                     false,
+                    None,
                     &super::fit::InType {
                         pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
                     },

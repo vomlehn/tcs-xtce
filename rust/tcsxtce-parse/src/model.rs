@@ -2021,6 +2021,12 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// For a repeated value with an initialValue, under `--resolve-open
+    /// repeat-initial:each`, the value each copy starts with, which
+    /// fitting fills `initial` out with where another value gives the
+    /// count (see [`crate::compile::fit`]); `None` otherwise. Not part of
+    /// the model the parsers compare: `initial` holds the copies.
+    pub fill: Option<Lit>,
     /// For a value of a container a meta-command's container includes,
     /// the includes that copy it there, outermost first: each included
     /// container's name and its place among that container's inclusions

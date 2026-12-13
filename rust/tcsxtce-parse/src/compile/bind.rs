@@ -11,6 +11,7 @@ use num_bigint::BigInt;
 use super::criteria::{
     instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
 };
+use super::fit::REPEAT_ISSUE;
 use super::layout::{span_of, static_end};
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
@@ -19,8 +20,8 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Local, LookupList,
-    MathOp, NextSeek, Order, Result, Seek, VType, ValueRef,
+    DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Lit, Local,
+    LookupList, MathOp, NextSeek, Order, Result, Seek, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -218,6 +219,7 @@ impl Compiler<'_> {
                 optional: false,
                 checksum: false,
                 initial: None,
+                fill: None,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
@@ -479,10 +481,17 @@ impl Compiler<'_> {
     }
 
     /// Turns the value of an entry with a RepeatEntry into an array.
+    /// A value with an initialValue (its own or its type's) is refused,
+    /// as `--resolve-open repeat-initial:reject` says (undefined 64), or,
+    /// under `repeat-initial:each`, every copy starts with it: a fixed
+    /// count gives an array of that many, and a count another value gives
+    /// is fitted to that value's initial value, as `--resolve-open
+    /// initial-array-count:current` says (see [`super::fit`]).
     ///
     /// # Arguments
     ///
-    /// * `local`  - The entry's value; its type is replaced.
+    /// * `local`  - The entry's value; its type and initial value are
+    ///              replaced.
     /// * `rp`     - The entry's RepeatEntry, if it has one.
     /// * `path`   - The key of the SpaceSystem the entry is in.
     /// * `where_` - What it is in, for error messages.
@@ -494,7 +503,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it is a checksum field, or its Count isn't positive
-    /// or its Offset negative.
+    /// or its Offset negative; Invalid, if it has an initialValue and
+    /// `repeat-initial:reject`, or a count another value gives and
+    /// `initial-array-count:reject`, refuses it.
     pub fn repeat(
         &mut self,
         local: Shared<Local>,
@@ -526,6 +537,7 @@ impl Compiler<'_> {
                 ..*d
             })),
         };
+        let (start, fill) = self.repeat_initial(&local, &count, where_)?;
         let (shape, size) = match &count {
             Count::Int(c) => (vec![*c], Some(*c)),
             Count::Dyn(_) => (Vec::new(), None),
@@ -545,8 +557,86 @@ impl Compiler<'_> {
             })),
         );
         nvt.doc = vt.doc.clone();
-        local.get_mut(&mut self.recs).vtype = Some(Arc::new(nvt));
+        let l = local.get_mut(&mut self.recs);
+        l.vtype = Some(Arc::new(nvt));
+        l.initial = start;
+        l.fill = fill;
         Ok(local)
+    }
+
+    /// Gives the initial value of a repeated value, as `--resolve-open
+    /// repeat-initial` reads its initialValue (undefined 64).
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value, its initial value still one copy's.
+    /// * `count`  - How many copies there are, more than one.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The initial value of the copies together, and the value each copy
+    /// starts with, which fitting fills them out with where another value
+    /// gives the count (see [`Local::fill`]); both `None` for a value
+    /// with no initialValue.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, as `repeat-initial:reject` rejects a value with an
+    /// initialValue, or `initial-array-count:reject` one whose count
+    /// another value gives.
+    fn repeat_initial(
+        &self,
+        local: &Shared<Local>,
+        count: &Count,
+        where_: &str,
+    ) -> Result<(Option<Lit>, Option<Lit>)> {
+        let l = local.get(&self.recs);
+        let Some(v) = &l.initial else {
+            return Ok((None, None));
+        };
+        let what = if l.key.contains('#') {
+            "argument"
+        } else {
+            "parameter"
+        };
+        if self.resolve.is(REPEAT_ISSUE, "reject") {
+            return crate::resolve::rejected(
+                REPEAT_ISSUE,
+                where_,
+                &format!(
+                    "a RepeatEntry on {what} {}, which has an initialValue \
+                     (its own or its type's), where XTCE doesn't say what \
+                     the copies start with (undefined 64)",
+                    l.key
+                ),
+            );
+        }
+        match count {
+            Count::Int(c) => Ok((
+                Some(Lit::Array(vec![v.clone(); *c as usize])),
+                Some(v.clone()),
+            )),
+            Count::Dyn(d) => {
+                if self.resolve.is(super::fit::ARRAY_ISSUE, "reject") {
+                    return crate::resolve::rejected(
+                        super::fit::ARRAY_ISSUE,
+                        where_,
+                        &format!(
+                            "a RepeatEntry on {what} {}, which has an \
+                             initialValue that each copy starts with \
+                             (--resolve-open {REPEAT_ISSUE}:each), and a \
+                             count {} gives, where XTCE doesn't say what \
+                             count to fit the copies to (undefined 62)",
+                            l.key,
+                            repr(&d.name)
+                        ),
+                    );
+                }
+                // No copies yet: fitting fills them out to the count.
+                Ok((Some(Lit::Array(Vec::new())), Some(v.clone())))
+            }
+        }
     }
 
     /// Turns the value of an array entry with a DimensionList into the

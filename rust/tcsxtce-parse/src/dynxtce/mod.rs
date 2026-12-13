@@ -567,8 +567,12 @@ fn entry_owners(
                     let Ok(own) = &o.slots else {
                         continue;
                     };
+                    // A repeated entry's copies start with its initial
+                    // value, under --resolve-open repeat-initial:each; an
+                    // array entry holding some elements starts empty.
+                    let init = l.fill.as_ref().and(l.initial.as_ref());
                     let mut more = Vec::new();
-                    if expand(&l.key, &[], l.vt(), None, false, &mut more)
+                    if expand(&l.key, &[], l.vt(), init, false, &mut more)
                         .is_err()
                         || more.len() == own.len()
                     {
@@ -1486,6 +1490,7 @@ fn fitted_start(
             vt,
             &v,
             false,
+            None,
             &crate::compile::fit::InType { pad },
             &format!("{key}'s initialValue"),
         )

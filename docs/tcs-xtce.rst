@@ -4100,6 +4100,12 @@ Initial values
    ``initialValue`` is kept whole instead (see `reading-incomplete-1`_
    and `reading-undefined-62`_).
 
+   An entry with a ``RepeatEntry`` whose parameter or argument has an
+   ``initialValue`` is refused by default, as XTCE doesn't say what the
+   copies start with (`undefined 64`_); ``--resolve-open
+   repeat-initial:each`` starts every copy with it (see
+   `reading-undefined-64`_).
+
    A field that an ``IncludeCondition`` makes optional still starts
    absent. The demo's ``Preset`` command has an argument of each kind
    with one.
@@ -4896,6 +4902,21 @@ Containers and streams
     next-self-sized:after-previous`` reads it after the entry before it,
     and it must end by the place the location gives (see Locations under
     `Supported XTCE`_).
+
+64. .. _reading-undefined-64:
+
+    **The** ``initialValue`` **of a repeated parameter or argument**
+    (`undefined 64`_). By default, tcs-xtce refuses an entry with a
+    ``RepeatEntry`` whose parameter or argument has an ``initialValue``,
+    its own or its type's, as an issue; a ``Count`` of 1, which XTCE says
+    is no repetition, is not refused. ``--resolve-open
+    repeat-initial:each`` starts every copy with the ``initialValue``: a
+    fixed ``Count`` gives that many copies. Where another value gives
+    the ``Count``, the copies follow ``initial-array-count``
+    (`reading-undefined-62`_): refused under its ``reject``, and under
+    its ``current`` as many as that value's own ``initialValue`` gives,
+    even where encoding computes the count from the copies, each the
+    repeated ``initialValue`` rather than its type's.
 
 Commands
 ~~~~~~~~
@@ -5794,6 +5815,7 @@ Alarms, algorithms and names
 .. _undefined 60: xtce-issues.html#undefined-60
 .. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 62: xtce-issues.html#undefined-62
+.. _undefined 64: xtce-issues.html#undefined-64
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
@@ -6674,6 +6696,16 @@ The issues, each with its resolutions, the default first:
    * -
      - ``pad``
      - It is padded with zeros at the front, as tcs-xtce did before.
+   * - ``repeat-initial``
+     - ``reject``
+     - An entry with a ``RepeatEntry`` whose parameter or argument has an
+       ``initialValue`` is rejected, as XTCE doesn't say what the copies
+       start with (`undefined 64`_).
+   * -
+     - ``each``
+     - Every copy starts with the ``initialValue``; where another value
+       gives the count, as many as ``initial-array-count`` says (see
+       `reading-undefined-64`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

@@ -2355,6 +2355,7 @@ impl<'a> Compiler<'a> {
                 optional: false,
                 checksum: false,
                 initial: None,
+                fill: None,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
