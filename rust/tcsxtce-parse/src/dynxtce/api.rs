@@ -42,6 +42,12 @@ pub enum Datum<'s> {
     Int(i128),
     /// An integer of more than 128 bits.
     Big(&'s WideInt),
+    /// An unsigned integer of 2^127 or more, up to 128 bits, which `Int`
+    /// can't hold: how a raw value of an unsigned 128-bit integer
+    /// encoding is given while it is packed, for a value whose
+    /// engineering value isn't a wide integer, such as a float. Accepted
+    /// wherever `Big` is.
+    UInt(u128),
     /// A float.
     Float(f64),
     /// An enumeration's value; its label is in the type.
@@ -1526,7 +1532,10 @@ fn gather(
             }
             match store.values.val(i as i64) {
                 Some(x) => {
-                    if matches!(dst, Val::RawInt(_) | Val::RawFloat(_)) {
+                    if matches!(
+                        dst,
+                        Val::RawInt(_) | Val::RawU128(_) | Val::RawFloat(_)
+                    ) {
                         *dst = Val::Bool(false);
                     }
                     assign(dst, x);
@@ -1556,6 +1565,10 @@ pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
                 None => Datum::Big(b),
             }
         }
+        Val::RawU128(u) => match i128::try_from(*u) {
+            Ok(i) => Datum::Int(i),
+            Err(_) => Datum::UInt(*u),
+        },
         Val::Float(x) | Val::RawFloat(x) => Datum::Float(*x),
         Val::Enum(i) => Datum::Enum(*i as i128),
         Val::Bool(b) => Datum::Bool(*b),
@@ -1664,6 +1677,9 @@ pub(crate) fn put_datum(
             interp::put_big(dst, crate::dynxtce::wide::from_i128(i))
         }
         ("int", Datum::Big(b)) if vt.wide() => interp::put_big(dst, *b),
+        ("int", Datum::UInt(u)) if vt.wide() => {
+            interp::put_big(dst, crate::dynxtce::wide::from_u128(u))
+        }
         ("int", Datum::Int(i)) => *dst = Val::Int(i),
         ("enum", Datum::Enum(i)) if vt.wide() => {
             interp::put_big(dst, crate::dynxtce::wide::from_i128(i))
@@ -2415,6 +2431,9 @@ impl Mission {
                         i.to_le_bytes().to_vec()
                     }
                     Datum::Big(w) => w.to_le_bytes().to_vec(),
+                    Datum::UInt(u) => crate::dynxtce::wide::from_u128(u)
+                        .to_le_bytes()
+                        .to_vec(),
                     _ => return None,
                 };
                 Some((*k, b))

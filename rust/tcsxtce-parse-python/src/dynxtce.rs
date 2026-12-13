@@ -896,6 +896,7 @@ fn to_py(
             None => i.into_py_any(py),
         },
         Datum::Int(i) => i.into_py_any(py),
+        Datum::UInt(u) => u.into_py_any(py),
         Datum::Big(w) => {
             let text = xd::to_big(w).to_string();
             Ok(py.get_type::<pyo3::types::PyInt>().call1((text,))?.unbind())
@@ -2430,6 +2431,33 @@ impl Mission {
     }
 }
 
+/// Gives an integer too wide for an `i128` as a datum.
+///
+/// # Arguments
+///
+/// * `wide` - Where the integer goes.
+/// * `b`    - Its bytes: two's complement, least significant first.
+///
+/// # Returns
+///
+/// The datum, borrowing `wide`.
+///
+/// # Errors
+///
+/// `SetError`, if neither an `i128` nor a `u128` holds it.
+fn wide_datum<'a>(
+    wide: &'a mut Option<xd::WideInt>,
+    b: &[u8],
+) -> PyResult<Datum<'a>> {
+    let w = xd::from_le_bytes(b).ok_or_else(|| {
+        SetError::new_err(
+            "an integer that neither an i128 nor a u128 holds: \
+             tcs-xtce's integers are at most 128 bits",
+        )
+    })?;
+    Ok(Datum::Big(wide.insert(w)))
+}
+
 /// Gives a Python value as the datum a slot or value of a type takes.
 ///
 /// # Arguments
@@ -2464,8 +2492,12 @@ fn datum<'a>(
         }
         let bits: usize = v.call_method0("bit_length")?.extract()?;
         let n = bits / 8 + 1;
-        let b: Vec<u8> =
-            v.call_method1("to_bytes", (n, "little", true))?.extract()?;
+        // `signed` is keyword-only.
+        let kw = PyDict::new(v.py());
+        kw.set_item("signed", true)?;
+        let b: Vec<u8> = v
+            .call_method("to_bytes", (n, "little"), Some(&kw))?
+            .extract()?;
         Ok(Err(b))
     };
     if raw {
@@ -2476,7 +2508,7 @@ fn datum<'a>(
         }
         return match int(v)? {
             Ok(i) => Ok(Datum::Int(i)),
-            Err(_) => Err(bad()),
+            Err(b) => wide_datum(wide, &b),
         };
     }
     match t.kind() {
@@ -2515,15 +2547,7 @@ fn datum<'a>(
         }
         _ => match int(v)? {
             Ok(i) => Ok(Datum::Int(i)),
-            Err(b) => {
-                *wide = Some(xd::from_le_bytes(&b).ok_or_else(|| {
-                    SetError::new_err(
-                        "an integer that neither an i128 nor a u128 holds: \
-                         tcs-xtce's integers are at most 128 bits",
-                    )
-                })?);
-                Ok(Datum::Big(wide.as_ref().unwrap()))
-            }
+            Err(b) => wide_datum(wide, &b),
         },
     }
 }

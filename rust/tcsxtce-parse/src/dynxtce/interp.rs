@@ -136,6 +136,11 @@ pub enum Val {
     /// engineering value again allocates nothing: putting an engineering
     /// value into it makes it `Big` again, with the same room.
     RawBig(Box<crate::dynxtce::wide::WideInt>),
+    /// The raw value of an unsigned 128-bit integer encoding, 2^127 or
+    /// more, which `RawInt` can't hold, to be written as it is, for a
+    /// value whose engineering value has no room for a wide integer, such
+    /// as a float: held here so that setting it allocates nothing.
+    RawU128(u128),
     /// The raw value of a float encoding, to be written as it is.
     RawFloat(f64),
     /// A float.
@@ -2060,10 +2065,17 @@ pub(crate) fn put_raw_int(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
         _ => {
             *dst = match crate::dynxtce::wide::to_i128(&x) {
                 Some(i) => Val::RawInt(i),
-                // Only an unsigned 128-bit raw value of 2^127 or more,
-                // for a value whose engineering value has no room for a
-                // wide integer: the one case that allocates.
-                None => Val::RawBig(Box::new(x)),
+                // An unsigned 128-bit raw value of 2^127 or more, for a
+                // value whose engineering value has no room for a wide
+                // integer, is held unboxed too, so that nothing is
+                // allocated.
+                None => match crate::dynxtce::wide::to_u128(&x) {
+                    Some(u) => Val::RawU128(u),
+                    // Neither an i128 nor a u128, which no wide integer
+                    // the codec makes is: kept as it is, so that writing
+                    // it refuses it as out of range.
+                    None => Val::RawBig(Box::new(x)),
+                },
             }
         }
     }
@@ -5239,7 +5251,11 @@ fn write_val(
     vals: &dyn Look,
     inner: Inner<'_>,
 ) -> pk::Result<()> {
-    if let Val::RawInt(_) | Val::RawBig(_) | Val::RawFloat(_) = v {
+    if let Val::RawInt(_)
+    | Val::RawBig(_)
+    | Val::RawU128(_)
+    | Val::RawFloat(_) = v
+    {
         // Written as it is, checked against its encoding only.
         return write_raw(w, vt, v);
     }
@@ -5279,8 +5295,8 @@ pub(crate) fn write_value(
 ///
 /// * `w`  - The writer.
 /// * `vt` - The value's type.
-/// * `v`  - The raw value: `RawInt` or `RawBig` for an integer encoding,
-///          `RawFloat` for a float encoding.
+/// * `v`  - The raw value: `RawInt`, `RawBig` or `RawU128` for an integer
+///          encoding, `RawFloat` for a float encoding.
 ///
 /// # Errors
 ///
@@ -5290,6 +5306,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
     let int = match v {
         Val::RawInt(x) => Some(crate::dynxtce::wide::from_i128(*x)),
         Val::RawBig(x) => Some(**x),
+        Val::RawU128(x) => Some(crate::dynxtce::wide::from_u128(*x)),
         _ => None,
     };
     match (&vt.enc, int, v) {
@@ -5661,10 +5678,17 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         (Encoding::Int(e), Val::RawBig(x)) if e.bits > 64 => {
             Ok(KeptRaw::Wide(**x))
         }
+        (Encoding::Int(e), Val::RawU128(x)) if e.bits > 64 => {
+            Ok(KeptRaw::Wide(crate::dynxtce::wide::from_u128(*x)))
+        }
         (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
         (_, Val::RawBig(x)) => Ok(KeptRaw::Val(Val::Int(
             crate::dynxtce::wide::to_i128(x)
                 .ok_or(PacketError::OutOfRange { field: F })?,
+        ))),
+        (_, Val::RawU128(x)) => Ok(KeptRaw::Val(Val::Int(
+            i128::try_from(*x)
+                .map_err(|_| PacketError::OutOfRange { field: F })?,
         ))),
         (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
         (Encoding::Int(e), Val::Big(x))
@@ -6807,6 +6831,9 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         }
         (_, Val::RawBig(x)) => {
             let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
+        }
+        (_, Val::RawU128(x)) => {
+            let _ = write!(out, "{x}");
         }
         (_, Val::RawFloat(x)) => {
             let _ = pk::describe_f64(*x, out);

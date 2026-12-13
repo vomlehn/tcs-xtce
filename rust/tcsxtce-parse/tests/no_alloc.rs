@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    Datum, Mission, Options, Resolutions, RunError, Source,
+    from_le_bytes, Datum, Mission, Options, Resolutions, RunError, Source,
+    WIDE_BYTES,
 };
 
 /// Counts the allocations the test makes.
@@ -205,13 +206,15 @@ fn wide_checksums_pack_again_without_allocating(m: &Mission) {
 
 /// Checks that packing raw values a program sets, and then engineering
 /// values again, time after time, allocates nothing and writes the raw
-/// values as they are, for three calibrated values: R, a float on a
+/// values as they are, for four calibrated values: R, a float on a
 /// 96-bit integer encoding, a raw value wider than its engineering
 /// value's storage; N, a 128-bit integer on a 16-bit encoding, an
-/// engineering value held as a wide integer over a narrow raw value; and
-/// W, a 128-bit integer on a 96-bit encoding, both wide. A raw value is
-/// put into the room setup made for the engineering value, and the
-/// engineering value back into it. Called from the one test.
+/// engineering value held as a wide integer over a narrow raw value; W,
+/// a 128-bit integer on a 96-bit encoding, both wide; and U, a float on
+/// a 128-bit unsigned encoding, whose raw value 2^127 + 5 an `i128`
+/// can't hold. A raw value is put into the room setup made for the
+/// engineering value, and the engineering value back into it; U's, which
+/// has no such room, is held unboxed. Called from the one test.
 fn raw_values_pack_without_allocating() {
     let text = xtce::mission(
         r#"
@@ -231,16 +234,23 @@ fn raw_values_pack_without_allocating() {
               <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
               </PolynomialCalibrator></DefaultCalibrator>
             </IntegerDataEncoding></IntegerParameterType>
+          <FloatParameterType name="UT" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="128"><DefaultCalibrator>
+              <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+              </PolynomialCalibrator></DefaultCalibrator>
+            </IntegerDataEncoding></FloatParameterType>
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="R" parameterTypeRef="RT"/>
           <Parameter name="N" parameterTypeRef="NT"/>
           <Parameter name="W" parameterTypeRef="WT"/>
+          <Parameter name="U" parameterTypeRef="UT"/>
         </ParameterSet>
         <ContainerSet><SequenceContainer name="P"><EntryList>
           <ParameterRefEntry parameterRef="R"/>
           <ParameterRefEntry parameterRef="N"/>
           <ParameterRefEntry parameterRef="W"/>
+          <ParameterRefEntry parameterRef="U"/>
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
@@ -248,31 +258,47 @@ fn raw_values_pack_without_allocating() {
     let m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let slot = |name| m.entry(p, name).unwrap();
-    let (rs, ns, ws) = (slot("R"), slot("N"), slot("W"));
-    // R's raw value 2^62, N's 5 and W's 9, each written as it is.
-    let mut raw = [0u8; 26];
+    let (rs, ns, ws, us) = (slot("R"), slot("N"), slot("W"), slot("U"));
+    // U's raw value, 2^127 + 5, as a wide integer: its 16 bytes, then
+    // zeros for its sign.
+    let u = (1u128 << 127) + 5;
+    let mut le = [0u8; WIDE_BYTES];
+    le[..16].copy_from_slice(&u.to_le_bytes());
+    let u_raw = from_le_bytes(&le).unwrap();
+    // R's raw value 2^62 (bytes 0-11), N's 5 (12-13), W's 9 (14-25) and
+    // U's 2^127 + 5 (26-41: 80, fourteen zeros, 05), each written as it
+    // is, most significant byte first.
+    let mut raw = [0u8; 42];
     raw[4] = 0x40;
     raw[13] = 5;
     raw[25] = 9;
-    // R 2^62, raw 2^63; N 12, raw 6; W 14, raw 7.
-    let mut eng = [0u8; 26];
+    raw[26] = 0x80;
+    raw[41] = 5;
+    // R 2^62, raw 2^63; N 12, raw 6; W 14, raw 7; U 2^62, raw 2^63, whose
+    // top byte is U's ninth.
+    let mut eng = [0u8; 42];
     eng[4] = 0x80;
     eng[13] = 6;
     eng[25] = 7;
+    eng[34] = 0x80;
     let mut store = m.store();
     let mut out = Buffer::with_capacity(64);
     for round in 0..3 {
         store.set_raw(rs, Datum::Int(1 << 62)).unwrap();
         store.set_raw(ns, Datum::Int(5)).unwrap();
         store.set_raw(ws, Datum::Int(9)).unwrap();
+        store.set_raw(us, Datum::Big(&u_raw)).unwrap();
         let before = ALLOCS.load(Ordering::Relaxed);
         let packed = m.pack(p, &store, &mut out).unwrap();
         let made = ALLOCS.load(Ordering::Relaxed) - before;
         assert_eq!(packed, &raw[..], "raw values ({round})");
         assert_eq!(made, 0, "packing raw values ({round}) allocates");
+        // The raw value set is given back as it was set.
+        assert_eq!(store.get_raw(us), Some(Datum::Big(&u_raw)), "({round})");
         store.set(rs, Datum::Float(2f64.powi(62))).unwrap();
         store.set(ns, Datum::Int(12)).unwrap();
         store.set(ws, Datum::Int(14)).unwrap();
+        store.set(us, Datum::Float(2f64.powi(62))).unwrap();
         let before = ALLOCS.load(Ordering::Relaxed);
         let packed = m.pack(p, &store, &mut out).unwrap();
         let made = ALLOCS.load(Ordering::Relaxed) - before;

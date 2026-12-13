@@ -21,7 +21,12 @@ these differences:
   128-bit one of 2\ :sup:`127` or more, as ``Big``, a ``WideInt``
   (a two's complement integer of 192 bits, ``WIDE_BYTES`` bytes in
   ``to_le_bytes``, which hold any integer of up to 128 bits, tcs-xtce's
-  limit; ``to_big`` and ``from_big`` convert it).
+  limit; ``to_big`` and ``from_big`` convert it). A custom algorithm
+  given such a value as a raw value a program set, while a packet is
+  packed, for a value whose engineering value isn't a wide integer
+  (a float, say), is given it as ``UInt``, a ``u128``, which holds it
+  without allocating; ``set`` and ``set_raw`` take ``UInt`` for an
+  integer of more than 64 bits, as they take ``Big``.
 - ``Datum::Time`` is a time in seconds, which ``Type::time`` says is
   absolute or relative. The model keeps times as floats, saying what
   they are only in the type's description, which the codec reads in one

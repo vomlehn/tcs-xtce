@@ -383,7 +383,12 @@ starts.</li>
 128-bit one of 2<sup>127</sup> or more, as <tt class="docutils literal">Big</tt>, a <tt class="docutils literal">WideInt</tt>
 (a two's complement integer of 192 bits, <tt class="docutils literal">WIDE_BYTES</tt> bytes in
 <tt class="docutils literal">to_le_bytes</tt>, which hold any integer of up to 128 bits, tcs-xtce's
-limit; <tt class="docutils literal">to_big</tt> and <tt class="docutils literal">from_big</tt> convert it).</li>
+limit; <tt class="docutils literal">to_big</tt> and <tt class="docutils literal">from_big</tt> convert it). A custom algorithm
+given such a value as a raw value a program set, while a packet is
+packed, for a value whose engineering value isn't a wide integer
+(a float, say), is given it as <tt class="docutils literal">UInt</tt>, a <tt class="docutils literal">u128</tt>, which holds it
+without allocating; <tt class="docutils literal">set</tt> and <tt class="docutils literal">set_raw</tt> take <tt class="docutils literal">UInt</tt> for an
+integer of more than 64 bits, as they take <tt class="docutils literal">Big</tt>.</li>
 <li><tt class="docutils literal"><span class="pre">Datum::Time</span></tt> is a time in seconds, which <tt class="docutils literal"><span class="pre">Type::time</span></tt> says is
 absolute or relative. The model keeps times as floats, saying what
 they are only in the type's description, which the codec reads in one

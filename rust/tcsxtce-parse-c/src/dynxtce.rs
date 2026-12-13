@@ -4159,6 +4159,13 @@ fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
             Err(_) => return big(wide, &i.to_le_bytes()),
         },
         Datum::Big(w) => return big(wide, &w.to_le_bytes()),
+        // Two's complement, as wide as a `Big`'s bytes: the unsigned
+        // value's bytes, then zeros for its sign.
+        Datum::UInt(u) => {
+            let mut b = [0u8; WIDE_BYTES];
+            b[..16].copy_from_slice(&u.to_le_bytes());
+            return big(wide, &b);
+        }
         Datum::Float(f) => xtce_dyn_datum {
             f,
             ..datum(XTCE_DYN_KIND_FLOAT)

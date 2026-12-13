@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place, RunError,
-    SetError, Shown, Source, Store,
+    from_le_bytes, Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place,
+    Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
 };
 
 mod common;
@@ -1213,6 +1213,85 @@ fn raw_values_are_read_and_packed_as_they_are() {
         store.set_raw(temp, Datum::Float(1.0)),
         Err(SetError::Kind { .. })
     ));
+}
+
+/// The XML of a mission whose packet P holds U, a float calibrated by
+/// halving on a 128-bit unsigned encoding, and S, an 8-bit checksum that
+/// custom algorithm Peek works out, given U as its input `u`.
+const RAW_U128: &str = r#"
+    <ParameterTypeSet>
+      <FloatParameterType name="UT" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="128"><DefaultCalibrator>
+          <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+          </PolynomialCalibrator></DefaultCalibrator>
+        </IntegerDataEncoding></FloatParameterType>
+      <IntegerParameterType name="ST" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="U" parameterTypeRef="UT"/>
+      <Parameter name="S" parameterTypeRef="ST"/>
+    </ParameterSet>
+    <ContainerSet><SequenceContainer name="P">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="custom" parameterRef="S">
+          <InputAlgorithm name="Peek"><InputSet>
+            <InputParameterInstanceRef parameterRef="U" inputName="u"/>
+          </InputSet></InputAlgorithm>
+        </Checksum>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList>
+        <ParameterRefEntry parameterRef="U"/>
+        <ParameterRefEntry parameterRef="S"/>
+      </EntryList></SequenceContainer></ContainerSet>"#;
+
+#[test]
+fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
+    let text = xtce::mission(RAW_U128, "");
+    let r = Resolutions::parse(["wide-calibration:double"]).unwrap();
+    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    // Peek's checksum is 7; it keeps the input it was given.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let keep = seen.clone();
+    m.set_algorithm(
+        "Peek",
+        Algorithm::checksum_in(move |i, _, _, _| {
+            *keep.lock().unwrap() = Some(format!("{:?}", i.named("u")));
+            7
+        }),
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let x = (1u128 << 127) + 5;
+    let mut le = [0u8; WIDE_BYTES];
+    le[..16].copy_from_slice(&x.to_le_bytes());
+    let raw = from_le_bytes(&le).unwrap();
+    let mut store = m.store();
+    store.set_raw(u, Datum::Big(&raw)).unwrap();
+    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    // U's 16 bytes, 80, fourteen zeros, 05, most significant first, then
+    // S's 7.
+    let mut want = [0u8; 17];
+    want[0] = 0x80;
+    want[15] = 5;
+    want[16] = 7;
+    assert_eq!(pack(&m, p, &store).unwrap(), want);
+    // Peek, given U while it was packed, saw the whole raw value.
+    assert_eq!(
+        seen.lock().unwrap().as_deref(),
+        Some(format!("{:?}", Some(Datum::UInt(x))).as_str())
+    );
+    // Set as a UInt, it is the same raw value.
+    store.set_raw(u, Datum::UInt(x)).unwrap();
+    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(pack(&m, p, &store).unwrap(), want);
+    // Unpacked, the raw value is given back as it was set.
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(p, &want, &mut scratch).unwrap(), p);
+    let mut back = m.store();
+    back.commit(&scratch).unwrap();
+    assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
 }
 
 #[test]
