@@ -674,6 +674,39 @@ static uint8_t invert(void *ctx, uint8_t bit)
 	return bit ^ 1;
 }
 
+/** XORs each byte with the Constant mask it is given, 0x0F, giving the
+ * codec what it decodes in pieces: the demo's Unveil.
+ *
+ * @param ctx  Unused.
+ * @param in   Its Constants: the mask.
+ * @param b    The bytes.
+ * @param n    How many. */
+static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+		   size_t n)
+{
+	uint8_t buf[64], mask = (uint8_t)number(in, 0);
+	size_t i, k;
+
+	(void)ctx;
+	for (i = 0; i < n; i += k) {
+		for (k = 0; k < sizeof buf && i + k < n; k++)
+			buf[k] = b[i + k] ^ mask;
+		check(xtce_dyn_emit(buf, k), "a decoder is running");
+	}
+}
+
+/** XORs a bit with the Constant ones it is given, 1: the demo's Turn.
+ *
+ * @param ctx  Unused.
+ * @param in   Its Constants: ones.
+ * @param bit  The bit.
+ * @return     The bit once inverted. */
+static uint8_t turn(void *ctx, const xtce_dyn_inputs *in, uint8_t bit)
+{
+	(void)ctx;
+	return bit ^ (uint8_t)number(in, 0);
+}
+
 /** Counts the contexts freed. */
 static int freed;
 
@@ -729,6 +762,15 @@ static void set_algorithms(xtce_dyn_mission *m)
 				      NULL, 0, NULL), m, "Descramble");
 	ok(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL,
 				   NULL, 0, NULL), m, "Invert");
+	/* Turn has Constants, so it must be given them. */
+	r = xtce_dyn_set_bit_invert(m, "Turn", invert, NULL, NULL,
+				    why, sizeof why, &len);
+	check(r.status != XTCE_DYN_STATUS_OK
+	      && strstr(why, "xtce_dyn_set_bit_invert_in") != NULL, why);
+	ok(xtce_dyn_set_stream_decode_in(m, "Unveil", unveil, NULL, NULL,
+					 NULL, 0, NULL), m, "Unveil");
+	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn, NULL, NULL,
+				      NULL, 0, NULL), m, "Turn");
 	r = xtce_dyn_set_criterion(m, "/Demo/Nothing", is_even, NULL, NULL,
 				   why, sizeof why, &len);
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
@@ -1051,6 +1093,351 @@ static void count_frame(void *ctx, const uint8_t *frame, size_t len)
 	(void)frame;
 	(void)len;
 	(*(int *)ctx)++;
+}
+
+/** The frames a stream gives: how many, and the first. */
+struct frames {
+	/* How many frames. */
+	int count;
+	/* The first frame's bytes, as many as fit. */
+	uint8_t first[16];
+	/* How many bytes the first frame has. */
+	size_t first_len;
+};
+
+/** Keeps a frame a stream gives: counts it, and keeps the first.
+ *
+ * @param ctx    The struct frames.
+ * @param frame  The frame's bytes.
+ * @param len    How many. */
+static void keep_frame(void *ctx, const uint8_t *frame, size_t len)
+{
+	struct frames *f = ctx;
+
+	if (f->count++ == 0) {
+		f->first_len = len;
+		memcpy(f->first, frame, len < sizeof f->first
+			       ? len : sizeof f->first);
+	}
+}
+
+/** Checks that stream algorithms with Constants are given them: Veiled's
+ * bytes CC AA 99 55 0E 0D 0C 0B, XORed with Unveil's mask 0x0F, are
+ * C3 A5 96 5A 01 02 03 04; and Unveiled finds Clear's frames, inverted
+ * and veiled, once Turn, given ones, inverts the bits back: the first is
+ * C3 A5 96 5A 5C E3 C6 FF, the third of three.
+ *
+ * @param m  The demo mission, its algorithms set. */
+static void run_constants(xtce_dyn_mission *m)
+{
+	static const uint8_t veiled[] = {0xcc, 0xaa, 0x99, 0x55,
+					 0x0e, 0x0d, 0x0c, 0x0b};
+	static const uint8_t clear[] = {0xc3, 0xa5, 0x96, 0x5a,
+					0x01, 0x02, 0x03, 0x04};
+	static const uint8_t found[] = {0xc3, 0xa5, 0x96, 0x5a,
+					0x5c, 0xe3, 0xc6, 0xff};
+	static const char *unveiled =
+		"335566aa24baa8cf335566aae0f05f3f335566aaac13360f"
+		"335566aa43255071335566aab8e56bc5335566aad9026496";
+	uint8_t data[64];
+	size_t n = unhex(unveiled, data, sizeof data);
+	xtce_dyn_deframer *d = NULL;
+	struct frames f = {0};
+
+	if (ok(xtce_dyn_stream(m, "/Demo/Veiled", &d, NULL, 0, NULL), m,
+	       "Veiled")) {
+		xtce_dyn_deframer_push(d, veiled, sizeof veiled, keep_frame,
+				       &f);
+		check(f.count == 1 && f.first_len == sizeof clear
+		      && memcmp(f.first, clear, sizeof clear) == 0,
+		      "Veiled's bytes unveiled with the mask");
+		xtce_dyn_deframer_free(d);
+	}
+	memset(&f, 0, sizeof f);
+	if (ok(xtce_dyn_stream(m, "/Demo/Unveiled", &d, NULL, 0, NULL), m,
+	       "Unveiled")) {
+		xtce_dyn_deframer_push(d, data, n, keep_frame, &f);
+		check(f.count == 3 && f.first_len == sizeof found
+		      && memcmp(f.first, found, sizeof found) == 0,
+		      "Unveiled's frames found once Turn inverts");
+		xtce_dyn_deframer_free(d);
+	}
+}
+
+/** Gives the first input of a custom algorithm as a byte, the key the
+ * assigned demo's Keyed algorithms are given.
+ *
+ * @param in  The inputs.
+ * @return    The key. */
+static uint8_t key_of(const xtce_dyn_inputs *in)
+{
+	return (uint8_t)number(in, 0);
+}
+
+/** XORs every byte with the key: Unkey and Unseal.
+ *
+ * @param ctx   Unused.
+ * @param in    The inputs: the key first.
+ * @param b     The bytes on the wire.
+ * @param n     How many.
+ * @param out   Where the bytes go.
+ * @param cap   The room there.
+ * @param took  Where how many it took goes.
+ * @param made  Where how many it made goes.
+ * @return      Whether there was room. */
+static bool unkey(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+		  size_t n, uint8_t *out, size_t cap, size_t *took,
+		  size_t *made)
+{
+	size_t i;
+
+	(void)ctx;
+	*took = *made = n;
+	if (n > cap)
+		return true;
+	for (i = 0; i < n; i++)
+		out[i] = b[i] ^ key_of(in);
+	return true;
+}
+
+/** XORs every byte with the key: Key and Seal.
+ *
+ * @param ctx   Unused.
+ * @param in    The inputs: the key first.
+ * @param b     The bytes.
+ * @param n     How many.
+ * @param out   Where the bytes on the wire go.
+ * @param cap   The room there.
+ * @param made  Where how many it made goes.
+ * @return      Whether there was room. */
+static bool key(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+		size_t n, uint8_t *out, size_t cap, size_t *made)
+{
+	size_t took;
+
+	return unkey(ctx, in, b, n, out, cap, &took, made);
+}
+
+/** Takes a byte as the key plus the seconds over the step: Unclock.
+ *
+ * @param ctx   Unused.
+ * @param in    The inputs: the key, and the Constant step.
+ * @param b     The bytes on the wire.
+ * @param n     How many.
+ * @param took  Where how many it took goes.
+ * @param s     Where the seconds go.
+ * @return      Whether there was a byte. */
+static bool unclock(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+		    size_t n, size_t *took, double *s)
+{
+	(void)ctx;
+	if (n < 1)
+		return false;
+	*took = 1;
+	*s = (uint8_t)(b[0] - key_of(in)) * number(in, 1);
+	return true;
+}
+
+/** Writes the seconds over the step, plus the key, as a byte: Clock.
+ *
+ * @param ctx   Unused.
+ * @param in    The inputs: the key, and the Constant step.
+ * @param s     The seconds.
+ * @param out   Where the byte goes.
+ * @param cap   The room there.
+ * @param made  Where how many it made goes.
+ * @return      Always true. */
+static bool clock_(void *ctx, const xtce_dyn_inputs *in, double s,
+		   uint8_t *out, size_t cap, size_t *made)
+{
+	(void)ctx;
+	*made = 1;
+	if (cap >= 1)
+		out[0] = (uint8_t)((unsigned)(s / number(in, 1)) + key_of(in));
+	return true;
+}
+
+/** Sums the bytes covered, the key and the bias: KeySum.
+ *
+ * @param ctx    Unused.
+ * @param in     The inputs: the key, and the Constant bias.
+ * @param data   The packet.
+ * @param len    Its bytes.
+ * @param start  The first bit covered.
+ * @param end    The bit after the last.
+ * @return       The sum. */
+static uint64_t key_sum(void *ctx, const xtce_dyn_inputs *in,
+			const uint8_t *data, size_t len, size_t start,
+			size_t end)
+{
+	uint64_t sum = key_of(in) + (uint64_t)number(in, 1);
+	size_t i;
+
+	(void)ctx;
+	for (i = start / 8; i < end / 8 && i < len; i++)
+		sum += data[i];
+	return sum;
+}
+
+/** Reads the assigned demo mission with the options
+ * tests/mission/demo-assigned.options gives, as the Makefile does.
+ *
+ * @param dir  The directory of the demo missions' files.
+ * @return     The mission, or NULL if it couldn't be read. */
+static xtce_dyn_mission *read_assigned(const char *dir)
+{
+	static char resolve[4096], matched[1024];
+	char path[4096], *line, *next;
+	size_t len, olen;
+	unsigned char *doc, *opts;
+	xtce_bytes_ref docs[1];
+	xtce_dyn_mission *m = NULL;
+
+	snprintf(path, sizeof path, "%s/demo-assigned.options", dir);
+	opts = slurp(path, &olen);
+	snprintf(path, sizeof path, "%s/demo-assigned.xtce", dir);
+	doc = slurp(path, &len);
+	check(opts != NULL && doc != NULL, path);
+	if (opts == NULL || doc == NULL) {
+		free(opts);
+		free(doc);
+		return NULL;
+	}
+	resolve[0] = matched[0] = 0;
+	for (line = (char *)opts; *line; line = next) {
+		char *buf, *value = strchr(line, ' ');
+
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		else
+			next = line + strlen(line);
+		if (!value)
+			continue;
+		*value++ = 0;
+		buf = strcmp(line, "--resolve-open") == 0 ? resolve
+		      : strcmp(line, "--match-implementation") == 0 ? matched
+		      : NULL;
+		check(buf != NULL, line);
+		if (!buf)
+			continue;
+		if (*buf)
+			strcat(buf, ",");
+		strcat(buf, value);
+	}
+	docs[0] = XTCE_REF(doc, len);
+	ok(xtce_dyn_mission_read_match(docs, 1, resolve, matched, 0, NULL,
+				       &m, NULL), NULL, "demo-assigned");
+	free(opts);
+	free(doc);
+	return m;
+}
+
+/** Sets the value of a parameter in a store.
+ *
+ * @param m      The mission.
+ * @param store  The store.
+ * @param name   The parameter's name.
+ * @param d      The value. */
+static void set_param(xtce_dyn_mission *m, xtce_dyn_store *store,
+		      const char *name, xtce_dyn_datum d)
+{
+	xtce_dyn_slot slot;
+
+	if (ok(xtce_dyn_parameter(m, xtce_dyn_top(m), name, &slot, NULL, 0,
+				  NULL), m, name))
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, name);
+}
+
+/** Checks that transforms and a checksum are given their inputs: Keyed's
+ * KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s is
+ * 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the sum of 10 11
+ * 12 13 15, 5B, plus the key and the bias 3: 6E.  SetSealed's SealData
+ * A0 0B is XORed with SealKey 0F on the wire: AF 04.
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_given(const char *dir)
+{
+	static const uint8_t blob[] = {1, 2}, sealed[] = {0xa0, 0x0b};
+	static const uint8_t want[] = {0x10, 0x11, 0x12, 0x13, 0x15, 0x6e};
+	static const uint8_t bad[] = {0x10, 0x11, 0x12, 0x13, 0x15, 0x6f};
+	static const uint8_t cmd_want[] = {0x0f, 0xaf, 0x04};
+	xtce_dyn_mission *m = read_assigned(dir);
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node keyed, cmd, got;
+	xtce_dyn_slot slot;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+
+	if (!m)
+		return;
+	ok(xtce_dyn_set_binary_from_in(m, "Unkey", unkey, NULL, NULL,
+				       NULL, 0, NULL), m, "Unkey");
+	ok(xtce_dyn_set_binary_to_in(m, "Key", key, NULL, NULL,
+				     NULL, 0, NULL), m, "Key");
+	ok(xtce_dyn_set_binary_from_in(m, "Unseal", unkey, NULL, NULL,
+				       NULL, 0, NULL), m, "Unseal");
+	ok(xtce_dyn_set_binary_to_in(m, "Seal", key, NULL, NULL,
+				     NULL, 0, NULL), m, "Seal");
+	ok(xtce_dyn_set_time_from_in(m, "Unclock", unclock, NULL, NULL,
+				     NULL, 0, NULL), m, "Unclock");
+	ok(xtce_dyn_set_time_to_in(m, "Clock", clock_, NULL, NULL,
+				   NULL, 0, NULL), m, "Clock");
+	ok(xtce_dyn_set_checksum_in(m, "KeySum", key_sum, NULL, NULL,
+				    NULL, 0, NULL), m, "KeySum");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Asg/Keyed", &keyed,
+			      NULL, 0, NULL), m, "Keyed");
+	set_param(m, store, "/Asg/KeyK", xtce_dyn_int_datum(0x10));
+	set_param(m, store, "/Asg/KeyB", xtce_dyn_bytes_datum(
+			  XTCE_DYN_KIND_BINARY, blob, sizeof blob));
+	set_param(m, store, "/Asg/KeyT", xtce_dyn_time_datum(6.0));
+	set_param(m, store, "/Asg/KeyC", xtce_dyn_int_datum(5));
+	check(ok(xtce_dyn_pack(m, keyed, store, &out), m, "pack Keyed")
+	      && out.len == sizeof want
+	      && memcmp(out.ptr, want, sizeof want) == 0,
+	      "Keyed packed with its inputs");
+	ok(xtce_dyn_unpack(m, keyed, want, sizeof want, scratch, &got), m,
+	   "unpack Keyed");
+	ok(xtce_dyn_commit(store, scratch), m, "commit");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Asg/KeyT", &slot, NULL,
+			      0, NULL), m, "KeyT");
+	{
+		bool has = false;
+
+		check(ok(xtce_dyn_store_get(m, store, slot, &d, &has), m,
+			 "get KeyT")
+		      && has && d.f == 6.0, "KeyT unpacked with its inputs");
+	}
+	r = xtce_dyn_unpack(m, keyed, bad, sizeof bad, scratch, &got);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.packet == XTCE_PK_BAD_CHECKSUM, "KeyS 6F is refused");
+	xtce_dyn_store_free(store);
+	store = NULL;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Asg/SetSealed", &cmd,
+				 NULL, 0, NULL), m, "SetSealed");
+	if (ok(xtce_dyn_entry(m, cmd, "SealKey", &slot, NULL, 0, NULL), m,
+	       "SealKey")) {
+		d = xtce_dyn_int_datum(0x0f);
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "SealKey");
+	}
+	if (ok(xtce_dyn_entry(m, cmd, "SealData", &slot, NULL, 0, NULL), m,
+	       "SealData")) {
+		d = xtce_dyn_bytes_datum(XTCE_DYN_KIND_BINARY, sealed,
+					 sizeof sealed);
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "SealData");
+	}
+	check(ok(xtce_dyn_pack(m, cmd, store, &out), m, "pack SetSealed")
+	      && out.len == sizeof cmd_want
+	      && memcmp(out.ptr, cmd_want, sizeof cmd_want) == 0,
+	      "SetSealed packed with its argument input");
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
 }
 
 /** Checks lookups, values, alarms and a stream.
@@ -2511,6 +2898,8 @@ int main(int argc, char **argv)
 	run_vectors(m, argv[1]);
 	run_values(m);
 	run_copies(m);
+	run_constants(m);
+	run_given(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

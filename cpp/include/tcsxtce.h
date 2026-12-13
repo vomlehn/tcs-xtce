@@ -885,6 +885,21 @@ typedef bool (*xtce_pk_time_from_fn)(const uint8_t* in, size_t n,
  * wrote (more than `cap` when they don't fit, having written nothing), or
  * XTCE_PK_NO_TRANSFORM if it can't. */
 typedef size_t (*xtce_pk_time_to_fn)(double s, uint8_t* out, size_t cap);
+/* The forms of the four transforms above given first the `ctx` their
+ * call was given, such as the inputs of their algorithm, which the
+ * functions named *_ctx take. */
+typedef size_t (*xtce_pk_binary_from_ctx_fn)(const void* ctx,
+					     const uint8_t* in, size_t n,
+					     size_t* consumed, uint8_t* out,
+					     size_t cap);
+typedef size_t (*xtce_pk_binary_to_ctx_fn)(const void* ctx,
+					   const uint8_t* in, size_t n,
+					   uint8_t* out, size_t cap);
+typedef bool (*xtce_pk_time_from_ctx_fn)(const void* ctx, const uint8_t* in,
+					 size_t n, size_t* consumed,
+					 double* s);
+typedef size_t (*xtce_pk_time_to_ctx_fn)(const void* ctx, double s,
+					 uint8_t* out, size_t cap);
 /* What a transform returns when it can't. */
 #define XTCE_PK_NO_TRANSFORM ((size_t)-1)
 
@@ -942,6 +957,31 @@ int xtce_pk_read_binary_from(xtce_pk_reader* r, xtce_pk_binary_from_fn fn,
 	xtce_pk_read_binary_from((r), (fn), (has_raw), (raw),           \
 				 XTCE_MUT0((out), (cap)), (f), (len))
 
+/** Reads data that a transform decodes, as xtce_pk_read_binary_from does,
+ * with a transform given `ctx` first.  Called as (r, fn, ctx, has_raw,
+ * raw, out, cap, f, len).
+ *
+ * @param r        The reader.
+ * @param fn       The transform, or NULL when the document gives only the
+ *                 other direction.
+ * @param ctx      What `fn` is given first, such as the inputs of its
+ *                 algorithm; used only during the call.
+ * @param has_raw  Whether `raw` gives the encoded size.
+ * @param raw      The encoded size in bytes when `has_raw`.
+ * @param out      Where the transform puts the bytes it makes.
+ * @param f        The field, for the error.
+ * @param len      Filled in with how many bytes the transform made.
+ * @return         As xtce_pk_read_binary_from. */
+int xtce_pk_read_binary_from_ctx(xtce_pk_reader* r,
+				 xtce_pk_binary_from_ctx_fn fn,
+				 const void* ctx, bool has_raw, size_t raw,
+				 xtce_bytes_mut out, const char* f,
+				 size_t* len);
+#define xtce_pk_read_binary_from_ctx(r, fn, ctx, has_raw, raw, out, cap, f, \
+				     len)                                  \
+	xtce_pk_read_binary_from_ctx((r), (fn), (ctx), (has_raw), (raw),   \
+				     XTCE_MUT0((out), (cap)), (f), (len))
+
 /** Reads a time that a transform decodes, as xtce_pk_read_binary_from
  * reads bytes.
  *
@@ -959,6 +999,23 @@ int xtce_pk_read_binary_from(xtce_pk_reader* r, xtce_pk_binary_from_fn fn,
 int xtce_pk_read_time_from(xtce_pk_reader* r, xtce_pk_time_from_fn fn,
 			   bool has_raw, size_t raw, const char* f,
 			   double* s);
+
+/** Reads a time that a transform decodes, as xtce_pk_read_time_from does,
+ * with a transform given `ctx` first.
+ *
+ * @param r        The reader.
+ * @param fn       The transform, or NULL when the document gives only the
+ *                 other direction.
+ * @param ctx      What `fn` is given first, such as the inputs of its
+ *                 algorithm; used only during the call.
+ * @param has_raw  Whether `raw` gives the encoded size.
+ * @param raw      The encoded size in bytes when `has_raw`.
+ * @param f        The field, for the error.
+ * @param s        Filled in with the time, in seconds.
+ * @return         As xtce_pk_read_time_from. */
+int xtce_pk_read_time_from_ctx(xtce_pk_reader* r, xtce_pk_time_from_ctx_fn fn,
+			       const void* ctx, bool has_raw, size_t raw,
+			       const char* f, double* s);
 
 /** Gives the bytes of the packet read so far, up to the furthest bit read.
  *
@@ -1291,6 +1348,26 @@ int xtce_pk_write_transform(xtce_pk_writer* w, size_t start,
 			    xtce_pk_binary_to_fn fn, bool has_raw, size_t raw,
 			    size_t cap, const char* f);
 
+/** Replaces the bytes written from bit `start` with what a transform
+ * makes of them, as xtce_pk_write_transform does, with a transform given
+ * `ctx` first.
+ *
+ * @param w        The writer.
+ * @param start    The bit the bytes to transform start at.
+ * @param fn       The transform, or NULL when the document gives only the
+ *                 other direction.
+ * @param ctx      What `fn` is given first, such as the inputs of its
+ *                 algorithm; used only during the call.
+ * @param has_raw  Whether `raw` gives the encoded size.
+ * @param raw      How many bytes the transform must make when `has_raw`.
+ * @param cap      The most bytes the transform may make.
+ * @param f        The field, for the error.
+ * @return         As xtce_pk_write_transform. */
+int xtce_pk_write_transform_ctx(xtce_pk_writer* w, size_t start,
+				xtce_pk_binary_to_ctx_fn fn, const void* ctx,
+				bool has_raw, size_t raw, size_t cap,
+				const char* f);
+
 /** Writes what a transform makes of some bytes, as xtce_pk_write_transform
  * does, on a byte boundary; called as (w, fn, data, n, has_raw, raw, cap,
  * f).
@@ -1313,6 +1390,31 @@ int xtce_pk_write_binary_to(xtce_pk_writer* w, xtce_pk_binary_to_fn fn,
 	xtce_pk_write_binary_to((w), (fn), XTCE_REF0((data), (n)),         \
 				(has_raw), (raw), (cap), (f))
 
+/** Writes what a transform makes of some bytes, as xtce_pk_write_binary_to
+ * does, with a transform given `ctx` first; called as (w, fn, ctx, data,
+ * n, has_raw, raw, cap, f).
+ *
+ * @param w        The writer.
+ * @param fn       The transform, or NULL when the document gives only the
+ *                 other direction.
+ * @param ctx      What `fn` is given first, such as the inputs of its
+ *                 algorithm; used only during the call.
+ * @param data     The bytes to transform.
+ * @param has_raw  Whether `raw` gives the encoded size.
+ * @param raw      How many bytes the transform must make when `has_raw`.
+ * @param cap      The most bytes the transform may make.
+ * @param f        The field, for the error.
+ * @return         As xtce_pk_write_binary_to. */
+int xtce_pk_write_binary_to_ctx(xtce_pk_writer* w, xtce_pk_binary_to_ctx_fn fn,
+				const void* ctx, xtce_bytes_ref data,
+				bool has_raw, size_t raw, size_t cap,
+				const char* f);
+#define xtce_pk_write_binary_to_ctx(w, fn, ctx, data, n, has_raw, raw, cap, \
+				    f)                                     \
+	xtce_pk_write_binary_to_ctx((w), (fn), (ctx),                      \
+				    XTCE_REF0((data), (n)), (has_raw),     \
+				    (raw), (cap), (f))
+
 /** Writes what a transform makes of a time, on a byte boundary.
  *
  * @param w        The writer.
@@ -1333,6 +1435,24 @@ int xtce_pk_write_binary_to(xtce_pk_writer* w, xtce_pk_binary_to_fn fn,
 int xtce_pk_write_time_to(xtce_pk_writer* w, xtce_pk_time_to_fn fn, double s,
 			  bool has_raw, size_t raw, size_t cap,
 			  const char* f);
+
+/** Writes what a transform makes of a time, as xtce_pk_write_time_to does,
+ * with a transform given `ctx` first.
+ *
+ * @param w        The writer.
+ * @param fn       The transform, or NULL when the document gives only the
+ *                 other direction.
+ * @param ctx      What `fn` is given first, such as the inputs of its
+ *                 algorithm; used only during the call.
+ * @param s        The time, in seconds.
+ * @param has_raw  Whether `raw` gives the encoded size.
+ * @param raw      How many bytes the transform must make when `has_raw`.
+ * @param cap      The most bytes the transform may make.
+ * @param f        The field, for the error.
+ * @return         As xtce_pk_write_time_to. */
+int xtce_pk_write_time_to_ctx(xtce_pk_writer* w, xtce_pk_time_to_ctx_fn fn,
+			      const void* ctx, double s, bool has_raw,
+			      size_t raw, size_t cap, const char* f);
 
 /** Writes zero bits, overwriting whatever a seek left there.
  *
@@ -1406,6 +1526,11 @@ enum {
  * packet at `data`. */
 typedef uint64_t (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
 					size_t end);
+/* A custom checksum, as xtce_pk_checksum_fn, given first the `ctx` its
+ * call was given, such as the inputs of its algorithm. */
+typedef uint64_t (*xtce_pk_checksum_ctx_fn)(const void* ctx,
+					    const uint8_t* data, size_t start,
+					    size_t end);
 
 /* An XTCE ErrorDetectCorrect algorithm and its parameters. */
 typedef struct xtce_pk_checksum_spec {
@@ -1493,6 +1618,23 @@ int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
 			  size_t start, size_t end, const char* f,
 			  uint64_t* out);
 
+/** Computes a custom checksum given `ctx` of the bits from `start` to
+ * `end` of the packet read, as xtce_pk_read_checksum does one of kind
+ * XTCE_PK_CUSTOM.
+ *
+ * @param r      The reader.
+ * @param fn     The checksum, or NULL when the application hasn't set it.
+ * @param ctx    What `fn` is given first, such as the inputs of its
+ *               algorithm; used only during the call.
+ * @param start  The first bit the checksum covers.
+ * @param end    The bit past the last it covers.
+ * @param f      The checksum field, for the error.
+ * @param out    Filled in with the checksum.
+ * @return       0, or XTCE_PK_NO_ALGORITHM when `fn` is NULL. */
+int xtce_pk_read_checksum_ctx(xtce_pk_reader* r, xtce_pk_checksum_ctx_fn fn,
+			      const void* ctx, size_t start, size_t end,
+			      const char* f, uint64_t* out);
+
 /** Reads back a field of at most 64 bits already written, such as a
  * checksum field xtce_pk_patch_checksum has filled in, for criteria that
  * read it (--resolve-open check-criteria:computed).
@@ -1522,6 +1664,27 @@ int xtce_pk_patch_checksum(xtce_pk_writer* w,
 			   const xtce_pk_checksum_spec* spec, size_t start,
 			   size_t end, size_t at, unsigned bits, bool le,
 			   const char* f);
+
+/** Fills in a checksum field with a custom checksum given `ctx`, as
+ * xtce_pk_patch_checksum does one of kind XTCE_PK_CUSTOM.  The position
+ * is kept.
+ *
+ * @param w      The writer.
+ * @param fn     The checksum, or NULL when the application hasn't set it.
+ * @param ctx    What `fn` is given first, such as the inputs of its
+ *               algorithm; used only during the call.
+ * @param start  The first bit the checksum covers.
+ * @param end    The bit past the last it covers.
+ * @param at     The bit the checksum field starts at.
+ * @param bits   The checksum field's size in bits.
+ * @param le     Whether the checksum field is little endian.
+ * @param f      The checksum field, for the error.
+ * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL, or an error
+ *               from xtce_pk_write_be_or_le. */
+int xtce_pk_patch_checksum_ctx(xtce_pk_writer* w, xtce_pk_checksum_ctx_fn fn,
+			       const void* ctx, size_t start, size_t end,
+			       size_t at, unsigned bits, bool le,
+			       const char* f);
 
 /** Fills in one segment of a checksum field split into segments: its
  * bits of the field's encoding, the low `total` bits of the checksum of
@@ -3609,6 +3772,32 @@ void xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
 			     xtce_pk_frame_fn f, void* ctx);
 #define xtce_pk_frame_sync_push(s, data, len, f, ctx) \
 	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+
+/* An InvertAlgorithm, as the synchronizer's `invert`, given first the
+ * `ctx` its call was given, such as the inputs of its algorithm. */
+typedef uint8_t (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit);
+
+/** Takes the next bytes of a FixedFrameStream, as xtce_pk_frame_sync_push
+ * does, with an InvertAlgorithm given `invert_ctx` in place of the
+ * synchronizer's `invert`; called as (s, data, len, f, ctx, invert,
+ * invert_ctx).
+ *
+ * @param s           The state.
+ * @param data        The bytes.
+ * @param f           Given each frame found.
+ * @param ctx         What to pass `f`.
+ * @param invert      What a bit is once AutoInvert inverts the stream, or
+ *                    NULL to complement it.
+ * @param invert_ctx  What `invert` is given first, such as the inputs of
+ *                    its algorithm; used only during the call. */
+void xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
+				 xtce_pk_frame_fn f, void* ctx,
+				 xtce_pk_invert_ctx_fn invert,
+				 const void* invert_ctx);
+#define xtce_pk_frame_sync_push_ctx(s, data, len, f, ctx, invert,      \
+				    invert_ctx)                        \
+	xtce_pk_frame_sync_push_ctx((s), XTCE_REF0((data), (len)), (f), \
+				    (ctx), (invert), (invert_ctx))
 
 /* The parameters of a VariableFrameStream; see xtce_pk_flag_sync. */
 typedef struct xtce_pk_flag_spec {
@@ -13004,6 +13193,110 @@ typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
  * @return     The bit it stands for. */
 typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
 
+/** A custom checksum, as xtce_dyn_checksum_fn, whose algorithm has
+ * inputs, given them after `ctx`.
+ *
+ * @param ctx     The context.
+ * @param inputs  The inputs, valid during the call.
+ * @param data    The packet.
+ * @param len     Its bytes.
+ * @param start   The first bit covered.
+ * @param end     The bit after the last.
+ * @return        The checksum. */
+typedef uint64_t (*xtce_dyn_checksum_in_fn)(void* ctx,
+					    const xtce_dyn_inputs* inputs,
+					    const uint8_t* data, size_t len,
+					    size_t start, size_t end);
+
+/** A decoding of binary data, as xtce_dyn_binary_from_fn, whose algorithm has
+ * inputs, given them after `ctx`.
+ *
+ * @param ctx     The context.
+ * @param inputs  The inputs, valid during the call.
+ * @param data    The bytes.
+ * @param n       How many.
+ * @param out     Where the result goes.
+ * @param cap     The room there.
+ * @param took    Where the bytes taken go.
+ * @param made    Where the bytes made go, or the room needed if more than
+ *                `cap`.
+ * @return        Whether it could. */
+typedef bool (*xtce_dyn_binary_from_in_fn)(void* ctx,
+					   const xtce_dyn_inputs* inputs,
+					   const uint8_t* data, size_t n,
+					   uint8_t* out, size_t cap,
+					   size_t* took, size_t* made);
+
+/** An encoding of binary data, as xtce_dyn_binary_to_fn, whose algorithm has
+ * inputs, given them after `ctx`.
+ *
+ * @param ctx     The context.
+ * @param inputs  The inputs, valid during the call.
+ * @param data    The bytes.
+ * @param n       How many.
+ * @param out     Where the result goes.
+ * @param cap     The room there.
+ * @param made    Where the bytes made go, or the room needed if more than
+ *                `cap`.
+ * @return        Whether it could. */
+typedef bool (*xtce_dyn_binary_to_in_fn)(void* ctx,
+					 const xtce_dyn_inputs* inputs,
+					 const uint8_t* data, size_t n,
+					 uint8_t* out, size_t cap,
+					 size_t* made);
+
+/** A decoding of a time of a custom encoding, as xtce_dyn_time_from_fn, whose
+ * algorithm has inputs, given them after `ctx`.
+ *
+ * @param ctx      The context.
+ * @param inputs   The inputs, valid during the call.
+ * @param data     The bytes.
+ * @param n        How many.
+ * @param took     Where the bytes taken go.
+ * @param seconds  Where the time goes.
+ * @return         Whether it could. */
+typedef bool (*xtce_dyn_time_from_in_fn)(void* ctx,
+					 const xtce_dyn_inputs* inputs,
+					 const uint8_t* data, size_t n,
+					 size_t* took, double* seconds);
+
+/** An encoding of a time of a custom encoding, as xtce_dyn_time_to_fn, whose
+ * algorithm has inputs, given them after `ctx`.
+ *
+ * @param ctx      The context.
+ * @param inputs   The inputs, valid during the call.
+ * @param seconds  The time.
+ * @param out      Where the result goes.
+ * @param cap      The room there.
+ * @param made     Where the bytes made go, or the room needed if more than
+ *                 `cap`.
+ * @return         Whether it could. */
+typedef bool (*xtce_dyn_time_to_in_fn)(void* ctx, const xtce_dyn_inputs* inputs,
+				       double seconds, uint8_t* out, size_t cap,
+				       size_t* made);
+
+/** A CustomStream's DecodingAlgorithm, as xtce_dyn_stream_decode_fn, whose
+ * algorithm has inputs, given them after `ctx`.
+ *
+ * @param ctx     The context.
+ * @param inputs  The inputs, valid during the call.
+ * @param data    The bytes.
+ * @param n       How many. */
+typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
+					     const xtce_dyn_inputs* inputs,
+					     const uint8_t* data, size_t n);
+
+/** An InvertAlgorithm, as xtce_dyn_bit_invert_fn, whose algorithm has
+ * inputs, given them after `ctx`.
+ *
+ * @param ctx     The context.
+ * @param inputs  The inputs, valid during the call.
+ * @param bit     A bit.
+ * @return        The bit it stands for. */
+typedef uint8_t (*xtce_dyn_bit_invert_in_fn)(void* ctx,
+					     const xtce_dyn_inputs* inputs,
+					     uint8_t bit);
+
 /** Gives how many algorithms the mission's packets need functions for.
  *
  * @param m  The mission.
@@ -14504,6 +14797,163 @@ xtce_dyn_result xtce_dyn_set_bit_invert(xtce_dyn_mission* m, const char* name,
 #define xtce_dyn_set_bit_invert(m, name, f, ctx, free, why, why_cap, why_len) \
 	xtce_dyn_set_bit_invert((m), (name), (f), (ctx), (free),              \
 				XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function of a custom checksum whose InputSet has inputs, which the
+ * function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_checksum_in(xtce_dyn_mission* m, const char* name,
+					 xtce_dyn_checksum_in_fn f, void* ctx,
+					 xtce_dyn_free_fn free,
+					 xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_checksum_in(m, name, f, ctx, free, why, why_cap, why_len) \
+	xtce_dyn_set_checksum_in((m), (name), (f), (ctx), (free),              \
+				 XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function of a binary data's FromBinaryTransformAlgorithm whose
+ * InputSet has inputs, which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_binary_from_in(xtce_dyn_mission* m,
+					    const char* name,
+					    xtce_dyn_binary_from_in_fn f,
+					    void* ctx, xtce_dyn_free_fn free,
+					    xtce_bytes_mut why,
+					    size_t* why_len);
+#define xtce_dyn_set_binary_from_in(m, name, f, ctx, free, why,      \
+				    why_cap, why_len)                \
+	xtce_dyn_set_binary_from_in((m), (name), (f), (ctx), (free), \
+				    XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function of a binary data's ToBinaryTransformAlgorithm whose
+ * InputSet has inputs, which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_binary_to_in(xtce_dyn_mission* m, const char* name,
+					  xtce_dyn_binary_to_in_fn f, void* ctx,
+					  xtce_dyn_free_fn free,
+					  xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_binary_to_in(m, name, f, ctx, free, why,      \
+				  why_cap, why_len)                \
+	xtce_dyn_set_binary_to_in((m), (name), (f), (ctx), (free), \
+				  XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function that decodes a time of a custom encoding whose
+ * InputSet has inputs, which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_time_from_in(xtce_dyn_mission* m, const char* name,
+					  xtce_dyn_time_from_in_fn f, void* ctx,
+					  xtce_dyn_free_fn free,
+					  xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_time_from_in(m, name, f, ctx, free, why,      \
+				  why_cap, why_len)                \
+	xtce_dyn_set_time_from_in((m), (name), (f), (ctx), (free), \
+				  XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function that encodes a time of a custom encoding whose
+ * InputSet has inputs, which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_time_to_in(xtce_dyn_mission* m, const char* name,
+					xtce_dyn_time_to_in_fn f, void* ctx,
+					xtce_dyn_free_fn free,
+					xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_time_to_in(m, name, f, ctx, free, why, why_cap, why_len) \
+	xtce_dyn_set_time_to_in((m), (name), (f), (ctx), (free),              \
+				XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function of a CustomStream's DecodingAlgorithm whose InputSet has
+ * inputs, which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_stream_decode_in(xtce_dyn_mission* m,
+					      const char* name,
+					      xtce_dyn_stream_decode_in_fn f,
+					      void* ctx, xtce_dyn_free_fn free,
+					      xtce_bytes_mut why,
+					      size_t* why_len);
+#define xtce_dyn_set_stream_decode_in(m, name, f, ctx, free, why,      \
+				      why_cap, why_len)                \
+	xtce_dyn_set_stream_decode_in((m), (name), (f), (ctx), (free), \
+				      XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Sets the function of a stream's InvertAlgorithm whose InputSet has inputs,
+ * which the function is given.
+ *
+ * @param m        The mission.
+ * @param name     The algorithm's name.
+ * @param f        The function.
+ * @param ctx      What `f` is given first.
+ * @param free     What frees `ctx`, or NULL.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the algorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_set_bit_invert_in(xtce_dyn_mission* m,
+					   const char* name,
+					   xtce_dyn_bit_invert_in_fn f,
+					   void* ctx, xtce_dyn_free_fn free,
+					   xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_set_bit_invert_in(m, name, f, ctx, free, why,      \
+				   why_cap, why_len)                \
+	xtce_dyn_set_bit_invert_in((m), (name), (f), (ctx), (free), \
+				   XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives bytes a CustomStream's DecodingAlgorithm decodes: called by the
  * function given to xtce_dyn_set_stream_decode, before it returns and on
@@ -16445,6 +16895,121 @@ public:
 				    xtce_dyn_free_fn free = nullptr) {
 		return said([&](char* w, std::size_t c, std::size_t* l) {
 			return xtce_dyn_set_bit_invert(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function of a custom checksum whose InputSet has
+	 * inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_checksum(const char* name, xtce_dyn_checksum_in_fn f,
+			void* ctx = nullptr, xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_checksum_in(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function of a binary data's FromBinaryTransformAlgorithm
+	 * whose InputSet has inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_binary_from(const char* name,
+			xtce_dyn_binary_from_in_fn f, void* ctx = nullptr,
+			xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_binary_from_in(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function of a binary data's ToBinaryTransformAlgorithm
+	 * whose InputSet has inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_binary_to(const char* name, xtce_dyn_binary_to_in_fn f,
+			void* ctx = nullptr, xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_binary_to_in(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function that decodes a time of a custom encoding whose
+	 * InputSet has inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_time_from(const char* name, xtce_dyn_time_from_in_fn f,
+			void* ctx = nullptr, xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_time_from_in(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function that encodes a time of a custom encoding whose
+	 * InputSet has inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_time_to(const char* name, xtce_dyn_time_to_in_fn f,
+			void* ctx = nullptr, xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_time_to_in(get(), name, f, ctx,
+				free, w, c, l);
+		});
+	}
+
+	/** Sets the function of a CustomStream's DecodingAlgorithm whose
+	 * InputSet has inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_stream_decode(const char* name,
+			xtce_dyn_stream_decode_in_fn f, void* ctx = nullptr,
+			xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_stream_decode_in(get(), name, f,
+				ctx, free, w, c, l);
+		});
+	}
+
+	/** Sets the function of a stream's InvertAlgorithm whose InputSet has
+	 * inputs, which the function is given.
+	 *
+	 * @param name  The algorithm's name.
+	 * @param f     The function.
+	 * @param ctx   What `f` is given first.
+	 * @param free  What frees `ctx`, or nullptr.
+	 * @return      Nothing, or why it couldn't be set. */
+	Result<void> set_bit_invert(const char* name,
+			xtce_dyn_bit_invert_in_fn f, void* ctx = nullptr,
+			xtce_dyn_free_fn free = nullptr) {
+		return said([&](char* w, std::size_t c, std::size_t* l) {
+			return xtce_dyn_set_bit_invert_in(get(), name, f, ctx,
 				free, w, c, l);
 		});
 	}

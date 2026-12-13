@@ -161,6 +161,38 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
+/// Names the inputs of a custom algorithm for the generated code: each
+/// its name in snake case, numbered where that is another's.
+///
+/// # Arguments
+///
+/// * `shape` - The inputs, in order; each one's `ident` is set.
+pub fn name_inputs(shape: &mut [HookInput]) {
+    // C's struct also has `has_<x>` and `<x>_len` fields, and its caller
+    // `in` and `out`: no input's names may be another's.
+    let mut used: HashSet<String> =
+        ["in", "out"].iter().map(|s| s.to_string()).collect();
+    for i in shape {
+        let base = snake(&i.name);
+        let mut n = 1;
+        let ident = loop {
+            let x = if n == 1 {
+                base.clone()
+            } else {
+                format!("{base}{n}")
+            };
+            let all = [format!("has_{x}"), format!("{x}_len"), x];
+            if all.iter().all(|y| !used.contains(y)) {
+                let [h, l, x] = all;
+                used.extend([h, l, x.clone()]);
+                break x;
+            }
+            n += 1;
+        };
+        i.ident = ident;
+    }
+}
+
 /// Refuses criteria or an input on a value not decoded before them, which
 /// the packet doesn't hold.
 ///
@@ -3706,29 +3738,7 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<()> {
         if self.shaped.insert(hook) {
-            // C's struct also has `has_<x>` and `<x>_len` fields, and its
-            // caller `in` and `out`: no input's names may be another's.
-            let mut used: HashSet<String> =
-                ["in", "out"].iter().map(|s| s.to_string()).collect();
-            for i in &mut shape {
-                let base = snake(&i.name);
-                let mut n = 1;
-                let ident = loop {
-                    let x = if n == 1 {
-                        base.clone()
-                    } else {
-                        format!("{base}{n}")
-                    };
-                    let all = [format!("has_{x}"), format!("{x}_len"), x];
-                    if all.iter().all(|y| !used.contains(y)) {
-                        let [h, l, x] = all;
-                        used.extend([h, l, x.clone()]);
-                        break x;
-                    }
-                    n += 1;
-                };
-                i.ident = ident;
-            }
+            name_inputs(&mut shape);
             hook.get_mut(&mut self.recs).inputs = shape;
             return Ok(());
         }
@@ -3754,5 +3764,78 @@ impl Compiler<'_> {
             a.optional |= b.optional;
         }
         Ok(())
+    }
+    /// Binds the inputs of one use of an algorithm whose function is given
+    /// bytes, such as a checksum's or a transform's, to values the packet
+    /// holds when the function is called, and notes them in its hook as
+    /// [`Compiler::hook_inputs`] does. Every use is noted, those without
+    /// inputs too, so that one algorithm can't be given inputs in one
+    /// place and none in another.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook`    - The algorithm's hook.
+    /// * `inputs`  - The XTCE algorithm's inputs, from its InputSet.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before the function is called.
+    /// * `where_`  - What uses it, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its
+    ///               name; `None` elsewhere.
+    /// * `runs`    - When the function is called, for error messages,
+    ///               such as `its FromBinaryTransformAlgorithm Unzip runs
+    ///               as Blob is decoded`.
+    ///
+    /// # Returns
+    ///
+    /// The inputs, in order.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if an input isn't decoded before the function is
+    /// called, is a checksum field, which encoding computes only once the
+    /// packet is written, or is refused as [`Compiler::hook_inputs`]
+    /// refuses it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bytes_hook_inputs(
+        &mut self,
+        hook: Shared<Hook>,
+        inputs: &[InputRef<'_>],
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        runs: &str,
+    ) -> Result<Vec<Input>> {
+        for ch in inputs {
+            let Some(r) = input_xref(ch) else {
+                continue;
+            };
+            let (found, pkey, _) =
+                self.ref_local(&r, path, scope, where_, arg_key)?;
+            let Some(local) = found else {
+                let when = if !r.arg && self.ahead.contains(&pkey) {
+                    "which the packet decodes after that"
+                } else {
+                    "which the packet doesn't hold before then"
+                };
+                return unsupported(format!(
+                    "{where_}: {runs}, and its input {pkey} is a value \
+                     {when}; XTCE doesn't say what value such an input has, \
+                     so tcs-xtce doesn't pass it (see Limitations in the \
+                     manual): give an input decoded before the algorithm \
+                     runs, or a Constant"
+                ));
+            };
+            if local.get(&self.recs).computed() {
+                return unsupported(format!(
+                    "{where_}: {runs}, and its input {pkey} is a checksum \
+                     field, whose value encoding computes only once the \
+                     packet is written, after the algorithm has run (see \
+                     Limitations in the manual): give an input that isn't \
+                     a checksum field"
+                ));
+            }
+        }
+        self.hook_inputs(hook, inputs, path, scope, where_, arg_key, None)
     }
 }

@@ -58,6 +58,10 @@ pub type xtce_pk_frame_fn =
 /// stream.
 pub type xtce_pk_invert_fn = Option<extern "C" fn(u8) -> u8>;
 
+/// An InvertAlgorithm, as `xtce_pk_invert_fn`, given first the `ctx` its
+/// call was given, such as the algorithm's inputs.
+pub type xtce_pk_invert_ctx_fn = Option<extern "C" fn(*const c_void, u8) -> u8>;
+
 /// Makes a Rust callback of a C frame callback.
 ///
 /// # Arguments
@@ -242,15 +246,32 @@ impl<'a> xtce_pk_frame_sync<'a> {
     ///
     /// * `op` - What to do with the Rust synchronizer.
     fn with(&mut self, op: impl FnOnce(&mut Frames<'_, '_>)) {
+        let invert = inverter(self.invert);
+        self.with_invert(invert.as_ref().map(|i| i as Invert<'_>), op);
+    }
+
+    /// Runs a function of the Rust synchronizer on this one, as
+    /// [`xtce_pk_frame_sync::with`] does, with an InvertAlgorithm in
+    /// place of `invert`.
+    ///
+    /// # Arguments
+    ///
+    /// * `invert` - What a bit is once AutoInvert inverts the stream, or
+    ///              `None` to complement it.
+    /// * `op`     - What to do with the Rust synchronizer.
+    fn with_invert(
+        &mut self,
+        invert: Option<Invert<'_>>,
+        op: impl FnOnce(&mut Frames<'_, '_>),
+    ) {
         let spec = self.rust_spec();
         let mut st = self.rust_state();
-        let invert = inverter(self.invert);
         op(&mut Frames {
             spec: &spec,
             st: &mut st,
             bits: &mut self.bits,
             frame: &mut self.frame,
-            invert: invert.as_ref().map(|i| i as Invert<'_>),
+            invert,
         });
         self.keep(&st);
     }
@@ -415,6 +436,34 @@ pub fn xtce_pk_frame_sync_push<'a>(
     ctx: *mut c_void,
 ) {
     s.with(|r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+}
+
+/// Takes the next bytes of a FixedFrameStream, as
+/// `xtce_pk_frame_sync_push` does, with an InvertAlgorithm given
+/// `invert_ctx` in place of the synchronizer's `invert`.
+///
+/// # Arguments
+///
+/// * `s`          - The state.
+/// * `data`       - The bytes.
+/// * `f`          - Given each frame found.
+/// * `ctx`        - What to pass `f`.
+/// * `invert`     - What a bit is once AutoInvert inverts the stream, or
+///                  NULL to complement it.
+/// * `invert_ctx` - What `invert` is given first, such as the inputs of
+///                  its algorithm; used only during the call.
+#[ffi_export]
+pub fn xtce_pk_frame_sync_push_ctx<'a>(
+    s: &'a mut xtce_pk_frame_sync<'a>,
+    data: c_slice::Ref<'_, u8>,
+    f: xtce_pk_frame_fn,
+    ctx: *mut c_void,
+    invert: xtce_pk_invert_ctx_fn,
+    invert_ctx: *const c_void,
+) {
+    let inv = invert.map(|g| move |b| g(invert_ctx, b));
+    let inv = inv.as_ref().map(|i| i as Invert<'_>);
+    s.with_invert(inv, |r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
 }
 
 /// The parameters of a VariableFrameStream, as generated code lays them

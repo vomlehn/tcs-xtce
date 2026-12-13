@@ -1075,3 +1075,163 @@ fn an_alarm_reads_a_checksum_field_as_received() {
     assert_eq!(valid(&[7, 7, 4, 0]), Some(true));
     assert_eq!(valid(&[8, 8, 4, 0]), Some(false));
 }
+
+/// XORs every byte with the key, its input, as `Unkey` does.
+///
+/// # Arguments
+///
+/// * `i`   - The inputs: the key, KeyK.
+/// * `b`   - The bytes on the wire.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// How many bytes it took and how many it made.
+fn unkey(
+    i: &hooks::UnkeyInputs,
+    b: &[u8],
+    out: &mut [u8],
+) -> Option<(usize, usize)> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ i.key;
+    }
+    Some((b.len(), b.len()))
+}
+
+/// XORs every byte with the key, its input, as `Key` does.
+///
+/// # Arguments
+///
+/// * `i`   - The inputs: the key, KeyK.
+/// * `b`   - The bytes before the transform.
+/// * `out` - Where the bytes on the wire go.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn key(i: &hooks::KeyInputs, b: &[u8], out: &mut [u8]) -> Option<usize> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ i.key;
+    }
+    Some(b.len())
+}
+
+/// Takes a byte as the key plus the seconds over the step, as `Unclock`
+/// does.
+///
+/// # Arguments
+///
+/// * `i` - The inputs: the key, KeyK, and the Constant step.
+/// * `b` - The bytes on the wire.
+///
+/// # Returns
+///
+/// How many bytes it took, and the seconds.
+fn unclock(i: &hooks::UnclockInputs<'_>, b: &[u8]) -> Option<(usize, f64)> {
+    let step: f64 = i.step.parse().ok()?;
+    Some((1, f64::from(b.first()?.wrapping_sub(i.key)) * step))
+}
+
+/// Writes the seconds over the step, plus the key, as a byte, as `Clock`
+/// does.
+///
+/// # Arguments
+///
+/// * `i`   - The inputs: the key, KeyK, and the Constant step.
+/// * `s`   - The seconds.
+/// * `out` - Where the byte goes.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn clock(i: &hooks::ClockInputs<'_>, s: f64, out: &mut [u8]) -> Option<usize> {
+    let step: f64 = i.step.parse().ok()?;
+    *out.first_mut()? = ((s / step) as u8).wrapping_add(i.key);
+    Some(1)
+}
+
+/// Sums the bytes covered, the key and the bias, as `KeySum` does.
+///
+/// # Arguments
+///
+/// * `i`     - The inputs: the key, KeyK, and the Constant bias.
+/// * `d`     - The packet's bytes.
+/// * `start` - The first bit covered.
+/// * `end`   - The bit after the last.
+///
+/// # Returns
+///
+/// The sum.
+fn key_sum(
+    i: &hooks::KeySumInputs<'_>,
+    d: &[u8],
+    start: usize,
+    end: usize,
+) -> u64 {
+    let bias: u64 = i.bias.parse().unwrap_or(0);
+    let bytes: u64 = d[start / 8..end / 8].iter().map(|&b| u64::from(b)).sum();
+    bytes + u64::from(i.key) + bias
+}
+
+/// Sets the functions of Keyed's algorithms, which are given inputs.
+fn keyed_hooks() {
+    hooks::UNKEY.set(unkey).ok();
+    hooks::KEY.set(key).ok();
+    hooks::UNCLOCK.set(unclock).ok();
+    hooks::CLOCK.set(clock).ok();
+    hooks::KEY_SUM.set(key_sum).ok();
+}
+
+#[test]
+fn transforms_and_a_checksum_are_given_their_inputs() {
+    // KeyK 0x10 is the key: KeyB 01 02 is 11 12 on the wire, KeyT 6 s is
+    // 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the sum of
+    // 10 11 12 13 15, 5B, plus the key and the bias 3: 6E. Before, the
+    // InputSets were refused.
+    keyed_hooks();
+    let p = Keyed {
+        key_k: 0x10,
+        key_b: vec![1, 2],
+        key_t: 6.0,
+        key_c: 5,
+    };
+    let bytes = [0x10, 0x11, 0x12, 0x13, 0x15, 0x6E];
+    assert_eq!(p.to_bytes().unwrap(), bytes);
+    assert_eq!(Keyed::decode(&bytes).unwrap(), p);
+    assert!(matches!(
+        Keyed::decode(&[0x10, 0x11, 0x12, 0x13, 0x15, 0x6F]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // Key 0x20: 21 22, 23, 25, and 20 + 21 + 22 + 23 + 25 + 20 + 3, CE.
+    let q = Keyed { key_k: 0x20, ..p };
+    let bytes = [0x20, 0x21, 0x22, 0x23, 0x25, 0xCE];
+    assert_eq!(q.to_bytes().unwrap(), bytes);
+    assert_eq!(Keyed::decode(&bytes).unwrap(), q);
+}
+
+#[test]
+fn an_argument_transform_is_given_an_argument() {
+    // SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
+    hooks::UNSEAL
+        .set(|i, b, out| {
+            for (o, &x) in out.iter_mut().zip(b) {
+                *o = x ^ i.seal_key;
+            }
+            Some((b.len(), b.len()))
+        })
+        .ok();
+    hooks::SEAL
+        .set(|i, b, out| {
+            for (o, &x) in out.iter_mut().zip(b) {
+                *o = x ^ i.seal_key;
+            }
+            Some(b.len())
+        })
+        .ok();
+    let p = SetSealed {
+        seal_key: 0x0F,
+        seal_data: vec![0xA0, 0x0B],
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0x0F, 0xAF, 0x04]);
+    assert_eq!(SetSealed::decode(&[0x0F, 0xAF, 0x04]).unwrap(), p);
+}

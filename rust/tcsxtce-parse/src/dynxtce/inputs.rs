@@ -22,8 +22,9 @@ pub struct Inputs<'a> {
     names: &'a [HookInput],
     /// This use's inputs, in the same order.
     inputs: &'a [Input],
-    /// The values of the packet, which the inputs read.
-    vals: &'a dyn Look,
+    /// The values of the packet, which the inputs read; `None` for a
+    /// stream's algorithm, whose inputs are all Constants.
+    vals: Option<&'a dyn Look>,
 }
 
 impl std::fmt::Debug for Inputs<'_> {
@@ -56,7 +57,29 @@ impl<'a> Inputs<'a> {
         Inputs {
             names,
             inputs,
-            vals,
+            vals: Some(vals),
+        }
+    }
+
+    /// Makes the inputs of one call of a stream's algorithm, which are
+    /// all Constants.
+    ///
+    /// # Arguments
+    ///
+    /// * `names`  - The algorithm's inputs, as the stream names them.
+    /// * `inputs` - The Constants, in the same order.
+    ///
+    /// # Returns
+    ///
+    /// The inputs.
+    pub(crate) fn constants(
+        names: &'a [HookInput],
+        inputs: &'a [Input],
+    ) -> Self {
+        Inputs {
+            names,
+            inputs,
+            vals: None,
         }
     }
 
@@ -167,14 +190,15 @@ impl<'a> Inputs<'a> {
                 held: Held::Text(text),
             }),
             Input::Value(l, path, vt, raw) => {
-                let l: &'a Local = l.get(self.vals.recs());
+                let vals = self.vals?;
+                let l: &'a Local = l.get(vals.recs());
                 let (v, t) = match raw {
                     Some(RawInput::Kept) => {
-                        let v = self.vals.raw(l.id)?;
+                        let v = vals.raw(l.id)?;
                         compared(v, l.vt(), vt, true, path).ok()?
                     }
                     _ => {
-                        let v = self.vals.val(l.id)?;
+                        let v = vals.val(l.id)?;
                         reach(v, l.vt(), path).ok()?
                     }
                 };

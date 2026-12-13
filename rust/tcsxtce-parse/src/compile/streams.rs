@@ -8,7 +8,8 @@ use num_bigint::BigInt;
 use super::{qname, unqname, AlgorithmDef, Compiler};
 use crate::dump::Mut;
 use crate::model::{
-    invalid, stream_chain, stream_loop, unsupported, Error, Key, Result, Stream,
+    invalid, stream_chain, stream_loop, unsupported, Error, HookInput, Key,
+    Result, Stream,
 };
 
 /// What a stream refers to, which `link_streams` resolves once every
@@ -116,8 +117,8 @@ impl Compiler<'_> {
                     alg.name
                 ));
             }
-            super::refuse_hook_inputs(
-                super::has_inputs(alg.input_set.as_ref()),
+            let (decoder_inputs, decoder_values) = stream_inputs(
+                alg.input_set.as_ref(),
                 "DecodingAlgorithm",
                 &alg.name,
                 &where_,
@@ -136,6 +137,8 @@ impl Compiler<'_> {
                 inverted,
                 custom: true,
                 decoder,
+                decoder_inputs,
+                decoder_values,
                 ..stream_defaults()
             };
             let refs = StreamRefs {
@@ -243,8 +246,8 @@ impl Compiler<'_> {
                      doesn't invert"
                 ));
             }
-            super::refuse_hook_inputs(
-                super::has_inputs(alg.input_set.as_ref()),
+            (out.inverter_inputs, out.inverter_values) = stream_inputs(
+                alg.input_set.as_ref(),
                 "InvertAlgorithm",
                 &alg.name,
                 &where_,
@@ -530,4 +533,54 @@ pub fn stream_defaults() -> Stream {
         flag_ones: true,
         ..Stream::default()
     }
+}
+
+/// Takes the inputs of a stream's algorithm: its Constants, which its
+/// function is given. A stream is decoded outside any packet, so it has
+/// no parameter's value to give.
+///
+/// # Arguments
+///
+/// * `set`     - The algorithm's InputSet, if it has one.
+/// * `element` - The algorithm's element, such as `InvertAlgorithm`.
+/// * `name`    - The algorithm's name.
+/// * `where_`  - What the stream is, for error messages.
+///
+/// # Returns
+///
+/// Each Constant as its function is given it, and its text, in order.
+///
+/// # Errors
+///
+/// Unsupported, for an InputParameterInstanceRef.
+fn stream_inputs(
+    set: Option<&x::InputSetType>,
+    element: &str,
+    name: &str,
+    where_: &str,
+) -> Result<(Vec<HookInput>, Vec<String>)> {
+    let (mut shape, mut values) = (Vec::new(), Vec::new());
+    for ch in set.iter().flat_map(|s| s.items.iter()) {
+        match ch {
+            x::InputSetChoice::Constant(c) => {
+                shape.push(HookInput {
+                    name: c.constant_name.clone(),
+                    ..HookInput::default()
+                });
+                values.push(c.value.clone());
+            }
+            x::InputSetChoice::InputParameterInstanceRef(p) => {
+                return unsupported(format!(
+                    "{where_}: its {element} {name} has input {}, a \
+                     parameter's value, but a stream is decoded outside \
+                     any packet, where tcs-xtce has no value of a parameter \
+                     to give it (see Limitations in the manual): give the \
+                     algorithm Constants only",
+                    p.parameter_ref
+                ));
+            }
+        }
+    }
+    super::criteria::name_inputs(&mut shape);
+    Ok((shape, values))
 }

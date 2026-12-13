@@ -237,17 +237,30 @@ def nested(rng) -> list:
     return scramble(clear_frames(rng, hdlc(rng)))
 
 
+def veil(bits: list) -> list:
+    """``bits`` as the Veiled stream sends them: each byte XOR 0x0F."""
+    bits = bits + [0] * (-len(bits) % 8)
+    return [b ^ ((0x0F >> (7 - i % 8)) & 1) for i, b in enumerate(bits)]
+
+
+def unveiled(rng) -> list:
+    payload = [rng.randrange(2) for _ in range(32 * rng.randrange(1, 12))]
+    return veil(clear_frames(rng, payload))
+
+
 def main() -> None:
     """Prints the bits of COUNT random streams, seeded with SEED, in hex
     pieces of random length.
     """
     rng = random.Random(int(sys.argv[1]))
     for _ in range(int(sys.argv[2])):
-        name = rng.choice(["downlink", "uplink", "deep", "beacon", "relay",
-                           "scrambled", "clear", "nested"])
+        name = rng.choice(
+            ["downlink", "uplink", "deep", "beacon", "relay", "scrambled",
+             "clear", "nested", "veiled", "unveiled"])
         bits = {"downlink": downlink, "uplink": uplink, "deep": deep,
                 "beacon": beacon, "relay": relay, "scrambled": scrambled,
-                "clear": clear, "nested": nested}[name](rng)
+                "clear": clear, "nested": nested, "veiled": scrambled,
+                "unveiled": unveiled}[name](rng)
         hexes = to_hex(bits)
         at = 0
         while at < len(hexes):

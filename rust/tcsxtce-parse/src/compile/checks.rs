@@ -15,7 +15,7 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, walk_copies, Check, CheckPart, Encoding,
+    invalid, unsupported, walk, walk_copies, Check, CheckPart, Encoding, Input,
     IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
     Transform, VType,
 };
@@ -123,6 +123,10 @@ impl<'a> Compiler<'a> {
     ///                 the packet.
     /// * `container` - The name of the container it belongs to.
     /// * `where_`    - What it is in, for error messages.
+    /// * `ends`      - Whether it is checked when the packet ends, where
+    ///                 [`Compiler::check_inputs`] binds a custom
+    ///                 checksum's inputs; one checked where a container
+    ///                 ends can't have any.
     ///
     /// # Returns
     ///
@@ -132,7 +136,8 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if its field isn't in the scope, isn't a plain
     /// unsigned integer, is split into segments or is already computed,
-    /// or a CRC isn't 1 to 64 bits.
+    /// a CRC isn't 1 to 64 bits, or a custom checksum checked where a
+    /// container ends has inputs.
     #[allow(clippy::too_many_arguments)]
     pub fn check(
         &mut self,
@@ -144,6 +149,7 @@ impl<'a> Compiler<'a> {
         end: Option<i64>,
         container: &str,
         where_: &str,
+        ends: bool,
     ) -> Result<Shared<Check>> {
         use x::ErrorDetectCorrectChoice as E;
         let (pref, bits_from, reference) = match v {
@@ -268,13 +274,20 @@ impl<'a> Compiler<'a> {
                         .input_algorithm
                         .as_ref()
                         .and_then(|a| a.external_algorithm_set.as_ref());
-                    if let Some(a) = &c.input_algorithm {
-                        super::refuse_hook_inputs(
-                            super::has_inputs(a.input_set.as_ref()),
-                            "InputAlgorithm",
-                            &a.name,
-                            where_,
-                        )?;
+                    let given = c.input_algorithm.as_ref().is_some_and(|a| {
+                        super::has_inputs(a.input_set.as_ref())
+                    });
+                    if given && !ends {
+                        return unsupported(format!(
+                            "{where_}: the InputAlgorithm {n} of its Checksum \
+                             has an InputSet, and the check is made where its \
+                             container ends (a container with an \
+                             IncludeCondition, a repeated one, or one with \
+                             transform algorithms), where tcs-xtce doesn't \
+                             pass a checksum its inputs (see Limitations in \
+                             the manual): remove the InputSet, or check a \
+                             container that is always there once"
+                        ));
                     }
                     let q = self.algorithm(AlgorithmDef {
                         kind: "checksum",
@@ -284,7 +297,20 @@ impl<'a> Compiler<'a> {
                         external,
                         where_,
                     })?;
-                    Spec::Custom(self.hook("checksum", &q, 0))
+                    let hook = self.hook("checksum", &q, 0);
+                    if !ends {
+                        // Noted with no inputs, which every use must have.
+                        self.bytes_hook_inputs(
+                            hook,
+                            &[],
+                            path,
+                            scope,
+                            where_,
+                            None,
+                            "",
+                        )?;
+                    }
+                    Spec::Custom(hook)
                 } else {
                     let (head, digits) = ["sum", "fletcher"]
                         .iter()
@@ -350,6 +376,7 @@ impl<'a> Compiler<'a> {
                 late: None,
                 verified: false,
                 parts: Vec::new(),
+                inputs: Vec::new(),
             },
         ))
     }
@@ -604,6 +631,8 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Vec<Shared<Check>>> {
         let mut out = Vec::new();
+        // Each check, with its algorithm and where it is written.
+        let mut defs = Vec::new();
         let chain = node.chain(&self.recs);
         for (k, n) in chain.iter().enumerate() {
             let edc = self.node_edc.get(&n.index()).cloned().flatten();
@@ -623,9 +652,11 @@ impl<'a> Compiler<'a> {
                 .collect();
             let key = n.get(&self.recs).key.clone();
             for (name, v) in edc_items(sc) {
-                out.push(
-                    self.check(name, v, &path, &below, 0, None, &key, where_)?,
-                );
+                let c = self.check(
+                    name, v, &path, &below, 0, None, &key, where_, true,
+                )?;
+                defs.push((c, v, path.clone()));
+                out.push(c);
             }
         }
         for n in &chain {
@@ -636,7 +667,7 @@ impl<'a> Compiler<'a> {
                 .unwrap_or_default();
             for i in inc {
                 for (name, v) in edc_items(i.container) {
-                    out.push(self.check(
+                    let c = self.check(
                         name,
                         v,
                         &i.path,
@@ -645,7 +676,10 @@ impl<'a> Compiler<'a> {
                         Some(i.end),
                         &i.key,
                         where_,
-                    )?);
+                        true,
+                    )?;
+                    defs.push((c, v, i.path.clone()));
+                    out.push(c);
                 }
             }
         }
@@ -670,6 +704,9 @@ impl<'a> Compiler<'a> {
         for c in &out {
             self.early_check(node, c, &out, where_)?;
             self.segment_parts(node, c, where_)?;
+        }
+        for (c, v, path) in defs {
+            self.check_inputs(node, c, v, &path, where_)?;
         }
         // A size, count or location from a checksum field of the packet:
         // encoding needs it to lay out what the checksum covers, a cycle.
@@ -700,6 +737,7 @@ impl<'a> Compiler<'a> {
         stale_checks(node, &all, where_, &self.recs)?;
         let fields: Vec<Shared<Local>> =
             all.iter().map(|c| c.get(&self.recs).local).collect();
+        computed_inputs(node, &all, &fields, where_, &self.recs)?;
         self.checksum_criteria(node, &fields, where_)?;
         let order: Vec<Shared<Local>> =
             walk(&node.all_items(&self.recs), true, &self.recs)
@@ -719,6 +757,82 @@ impl<'a> Compiler<'a> {
         };
         out.sort_by_key(|c| pos(c));
         Ok(out)
+    }
+
+    /// Binds the inputs of a custom checksum checked when the packet ends
+    /// to the packet's values, all decoded by then, and notes them in its
+    /// hook; a check with none is noted too.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check; left alone unless it is a custom checksum.
+    /// * `v`      - Its XTCE algorithm.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if an input is refused as
+    /// [`Compiler::bytes_hook_inputs`] refuses it, or the check has inputs
+    /// and its field is split into segments or is in transformed data
+    /// whose bits it is computed after, where tcs-xtce doesn't pass them.
+    fn check_inputs(
+        &mut self,
+        node: &Shared<Node>,
+        c: Shared<Check>,
+        v: &x::ErrorDetectCorrectChoice,
+        path: &Key,
+        where_: &str,
+    ) -> Result<()> {
+        let Spec::Custom(hook) = c.get(&self.recs).spec else {
+            return Ok(());
+        };
+        let x::ErrorDetectCorrectChoice::Checksum(cs) = v else {
+            return Ok(());
+        };
+        let set = cs
+            .input_algorithm
+            .as_ref()
+            .and_then(|a| a.input_set.as_ref());
+        let name = hook.get(&self.recs).name.clone();
+        if super::has_inputs(set) {
+            let ch = c.get(&self.recs);
+            if ch.late.is_some() || !ch.parts.is_empty() {
+                return unsupported(format!(
+                    "{where_}: the InputAlgorithm {name} of its Checksum has \
+                     an InputSet, and its field {} is split into segments, \
+                     or is in transformed data whose bits after it the \
+                     check covers, where tcs-xtce doesn't pass a checksum \
+                     its inputs (see Limitations in the manual): remove the \
+                     InputSet",
+                    ch.local.get(&self.recs).name
+                ));
+            }
+        }
+        let scope: Vec<Shared<Local>> =
+            walk(&node.all_items(&self.recs), true, &self.recs)
+                .into_iter()
+                .filter_map(|i| match i {
+                    Item::Value(v) => Some(v.local),
+                    _ => None,
+                })
+                .collect();
+        let runs = format!(
+            "the InputAlgorithm {name} of its Checksum runs once the packet \
+             is decoded, or, when encoding, once it is written"
+        );
+        let inputs = self.bytes_hook_inputs(
+            hook,
+            &super::criteria::set_inputs(set),
+            path,
+            &scope,
+            where_,
+            None,
+            &runs,
+        )?;
+        c.get_mut(&mut self.recs).inputs = inputs;
+        Ok(())
     }
 
     /// Checks the criteria reading a packet's checksum fields, which XTCE
@@ -1221,4 +1335,79 @@ fn nested_requires(items: &[Item], recs: &Records) -> Vec<Require> {
         }
     }
     out
+}
+
+/// Gathers the inputs of a type's transform algorithms, in its elements
+/// and members too.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `out` - Where the inputs go.
+fn of_type<'r>(vt: &'r VType, out: &mut Vec<&'r Input>) {
+    match &vt.enc {
+        Encoding::Xform(e) => {
+            out.extend(e.decode_inputs.iter().chain(&e.encode_inputs));
+        }
+        Encoding::Array(e) => of_type(&e.elem, out),
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                of_type(&m.vtype, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Refuses an input of a transform algorithm or a custom checksum that is
+/// a checksum field of the packet: encoding computes its value only once
+/// the packet is written, after the algorithm has run.
+///
+/// # Arguments
+///
+/// * `node`   - The packet.
+/// * `checks` - Its checks.
+/// * `fields` - Their fields.
+/// * `where_` - What the packet is, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Errors
+///
+/// Unsupported, naming the field, for such an input.
+fn computed_inputs(
+    node: &Shared<Node>,
+    checks: &[Shared<Check>],
+    fields: &[Shared<Local>],
+    where_: &str,
+    recs: &Records,
+) -> Result<()> {
+    let mut inputs: Vec<&Input> = Vec::new();
+    for it in walk(&node.all_items(recs), true, recs) {
+        match &it {
+            Item::Value(v) => of_type(v.local.get(recs).vt(), &mut inputs),
+            Item::Transform(t) => {
+                let t = t.get(recs);
+                inputs.extend(t.decode_inputs.iter().chain(&t.encode_inputs));
+            }
+            _ => {}
+        }
+    }
+    for c in checks {
+        inputs.extend(&c.get(recs).inputs);
+    }
+    for i in inputs {
+        if let Input::Value(l, ..) = i {
+            if fields.iter().any(|f| f.same(l)) {
+                return unsupported(format!(
+                    "{where_}: a transform algorithm or checksum is given \
+                     checksum field {} as an input, whose value encoding \
+                     computes only once the packet is written, after the \
+                     algorithm has run (see Limitations in the manual): \
+                     give an input that isn't a checksum field",
+                    l.get(recs).name
+                ));
+            }
+        }
+    }
+    Ok(())
 }

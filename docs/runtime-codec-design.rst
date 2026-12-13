@@ -50,6 +50,16 @@ these differences:
   members. C reads the same through ``xtce_dyn_inputs_*`` and
   ``xtce_dyn_input_*``, each returning a result; Python's callable gets
   keyword arguments, a list for an array and a dict for an aggregate.
+  A checksum's, transform's or stream algorithm's closure is given
+  ``&Inputs`` too, first, where its algorithm's ``InputSet`` has inputs:
+  ``Algorithm::checksum_in``, ``binary_from_in``, ``binary_to_in``,
+  ``time_from_in``, ``time_to_in``, ``stream_decode_in`` and
+  ``bit_invert_in``, and in C ``xtce_dyn_set_checksum_in`` and the like,
+  whose function takes the inputs after its context; C++'s ``set_``
+  functions take either kind. ``set_algorithm`` refuses a closure of the
+  other kind, saying which the algorithm needs, and
+  ``Mission::algorithm_takes_inputs`` tells them apart; Python's callable
+  gets the inputs as keyword arguments after the others.
   Where the runtime takes a plain function pointer, the codec passes an
   adapter that calls the closure installed for that one call;
   ``Mission::algorithms`` lists them, and a packet that needs one not

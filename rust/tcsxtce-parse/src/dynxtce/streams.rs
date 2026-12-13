@@ -9,8 +9,11 @@ use std::sync::Arc;
 
 use crate::packet::{BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, Pcm};
 
-use crate::dynxtce::funcs::{BitInvertFn, StreamDecodeFn};
-use crate::model::Stream;
+use crate::dynxtce::funcs::{
+    BitInvertFn, BitInvertInFn, StreamDecodeFn, StreamDecodeInFn,
+};
+use crate::dynxtce::{Algorithm, Inputs};
+use crate::model::{HookInput, Input, Stream};
 
 /// What runs a stream: a synchronizer of some size.
 trait Push: fmt::Debug + Send + Sync {
@@ -21,11 +24,36 @@ trait Push: fmt::Debug + Send + Sync {
     /// * `data` - The bytes.
     /// * `f`    - Called with each frame.
     fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8]));
+
+    /// Takes the stream's next bytes, as [`Push::push`] does, with an
+    /// InvertAlgorithm in place of the synchronizer's own; one that
+    /// doesn't invert ignores it.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`   - The bytes.
+    /// * `invert` - What a bit is once AutoInvert inverts the stream.
+    /// * `f`      - Called with each frame.
+    fn push_inverting(
+        &mut self,
+        data: &[u8],
+        invert: &dyn Fn(u8) -> u8,
+        f: &mut dyn FnMut(&[u8]),
+    );
 }
 
 impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
     fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
         FrameSync::push(self, data, f)
+    }
+
+    fn push_inverting(
+        &mut self,
+        data: &[u8],
+        invert: &dyn Fn(u8) -> u8,
+        f: &mut dyn FnMut(&[u8]),
+    ) {
+        FrameSync::push_inverting(self, data, Some(&invert), f)
     }
 }
 
@@ -33,22 +61,80 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
     fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
         FlagSync::push(self, data, f)
     }
+
+    fn push_inverting(
+        &mut self,
+        data: &[u8],
+        _invert: &dyn Fn(u8) -> u8,
+        f: &mut dyn FnMut(&[u8]),
+    ) {
+        FlagSync::push(self, data, f)
+    }
+}
+
+/// A stream's algorithm's Constants, as its function is given them.
+#[derive(Debug)]
+struct Consts<'m> {
+    /// Their names, as the stream has them.
+    names: &'m [HookInput],
+    /// Their values.
+    values: Vec<Input>,
+}
+
+impl<'m> Consts<'m> {
+    /// Takes the Constants of a stream's algorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `names`  - Their names.
+    /// * `values` - Their texts, in the same order.
+    ///
+    /// # Returns
+    ///
+    /// The Constants.
+    fn of(names: &'m [HookInput], values: &[String]) -> Self {
+        Consts {
+            names,
+            values: values.iter().map(|v| Input::Const(v.clone())).collect(),
+        }
+    }
+
+    /// Gives the Constants as a function is given them.
+    ///
+    /// # Returns
+    ///
+    /// The inputs.
+    fn inputs(&self) -> Inputs<'_> {
+        Inputs::constants(self.names, &self.values)
+    }
+}
+
+/// A stream's InvertAlgorithm's function.
+enum Invert<'m> {
+    /// None: AutoInvert complements the bits.
+    None,
+    /// One without inputs, which the synchronizer calls through an
+    /// adapter while it runs.
+    Plain(Arc<BitInvertFn>),
+    /// One given the algorithm's Constants.
+    Given(Arc<BitInvertInFn>, Consts<'m>),
 }
 
 /// What a stream's frames come from.
 enum Inner<'m> {
-    /// A synchronizer, and its InvertAlgorithm's function, which it calls
-    /// through an adapter while it runs.
-    Sync(Box<dyn Push + 'm>, Option<Arc<BitInvertFn>>),
+    /// A synchronizer, and its InvertAlgorithm's function.
+    Sync(Box<dyn Push + 'm>, Invert<'m>),
     /// A CustomStream's DecodingAlgorithm.
     Custom(Arc<StreamDecodeFn>),
+    /// A CustomStream's DecodingAlgorithm, given its Constants.
+    CustomIn(Arc<StreamDecodeInFn>, Consts<'m>),
 }
 
 impl fmt::Debug for Inner<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Inner::Sync(s, _) => s.fmt(f),
-            Inner::Custom(_) => f.write_str("Custom"),
+            Inner::Custom(_) | Inner::CustomIn(..) => f.write_str("Custom"),
         }
     }
 }
@@ -86,11 +172,17 @@ impl Deframer<'_> {
     fn push_dyn(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
         let inner = &mut self.inner;
         let mut own = |x: &[u8]| match inner {
-            Inner::Sync(s, invert) => {
-                let _a = crate::dynxtce::funcs::bit_invert(invert.as_ref());
+            Inner::Sync(s, Invert::None) => s.push(x, f),
+            Inner::Sync(s, Invert::Plain(i)) => {
+                let _a = crate::dynxtce::funcs::bit_invert(Some(&*i));
                 s.push(x, f)
             }
+            Inner::Sync(s, Invert::Given(i, c)) => {
+                let ins = c.inputs();
+                s.push_inverting(x, &|b| i(&ins, b), f)
+            }
             Inner::Custom(d) => d(x, f),
+            Inner::CustomIn(d, c) => d(&c.inputs(), x, f),
         };
         match &mut self.feeder {
             None => own(data),
@@ -320,10 +412,10 @@ fn synchronizer<'m>(
 /// What is missing: the name of an algorithm whose function isn't set,
 /// or why a synchronizer is too large to run.
 pub(crate) fn deframer<'m>(
-    st: &Stream,
+    st: &'m Stream,
     patterns: &'m Patterns,
-    fns: &dyn Fn(&str, &str) -> Option<crate::dynxtce::Algorithm>,
-    recs: &crate::model::Records,
+    fns: &dyn Fn(&str, &str) -> Option<Algorithm>,
+    recs: &'m crate::model::Records,
 ) -> Result<Deframer<'m>, String> {
     let feeder = match &st.feeder {
         Some(f) => Some(Box::new(deframer(f.get(recs), patterns, fns, recs)?)),
@@ -331,9 +423,11 @@ pub(crate) fn deframer<'m>(
     };
     let inner = if st.custom {
         match fns(&st.decoder, "stream_decode") {
-            Some(crate::dynxtce::Algorithm::StreamDecode(d)) => {
-                Inner::Custom(d)
-            }
+            Some(Algorithm::StreamDecode(d)) => Inner::Custom(d),
+            Some(Algorithm::StreamDecodeIn(d)) => Inner::CustomIn(
+                d,
+                Consts::of(&st.decoder_inputs, &st.decoder_values),
+            ),
             _ => {
                 return Err(format!(
                     "{}: its DecodingAlgorithm {} isn't set",
@@ -349,10 +443,14 @@ pub(crate) fn deframer<'m>(
             ));
         }
         let invert = if st.inverter.is_empty() {
-            None
+            Invert::None
         } else {
             match fns(&st.inverter, "bit_invert") {
-                Some(crate::dynxtce::Algorithm::BitInvert(f)) => Some(f),
+                Some(Algorithm::BitInvert(f)) => Invert::Plain(f),
+                Some(Algorithm::BitInvertIn(f)) => Invert::Given(
+                    f,
+                    Consts::of(&st.inverter_inputs, &st.inverter_values),
+                ),
                 _ => {
                     return Err(format!(
                         "{}: its InvertAlgorithm {} isn't set",
@@ -362,9 +460,8 @@ pub(crate) fn deframer<'m>(
             }
         };
         // The synchronizer calls the application's through the adapter.
-        let adapter = invert
-            .as_ref()
-            .map(|_| crate::dynxtce::funcs::BIT_INVERT_ADAPTER);
+        let adapter = matches!(invert, Invert::Plain(_))
+            .then_some(crate::dynxtce::funcs::BIT_INVERT_ADAPTER);
         Inner::Sync(synchronizer(st, patterns, adapter), invert)
     };
     Ok(Deframer { inner, feeder })

@@ -32,6 +32,51 @@ fn invert(bit: u8) -> u8 {
     bit ^ 1
 }
 
+/// Implements the demo's Unveil algorithm: each byte XOR the Constant
+/// mask it is given.
+///
+/// # Arguments
+///
+/// * `i`    - The Constants: the mask, as text.
+/// * `data` - The veiled bytes.
+/// * `out`  - Called with each run of unveiled bytes, up to 64 at a time.
+///
+/// # Panics
+///
+/// If the mask isn't a byte's value.
+fn unveil(
+    i: &demo::VeiledDecodeInputs,
+    data: &[u8],
+    out: &mut dyn FnMut(&[u8]),
+) {
+    let mask: u8 = i.mask.parse().expect("mask is a byte");
+    let mut buf = [0u8; 64];
+    for chunk in data.chunks(buf.len()) {
+        for (b, &x) in buf.iter_mut().zip(chunk) {
+            *b = x ^ mask;
+        }
+        out(&buf[..chunk.len()]);
+    }
+}
+
+/// The demo's Turn: the bit XOR the Constant ones it is given, 1.
+///
+/// # Arguments
+///
+/// * `i`   - The Constants: ones, as text.
+/// * `bit` - The bit.
+///
+/// # Returns
+///
+/// What the bit is once inverted.
+///
+/// # Panics
+///
+/// If ones isn't 0 or 1.
+fn turn(i: &demo::UnveiledInvertInputs, bit: u8) -> u8 {
+    bit ^ i.ones.parse::<u8>().expect("ones is a bit")
+}
+
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -53,6 +98,8 @@ fn main() {
     let mut scrambled = demo::ScrambledStream::new(descramble);
     let mut clear = demo::ClearStream::new(descramble, invert);
     let mut nested = demo::NestedStream::new(descramble, invert);
+    let mut veiled = demo::VeiledStream::new(unveil);
+    let mut unveiled = demo::UnveiledStream::new(unveil, turn);
     for line in text.lines() {
         let line = line.split('#').next().unwrap_or("");
         let mut words = line.split_whitespace();
@@ -74,6 +121,8 @@ fn main() {
             "scrambled" => scrambled.push(&data, &mut take),
             "clear" => clear.push(&data, &mut take),
             "nested" => nested.push(&data, &mut take),
+            "veiled" => veiled.push(&data, &mut take),
+            "unveiled" => unveiled.push(&data, &mut take),
             _ => panic!("unknown stream {name}"),
         }
         if frames.is_empty() {

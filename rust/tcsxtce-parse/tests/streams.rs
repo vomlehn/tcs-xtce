@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use tcsxtce_parse::dynxtce::{Algorithm, Mission};
 
+mod common;
+
 /// Gives a file of the demo mission.
 ///
 /// # Arguments
@@ -21,35 +23,6 @@ fn mission_file(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission")
         .join(name)
-}
-
-/// XORs each byte with 0x55, the demo's Descramble.
-///
-/// # Arguments
-///
-/// * `data` - The bytes.
-/// * `out`  - Called with the bytes it decodes, in pieces.
-fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
-    let mut buf = [0u8; 64];
-    for chunk in data.chunks(buf.len()) {
-        for (b, &x) in buf.iter_mut().zip(chunk) {
-            *b = x ^ 0x55;
-        }
-        out(&buf[..chunk.len()]);
-    }
-}
-
-/// Flips a bit, the demo's Invert.
-///
-/// # Arguments
-///
-/// * `bit` - The bit.
-///
-/// # Returns
-///
-/// The other bit.
-fn invert(bit: u8) -> u8 {
-    bit ^ 1
 }
 
 /// Writes bytes in hexadecimal.
@@ -66,7 +39,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// The demo's streams, by the names `streams.txt` gives them.
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 10] = [
     "downlink",
     "uplink",
     "deep",
@@ -75,6 +48,8 @@ const NAMES: [&str; 8] = [
     "scrambled",
     "clear",
     "nested",
+    "veiled",
+    "unveiled",
 ];
 
 /// Gives the qualified name of one of the demo's streams.
@@ -104,10 +79,12 @@ fn mission() -> Mission {
     // Not set yet: the streams that need them can't be made.
     let e = m.stream("/Demo/Scrambled").unwrap_err();
     assert!(e.to_string().contains("Descramble"), "{e}");
-    m.set_algorithm("Descramble", Algorithm::stream_decode(descramble))
-        .unwrap();
-    m.set_algorithm("Invert", Algorithm::bit_invert(invert))
-        .unwrap();
+    // Turn has Constants, so it must be given them.
+    let e = m
+        .set_algorithm("Turn", Algorithm::bit_invert(|b| b ^ 1))
+        .unwrap_err();
+    assert!(e.to_string().contains("Algorithm::bit_invert_in"), "{e}");
+    common::set_algorithms(&mut m);
     m
 }
 

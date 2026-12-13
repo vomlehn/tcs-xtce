@@ -2548,6 +2548,33 @@ Arrays whose layout several values give
    An aggregate member's array may take only one dimension's
    ``EndingIndex`` from another member.
 
+Inputs of checksums and transforms
+   An input of a ``Checksum``'s ``InputAlgorithm``, or of a
+   ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
+   that there is no value of when its hook runs is refused as
+   unsupported: a value decoded after a type's or a container's transform
+   runs, or one the packet doesn't hold (a parameter in a command); and a
+   checksum field, which encoding computes only once the packet is
+   written. XTCE doesn't say what value such an input has (see Custom
+   algorithms, under `Supported XTCE`_); give an input decoded before the algorithm runs, or a
+   ``Constant``. Where tcs-xtce makes a check or a transform in a way
+   that doesn't yet pass inputs, their ``InputSet`` is refused as well:
+   a checksum checked where its container ends (a container with an
+   ``IncludeCondition``, a repeated one, or one with transform
+   algorithms), one whose field is split into segments or is in
+   transformed data whose bits after it the check covers, and the
+   transform algorithms of a repeated container, or of one in a repeated
+   container. XTCE sets no such limit; remove the ``InputSet``, or move
+   the check or transform where it is passed.
+
+Inputs of stream algorithms
+   A ``CustomStream``'s ``DecodingAlgorithm`` and an ``AutoInvert``'s
+   ``InvertAlgorithm`` may be given ``Constant`` inputs, but a
+   parameter's value (an ``InputParameterInstanceRef``) is refused as
+   unsupported: a stream is decoded outside any packet, where tcs-xtce
+   has no value of a parameter to give. XTCE's schema allows one; give
+   the algorithm ``Constant`` inputs only.
+
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
    32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
@@ -4220,6 +4247,40 @@ Custom algorithms
    of each, and the test tools supply them. The algorithms' text and
    ``ExternalAlgorithmSet`` only document them.
 
+   A checksum's or transform's hook whose algorithm's ``InputSet`` has
+   inputs is given them too, as a criterion's is, before what the table
+   gives it; one whose algorithm has none keeps the signature the table
+   gives. In Rust the inputs struct comes first, ``fn(&KeySumInputs,
+   &[u8], usize, usize) -> u64``, and in C the inputs struct's pointer,
+   ``uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
+   size_t)``, the hook's type being ``P_key_sum_fn``; in Python the
+   inputs are keyword arguments after the others, ``f(data, start, end,
+   key=..., bias=...)``. An input is the value decoded, or when
+   encoding the value given, by the time the hook runs:
+
+   * a type's transform runs as its value is decoded or encoded, so its
+     inputs are values decoded before that value, or arguments sent
+     before that argument;
+   * a container's transform runs as its bytes are, so its inputs are
+     values decoded before the container;
+   * a checksum's hook runs once the packet is decoded, or when encoding
+     once it is written, so its inputs may be any of the packet's values,
+     but not a checksum field, which encoding computes only after.
+
+   Each ``Constant`` is its text. An input there is no value of when the
+   hook runs is refused as unsupported, as are the other cases that
+   Inputs of checksums and transforms, under `Limitations`_, lists: XTCE
+   (6.1.2.6.3, XTCE 1.3 p. 11) says only that an ``InputAlgorithm``'s
+   inputs are "named Parameter Instances or constants", and neither it
+   nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, pp.
+   4-36 and 4-37; 4.3.2.4.5.3.3,
+   p. 4-90) says when they are read. In the assigned demo
+   (``tests/mission/demo-assigned.xtce``), ``Keyed``'s ``Unkey`` and
+   ``Key`` XOR ``KeyB`` and the container ``KeyBox`` with the key
+   ``KeyK``, ``Unclock`` and ``Clock`` are a time's, given ``KeyK`` and
+   a ``Constant``, and ``KeySum`` is its checksum's; ``SetSealed``'s
+   ``Unseal`` and ``Seal`` are given its argument ``SealKey``.
+
 Streams
    A ``StreamSet``'s ``FixedFrameStream`` and ``VariableFrameStream``
    become stream types (``DownlinkStream`` for a stream ``Downlink``)
@@ -4320,9 +4381,22 @@ Streams
         - a function from ``bytes`` to the decoded ``bytes``
         - a function from a bit to a bit
 
+   A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
+   ``Constant`` inputs is given them, each as its text, before its
+   other arguments: in Rust ``fn(&VeiledDecodeInputs, &[u8], &mut dyn
+   FnMut(&[u8]))`` and ``fn(&UnveiledInvertInputs, u8) -> u8``, the
+   stream type's ``DECODE_INPUTS`` and ``INVERT_INPUTS`` holding them;
+   in C ``P_veiled_decode_fn``, ``void f(const P_veiled_decode_inputs*,
+   void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``uint8_t f(const
+   P_unveiled_invert_inputs*, uint8_t bit)``; in Python as keyword
+   arguments after the others. A stream's algorithm given a parameter's
+   value is refused (see Inputs of stream algorithms, under `Limitations`_).
+
    The demo's ``Scrambled`` stream XORs each byte with 0x55; its
    ``Descramble`` gives the ``Clear`` stream, whose frames carry the
-   ``Nested`` stream's HDLC frames.
+   ``Nested`` stream's HDLC frames. ``Veiled`` XORs each byte with its
+   ``Unveil``'s ``Constant`` mask, 0x0F, giving ``Unveiled``, whose
+   ``Turn`` inverts a bit by its ``Constant`` ones.
 
    ``tests/stream_check.sh`` checks that every runtime finds the same
    frames, in ``tests/mission/streams.txt`` and in random streams with
@@ -4502,17 +4576,7 @@ High priority
    None left.
 
 Medium priority
-   * The inputs of an algorithm whose hook takes none now: an
-     ``InputSet`` with inputs on a ``Checksum``'s ``InputAlgorithm``, a
-     ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``
-     (of a parameter, argument or time type, or of a container's
-     ``BinaryEncoding``), an ``AutoInvert``'s ``InvertAlgorithm`` or a
-     ``CustomStream``'s ``DecodingAlgorithm``. tcs-xtce doesn't yet pass
-     them, so such an algorithm would run without the inputs the
-     document gives it, and it is refused. To build: a hook whose
-     algorithm has an ``InputSet`` with inputs will receive them; the
-     others keep their signatures. No evidence; core; large, as it
-     changes the algorithm hooks in every language.
+   None left.
 
 Low priority
    None left.

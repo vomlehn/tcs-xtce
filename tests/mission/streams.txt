@@ -14,3 +14,5 @@ relay d554b35334b2d2b2d4ad4d2b4cb553554b34cb2d352d3555332d4b54cab34caacd552ccb4d
 scrambled 66305c6fb01a860bf2a20da339634d35846d0275f34225648fb43be1e545605ef4e69b4087715d76  # scrambled: each byte XOR 0x55, descrambled
 clear 690f3cf07ee0f295690f3cf0baaa0565690f3cf0f6496c55690f3cf0197f0a2b690f3cf0e2bf319f690f3cf083583ecc  # clear: inverted from the start, found once Invert turns the bits back
 nested 96f0c30f2b24019496f0c30f521f9fdc96f0c30f2034932996f0c30f6a017bac96f0c30fcdb5deb396f0c30fbaf2b15596f0c30ff63646d596f0c30f3edb0c8896f0c30f12b8190b96f0c30f8432f7a296f0c30f96a6a6a696f0c30fa555555596f0c30f  # nested: HDLC frames in Clear frames, scrambled
+veiled 3c6a0635ea40dc51a8f857f96339176fde37582fa9187f3ed5ee61bbbf1f3a04aebcc11add2b072c  # veiled: each byte XOR the Constant mask 0x0F, unveiled as scrambled's
+unveiled 335566aa24baa8cf335566aae0f05f3f335566aaac13360f335566aa43255071335566aab8e56bc5335566aad9026496  # unveiled: clear's frames veiled, found once Turn, given ones, turns the bits back

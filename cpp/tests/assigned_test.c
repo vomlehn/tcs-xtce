@@ -1255,6 +1255,209 @@ static void checksum_alarm(void) {
 	CHECK(watch_valid(other) == 0);
 }
 
+/** XORs every byte with the key, its input, as Unkey does.
+ *
+ * @param i         The inputs: the key, KeyK.
+ * @param in        The bytes on the wire.
+ * @param n         How many.
+ * @param consumed  Where how many it took goes.
+ * @param out       Where the bytes it makes go.
+ * @param cap       The most bytes `out` holds.
+ * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t unkey(const asg_unkey_inputs* i, const uint8_t* in, size_t n,
+	size_t* consumed, uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t k = 0; k < n; k++)
+		out[k] = in[k] ^ i->key;
+	*consumed = n;
+	return n;
+}
+
+/** XORs every byte with the key, its input, as Key does.
+ *
+ * @param i    The inputs: the key, KeyK.
+ * @param in   The bytes before the transform.
+ * @param n    How many.
+ * @param out  Where the bytes on the wire go.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t key(const asg_key_inputs* i, const uint8_t* in, size_t n,
+	uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t k = 0; k < n; k++)
+		out[k] = in[k] ^ i->key;
+	return n;
+}
+
+/** Reads a Constant's text as a whole number, for the tests' hooks.
+ *
+ * @param text  The Constant's text, not terminated.
+ * @param len   Its length.
+ * @return      Its value. */
+static unsigned constant(const char* text, size_t len) {
+	unsigned v = 0;
+	for (size_t k = 0; k < len; k++)
+		v = v * 10 + (unsigned)(text[k] - '0');
+	return v;
+}
+
+/** Takes a byte as the key plus the seconds over the step, as Unclock
+ * does.
+ *
+ * @param i         The inputs: the key, KeyK, and the Constant step.
+ * @param in        The bytes on the wire.
+ * @param n         How many.
+ * @param consumed  Where how many it took goes.
+ * @param s         Where the seconds go.
+ * @return          Whether there was a byte. */
+static bool unclock(const asg_unclock_inputs* i, const uint8_t* in, size_t n,
+	size_t* consumed, double* s) {
+	if (n < 1)
+		return false;
+	*consumed = 1;
+	*s = (double)(uint8_t)(in[0] - i->key)
+		* constant(i->step, i->step_len);
+	return true;
+}
+
+/** Writes the seconds over the step, plus the key, as a byte, as Clock
+ * does.
+ *
+ * @param i    The inputs: the key, KeyK, and the Constant step.
+ * @param s    The seconds.
+ * @param out  Where the byte goes.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made. */
+static size_t clock_(const asg_clock_inputs* i, double s, uint8_t* out,
+	size_t cap) {
+	unsigned step = constant(i->step, i->step_len);
+
+	if (cap >= 1)
+		out[0] = (uint8_t)((unsigned)(s / step) + i->key);
+	return 1;
+}
+
+/** Sums the bytes covered, the key and the bias, as KeySum does.
+ *
+ * @param i      The inputs: the key, KeyK, and the Constant bias.
+ * @param data   The packet's bytes.
+ * @param start  The first bit covered.
+ * @param end    The bit after the last.
+ * @return       The sum. */
+static uint64_t key_sum(const asg_key_sum_inputs* i, const uint8_t* data,
+	size_t start, size_t end) {
+	uint64_t sum = i->key + constant(i->bias, i->bias_len);
+	for (size_t k = start / 8; k < end / 8; k++)
+		sum += data[k];
+	return sum;
+}
+
+/** Checks that Keyed's transforms and checksum are given their inputs:
+ * KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s is
+ * 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the sum of 10 11
+ * 12 13 15, 5B, plus the key and the bias 3: 6E.  With key 0x20, the bytes
+ * are 20 21 22 23 25 CE. */
+static void given_inputs(void) {
+	static const uint8_t want[] = {0x10, 0x11, 0x12, 0x13, 0x15, 0x6E};
+	static const uint8_t bad[] = {0x10, 0x11, 0x12, 0x13, 0x15, 0x6F};
+	static const uint8_t other[] = {0x20, 0x21, 0x22, 0x23, 0x25, 0xCE};
+	uint8_t buf[asg_Keyed_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Keyed p, back;
+	asg_hook_unkey = unkey;
+	asg_hook_key = key;
+	asg_hook_unclock = unclock;
+	asg_hook_clock = clock_;
+	asg_hook_key_sum = key_sum;
+	memset(&p, 0, sizeof p);
+	p.key_k = 0x10;
+	p.key_b.len = 2;
+	p.key_b.data[0] = 1;
+	p.key_b.data[1] = 2;
+	p.key_t = 6.0;
+	p.key_c = 5;
+	CHECK(asg_Keyed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_Keyed_decode(&back, want, sizeof want, &err) == XTCE_PK_OK);
+	CHECK(back.key_k == 0x10 && back.key_b.len == 2
+	      && back.key_b.data[0] == 1 && back.key_b.data[1] == 2
+	      && back.key_t == 6.0 && back.key_c == 5);
+	CHECK(asg_Keyed_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	p.key_k = 0x20;
+	CHECK(asg_Keyed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof other && memcmp(buf, other, len) == 0);
+	CHECK(asg_Keyed_decode(&back, other, sizeof other, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.key_k == 0x20 && back.key_t == 6.0 && back.key_c == 5);
+}
+
+/** XORs every byte with SealKey, its input, as Unseal does.
+ *
+ * @param i         The inputs: SealKey.
+ * @param in        The bytes on the wire.
+ * @param n         How many.
+ * @param consumed  Where how many it took goes.
+ * @param out       Where the bytes it makes go.
+ * @param cap       The most bytes `out` holds.
+ * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t unseal(const asg_unseal_inputs* i, const uint8_t* in,
+	size_t n, size_t* consumed, uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t k = 0; k < n; k++)
+		out[k] = in[k] ^ i->seal_key;
+	*consumed = n;
+	return n;
+}
+
+/** XORs every byte with SealKey, its input, as Seal does.
+ *
+ * @param i    The inputs: SealKey.
+ * @param in   The bytes before the transform.
+ * @param n    How many.
+ * @param out  Where the bytes on the wire go.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t seal(const asg_seal_inputs* i, const uint8_t* in, size_t n,
+	uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t k = 0; k < n; k++)
+		out[k] = in[k] ^ i->seal_key;
+	return n;
+}
+
+/** Checks that SetSealed's argument transform is given SealKey: SealData
+ * A0 0B is XORed with SealKey 0F on the wire, AF 04. */
+static void given_argument(void) {
+	static const uint8_t want[] = {0x0F, 0xAF, 0x04};
+	uint8_t buf[asg_SetSealed_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SetSealed p, back;
+	asg_hook_unseal = unseal;
+	asg_hook_seal = seal;
+	memset(&p, 0, sizeof p);
+	p.seal_key = 0x0F;
+	p.seal_data.len = 2;
+	p.seal_data.data[0] = 0xA0;
+	p.seal_data.data[1] = 0x0B;
+	CHECK(asg_SetSealed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetSealed_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.seal_key == 0x0F && back.seal_data.len == 2
+	      && back.seal_data.data[0] == 0xA0
+	      && back.seal_data.data[1] == 0x0B);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -1299,6 +1502,8 @@ int main(void) {
 	gated_late_check();
 	segmented_check();
 	checksum_alarm();
+	given_inputs();
+	given_argument();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

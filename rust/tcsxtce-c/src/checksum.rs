@@ -1,7 +1,7 @@
 //! Error detection: `xtce_pk_checksum_spec` and the checksums, on
 //! [`tcsxtce::packet::checksum`].
 
-use core::ffi::{c_int, c_uint};
+use core::ffi::{c_int, c_uint, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat;
@@ -36,6 +36,11 @@ pub const XTCE_PK_CUSTOM: c_int = 10;
 /// packet at `data`.
 pub type xtce_pk_checksum_fn =
     Option<extern "C" fn(*const u8, usize, usize) -> u64>;
+
+/// A custom checksum, as `xtce_pk_checksum_fn`, given first the `ctx` its
+/// call was given, such as the algorithm's inputs.
+pub type xtce_pk_checksum_ctx_fn =
+    Option<extern "C" fn(*const c_void, *const u8, usize, usize) -> u64>;
 
 /// An XTCE ErrorDetectCorrect algorithm and its parameters.
 #[derive_ReprC]
@@ -132,6 +137,39 @@ pub fn compute(
         }
         _ => Err(PacketError::NoAlgorithm { name: FIELD }),
     }
+}
+
+/// Computes a custom checksum given `ctx`.
+///
+/// # Arguments
+///
+/// * `f`     - The checksum, or `None` when the application hasn't set it.
+/// * `ctx`   - What `f` is given first.
+/// * `data`  - The packet.
+/// * `start` - The first bit it covers.
+/// * `end`   - The bit past the last it covers.
+///
+/// # Returns
+///
+/// The checksum.
+///
+/// # Errors
+///
+/// `NoAlgorithm` when `f` is `None`.
+pub fn compute_ctx(
+    f: xtce_pk_checksum_ctx_fn,
+    ctx: *const c_void,
+    data: &[u8],
+    start: usize,
+    end: usize,
+) -> Result<u64> {
+    let f = f.ok_or(PacketError::NoAlgorithm { name: FIELD })?;
+    Ok(flat::custom_checksum(
+        |d: &[u8], a, b| f(ctx, d.as_ptr(), a, b),
+        data,
+        start,
+        end,
+    ))
 }
 
 /// Gives C the checksum a C spec gives, recording the error: a kind no

@@ -1,21 +1,31 @@
-//! Tests that an InputSet with inputs is refused, for now, on the
-//! algorithms whose hooks tcs-xtce calls without inputs: a Checksum's
-//! InputAlgorithm, a From/ToBinaryTransformAlgorithm of a parameter,
-//! argument, time type or container, an AutoInvert's InvertAlgorithm and
-//! a CustomStream's DecodingAlgorithm.  Without an InputSet each is
-//! read as before.
+//! Tests of the InputSets of the algorithms whose hooks are given their
+//! inputs only where an algorithm has them: a Checksum's InputAlgorithm,
+//! a From/ToBinaryTransformAlgorithm of a parameter, argument, time type
+//! or container, an AutoInvert's InvertAlgorithm and a CustomStream's
+//! DecodingAlgorithm.  Inputs decoded before the algorithm runs, and
+//! Constants, are taken; the cases XTCE leaves no value for, and those
+//! tcs-xtce doesn't pass yet, are refused.  Before, every InputSet with
+//! inputs on these algorithms was refused.
 
 mod xtce;
 
-use xtce::{assert_unsupported, command, compile, mission};
+use xtce::{assert_unsupported, command, compile, mission, resolved};
 
-/// An InputSet with one input, a parameter's value.
+/// An InputSet with one input, parameter A's value.
 const INPUTS: &str =
     r#"<InputSet><InputParameterInstanceRef parameterRef="A"/></InputSet>"#;
 
-/// What the refusal says after naming the algorithm.
-const SAYS: &str = "has an InputSet, and tcs-xtce doesn't yet pass an \
-                    InputSet to that kind of algorithm";
+/// An InputSet with one input, parameter B's value.
+const LATER: &str =
+    r#"<InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>"#;
+
+/// An InputSet with one Constant.
+const CONSTANT: &str =
+    r#"<InputSet><Constant constantName="k" value="3"/></InputSet>"#;
+
+/// What a refusal of an input decoded after the algorithm runs says.
+const AFTER: &str = "which the packet decodes after that; XTCE doesn't say \
+                     what value such an input has";
 
 /// Builds telemetry with U8 parameter A, `types` and `params` beside it,
 /// container P holding A and then `entries`, with `encoding`, and
@@ -60,57 +70,125 @@ fn tm(
     )
 }
 
-/// Checks a document compiles without `inputs` and is refused with them.
+/// Checks a document compiles both without and with `inputs`.
 ///
 /// # Arguments
 ///
-/// * `doc`     - Builds the document from what goes in the algorithm.
-/// * `element` - The algorithm's element, as the refusal names it.
-/// * `name`    - The algorithm's name.
+/// * `doc`    - Builds the document from what goes in the algorithm.
+/// * `inputs` - The algorithm's InputSet.
 ///
 /// # Panics
 ///
-/// If it isn't so.
-fn refused_with_inputs(
-    doc: &dyn Fn(&str) -> String,
-    element: &str,
-    name: &str,
-) {
+/// If either doesn't compile.
+fn taken(doc: &dyn Fn(&str) -> String, inputs: &str) {
     compile(&doc(""));
-    assert_unsupported(&doc(INPUTS), &format!("its {element} {name} {SAYS}"));
+    compile(&doc(inputs));
 }
 
 #[test]
 fn on_a_checksum() {
-    refused_with_inputs(
-        &|inputs| {
-            tm(
-                "",
-                r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
-                &format!(
-                    r#"<BinaryEncoding><ErrorDetectCorrect><Checksum
-                    name="custom" parameterRef="B"><InputAlgorithm
-                    name="Sum">{inputs}</InputAlgorithm></Checksum>
-                    </ErrorDetectCorrect></BinaryEncoding>"#
-                ),
-                r#"<ParameterRefEntry parameterRef="B"/>"#,
-                "",
-            )
-        },
-        "InputAlgorithm",
-        "Sum",
+    // The check is made once the packet is decoded, so A, before the
+    // field, and C, after it, are both decoded by then.
+    let doc = |inputs: &str| {
+        tm(
+            "",
+            r#"<Parameter name="B" parameterTypeRef="U8"/>
+            <Parameter name="C" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<BinaryEncoding><ErrorDetectCorrect><Checksum
+                name="custom" parameterRef="B"><InputAlgorithm
+                name="Sum">{inputs}</InputAlgorithm></Checksum>
+                </ErrorDetectCorrect></BinaryEncoding>"#
+            ),
+            r#"<ParameterRefEntry parameterRef="B"/>
+            <ParameterRefEntry parameterRef="C"/>"#,
+            "",
+        )
+    };
+    taken(&doc, INPUTS);
+    taken(&doc, CONSTANT);
+    compile(&doc(
+        r#"<InputSet><InputParameterInstanceRef parameterRef="C"/>
+        </InputSet>"#,
+    ));
+    // B, the checksum field itself, is computed only after the algorithm
+    // has run when encoding.
+    assert_unsupported(
+        &doc(LATER),
+        "its input /Sat/B is a checksum field, whose value encoding \
+         computes only once the packet is written",
     );
 }
 
-/// Builds telemetry whose parameter B, in P, has a binary type with
-/// transform algorithms F and T, or a time type whose binary encoding has
-/// them.
+#[test]
+fn on_a_checksum_checked_where_its_container_ends() {
+    // Q, included when A is 1, holds its own check: made where Q ends,
+    // where its inputs aren't passed.
+    let doc = |inputs: &str| {
+        let types = r#"<IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+        mission(
+            &format!(
+                r#"<ParameterTypeSet>{types}</ParameterTypeSet>
+                <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+                <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+                <ContainerSet><SequenceContainer name="Q" abstract="true">
+                <BinaryEncoding><ErrorDetectCorrect><Checksum
+                name="custom" parameterRef="B"><InputAlgorithm
+                name="Sum">{inputs}</InputAlgorithm></Checksum>
+                </ErrorDetectCorrect></BinaryEncoding><EntryList>
+                <ParameterRefEntry parameterRef="B"/></EntryList>
+                </SequenceContainer><SequenceContainer name="P"><EntryList>
+                <ParameterRefEntry parameterRef="A"/><ContainerRefEntry
+                containerRef="Q"><IncludeCondition><Comparison
+                parameterRef="A" value="1"/></IncludeCondition>
+                </ContainerRefEntry></EntryList></SequenceContainer>
+                </ContainerSet>"#
+            ),
+            "",
+        )
+    };
+    compile(&doc(""));
+    assert_unsupported(
+        &doc(INPUTS),
+        "the InputAlgorithm Sum of its Checksum has an InputSet, and the \
+         check is made where its container ends",
+    );
+}
+
+#[test]
+fn on_a_segmented_checksum() {
+    // B in two segments: the check is made where its first segment is,
+    // which isn't where the inputs are passed.
+    let doc = |inputs: &str| {
+        tm(
+            "",
+            r#"<Parameter name="B" parameterTypeRef="U8"/>"#,
+            &format!(
+                r#"<BinaryEncoding><ErrorDetectCorrect><Checksum
+                name="custom" parameterRef="B"><InputAlgorithm
+                name="Sum">{inputs}</InputAlgorithm></Checksum>
+                </ErrorDetectCorrect></BinaryEncoding>"#
+            ),
+            r#"<ParameterSegmentRefEntry parameterRef="B" sizeInBits="4"/>
+            <ParameterSegmentRefEntry parameterRef="B" sizeInBits="4"/>"#,
+            "",
+        )
+    };
+    let flag = "segmented-check:first-segment";
+    resolved(&doc(""), flag).unwrap();
+    let e = resolved(&doc(INPUTS), flag).unwrap_err();
+    assert!(e.contains("its field B is split into segments"), "{e}");
+}
+/// Builds telemetry whose parameter B, in P after A and before C, has a
+/// binary type with transform algorithms F and T, or a time type whose
+/// binary encoding has them.
 ///
 /// # Arguments
 ///
-/// * `time`       - Whether B's type is an absolute time.
-/// * `from`       - What goes in F.
-/// * `to`         - What goes in T.
+/// * `time` - Whether B's type is an absolute time.
+/// * `from` - What goes in F.
+/// * `to`   - What goes in T.
 ///
 /// # Returns
 ///
@@ -133,111 +211,190 @@ fn transformed(time: bool, from: &str, to: &str) -> String {
     };
     tm(
         &ty,
-        r#"<Parameter name="B" parameterTypeRef="X"/>"#,
+        r#"<Parameter name="B" parameterTypeRef="X"/>
+        <Parameter name="C" parameterTypeRef="U8"/>"#,
         "",
-        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"/>
+        <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
+/// An InputSet with one input, parameter C's value.
+const AFTER_B: &str =
+    r#"<InputSet><InputParameterInstanceRef parameterRef="C"/></InputSet>"#;
+
+#[test]
+fn on_a_parameter_types_transforms() {
+    // A is decoded before B; C, after it, has no value XTCE gives when
+    // B's transforms run.
+    for time in [false, true] {
+        taken(&|i| transformed(time, i, ""), INPUTS);
+        taken(&|i| transformed(time, "", i), INPUTS);
+        taken(&|i| transformed(time, i, i), CONSTANT);
+        assert_unsupported(
+            &transformed(time, AFTER_B, ""),
+            &format!("its input /Sat/C is a value {AFTER}"),
+        );
+        assert_unsupported(
+            &transformed(time, "", AFTER_B),
+            &format!("its input /Sat/C is a value {AFTER}"),
+        );
+    }
+}
+
+/// Builds meta-command C, whose arguments R and then Q, of a binary type
+/// with transform algorithm T, are sent.
+///
+/// # Arguments
+///
+/// * `inputs` - What goes in T.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn transformed_argument(inputs: &str) -> String {
+    let types = format!(
+        r#"<ArgumentTypeSet><IntegerArgumentType name="N" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+        <BinaryArgumentType name="X">
+        <BinaryDataEncoding><SizeInBits><FixedValue>16</FixedValue>
+        </SizeInBits><ToBinaryTransformAlgorithm name="T">{inputs}
+        </ToBinaryTransformAlgorithm></BinaryDataEncoding>
+        </BinaryArgumentType></ArgumentTypeSet>"#
+    );
+    let cmd = command(
+        "C",
+        r#"<Argument name="R" argumentTypeRef="N"/>
+        <Argument name="Q" argumentTypeRef="X"/>"#,
+        r#"<ArgumentRefEntry argumentRef="R"/>
+        <ArgumentRefEntry argumentRef="Q"/>"#,
+    );
+    tm("", "", "", "", "").replace(
+        "</SpaceSystem>",
+        &format!(
+            "<CommandMetaData>{types}<MetaCommandSet>{cmd}\
+             </MetaCommandSet></CommandMetaData></SpaceSystem>"
+        ),
+    )
+}
+
+#[test]
+fn on_an_argument_types_transform() {
+    // R, sent before Q, is taken; a parameter's value isn't in the
+    // command, so the packet doesn't hold one.
+    taken(
+        &transformed_argument,
+        r#"<InputSet><InputArgumentInstanceRef argumentRef="R"/>
+        </InputSet>"#,
+    );
+    taken(&transformed_argument, CONSTANT);
+    assert_unsupported(
+        &transformed_argument(INPUTS),
+        "its input /Sat/A is a value which the packet doesn't hold before \
+         then",
+    );
+}
+
+/// Builds telemetry whose container P holds A and then Q, which holds B
+/// and has transform algorithms F and T, once or repeated twice.
+///
+/// # Arguments
+///
+/// * `inputs`   - What goes in F and T.
+/// * `repeated` - Whether Q is repeated.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn transformed_container(inputs: &str, repeated: bool) -> String {
+    let repeat = if repeated {
+        "<RepeatEntry><Count><FixedValue>2</FixedValue></Count>\
+         </RepeatEntry>"
+    } else {
+        ""
+    };
+    let types = r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{types}</ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+            <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Q" abstract="true">
+            <BinaryEncoding><SizeInBits><FixedValue>8</FixedValue>
+            </SizeInBits><FromBinaryTransformAlgorithm name="F">{inputs}
+            </FromBinaryTransformAlgorithm><ToBinaryTransformAlgorithm
+            name="T">{inputs}</ToBinaryTransformAlgorithm></BinaryEncoding>
+            <EntryList><ParameterRefEntry parameterRef="B"/></EntryList>
+            </SequenceContainer><SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="A"/><ContainerRefEntry
+            containerRef="Q">{repeat}</ContainerRefEntry></EntryList>
+            </SequenceContainer></ContainerSet>"#
+        ),
         "",
     )
 }
 
 #[test]
-fn on_a_parameter_types_transforms() {
-    for time in [false, true] {
-        refused_with_inputs(
-            &|i| transformed(time, i, ""),
-            "FromBinaryTransformAlgorithm",
-            "F",
-        );
-        refused_with_inputs(
-            &|i| transformed(time, "", i),
-            "ToBinaryTransformAlgorithm",
-            "T",
-        );
-    }
-}
-
-#[test]
-fn on_an_argument_types_transform() {
-    refused_with_inputs(
-        &|inputs| {
-            let types = format!(
-                r#"<ArgumentTypeSet><BinaryArgumentType name="X">
-                <BinaryDataEncoding><SizeInBits><FixedValue>16</FixedValue>
-                </SizeInBits><ToBinaryTransformAlgorithm name="T">{inputs}
-                </ToBinaryTransformAlgorithm></BinaryDataEncoding>
-                </BinaryArgumentType></ArgumentTypeSet>"#
-            );
-            let cmd = command(
-                "C",
-                r#"<Argument name="Q" argumentTypeRef="X"/>"#,
-                r#"<ArgumentRefEntry argumentRef="Q"/>"#,
-            );
-            tm("", "", "", "", "").replace(
-                "</SpaceSystem>",
-                &format!(
-                    "<CommandMetaData>{types}<MetaCommandSet>{cmd}\
-                     </MetaCommandSet></CommandMetaData></SpaceSystem>"
-                ),
-            )
-        },
-        "ToBinaryTransformAlgorithm",
-        "T",
-    );
-}
-
-#[test]
 fn on_a_containers_transform() {
-    refused_with_inputs(
-        &|inputs| {
-            tm(
-                "",
-                "",
-                &format!(
-                    r#"<BinaryEncoding><FromBinaryTransformAlgorithm
-                    name="F">{inputs}</FromBinaryTransformAlgorithm>
-                    </BinaryEncoding>"#
-                ),
-                "",
-                "",
-            )
-        },
-        "FromBinaryTransformAlgorithm",
-        "F",
+    // A is decoded before Q; B, inside Q, only once F has run.
+    taken(&|i| transformed_container(i, false), INPUTS);
+    taken(&|i| transformed_container(i, false), CONSTANT);
+    assert_unsupported(
+        &transformed_container(LATER, false),
+        "its FromBinaryTransformAlgorithm F runs as its bytes are decoded, \
+         and its input /Sat/B is a value",
     );
+    // Repeated, its copies' transforms aren't given inputs.
+    compile(&transformed_container("", true));
+    assert_unsupported(
+        &transformed_container(INPUTS, true),
+        "repeated container /Sat/Q: the transform algorithms of the \
+         container have an InputSet, and the container is repeated",
+    );
+}
+
+/// Builds telemetry with stream S, fed by custom stream C, whose
+/// algorithms have `invert` and `decode` in them.
+///
+/// # Arguments
+///
+/// * `invert` - What goes in S's InvertAlgorithm I.
+/// * `decode` - What goes in C's DecodingAlgorithm D.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn streams(invert: &str, decode: &str) -> String {
+    let stream = format!(
+        r#"<FixedFrameStream name="S" frameLengthInBits="64">
+        <ContainerRef containerRef="P"/><StreamRef streamRef="C"/>
+        <SyncStrategy><AutoInvert><InvertAlgorithm name="I">{invert}
+        </InvertAlgorithm></AutoInvert><SyncPattern pattern="1ACF"
+        patternLengthInBits="16"/></SyncStrategy>
+        </FixedFrameStream><CustomStream name="C"
+        encodedStreamRef="C" decodedStreamRef="S"><EncodingAlgorithm
+        name="E"/><DecodingAlgorithm name="D">{decode}
+        </DecodingAlgorithm></CustomStream>"#
+    );
+    tm("", "", "", "", &stream)
 }
 
 #[test]
 fn on_a_streams_algorithms() {
-    refused_with_inputs(
-        &|inputs| {
-            let stream = format!(
-                r#"<FixedFrameStream name="S" frameLengthInBits="64">
-                <ContainerRef containerRef="P"/><SyncStrategy><AutoInvert>
-                <InvertAlgorithm name="I">{inputs}</InvertAlgorithm>
-                </AutoInvert><SyncPattern pattern="1ACF"
-                patternLengthInBits="16"/></SyncStrategy>
-                </FixedFrameStream>"#
-            );
-            tm("", "", "", "", &stream)
-        },
-        "InvertAlgorithm",
-        "I",
+    // Constants are taken; a parameter's value, outside any packet, is
+    // not there to give.
+    taken(&|i| streams(i, ""), CONSTANT);
+    taken(&|i| streams("", i), CONSTANT);
+    assert_unsupported(
+        &streams(INPUTS, ""),
+        "its InvertAlgorithm I has input A, a parameter's value, but a \
+         stream is decoded outside any packet",
     );
-    refused_with_inputs(
-        &|inputs| {
-            let stream = format!(
-                r#"<FixedFrameStream name="S" frameLengthInBits="64">
-                <ContainerRef containerRef="P"/><StreamRef streamRef="C"/>
-                <SyncStrategy><SyncPattern pattern="1ACF"
-                patternLengthInBits="16"/></SyncStrategy>
-                </FixedFrameStream><CustomStream name="C"
-                encodedStreamRef="C" decodedStreamRef="S"><EncodingAlgorithm
-                name="E"/><DecodingAlgorithm name="D">{inputs}
-                </DecodingAlgorithm></CustomStream>"#
-            );
-            tm("", "", "", "", &stream)
-        },
-        "DecodingAlgorithm",
-        "D",
+    assert_unsupported(
+        &streams("", INPUTS),
+        "its DecodingAlgorithm D has input A, a parameter's value, but a \
+         stream is decoded outside any packet",
     );
 }

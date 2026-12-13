@@ -23,18 +23,18 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, check_fields, check_unused,
-    checks_hooks, checksum_mask, copy_struct, doc_header, eng_bounds,
-    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
-    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
-    notes, num_str, outward, patched_at, pattern_name, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, region, resolved, rounding,
-    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, stream_doc, stream_fn, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    self, alarms_summary, algorithms_summary, bytes_inputs, check_fields,
+    check_unused, checks_hooks, checksum_mask, copy_struct, doc_header,
+    eng_bounds, field_range, fixed_array, flt, header_lines, hook_doc, ident,
+    inputs, int_role, invertible, items_hooks, late_requires, le, lit_f64,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
+    monitor_summary, notes, num_str, outward, patched_at, pattern_name, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, region, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
+    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
+    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -989,7 +989,6 @@ impl<'m> Cx<'m> {
         r: Ref<'_>,
         depth: usize,
     ) -> String {
-        let recs = self.recs;
         match &vt.enc {
             Encoding::Aggregate(e) => self.read_aggregate(vt, e, f, r, depth),
             Encoding::Array(e) => {
@@ -1029,7 +1028,11 @@ impl<'m> Cx<'m> {
                 self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place)
             }
             Encoding::Xform(e) => {
-                let h = transform_hook(e.decode.as_ref(), recs);
+                let h = self.bound_hook(
+                    e.decode.as_ref(),
+                    &e.decode_inputs,
+                    r.place,
+                );
                 let raw = match &e.dyn_ {
                     Some(d) => self.size(d, r, f),
                     // What the algorithm takes of the rest of the packet.
@@ -1335,7 +1338,11 @@ impl<'m> Cx<'m> {
                 raw_write(e, &b, f)
             }
             Encoding::Xform(e) => {
-                let h = transform_hook(e.encode.as_ref(), self.recs);
+                let h = self.bound_hook(
+                    e.encode.as_ref(),
+                    &e.encode_inputs,
+                    r.place,
+                );
                 let way = if e.time { "time_to" } else { "binary_to" };
                 let raw = match &e.dyn_ {
                     Some(d) => self.size(d, r, f),
@@ -1402,6 +1409,61 @@ impl<'m> Cx<'m> {
             _ => {
                 format!("pk.write_string(w, {}, {x}, {f})", self.spec(vt, r, f))
             }
+        }
+    }
+
+    /// Gives the function a transform's runtime call is given: the
+    /// application's own, or, for an algorithm with inputs, one that
+    /// gives it this use's inputs too.
+    ///
+    /// # Arguments
+    ///
+    /// * `h`      - The hook, or `None` for a way the document doesn't
+    ///              give.
+    /// * `inputs` - This use's inputs, in the hook's order.
+    /// * `place`  - Gives the expression for a Local.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn bound_hook(
+        &self,
+        h: Option<&Shared<Hook>>,
+        inputs: &[Input],
+        place: Place<'_>,
+    ) -> String {
+        let x = transform_hook(h, self.recs);
+        match h.map(|h| h.get(self.recs)).filter(|h| bytes_inputs(h)) {
+            Some(hk) => format!(
+                "pk.bound_hook({x}, {})",
+                self.hook_inputs(hk, inputs, place)
+            ),
+            None => x,
+        }
+    }
+
+    /// Gives the runtime's spec of a check, as [`pspec`] does, its
+    /// custom checksum given this use's inputs when it has some.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check.
+    /// * `place` - Gives the expression for a Local.
+    ///
+    /// # Returns
+    ///
+    /// The tuple.
+    fn check_spec(&self, c: &Check, place: Place<'_>) -> String {
+        match &c.spec {
+            Spec::Custom(h) if bytes_inputs(h.get(self.recs)) => {
+                let hk = h.get(self.recs);
+                format!(
+                    "(\"custom\", pk.bound_hook(HOOKS.get({}), {}))",
+                    pstr(&hk.ident),
+                    self.hook_inputs(hk, &c.inputs, place)
+                )
+            }
+            s => pspec(s, self.recs),
         }
     }
 
@@ -2083,11 +2145,22 @@ impl<'m> PythonEmitter<'m> {
                 },
             );
         }
+        // A function given Constants is given them as keyword arguments.
+        let given = |k: &str| {
+            let n = stream_fn(k, st);
+            let (ins, vals) = stream_inputs(k, st);
+            if ins.is_empty() {
+                return n;
+            }
+            let items: Vec<String> = ins
+                .iter()
+                .zip(vals)
+                .map(|(i, v)| format!("{}: {}", pstr(&i.ident), pstr(v)))
+                .collect();
+            format!("pk.bound_hook({n}, {{{}}})", items.join(", "))
+        };
         if st.custom {
-            self.line(
-                &format!("self._decode = {}", stream_fn("decode", st)),
-                2,
-            );
+            self.line(&format!("self._decode = {}", given("decode")), 2);
         } else if st.fixed {
             self.line(
                 &format!(
@@ -2122,7 +2195,7 @@ impl<'m> PythonEmitter<'m> {
             );
         }
         if !st.inverter.is_empty() {
-            self.line(&format!("self.invert = {}", stream_fn("invert", st)), 2);
+            self.line(&format!("self.invert = {}", given("invert")), 2);
         }
         if let (Some(fm), Some(fd)) = (st.feeder, feeder) {
             let args: Vec<String> = stream_functions(&fm, recs)
@@ -2806,10 +2879,12 @@ impl<'m> PythonEmitter<'m> {
         let f = pstr(&lc.name);
         let (start, end) = self.cx.region(c, "r");
         let mask = checksum_mask(lc.vt());
+        let cx = self.cx;
+        let place = |l: &Shared<Local>| cx.v(l);
         self.line(
             &format!(
                 "if r.checksum({}, {start}, {end}, {f}) & 0x{mask} != v{}:",
-                pspec(&c.spec, self.cx.recs),
+                cx.check_spec(c, &place),
                 lc.id
             ),
             depth,
@@ -2829,7 +2904,15 @@ impl<'m> PythonEmitter<'m> {
     /// * `c`     - The check.
     /// * `depth` - The statement's indentation level.
     /// * `early` - Whether this is before the transform of its field.
-    fn patch(&mut self, c: &Check, depth: usize, early: bool) {
+    /// * `place` - Gives the expression for a Local, for a custom
+    ///             checksum's inputs.
+    fn patch(
+        &mut self,
+        c: &Check,
+        depth: usize,
+        early: bool,
+        place: Place<'_>,
+    ) {
         if !patched_at(c, early) {
             return;
         }
@@ -2866,7 +2949,7 @@ impl<'m> PythonEmitter<'m> {
         self.line(
             &format!(
                 "w.patch_checksum({}, {start}, {end}, l{}, {}, {}, {})",
-                pspec(&c.spec, self.cx.recs),
+                self.cx.check_spec(c, place),
                 lc.id,
                 lc.vt().enc.bits(),
                 pb(le(lc.vt())),
@@ -3337,7 +3420,7 @@ impl<'m> PythonEmitter<'m> {
             }
         }
         for c in &n.checks {
-            self.patch(c.get(recs), 2, false);
+            self.patch(c.get(recs), 2, false, &place);
         }
         self.after_checks(ns, &checked, &place);
         if self.out.len() == body {
@@ -4354,12 +4437,11 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
             }
             None => py_opt(t.raw),
         };
+        let h = cx.with_read(|r| {
+            cx.bound_hook(t.decode.as_ref(), &t.decode_inputs, r.place)
+        });
         self.line(
-            &format!(
-                "_t{s} = r.binary_from({}, {raw}, {}, {f})",
-                transform_hook(t.decode.as_ref(), recs),
-                t.cap,
-            ),
+            &format!("_t{s} = r.binary_from({h}, {raw}, {}, {f})", t.cap),
             depth,
         );
         self.line(&format!("r, _r{s} = pk.BitReader(_t{s}), r"), depth);
@@ -4521,7 +4603,13 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
     }
 
     fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
-        self.e.patch(c, at.depth, early);
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let copied = &self.copied;
+        let place = |lc: &Shared<Local>| match copied.get(lc) {
+            Some(x) => x.clone(),
+            None => cx.place(n, lc, names),
+        };
+        self.e.patch(c, at.depth, early, &place);
     }
 
     fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
@@ -4613,12 +4701,13 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             }
             None => py_opt(t.raw),
         };
+        let h = self.with_write(|_, r| {
+            cx.bound_hook(t.encode.as_ref(), &t.encode_inputs, r.place)
+        });
         self.e.line(
             &format!(
-                "w.transform(_t{}, {}, {raw}, {}, {f})",
-                t.start,
-                transform_hook(t.encode.as_ref(), cx.recs),
-                t.out_cap,
+                "w.transform(_t{}, {h}, {raw}, {}, {f})",
+                t.start, t.out_cap,
             ),
             at.depth,
         );

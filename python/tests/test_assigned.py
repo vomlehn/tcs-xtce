@@ -42,6 +42,78 @@ def flip(b):
     return bytes(x ^ 0x5A for x in b)
 
 
+
+def unkey(b, key):
+    """XORs every byte with the key, its input, as Unkey does.
+
+    Args:
+        b:   The bytes on the wire.
+        key: The key, KeyK.
+
+    Returns:
+        How many bytes it took, and the bytes it made.
+    """
+    return len(b), bytes(x ^ key for x in b)
+
+
+def key(b, key):
+    """XORs every byte with the key, its input, as Key does.
+
+    Args:
+        b:   The bytes before the transform.
+        key: The key, KeyK.
+
+    Returns:
+        The bytes on the wire.
+    """
+    return bytes(x ^ key for x in b)
+
+
+def unclock(b, key, step):
+    """Takes a byte as the key plus the seconds over the step, as Unclock
+    does.
+
+    Args:
+        b:    The bytes on the wire.
+        key:  The key, KeyK.
+        step: The Constant step, as text.
+
+    Returns:
+        How many bytes it took, and the seconds.
+    """
+    return 1, ((b[0] - key) & 0xFF) * float(step)
+
+
+def clock(s, key, step):
+    """Writes the seconds over the step, plus the key, as a byte, as Clock
+    does.
+
+    Args:
+        s:    The seconds.
+        key:  The key, KeyK.
+        step: The Constant step, as text.
+
+    Returns:
+        The byte.
+    """
+    return bytes([(int(s / float(step)) + key) & 0xFF])
+
+
+def key_sum(data, start, end, key, bias):
+    """Sums the bytes covered, the key and the bias, as KeySum does.
+
+    Args:
+        data:  The packet's bytes.
+        start: The first bit covered.
+        end:   The bit after the last.
+        key:   The key, KeyK.
+        bias:  The Constant bias, as text.
+
+    Returns:
+        The sum.
+    """
+    return sum(data[start // 8:end // 8]) + key + int(bias)
+
 class AssignedTest(unittest.TestCase):
     """Copies of an included container that an assignment fixes."""
 
@@ -635,6 +707,33 @@ class AssignedTest(unittest.TestCase):
                 f()
             self.assertEqual(e.exception.kind, kind)
 
+
+    def test_transforms_and_a_checksum_are_given_their_inputs(self):
+        # KeyK 0x10 is the key: KeyB 01 02 is 11 12 on the wire, KeyT 6 s
+        # is 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the
+        # sum of 10 11 12 13 15, 5B, plus the key and the bias 3: 6E.
+        asg.HOOKS.update(unkey=unkey, key=key, unclock=unclock, clock=clock,
+                         key_sum=key_sum)
+        p = asg.Keyed(key_k=0x10, key_b=bytes([1, 2]), key_t=6.0, key_c=5)
+        data = bytes([0x10, 0x11, 0x12, 0x13, 0x15, 0x6E])
+        self.assertEqual(p.to_bytes(), data)
+        self.assertEqual(asg.Keyed.decode(data), p)
+        self.assert_bad_checksum(asg.Keyed,
+                                 bytes([0x10, 0x11, 0x12, 0x13, 0x15, 0x6F]))
+        # Key 0x20: 21 22, 23, 25, and 20 + 21 + 22 + 23 + 25 + 20 + 3, CE.
+        q = dataclasses.replace(p, key_k=0x20)
+        data = bytes([0x20, 0x21, 0x22, 0x23, 0x25, 0xCE])
+        self.assertEqual(q.to_bytes(), data)
+        self.assertEqual(asg.Keyed.decode(data), q)
+
+    def test_an_argument_transform_is_given_an_argument(self):
+        # SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
+        asg.HOOKS.update(
+            unseal=lambda b, seal_key: (len(b), bytes(x ^ seal_key for x in b)),
+            seal=lambda b, seal_key: bytes(x ^ seal_key for x in b))
+        p = asg.SetSealed(seal_key=0x0F, seal_data=bytes([0xA0, 0x0B]))
+        self.assertEqual(p.to_bytes(), bytes([0x0F, 0xAF, 0x04]))
+        self.assertEqual(asg.SetSealed.decode(bytes([0x0F, 0xAF, 0x04])), p)
 
 if __name__ == "__main__":
     unittest.main()

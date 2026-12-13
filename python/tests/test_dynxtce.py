@@ -163,6 +163,32 @@ def set_algorithms(m: Mission, calls: list) -> None:
     m.set_algorithm("VarTo", var_to)
     m.set_algorithm("Descramble", lambda b: bytes(x ^ 0x55 for x in b))
     m.set_algorithm("Invert", lambda bit: bit ^ 1)
+    m.set_algorithm("Unveil", lambda b, mask: bytes(x ^ int(mask) for x in b))
+    m.set_algorithm("Turn", lambda bit, ones: bit ^ int(ones))
+
+
+def assigned() -> Mission:
+    """Reads the assigned demo mission, with the options
+    tests/mission/demo-assigned.options gives, as the Makefile does.
+
+    Returns:
+        The mission.
+
+    Raises:
+        ValueError: If a line of the file isn't --resolve-open or
+            --match-implementation and a value.
+    """
+    opts = {"--resolve-open": [], "--match-implementation": []}
+    for line in (MISSION / "demo-assigned.options").read_text().splitlines():
+        flag, _, value = line.partition(" ")
+        if flag not in opts or not value:
+            raise ValueError(f"demo-assigned.options: {line!r} is not "
+                             "--resolve-open or --match-implementation and a "
+                             "value")
+        opts[flag].append(value)
+    return Mission([(MISSION / "demo-assigned.xtce").read_bytes()],
+                   resolve_open=opts["--resolve-open"],
+                   match_implementation=opts["--match-implementation"])
 
 
 def number(text: str) -> float:
@@ -711,6 +737,73 @@ def ancillary(name: str) -> str:
     """
     return (f'<AncillaryDataSet><AncillaryData name="{name}">1</AncillaryData>'
             '</AncillaryDataSet>')
+
+
+class GivenInputsTest(unittest.TestCase):
+    """Algorithms whose InputSets have inputs are given them."""
+
+    def test_transforms_and_a_checksum_are_given_their_inputs(self):
+        # KeyK 0x10 is the key: KeyB 01 02 is 11 12 on the wire, KeyT 6 s
+        # is 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the
+        # sum of 10 11 12 13 15, 5B, plus the key and the bias 3: 6E.
+        m = assigned()
+
+        def xor(b, key):
+            return bytes(x ^ key for x in b)
+
+        m.set_algorithm("Unkey", lambda b, key: (len(b), xor(b, key)))
+        m.set_algorithm("Key", xor)
+        m.set_algorithm("Unseal",
+                        lambda b, seal_key: (len(b), xor(b, seal_key)))
+        m.set_algorithm("Seal", lambda b, seal_key: xor(b, seal_key))
+        m.set_algorithm(
+            "Unclock",
+            lambda b, key, step: (1, ((b[0] - key) & 0xFF) * int(step)))
+        m.set_algorithm(
+            "Clock",
+            lambda s, key, step: bytes([(int(s / int(step)) + key) & 0xFF]))
+        m.set_algorithm("KeySum",
+                        lambda d, s, e, key, bias: sum(d[s // 8:e // 8]) + key
+                        + int(bias))
+        keyed = m.container(m.top, "/Asg/Keyed")
+        store = m.store()
+        for name, v in [("KeyK", 0x10), ("KeyB", bytes([1, 2])), ("KeyT", 6.0),
+                        ("KeyC", 5)]:
+            store.set(m.parameter(m.top, "/Asg/" + name), v)
+        want = bytes([0x10, 0x11, 0x12, 0x13, 0x15, 0x6E])
+        self.assertEqual(m.pack(keyed, store), want)
+        scratch, back = m.scratch(), m.store()
+        self.assertEqual(m.path_of(m.unpack(keyed, want, scratch)),
+                         "/Asg/Keyed")
+        back.commit(scratch)
+        self.assertEqual(back.get(m.parameter(m.top, "/Asg/KeyT")), 6.0)
+        self.assertEqual(back.get(m.parameter(m.top, "/Asg/KeyC")), 5)
+        with self.assertRaises(PacketError):
+            m.unpack(keyed, bytes([0x10, 0x11, 0x12, 0x13, 0x15, 0x6F]),
+                     scratch)
+        # SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
+        cmd = m.meta_command(m.top, "/Asg/SetSealed")
+        store = m.store()
+        store.set(m.entry(cmd, "SealKey"), 0x0F)
+        store.set(m.entry(cmd, "SealData"), bytes([0xA0, 0x0B]))
+        self.assertEqual(m.pack(cmd, store), bytes([0x0F, 0xAF, 0x04]))
+
+    def test_stream_algorithms_are_given_their_constants(self):
+        # Veiled's bytes are XORed with its Unveil's mask, 0x0F; Unveiled
+        # finds Clear's frames among them once Turn, given ones, inverts.
+        m = Mission([(MISSION / "demo.xtce").read_bytes()])
+        set_algorithms(m, [])
+        lines = dict(line.split("#")[0].split()
+                     for line in (MISSION
+                                  / "streams.txt").read_text().splitlines()
+                     if line.split("#")[0].strip())
+        expected = dict(
+            line.split(": ", 1)
+            for line in (MISSION / "streams.expected").read_text().splitlines())
+        for name in ["veiled", "unveiled"]:
+            stream = m.stream("/Demo/" + name.capitalize())
+            frames = stream.push(bytes.fromhex(lines[name]))
+            self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
 
 class RefusedExtensionsTest(unittest.TestCase):

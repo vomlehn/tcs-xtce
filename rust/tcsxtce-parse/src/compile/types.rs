@@ -27,9 +27,9 @@ use crate::dump::{Elem, Shared};
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Expr,
-    FloatEnc, IntEnc, Key, Lit, LookupList, MathOp, Member, MemberFill, Num,
-    Order, Polynomial, Result, Spline, Step, StringEnc, VType, ValueRef,
-    XformEnc,
+    FloatEnc, InputSetDef, InputSetElem, IntEnc, Key, Lit, LookupList, MathOp,
+    Member, MemberFill, Num, Order, Polynomial, Result, Spline, Step,
+    StringEnc, VType, ValueRef, XformEnc,
 };
 use crate::model::{MAX_FIELD_BITS, MAX_INT_BITS};
 use crate::names::{snake, upper, Namer};
@@ -1120,7 +1120,7 @@ impl Compiler<'_> {
         };
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
-        let xnames = self.transform_definitions(key, table, &where_)?;
+        let xdefs = self.transform_definitions(key, table, &where_)?;
         super::refuse_own_ancillary(&|w| t.write_xml(w), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
@@ -1141,7 +1141,7 @@ impl Compiler<'_> {
             .replace("ArgumentType", "");
         match base.as_str() {
             "AbsoluteTime" | "RelativeTime" => {
-                return self.time_type(key, &base, &t, &path, xnames, &where_)
+                return self.time_type(key, &base, &t, &path, xdefs, &where_)
             }
             "Array" => return self.array_type(key, table, &path, &t, &where_),
             "Aggregate" => {
@@ -1170,6 +1170,7 @@ impl Compiler<'_> {
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
+        let (xnames, xsets) = xdefs;
         name_transforms(&mut enc, xnames);
         if let Encoding::Binary(b) = &enc {
             let embedded = t.ancillary_data_set().is_some_and(|a| {
@@ -1193,7 +1194,9 @@ impl Compiler<'_> {
                         base.to_lowercase()
                     ));
                 }
-                enc = Encoding::Xform(self.xform(b, false, &where_)?);
+                let mut xf = self.xform(b, false, &where_)?;
+                xf.sets = xsets;
+                enc = Encoding::Xform(xf);
             }
         }
         let mut vt = VType::new(&qname(key), t.name(), "", enc);
@@ -1542,8 +1545,9 @@ impl Compiler<'_> {
     /// * `base`   - `AbsoluteTime` or `RelativeTime`.
     /// * `t`      - The XTCE type, with what it inherits.
     /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `xnames` - The names of its transform algorithms' functions, as
-    ///              [`Compiler::transform_definitions`] gives.
+    /// * `xdefs`  - The names of its transform algorithms' functions and
+    ///              their InputSets, as
+    ///              [`Compiler::transform_definitions`] gives them.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -1561,9 +1565,13 @@ impl Compiler<'_> {
         base: &str,
         t: &XType,
         path: &Key,
-        xnames: Option<(Option<String>, Option<String>)>,
+        xdefs: (
+            Option<(Option<String>, Option<String>)>,
+            (Option<InputSetDef>, Option<InputSetDef>),
+        ),
         where_: &str,
     ) -> Result<VType> {
+        let (xnames, xsets) = xdefs;
         let (enc, rt) = t.time();
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
@@ -1641,6 +1649,7 @@ impl Compiler<'_> {
                         // The transform algorithms give the time in its
                         // units, which its scale and offset then adjust.
                         let mut xf = self.xform(b, true, where_)?;
+                        xf.sets = xsets;
                         xf.scale = scale * time_unit(units);
                         xf.offset = offset * time_unit(units);
                         let mut vt = VType::new(
@@ -2511,7 +2520,8 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The names of its from-binary and to-binary algorithms' functions,
-    /// or `None` if it has neither.
+    /// or `None` if it has neither; and their InputSets, which each value
+    /// of the type binds.
     ///
     /// # Errors
     ///
@@ -2522,9 +2532,16 @@ impl Compiler<'_> {
         key: &Key,
         table: TypeTable,
         where_: &str,
-    ) -> Result<Option<(Option<String>, Option<String>)>> {
+    ) -> Result<(
+        Option<(Option<String>, Option<String>)>,
+        (Option<InputSetDef>, Option<InputSetDef>),
+    )> {
         let mut names = [None, None];
-        for (to, slot) in [false, true].into_iter().zip(names.iter_mut()) {
+        let mut sets = [None, None];
+        for (to, (slot, set)) in [false, true]
+            .into_iter()
+            .zip(names.iter_mut().zip(sets.iter_mut()))
+        {
             let mut k = key.clone();
             let mut seen: Vec<Key> = Vec::new();
             // The first type, up the chain of base types, whose own XML
@@ -2538,13 +2555,7 @@ impl Compiler<'_> {
                     break None;
                 };
                 if let Some((name, ext, given)) = own_transform(t, to) {
-                    let element = if to {
-                        "ToBinaryTransformAlgorithm"
-                    } else {
-                        "FromBinaryTransformAlgorithm"
-                    };
-                    super::refuse_hook_inputs(given, element, &name, where_)?;
-                    break Some((name, ext, k, path.clone()));
+                    break Some((name, ext, k, path.clone(), given));
                 }
                 let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
                     break None;
@@ -2556,7 +2567,11 @@ impl Compiler<'_> {
                 seen.push(k);
                 k = b;
             };
-            if let Some((name, ext, origin, path)) = found {
+            if let Some((name, ext, origin, path, given)) = found {
+                *set = given.map(|set| InputSetDef {
+                    path: path.clone(),
+                    set,
+                });
                 let side = if to { "to" } else { "from" };
                 let time = self
                     .types(table)
@@ -2579,7 +2594,8 @@ impl Compiler<'_> {
             }
         }
         let [fa, ta] = names;
-        Ok((fa.is_some() || ta.is_some()).then_some((fa, ta)))
+        let [fs, ts] = sets;
+        Ok(((fa.is_some() || ta.is_some()).then_some((fa, ta)), (fs, ts)))
     }
 
     /// Compiles a data encoding, without the bit order of strings and
@@ -3165,6 +3181,9 @@ impl Compiler<'_> {
             rest: e.rest,
             scale: 1.0,
             offset: 0.0,
+            sets: (None, None),
+            decode_inputs: Vec::new(),
+            encode_inputs: Vec::new(),
         })
     }
 
@@ -3895,14 +3914,18 @@ fn name_transforms(
 ///
 /// # Returns
 ///
-/// The algorithm's name, its ExternalAlgorithmSet and whether its
-/// InputSet has any inputs, if the type has it.
+/// The algorithm's name, its ExternalAlgorithmSet and its InputSet, if
+/// the type has it.
 fn own_transform(
     t: &XType,
     to: bool,
-) -> Option<(String, Option<x::ExternalAlgorithmSetType>, bool)> {
+) -> Option<(
+    String,
+    Option<x::ExternalAlgorithmSetType>,
+    Option<InputSetElem>,
+)> {
     macro_rules! pick {
-        ($b:expr) => {
+        ($b:expr, $wrap:expr) => {
             if to {
                 $b.to_binary_transform_algorithm.as_ref()
             } else {
@@ -3912,17 +3935,29 @@ fn own_transform(
                 (
                     a.name.clone(),
                     a.external_algorithm_set.clone(),
-                    a.input_set.as_ref().is_some_and(|s| !s.items.is_empty()),
+                    a.input_set.clone().map($wrap),
                 )
             })
         };
     }
+    let param = |value| {
+        InputSetElem::Param(Elem {
+            value,
+            class: "InputSetType",
+        })
+    };
+    let arg = |value| {
+        InputSetElem::Arg(Elem {
+            value,
+            class: "ArgumentInputSetType",
+        })
+    };
     match t.data_encoding() {
-        Some(EncRef::Bin(b)) => pick!(b),
-        Some(EncRef::ArgBin(b)) => pick!(b),
+        Some(EncRef::Bin(b)) => pick!(b, param),
+        Some(EncRef::ArgBin(b)) => pick!(b, arg),
         Some(_) => None,
         None => match t.time().0.map(|e| &e.choice) {
-            Some(x::EncodingChoice::BinaryDataEncoding(b)) => pick!(b),
+            Some(x::EncodingChoice::BinaryDataEncoding(b)) => pick!(b, param),
             _ => None,
         },
     }
