@@ -3975,6 +3975,15 @@ none of them must have one) or else in the order they come, decoded as
 if it started at the beginning of a byte. The value becomes a field
 after its last segment, and later entries may use it. Encoding encodes
 the value and writes each segment's share of its bits.</p>
+<p>Segments of a parameter in one entry list with more bits than its
+encoding are refused as an issue, as is a <tt class="docutils literal">ContainerSegmentRefEntry</tt>
+with more bits than its container, as the Green Book asks
+(4.3.4.8.4, p. 4-142; 4.3.4.8.6, pp. 4-143 and 4-144: &quot;If the
+referenced container's size underflows the specified segment, an
+error or warning should be produced&quot;). Neither is checked when the
+size of the parameter's encoding or of the container is known only
+when it is decoded, nor for a parameter's encoding of more than 64
+bits or its segments with an <tt class="docutils literal">IncludeCondition</tt>.</p>
 <p>XTCE's segments may also be spread over several packets, which a
 packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
@@ -4578,9 +4587,8 @@ hook runs is refused as unsupported, as are the other cases that
 Inputs of checksums and transforms, under <a class="reference internal" href="#limitations">Limitations</a>, lists: XTCE
 (6.1.2.6.3, XTCE 1.3 p. 11) says only that an <tt class="docutils literal">InputAlgorithm</tt>'s
 inputs are &quot;named Parameter Instances or constants&quot;, and neither it
-nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, pp.
-4-36 and 4-37; 4.3.2.4.5.3.3,
-p. 4-90) says when they are read. In the assigned demo
+nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, p. 4-37;
+4.3.2.4.5.3.3, p. 4-90) says when they are read. In the assigned demo
 (<tt class="docutils literal"><span class="pre">tests/mission/demo-assigned.xtce</span></tt>), <tt class="docutils literal">Keyed</tt>'s <tt class="docutils literal">Unkey</tt> and
 <tt class="docutils literal">Key</tt> XOR <tt class="docutils literal">KeyB</tt> and the container <tt class="docutils literal">KeyBox</tt> with the key
 <tt class="docutils literal">KeyK</tt>, <tt class="docutils literal">Unclock</tt> and <tt class="docutils literal">Clock</tt> are a time's, given <tt class="docutils literal">KeyK</tt> and
@@ -4956,7 +4964,9 @@ use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docut
 <tt class="docutils literal">TimeAssociation</tt>; its <tt class="docutils literal">ValidityCondition</tt> is supported, see
 Validity conditions),
 <tt class="docutils literal">DefaultRateInStream</tt>, <tt class="docutils literal">NumberFormat</tt> and <tt class="docutils literal">ToString</tt>,
-<tt class="docutils literal">LongDescription</tt> and <tt class="docutils literal">shortDescription</tt>, a <tt class="docutils literal">Header</tt>, and
+<tt class="docutils literal">LongDescription</tt> and <tt class="docutils literal">shortDescription</tt>, a <tt class="docutils literal">Header</tt>, an
+integer or float encoding's <tt class="docutils literal">changeThreshold</tt> (see
+<a class="reference internal" href="#reading-contradictory-53">reading-contradictory-53</a>), and
 <tt class="docutils literal">AncillaryData</tt> other than tcs-xtce's own (see Ancillary data). A
 container's <tt class="docutils literal">idlePattern</tt> is ignored too, as unallocated bits are
 zero (see <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
@@ -5220,7 +5230,8 @@ Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><
 <span class="pre">unused-bits:check</span></tt> checks that they are zero.</p>
 </li>
 <li><p id="reading-undefined-7"><strong>Containers that don't end on an octet boundary</strong> (<a class="reference external" href="xtce-issues.html#undefined-7">undefined 7</a>).
-tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.</p>
+tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.
+Decoding checks them as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits</span></tt> says.</p>
 </li>
 <li><p id="reading-undefined-8"><strong>Overlapping entries</strong> (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). tcs-xtce writes entries in
 order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span></tt>
@@ -6584,12 +6595,16 @@ application's to decide. The specifications' levels (<tt class="docutils literal
 the reader.</p>
 </li>
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
-reading needed: tcs-xtce ignores <tt class="docutils literal">TransmissionConstraintList</tt>, with a
-warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+reading needed: tcs-xtce reports a transmission constraint's condition
+as data and never acts on it (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>), so the application decides whether a true condition allows
+sending or blocks it.</p>
 </li>
 <li><p id="reading-contradictory-65"><strong>A transmission constraint's</strong> <tt class="docutils literal">timeOut</tt> (<a class="reference external" href="xtce-issues.html#contradictory-65">contradictory 65</a>). No
-reading needed: tcs-xtce ignores <tt class="docutils literal">TransmissionConstraintList</tt>, with a
-warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+reading needed: tcs-xtce reports a transmission constraint's
+<tt class="docutils literal">timeOut</tt> as data and never acts on it (see Sending a command under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so the application decides whether the command
+fails or may be sent when the time runs out.</p>
 </li>
 <li><p id="reading-contradictory-66"><strong>Inheriting constraints, verifiers and parameters to set</strong> (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory
 66</a>). For verifiers, a stage of one verifier is the derived
@@ -6600,14 +6615,18 @@ combines them as the schema, the specification or the Element
 Description says (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>).
 Yamcs keeps the base's verifier of a stage and
 drops the derived command's, against all three, and isn't copied.
-tcs-xtce ignores <tt class="docutils literal">TransmissionConstraintList</tt> and
-<tt class="docutils literal">ParameterToSetList</tt>, with a warning (see <a class="reference internal" href="#not-implemented">Not implemented</a>), so
-for them no reading is needed.</p>
+tcs-xtce reports transmission constraints and parameters to set as
+data (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): a meta-command's
+transmission constraints come first, then each base's in turn, as
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, and its parameters to set combine with
+its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
-67</a>). No reading needed: the attribute is an <tt class="docutils literal">Interlock</tt>'s, and
-tcs-xtce ignores <tt class="docutils literal">Interlock</tt>, with a warning (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+67</a>). No reading needed: the attribute is an <tt class="docutils literal">Interlock</tt>'s, which
+tcs-xtce reports as data and never acts on (see Sending a command
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> with a
+stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is reported as given,
+with a warning.</p>
 </li>
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
 reading needed: tcs-xtce reports a verifier's container and its
@@ -6885,7 +6904,8 @@ endian, both write it alike.</td>
 <tr><td><tt class="docutils literal"><span class="pre">unused-bits</span></tt></td>
 <td><tt class="docutils literal">ignore</tt></td>
 <td>Decoding doesn't look at bits that no entry occupies (<a class="reference external" href="xtce-issues.html#undefined-6">undefined
-6</a>).</td>
+6</a>), the bits that end a container on an octet boundary too
+(<a class="reference external" href="xtce-issues.html#undefined-7">undefined 7</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">check</tt></td>
@@ -7472,7 +7492,7 @@ with no values.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
 octal, hexadecimal and universal-character escapes are refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>).</td>
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">c</tt></td>

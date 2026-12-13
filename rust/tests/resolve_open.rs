@@ -1026,7 +1026,7 @@ print(sat.C.decode(bytes.fromhex("03aa")).to_bytes().hex())
 #[test]
 fn repeat_count() {
     // XTCE 1.3: "A Count of 1 indicates no repetition"; the Element
-    // Description (5.3.3): "the original entry + (the original entry x
+    // Description (5.3.3): "the original entry + (the original entry ×
     // repeat count)", and 0 is no RepeatEntry.
     let doc = |count: &str| {
         container(

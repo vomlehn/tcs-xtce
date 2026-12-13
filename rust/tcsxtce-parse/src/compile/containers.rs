@@ -1070,6 +1070,7 @@ impl<'a> Compiler<'a> {
         scope: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
+        self.note_container_segment(e, path, where_)?;
         let Some(rp) = e.repeat() else {
             return self.one_segment(
                 e,
@@ -1106,6 +1107,77 @@ impl<'a> Compiler<'a> {
             local: lc,
             assembled: 0,
         })])
+    }
+
+    /// Notes a ContainerSegmentRefEntry, once, for
+    /// [`Compiler::check_container_segments`] to check against its
+    /// container's size when every container is compiled. Other segment
+    /// entries are left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its containerRef doesn't resolve.
+    fn note_container_segment(
+        &mut self,
+        e: SegRef<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<()> {
+        let (r, at) = match e {
+            SegRef::Container(c) => (&c.container_ref, c.at),
+            SegRef::AContainer(c) => (&c.container_ref, c.at),
+            _ => return Ok(()),
+        };
+        let noted = (
+            self.place(path, at),
+            self.container_key(r, path)?,
+            e.size_in_bits(),
+            where_.to_string(),
+        );
+        // A container compiled more than once has its entries noted once.
+        if !self.container_segments.contains(&noted) {
+            self.container_segments.push(noted);
+        }
+        Ok(())
+    }
+
+    /// Refuses, as an issue, each ContainerSegmentRefEntry with more bits
+    /// than the container it is a segment of, as a parameter's segments
+    /// with more bits than its encoding are refused: the Green Book
+    /// (4.3.4.8.6, pp. 4-143 and 4-144) asks for an error when "the
+    /// referenced container's size underflows the specified segment". A
+    /// container whose size is known only when decoding, or that can't be
+    /// compiled, isn't checked.
+    pub fn check_container_segments(&mut self) {
+        for (place, ckey, bits, where_) in
+            std::mem::take(&mut self.container_segments)
+        {
+            let Some(n) = self.nodes.get(&ckey) else {
+                continue;
+            };
+            if n.get(&self.recs).error.is_some() {
+                continue;
+            }
+            let items = n.packet_items(&self.recs);
+            let Some((pos, extent)) = static_end(&items, 0, &self.recs) else {
+                continue;
+            };
+            let size = pos.max(extent);
+            if bits > size {
+                let r = qname(&ckey);
+                self.invalid.push(format!(
+                    "{place}{where_}: a segment of container {r} has {bits} \
+                     bits, but the container has only {size}; give the \
+                     ContainerSegmentRefEntry a sizeInBits of at most {size}"
+                ));
+            }
+        }
     }
 
     /// Measures the bits that a segment entry takes, its repeats and the

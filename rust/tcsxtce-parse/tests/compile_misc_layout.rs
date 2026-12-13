@@ -13,9 +13,9 @@ use tcsxtce_parse::model::{
     Term, Value,
 };
 use xtce::{
-    assert_refused_as, compile, compile_with, dynamic, field_names, first,
-    fixed, invalid, local_names, mission, param_refs, texts, unsupported,
-    Options,
+    assert_refused_as, command, compile, compile_with, dynamic, field_names,
+    first, fixed, invalid, local_names, mission, param_refs, texts,
+    unsupported, Options,
 };
 
 /// Gives the name of a value.
@@ -481,6 +481,107 @@ fn segments_rejected() {
     for (entries, why) in cases {
         assert_refused_as(&segment_mission(&entries), why, true);
     }
+}
+
+/// Builds a mission whose packet `P` and command `Cmd` each hold a
+/// ContainerSegmentRefEntry of the container `C`.
+///
+/// # Arguments
+///
+/// * `c_entries` - The XML of C's entries.
+/// * `c_size`    - The XML of C's BinaryEncoding's SizeInBits; nothing for
+///                 no BinaryEncoding.
+/// * `p_bits`    - The sizeInBits of P's segment.
+/// * `cmd_bits`  - The sizeInBits of Cmd's segment.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn container_segment_mission(
+    c_entries: &str,
+    c_size: &str,
+    p_bits: i64,
+    cmd_bits: i64,
+) -> String {
+    let be = if c_size.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<BinaryEncoding><SizeInBits>{c_size}</SizeInBits>\
+             </BinaryEncoding>"
+        )
+    };
+    let seg = |bits: i64| {
+        format!(
+            r#"<ContainerSegmentRefEntry containerRef="/Sat/C"
+            sizeInBits="{bits}"/>"#
+        )
+    };
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+          <BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
+          <DynamicValue><ParameterInstanceRef parameterRef="W"/>
+          </DynamicValue></SizeInBits></BinaryDataEncoding>
+          </BinaryParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="W" parameterTypeRef="U16"/>
+          <Parameter name="V" parameterTypeRef="T"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="C">{be}<EntryList>{c_entries}
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="P"><EntryList>{}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#,
+            seg(p_bits)
+        ),
+        &format!(
+            "<MetaCommandSet>{}</MetaCommandSet>",
+            command("Cmd", "", &seg(cmd_bits))
+        ),
+    )
+}
+
+#[test]
+fn container_segment_larger_than_container() {
+    // The Green Book (4.3.4.8.6): "If the referenced container's size
+    // underflows the specified segment, an error or warning should be
+    // produced", as for a parameter's segments (4.3.4.8.4).
+    let w = r#"<ParameterRefEntry parameterRef="W"/>"#;
+    let wv = format!(r#"{w}<ParameterRefEntry parameterRef="V"/>"#);
+    let refused = |where_: &str, size: i64| {
+        format!(
+            "{where_}: a segment of container /Sat/C has 24 bits, but the \
+             container has only {size}; give the ContainerSegmentRefEntry \
+             a sizeInBits of at most {size}"
+        )
+    };
+    assert_refused_as(
+        &container_segment_mission(w, "", 24, 16),
+        &refused("container /Sat/P", 16),
+        true,
+    );
+    assert_refused_as(
+        &container_segment_mission(w, "", 16, 24),
+        &refused("meta-command /Sat/Cmd", 16),
+        true,
+    );
+    // A BinaryEncoding's SizeInBits is the container's size.
+    assert_refused_as(
+        &container_segment_mission(w, &fixed(20), 24, 8),
+        &refused("container /Sat/P", 20),
+        true,
+    );
+    // Segments no larger than the container are accepted, as are those of
+    // a container whose size is known only when it is decoded.
+    compile(&container_segment_mission(w, "", 16, 8));
+    compile(&container_segment_mission(w, &fixed(32), 24, 32));
+    compile(&container_segment_mission(&wv, "", 24, 24));
 }
 
 #[test]
