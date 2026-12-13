@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 82] = [
+pub const ISSUES: [Issue; 96] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -298,6 +298,60 @@ pub const ISSUES: [Issue; 82] = [
     // the value the check computes, once the checks are verified or
     // written.
     issue("check-criteria", &["reject", "computed"], &[]),
+    // A SizeInBits on a concrete container that others derive from
+    // (ambiguous 9): refused, or one size its packet and theirs share.
+    issue("inherited-size", &["reject", "shared"], &[]),
+    // A container reference or BaseContainer in telemetry that names a
+    // meta-command's CommandContainer (contradictory 23): refused, the
+    // only reading so far.
+    issue("telemetry-command-container", &["reject"], &[]),
+    // A CommandContainer of a meta-command without a BaseMetaCommand that
+    // extends another meta-command's CommandContainer (undefined 73):
+    // refused, or its arguments taken as the extending meta-command's.
+    issue(
+        "foreign-command-container",
+        &["reject", "own-arguments"],
+        &[],
+    ),
+    // A RepeatEntry on a checksum field (undefined 31): refused, the only
+    // reading so far.
+    issue("repeated-check-field", &["reject"], &[]),
+    // A check in a repeated container (undefined 31): refused, or each
+    // copy's check covering that copy.
+    issue("repeated-check", &["reject", "each-copy"], &[]),
+    // A transformed container whose SizeInBits isn't whole bytes, or an
+    // included one without a SizeInBits (undefined 30): refused, the only
+    // reading so far.
+    issue("transform-size", &["reject"], &[]),
+    // Transformed data that may not start on a byte boundary (undefined
+    // 30): refused, the only reading so far.
+    issue("transform-start", &["reject"], &[]),
+    // A check from outside a transformed container, on a field inside it,
+    // that covers the container's bytes (undefined 74): refused, the only
+    // reading so far.
+    issue("check-into-transform", &["reject"], &[]),
+    // An ErrorDetectCorrect check of a transformed container (undefined
+    // 27): its bytes before the transform, as tcs-xtce has always read
+    // it, or refused.
+    issue("transform-check", &["before", "reject"], &[]),
+    // A check on a field in a transformed container whose size varies
+    // that covers bytes after the container (undefined 32): refused, the
+    // only reading so far.
+    issue("check-after-transform", &["reject"], &[]),
+    // A CommandContainer of a meta-command with a BaseMetaCommand that
+    // extends a container other than its BaseMetaCommand's (undefined 80):
+    // refused, or the container it names taken as its only base.
+    issue("command-base-other", &["reject", "named"], &[]),
+    // Transform algorithms or ErrorDetectCorrect in a base container of a
+    // container a command includes or extends (undefined 81): refused,
+    // the only reading.
+    issue("command-base-check-transform", &["reject"], &[]),
+    // An alarm of a value in an array that reads an element of that array
+    // by index (undefined 82): refused, the only reading.
+    issue("alarm-own-array", &["reject"], &[]),
+    // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
+    // refused, the only reading.
+    issue("short-flag", &["reject"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -433,7 +487,7 @@ fn invalid(text: String) -> Error {
 /// # Panics
 ///
 /// If the issue is unknown.
-fn rejection(tag: &str, where_: &str, what: &str) -> String {
+pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
     let others: Vec<&str> = is
         .resolutions

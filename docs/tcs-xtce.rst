@@ -616,8 +616,11 @@ judged. These issues are
   container located from the end of the packet (under ``--resolve-open
   end-unsized-container:packet-end``), which every copy would place on
   the same bits, an ``InvertAlgorithm`` on a
-  ``VariableFrameStream``, which can't be inverted, or a sync pattern
-  that lies outside its frame;
+  ``VariableFrameStream``, which can't be inverted, a sync pattern
+  that lies outside its frame or is empty, though its
+  ``patternLengthInBits`` must be positive, or an entry located from the
+  next entry (``nextEntry``) with no entry after it in its entry list
+  (see `reading-undefined-28`_);
 * a value that is invalid in itself: text that isn't hexBinary, a size,
   count or offset that is negative or zero where it must be positive
   (a string ``SizeInBits`` of ``-1`` among them), two enumeration labels
@@ -3065,13 +3068,23 @@ Containers
    another field gives. It is padded with zeros after its entries; when
    their size varies, decoding and encoding fail with ``BadSize`` if they
    go past it. The demo's ``Framed`` includes containers of both kinds.
+   So is each copy of a repeated container, by its own entries, whose
+   size may vary from copy to copy. Entries that overlap (see
+   `reading-undefined-8`_) don't change where the size is measured
+   from: the container's start, and the padding follows the furthest
+   bit they reach, leaving the bits of an earlier entry that a later one
+   didn't overwrite as they are.
    A container without a ``BinaryEncoding`` has its base container's, as
    the Element Description's Table 4-19 says ("otherwise, child gets
    parent's content if specified"), so a base's ``SizeInBits`` sizes the
    whole packet of each container derived from it, not the base's own
    entries. An abstract base container is never a packet itself; a
-   concrete one with a ``SizeInBits`` that others derive from is not
-   supported, as its packets and theirs would share the size.
+   concrete one with a ``SizeInBits`` that others derive from is
+   refused by default, as its own packet would share the size with
+   theirs (`reading-ambiguous-9`_). Under ``--resolve-open
+   inherited-size:shared`` they share it: its own packet is padded to
+   it when no derived container matches, and each derived packet's
+   entries must fit it too.
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a
@@ -3104,8 +3117,15 @@ Error detection
    container's last bits. The container's start and end are those of the
    packet for a packet or base container (the packet ends with its last
    byte), and those of the included entries for an included container.
+   A base container of a container included once covers that container
+   as it would cover a packet extending it: from the included
+   container's start, as ``SumBase``'s check covers ``SumKid`` in the
+   assigned demo's ``HoldSum``.
    Values are computed in the order of their fields, so a value may cover
    the fields of those before it, as in the demo's ``Checked``.
+
+   A command's included containers are checked the same way (see
+   Commands).
 
    A check in an included container that is there only when an
    ``IncludeCondition`` holds (its own or that of a container including
@@ -3125,6 +3145,19 @@ Error detection
    that is there when ``GuardOn`` is true, and there itself only when
    ``GatedData`` isn't 0. Such a field in transformed data is not
    supported.
+
+   A check in a repeated container -- the container's own, one of its
+   base containers', or that of a container it includes -- is refused by
+   default, as XTCE doesn't say what it covers (`reading-undefined-31`_).
+   Under ``--resolve-open repeated-check:each-copy`` each copy is checked
+   on its own: decoding checks it once the copy is read, and encoding
+   computes it once the copy is written. The container's own and its
+   bases' checks cover the copy, from its start to its end after any
+   padding, and before its transform if it has one (see
+   `reading-undefined-27`_); an included container's cover that
+   container. The field is then a member of the copy, which encoding
+   fills in and decoding checks. A checksum field with a ``RepeatEntry``
+   is refused, with no other reading (`reading-undefined-31`_).
 
    The algorithms, all over the covered bits taken most significant bit
    first, with a last partial word padded with zero bits:
@@ -3463,6 +3496,27 @@ Commands
    copy: the demo's ``SetManyLimits`` sends ``LimitsCount`` copies of
    ``Limits``' container, each with a ``LimitKind`` of 7.
 
+   A ``CommandContainer`` of a meta-command without a ``BaseMetaCommand``
+   may also extend another meta-command's, through its
+   ``BaseContainer``; XTCE doesn't say whose arguments the extended
+   container then holds, and it is refused unless ``--resolve-open
+   foreign-command-container:own-arguments`` takes them as the
+   extending meta-command's, by name (see `reading-undefined-73`_).
+   A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
+   that extends a container other than its ``BaseMetaCommand``'s is
+   refused unless ``--resolve-open command-base-other:named`` takes the
+   container it names as its only base (see `reading-undefined-80`_).
+   Both readings, and ``command-base``'s, hold for an included
+   meta-command's container as for a command's own.
+
+   The ``ErrorDetectCorrect`` checks of a container a command includes,
+   of a ``CommandContainerSet``, of telemetry or of another meta-command,
+   cover that container, as in telemetry (see Error detection), and
+   those of one it repeats are read as `reading-undefined-31`_ says. A
+   check or transform algorithms in a base container of a container a
+   command includes, repeats or extends are refused, as XTCE doesn't say
+   what they cover (see `reading-undefined-81`_).
+
 Verifiers and significance
    A meta-command's ``VerifierSet``, ``DefaultSignificance`` and
    ``ContextSignificanceList``, reported as data by the run-time codec:
@@ -3603,7 +3657,9 @@ Indirect entries
    and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses
    ``DwellTemp`` or ``DwellVolt``, and ``DwellAliasSel`` chooses them
    again by their ``dwell`` aliases, as ``dwell_temp2`` and
-   ``dwell_volt2``.
+   ``dwell_volt2``. With a ``RepeatEntry``, the parameter it names is
+   repeated: its field is an array of the copies, as for any repeated
+   entry.
 
    Without an ``aliasNameSpace``, a string selector holds a parameter's
    name: any parameter in the mission, by its own name (when that finds
@@ -3786,8 +3842,9 @@ Alarms
    * The ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
      of a value in an array that reads an element of that array by index
      (``Recs[1].Id`` for ``Recs[].Temp``): XTCE says nothing of whether
-     it means that element or the value's own. A context is dropped, the
-     others drop the alarm. A path that names one value, through no
+     it means that element or the value's own (``--resolve-open
+     alarm-own-array:reject``, see `reading-undefined-82`_). A context is
+     dropped, the others drop the alarm. A path that names one value, through no
      array the value is in, is evaluated as for a field: another
      parameter, a member of one (``P.x``), or a sibling in the value's
      own parameter (``Attitude.Rate`` for ``Attitude.Roll``).
@@ -3801,7 +3858,9 @@ Alarms
      there whenever the alarm is evaluated: the demo's ``DwellByName``
      may hold ``HkA``, whose ``Bands`` reads ``HkA``.
    * Another alarm of a type that tcs-xtce can't evaluate: a
-     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
+     ``ChangePerSecondAlarmRanges`` on a time held as text, which has no
+     seconds (`undefined 19`_), or as bytes without transform algorithms
+     to give its seconds (one with them is taken as any time is), or a
      ``StringAlarmList`` pattern that uses what isn't supported (a
      backreference, look-around or flags other than a leading ``(?i)``)
      or is too large: only that field's alarm is dropped.
@@ -3921,9 +3980,11 @@ Transform algorithms
 
    On a container's ``BinaryEncoding``, its own entries (not a base
    container's) are read from what the transform makes of its bytes,
-   and its ``SizeInBits`` is their size on the wire; an included
-   container needs one, while a packet's own container without one
-   takes the rest of the packet. An included container's may come from
+   and its ``SizeInBits`` is their size on the wire, in whole bytes; an
+   included container needs one, while a packet's own container without
+   one takes the rest of the packet. A size that isn't whole bytes, and
+   an included container without one, are refused, as XTCE doesn't say
+   how a transform takes such data (`reading-undefined-30`_). An included container's may come from
    a value read before it, as the demo's ``ZipWire`` gives the bytes on
    the wire of its ``ZipVarBox``; as for binary data, that value is a
    field the application sets, and a size that isn't whole bytes fails
@@ -3933,7 +3994,13 @@ Transform algorithms
    transformed container may have an
    ``IncludeCondition``, as the demo's ``OptZip`` does, and may be
    repeated, as in its ``ZipRepeat``: each copy is then transformed on
-   its own, and is its ``SizeInBits`` on the wire. It may also be included
+   its own, and is its ``SizeInBits`` on the wire, which must be fixed.
+   Its ``ErrorDetectCorrect`` checks then cover each copy's entries
+   before the transform, under ``--resolve-open repeated-check:each-copy``
+   (see Error detection). A base container of a repeated one may have
+   transform algorithms too: as in a packet, they transform the base's
+   own entries, in each copy, and so in a container included once, as
+   ``FlipBase``'s do in the assigned demo's ``HoldFlip``. It may also be included
    in a repeated container, as ``ZipCopy`` is in each copy of the demo's
    ``ZipLabeled``: the copy's field for it (``zip_copy``) holds its
    entries, and it is transformed in each copy. There it may have an
@@ -3970,9 +4037,13 @@ Transform algorithms
    place, before the packet's other checks; the bytes the check covers
    can't hold another check's field, and no check computed before it may
    cover the container. A check whose bits may run into the container is
-   refused.
+   refused, as XTCE doesn't say whether it covers the container's bytes
+   before or after the transform (`reading-undefined-74`_), and so is
+   one whose bits may start after a container whose size on the wire
+   varies (`reading-undefined-32`_).
 
-   Either way the transformed data starts on a byte boundary, and a
+   Either way the transformed data must start on a byte boundary, or it
+   is refused (`reading-undefined-30`_), and a
    transform that makes more than fits fails with ``TooLong``, one that
    can't (a function giving nothing) with ``InvalidValue``, and one that
    takes or makes other than the size on the wire with ``BadSize``.
@@ -4139,7 +4210,8 @@ Streams
    largest packet; frames are found again from the next flag. A
    variable stream has no sync states, so its ``SyncStrategy``'s other
    settings don't apply. The demo's ``Uplink`` carries CCSDS packets
-   between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded.
+   between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded. A flag of
+   fewer than 2 bits is refused (`reading-undefined-29`_).
 
    A ``CustomStream`` is processing XTCE leaves to the application, such
    as descrambling or decompression: its type gives the bytes that the
@@ -4151,7 +4223,13 @@ Streams
    stream's decoded bytes. Each stream type takes the raw stream's bytes,
    and holds the types of the streams that feed it, so the application
    pushes bytes into the last stream of a chain. Streams only find
-   frames, so an ``EncodingAlgorithm`` is not used.
+   frames, so an ``EncodingAlgorithm`` is not used. Streams that feed
+   one another in a loop, a custom stream that decodes into a stream
+   that feeds it among them, are an error that names each stream of the
+   loop in order, such as ``/Sat/C <- /Sat/T <- /Sat/C``; a stream that
+   a custom stream decodes into and another stream feeds is refused as
+   unsupported, in whatever order they are written (see `Known
+   limitations`_, which says how to work around it).
 
    An ``InvertAlgorithm`` under ``AutoInvert`` replaces the complement of
    each bit once the stream is inverted: the application's function gives
@@ -4395,44 +4473,17 @@ Medium priority
    None left.
 
 Low priority
-   * A ``SizeInBits`` on a concrete container that others derive from,
-     which would size their packets too; a container ``SizeInBits``
-     with entries whose size or position varies, or after entries that
-     overlap.
-   * A ``ContainerRefEntry`` or ``BaseContainer`` that names a command's
-     ``CommandContainer``, which telemetry can't hold, and a command
-     that names another meta-command's ``CommandContainer``.
-   * A location from the next entry with no entry after it.
-   * ``RepeatEntry`` on a checksum field; a ``Count`` from a
-     ``DiscreteLookupList`` under ``--resolve-open
-     repeat-count:green-book``; a repeated
-     ``IndirectParameterRefEntry``; and in a repeated container, a
-     checksum or checksum field (`undefined 31`_) or no entries at all.
-   * Transform algorithms: in a container that also has
-     ``ErrorDetectCorrect``; in one whose ``SizeInBits`` isn't whole
-     bytes, or, when included, isn't fixed; on data that may not start
-     on a byte boundary (`undefined 30`_); a check from outside a
-     transformed container on a field inside it that covers the
-     container's bytes; and a check inside a transformed container whose
-     size varies that covers bytes after the container (`undefined
-     32`_).
    * A check value wider than its field (`undefined 26`_).
-   * A ``CommandContainer`` that extends a container other than its
-     ``BaseMetaCommand``'s, and ``NextContainer`` on one.
-   * Transform algorithms in a base container of a command, and
-     ``ErrorDetectCorrect`` in a container a command includes.
-   * ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, and
-     in an array, an alarm that reads an element of the array its value
-     is in, which XTCE gives no meaning relative to the value.
-   * A ``MathOperationCalibrator`` operand that is a checksum field.
-   * A stream flag of fewer than 2 bits, a sync pattern that is empty,
-     and a stream that decodes into one that feeds it.
 
 Not planned
 ~~~~~~~~~~~
 
-These are a processor's, a commanding system's or a link's work rather
-than a codec's, or constructs tcs-xtce once read and dropped:
+These are parts of XTCE that tcs-xtce doesn't implement, and doesn't
+plan to: not gaps in XTCE, but the work of the system that runs the data
+or sends the commands -- a processor, a commanding system or a link --
+rather than a codec's, and constructs tcs-xtce once read and dropped.
+Unless an item says otherwise, a document that uses one is refused as
+unsupported, as under `Not implemented`_:
 
 Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
@@ -4468,6 +4519,10 @@ Not a codec's work
      ignored, without a warning: it says which time to tag the entry's
      values with, and time-tagging values is the work of the system
      processing the data. It moves no bits.
+   * A ``NextContainer`` in a ``CommandContainer``'s
+     ``RestrictionCriteria``, which names the container that must follow
+     the command in what is sent (`contradictory 18`_): the order of the
+     packets sent is a commanding system's work.
    * The run-time codec doesn't run a packet that uses a context
      calibrator whose context isn't in the packet; decoding or encoding
      one fails with ``Unsupported``, and the mission's
@@ -4582,6 +4637,13 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* A stream takes its bytes from one place only. A stream that a
+  ``CustomStream`` decodes into and that another stream also feeds,
+  through its ``StreamRef`` or a second ``CustomStream``'s
+  ``decodedStreamRef``, is refused as unsupported, as are the streams it
+  feeds: two paths to one stream, which isn't a loop. To work around
+  it, have the ``CustomStream`` decode into a stream of its own, a copy
+  of the other with another name, so that each stream has one source.
 
 
 XTCE extensions
@@ -5074,7 +5136,11 @@ Containers and streams
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
-    bytes before the transform, its entries.
+    bytes before the transform, its entries (``--resolve-open
+    transform-check:before``, the default, as tcs-xtce has always read
+    it); ``transform-check:reject`` rejects such a check. It holds for a
+    packet, an included container and each copy of a repeated one alike
+    (see `reading-undefined-31`_ for the copies).
 28. .. _reading-undefined-28:
 
     ``containerEnd`` **in a container whose size varies**
@@ -5099,39 +5165,65 @@ Containers and streams
     the levels before decoding, starts NRZ at level 0, takes a flag as
     ``flagSizeInBits`` ones with a zero on each side (HDLC's, for 6) and
     removes the bit stuffed after ``flagSizeInBits - 1`` ones, takes a 1 in
-    the mask as "compare", and counts a frame in bits.
+    the mask as "compare", and counts a frame in bits. A flag of 1 bit is
+    rejected (``--resolve-open short-flag:reject``, its only resolution):
+    no reasonable reading exists, as a bit stuffed after no ones would
+    follow every bit, and XTCE gives no other pattern for the flag.
 30. .. _reading-undefined-30:
 
     **Transforms on data that isn't whole bytes** (`undefined 30`_).
-    tcs-xtce refuses a transform in a container whose ``SizeInBits`` isn't
-    whole bytes, or on data that may not start on a byte boundary; and
+    tcs-xtce rejects a transform in a container whose ``SizeInBits`` isn't
+    whole bytes, and in an included or repeated container without one
+    (``--resolve-open transform-size:reject``), and on data that may not
+    start on a byte boundary (``transform-start:reject``); each is the
+    only resolution. A reading of either would cost too much: transform
+    algorithms take and give bytes, so one would have to say where in the
+    bytes the other bits go and how many bytes an unsized container takes
+    on the wire, and give the application's transform functions, in
+    every language, a way to take and give bits. tcs-xtce also refuses
     transformed binary data that isn't whole bytes, or whose ``bitOrder``
     is ``leastSignificantBitFirst``, as nothing says whether the algorithm
-    takes each byte as sent or with its bits reversed. None of these has
-    a ``--resolve-open`` reading.
+    takes each byte as sent or with its bits reversed; neither has a
+    ``--resolve-open`` reading.
 31. .. _reading-undefined-31:
 
     **Checksums repeated, compared or assigned** (`undefined 31`_).
-    tcs-xtce refuses a ``RepeatEntry`` on a checksum field and a checksum
-    in a repeated container. It refuses a criterion on a checksum field by
-    default (``--resolve-open check-criteria:reject``), naming the issue.
-    ``check-criteria:computed`` reads it on the value the check computes:
-    decoding checks it once the check is verified, so a packet whose
-    check fails gives ``BadChecksum``, not ``Mismatch`` or ``NoMatch``;
-    encoding computes the check, writes it, and then checks the criterion,
-    failing with ``Mismatch`` if it doesn't hold. That covers a derived
-    container's ``RestrictionCriteria`` when no entry follows it, as the
-    demo's ``ChkFive`` is a ``ChkBase`` whose checksum is 5, and the
-    ``RestrictionCriteria`` of an included container, as ``ChkQ``'s
-    ``ChkTail`` requires its ``ChkSum2`` to be 5. A criterion that
-    decides which entries the packet holds, an ``IncludeCondition`` or a
-    derived container's ``RestrictionCriteria`` with entries after it, is
-    refused under both readings (see Limitations). An argument assignment
-    can't name a checksum field, which is always a parameter.
+    tcs-xtce rejects a ``RepeatEntry`` on a checksum field
+    (``--resolve-open repeated-check-field:reject``, its only
+    resolution): no reasonable reading exists, as a check gives one value
+    and nothing says which copy holds it or what the others hold. A check
+    in a repeated container is rejected by default
+    (``repeated-check:reject``); ``repeated-check:each-copy`` checks each
+    copy on its own, as a transformed repeated container is transformed
+    copy by copy: the container's own checks and its bases' cover the
+    copy, and an included container's that container, each copy's field
+    holding its own value. tcs-xtce refuses a criterion on a checksum
+    field by default (``--resolve-open check-criteria:reject``), naming
+    the issue. ``check-criteria:computed`` reads it on the value the check
+    computes: decoding checks it once the check is verified, so a packet
+    whose check fails gives ``BadChecksum``, not ``Mismatch`` or
+    ``NoMatch``; encoding computes the check, writes it, and then checks
+    the criterion, failing with ``Mismatch`` if it doesn't hold. That
+    covers a derived container's ``RestrictionCriteria`` when no entry
+    follows it, as the demo's ``ChkFive`` is a ``ChkBase`` whose checksum
+    is 5, and the ``RestrictionCriteria`` of an included container, as
+    ``ChkQ``'s ``ChkTail`` requires its ``ChkSum2`` to be 5. A criterion
+    that decides which entries the packet holds, an ``IncludeCondition``
+    or a derived container's ``RestrictionCriteria`` with entries after
+    it, is refused under both readings (see Limitations). An argument
+    assignment can't name a checksum field, which is always a parameter.
 32. .. _reading-undefined-32:
 
     **A check in a transformed container that covers bytes after it**
-    (`undefined 32`_). tcs-xtce refuses it.
+    (`undefined 32`_). tcs-xtce rejects a check on a field in a
+    transformed container whose size on the wire varies, whose bits may
+    start after the container (``--resolve-open
+    check-after-transform:reject``, its only resolution). A reading would
+    cost too much: where the bits start depends on the container's size
+    on the wire, known only once it is transformed, so encoding would have
+    to transform the container, place the check's bits, compute the check
+    into the container's bytes and transform them again, with the size
+    allowed to change between the two.
 33. .. _reading-undefined-33:
 
     **An enumeration or integer that chooses an indirect entry**
@@ -5272,6 +5364,20 @@ Containers and streams
     ``DimensionList`` of the whole array, which XTCE says is not a
     subset, keeps the ``initialValue`` under either reading.
 
+74. .. _reading-undefined-74:
+
+    **An outside check on a field in a transformed container**
+    (`undefined 74`_). tcs-xtce rejects such a check whose bits run, or
+    may run, into the container (``--resolve-open
+    check-into-transform:reject``, its only resolution). Covering the
+    container's bytes on the wire has no reasonable reading, as they hold
+    the field's own value once transformed, so the check would change as
+    its value is written; and a reading covering its bytes before the
+    transform would cost too much: decoding and encoding would have to
+    keep those bytes beside the ones on the wire, and check a run of bits
+    made of both, in every language. A check that covers bytes before or
+    after the container only is read (see Transform algorithms under `Supported XTCE`_).
+
 75. .. _reading-undefined-75:
 
     **A checksum field that isn't a plain unsigned integer**
@@ -5357,6 +5463,59 @@ Commands
     ``lastEntryForThisArrayInstance="true"`` as an issue;
     ``--resolve-open last-array-entry`` has only ``reject`` for now.
     ``false``, its default, is read, and changes nothing.
+
+73. .. _reading-undefined-73:
+
+    **Another meta-command's** ``CommandContainer`` **extended**
+    (`undefined 73`_). A
+    ``CommandContainer`` of a meta-command without a ``BaseMetaCommand``
+    whose ``BaseContainer`` names another meta-command's
+    ``CommandContainer`` is rejected by default (``--resolve-open
+    foreign-command-container:reject``). ``foreign-command-container:own-arguments``
+    takes the extended container's ``ArgumentRefEntry``
+    elements as the extending meta-command's arguments of the same names,
+    as a ``CommandContainerSet`` container's are, refusing one it hasn't;
+    what that container extends in turn is taken the same way, and its
+    ``RestrictionCriteria`` fix or check values as a command's own do.
+    The other meta-command must have no ``BaseMetaCommand`` itself, as
+    the reading doesn't say where its argument assignments would go.
+    A command that includes such a meta-command's container reads it the
+    same way.
+
+80. .. _reading-undefined-80:
+
+    ``CommandContainer`` **extending another than its**
+    ``BaseMetaCommand``'s (`undefined 80`_). A ``CommandContainer`` of a
+    meta-command with a ``BaseMetaCommand`` whose ``BaseContainer`` names a
+    container other than its ``BaseMetaCommand``'s (or, through bases
+    with no ``CommandContainer`` of their own, theirs) is rejected by
+    default (``--resolve-open command-base-other:reject``).
+    ``command-base-other:named`` takes the container it names as its only
+    base: the packet is that container's entries, then its own, and the
+    ``BaseMetaCommand``'s container isn't included, though its arguments
+    and argument assignments are still inherited. Another meta-command's
+    container named so is then read as `undefined 73`_ says, under
+    ``foreign-command-container``. A command that includes such a
+    meta-command's container reads it the same way.
+
+81. .. _reading-undefined-81:
+
+    **Checks and transforms in a command's base containers**
+    (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
+    in a base container of a container that a command includes, repeats
+    or extends, in the container a meta-command's ``CommandContainer``
+    extends, and in a ``BaseMetaCommand``'s container that an included
+    meta-command's extends; and transform algorithms in a base container
+    of a container that a command includes or repeats
+    (``--resolve-open command-base-check-transform:reject``, its only
+    resolution). A reading would cost too much: each place would need
+    its own scope for the check or transform, the base's entries, the
+    derived container's or the command's, kept apart from telemetry's in
+    every language and in the run-time codec, for documents that no
+    public one resembles. Transform algorithms in the container a
+    meta-command's ``CommandContainer`` extends, and in a
+    ``BaseMetaCommand``'s container, transform that container's own
+    entries, as a base's do in telemetry.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5493,6 +5652,19 @@ Alarms, algorithms and names
     resolution), naming the issue: no reading is reasonable, as XTCE
     assumes both are of one type and gives no conversion between kinds.
 
+82. .. _reading-undefined-82:
+
+    **An alarm in an array that reads an element of the array**
+    (`undefined 82`_). tcs-xtce rejects a ``ContextMatch``,
+    ``AlarmConditions`` or ``CustomAlarm`` input of a value in an array
+    that reads an element of that array by index (``--resolve-open
+    alarm-own-array:reject``, its only resolution): no reasonable reading
+    exists, as an index taken as written reads one element for every
+    element's alarm, an element that may come after the value and isn't
+    yet decoded, and nothing in XTCE says how one would be taken relative
+    to the value. With ``--skip-unsupported`` a context is dropped, and
+    the others drop the alarm.
+
 Incomplete
 ----------
 
@@ -5625,9 +5797,13 @@ Containers and streams
    **A container's** ``SizeInBits`` (`ambiguous 9`_). tcs-xtce follows
    the Element Description's Table 4-19: a container without a
    ``BinaryEncoding`` has its base's, and the size covers the whole
-   packet, base containers' entries too; a concrete container with a size
-   that others derive from is refused (see Containers under `Supported
-   XTCE`_).
+   packet, base containers' entries too. A concrete container with a
+   size that others derive from is rejected by default (``--resolve-open
+   inherited-size:reject``), as its own packet may take the size alone or
+   share it with theirs; ``inherited-size:shared`` shares it: its own
+   packet is padded to the size when no derived container matches, and
+   each derived container's packet is padded to it too, its entries
+   having to fit (see Containers under `Supported XTCE`_).
 10. .. _reading-ambiguous-10:
 
     **The Check state** (`ambiguous 10`_). tcs-xtce needs
@@ -5961,7 +6137,9 @@ Containers and streams
     is the number of entries, as XTCE 1.3 says and Yamcs does; a fixed
     count below 1 is refused, and one another value gives may be 0, for
     no entries. ``--resolve-open repeat-count:green-book`` reads it as the
-    Element Description does.
+    Element Description does, a count from a ``DiscreteLookupList`` too.
+    A repeated container with no entries takes only the bits of its
+    copies' ``Offset``.
 16. .. _reading-contradictory-16:
 
     ``RepeatEntry`` ``Offset`` (`contradictory 16`_). tcs-xtce: 0, as the
@@ -5976,7 +6154,10 @@ Containers and streams
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
     packet: decoding the base never picks such a container, so it must be
-    decoded directly.
+    decoded directly. A ``NextContainer`` in a ``CommandContainer``'s
+    ``RestrictionCriteria`` orders the packets a commanding system sends,
+    which isn't a codec's work: it is refused as unsupported (see Not
+    planned under `Not implemented`_).
 19. .. _reading-contradictory-19:
 
     ``IndirectParameterRefEntry`` (`contradictory 19`_). tcs-xtce follows
@@ -6066,8 +6247,16 @@ Commands
 23. .. _reading-contradictory-23:
 
     **Referring to a meta-command's** ``CommandContainer``
-    (`contradictory 23`_). tcs-xtce allows a ``ContainerRefEntry`` to one,
-    and doesn't let a ``CommandContainerSet`` container extend one.
+    (`contradictory 23`_). tcs-xtce allows a command's
+    ``ContainerRefEntry`` to one, and doesn't let a ``CommandContainerSet``
+    container extend one. A ``ContainerRefEntry`` or ``BaseContainer`` in
+    telemetry that names one is rejected (``--resolve-open
+    telemetry-command-container:reject``, its only resolution): no
+    reasonable reading exists, as telemetry holds parameters, and nothing
+    says what an argument entry decoded from telemetry would be the value
+    of. A ``CommandContainer`` of a meta-command without a
+    ``BaseMetaCommand`` that extends another meta-command's is
+    `undefined 73`_.
 24. .. _reading-contradictory-24:
 
     **Whether** ``ArgumentAssignmentList`` **is required**
@@ -6334,11 +6523,16 @@ Alarms, algorithms and names
 .. _undefined 70: xtce-issues.html#undefined-70
 .. _undefined 71: xtce-issues.html#undefined-71
 .. _undefined 72: xtce-issues.html#undefined-72
+.. _undefined 73: xtce-issues.html#undefined-73
+.. _undefined 74: xtce-issues.html#undefined-74
 .. _undefined 75: xtce-issues.html#undefined-75
 .. _undefined 76: xtce-issues.html#undefined-76
 .. _undefined 77: xtce-issues.html#undefined-77
 .. _undefined 78: xtce-issues.html#undefined-78
 .. _undefined 79: xtce-issues.html#undefined-79
+.. _undefined 80: xtce-issues.html#undefined-80
+.. _undefined 81: xtce-issues.html#undefined-81
+.. _undefined 82: xtce-issues.html#undefined-82
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -7477,6 +7671,106 @@ The issues, each with its resolutions, the default first:
        unsupported (`undefined 79`_). It is the only resolution, as no
        reading is reasonable: XTCE assumes both are of one type and gives
        no conversion between kinds.
+   * - ``inherited-size``
+     - ``reject``
+     - A ``SizeInBits`` on a concrete container that others derive from
+       is refused as unsupported, as it may size its own packet alone or
+       its packet and theirs (`ambiguous 9`_).
+   * -
+     - ``shared``
+     - Its packet and theirs share the size: its own is padded to it when
+       no derived container matches, and theirs are padded to it too.
+   * - ``telemetry-command-container``
+     - ``reject``
+     - A telemetry ``ContainerRefEntry`` or ``BaseContainer`` that names a
+       meta-command's ``CommandContainer`` is refused as unsupported
+       (`contradictory 23`_). It is the only resolution, as no reasonable
+       reading exists (see `reading-contradictory-23`_).
+   * - ``foreign-command-container``
+     - ``reject``
+     - A ``CommandContainer`` of a meta-command without a
+       ``BaseMetaCommand`` that extends another meta-command's is refused
+       as unsupported, as XTCE doesn't say whose arguments that container
+       holds (`undefined 73`_).
+   * -
+     - ``own-arguments``
+     - They are the extending meta-command's arguments of the same names;
+       one it hasn't is an issue (see `reading-undefined-73`_).
+   * - ``repeated-check-field``
+     - ``reject``
+     - A checksum field with a ``RepeatEntry`` is refused as unsupported
+       (`undefined 31`_). It is the only resolution, as no reasonable
+       reading exists (see `reading-undefined-31`_).
+   * - ``repeated-check``
+     - ``reject``
+     - An ``ErrorDetectCorrect`` check in a repeated container, of it, a
+       base container of it or a container it includes, is refused as
+       unsupported, as XTCE doesn't say what it covers (`undefined 31`_).
+   * -
+     - ``each-copy``
+     - Each copy is checked on its own: the container's and its bases'
+       checks cover the copy, an included container's that container.
+   * - ``transform-size``
+     - ``reject``
+     - A transformed container whose ``SizeInBits`` isn't whole bytes,
+       or an included or repeated one without one, is refused as
+       unsupported (`undefined 30`_). It is the only resolution, as a
+       reading would cost too much (see `reading-undefined-30`_).
+   * - ``transform-start``
+     - ``reject``
+     - Transformed data that may not start on a byte boundary is refused
+       as unsupported (`undefined 30`_). It is the only resolution, as a
+       reading would cost too much (see `reading-undefined-30`_).
+   * - ``transform-check``
+     - ``before``
+     - An ``ErrorDetectCorrect`` check of a transformed container, or of
+       one it includes, covers its bytes before the transform, its
+       entries (`undefined 27`_).
+   * -
+     - ``reject``
+     - Such a check is rejected.
+   * - ``check-into-transform``
+     - ``reject``
+     - A check from outside a transformed container, on a field inside
+       it, whose bits run or may run into the container is refused as
+       unsupported (`undefined 74`_). It is the only resolution (see
+       `reading-undefined-74`_ for why).
+   * - ``check-after-transform``
+     - ``reject``
+     - A check on a field in a transformed container whose size on the
+       wire varies, whose bits may start after the container, is refused
+       as unsupported (`undefined 32`_). It is the only resolution, as a
+       reading would cost too much (see `reading-undefined-32`_).
+   * - ``command-base-other``
+     - ``reject``
+     - A ``CommandContainer`` of a meta-command with a
+       ``BaseMetaCommand`` that extends a container other than its
+       ``BaseMetaCommand``'s is refused as unsupported, as XTCE doesn't
+       say whether the ``BaseMetaCommand``'s container is included too
+       (`undefined 80`_).
+   * -
+     - ``named``
+     - The container it names is its only base; the
+       ``BaseMetaCommand``'s container isn't included (see
+       `reading-undefined-80`_).
+   * - ``command-base-check-transform``
+     - ``reject``
+     - An ``ErrorDetectCorrect`` check or transform algorithms in a base
+       container of a container a command includes, repeats or extends
+       is refused as unsupported (`undefined 81`_). It is the only
+       resolution, as a reading would cost too much (see
+       `reading-undefined-81`_).
+   * - ``alarm-own-array``
+     - ``reject``
+     - An alarm of a value in an array that reads an element of that
+       array by index is refused as unsupported (`undefined 82`_). It is
+       the only resolution, as no reasonable reading exists (see
+       `reading-undefined-82`_).
+   * - ``short-flag``
+     - ``reject``
+     - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as
+       unsupported (`undefined 29`_). It is the only resolution, as no
+       reasonable reading exists (see `reading-undefined-29`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

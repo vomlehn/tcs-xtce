@@ -774,10 +774,24 @@ impl Compiler<'_> {
             });
         }
         if let Some(cr) = a.change_per_second {
+            // A time held as bytes with transform algorithms is seconds,
+            // a float, as is one held as a number.
+            if vt.kind == "string" {
+                return unsupported(format!(
+                    "{where_}: ChangePerSecondAlarmRanges on a time held as \
+                     text, which tcs-xtce keeps as its text, as XTCE doesn't \
+                     say how text reads as a time (undefined 19), so it has \
+                     no seconds to take the change of; hold the time as a \
+                     number"
+                ));
+            }
             if vt.kind != "float" {
                 return unsupported(format!(
                     "{where_}: ChangePerSecondAlarmRanges on a time held as \
-                     text or bytes"
+                     bytes without transform algorithms, which tcs-xtce \
+                     keeps as its bytes, so it has no seconds to take the \
+                     change of; give its BinaryDataEncoding transform \
+                     algorithms that give the time in seconds"
                 ));
             }
             reject_open_ranges(

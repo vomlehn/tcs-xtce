@@ -9,8 +9,8 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
-    agg, assert_rejected, assert_unsupported, compile, field, first, kind,
-    local_names, mission, node,
+    agg, assert_rejected, assert_rejects, assert_unsupported, compile, field,
+    first, kind, local_names, mission, node, resolved, unsupported,
 };
 
 // --- documents ----------------------------------------------------------
@@ -682,17 +682,25 @@ fn check_of_bits_after_transformed_data() {
 
 #[test]
 fn outside_check_rejected() {
+    // XTCE doesn't say whether such a check covers the container's
+    // bytes on the wire or before the transform (undefined 74).
     for (edc, entries, why) in [
-        (sum_end(8), C, "which run into it"),
+        (sum_end(8), C, "they may run into it"),
         // Past C and into Q.
-        (sum_from(16), C, "which run into it"),
+        (sum_from(16), C, "they run into it"),
     ] {
+        let text = outside_check(&edc, entries, "");
         assert_unsupported(
-            &outside_check(&edc, entries, ""),
+            &text,
             &format!(
                 "checksum field A is in transformed data, but its check \
-                 covers bytes outside it, {why}"
+                 covers bytes outside it: {why}"
             ),
+        );
+        assert_unsupported(&text, "(undefined 74)");
+        assert_unsupported(
+            &text,
+            "--resolve-open check-into-transform:reject rejects it",
         );
     }
 }
@@ -717,8 +725,13 @@ fn outside_check_of_a_conditional_field_rejected() {
 fn transformed_repeated_container_needs_a_size() {
     assert_unsupported(
         &with_q_sized(&plain_mission(REPEAT), ""),
-        "repeated container /Sat/Q has transform algorithms and no \
+        "repeated container /Sat/Q: it has transform algorithms and no \
          SizeInBits of whole bytes",
+    );
+    assert_unsupported(
+        &with_q_sized(&plain_mission(REPEAT), ""),
+        "(undefined 30). XTCE leaves how to read this open, and \
+         --resolve-open transform-size:reject rejects it",
     );
 }
 
@@ -837,4 +850,59 @@ fn a_types_transform_named_again_by_a_container_is_refused_on_request() {
     );
     let doc = transform_mission(encoding, B_A, 32);
     assert_rejected(&doc, "algorithm-names:reject");
+}
+
+// --- readings of XTCE that a transform needs ------------------------------
+
+#[test]
+fn a_check_of_a_transformed_container_under_transform_check() {
+    // Undefined 27: before the transform by default (see
+    // check_covers_the_bytes_before_the_transform), or rejected.
+    assert_rejects(
+        &zipped_mission(SUM, A),
+        &zipped_mission("", A),
+        "transform-check:reject",
+    );
+    assert_eq!(
+        resolved(&zipped_mission(SUM, A), "transform-check:before"),
+        Ok(())
+    );
+}
+
+#[test]
+fn transformed_data_off_a_byte_boundary_is_rejected() {
+    // Undefined 30: Q starts 4 bits after A ends.
+    let late = concat!(
+        r#"<ContainerRefEntry containerRef="Q"><LocationInContainerInBits "#,
+        r#"referenceLocation="previousEntry"><FixedValue>4</FixedValue>"#,
+        "</LocationInContainerInBits></ContainerRefEntry>"
+    );
+    let on = with_q(&plain_mission(
+        &(A.to_string() + r#"<ContainerRefEntry containerRef="Q"/>"#),
+    ));
+    let off = with_q(&plain_mission(&(A.to_string() + late)));
+    assert_rejects(&off, &on, "transform-start:reject");
+    let got = unsupported(&off);
+    assert!(got.contains("may not start on a byte boundary"), "{got}");
+    assert!(got.contains("(undefined 30)"), "{got}");
+}
+
+#[test]
+fn a_check_after_a_transformed_container_whose_size_varies_is_rejected() {
+    // Undefined 32: P's check of A, in Q, starts 16 bits in, past L and
+    // into or after Q, whose size on the wire L gives.
+    let p = r#"<SequenceContainer name="P">"#;
+    let after = sized_q(L_BITS).replace(
+        p,
+        &format!("{p}<BinaryEncoding>{}</BinaryEncoding>", sum_from(16)),
+    );
+    assert_rejected(&after, "check-after-transform:reject");
+    let got = unsupported(&after);
+    assert!(got.contains("(undefined 32)"), "{got}");
+    // From the start, it covers L alone, before Q, and is taken.
+    let p0 = sized_q(L_BITS).replace(
+        p,
+        &format!("{p}<BinaryEncoding>{}</BinaryEncoding>", sum_from(0)),
+    );
+    assert_eq!(resolved(&p0, "check-after-transform:reject"), Ok(()));
 }

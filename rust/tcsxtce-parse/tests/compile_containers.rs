@@ -1583,13 +1583,16 @@ fn repeated_container_with_a_base() {
     assert_eq!(idents, ["k", "v"]);
     assert_eq!(a.checks.len(), 1);
     assert_eq!(a.checks[0].container, "/Sat/Derived");
-    // A transform in a base would apply to part of each copy only.
+    // A transform in a base transforms the base's own entries in each
+    // copy, as it does in a packet.
     let xf = "<BinaryEncoding><SizeInBits><FixedValue>8</FixedValue>\
               </SizeInBits><FromBinaryTransformAlgorithm name=\"F\"/>\
-              </BinaryEncoding>";
-    assert_unsupported(
-        &derived_mission(xf),
-        "transform algorithms or ErrorDetectCorrect in its base container \
-         /Sat/Base",
-    );
+              <ToBinaryTransformAlgorithm name=\"T\"/></BinaryEncoding>";
+    // The transformed base's entries are a member of their own, as the
+    // entries of a transformed container are in a packet.
+    let m = compile(&derived_mission(xf));
+    let a = agg(field_vt(&m, 0).elem());
+    let idents: Vec<&str> =
+        a.members.iter().map(|x| x.ident.as_str()).collect();
+    assert_eq!(idents, ["base", "v"]);
 }

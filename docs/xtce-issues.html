@@ -932,6 +932,16 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-72">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-73">73</a></td>
+<td>Another meta-command's <tt class="docutils literal">CommandContainer</tt> extended</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-73">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-74">74</a></td>
+<td>An outside check on a field in a transformed container</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-74">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-75">75</a></td>
 <td>A checksum field that isn't a plain unsigned integer</td>
 <td>Containers and streams</td>
@@ -956,6 +966,22 @@ number leads to the issue itself.</p>
 <td>Comparing values of different kinds</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-79">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-80">80</a></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> extending another than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-80">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-81">81</a></td>
+<td>Checks and transforms in a command's base containers</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-81">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-82">82</a></td>
+<td>An alarm in an array that reads an element of the array</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-82">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2718,7 +2744,9 @@ attributes without annotation).</li>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt> may carry both an error check, applied to
 &quot;all or part of this container&quot;, and transform algorithms that convert its
 binary data, but nothing says which side of the transform the check
-covers: the bytes before it or after it.</p>
+covers: the bytes before it or after it. The same holds for a check of a
+container included in a transformed one, and for each copy of a
+repeated transformed container.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -2744,7 +2772,10 @@ correction&quot;; p. 61: the transform algorithms.</li>
 transform algorithms (lines 2290 and 2295).</li>
 <li>660.1-G-2: 4.3.4.7, &quot;BinaryEncoding Element&quot;, p. 4-137: it &quot;may be used to
 indicate error detection and correction, change byte order, provide the
-size, or perform some custom processing&quot;, without an order.</li>
+size, or perform some custom processing&quot;, without an order; 4.3.2.2.5.3,
+&quot;ErrorDetectCorrect Element&quot;, p. 4-24: the checks &quot;may be used during
+the transmission of information on the link&quot;, which suggests the bytes
+on the wire without saying so.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-27">undefined 27 in the manual</a>.</p>
@@ -2787,7 +2818,8 @@ container whose <tt class="docutils literal">SizeInBits</tt> is fixed at 100.</l
 bits are inverted is open (they differ for NRZ-M, NRZ-S, Bi-phase-M and
 Bi-phase-S), as is the starting level of an NRZ-M or NRZ-S stream. A
 variable stream's flag is a series of ones or zeros made illegal elsewhere
-by bit insertion, with no pattern given. A sync mask is truncated from the
+by bit insertion, with no pattern given, nor which bits are inserted, nor
+what a flag of one bit, which <tt class="docutils literal">flagSizeInBits</tt> allows, would be. A sync mask is truncated from the
 left, without saying whether a 1 in it compares a bit. Nor is it said
 whether a bi-phase stream's <tt class="docutils literal">frameLengthInBits</tt> counts bits or half bits.</p>
 <p>Locations:</p>
@@ -2798,7 +2830,8 @@ names the kinds of stream.</li>
 3040), with no annotation; <tt class="docutils literal">VariableFrameStreamType</tt> (lines 3111 and
 3113): &quot;a series of one's or zero's (usually one's)&quot; ... &quot;made to be
 illegal in the PCM stream by zero or one bit insertion&quot;; <tt class="docutils literal">FlagType</tt>'s
-<tt class="docutils literal">flagSizeInBits</tt> (line 2971), with no annotation; <tt class="docutils literal">SyncPatternType</tt>'s
+<tt class="docutils literal">flagSizeInBits</tt> (line 2971), with no annotation, a
+<tt class="docutils literal">PositiveLongType</tt> that allows 1; <tt class="docutils literal">SyncPatternType</tt>'s
 <tt class="docutils literal">maskLengthInBits</tt> (lines 3100 and 3102): &quot;truncate the mask from the
 left&quot;; <tt class="docutils literal">FixedFrameStreamType</tt>'s <tt class="docutils literal">frameLengthInBits</tt> (line 3012), with
 no annotation.</li>
@@ -2827,7 +2860,9 @@ with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</sp
 <p>Transform algorithms convert binary data, but nothing says how one takes
 data that doesn't fill whole bytes, or doesn't start on a byte boundary;
 nor whether one takes the bytes of <tt class="docutils literal">leastSignificantBitFirst</tt> binary
-data as sent or with each byte's bits reversed.</p>
+data as sent or with each byte's bits reversed; nor how many bytes on
+the wire a transformed container without a <tt class="docutils literal">SizeInBits</tt> takes when it
+is included or repeated.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -2844,7 +2879,10 @@ the same annotation.</li>
 algorithms (lines 2290 and 2295).</li>
 <li>660.1-G-2: not addressed; 4.3.2.2.5.8.2, &quot;From/ToBinaryTransformAlgorithm&quot;,
 p. 4-37: &quot;custom algorithms used to describe the conversion from a binary
-format to the destination format&quot;.</li>
+format to the destination format&quot;; 4.3.4.7, &quot;BinaryEncoding Element&quot;,
+p. 4-137: a container's <tt class="docutils literal">BinaryEncoding</tt> is &quot;used to explicitly set
+the size of the container&quot;, without saying it must when there is a
+transform.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-30">undefined 30 in the manual</a>.</p>
@@ -2869,7 +2907,14 @@ with nothing on repeats, criteria or assignments.</li>
 <li>660.1-G-2: not addressed; 9.3.2.2, &quot;The Parameters&quot;, p. 9-6: &quot;The
 CheckSum is calculated by the system and inserted into the EntryList&quot;;
 5.3.4, &quot;IncludeCondition&quot;, p. 5-8, includes a <tt class="docutils literal">CheckSum</tt> parameter only
-when a flag is set.</li>
+when a flag is set; 4.3.4.8.10.3.1, &quot;RepeatEntry&quot;, p. 4-148: repeats
+are &quot;samples of the same memory location over time&quot;, which a computed
+check is not; 4.3.4.8.5.1, &quot;ContainerRefEntry&quot;, p. 4-143: a
+<tt class="docutils literal">RepeatEntry</tt> on a <tt class="docutils literal">ContainerRefEntry</tt> is &quot;treated against the
+entire container being inserted&quot;, without saying whether its check is
+then of each copy or of all of them; 4.3.2.2.5.3, &quot;ErrorDetectCorrect
+Element&quot;, p. 4-24: a parity bit's range runs &quot;to the last bit of the
+item&quot;, without saying what the item is for a copy.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-31">undefined 31 in the manual</a>.</p>
@@ -2878,7 +2923,9 @@ when a flag is set.</li>
 <span id="undefined-32"></span><h3>Undefined 32: A check in a transformed container that covers bytes after it</h3>
 <p>Nothing says where an error check in a transformed container stops when it
 covers bytes after it and the container's size varies, as what follows it
-is the transform's output.</p>
+is the transform's output. Where its bits start after the container,
+nothing says where they start either, as that depends on the size of the
+container on the wire, known only once it is transformed.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -2889,7 +2936,10 @@ check (line 3897) and the transforms (lines 3907 and 3912) together.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695).</li>
 <li>XTCE 1.1 specification and schema: not addressed.</li>
-<li>660.1-G-2: not addressed.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+p. 4-24, gives <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> as &quot;the last bit in the stream of the
+item&quot;, without saying which stream that is when the item is
+transformed.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-32">undefined 32 in the manual</a>.</p>
@@ -3252,6 +3302,41 @@ and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-66">undefined 66 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-74-an-outside-check-on-a-field-in-a-transformed-container">
+<span id="undefined-74"></span><h3>Undefined 74: An outside check on a field in a transformed container</h3>
+<p>An error check's field may be in an included container that has
+transform algorithms while the check, of the packet or of another
+container, covers bits outside that container. Where those bits run into
+the transformed container, nothing says whether the check covers its
+bytes on the wire, which hold the field's own value once transformed, or
+its bytes before the transform, nor in what order the check and the
+transform are computed when encoding.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: not addressed; the check types' <tt class="docutils literal">parameterRef</tt>
+(<tt class="docutils literal">ChecksumType</tt>, lines 2541 and 2543; <tt class="docutils literal">CRCType</tt>, lines 3970 and
+3972; <tt class="docutils literal">ParityType</tt>, lines 4216 and 4218; <tt class="docutils literal">XORType</tt>, lines 5718 and
+5720) names &quot;the parameter that contains the value&quot;, in any container,
+and <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892) gives a container
+its transforms (lines 3907 and 3912) with no word on checks of other
+containers.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; the check types have no
+<tt class="docutils literal">parameterRef</tt>, and <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695) has the
+transforms (lines 3707 and 3712).</li>
+<li>XTCE 1.1 specification and schema: not addressed.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+p. 4-24: &quot;The parity calculates from the location (reference,
+bitsFromReference) to the last bit of the item, not including the
+parity bit itself&quot;, with nothing on items transformed in between;
+4.3.4.8.5.1, &quot;ContainerRefEntry&quot;, p. 4-143: &quot;The container being
+referred to should be treated as a single unit with its addresses
+resolved first.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-74">undefined 74 in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-75-a-checksum-field-that-isn-t-a-plain-unsigned-integer">
 <span id="undefined-75"></span><h3>Undefined 75: A checksum field that isn't a plain unsigned integer</h3>
 <p>A check's <tt class="docutils literal">parameterRef</tt> names &quot;the parameter that contains the value&quot;
@@ -3482,6 +3567,124 @@ both containers' and commands' array entries use, with no annotation.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-68">undefined 68 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-73-another-meta-command-s-commandcontainer-extended">
+<span id="undefined-73"></span><h3>Undefined 73: Another meta-command's <tt class="docutils literal">CommandContainer</tt> extended</h3>
+<p>The Element Description lets a meta-command's <tt class="docutils literal">CommandContainer</tt>
+extend another meta-command's, and requires it when the meta-command
+extends that one through <tt class="docutils literal">BaseMetaCommand</tt>. Without a
+<tt class="docutils literal">BaseMetaCommand</tt>, the extended container's <tt class="docutils literal">ArgumentRefEntry</tt>
+elements name arguments of a meta-command that isn't being sent, and
+nothing says whether they are the extending meta-command's arguments of
+the same names, the other meta-command's, or not allowed.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.3, &quot;CommandContainer&quot;,
+p. 15, says only &quot;Each MetaCommand may have one CommandContainer&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CommandContainerType</tt>'s <tt class="docutils literal">BaseContainer</tt> (line
+1881), annotation (line 1883): &quot;When a MetaCommand inherits/extends
+another MetaCommand, this references the CommandContainer from the
+BaseMetaCommand&quot;, with nothing on a meta-command that doesn't;
+<tt class="docutils literal">ArgumentArgumentRefEntryType</tt>'s <tt class="docutils literal">argumentRef</tt> (line 265),
+unannotated.</li>
+<li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandContainerType</tt> (line 1810), its
+<tt class="docutils literal">BaseContainer</tt> (line 1822).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandContainerType</tt> (line 1275),
+its <tt class="docutils literal">BaseContainer</tt> (line 1283), unannotated but for its
+<tt class="docutils literal">RestrictionCriteria</tt>.</li>
+<li>660.1-G-2: 4.4.5.2.4.1, &quot;General&quot;, p. 4-165: &quot;A
+MetaCommand/CommandContainer can extend another
+MetaCommand/CommandContainer, CommandContainerSet, or ContainerSet
+container. When a MetaCommand extends another MetaCommand, it is
+required by the XTCE syntax to specify
+MetaCommand/CommandContainer/BaseContainer to the other
+MetaCommand/CommandContainer.&quot;; 4.4.5.2.3.4, &quot;MetaCommand
+Inheritance&quot;, p. 4-164: &quot;Its CommandContainer is only inherited if the
+BaseContainer is explicitly set between the child and parent&quot;; neither
+says whose arguments the other container's entries are when no
+<tt class="docutils literal">BaseMetaCommand</tt> is set.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-73">undefined 73 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-80-a-commandcontainer-extending-another-than-its-basemetacommand-s">
+<span id="undefined-80"></span><h3>Undefined 80: A <tt class="docutils literal">CommandContainer</tt> extending another than its <tt class="docutils literal">BaseMetaCommand</tt>'s</h3>
+<p>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> may have a <tt class="docutils literal">CommandContainer</tt>
+whose <tt class="docutils literal">BaseContainer</tt> names a container other than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">CommandContainer</tt>: another meta-command's, or one
+of a <tt class="docutils literal">CommandContainerSet</tt> or of telemetry. The schema allows it; its
+annotation and the Element Description describe the <tt class="docutils literal">BaseContainer</tt> of
+such a meta-command only as naming its <tt class="docutils literal">BaseMetaCommand</tt>'s container.
+Nothing says whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is then included
+too, and where, or only the container named.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.1, &quot;BaseMetaCommand&quot;,
+p. 14: &quot;Arguments of the BaseMetaCommand are inherited by this
+MetaCommand&quot;, nothing on its container; 6.1.3.2.3, &quot;CommandContainer&quot;,
+p. 15: &quot;CommandContainers may also be constructed using inheritance&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CommandContainerType</tt> (line 1869), its
+<tt class="docutils literal">BaseContainer</tt> (line 1881), annotation (line 1883): &quot;When a
+MetaCommand inherits/extends another MetaCommand, this references the
+CommandContainer from the BaseMetaCommand&quot;; its type,
+<tt class="docutils literal">BaseContainerType</tt> (line 442), takes any container's name.</li>
+<li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandContainerType</tt> (line 1810), its
+<tt class="docutils literal">BaseContainer</tt> (line 1822).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandContainerType</tt> (line 1275),
+its <tt class="docutils literal">BaseContainer</tt> (line 1283), unannotated but for its
+<tt class="docutils literal">RestrictionCriteria</tt>.</li>
+<li>660.1-G-2: 4.4.5.2.4.1, &quot;General&quot;, p. 4-165: &quot;When a MetaCommand
+extends another MetaCommand, it is required by the XTCE syntax to
+specify MetaCommand/CommandContainer/BaseContainer to the other
+MetaCommand/CommandContainer&quot;, while the schema accepts another;
+4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p. 4-164: &quot;Its
+CommandContainer is only inherited if the BaseContainer is explicitly
+set between the child and parent&quot;, with nothing on a <tt class="docutils literal">BaseContainer</tt>
+set to another container.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-80">undefined 80 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-81-checks-and-transforms-in-a-command-s-base-containers">
+<span id="undefined-81"></span><h3>Undefined 81: Checks and transforms in a command's base containers</h3>
+<p>A container that a command includes, repeats or extends may have base
+containers whose <tt class="docutils literal">BinaryEncoding</tt> has an <tt class="docutils literal">ErrorDetectCorrect</tt> check
+or transform algorithms. Nothing says whether such a check or transform
+covers the base's own entries only, those of the containers derived from
+it too, or, where the container is a command's base, the command's own
+entries: the container inheritance rules don't list either among what a
+derived container takes from its base.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.3, &quot;CommandContainer&quot;,
+p. 15: &quot;CommandContainers may also be constructed using inheritance.
+Just like SequenceContainers, ...&quot;, nothing on a base's encoding.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line 472),
+of <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3897): &quot;used with this container&quot;, and
+its transform algorithms (lines 3907 and 3912); <tt class="docutils literal">BaseContainerType</tt>
+(line 442), nothing on its encoding.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line
+435), of <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695); <tt class="docutils literal">BaseContainerType</tt>
+(line 405).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">BinaryEncoding</tt> (line 312), unannotated.</li>
+<li>660.1-G-2: 4.3.4.9.5.2, &quot;Inheritance Rules&quot;, p. 4-152, and its Table
+4-19, &quot;Container Inheritance Rules&quot;, p. 4-153, which gives only
+<tt class="docutils literal">BinaryEncoding/SizeInContainer</tt>: &quot;Child's content will override
+parent's content if present; otherwise, child gets parent's content if
+specified&quot;; 4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p. 4-164: &quot;The same
+rules apply to MetaCommand/CommandContainer inheritance as described in
+4.3.4.9&quot;; 4.3.4.7, &quot;BinaryEncoding Element&quot;, p. 4-137, without an
+order or a scope.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-81">undefined 81 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
@@ -3967,6 +4170,43 @@ parameters may be used on both sides of the comparison operator&quot;, and
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-79">undefined 79 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-82-an-alarm-in-an-array-that-reads-an-element-of-the-array">
+<span id="undefined-82"></span><h3>Undefined 82: An alarm in an array that reads an element of the array</h3>
+<p>The alarm of a value in an array, an element or a member of one, is
+evaluated for each element. Its <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or
+<tt class="docutils literal">CustomAlarm</tt> input may name an element of that same array by index,
+such as <tt class="docutils literal"><span class="pre">Recs[1].Id</span></tt> for the alarm of <tt class="docutils literal"><span class="pre">Recs[].Temp</span></tt>. Nothing says
+whether that means the element at that index in every case, or one taken
+relative to the element whose value is judged, nor what it reads when
+that element comes after the value in the packet and isn't yet decoded.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1, &quot;The Root Object - The SpaceSystem&quot;, p.
+5: &quot;The square brackets are reserved for array indexes&quot;, with nothing
+on an index read from inside the array.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterRefType</tt> (line 1170), its annotation
+(line 1172): &quot;To reference an individual member of an array use the
+zero based bracket notation&quot;; <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 1033
+and 1035): &quot;a 0 value for count means use the current value of the
+parameter or the first value in a container&quot;; <tt class="docutils literal">AlarmType</tt> (line
+5799), its <tt class="docutils literal">AlarmConditions</tt> (line 5806), nothing on alarms of array
+elements.</li>
+<li>XTCE 1.2 specification: the same, 6.1, p. 5.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterRefType</tt> (lines 1133 and 1135),
+<tt class="docutils literal">ParameterInstanceRefType</tt> (line 996), <tt class="docutils literal">AlarmType</tt> (line 5419).</li>
+<li>XTCE 1.1 specification: the same, 7.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ParameterRefType</tt> (lines 685 and 687),
+<tt class="docutils literal">ParameterInstanceRefType</tt> (line 674).</li>
+<li>660.1-G-2: 3.3.3.2, &quot;ParameterInstanceReference Syntax Rules&quot;, p. 3-3:
+&quot;The Array Cell Reference is typical array square bracket ('[ ]')
+notation&quot;, with nothing on a reference from inside the array; 3.4.4,
+&quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance of zero means the
+last decommutated value of the named Parameter&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-82">undefined 82 in the manual</a>.</p>
+</div>
 </div>
 </div>
 <div class="section" id="incomplete">
@@ -4402,7 +4642,10 @@ Description says that if the size the entries give is &quot;also specified in
 the BinaryEncoding/SizeInBits element, then the two values should match&quot;,
 and its Table 4-19 that a derived container &quot;gets parent's content if
 specified&quot;. None says whether a base container's size is that of its own
-entries or of the whole packet, derived containers' entries included.</p>
+entries or of the whole packet, derived containers' entries included.
+Where the base container is concrete, and so a packet itself, nor does
+any say whether its own packet takes the size alone, or shares it with
+the packets of the containers derived from it.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -6104,7 +6347,7 @@ among the constraints as if it were another choice; it is the container
 Description puts it inside a <tt class="docutils literal">ComparisonList</tt>, which the schema
 doesn't allow, and says the container holding it &quot;is not processed unless
 the container specified ... is matched&quot;, without saying which comes
-first.</p>
+first. A <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">BaseContainer</tt> may hold one as well.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -6113,7 +6356,10 @@ first.</p>
 comparisons, a boolean expression, or a graph of containers that are
 instantiable&quot;; it extends <tt class="docutils literal">MatchCriteriaType</tt> (a choice, line 5250)
 with <tt class="docutils literal">NextContainer</tt> (lines 852 and 854): &quot;Reference to the named
-container that must follow this container in the stream sequence.&quot;</li>
+container that must follow this container in the stream sequence.&quot;
+<tt class="docutils literal">CommandContainerType</tt>'s <tt class="docutils literal">BaseContainer</tt> (line 1881) is the same
+<tt class="docutils literal">BaseContainerType</tt> (line 442), so a command's
+<tt class="docutils literal">RestrictionCriteria</tt> may hold a <tt class="docutils literal">NextContainer</tt> too.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">RestrictionCriteriaType</tt> (lines 808 and
 810), <tt class="docutils literal">NextContainer</tt> (lines 815 and 817).</li>
@@ -6630,7 +6876,10 @@ through <tt class="docutils literal">BaseMetaCommand</tt>. The Element Descripti
 <tt class="docutils literal">ContainerRefEntry</tt> to one only &quot;probably bad form&quot;, not invalid, and
 says it is legal to extend one through a <tt class="docutils literal">NameReference</tt>. So it is open
 whether another container may include or extend a meta-command's
-container.</p>
+container. A telemetry container that does would hold argument entries,
+and telemetry has no arguments for them to be the values of; a
+meta-command's container that extends another meta-command's without a
+<tt class="docutils literal">BaseMetaCommand</tt> is <a class="reference internal" href="#undefined-73">undefined 73</a>.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.3, &quot;CommandContainer&quot;,

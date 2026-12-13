@@ -404,6 +404,33 @@ pub fn copy_alignment(
     Ok((aligned, end))
 }
 
+/// Refuses transformed data that may not start on a byte boundary, as
+/// `--resolve-open transform-start:reject` says (undefined 30).
+///
+/// # Arguments
+///
+/// * `where_` - What the packet is, for the message.
+/// * `name`   - The transformed data's name.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue.
+fn misaligned<T>(where_: &str, name: &str) -> Result<T> {
+    crate::resolve::rejected_unsupported(
+        "transform-start",
+        where_,
+        &format!(
+            "transformed data {name} may not start on a byte boundary, and \
+             XTCE doesn't say how a transform algorithm takes data that \
+             doesn't (undefined 30)"
+        ),
+    )
+}
+
 /// Checks that transformed data starts on a byte boundary, as the
 /// transform works on whole bytes.
 ///
@@ -692,11 +719,7 @@ fn walk_aligned(
             Item::Transform(t) => {
                 let t = t.get(recs);
                 if pos != Some(0) {
-                    return unsupported(format!(
-                        "{where_}: transformed data {} may not start on a \
-                         byte boundary",
-                        t.name
-                    ));
+                    return misaligned(where_, &t.name);
                 }
                 walk_aligned(&t.items, Some(0), marks, where_, recs)?;
                 pos = if t.rest() { None } else { Some(0) };
@@ -751,12 +774,7 @@ fn advance(
     where_: &str,
 ) -> Result<Option<i64>> {
     let m8 = |v: i64| v.rem_euclid(8);
-    let refuse = || {
-        unsupported(format!(
-            "{where_}: transformed data {name} may not start on a byte \
-             boundary"
-        ))
-    };
+    let refuse = || misaligned(where_, name);
     match &vt.enc {
         // A repeated container's copy, measured by its entries.
         Encoding::Aggregate(e) if e.body.is_some() => {
@@ -878,7 +896,7 @@ impl super::Compiler<'_> {
         if node.get(&self.recs).abstract_ {
             return Ok(());
         }
-        let items = node.all_items(&self.recs);
+        let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
         if self.resolve.is("overlap", "reject")
             && may_overlap(&items, &self.recs)

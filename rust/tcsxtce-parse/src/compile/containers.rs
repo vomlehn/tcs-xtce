@@ -261,10 +261,12 @@ impl<'b> SegRef<'b> {
 }
 
 /// An IndirectParameterRefEntry, of telemetry or a command: its
-/// aliasNameSpace, whether it has a RepeatEntry, and its
-/// ParameterInstance.
-pub type Indirect<'b> =
-    (Option<&'b str>, bool, &'b x::ParameterInstanceRefType);
+/// aliasNameSpace, its RepeatEntry, if any, and its ParameterInstance.
+pub type Indirect<'b> = (
+    Option<&'b str>,
+    Option<RepeatRef<'b>>,
+    &'b x::ParameterInstanceRefType,
+);
 
 /// What every kind of entry has.
 struct Entry<'b> {
@@ -348,15 +350,34 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names none; Unsupported, if it names a container of
-    /// a CommandContainerSet or a MetaCommand, which telemetry can't hold.
+    /// a CommandContainerSet or a MetaCommand, which telemetry can't hold:
+    /// a meta-command's CommandContainer as `--resolve-open
+    /// telemetry-command-container:reject` says (contradictory 23).
     pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if !self.containers.contains(&key) {
-            return unsupported(format!(
-                "container reference {} in {} names the command container \
-                 {}, which telemetry can't hold",
+            let where_ = format!(
+                "container reference {} in {}",
                 repr(ref_.trim()),
-                qname(path),
+                qname(path)
+            );
+            if self.mc_containers.contains_key(&key) {
+                return crate::resolve::rejected_unsupported(
+                    "telemetry-command-container",
+                    &where_,
+                    &format!(
+                        "telemetry names the CommandContainer {} of a \
+                         meta-command, which the schema makes private to \
+                         commands and the Element Description lets other \
+                         containers name (contradictory 23); telemetry has \
+                         no values for its arguments",
+                        qname(&key)
+                    ),
+                );
+            }
+            return unsupported(format!(
+                "{where_} names the command container {}, which telemetry \
+                 can't hold",
                 qname(&key)
             ));
         }
@@ -420,8 +441,9 @@ impl<'a> Compiler<'a> {
     /// SizeInBits that sizes it (see `sized`), which covers the whole
     /// packet, its base containers' entries too. A container that others
     /// derive from has none of its own, as its size is theirs: an abstract
-    /// one is never a packet, and a concrete one with a size is not
-    /// supported.
+    /// one is never a packet, and a concrete one with a size is refused,
+    /// or, under `--resolve-open inherited-size:shared`, padded only when
+    /// it is the packet (its `own_items`).
     ///
     /// # Arguments
     ///
@@ -437,7 +459,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a concrete container that others derive from has a
-    /// size, or the entries don't fit it.
+    /// size and `inherited-size:reject` refuses it; Invalid, if the
+    /// entries don't fit the size.
     fn packet_pad(
         &mut self,
         key: &Key,
@@ -448,15 +471,26 @@ impl<'a> Compiler<'a> {
         let (be, path) = self.sized(key);
         if !self.derived_keys().contains(key) {
             let all = node.all_items(&self.recs);
-            return self.size_pad(be, &all, 0, where_, Some(scope), &path);
+            return self.size_pad(be, &all, 0, where_, scope, &path);
         }
         if !node.get(&self.recs).abstract_
             && be.is_some_and(|b| b.size_in_bits.is_some())
         {
-            return unsupported(format!(
-                "{where_}: a SizeInBits on a concrete container that others \
-                 derive from, whose packets it would size too"
-            ));
+            if self.resolve.is("inherited-size", "reject") {
+                return crate::resolve::rejected_unsupported(
+                    "inherited-size",
+                    where_,
+                    "a SizeInBits on a concrete container that others \
+                     derive from, which the Element Description's Table \
+                     4-19 gives their packets too, and which may size its \
+                     own packet alone (ambiguous 9)",
+                );
+            }
+            // Its packet and theirs share the size: its own padding is
+            // there only when it is the packet.
+            let all = node.all_items(&self.recs);
+            let own = self.size_pad(be, &all, 0, where_, scope, &path)?;
+            node.get_mut(&mut self.recs).own_items = own;
         }
         Ok(Vec::new())
     }
@@ -571,7 +605,7 @@ impl<'a> Compiler<'a> {
                 E::IndirectParameterRefEntry(e) => {
                     let ind = (
                         e.alias_name_space.as_deref(),
-                        e.repeat_entry.is_some(),
+                        RepeatRef::of(e.repeat_entry.as_ref()),
                         &e.parameter_instance,
                     );
                     let before = scope.clone();
@@ -735,10 +769,52 @@ impl<'a> Compiler<'a> {
         // The values its size may come from, read before it.
         let before = scope.len();
         // A derived container is its bases' entries, then its own.
-        for (kp, kc, kkey) in self.include_chain(&ckey, stack, where_, false)? {
+        let chain = self.include_chain(&ckey, stack, where_, false)?;
+        // The bases whose ErrorDetectCorrect checks cover the container
+        // from its start, as a base's cover a packet extending it.
+        let mut covering: Vec<(Bin<'a>, Key, String)> = Vec::new();
+        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
             let mut st = stack.to_vec();
             st.push(kkey.clone());
-            inner.extend(self.tm_items(kc, &kp, &st, m, scope, conditional)?);
+            let kbe = kc.binary_encoding.as_ref();
+            let base = i + 1 < chain.len();
+            if base && has_transform(kbe) {
+                // A base's own entries are transformed, as in a packet
+                // extending it; its checks are in its transform.
+                let mk = self.next_id();
+                let own_start = scope.len();
+                let mut own = vec![Item::Mark(Mark { id: mk })];
+                own.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    mk,
+                    scope,
+                    conditional,
+                )?);
+                let outer = scope[..own_start].to_vec();
+                inner.extend(self.wrap_transform(
+                    kbe,
+                    own,
+                    mk,
+                    where_,
+                    kp,
+                    &qname(kkey),
+                    Some((&outer, None)),
+                )?);
+            } else {
+                inner.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    m,
+                    scope,
+                    conditional,
+                )?);
+                if base && !edc_items(kbe).is_empty() {
+                    covering.push((kbe, kp.clone(), qname(kkey)));
+                }
+            }
             if let Some(rc) = kc
                 .base_container
                 .as_ref()
@@ -746,7 +822,7 @@ impl<'a> Compiler<'a> {
             {
                 let terms = self.match_(
                     CritRef::restriction(rc),
-                    &kp,
+                    kp,
                     scope,
                     where_,
                     None,
@@ -755,7 +831,7 @@ impl<'a> Compiler<'a> {
                     terms.iter().map(|t| t.text(&self.recs)).collect();
                 inner.push(Item::Require(Require {
                     criteria: terms,
-                    container: qname(&kkey),
+                    container: qname(kkey),
                     text: text.join(" and "),
                     fixes: false,
                     late: false,
@@ -764,8 +840,22 @@ impl<'a> Compiler<'a> {
         }
         let be = inc.binary_encoding.as_ref();
         let (sbe, spath) = self.sized(&ckey);
-        let pad = self.size_pad(sbe, &inner, m, where_, Some(scope), &spath)?;
+        let pad = self.size_pad(sbe, &inner, m, where_, scope, &spath)?;
         inner.extend(pad);
+        // The bases' checks end where the container ends: inside its
+        // transform, if it has one, which then makes them.
+        for (kbe, kp, kname) in covering {
+            let got = self.included_edc(
+                kbe,
+                &kp,
+                &kname,
+                m,
+                scope,
+                conditional,
+                where_,
+            )?;
+            inner.extend(got);
+        }
         let wrapped = self.wrap_transform(
             be,
             inner,
@@ -776,34 +866,82 @@ impl<'a> Compiler<'a> {
             Some((&scope[..before], None)),
         )?;
         out.extend(wrapped);
-        if !edc_items(be).is_empty() && !has_transform(be) {
-            let end = self.next_id();
-            out.push(Item::Mark(Mark { id: end }));
-            if conditional {
-                // Checked where the container ends, when it is there.
-                for (name, v) in edc_items(be) {
-                    let c = self.check(
-                        name,
-                        v,
-                        &cpath,
-                        scope,
-                        m,
-                        Some(end),
-                        &qname(&ckey),
-                        where_,
-                    )?;
-                    out.push(Item::Verify(Verify { check: c }));
-                }
-            } else {
-                self.included_checks.push(Included {
-                    container: be,
-                    path: cpath.clone(),
-                    start: m,
-                    end,
-                    scope: scope.clone(),
-                    key: qname(&ckey),
-                });
+        let got = self.included_edc(
+            be,
+            &cpath,
+            &qname(&ckey),
+            m,
+            scope,
+            conditional,
+            where_,
+        )?;
+        out.extend(got);
+        Ok(out)
+    }
+
+    /// Compiles the ErrorDetectCorrect checks of a container included once,
+    /// which cover it, from its start to its end: where it ends, if it is
+    /// inside an IncludeCondition, or else with the packet's checks. Those
+    /// of a container with transform algorithms are in its Transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`          - The container's BinaryEncoding.
+    /// * `path`        - The key of the SpaceSystem it is defined in.
+    /// * `name`        - Its qualified name.
+    /// * `start`       - The id of the Mark at its start.
+    /// * `scope`       - The values decoded by its end.
+    /// * `conditional` - Whether it is inside an IncludeCondition.
+    /// * `where_`      - What includes it, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The items to follow it: a Mark where it ends, and a Verify for each
+    /// check if it is conditional; nothing if it has no checks.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::check`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn included_edc(
+        &mut self,
+        be: Bin<'a>,
+        path: &Key,
+        name: &str,
+        start: i64,
+        scope: &[Shared<Local>],
+        conditional: bool,
+        where_: &str,
+    ) -> Result<Vec<Item>> {
+        if edc_items(be).is_empty() || has_transform(be) {
+            return Ok(Vec::new());
+        }
+        let end = self.next_id();
+        let mut out = vec![Item::Mark(Mark { id: end })];
+        if conditional {
+            // Checked where the container ends, when it is there.
+            for (n, v) in edc_items(be) {
+                let c = self.check(
+                    n,
+                    v,
+                    path,
+                    scope,
+                    start,
+                    Some(end),
+                    name,
+                    where_,
+                )?;
+                out.push(Item::Verify(Verify { check: c }));
             }
+        } else {
+            self.included_checks.push(Included {
+                container: be,
+                path: path.clone(),
+                start,
+                end,
+                scope: scope.to_vec(),
+                key: name.into(),
+            });
         }
         Ok(out)
     }
@@ -1158,8 +1296,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `e`       - The entry's aliasNameSpace, whether it has a
-    ///               RepeatEntry, and its ParameterInstance.
+    /// * `e`       - The entry's aliasNameSpace, its RepeatEntry, if any,
+    ///               and its ParameterInstance.
     /// * `path`    - The key of the SpaceSystem it is in.
     /// * `scope`   - The values read so far; grows by the parameters it can
     ///               select.
@@ -1173,7 +1311,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it is repeated, the selector's kind can't name
+    /// Unsupported, if the selector's kind can't name
     /// parameters, it can select none, or one it must select can't be
     /// read here.
     pub fn indirect(
@@ -1184,11 +1322,11 @@ impl<'a> Compiler<'a> {
         where_: &str,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
-        let (alias, repeated, instance) = e;
-        if repeated {
-            return unsupported(format!(
-                "{where_}: a repeated IndirectParameterRefEntry"
-            ));
+        let (alias, rp, instance) = e;
+        if let Some(r) = rp {
+            // A RepeatEntry that can't be compiled fails the entry, rather
+            // than leaving out a parameter it repeats.
+            self.repeat_values(r, path, where_)?;
         }
         let sel = XRef::param(instance);
         let (_, _, vt, pkey) =
@@ -1309,6 +1447,8 @@ impl<'a> Compiler<'a> {
             crits.push(crit.clone());
             let tried: Result<Shared<Local>> = (|| {
                 let lc = self.param_local(&qname(key), &[])?;
+                // Repeated, the parameter chosen once is that many copies.
+                let lc = self.repeat(lc, rp, path, where_)?;
                 let lc = self.bind(lc, &before, where_, arg_key)?;
                 Ok(lc)
             })();
@@ -1875,7 +2015,7 @@ impl<'a> Compiler<'a> {
         items: &[Item],
         start: i64,
         where_: &str,
-        scope: Option<&[Shared<Local>]>,
+        scope: &[Shared<Local>],
         path: &Key,
     ) -> Result<Vec<Item>> {
         if self.resolve.departs("container-size").is_some() {
@@ -1893,8 +2033,7 @@ impl<'a> Compiler<'a> {
     /// * `items`  - Its entries' items.
     /// * `start`  - The id of the Mark at its start.
     /// * `where_` - What it is, for error messages.
-    /// * `scope`  - The values decoded before its end, or `None` for a repeated
-    ///              container.
+    /// * `scope`  - The values decoded before its end.
     /// * `path`   - The key of the SpaceSystem it is defined in.
     ///
     /// # Returns
@@ -1903,15 +2042,15 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the entries take more than the size or overlap, or
-    /// a repeated container's size or entries vary.
+    /// Invalid, if the entries take more than the size, or the size is
+    /// negative.
     pub fn size_pad(
         &mut self,
         be: Bin<'_>,
         items: &[Item],
         start: i64,
         where_: &str,
-        scope: Option<&[Shared<Local>]>,
+        scope: &[Shared<Local>],
         path: &Key,
     ) -> Result<Vec<Item>> {
         let Some(be) = be else {
@@ -1934,12 +2073,6 @@ impl<'a> Compiler<'a> {
         )?;
         let size = match size {
             IntValue::Dyn(d) => {
-                let Some(scope) = scope else {
-                    return unsupported(format!(
-                        "{where_}: a repeated container whose size another \
-                         value gives"
-                    ));
-                };
                 let (mut off, rng) = self.bind_dyn(&d, scope, where_, None)?;
                 off.max = dyn_units(&off, &rng, MAX_FIELD_BITS);
                 return Ok(vec![Item::Fill(Fill {
@@ -1957,12 +2090,6 @@ impl<'a> Compiler<'a> {
         }
         let Some((pos, extent)) = static_end(items, start, &self.recs) else {
             // Where the entries end varies: pad up to the size at run time.
-            if scope.is_none() {
-                return unsupported(format!(
-                    "{where_}: a container size with entries whose size or \
-                     position varies"
-                ));
-            }
             return Ok(vec![Item::Fill(Fill {
                 start,
                 size: Count::Int(size),
@@ -1975,16 +2102,22 @@ impl<'a> Compiler<'a> {
                  size {size}"
             ));
         }
+        let mut out = Vec::new();
         if pos != extent {
-            return unsupported(format!(
-                "{where_}: a container size after entries that overlap"
-            ));
+            // Entries that overlap end before the furthest bit they
+            // reach: the size is still from the container's start, so
+            // move past what they wrote, rather than pad over it.
+            out.push(Item::Seek(Box::new(Seek::new(
+                None,
+                Count::Int(extent - pos),
+            ))));
         }
-        Ok(if size > pos {
-            vec![Item::Pad(Pad { bits: size - pos })]
-        } else {
-            Vec::new()
-        })
+        if size > extent {
+            out.push(Item::Pad(Pad {
+                bits: size - extent,
+            }));
+        }
+        Ok(out)
     }
 
     /// Compiles a repeated container as one value, an array of the
@@ -2101,7 +2234,11 @@ impl<'a> Compiler<'a> {
         if let Some(t) = self.ctypes.get(ckey) {
             return Ok(t.clone());
         }
-        match self.copy_type(ckey, stack, where_, tc, Vec::new()) {
+        let pending = self.included_checks.len();
+        let first = self.copy_type(ckey, stack, where_, tc, Vec::new());
+        // A copy that failed leaves no checks of its included containers.
+        self.included_checks.truncate(pending);
+        match first {
             Ok(vt) => {
                 self.ctypes.insert(ckey.clone(), vt.clone());
                 Ok(vt)
@@ -2171,20 +2308,54 @@ impl<'a> Compiler<'a> {
         // container included once.
         let mut items = Vec::new();
         let chain = self.include_chain(ckey, stack, where_, tc)?;
+        // The checks of the containers included in a copy, which cover
+        // the copy's bytes, not the packet's.
+        let pending = self.included_checks.len();
+        // The ErrorDetectCorrect of each container of the chain whose
+        // entries aren't transformed on their own, which covers the copy.
+        let mut covering: Vec<(Bin<'a>, Key, String)> = Vec::new();
         for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
             let kbe = kc.binary_encoding.as_ref();
-            if i + 1 < chain.len()
-                && (has_transform(kbe) || !edc_items(kbe).is_empty())
-            {
-                return unsupported(format!(
-                    "{what}: transform algorithms or ErrorDetectCorrect in \
-                     its base container {}",
-                    qname(kkey)
-                ));
+            let base = i + 1 < chain.len();
+            if tc && base && !edc_items(kbe).is_empty() {
+                return super::commands::base_check_transform(
+                    &what,
+                    &qname(kkey),
+                    "ErrorDetectCorrect",
+                );
+            }
+            if tc && base && has_transform(kbe) {
+                return super::commands::base_check_transform(
+                    &what,
+                    &qname(kkey),
+                    "transform algorithms",
+                );
             }
             let mut st = stack.to_vec();
             st.push(kkey.clone());
-            items.extend(self.tm_items(kc, kp, &st, m, &mut scope, false)?);
+            if base && has_transform(kbe) {
+                // A base's own entries are transformed, as in a packet;
+                // its checks are in its transform.
+                let mk = self.next_id();
+                let before = scope.len();
+                let mut own = vec![Item::Mark(Mark { id: mk })];
+                own.extend(self.tm_items(kc, kp, &st, mk, &mut scope, false)?);
+                let outer = scope[..before].to_vec();
+                items.extend(self.wrap_transform(
+                    kbe,
+                    own,
+                    mk,
+                    &what,
+                    kp,
+                    &qname(kkey),
+                    Some((&outer, None)),
+                )?);
+            } else {
+                items.extend(self.tm_items(kc, kp, &st, m, &mut scope, false)?);
+                if !has_transform(kbe) && !edc_items(kbe).is_empty() {
+                    covering.push((kbe, kp.clone(), qname(kkey)));
+                }
+            }
             let Some(rc) = kc
                 .base_container
                 .as_ref()
@@ -2208,14 +2379,33 @@ impl<'a> Compiler<'a> {
             }
         }
         let be = inc.binary_encoding.as_ref();
-        let xf = self.copy_transform(be, &items, &what, &cpath)?;
-        if xf.is_none() {
+        let transformed = has_transform(be);
+        if transformed
+            && !edc_items(be).is_empty()
+            && self.resolve.is("transform-check", "reject")
+        {
+            return crate::resolve::rejected(
+                "transform-check",
+                &what,
+                "an ErrorDetectCorrect check of a container with transform \
+                 algorithms covers its bytes before the transform by one \
+                 reading and on the wire by another (undefined 27)",
+            );
+        }
+        if transformed && !edc_items(be).is_empty() {
+            // Its checks cover its entries before the transform
+            // (undefined 27), as a packet's do.
+            covering.push((be, cpath.clone(), qname(ckey)));
+        }
+        if !transformed {
             // A size that varies, or with entries whose size varies, is a
             // Fill, which pads each copy up to it.
-            let pad =
-                self.size_pad(be, &items, m, where_, Some(&scope), &cpath)?;
+            let pad = self.size_pad(be, &items, m, where_, &scope, &cpath)?;
             items.extend(pad);
         }
+        let inside = self.included_checks.split_off(pending);
+        self.copy_checks(&mut items, covering, inside, m, &scope, &what)?;
+        let xf = self.copy_transform(be, &items, &what, &cpath)?;
         let vt = self.aggregate_of(
             &items,
             m,
@@ -2283,6 +2473,87 @@ impl<'a> Compiler<'a> {
         Ok((fa, ta))
     }
 
+    /// Compiles the checks of a copy of a repeated container: those of the
+    /// containers of its chain, which cover the copy, and those of the
+    /// containers it includes, which cover theirs. Each is a Verify at
+    /// the copy's end, as `--resolve-open repeated-check:each-copy` reads
+    /// them; `reject` refuses them (undefined 31).
+    ///
+    /// # Arguments
+    ///
+    /// * `items`    - The copy's items; the checks are added at the end,
+    ///                after a Mark where the copy ends.
+    /// * `covering` - The BinaryEncoding of each container of the chain
+    ///                whose checks cover the copy, the key of the
+    ///                SpaceSystem it is written in, and its name.
+    /// * `inside`   - The containers included in the copy that have
+    ///                checks.
+    /// * `start`    - The id of the Mark at the copy's start.
+    /// * `scope`    - The values the copy holds, and those before it.
+    /// * `what`     - What the copy is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the copy has a check and `repeated-check:reject`
+    /// refuses it, or a check can't be compiled.
+    pub fn copy_checks(
+        &mut self,
+        items: &mut Vec<Item>,
+        covering: Vec<(Bin<'a>, Key, String)>,
+        inside: Vec<Included<'a>>,
+        start: i64,
+        scope: &[Shared<Local>],
+        what: &str,
+    ) -> Result<()> {
+        let nested = walk(items, true, &self.recs)
+            .iter()
+            .any(|i| matches!(i, Item::Verify(_)));
+        let any = nested
+            || covering.iter().any(|c| !edc_items(c.0).is_empty())
+            || inside.iter().any(|c| !edc_items(c.container).is_empty());
+        if !any {
+            return Ok(());
+        }
+        if self.resolve.is("repeated-check", "reject") {
+            return crate::resolve::rejected_unsupported(
+                "repeated-check",
+                what,
+                "it has an ErrorDetectCorrect check, and XTCE doesn't say \
+                 what a check in a repeated container covers (undefined 31)",
+            );
+        }
+        let end = self.next_id();
+        let mut checks = vec![Item::Mark(Mark { id: end })];
+        for (be, path, key) in &covering {
+            for (n, v) in edc_items(*be) {
+                let c =
+                    self.check(n, v, path, scope, start, Some(end), key, what)?;
+                c.get_mut(&mut self.recs).verified = true;
+                checks.push(Item::Verify(Verify { check: c }));
+            }
+        }
+        for i in &inside {
+            for (n, v) in edc_items(i.container) {
+                let c = self.check(
+                    n,
+                    v,
+                    &i.path,
+                    &i.scope,
+                    i.start,
+                    Some(i.end),
+                    &i.key,
+                    what,
+                )?;
+                c.get_mut(&mut self.recs).verified = true;
+                checks.push(Item::Verify(Verify { check: c }));
+            }
+        }
+        if checks.len() > 1 {
+            items.extend(checks);
+        }
+        Ok(())
+    }
+
     /// Compiles the transform of each copy of a repeated container, if its
     /// BinaryEncoding has transform algorithms.
     ///
@@ -2299,8 +2570,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it also has ErrorDetectCorrect, or no SizeInBits
-    /// of whole bytes.
+    /// Unsupported, if it has no fixed SizeInBits of whole bytes.
     fn copy_transform(
         &mut self,
         bin: Bin<'_>,
@@ -2315,11 +2585,6 @@ impl<'a> Compiler<'a> {
             return Ok(None);
         }
         let (fa, ta) = self.container_transform_names(be, path, what)?;
-        if !edc_items(bin).is_empty() {
-            return unsupported(format!(
-                "{what} has ErrorDetectCorrect and transform algorithms"
-            ));
-        }
         let size = match &be.size_in_bits {
             Some(s) => Some(self.int_value(
                 IntValueRef::P(s),
@@ -2329,15 +2594,25 @@ impl<'a> Compiler<'a> {
             )?),
             None => None,
         };
-        let size = match size {
-            Some(IntValue::Int(s)) if s % 8 == 0 && s >= 0 => s,
-            _ => {
-                return unsupported(format!(
-                    "{what} has transform algorithms and no SizeInBits of \
-                     whole bytes"
+        let size =
+            match size {
+                Some(IntValue::Int(s)) if s % 8 == 0 && s >= 0 => s,
+                Some(IntValue::Dyn(_)) => {
+                    return unsupported(format!(
+                    "{what} has transform algorithms and a SizeInBits that \
+                     another value gives, which tcs-xtce doesn't implement \
+                     for a repeated container; give it a fixed SizeInBits"
                 ))
-            }
-        };
+                }
+                _ => return crate::resolve::rejected_unsupported(
+                    "transform-size",
+                    what,
+                    "it has transform algorithms and no SizeInBits of whole \
+                     bytes, and XTCE doesn't say how many bytes on the wire \
+                     each copy's transform takes, or how it takes data that \
+                     isn't whole bytes (undefined 30)",
+                ),
+            };
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(Some(XformEnc {
@@ -2527,9 +2802,8 @@ impl<'a> Compiler<'a> {
                 | Item::Mark(_)
                 | Item::Pad(_)
                 | Item::Segment(_) => {}
-                Item::Verify(_) => {
-                    return unsupported(format!("{what} has a checksum"))
-                }
+                // A check of the copy, which `copy_checks` allowed.
+                Item::Verify(_) => {}
                 Item::Transform(t) => {
                     // An included container whose entries are transformed:
                     // a member holding them, transformed as a repeated one
@@ -2600,12 +2874,6 @@ impl<'a> Compiler<'a> {
                             .member_bound(&vt, &idents, items, what, &name)
                             .unwrap_or(vt);
                     }
-                    if local.get(&self.recs).computed() {
-                        return unsupported(format!(
-                            "{what}: {} is a checksum field",
-                            local.get(&self.recs).name
-                        ));
-                    }
                     let mem = Member {
                         name: local.get(&self.recs).name.clone(),
                         ident: names
@@ -2641,9 +2909,9 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        if members.is_empty() {
-            return unsupported(format!("{what} has no entries"));
-        }
+        // A copy with no entries, or none with a value, has no members:
+        // each copy is its entries' bits alone, and the array keeps only
+        // how many there are.
         // A member fixed by an assignment is no field of the copy: one
         // whose size or count it gives has the size its value gives.
         for i in 0..members.len() {
@@ -2908,6 +3176,18 @@ impl<'a> Compiler<'a> {
             .drain(..)
             .partition(|c| marks.contains(&c.start));
         self.included_checks = rest;
+        let checked = !edc_items(bin).is_empty()
+            || inside.iter().any(|i| !edc_items(i.container).is_empty());
+        if checked && self.resolve.is("transform-check", "reject") {
+            return crate::resolve::rejected(
+                "transform-check",
+                where_,
+                "an ErrorDetectCorrect check of a container with transform \
+                 algorithms, or of one it includes, covers its bytes before \
+                 the transform by one reading and on the wire by another \
+                 (undefined 27)",
+            );
+        }
         let mut checks = Vec::new();
         for inc in &inside {
             for (n, v) in edc_items(inc.container) {
@@ -2961,12 +3241,17 @@ impl<'a> Compiler<'a> {
             )?;
             match (size, before) {
                 (IntValue::Int(n), _) if n % 8 == 0 => raw = Some(n / 8),
-                (IntValue::Int(_), _) => {
-                    return unsupported(format!(
-                        "{where_}: a transformed container whose size isn't a \
-                         number of whole bytes: transform algorithms work on \
-                         bytes"
-                    ))
+                (IntValue::Int(n), _) => {
+                    return crate::resolve::rejected_unsupported(
+                        "transform-size",
+                        where_,
+                        &format!(
+                            "a transformed container whose SizeInBits, \
+                             {n}, isn't whole bytes, and XTCE doesn't say \
+                             how a transform algorithm takes data that \
+                             isn't (undefined 30)"
+                        ),
+                    )
                 }
                 (IntValue::Dyn(mut d), Some((scope, ak))) => {
                     // Used in whole bytes: a size of bits that aren't
@@ -2987,10 +3272,13 @@ impl<'a> Compiler<'a> {
                 }
             }
         } else if !packet {
-            return unsupported(format!(
-                "{where_}: an included container with transform algorithms and \
-                 no fixed SizeInBits"
-            ));
+            return crate::resolve::rejected_unsupported(
+                "transform-size",
+                where_,
+                "an included container with transform algorithms and no \
+                 SizeInBits, and XTCE doesn't say how many bytes on the wire \
+                 the transform takes (undefined 30)",
+            );
         }
         let cap = (max_bits(&items, &self.recs) + 7).div_euclid(8);
         let out_cap = match &dyn_ {

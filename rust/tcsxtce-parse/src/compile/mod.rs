@@ -762,6 +762,11 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
     pub included_checks: Vec<Included<'a>>,
+    /// Whether the command entries being compiled are inside an
+    /// IncludeCondition, theirs or that of a container including them, so
+    /// that the checks of a container they include are made where it
+    /// ends, when it is there.
+    pub tc_conditional: bool,
     /// The records of the model being built, which its handles are
     /// indices into.
     pub recs: crate::model::Records,
@@ -937,6 +942,7 @@ impl<'a> Compiler<'a> {
             ctypes: HashMap::new(),
             copy_origins: HashMap::new(),
             included_checks: Vec::new(),
+            tc_conditional: false,
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),

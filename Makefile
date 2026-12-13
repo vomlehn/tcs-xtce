@@ -155,6 +155,9 @@ ASG_RES  := $(ASG_RES),size-absent:runtime-error
 ASG_RES  := $(ASG_RES),check-field:raw,indirect-boolean:string
 ASG_RES  := $(ASG_RES),absent-compare:false,compare-whole:json-equal
 ASG_RES  := $(ASG_RES),order-kinds:natural,check-criteria:computed
+ASG_RES  := $(ASG_RES),inherited-size:shared,repeated-check:each-copy
+ASG_RES  := $(ASG_RES),foreign-command-container:own-arguments
+ASG_RES  := $(ASG_RES),command-base-other:named
 ASG_MATCH := aggregate-array:yamcs,member-reference:yamcs
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
 	--resolve-open $(ASG_RES) --match-implementation $(ASG_MATCH)

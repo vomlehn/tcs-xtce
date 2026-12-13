@@ -216,7 +216,7 @@ fn shared_rejected() {
     {
         let (text, why) = (
             shared_mission("Body", "", meta),
-            "extends a container other than its BaseMetaCommand's",
+            "command-base-other:reject rejects it",
         );
         let m = compile_skipping(&text);
         assert!(

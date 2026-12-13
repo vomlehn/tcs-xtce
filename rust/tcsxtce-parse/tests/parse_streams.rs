@@ -5,7 +5,10 @@
 mod xtce;
 
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
-use xtce::{assert_invalid, assert_loop, assert_unsupported, compile, mission};
+use xtce::{
+    assert_invalid, assert_loop, assert_rejected, assert_unsupported, compile,
+    mission, resolved,
+};
 
 /// Builds telemetry with a container F and a StreamSet.
 ///
@@ -326,4 +329,84 @@ fn a_decoding_algorithm_output_set_is_refused() {
         &stream_mission(&format!("{inverted}{custom}")),
         "stream /Sat/C: its DecodingAlgorithm D has an OutputSet",
     );
+}
+
+#[test]
+fn a_flag_of_fewer_than_two_bits_is_rejected() {
+    // Undefined 29: no flag pattern is given, and 1 bit leaves nothing
+    // before the bit inserted.
+    let v = concat!(
+        r#"<VariableFrameStream name="V"><ContainerRef "#,
+        r#"containerRef="F"/><SyncStrategy><Flag flagSizeInBits="1"/>"#,
+        r#"</SyncStrategy></VariableFrameStream>"#,
+    );
+    assert_rejected(&stream_mission(v), "short-flag:reject");
+}
+
+#[test]
+fn an_empty_sync_pattern_is_an_issue() {
+    // Before, it was read as a pattern of zeros.
+    assert_invalid(
+        &stream_mission(&fixed(
+            r#"pattern="" patternLengthInBits="16""#,
+            "",
+            "",
+            64,
+        )),
+        "an empty sync pattern",
+    );
+}
+
+#[test]
+fn a_stream_that_decodes_into_one_that_feeds_it_is_a_loop() {
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="T" "#,
+        r#"decodedStreamRef="T"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="D"/></CustomStream>"#,
+    );
+    let t = concat!(
+        r#"<VariableFrameStream name="T"><ContainerRef "#,
+        r#"containerRef="F"/><SyncStrategy><Flag/></SyncStrategy>"#,
+        r#"</VariableFrameStream>"#,
+    );
+    for streams in [format!("{custom}{t}"), format!("{t}{custom}")] {
+        let doc = stream_mission(&streams);
+        let got = resolved(&doc, "").unwrap_err();
+        assert!(got.contains("streams feed one another in a loop"), "{got}");
+        assert!(
+            got.contains("/Sat/C <- /Sat/T <- /Sat/C")
+                || got.contains("/Sat/T <- /Sat/C <- /Sat/T"),
+            "{got}"
+        );
+    }
+}
+
+#[test]
+fn a_stream_decoded_into_by_two_is_refused_in_either_order() {
+    // T has a StreamRef to X, and C decodes into it too. Before, C
+    // written before T was taken, T's StreamRef replacing C silently.
+    let custom = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="X" "#,
+        r#"decodedStreamRef="T"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="D"/></CustomStream>"#,
+    );
+    let x = concat!(
+        r#"<VariableFrameStream name="X"><ContainerRef "#,
+        r#"containerRef="F"/><SyncStrategy><Flag/></SyncStrategy>"#,
+        r#"</VariableFrameStream>"#,
+    );
+    let t = concat!(
+        r#"<VariableFrameStream name="T"><ContainerRef "#,
+        r#"containerRef="F"/><StreamRef streamRef="X"/><SyncStrategy>"#,
+        r#"<Flag/></SyncStrategy></VariableFrameStream>"#,
+    );
+    for streams in [format!("{custom}{x}{t}"), format!("{x}{t}{custom}")] {
+        assert_unsupported(
+            &stream_mission(&streams),
+            "stream /Sat/C: decodes into /Sat/T, which /Sat/X feeds too; \
+             tcs-xtce takes a stream's bytes from one place only. Have it \
+             decode into a stream of its own instead, a copy of /Sat/T with \
+             another name",
+        );
+    }
 }

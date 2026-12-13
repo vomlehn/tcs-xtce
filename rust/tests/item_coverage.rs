@@ -4,10 +4,14 @@
 //! size-range:characters, restriction-pattern:whole,
 //! signed-one-bit:arithmetic, bcd-size:nibbles, wide-calibration:double,
 //! float-size:green-book, number-text:xsd, lsb-partial:groups,
-//! little-endian:spp, time-scale-order:after-transform, size-value:whole
-//! and size-absent:runtime-error, and the departures aggregate-array:yamcs
-//! and member-reference:yamcs, as the Makefile generates it) hold every kind of
-//! codec item the generators write, and each way the generators handle
+//! little-endian:spp, time-scale-order:after-transform, size-value:whole,
+//! size-absent:runtime-error, check-field:raw, indirect-boolean:string,
+//! absent-compare:false, compare-whole:json-equal, order-kinds:natural,
+//! check-criteria:computed, inherited-size:shared,
+//! repeated-check:each-copy, foreign-command-container:own-arguments and
+//! command-base-other:named, and the departures aggregate-array:yamcs and
+//! member-reference:yamcs, as the Makefile generates it) hold every kind
+//! of codec item the generators write, and each way the generators handle
 //! one: so that a change to how the generators walk the items can't go
 //! unseen because no generated test mission has the item it breaks.
 
@@ -205,6 +209,10 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "compare-whole:json-equal",
             "order-kinds:natural",
             "check-criteria:computed",
+            "inherited-size:shared",
+            "repeated-check:each-copy",
+            "foreign-command-container:own-arguments",
+            "command-base-other:named",
         ],
         matching: vec!["aggregate-array:yamcs", "member-reference:yamcs"],
         ..Options::default()

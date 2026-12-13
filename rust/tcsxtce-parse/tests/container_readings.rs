@@ -1,0 +1,490 @@
+//! Tests of the container sizes, command containers, repeats and checks
+//! that XTCE leaves open or that tcs-xtce once refused: each reading's
+//! refusal under `--resolve-open`'s `reject`, naming its issue, and the
+//! run-time codec under the readings that build them.
+
+mod xtce;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use xtce::{assert_invalid, assert_rejected, mission, resolved, U8_ARG};
+
+/// Reads a mission into the run-time codec with resolutions, which must
+/// leave nothing unsupported.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - The `--resolve-open` values, separated by commas.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If it can't be read, or has something the codec can't run.
+fn runtime(text: &str, flags: &str) -> Mission {
+    let resolve =
+        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty())).unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &resolve)
+        .unwrap_or_else(|e| panic!("{flags}: {e}"));
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    m
+}
+
+/// Decodes a packet with the run-time codec and encodes what it decoded
+/// again.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `path`    - The container's or meta-command's path.
+/// * `command` - Whether it is a meta-command.
+/// * `data`    - The packet.
+///
+/// # Returns
+///
+/// The packet encoded again.
+///
+/// # Errors
+///
+/// What decoding or encoding says, as text.
+fn round_trip(
+    m: &Mission,
+    path: &str,
+    command: bool,
+    data: &[u8],
+) -> Result<Vec<u8>, String> {
+    let node = if command {
+        m.meta_command(m.top(), path).unwrap()
+    } else {
+        m.container(m.top(), path).unwrap()
+    };
+    let mut scratch = m.scratch();
+    let got = m
+        .unpack(node, data, &mut scratch)
+        .map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(got, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
+/// W, and the containers given.
+///
+/// # Arguments
+///
+/// * `more`       - More parameter types.
+/// * `containers` - The ContainerSet's content.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn telemetry(more: &str, containers: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              <IntegerParameterType name="U16" signed="false">
+                <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+              {more}</ParameterTypeSet>
+            <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+              <Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="S" parameterTypeRef="U8"/>
+              <Parameter name="C" parameterTypeRef="U8"/>
+              <Parameter name="W" parameterTypeRef="U16"/></ParameterSet>
+            <ContainerSet>{containers}</ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// A RepeatEntry of N copies, with an Offset of some bits between them.
+///
+/// # Arguments
+///
+/// * `offset` - The bits between copies, or 0 for no Offset.
+///
+/// # Returns
+///
+/// Its XML.
+fn repeat_n(offset: i64) -> String {
+    let offset = if offset == 0 {
+        String::new()
+    } else {
+        format!("<Offset><FixedValue>{offset}</FixedValue></Offset>")
+    };
+    format!(
+        r#"<RepeatEntry><Count><DynamicValue><ParameterInstanceRef
+            parameterRef="N"/></DynamicValue></Count>{offset}</RepeatEntry>"#
+    )
+}
+
+/// A BinaryEncoding of a fixed size.
+///
+/// # Arguments
+///
+/// * `bits` - The size.
+///
+/// # Returns
+///
+/// Its XML.
+fn sized(bits: i64) -> String {
+    format!(
+        "<BinaryEncoding><SizeInBits><FixedValue>{bits}</FixedValue>\
+         </SizeInBits></BinaryEncoding>"
+    )
+}
+
+// --- L15: a container's SizeInBits ---------------------------------------
+
+/// Hdr, a concrete container of A and 32 bits, and Kid, derived from it
+/// when A is 1, of C.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn inherited() -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Hdr">{}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="Kid"><EntryList>
+              <ParameterRefEntry parameterRef="C"/></EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>"#,
+            sized(32)
+        ),
+    )
+}
+
+#[test]
+fn a_size_on_a_concrete_base_is_rejected_by_default() {
+    // Ambiguous 9: whether Hdr's own packet takes the size alone.
+    assert_rejected(&inherited(), "inherited-size:reject");
+    let got = resolved(&inherited(), "").unwrap_err();
+    assert!(got.contains("(ambiguous 9)"), "{got}");
+    assert!(got.contains("unsupported"), "{got}");
+    assert!(got.contains("other resolution, shared"), "{got}");
+}
+
+#[test]
+fn a_shared_size_pads_the_base_and_derived_packets() {
+    let m = runtime(&inherited(), "inherited-size:shared");
+    assert_eq!(
+        round_trip(&m, "/Sat/Hdr", false, &[2, 0, 0, 0]).unwrap(),
+        [2, 0, 0, 0]
+    );
+    assert_eq!(
+        round_trip(&m, "/Sat/Kid", false, &[1, 0xaa, 0, 0]).unwrap(),
+        [1, 0xaa, 0, 0]
+    );
+    // Too short for the size: Hdr's packet is 4 bytes, not 1.
+    assert!(round_trip(&m, "/Sat/Hdr", false, &[2]).is_err());
+}
+
+#[test]
+fn a_size_with_entries_that_vary() {
+    // N copies of A, then padding to 32 bits.
+    let doc = telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="P">{}<EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="A">{}</ParameterRefEntry>
+            </EntryList></SequenceContainer>"#,
+            sized(32),
+            repeat_n(0)
+        ),
+    );
+    let m = runtime(&doc, "");
+    assert_eq!(
+        round_trip(&m, "/Sat/P", false, &[2, 7, 8, 0]).unwrap(),
+        [2, 7, 8, 0]
+    );
+    // Four copies go past the 32 bits.
+    let e = round_trip(&m, "/Sat/P", false, &[4, 1, 2, 3, 4]).unwrap_err();
+    assert!(e.contains("size"), "{e}");
+}
+
+#[test]
+fn a_size_after_entries_that_overlap() {
+    // A is W's first byte: the size is still from the container's start,
+    // its padding after W's 16 bits.
+    let doc = telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="P">{}<EntryList>
+              <ParameterRefEntry parameterRef="W"/>
+              <ParameterRefEntry parameterRef="A"><LocationInContainerInBits
+                referenceLocation="previousEntry"><FixedValue>-16</FixedValue>
+              </LocationInContainerInBits></ParameterRefEntry>
+            </EntryList></SequenceContainer>"#,
+            sized(32)
+        ),
+    );
+    let m = runtime(&doc, "");
+    assert_eq!(
+        round_trip(&m, "/Sat/P", false, &[0xab, 0x34, 0, 0]).unwrap(),
+        [0xab, 0x34, 0, 0]
+    );
+}
+
+// --- L16: CommandContainers named from elsewhere -------------------------
+
+#[test]
+fn telemetry_naming_a_command_container_is_rejected() {
+    // Contradictory 23: telemetry has no values for M's arguments.
+    let doc = mission(
+        r#"<ContainerSet><SequenceContainer name="P"><EntryList>
+          <ContainerRefEntry containerRef="MC"/></EntryList>
+          </SequenceContainer></ContainerSet>"#,
+        &format!(
+            r#"{U8_ARG}<MetaCommandSet><MetaCommand name="M"><ArgumentList>
+              <Argument name="X" argumentTypeRef="U8"/></ArgumentList>
+              <CommandContainer name="MC"><EntryList>
+              <ArgumentRefEntry argumentRef="X"/></EntryList>
+              </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    );
+    assert_rejected(&doc, "telemetry-command-container:reject");
+    let got = resolved(&doc, "").unwrap_err();
+    assert!(got.contains("(contradictory 23)"), "{got}");
+}
+
+/// M1, abstract, whose container holds its A, and M2, of A and B, whose
+/// container holds B and extends M1's, without a BaseMetaCommand.
+///
+/// # Arguments
+///
+/// * `args` - M2's arguments.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn foreign(args: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"{U8_ARG}<MetaCommandSet>
+              <MetaCommand name="M1" abstract="true"><ArgumentList>
+                <Argument name="A" argumentTypeRef="U8"/></ArgumentList>
+                <CommandContainer name="M1C"><EntryList>
+                <ArgumentRefEntry argumentRef="A"/></EntryList>
+                </CommandContainer></MetaCommand>
+              <MetaCommand name="M2"><ArgumentList>{args}</ArgumentList>
+                <CommandContainer name="M2C"><EntryList>
+                <ArgumentRefEntry argumentRef="B"/></EntryList>
+                <BaseContainer containerRef="M1C"/></CommandContainer>
+              </MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// M2's arguments A and B.
+const A_B: &str = r#"<Argument name="A" argumentTypeRef="U8"/>
+    <Argument name="B" argumentTypeRef="U8"/>"#;
+
+#[test]
+fn another_commands_container_is_rejected_by_default() {
+    // Undefined 73: whose A M1C holds.
+    assert_rejected(&foreign(A_B), "foreign-command-container:reject");
+    let got = resolved(&foreign(A_B), "").unwrap_err();
+    assert!(got.contains("(undefined 73)"), "{got}");
+}
+
+#[test]
+fn another_commands_container_holds_own_arguments() {
+    let flags = "foreign-command-container:own-arguments";
+    let m = runtime(&foreign(A_B), flags);
+    assert_eq!(round_trip(&m, "/Sat/M2", true, &[1, 2]).unwrap(), [1, 2]);
+    // M2 without an A of its own.
+    let only_b = r#"<Argument name="B" argumentTypeRef="U8"/>"#;
+    let got = resolved(&foreign(only_b), flags).unwrap_err();
+    assert!(got.contains("'A'"), "{got}");
+}
+
+// --- L17: nextEntry with nothing after it --------------------------------
+
+#[test]
+fn next_entry_with_no_entry_after_it_is_an_issue() {
+    let doc = telemetry(
+        "",
+        r#"<SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="A"><LocationInContainerInBits
+            referenceLocation="nextEntry"><FixedValue>0</FixedValue>
+          </LocationInContainerInBits></ParameterRefEntry>
+        </EntryList></SequenceContainer>"#,
+    );
+    assert_invalid(&doc, "which is an issue in the document");
+}
+
+// --- L18: repeats ----------------------------------------------------------
+
+/// P: N, then N copies of Q, which has A and the sum8 of the copy in S.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn checked_copies() -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Q" abstract="true"><BinaryEncoding>
+              <ErrorDetectCorrect><Checksum name="sum8" parameterRef="S"/>
+              </ErrorDetectCorrect></BinaryEncoding><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ContainerRefEntry containerRef="Q">{}</ContainerRefEntry>
+            </EntryList></SequenceContainer>"#,
+            repeat_n(0)
+        ),
+    )
+}
+
+#[test]
+fn a_repeated_checksum_field_is_rejected() {
+    // Undefined 31: which copy would hold the check's one value.
+    let doc = telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="P"><BinaryEncoding>
+              <ErrorDetectCorrect><Checksum name="sum8" parameterRef="S"/>
+              </ErrorDetectCorrect></BinaryEncoding><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="S">{}</ParameterRefEntry>
+            </EntryList></SequenceContainer>"#,
+            repeat_n(0)
+        ),
+    );
+    assert_rejected(&doc, "repeated-check-field:reject");
+}
+
+#[test]
+fn a_check_in_a_repeated_container_is_rejected_by_default() {
+    // Undefined 31. Before, the check was left out: decoding checked
+    // nothing and encoding wrote whatever S held.
+    assert_rejected(&checked_copies(), "repeated-check:reject");
+}
+
+#[test]
+fn each_copy_is_checked_on_its_own() {
+    let m = runtime(&checked_copies(), "repeated-check:each-copy");
+    let good = [2, 1, 1, 0x12, 0x12];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &good).unwrap(), good);
+    let e =
+        round_trip(&m, "/Sat/P", false, &[2, 1, 1, 0x12, 0x13]).unwrap_err();
+    assert!(e.contains("check"), "{e}");
+}
+
+#[test]
+fn a_count_from_a_discrete_lookup_under_the_green_book() {
+    // N 0 gives 2 copies of A, XTCE 1.3's count, or 3 in the Green
+    // Book's.
+    let doc = telemetry(
+        "",
+        r#"<SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="A"><RepeatEntry><Count>
+            <DiscreteLookupList defaultValue="1">
+              <DiscreteLookup value="2"><Comparison
+              parameterRef="N" value="0"/></DiscreteLookup>
+            </DiscreteLookupList></Count></RepeatEntry></ParameterRefEntry>
+          <ParameterRefEntry parameterRef="C"/>
+        </EntryList></SequenceContainer>"#,
+    );
+    let m = runtime(&doc, "repeat-count:green-book");
+    let data = [0, 1, 2, 3, 9];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
+    let m = runtime(&doc, "");
+    let data = [0, 1, 2, 9];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
+}
+
+/// P: N, E, an enumeration of labels A and C, and N copies of whichever
+/// parameter E names.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn indirect_doc() -> String {
+    telemetry(
+        r#"<EnumeratedParameterType name="ET"><IntegerDataEncoding
+            sizeInBits="8"/><EnumerationList><Enumeration value="0"
+            label="A"/><Enumeration value="1" label="C"/></EnumerationList>
+          </EnumeratedParameterType>"#,
+        &format!(
+            r#"<SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="E"/>
+              <IndirectParameterRefEntry>{}
+              <ParameterInstance parameterRef="E"/>
+              </IndirectParameterRefEntry>
+            </EntryList></SequenceContainer>"#,
+            repeat_n(0)
+        ),
+    )
+    .replace(
+        r#"<Parameter name="N""#,
+        r#"<Parameter name="E" parameterTypeRef="ET"/><Parameter name="N""#,
+    )
+}
+
+#[test]
+fn a_repeated_indirect_entry() {
+    // N, then N copies of whichever parameter E names: A, then C.
+    let m = runtime(&indirect_doc(), "");
+    let data = [2, 0, 5, 6];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
+    let data = [1, 1, 7];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
+}
+
+#[test]
+fn copies_with_no_entries_take_only_their_offsets() {
+    let doc = telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Q" abstract="true"><EntryList/>
+            </SequenceContainer>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ContainerRefEntry containerRef="Q">{}</ContainerRefEntry>
+              <ParameterRefEntry parameterRef="C"/>
+            </EntryList></SequenceContainer>"#,
+            repeat_n(8)
+        ),
+    );
+    let m = runtime(&doc, "");
+    // Three copies, 8 bits between each.
+    let data = [3, 0, 0, 5];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
+}
+
+#[test]
+fn a_chosen_indirect_entry_without_its_copies_is_refused() {
+    // E chooses A, but only C's copy is set: A is there, with none of
+    // the N copies it needs.
+    let doc = indirect_doc();
+    let m = runtime(&doc, "");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(p, &[1, 1, 7], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let e = m.parameter(m.top(), "/Sat/E").unwrap();
+    store.set(e, Datum::Enum(0)).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    assert!(m.pack(got, &store, &mut out).is_err());
+}

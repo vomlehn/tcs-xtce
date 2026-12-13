@@ -4692,6 +4692,7 @@ pub fn decode(
     let mut d = start(data, plan, ws);
     let got = (|| {
         d.chain(n)?;
+        d.items(&n.get(plan.recs()).own_items, &n.get(plan.recs()).key)?;
         d.own(n)?;
         d.finish(n)?;
         check_criteria(plan, n, &d.ws.vals)?;
@@ -4829,6 +4830,10 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
             error: PacketError::NoMatch { container: F },
             field: d.plan.name_id(&m.key),
         }));
+    }
+    // What it has only as the packet.
+    if let Err(e) = d.items(&m.own_items, &m.key) {
+        return Ok(Err(e));
     }
     if let Err(e) = d.finish(n) {
         return Ok(Err(e));
@@ -6276,6 +6281,7 @@ pub fn encode<'b>(
             plan,
         };
         e.chain(n)?;
+        e.items(&n.get(plan.recs()).own_items, &n.get(plan.recs()).key)?;
         field_criteria(plan, n, nb, &e.ws.vals, true)?;
         // Late checks first: transforming their data again changes what
         // the others cover.

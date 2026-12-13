@@ -622,6 +622,52 @@ fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
 }
 
 #[test]
+fn a_base_size_is_shared_with_derived_packets() {
+    // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
+    let hdr = Hdr { hdr_i: 2 };
+    assert_eq!(hdr.to_bytes().unwrap(), [2, 0, 0, 0]);
+    let kid = Kid { kid_x: 0xaa };
+    assert_eq!(kid.to_bytes().unwrap(), [1, 0xaa, 0, 0]);
+    assert_eq!(Kid::decode(&[1, 0xaa, 0, 0]).unwrap(), kid);
+    assert_eq!(Hdr::decode(&[2, 0, 0, 0]).unwrap(), hdr);
+    // Decoding the base picks whichever matches, each 4 bytes.
+    assert_eq!(
+        HdrKind::decode_prefix(&[2, 0, 0, 0, 9]).unwrap(),
+        (HdrKind::Hdr(hdr), 4)
+    );
+    assert_eq!(
+        HdrKind::decode_prefix(&[1, 0xaa, 0, 0, 9]).unwrap(),
+        (HdrKind::Kid(kid), 4)
+    );
+}
+
+#[test]
+fn each_copy_is_checked_on_its_own() {
+    // repeated-check:each-copy: each copy's sum8 covers RecA, its byte
+    // before RecS, as the check stops at its field.
+    let p = Summed {
+        rec: vec![
+            Rec { rec_a: 1, rec_s: 0 },
+            Rec {
+                rec_a: 0x12,
+                rec_s: 0,
+            },
+        ],
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [2, 1, 1, 0x12, 0x12]);
+    let back = Summed::decode(&bytes).unwrap();
+    assert_eq!(back.rec[0], Rec { rec_a: 1, rec_s: 1 });
+    assert_eq!(back.rec[1].rec_s, 0x12);
+    let mut bad = bytes.clone();
+    bad[4] = 0x13;
+    assert!(matches!(
+        Summed::decode(&bad),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_boolean_names_the_parameter_an_indirect_entry_holds() {
     // indirect-boolean:string: true is PickTemp, false PickVolt.
     let temp = Picked {
@@ -786,4 +832,134 @@ fn an_absent_value_is_below_any_other() {
     assert_eq!((same.abs_low, same.abs_diff), (None, None));
     let both = Absent::decode(&[1, 3, 5, 7, 8]).unwrap();
     assert_eq!((both.abs_low, both.abs_diff), (Some(7), Some(8)));
+}
+
+#[test]
+fn copies_with_no_entries_take_only_their_offsets() {
+    // Three empty copies, with 8 bits between each.
+    let p = Hollow {
+        empty: vec![Empty {}, Empty {}, Empty {}],
+        hol_c: 5,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [3, 0, 0, 5]);
+    assert_eq!(Hollow::decode(&bytes).unwrap(), p);
+}
+
+#[test]
+fn another_commands_container_holds_own_arguments() {
+    // foreign-command-container:own-arguments: SharedContainer's JoinA is
+    // Joined's.
+    let p = Joined {
+        join_a: 1,
+        join_b: 2,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2]);
+    assert_eq!(Joined::decode(&[1, 2]).unwrap(), p);
+}
+
+#[test]
+fn a_named_base_is_the_only_base() {
+    // command-base-other:named: Named is NamedOtherContainer's NoA, then
+    // its own NdX; NamedBase's container isn't sent.
+    let p = Named { no_a: 1, nd_x: 2 };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2]);
+    assert_eq!(Named::decode(&[1, 2]).unwrap(), p);
+}
+
+#[test]
+fn an_included_containers_check_is_made() {
+    // SumBox's sum8 covers BoxA, its byte before BoxS.
+    let p = SendBox {
+        sb_n: 9,
+        box_a: 0x21,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x21, 0x21]);
+    assert_eq!(SendBox::decode(&bytes).unwrap(), p);
+    assert!(matches!(
+        SendBox::decode(&[9, 0x21, 0x20]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn a_checksum_field_is_an_operand_as_received() {
+    // OpS, the sum8 of OpX, is 5; OpY is its raw 10 + 5.
+    let p = OpSum::decode(&[5, 5, 10]).unwrap();
+    assert_eq!((p.op_x, p.op_y), (5, 15.0));
+    assert!(matches!(
+        OpSum::decode(&[5, 6, 10]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // A MathOperationCalibrator isn't inverted.
+    assert!(matches!(
+        p.to_bytes(),
+        Err(PacketError::NotInvertible { .. })
+    ));
+}
+
+#[test]
+fn an_included_containers_base_check_is_made() {
+    // SumBase's sum8 covers SumKid from its start: KidA alone.
+    let p = HoldSum {
+        hold_n: 9,
+        kid_a: 0x21,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x21, 0x21]);
+    assert_eq!(HoldSum::decode(&bytes).unwrap(), p);
+    assert!(matches!(
+        HoldSum::decode(&[9, 0x21, 0x20]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+/// XORs every byte with 0x5A, as `Unflip` does.
+///
+/// # Arguments
+///
+/// * `b`   - The bytes on the wire.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// How many bytes it took and how many it made.
+fn unflip(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ 0x5A;
+    }
+    Some((b.len(), b.len()))
+}
+
+/// XORs every byte with 0x5A, as `Flip` does.
+///
+/// # Arguments
+///
+/// * `b`   - The bytes before the transform.
+/// * `out` - Where the bytes on the wire go.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn flip(b: &[u8], out: &mut [u8]) -> Option<usize> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ 0x5A;
+    }
+    Some(b.len())
+}
+
+#[test]
+fn an_included_containers_base_transform_is_made() {
+    // FlipBase's transform takes FlipA alone: 1 is 0x5B on the wire.
+    hooks::UNFLIP.set(unflip).ok();
+    hooks::FLIP.set(flip).ok();
+    let p = HoldFlip {
+        hold_n: 9,
+        flip_a: 1,
+        flip_b: 7,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x5B, 7]);
+    assert_eq!(HoldFlip::decode(&bytes).unwrap(), p);
 }

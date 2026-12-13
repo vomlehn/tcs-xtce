@@ -78,7 +78,25 @@
      ChkNine one whose ChkData is 9; ChkQ includes ChkTail, which requires
      ChkQ's ChkSum2 to be 5: the resolution check-criteria:computed reads
      them on the value the check computes, once it is verified or written.
-     -->
+
+     Hdr is a concrete container with a SizeInBits of 32 that Kid derives
+     from, which the resolution inherited-size:shared (also in the
+     Makefile) reads as a size both share. Summed repeats Rec, whose
+     ErrorDetectCorrect the resolution repeated-check:each-copy (also in
+     the Makefile) reads as a check of each copy. Hollow repeats Empty,
+     which has no entries, so that only the copies' offsets take bits.
+     Joined's CommandContainer extends Shared's, another meta-command's,
+     which the resolution foreign-command-container:own-arguments (also
+     in the Makefile) reads as holding Joined's own argument JoinA.
+     Named, whose BaseMetaCommand is NamedBase, extends NamedOther's
+     container instead, which the resolution command-base-other:named
+     (also in the Makefile) reads as its only base: NamedBase's container
+     isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
+     OpSum's OpY is calibrated by adding OpS, its checksum field, as
+     received. HoldSum includes SumKid once, whose base SumBase's sum8 of
+     KidA is KidS, as it would be in a packet extending SumBase; HoldFlip
+     includes FlipKid once, whose base FlipBase's FlipA is XORed with 0x5A
+     on the wire by the application's Unflip and Flip. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -132,6 +150,17 @@
           <Member name="Hi" typeRef="U8"/>
         </MemberList>
       </AggregateParameterType>
+      <FloatParameterType name="PlusSum">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="OpS"/>
+              <Operator>+</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
@@ -162,6 +191,23 @@
       <Parameter name="ChkSum2" parameterTypeRef="U8"/>
       <Parameter name="ChkB" parameterTypeRef="U8"/>
       <Parameter name="ChkC" parameterTypeRef="U8"/>
+      <Parameter name="HdrI" parameterTypeRef="U8"/>
+      <Parameter name="KidX" parameterTypeRef="U8"/>
+      <Parameter name="SumN" parameterTypeRef="U8"/>
+      <Parameter name="RecA" parameterTypeRef="U8"/>
+      <Parameter name="RecS" parameterTypeRef="U8"/>
+      <Parameter name="HolN" parameterTypeRef="U8"/>
+      <Parameter name="HolC" parameterTypeRef="U8"/>
+      <Parameter name="BoxA" parameterTypeRef="U8"/>
+      <Parameter name="BoxS" parameterTypeRef="U8"/>
+      <Parameter name="OpX" parameterTypeRef="U8"/>
+      <Parameter name="OpS" parameterTypeRef="U8"/>
+      <Parameter name="OpY" parameterTypeRef="PlusSum"/>
+      <Parameter name="HoldN" parameterTypeRef="U8"/>
+      <Parameter name="KidA" parameterTypeRef="U8"/>
+      <Parameter name="KidS" parameterTypeRef="U8"/>
+      <Parameter name="FlipA" parameterTypeRef="U8"/>
+      <Parameter name="FlipB" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -322,6 +368,141 @@
           <ParameterRefEntry parameterRef="ChkData2"/>
           <ParameterRefEntry parameterRef="ChkSum2"/>
           <ContainerRefEntry containerRef="ChkTail"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Hdr">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>32</FixedValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="HdrI"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Kid">
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidX"/>
+        </EntryList>
+        <BaseContainer containerRef="Hdr">
+          <RestrictionCriteria>
+            <Comparison parameterRef="HdrI" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Rec" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="RecS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecA"/>
+          <ParameterRefEntry parameterRef="RecS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Summed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SumN"/>
+          <ContainerRefEntry containerRef="Rec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="SumN"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Empty" abstract="true">
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="Hollow">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HolN"/>
+          <ContainerRefEntry containerRef="Empty">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="HolN"/>
+                </DynamicValue>
+              </Count>
+              <Offset>
+                <FixedValue>8</FixedValue>
+              </Offset>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="HolC"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumBox" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="BoxS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="BoxA"/>
+          <ParameterRefEntry parameterRef="BoxS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="OpSum">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="OpS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="OpX"/>
+          <ParameterRefEntry parameterRef="OpS"/>
+          <ParameterRefEntry parameterRef="OpY"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumBase" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="KidS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidA"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumKid" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidS"/>
+        </EntryList>
+        <BaseContainer containerRef="SumBase"/>
+      </SequenceContainer>
+      <SequenceContainer name="HoldSum">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HoldN"/>
+          <ContainerRefEntry containerRef="SumKid"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipBase" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>8</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unflip"/>
+          <ToBinaryTransformAlgorithm name="Flip"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlipA"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipKid" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlipB"/>
+        </EntryList>
+        <BaseContainer containerRef="FlipBase"/>
+      </SequenceContainer>
+      <SequenceContainer name="HoldFlip">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HoldN"/>
+          <ContainerRefEntry containerRef="FlipKid"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>
@@ -1009,6 +1190,72 @@
         <CommandContainer name="SetGroupContainer">
           <EntryList>
             <ArgumentRefEntry argumentRef="Group"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Shared" abstract="true">
+        <ArgumentList>
+          <Argument name="JoinA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SharedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="JoinA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Joined">
+        <ArgumentList>
+          <Argument name="JoinA" argumentTypeRef="U8"/>
+          <Argument name="JoinB" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="JoinedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="JoinB"/>
+          </EntryList>
+          <BaseContainer containerRef="SharedContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="NamedBase" abstract="true">
+        <ArgumentList>
+          <Argument name="NbA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedBaseContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NbA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="NamedOther" abstract="true">
+        <ArgumentList>
+          <Argument name="NoA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedOtherContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NoA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Named">
+        <BaseMetaCommand metaCommandRef="NamedBase"/>
+        <ArgumentList>
+          <Argument name="NoA" argumentTypeRef="U8"/>
+          <Argument name="NdX" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NdX"/>
+          </EntryList>
+          <BaseContainer containerRef="NamedOtherContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SendBox">
+        <ArgumentList>
+          <Argument name="SbN" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SendBoxContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="SbN"/>
+            <ContainerRefEntry containerRef="SumBox"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

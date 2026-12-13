@@ -1912,6 +1912,14 @@ impl<'m> CEmitter<'m> {
                         0,
                     );
                     self.line(&format!("typedef struct {name} {{"), 0);
+                    if e.members.iter().all(|m| m.fixed.is_some()) {
+                        // C has no empty struct, and C++ gives one a byte.
+                        self.line(
+                            "uint8_t unused_; /* a copy with no values: \
+                             unused, as C needs a member */",
+                            1,
+                        );
+                    }
                     // A member a copy is fixed at is no member of it.
                     for m in e.members.iter().filter(|m| m.fixed.is_none()) {
                         if let Some(fl) = &m.fill {
@@ -5992,6 +6000,7 @@ impl<'m> CEmitter<'m> {
             }
             self.read_items(&node.items, 1, &node.key, false);
         }
+        self.read_items(&n.own_items, 1, &n.key, false);
         for c in &n.own_criteria {
             self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
             self.mismatch(c, &n.key, &read_acc, "err");
@@ -6127,6 +6136,7 @@ impl<'m> CEmitter<'m> {
             let node = node.get(recs);
             self.write_items(n, &node.items, 1, &node.key, &names);
         }
+        self.write_items(n, &n.own_items, 1, &n.key, &names);
         for (c, key) in after {
             self.mismatch(c, key, &place, "w->err");
         }
@@ -8073,6 +8083,8 @@ impl<'m> CEmitter<'m> {
             return;
         }
         let t = format!("{}{}", cx.p, k.ident);
+        // What it has only as the packet.
+        self.read_items(&n.own_items, depth, &n.key, false);
         if !n.own_criteria.is_empty() {
             // Assignments that a derived command replaces hold only for
             // this one.

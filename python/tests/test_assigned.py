@@ -218,6 +218,102 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(data, bytes([2, 0xaa, 0xbb, 7]))
         self.assertEqual(asg.SetCounted.decode(data), p)
 
+    def test_a_base_size_is_shared_with_derived_packets(self):
+        hdr = asg.Hdr(hdr_i=2)
+        kid = asg.Kid(kid_x=0xaa)
+        self.assertEqual(hdr.to_bytes(), bytes([2, 0, 0, 0]))
+        self.assertEqual(kid.to_bytes(), bytes([1, 0xaa, 0, 0]))
+        self.assertEqual(asg.HdrKind.decode_prefix(bytes([2, 0, 0, 0, 9])),
+                         (hdr, 4))
+        self.assertEqual(asg.HdrKind.decode_prefix(bytes([1, 0xaa, 0, 0, 9])),
+                         (kid, 4))
+
+    def test_each_copy_is_checked_on_its_own(self):
+        p = asg.Summed(
+            rec=[asg.Rec(rec_a=1, rec_s=0), asg.Rec(rec_a=0x12, rec_s=0)])
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([2, 1, 1, 0x12, 0x12]))
+        back = asg.Summed.decode(data)
+        self.assertEqual([r.rec_s for r in back.rec], [1, 0x12])
+        with self.assertRaises(PacketError) as e:
+            asg.Summed.decode(data[:4] + b"\x13")
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_copies_with_no_entries_take_only_their_offsets(self):
+        p = asg.Hollow(empty=[asg.Empty(), asg.Empty(), asg.Empty()], hol_c=5)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([3, 0, 0, 5]))
+        self.assertEqual(asg.Hollow.decode(data), p)
+
+    def test_another_commands_container_holds_own_arguments(self):
+        p = asg.Joined(join_a=1, join_b=2)
+        self.assertEqual(p.to_bytes(), bytes([1, 2]))
+        self.assertEqual(asg.Joined.decode(bytes([1, 2])), p)
+
+    def test_a_named_base_is_the_only_base(self):
+        p = asg.Named(no_a=1, nd_x=2)
+        self.assertEqual(p.to_bytes(), bytes([1, 2]))
+        self.assertEqual(asg.Named.decode(bytes([1, 2])), p)
+
+    def test_an_included_containers_check_is_made(self):
+        p = asg.SendBox(sb_n=9, box_a=0x21)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x21, 0x21]))
+        self.assertEqual(asg.SendBox.decode(data), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SendBox.decode(bytes([9, 0x21, 0x20]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_a_checksum_field_is_an_operand_as_received(self):
+        p = asg.OpSum.decode(bytes([5, 5, 10]))
+        self.assertEqual((p.op_x, p.op_y), (5, 15.0))
+        with self.assertRaises(PacketError) as e:
+            asg.OpSum.decode(bytes([5, 6, 10]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+        with self.assertRaises(PacketError) as e:
+            p.to_bytes()
+        self.assertEqual(e.exception.kind, "NotInvertible")
+
+    def test_an_included_containers_base_check_is_made(self):
+        # SumBase's sum8 covers SumKid from its start: KidA alone.
+        p = asg.HoldSum(hold_n=9, kid_a=0x21)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x21, 0x21]))
+        self.assertEqual(asg.HoldSum.decode(data), p)
+        with self.assertRaises(PacketError) as e:
+            asg.HoldSum.decode(bytes([9, 0x21, 0x20]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_an_included_containers_base_transform_is_made(self):
+        def unflip(b):
+            """XORs every byte with 0x5A, as Unflip does.
+
+            Args:
+                b: The bytes on the wire.
+
+            Returns:
+                How many bytes it took, and the bytes it made.
+            """
+            return len(b), bytes(x ^ 0x5A for x in b)
+
+        def flip(b):
+            """XORs every byte with 0x5A, as Flip does.
+
+            Args:
+                b: The bytes before the transform.
+
+            Returns:
+                The bytes on the wire.
+            """
+            return bytes(x ^ 0x5A for x in b)
+
+        asg.HOOKS.update(unflip=unflip, flip=flip)
+        # FlipBase's transform takes FlipA alone: 1 is 0x5B on the wire.
+        p = asg.HoldFlip(hold_n=9, flip_a=1, flip_b=7)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x5B, 7]))
+        self.assertEqual(asg.HoldFlip.decode(data), p)
+
 
     def test_floats_of_sizes_the_green_book_lists(self):
         # float-size:green-book: IBM's low half has a characteristic 14

@@ -2684,3 +2684,44 @@ fn absent_compare_optional() {
         assert_compiles(&code, &["c", "c++"]);
     }
 }
+
+#[test]
+fn repeats_once_refused() {
+    // A repeated IndirectParameterRefEntry, and a Count from a
+    // DiscreteLookupList under repeat-count:green-book, in the generated
+    // Python, Rust and C.
+    let enums = r#"<EnumeratedParameterType name="ET"><IntegerDataEncoding
+        sizeInBits="8"/><EnumerationList><Enumeration value="0" label="A"/>
+        <Enumeration value="1" label="C"/></EnumerationList>
+        </EnumeratedParameterType>"#;
+    let doc = container(
+        &(u(8) + enums),
+        r#"<Parameter name="N" parameterTypeRef="U8"/><Parameter name="E"
+            parameterTypeRef="ET"/><Parameter name="A" parameterTypeRef="U8"/>
+            <Parameter name="C" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
+            parameterRef="E"/><IndirectParameterRefEntry><RepeatEntry><Count>
+            <DiscreteLookupList defaultValue="1"><DiscreteLookup value="2">
+            <Comparison parameterRef="N" value="0"/></DiscreteLookup>
+            </DiscreteLookupList></Count></RepeatEntry><ParameterInstance
+            parameterRef="E"/></IndirectParameterRefEntry>"#,
+        "",
+    );
+    // N 0 gives 3 copies (the Green Book's count), N 1 gives 2; E
+    // chooses A, then C.
+    let script = r#"for h in ["0000010203", "01010708"]:
+    p = sat.P.decode(bytes.fromhex(h))
+    print(p.a, p.c, p.to_bytes().hex())
+"#;
+    let flags = "repeat-count:green-book";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["[1, 2, 3] None 0000010203", "None [7, 8] 01010708"]);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("pub a: Option<Vec<u8>>"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+}
