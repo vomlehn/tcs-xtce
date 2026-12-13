@@ -218,6 +218,38 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(data, bytes([2, 0xaa, 0xbb, 7]))
         self.assertEqual(asg.SetCounted.decode(data), p)
 
+    def test_a_base_size_is_shared_with_derived_packets(self):
+        hdr = asg.Hdr(hdr_i=2)
+        kid = asg.Kid(kid_x=0xaa)
+        self.assertEqual(hdr.to_bytes(), bytes([2, 0, 0, 0]))
+        self.assertEqual(kid.to_bytes(), bytes([1, 0xaa, 0, 0]))
+        self.assertEqual(asg.HdrKind.decode_prefix(bytes([2, 0, 0, 0, 9])),
+                         (hdr, 4))
+        self.assertEqual(asg.HdrKind.decode_prefix(bytes([1, 0xaa, 0, 0, 9])),
+                         (kid, 4))
+
+    def test_each_copy_is_checked_on_its_own(self):
+        p = asg.Summed(
+            rec=[asg.Rec(rec_a=1, rec_s=0), asg.Rec(rec_a=0x12, rec_s=0)])
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([2, 1, 1, 0x12, 0x12]))
+        back = asg.Summed.decode(data)
+        self.assertEqual([r.rec_s for r in back.rec], [1, 0x12])
+        with self.assertRaises(PacketError) as e:
+            asg.Summed.decode(data[:4] + b"\x13")
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_copies_with_no_entries_take_only_their_offsets(self):
+        p = asg.Hollow(empty=[asg.Empty(), asg.Empty(), asg.Empty()], hol_c=5)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([3, 0, 0, 5]))
+        self.assertEqual(asg.Hollow.decode(data), p)
+
+    def test_another_commands_container_holds_own_arguments(self):
+        p = asg.Joined(join_a=1, join_b=2)
+        self.assertEqual(p.to_bytes(), bytes([1, 2]))
+        self.assertEqual(asg.Joined.decode(bytes([1, 2])), p)
+
 
     def test_floats_of_sizes_the_green_book_lists(self):
         # float-size:green-book: IBM's low half has a characteristic 14

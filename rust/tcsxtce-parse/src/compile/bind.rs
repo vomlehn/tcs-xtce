@@ -425,8 +425,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if a fixed count isn't positive or a fixed offset is
-    /// negative; Unsupported, for a count from a DiscreteLookupList with
-    /// repeat-count:green-book.
+    /// negative.
     pub fn repeat_values(
         &mut self,
         rp: RepeatRef<'_>,
@@ -454,12 +453,8 @@ impl Compiler<'_> {
                     ))
                 }
                 IntValue::Int(c) => IntValue::Int(c + 1),
-                IntValue::Dyn(d) if d.table.is_some() => {
-                    return unsupported(format!(
-                        "{where_}: a RepeatEntry Count from a \
-                         DiscreteLookupList, with repeat-count:green-book"
-                    ))
-                }
+                // One more than the value given, whether a value of the
+                // packet or a DiscreteLookupList gives it.
                 IntValue::Dyn(d) => IntValue::Dyn(Box::new(DynSize {
                     intercept: d.intercept + 1.0,
                     ..*d
@@ -524,10 +519,15 @@ impl Compiler<'_> {
             return Ok(local);
         };
         if local.get(&self.recs).computed() {
-            return unsupported(format!(
-                "{where_}: RepeatEntry on checksum field {}",
-                local.get(&self.recs).name
-            ));
+            return crate::resolve::rejected_unsupported(
+                "repeated-check-field",
+                where_,
+                &format!(
+                    "checksum field {} has a RepeatEntry, and XTCE doesn't \
+                     say which bits each copy's value covers (undefined 31)",
+                    local.get(&self.recs).name
+                ),
+            );
         }
         let vt = local.get(&self.recs).vt().clone();
         let (count, gap) = self.repeat_values(rp, path, where_)?;
@@ -1852,7 +1852,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if there is a NextSeek among them.
+    /// Invalid, if there is a NextSeek among them: an issue in the
+    /// document, as there is no next entry to locate it from.
     pub fn no_next(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
         if crate::model::walk(items, true, recs)
             .iter()
@@ -1860,7 +1861,9 @@ impl Compiler<'_> {
         {
             return invalid(format!(
                 "{where_}: an entry located from the next entry, without one \
-                 after it in its entry list and condition"
+                 after it in its entry list and condition, which is an issue \
+                 in the document: give it another location, or put an entry \
+                 after it"
             ));
         }
         Ok(())

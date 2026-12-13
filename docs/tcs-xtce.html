@@ -1040,8 +1040,10 @@ rest of the packet with entries after it, an entry of a repeated
 container located from the end of the packet (under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">end-unsized-container:packet-end</span></tt>), which every copy would place on
 the same bits, an <tt class="docutils literal">InvertAlgorithm</tt> on a
-<tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, or a sync pattern
-that lies outside its frame;</li>
+<tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, a sync pattern
+that lies outside its frame, or an entry located from the next entry
+(<tt class="docutils literal">nextEntry</tt>) with no entry after it in its entry list (see
+<a class="reference internal" href="#reading-undefined-28">reading-undefined-28</a>);</li>
 <li>a value that is invalid in itself: text that isn't hexBinary, a size,
 count or offset that is negative or zero where it must be positive
 (a string <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> among them), two enumeration labels
@@ -3386,13 +3388,23 @@ one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a
 another field gives. It is padded with zeros after its entries; when
 their size varies, decoding and encoding fail with <tt class="docutils literal">BadSize</tt> if they
 go past it. The demo's <tt class="docutils literal">Framed</tt> includes containers of both kinds.
+So is each copy of a repeated container, by its own entries, whose
+size may vary from copy to copy. Entries that overlap (see
+<a class="reference internal" href="#reading-undefined-8">reading-undefined-8</a>) don't change where the size is measured
+from: the container's start, and the padding follows the furthest
+bit they reach, leaving the bits of an earlier entry that a later one
+didn't overwrite as they are.
 A container without a <tt class="docutils literal">BinaryEncoding</tt> has its base container's, as
 the Element Description's Table 4-19 says (&quot;otherwise, child gets
 parent's content if specified&quot;), so a base's <tt class="docutils literal">SizeInBits</tt> sizes the
 whole packet of each container derived from it, not the base's own
 entries. An abstract base container is never a packet itself; a
-concrete one with a <tt class="docutils literal">SizeInBits</tt> that others derive from is not
-supported, as its packets and theirs would share the size.</p>
+concrete one with a <tt class="docutils literal">SizeInBits</tt> that others derive from is
+refused by default, as its own packet would share the size with
+theirs (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">inherited-size:shared</span></tt> they share it: its own packet is padded to
+it when no derived container matches, and each derived packet's
+entries must fit it too.</p>
 </dd>
 <dt>Error detection</dt>
 <dd><p class="first">The <tt class="docutils literal">ErrorDetectCorrect</tt> of a container's <tt class="docutils literal">BinaryEncoding</tt> (of a
@@ -3443,6 +3455,18 @@ demo's <tt class="docutils literal">Gated</tt> has three: <tt class="docutils li
 that is there when <tt class="docutils literal">GuardOn</tt> is true, and there itself only when
 <tt class="docutils literal">GatedData</tt> isn't 0. Such a field in transformed data is not
 supported.</p>
+<p>A check in a repeated container -- the container's own, one of its
+base containers', or that of a container it includes -- is refused by
+default, as XTCE doesn't say what it covers (<a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).
+Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeated-check:each-copy</span></tt> each copy is checked
+on its own: decoding checks it once the copy is read, and encoding
+computes it once the copy is written. The container's own and its
+bases' checks cover the copy, from its start to its end after any
+padding, and before its transform if it has one (see
+<a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>); an included container's cover that
+container. The field is then a member of the copy, which encoding
+fills in and decoding checks. A checksum field with a <tt class="docutils literal">RepeatEntry</tt>
+is refused, with no other reading (<a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</p>
 <p>The algorithms, all over the covered bits taken most significant bit
 first, with a last partial word padded with zero bits:</p>
 <ul class="simple">
@@ -3747,7 +3771,7 @@ included container, as in telemetry. The demo's <tt class="docutils literal">Sta
 7, which encoding writes, and is padded to 16 bytes. A repeated container
 is an array of aggregates, as in telemetry: the demo's <tt class="docutils literal">Pairs</tt> sends
 <tt class="docutils literal">PairCount</tt> copies of <tt class="docutils literal">Pair</tt>.</p>
-<p class="last">A <tt class="docutils literal">ContainerRefEntry</tt> may also name the <tt class="docutils literal">CommandContainer</tt> of
+<p>A <tt class="docutils literal">ContainerRefEntry</tt> may also name the <tt class="docutils literal">CommandContainer</tt> of
 another meta-command, often an abstract one that only defines a part of
 commands. Its entries are included with that meta-command's arguments,
 after those of the container it extends (its <tt class="docutils literal">BaseMetaCommand</tt>'s,
@@ -3766,6 +3790,12 @@ container is an array of aggregates of its arguments, as a repeated
 container is in telemetry, and its assignments are checked on each
 copy: the demo's <tt class="docutils literal">SetManyLimits</tt> sends <tt class="docutils literal">LimitsCount</tt> copies of
 <tt class="docutils literal">Limits</tt>' container, each with a <tt class="docutils literal">LimitKind</tt> of 7.</p>
+<p class="last">A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a <tt class="docutils literal">BaseMetaCommand</tt>
+may also extend another meta-command's, through its
+<tt class="docutils literal">BaseContainer</tt>; XTCE doesn't say whose arguments the extended
+container then holds, and it is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">foreign-command-container:own-arguments</span></tt> takes them as the
+extending meta-command's, by name (see <a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>).</p>
 </dd>
 <dt>Verifiers and significance</dt>
 <dd>A meta-command's <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">DefaultSignificance</tt> and
@@ -3902,7 +3932,9 @@ string) names no parameter, fails with <tt class="docutils literal">Mismatch</tt
 and when encoding, before anything after it. In the demo's <tt class="docutils literal">Dwell</tt> packet, <tt class="docutils literal">DwellSel</tt> chooses
 <tt class="docutils literal">DwellTemp</tt> or <tt class="docutils literal">DwellVolt</tt>, and <tt class="docutils literal">DwellAliasSel</tt> chooses them
 again by their <tt class="docutils literal">dwell</tt> aliases, as <tt class="docutils literal">dwell_temp2</tt> and
-<tt class="docutils literal">dwell_volt2</tt>.</p>
+<tt class="docutils literal">dwell_volt2</tt>. With a <tt class="docutils literal">RepeatEntry</tt>, the parameter it names is
+repeated: its field is an array of the copies, as for any repeated
+entry.</p>
 <p>Without an <tt class="docutils literal">aliasNameSpace</tt>, a string selector holds a parameter's
 name: any parameter in the mission, by its own name (when that finds
 it from the entry's <tt class="docutils literal">SpaceSystem</tt>, as a reference would) or its full
@@ -4220,9 +4252,11 @@ wire. Transformed values may be optional, repeated, array elements
 or aggregate members.</p>
 <p>On a container's <tt class="docutils literal">BinaryEncoding</tt>, its own entries (not a base
 container's) are read from what the transform makes of its bytes,
-and its <tt class="docutils literal">SizeInBits</tt> is their size on the wire; an included
-container needs one, while a packet's own container without one
-takes the rest of the packet. An included container's may come from
+and its <tt class="docutils literal">SizeInBits</tt> is their size on the wire, in whole bytes; an
+included container needs one, while a packet's own container without
+one takes the rest of the packet. A size that isn't whole bytes, and
+an included container without one, are refused, as XTCE doesn't say
+how a transform takes such data (<a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>). An included container's may come from
 a value read before it, as the demo's <tt class="docutils literal">ZipWire</tt> gives the bytes on
 the wire of its <tt class="docutils literal">ZipVarBox</tt>; as for binary data, that value is a
 field the application sets, and a size that isn't whole bytes fails
@@ -4232,7 +4266,12 @@ packet of its own, whose size can't come from another value. A
 transformed container may have an
 <tt class="docutils literal">IncludeCondition</tt>, as the demo's <tt class="docutils literal">OptZip</tt> does, and may be
 repeated, as in its <tt class="docutils literal">ZipRepeat</tt>: each copy is then transformed on
-its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire. It may also be included
+its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire, which must be fixed.
+Its <tt class="docutils literal">ErrorDetectCorrect</tt> checks then cover each copy's entries
+before the transform, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeated-check:each-copy</span></tt>
+(see Error detection). A base container of a repeated one may have
+transform algorithms too: as in a packet, they transform the base's
+own entries, in each copy. It may also be included
 in a repeated container, as <tt class="docutils literal">ZipCopy</tt> is in each copy of the demo's
 <tt class="docutils literal">ZipLabeled</tt>: the copy's field for it (<tt class="docutils literal">zip_copy</tt>) holds its
 entries, and it is transformed in each copy. There it may have an
@@ -4268,8 +4307,12 @@ written, puts the check's value in them and transforms them again in
 place, before the packet's other checks; the bytes the check covers
 can't hold another check's field, and no check computed before it may
 cover the container. A check whose bits may run into the container is
-refused.</p>
-<p>Either way the transformed data starts on a byte boundary, and a
+refused, as XTCE doesn't say whether it covers the container's bytes
+before or after the transform (<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>), and so is
+one whose bits may start after a container whose size on the wire
+varies (<a class="reference internal" href="#reading-undefined-32">reading-undefined-32</a>).</p>
+<p>Either way the transformed data must start on a byte boundary, or it
+is refused (<a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>), and a
 transform that makes more than fits fails with <tt class="docutils literal">TooLong</tt>, one that
 can't (a function giving nothing) with <tt class="docutils literal">InvalidValue</tt>, and one that
 takes or makes other than the size on the wire with <tt class="docutils literal">BadSize</tt>.</p>
@@ -4691,27 +4734,6 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from,
-which would size their packets too; a container <tt class="docutils literal">SizeInBits</tt>
-with entries whose size or position varies, or after entries that
-overlap.</li>
-<li>A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a command's
-<tt class="docutils literal">CommandContainer</tt>, which telemetry can't hold, and a command
-that names another meta-command's <tt class="docutils literal">CommandContainer</tt>.</li>
-<li>A location from the next entry with no entry after it.</li>
-<li><tt class="docutils literal">RepeatEntry</tt> on a checksum field; a <tt class="docutils literal">Count</tt> from a
-<tt class="docutils literal">DiscreteLookupList</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">repeat-count:green-book</span></tt>; a repeated
-<tt class="docutils literal">IndirectParameterRefEntry</tt>; and in a repeated container, a
-checksum or checksum field (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>) or no entries at all.</li>
-<li>Transform algorithms: in a container that also has
-<tt class="docutils literal">ErrorDetectCorrect</tt>; in one whose <tt class="docutils literal">SizeInBits</tt> isn't whole
-bytes, or, when included, isn't fixed; on data that may not start
-on a byte boundary (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>); a check from outside a
-transformed container on a field inside it that covers the
-container's bytes; and a check inside a transformed container whose
-size varies that covers bytes after the container (<a class="reference external" href="xtce-issues.html#undefined-32">undefined
-32</a>).</li>
 <li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</li>
 <li>A <tt class="docutils literal">CommandContainer</tt> that extends a container other than its
 <tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
@@ -5333,7 +5355,11 @@ tcs-xtce: the field holds the value's low bits, with zeros above them;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt> refuses such a field.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
-bytes before the transform, its entries.</p>
+bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">transform-check:before</span></tt>, the default, as tcs-xtce has always read
+it); <tt class="docutils literal"><span class="pre">transform-check:reject</span></tt> rejects such a check. It holds for a
+packet, an included container and each copy of a repeated one alike
+(see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a> for the copies).</p>
 </li>
 <li><p id="reading-undefined-28"><tt class="docutils literal">containerEnd</tt> <strong>in a container whose size varies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>). tcs-xtce: where the data ends; the entry must be the
@@ -5359,33 +5385,56 @@ removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</t
 the mask as &quot;compare&quot;, and counts a frame in bits.</p>
 </li>
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
-tcs-xtce refuses a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
-whole bytes, or on data that may not start on a byte boundary; and
+tcs-xtce rejects a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
+whole bytes, and in an included or repeated container without one
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-size:reject</span></tt>), and on data that may not
+start on a byte boundary (<tt class="docutils literal"><span class="pre">transform-start:reject</span></tt>); each is the
+only resolution. A reading of either would cost too much: transform
+algorithms take and give bytes, so one would have to say where in the
+bytes the other bits go and how many bytes an unsized container takes
+on the wire, and give the application's transform functions, in
+every language, a way to take and give bits. tcs-xtce also refuses
 transformed binary data that isn't whole bytes, or whose <tt class="docutils literal">bitOrder</tt>
 is <tt class="docutils literal">leastSignificantBitFirst</tt>, as nothing says whether the algorithm
-takes each byte as sent or with its bits reversed. None of these has
-a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
+takes each byte as sent or with its bits reversed; neither has a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 <li><p id="reading-undefined-31"><strong>Checksums repeated, compared or assigned</strong> (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).
-tcs-xtce refuses a <tt class="docutils literal">RepeatEntry</tt> on a checksum field and a checksum
-in a repeated container. It refuses a criterion on a checksum field by
-default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:reject</span></tt>), naming the issue.
-<tt class="docutils literal"><span class="pre">check-criteria:computed</span></tt> reads it on the value the check computes:
-decoding checks it once the check is verified, so a packet whose
-check fails gives <tt class="docutils literal">BadChecksum</tt>, not <tt class="docutils literal">Mismatch</tt> or <tt class="docutils literal">NoMatch</tt>;
-encoding computes the check, writes it, and then checks the criterion,
-failing with <tt class="docutils literal">Mismatch</tt> if it doesn't hold. That covers a derived
-container's <tt class="docutils literal">RestrictionCriteria</tt> when no entry follows it, as the
-demo's <tt class="docutils literal">ChkFive</tt> is a <tt class="docutils literal">ChkBase</tt> whose checksum is 5, and the
-<tt class="docutils literal">RestrictionCriteria</tt> of an included container, as <tt class="docutils literal">ChkQ</tt>'s
-<tt class="docutils literal">ChkTail</tt> requires its <tt class="docutils literal">ChkSum2</tt> to be 5. A criterion that
-decides which entries the packet holds, an <tt class="docutils literal">IncludeCondition</tt> or a
-derived container's <tt class="docutils literal">RestrictionCriteria</tt> with entries after it, is
-refused under both readings (see Limitations). An argument assignment
-can't name a checksum field, which is always a parameter.</p>
+tcs-xtce rejects a <tt class="docutils literal">RepeatEntry</tt> on a checksum field
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeated-check-field:reject</span></tt>, its only
+resolution): no reasonable reading exists, as a check gives one value
+and nothing says which copy holds it or what the others hold. A check
+in a repeated container is rejected by default
+(<tt class="docutils literal"><span class="pre">repeated-check:reject</span></tt>); <tt class="docutils literal"><span class="pre">repeated-check:each-copy</span></tt> checks each
+copy on its own, as a transformed repeated container is transformed
+copy by copy: the container's own checks and its bases' cover the
+copy, and an included container's that container, each copy's field
+holding its own value. tcs-xtce refuses a criterion on a checksum
+field by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:reject</span></tt>), naming
+the issue. <tt class="docutils literal"><span class="pre">check-criteria:computed</span></tt> reads it on the value the check
+computes: decoding checks it once the check is verified, so a packet
+whose check fails gives <tt class="docutils literal">BadChecksum</tt>, not <tt class="docutils literal">Mismatch</tt> or
+<tt class="docutils literal">NoMatch</tt>; encoding computes the check, writes it, and then checks
+the criterion, failing with <tt class="docutils literal">Mismatch</tt> if it doesn't hold. That
+covers a derived container's <tt class="docutils literal">RestrictionCriteria</tt> when no entry
+follows it, as the demo's <tt class="docutils literal">ChkFive</tt> is a <tt class="docutils literal">ChkBase</tt> whose checksum
+is 5, and the <tt class="docutils literal">RestrictionCriteria</tt> of an included container, as
+<tt class="docutils literal">ChkQ</tt>'s <tt class="docutils literal">ChkTail</tt> requires its <tt class="docutils literal">ChkSum2</tt> to be 5. A criterion
+that decides which entries the packet holds, an <tt class="docutils literal">IncludeCondition</tt>
+or a derived container's <tt class="docutils literal">RestrictionCriteria</tt> with entries after
+it, is refused under both readings (see Limitations). An argument
+assignment can't name a checksum field, which is always a parameter.</p>
 </li>
 <li><p id="reading-undefined-32"><strong>A check in a transformed container that covers bytes after it</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>). tcs-xtce refuses it.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>). tcs-xtce rejects a check on a field in a
+transformed container whose size on the wire varies, whose bits may
+start after the container (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-after-transform:reject</span></tt>, its only resolution). A reading would
+cost too much: where the bits start depends on the container's size
+on the wire, known only once it is transformed, so encoding would have
+to transform the container, place the check's bits, compute the check
+into the container's bytes and transform them again, with the size
+allowed to change between the two.</p>
 </li>
 <li><p id="reading-undefined-33"><strong>An enumeration or integer that chooses an indirect entry</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). tcs-xtce takes an enumeration's label as the name or
@@ -5520,7 +5569,19 @@ part of an array whose own size another value gives. A
 subset, keeps the <tt class="docutils literal">initialValue</tt> under either reading.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="75">
+<ol class="arabic simple" start="74">
+<li><p id="reading-undefined-74"><strong>An outside check on a field in a transformed container</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-74">undefined 74</a>). tcs-xtce rejects such a check whose bits run, or
+may run, into the container (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-into-transform:reject</span></tt>, its only resolution). Covering the
+container's bytes on the wire has no reasonable reading, as they hold
+the field's own value once transformed, so the check would change as
+its value is written; and a reading covering its bytes before the
+transform would cost too much: decoding and encoding would have to
+keep those bytes beside the ones on the wire, and check a run of bits
+made of both, in every language. A check that covers bytes before or
+after the container only is read (see Transform algorithms under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+</li>
 <li><p id="reading-undefined-75"><strong>A checksum field that isn't a plain unsigned integer</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>). tcs-xtce refuses a checksum field that isn't an
 uncalibrated unsigned binary integer, big or little endian in whole
@@ -5599,6 +5660,22 @@ that loops is refused, naming each link. One naming a
 <tt class="docutils literal"><span class="pre">lastEntryForThisArrayInstance=&quot;true&quot;</span></tt> as an issue;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">last-array-entry</span></tt> has only <tt class="docutils literal">reject</tt> for now.
 <tt class="docutils literal">false</tt>, its default, is read, and changes nothing.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="73">
+<li><p id="reading-undefined-73"><strong>Another meta-command's</strong> <tt class="docutils literal">CommandContainer</tt> <strong>extended</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>). A
+<tt class="docutils literal">CommandContainer</tt> of a meta-command without a <tt class="docutils literal">BaseMetaCommand</tt>
+whose <tt class="docutils literal">BaseContainer</tt> names another meta-command's
+<tt class="docutils literal">CommandContainer</tt> is rejected by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">foreign-command-container:reject</span></tt>). <tt class="docutils literal"><span class="pre">foreign-command-container:own-arguments</span></tt>
+takes the extended container's <tt class="docutils literal">ArgumentRefEntry</tt>
+elements as the extending meta-command's arguments of the same names,
+as a <tt class="docutils literal">CommandContainerSet</tt> container's are, refusing one it hasn't;
+what that container extends in turn is taken the same way, and its
+<tt class="docutils literal">RestrictionCriteria</tt> fix or check values as a command's own do.
+The other meta-command must have no <tt class="docutils literal">BaseMetaCommand</tt> itself, as
+the reading doesn't say where its argument assignments would go.</p>
 </li>
 </ol>
 </div>
@@ -5842,9 +5919,13 @@ outermost, each with as many values as its dimension has.</p>
 <li><p id="reading-ambiguous-9"><strong>A container's</strong> <tt class="docutils literal">SizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>). tcs-xtce follows
 the Element Description's Table 4-19: a container without a
 <tt class="docutils literal">BinaryEncoding</tt> has its base's, and the size covers the whole
-packet, base containers' entries too; a concrete container with a size
-that others derive from is refused (see Containers under <a class="reference internal" href="#supported-xtce">Supported
-XTCE</a>).</p>
+packet, base containers' entries too. A concrete container with a
+size that others derive from is rejected by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">inherited-size:reject</span></tt>), as its own packet may take the size alone or
+share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
+packet is padded to the size when no derived container matches, and
+each derived container's packet is padded to it too, its entries
+having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Check state</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). tcs-xtce needs
 <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, and goes back to
@@ -6148,7 +6229,9 @@ another member of the same aggregate, or of one around it, only with
 is the number of entries, as XTCE 1.3 says and Yamcs does; a fixed
 count below 1 is refused, and one another value gives may be 0, for
 no entries. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:green-book</span></tt> reads it as the
-Element Description does.</p>
+Element Description does, a count from a <tt class="docutils literal">DiscreteLookupList</tt> too.
+A repeated container with no entries takes only the bits of its
+copies' <tt class="docutils literal">Offset</tt>.</p>
 </li>
 <li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
 schema says, with no gap after the last repeat.</p>
@@ -6241,8 +6324,16 @@ implemented</a>).</p>
 <h3>Commands</h3>
 <ol class="arabic simple" start="23">
 <li><p id="reading-contradictory-23"><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>
-(<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>). tcs-xtce allows a <tt class="docutils literal">ContainerRefEntry</tt> to one,
-and doesn't let a <tt class="docutils literal">CommandContainerSet</tt> container extend one.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>). tcs-xtce allows a command's
+<tt class="docutils literal">ContainerRefEntry</tt> to one, and doesn't let a <tt class="docutils literal">CommandContainerSet</tt>
+container extend one. A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> in
+telemetry that names one is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">telemetry-command-container:reject</span></tt>, its only resolution): no
+reasonable reading exists, as telemetry holds parameters, and nothing
+says what an argument entry decoded from telemetry would be the value
+of. A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a
+<tt class="docutils literal">BaseMetaCommand</tt> that extends another meta-command's is
+<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema: it may be left
@@ -7644,6 +7735,90 @@ is the start of the other.</td>
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). It is the only resolution, as no
 reading is reasonable: XTCE assumes both are of one type and gives
 no conversion between kinds.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">inherited-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from
+is refused as unsupported, as it may size its own packet alone or
+its packet and theirs (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">shared</tt></td>
+<td>Its packet and theirs share the size: its own is padded to it when
+no derived container matches, and theirs are padded to it too.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">telemetry-command-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A telemetry <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a
+meta-command's <tt class="docutils literal">CommandContainer</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>). It is the only resolution, as no reasonable
+reading exists (see <a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">foreign-command-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a
+<tt class="docutils literal">BaseMetaCommand</tt> that extends another meta-command's is refused
+as unsupported, as XTCE doesn't say whose arguments that container
+holds (<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">own-arguments</span></tt></td>
+<td>They are the extending meta-command's arguments of the same names;
+one it hasn't is an issue (see <a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeated-check-field</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A checksum field with a <tt class="docutils literal">RepeatEntry</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). It is the only resolution, as no reasonable
+reading exists (see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check in a repeated container, of it, a
+base container of it or a container it includes, is refused as
+unsupported, as XTCE doesn't say what it covers (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">each-copy</span></tt></td>
+<td>Each copy is checked on its own: the container's and its bases'
+checks cover the copy, an included container's that container.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">transform-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A transformed container whose <tt class="docutils literal">SizeInBits</tt> isn't whole bytes,
+or an included or repeated one without one, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>). It is the only resolution, as a
+reading would cost too much (see <a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">transform-start</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Transformed data that may not start on a byte boundary is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>). It is the only resolution, as a
+reading would cost too much (see <a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">transform-check</span></tt></td>
+<td><tt class="docutils literal">before</tt></td>
+<td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check of a transformed container, or of
+one it includes, covers its bytes before the transform, its
+entries (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Such a check is rejected.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-into-transform</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A check from outside a transformed container, on a field inside
+it, whose bits run or may run into the container is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">undefined 74</a>). It is the only resolution (see
+<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a> for why).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-after-transform</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A check on a field in a transformed container whose size on the
+wire varies, whose bits may start after the container, is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>). It is the only resolution, as a
+reading would cost too much (see <a class="reference internal" href="#reading-undefined-32">reading-undefined-32</a>).</td>
 </tr>
 </tbody>
 </table>

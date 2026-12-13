@@ -3016,6 +3016,12 @@ impl Mission {
         {
             return Ok(());
         }
+        // An entry that may be left out, such as one choice of an
+        // IndirectParameterRefEntry, with no copies set is taken to be
+        // left out here; if it is there after all, encoding says so.
+        if *used == 0 && l.optional {
+            return Ok(());
+        }
         let Some(want) = interp::outer_count(&e.count, &ws.vals) else {
             return Ok(());
         };

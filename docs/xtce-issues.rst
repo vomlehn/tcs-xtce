@@ -453,6 +453,14 @@ number leads to the issue itself.
      - A size or count from a value with an ``IncludeCondition``
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-72>`__
+   * - `73 <undefined 73_>`__
+     - Another meta-command's ``CommandContainer`` extended
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-73>`__
+   * - `74 <undefined 74_>`__
+     - An outside check on a field in a transformed container
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-74>`__
    * - `75 <undefined 75_>`__
      - A checksum field that isn't a plain unsigned integer
      - Containers and streams
@@ -2284,7 +2292,9 @@ Undefined 27: Checks on a transformed container
 A container's ``BinaryEncoding`` may carry both an error check, applied to
 "all or part of this container", and transform algorithms that convert its
 binary data, but nothing says which side of the transform the check
-covers: the bytes before it or after it.
+covers: the bytes before it or after it. The same holds for a check of a
+container included in a transformed one, and for each copy of a
+repeated transformed container.
 
 Locations:
 
@@ -2311,7 +2321,10 @@ Locations:
   transform algorithms (lines 2290 and 2295).
 * 660.1-G-2: 4.3.4.7, "BinaryEncoding Element", p. 4-137: it "may be used to
   indicate error detection and correction, change byte order, provide the
-  size, or perform some custom processing", without an order.
+  size, or perform some custom processing", without an order; 4.3.2.2.5.3,
+  "ErrorDetectCorrect Element", p. 4-24: the checks "may be used during
+  the transmission of information on the link", which suggests the bytes
+  on the wire without saying so.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 27 in the manual
@@ -2408,7 +2421,9 @@ Undefined 30: Transforms on data that isn't whole bytes
 Transform algorithms convert binary data, but nothing says how one takes
 data that doesn't fill whole bytes, or doesn't start on a byte boundary;
 nor whether one takes the bytes of ``leastSignificantBitFirst`` binary
-data as sent or with each byte's bits reversed.
+data as sent or with each byte's bits reversed; nor how many bytes on
+the wire a transformed container without a ``SizeInBits`` takes when it
+is included or repeated.
 
 Locations:
 
@@ -2426,7 +2441,10 @@ Locations:
   algorithms (lines 2290 and 2295).
 * 660.1-G-2: not addressed; 4.3.2.2.5.8.2, "From/ToBinaryTransformAlgorithm",
   p. 4-37: "custom algorithms used to describe the conversion from a binary
-  format to the destination format".
+  format to the destination format"; 4.3.4.7, "BinaryEncoding Element",
+  p. 4-137: a container's ``BinaryEncoding`` is "used to explicitly set
+  the size of the container", without saying it must when there is a
+  transform.
 * 660.0-B-2: not addressed.
 
 tcs-xtce's reading: `undefined 30 in the manual
@@ -2456,7 +2474,14 @@ Locations:
 * 660.1-G-2: not addressed; 9.3.2.2, "The Parameters", p. 9-6: "The
   CheckSum is calculated by the system and inserted into the EntryList";
   5.3.4, "IncludeCondition", p. 5-8, includes a ``CheckSum`` parameter only
-  when a flag is set.
+  when a flag is set; 4.3.4.8.10.3.1, "RepeatEntry", p. 4-148: repeats
+  are "samples of the same memory location over time", which a computed
+  check is not; 4.3.4.8.5.1, "ContainerRefEntry", p. 4-143: a
+  ``RepeatEntry`` on a ``ContainerRefEntry`` is "treated against the
+  entire container being inserted", without saying whether its check is
+  then of each copy or of all of them; 4.3.2.2.5.3, "ErrorDetectCorrect
+  Element", p. 4-24: a parity bit's range runs "to the last bit of the
+  item", without saying what the item is for a copy.
 * 660.0-B-2: not addressed.
 
 tcs-xtce's reading: `undefined 31 in the manual
@@ -2469,7 +2494,9 @@ Undefined 32: A check in a transformed container that covers bytes after it
 
 Nothing says where an error check in a transformed container stops when it
 covers bytes after it and the container's size varies, as what follows it
-is the transform's output.
+is the transform's output. Where its bits start after the container,
+nothing says where they start either, as that depends on the size of the
+container on the wire, known only once it is transformed.
 
 Locations:
 
@@ -2481,7 +2508,10 @@ Locations:
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: not addressed; ``BinaryDataEncodingType`` (line 3695).
 * XTCE 1.1 specification and schema: not addressed.
-* 660.1-G-2: not addressed.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  p. 4-24, gives ``reference="end"`` as "the last bit in the stream of the
+  item", without saying which stream that is when the item is
+  transformed.
 * 660.0-B-2: not addressed.
 
 tcs-xtce's reading: `undefined 32 in the manual
@@ -2898,6 +2928,46 @@ Locations:
 tcs-xtce's reading: `undefined 66 in the manual
 <tcs-xtce.html#reading-undefined-66>`__.
 
+.. _undefined 74:
+
+Undefined 74: An outside check on a field in a transformed container
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An error check's field may be in an included container that has
+transform algorithms while the check, of the packet or of another
+container, covers bits outside that container. Where those bits run into
+the transformed container, nothing says whether the check covers its
+bytes on the wire, which hold the field's own value once transformed, or
+its bytes before the transform, nor in what order the check and the
+transform are computed when encoding.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: not addressed; the check types' ``parameterRef``
+  (``ChecksumType``, lines 2541 and 2543; ``CRCType``, lines 3970 and
+  3972; ``ParityType``, lines 4216 and 4218; ``XORType``, lines 5718 and
+  5720) names "the parameter that contains the value", in any container,
+  and ``ContainerBinaryDataEncodingType`` (line 3892) gives a container
+  its transforms (lines 3907 and 3912) with no word on checks of other
+  containers.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; the check types have no
+  ``parameterRef``, and ``BinaryDataEncodingType`` (line 3695) has the
+  transforms (lines 3707 and 3712).
+* XTCE 1.1 specification and schema: not addressed.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  p. 4-24: "The parity calculates from the location (reference,
+  bitsFromReference) to the last bit of the item, not including the
+  parity bit itself", with nothing on items transformed in between;
+  4.3.4.8.5.1, "ContainerRefEntry", p. 4-143: "The container being
+  referred to should be treated as a single unit with its addresses
+  resolved first."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 74 in the manual
+<tcs-xtce.html#reading-undefined-74>`__.
+
 .. _undefined 75:
 
 Undefined 75: A checksum field that isn't a plain unsigned integer
@@ -3169,6 +3239,52 @@ Locations:
 
 tcs-xtce's reading: `undefined 68 in the manual
 <tcs-xtce.html#reading-undefined-68>`__.
+
+.. _undefined 73:
+
+Undefined 73: Another meta-command's ``CommandContainer`` extended
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description lets a meta-command's ``CommandContainer``
+extend another meta-command's, and requires it when the meta-command
+extends that one through ``BaseMetaCommand``. Without a
+``BaseMetaCommand``, the extended container's ``ArgumentRefEntry``
+elements name arguments of a meta-command that isn't being sent, and
+nothing says whether they are the extending meta-command's arguments of
+the same names, the other meta-command's, or not allowed.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.3.2.3, "CommandContainer",
+  p. 15, says only "Each MetaCommand may have one CommandContainer".
+* XTCE 1.3 schema: ``CommandContainerType``'s ``BaseContainer`` (line
+  1881), annotation (line 1883): "When a MetaCommand inherits/extends
+  another MetaCommand, this references the CommandContainer from the
+  BaseMetaCommand", with nothing on a meta-command that doesn't;
+  ``ArgumentArgumentRefEntryType``'s ``argumentRef`` (line 265),
+  unannotated.
+* XTCE 1.2 specification: not addressed, as in 1.3.
+* XTCE 1.2 schema: the same, ``CommandContainerType`` (line 1810), its
+  ``BaseContainer`` (line 1822).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; ``CommandContainerType`` (line 1275),
+  its ``BaseContainer`` (line 1283), unannotated but for its
+  ``RestrictionCriteria``.
+* 660.1-G-2: 4.4.5.2.4.1, "General", p. 4-165: "A
+  MetaCommand/CommandContainer can extend another
+  MetaCommand/CommandContainer, CommandContainerSet, or ContainerSet
+  container. When a MetaCommand extends another MetaCommand, it is
+  required by the XTCE syntax to specify
+  MetaCommand/CommandContainer/BaseContainer to the other
+  MetaCommand/CommandContainer."; 4.4.5.2.3.4, "MetaCommand
+  Inheritance", p. 4-163: "Its CommandContainer is only inherited if the
+  BaseContainer is explicitly set between the child and parent"; neither
+  says whose arguments the other container's entries are when no
+  ``BaseMetaCommand`` is set.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 73 in the manual
+<tcs-xtce.html#reading-undefined-73>`__.
 
 Alarms, algorithms and names
 ----------------------------
@@ -4238,6 +4354,9 @@ the BinaryEncoding/SizeInBits element, then the two values should match",
 and its Table 4-19 that a derived container "gets parent's content if
 specified". None says whether a base container's size is that of its own
 entries or of the whole packet, derived containers' entries included.
+Where the base container is concrete, and so a packet itself, nor does
+any say whether its own packet takes the size alone, or shares it with
+the packets of the containers derived from it.
 
 Locations:
 
@@ -6758,7 +6877,10 @@ through ``BaseMetaCommand``. The Element Description calls a
 ``ContainerRefEntry`` to one only "probably bad form", not invalid, and
 says it is legal to extend one through a ``NameReference``. So it is open
 whether another container may include or extend a meta-command's
-container.
+container. A telemetry container that does would hold argument entries,
+and telemetry has no arguments for them to be the values of; a
+meta-command's container that extends another meta-command's without a
+``BaseMetaCommand`` is `undefined 73`_.
 
 Locations:
 

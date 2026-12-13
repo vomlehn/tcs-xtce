@@ -78,7 +78,16 @@
      ChkNine one whose ChkData is 9; ChkQ includes ChkTail, which requires
      ChkQ's ChkSum2 to be 5: the resolution check-criteria:computed reads
      them on the value the check computes, once it is verified or written.
-     -->
+
+     Hdr is a concrete container with a SizeInBits of 32 that Kid derives
+     from, which the resolution inherited-size:shared (also in the
+     Makefile) reads as a size both share. Summed repeats Rec, whose
+     ErrorDetectCorrect the resolution repeated-check:each-copy (also in
+     the Makefile) reads as a check of each copy. Hollow repeats Empty,
+     which has no entries, so that only the copies' offsets take bits.
+     Joined's CommandContainer extends Shared's, another meta-command's,
+     which the resolution foreign-command-container:own-arguments (also
+     in the Makefile) reads as holding Joined's own argument JoinA. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -162,6 +171,13 @@
       <Parameter name="ChkSum2" parameterTypeRef="U8"/>
       <Parameter name="ChkB" parameterTypeRef="U8"/>
       <Parameter name="ChkC" parameterTypeRef="U8"/>
+      <Parameter name="HdrI" parameterTypeRef="U8"/>
+      <Parameter name="KidX" parameterTypeRef="U8"/>
+      <Parameter name="SumN" parameterTypeRef="U8"/>
+      <Parameter name="RecA" parameterTypeRef="U8"/>
+      <Parameter name="RecS" parameterTypeRef="U8"/>
+      <Parameter name="HolN" parameterTypeRef="U8"/>
+      <Parameter name="HolC" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -322,6 +338,72 @@
           <ParameterRefEntry parameterRef="ChkData2"/>
           <ParameterRefEntry parameterRef="ChkSum2"/>
           <ContainerRefEntry containerRef="ChkTail"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Hdr">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>32</FixedValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="HdrI"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Kid">
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidX"/>
+        </EntryList>
+        <BaseContainer containerRef="Hdr">
+          <RestrictionCriteria>
+            <Comparison parameterRef="HdrI" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Rec" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="RecS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="RecA"/>
+          <ParameterRefEntry parameterRef="RecS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Summed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SumN"/>
+          <ContainerRefEntry containerRef="Rec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="SumN"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Empty" abstract="true">
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="Hollow">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HolN"/>
+          <ContainerRefEntry containerRef="Empty">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="HolN"/>
+                </DynamicValue>
+              </Count>
+              <Offset>
+                <FixedValue>8</FixedValue>
+              </Offset>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="HolC"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>
@@ -1010,6 +1092,28 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="Group"/>
           </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Shared" abstract="true">
+        <ArgumentList>
+          <Argument name="JoinA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SharedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="JoinA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Joined">
+        <ArgumentList>
+          <Argument name="JoinA" argumentTypeRef="U8"/>
+          <Argument name="JoinB" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="JoinedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="JoinB"/>
+          </EntryList>
+          <BaseContainer containerRef="SharedContainer"/>
         </CommandContainer>
       </MetaCommand>
     </MetaCommandSet>

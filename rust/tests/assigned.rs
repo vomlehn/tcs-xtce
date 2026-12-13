@@ -622,6 +622,52 @@ fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
 }
 
 #[test]
+fn a_base_size_is_shared_with_derived_packets() {
+    // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
+    let hdr = Hdr { hdr_i: 2 };
+    assert_eq!(hdr.to_bytes().unwrap(), [2, 0, 0, 0]);
+    let kid = Kid { kid_x: 0xaa };
+    assert_eq!(kid.to_bytes().unwrap(), [1, 0xaa, 0, 0]);
+    assert_eq!(Kid::decode(&[1, 0xaa, 0, 0]).unwrap(), kid);
+    assert_eq!(Hdr::decode(&[2, 0, 0, 0]).unwrap(), hdr);
+    // Decoding the base picks whichever matches, each 4 bytes.
+    assert_eq!(
+        HdrKind::decode_prefix(&[2, 0, 0, 0, 9]).unwrap(),
+        (HdrKind::Hdr(hdr), 4)
+    );
+    assert_eq!(
+        HdrKind::decode_prefix(&[1, 0xaa, 0, 0, 9]).unwrap(),
+        (HdrKind::Kid(kid), 4)
+    );
+}
+
+#[test]
+fn each_copy_is_checked_on_its_own() {
+    // repeated-check:each-copy: each copy's sum8 covers RecA, its byte
+    // before RecS, as the check stops at its field.
+    let p = Summed {
+        rec: vec![
+            Rec { rec_a: 1, rec_s: 0 },
+            Rec {
+                rec_a: 0x12,
+                rec_s: 0,
+            },
+        ],
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [2, 1, 1, 0x12, 0x12]);
+    let back = Summed::decode(&bytes).unwrap();
+    assert_eq!(back.rec[0], Rec { rec_a: 1, rec_s: 1 });
+    assert_eq!(back.rec[1].rec_s, 0x12);
+    let mut bad = bytes.clone();
+    bad[4] = 0x13;
+    assert!(matches!(
+        Summed::decode(&bad),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_boolean_names_the_parameter_an_indirect_entry_holds() {
     // indirect-boolean:string: true is PickTemp, false PickVolt.
     let temp = Picked {
@@ -786,4 +832,28 @@ fn an_absent_value_is_below_any_other() {
     assert_eq!((same.abs_low, same.abs_diff), (None, None));
     let both = Absent::decode(&[1, 3, 5, 7, 8]).unwrap();
     assert_eq!((both.abs_low, both.abs_diff), (Some(7), Some(8)));
+}
+
+#[test]
+fn copies_with_no_entries_take_only_their_offsets() {
+    // Three empty copies, with 8 bits between each.
+    let p = Hollow {
+        empty: vec![Empty {}, Empty {}, Empty {}],
+        hol_c: 5,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [3, 0, 0, 5]);
+    assert_eq!(Hollow::decode(&bytes).unwrap(), p);
+}
+
+#[test]
+fn another_commands_container_holds_own_arguments() {
+    // foreign-command-container:own-arguments: SharedContainer's JoinA is
+    // Joined's.
+    let p = Joined {
+        join_a: 1,
+        join_b: 2,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2]);
+    assert_eq!(Joined::decode(&[1, 2]).unwrap(), p);
 }

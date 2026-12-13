@@ -876,6 +876,91 @@ static void computed_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
+/** Checks inherited-size:shared: Hdr's 32 bits size its own packet and
+ * Kid's, and decoding Hdr picks whichever matches. */
+static void shared_size(void) {
+	static const uint8_t hdr[] = {2, 0, 0, 0};
+	static const uint8_t kid[] = {1, 0xaa, 0, 0};
+	uint8_t buf[asg_HdrKind_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Hdr h;
+	asg_Kid k;
+	asg_HdrKind any;
+	memset(&h, 0, sizeof h);
+	memset(&k, 0, sizeof k);
+	h.hdr_i = 2;
+	k.kid_x = 0xaa;
+	CHECK(asg_Hdr_encode(&h, buf, sizeof buf, &len, &err) == XTCE_PK_OK);
+	CHECK(len == sizeof hdr && memcmp(buf, hdr, len) == 0);
+	CHECK(asg_Kid_encode(&k, buf, sizeof buf, &len, &err) == XTCE_PK_OK);
+	CHECK(len == sizeof kid && memcmp(buf, kid, len) == 0);
+	CHECK(asg_HdrKind_decode(&any, hdr, sizeof hdr, &err) == XTCE_PK_OK);
+	CHECK(any.tag == asg_HdrKind_Hdr_tag && any.u.Hdr.hdr_i == 2);
+	CHECK(asg_HdrKind_decode(&any, kid, sizeof kid, &err) == XTCE_PK_OK);
+	CHECK(any.tag == asg_HdrKind_Kid_tag && any.u.Kid.kid_x == 0xaa);
+}
+
+/** Checks repeated-check:each-copy: each copy's sum8 covers its RecA,
+ * and a bad one fails decoding. */
+static void each_copy_checked(void) {
+	static const uint8_t want[] = {2, 1, 1, 0x12, 0x12};
+	uint8_t buf[asg_Summed_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Summed p;
+	memset(&p, 0, sizeof p);
+	p.rec.len = 2;
+	p.rec.data[0].rec_a = 1;
+	p.rec.data[1].rec_a = 0x12;
+	CHECK(asg_Summed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_Summed back;
+	CHECK(asg_Summed_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.rec.len == 2 && back.rec.data[1].rec_s == 0x12);
+	buf[4] = 0x13;
+	CHECK(asg_Summed_decode(&back, buf, len, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
+/** Checks copies with no entries: only their offsets take bits. */
+static void empty_copies(void) {
+	static const uint8_t want[] = {3, 0, 0, 5};
+	uint8_t buf[asg_Hollow_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Hollow p;
+	memset(&p, 0, sizeof p);
+	p.empty.len = 3;
+	p.hol_c = 5;
+	CHECK(asg_Hollow_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_Hollow back;
+	CHECK(asg_Hollow_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.empty.len == 3 && back.hol_c == 5);
+}
+
+/** Checks foreign-command-container:own-arguments: SharedContainer's
+ * JoinA is Joined's own. */
+static void own_arguments(void) {
+	static const uint8_t want[] = {1, 2};
+	uint8_t buf[asg_Joined_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Joined p;
+	memset(&p, 0, sizeof p);
+	p.join_a = 1;
+	p.join_b = 2;
+	CHECK(asg_Joined_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_Joined back;
+	CHECK(asg_Joined_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.join_a == 1 && back.join_b == 2);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -907,6 +992,10 @@ int main(void) {
 	whole_compare();
 	natural_order();
 	computed_check();
+	shared_size();
+	each_copy_checked();
+	empty_copies();
+	own_arguments();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

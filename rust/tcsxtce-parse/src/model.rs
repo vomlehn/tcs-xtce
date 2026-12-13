@@ -3288,6 +3288,11 @@ pub struct Node {
     pub own_criteria: Vec<Term>,
     /// Its own items.
     pub items: Vec<Item>,
+    /// The items read and written only when it is the packet, after its
+    /// children have been tried: the padding up to the SizeInBits that
+    /// its packet shares with those of the containers derived from it,
+    /// under `--resolve-open inherited-size:shared` (ambiguous 9).
+    pub own_items: Vec<Item>,
     /// The nodes that inherit from it.
     pub children: Vec<Shared<Node>>,
     /// Its generated struct's name.
@@ -3356,6 +3361,7 @@ shared_record!(
         criteria,
         own_criteria,
         items,
+        own_items,
         children,
         ident,
         fields,
@@ -3890,6 +3896,22 @@ impl Shared<Node> {
             .iter()
             .flat_map(|n| n.get(recs).items.clone())
             .collect()
+    }
+
+    /// Lists the items of this node's packet: those of its bases, its
+    /// own, and those it has only as the packet (its `own_items`).
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The items, the root's first.
+    pub fn packet_items(&self, recs: &Records) -> Vec<Item> {
+        let mut out = self.all_items(recs);
+        out.extend(self.get(recs).own_items.iter().cloned());
+        out
     }
 
     /// Lists the criteria that hold for this node's packet.

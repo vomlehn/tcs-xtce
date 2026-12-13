@@ -52,6 +52,35 @@ pub fn edc_items(
         .collect()
 }
 
+/// Refuses a check from outside a transformed container, on a field
+/// inside it, whose bits cover the container's bytes, as `--resolve-open
+/// check-into-transform:reject` says (undefined 74).
+///
+/// # Arguments
+///
+/// * `why`  - What the packet and the field are, for the message.
+/// * `runs` - How the bits reach the container: "run into it" or "may run
+///            into it".
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue.
+fn into_transform<T>(why: &str, runs: &str) -> Result<T> {
+    crate::resolve::rejected_unsupported(
+        "check-into-transform",
+        why,
+        &format!(
+            "they {runs}, and XTCE doesn't say whether the check covers the \
+             container's bytes on the wire, which hold its own value after \
+             the transform, or its bytes before the transform (undefined 74)"
+        ),
+    )
+}
+
 /// Reads a CRC parameter in hexadecimal.
 ///
 /// # Arguments
@@ -126,9 +155,9 @@ impl<'a> Compiler<'a> {
                 (&c.parameter_ref, c.bits_from_reference, c.reference)
             }
         };
-        let pkey = qname(
-            &self.resolve_param(pref.as_deref().expect("a parameter"), path)?,
-        );
+        let pk =
+            self.resolve_param(pref.as_deref().expect("a parameter"), path)?;
+        let pkey = qname(&pk);
         let Some(local) = scope
             .iter()
             .rev()
@@ -142,6 +171,20 @@ impl<'a> Compiler<'a> {
         };
         let mut vt = local.get(&self.recs).vt().clone();
         let lname = local.get(&self.recs).name.clone();
+        if matches!(vt.enc, Encoding::Array(_))
+            && !matches!(self.param_parts(&pk)?.0.enc, Encoding::Array(_))
+        {
+            // An array only by its entry's RepeatEntry.
+            return crate::resolve::rejected_unsupported(
+                "repeated-check-field",
+                where_,
+                &format!(
+                    "checksum field {lname} has a RepeatEntry, and XTCE \
+                     doesn't say which bits each copy's value covers \
+                     (undefined 31)"
+                ),
+            );
+        }
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
                 && vt.calibrator.is_none() && plain_order(e));
@@ -762,7 +805,7 @@ impl<'a> Compiler<'a> {
                 _ => true,
             };
             if bad {
-                return unsupported(format!("{why}, which run into it"));
+                return into_transform(&why, "may run into it");
             }
             back = skip - 8 * raw.unwrap();
         } else if skip != 0 {
@@ -784,17 +827,24 @@ impl<'a> Compiler<'a> {
                     _ => None,
                 };
                 let Some(b) = b else {
-                    return unsupported(format!(
-                        "{why}, which may run into it"
-                    ));
+                    return into_transform(&why, "may run into it");
                 };
                 bits += b;
             }
             if bits < skip {
                 match raw {
                     Some(r) if bits + 8 * r <= skip => {}
-                    _ => {
-                        return unsupported(format!("{why}, which run into it"))
+                    Some(_) => return into_transform(&why, "run into it"),
+                    None => {
+                        return crate::resolve::rejected_unsupported(
+                            "check-after-transform",
+                            &why,
+                            "they start in or after the container, whose \
+                             size on the wire varies, and XTCE doesn't say \
+                             where a check stops that covers bytes after a \
+                             transformed container whose size varies \
+                             (undefined 32)",
+                        )
                     }
                 }
                 if holders.len() > 1 {

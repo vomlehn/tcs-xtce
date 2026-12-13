@@ -663,6 +663,10 @@ fn describer(vt: &VType) -> String {
                     format!("{} + {x}", pstr(&format!("{}=", m.ident)))
                 })
                 .collect();
+            if parts.is_empty() {
+                // A copy of a repeated container with no values.
+                return "lambda v: \"{}\"".into();
+            }
             format!(
                 "lambda v: \"{{\" + \", \".join(({},)) + \"}}\"",
                 parts.join(", ")
@@ -3159,6 +3163,7 @@ impl<'m> PythonEmitter<'m> {
             self.read_items(&node.items, 2, &node.key, false);
             checked.push((late, &node.key));
         }
+        self.read_items(&n.own_items, 2, &n.key, false);
         self.mismatch(&n.own_criteria, &n.key, &v_place, 2);
         self.finish(ns, 2);
         for (late, key) in checked {
@@ -3286,6 +3291,7 @@ impl<'m> PythonEmitter<'m> {
             let node = node.get(recs);
             self.write_items(n, &node.items, 2, &node.key, &names);
         }
+        self.write_items(n, &n.own_items, 2, &n.key, &names);
         for (late, key) in after {
             self.mismatch(&late, key, &place, 2);
         }
@@ -4058,6 +4064,8 @@ impl<'m> PythonEmitter<'m> {
             self.line(&no_match, depth);
             return;
         }
+        // What it has only as the packet.
+        self.read_items(&n.own_items, depth, &n.key, false);
         if !n.own_criteria.is_empty() {
             // Assignments that a derived command replaces hold only for
             // this one.

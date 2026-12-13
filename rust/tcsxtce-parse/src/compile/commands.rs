@@ -204,7 +204,7 @@ fn tm_entries(sc: &x::SequenceContainerType) -> Vec<Entry<'_>> {
                     "IndirectParameterRefEntry",
                     Kind::Indirect((
                         v.alias_name_space.as_deref(),
-                        v.repeat_entry.is_some(),
+                        RepeatRef::of(v.repeat_entry.as_ref()),
                         &v.parameter_instance,
                     ))
                 ),
@@ -344,7 +344,7 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
                     "IndirectParameterRefEntry",
                     Kind::Indirect((
                         v.alias_name_space.as_deref(),
-                        v.repeat_entry.is_some(),
+                        RepeatRef::arg(v.repeat_entry.as_ref()),
                         &v.parameter_instance,
                     ))
                 ),
@@ -937,6 +937,44 @@ impl<'a> Compiler<'a> {
                     )?;
                     prefix.extend(asserted(terms, qname(sh), &self.recs));
                 }
+            } else if let (CcBase::Command(bc), None) =
+                (&cb, &mc.base_meta_command)
+            {
+                // Another meta-command's CommandContainer, which this
+                // one extends without inheriting from it (undefined 73).
+                let owner = self.mc_containers.get(bc).unwrap().clone();
+                if self.resolve.is("foreign-command-container", "reject") {
+                    return crate::resolve::rejected_unsupported(
+                        "foreign-command-container",
+                        &what,
+                        &format!(
+                            "it extends {}, the CommandContainer of \
+                             meta-command {}, which isn't its \
+                             BaseMetaCommand, and XTCE doesn't say whose \
+                             arguments that container's ArgumentRefEntry \
+                             elements then hold (undefined 73)",
+                            qname(bc),
+                            qname(&owner)
+                        ),
+                    );
+                }
+                prefix = self.foreign_include(
+                    &owner,
+                    &scope,
+                    &where_,
+                    &mut values,
+                    &[],
+                )?;
+                if let Some(rc) = cc_criteria(cc) {
+                    let terms = self.match_(
+                        CritRef::restriction(rc),
+                        path,
+                        &values,
+                        &where_,
+                        Some(&ak),
+                    )?;
+                    prefix.extend(asserted(terms, qname(bc), &self.recs));
+                }
             } else if let CcBase::Command(bc) = &cb {
                 let owner = self.mc_containers.get(bc).unwrap().clone();
                 let owner = self.nodes.get(&mc_node_key(&owner)).cloned();
@@ -1022,14 +1060,8 @@ impl<'a> Compiler<'a> {
                 // A size covers the whole command, base containers'
                 // entries too.
                 let all = node.all_items(&self.recs);
-                let pad = self.tc_size_pad(
-                    be,
-                    &all,
-                    0,
-                    &where_,
-                    Some(&values),
-                    path,
-                )?;
+                let pad =
+                    self.tc_size_pad(be, &all, 0, &where_, &values, path)?;
                 node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
@@ -1583,8 +1615,7 @@ impl<'a> Compiler<'a> {
             }
         }
         let be = inc.binary_encoding.as_ref();
-        let pad =
-            self.tc_size_pad(be, &inner, m, where_, Some(values), &cpath)?;
+        let pad = self.tc_size_pad(be, &inner, m, where_, values, &cpath)?;
         items.extend(inner);
         items.extend(pad);
         let before = Some((&values[..before], Some(&ak as &dyn Fn(&str) -> _)));
@@ -1793,13 +1824,134 @@ impl<'a> Compiler<'a> {
                 resolve: &self.resolve,
             },
         )?);
-        let pad =
-            self.tc_size_pad(be, &inner, m, where_, Some(values), &path)?;
+        let pad = self.tc_size_pad(be, &inner, m, where_, values, &path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
         let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
         self.wrap_transform(be, items, m, where_, &path, &qname(key), before)
+    }
+
+    /// Gives the items for the CommandContainer of another meta-command
+    /// that a meta-command's CommandContainer extends without inheriting
+    /// from it, as `--resolve-open foreign-command-container:own-arguments`
+    /// reads it (undefined 73): its entries hold the extending
+    /// meta-command's arguments of the same names. What it extends in
+    /// turn is included the same way; its RestrictionCriteria are
+    /// asserted, and it is padded to its size and transformed, as an
+    /// included container is.
+    ///
+    /// # Arguments
+    ///
+    /// * `owner`  - The key of the meta-command whose container it is.
+    /// * `scope`  - The extending meta-command's arguments.
+    /// * `where_` - What extends it, for error messages.
+    /// * `values` - The values encoded so far; grows as entries are added.
+    /// * `stack`  - The keys of the meta-commands whose containers are
+    ///              being included, each after `meta-command`, to find
+    ///              loops.
+    ///
+    /// # Returns
+    ///
+    /// The items, starting with a Mark and in a Transform if the container
+    /// has transform algorithms.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if an entry names an argument the extending meta-command
+    /// hasn't; Unsupported, if the meta-command has a BaseMetaCommand,
+    /// whose assignments the reading doesn't place, or its container has
+    /// ErrorDetectCorrect; Cycle, if it extends itself.
+    fn foreign_include(
+        &mut self,
+        owner: &Key,
+        scope: &ArgScope<'a>,
+        where_: &str,
+        values: &mut Vec<Shared<Local>>,
+        stack: &[Key],
+    ) -> Result<Vec<Item>> {
+        let mut mark = vec!["meta-command".to_string()];
+        mark.extend(owner.iter().cloned());
+        if stack.contains(&mark) {
+            let at = self.mcs.get(owner).unwrap().1.at;
+            return Err(self.cycle(
+                owner,
+                at,
+                &format!(
+                    "{where_}: the CommandContainer of {} extends itself, a \
+                     loop",
+                    qname(owner)
+                ),
+            ));
+        }
+        let mut stack = stack.to_vec();
+        stack.push(mark);
+        let (path, mc) = self.mcs.get(owner).unwrap().clone();
+        let what = format!(
+            "{where_}: the CommandContainer of {}, which it extends",
+            qname(owner)
+        );
+        let Some(cc) = &mc.command_container else {
+            return invalid(format!("{what}: it has none"));
+        };
+        if mc.base_meta_command.is_some() {
+            return unsupported(format!(
+                "{what}: {} has a BaseMetaCommand, whose container and \
+                 argument assignments --resolve-open \
+                 foreign-command-container:own-arguments doesn't say how to \
+                 take; extend a meta-command without one",
+                qname(owner)
+            ));
+        }
+        let be = cc.binary_encoding.as_ref();
+        if !edc_items(be).is_empty() {
+            return unsupported(format!(
+                "{where_}: ErrorDetectCorrect in the container of meta-command \
+                 {}, which a command includes",
+                qname(owner)
+            ));
+        }
+        let ak = |n: &str| arg_key_of(scope, n, where_);
+        let m = self.next_id();
+        let start = values.len();
+        let mut inner: Vec<Item> = Vec::new();
+        match self.cc_base(cc, &path, false, &what)? {
+            CcBase::Shared(sh) => inner
+                .extend(self.tc_include(&sh, scope, where_, values, &stack)?),
+            CcBase::Command(bc) => {
+                let next = self.mc_containers.get(&bc).unwrap().clone();
+                inner.extend(
+                    self.foreign_include(&next, scope, where_, values, &stack)?,
+                );
+            }
+            CcBase::None => {}
+        }
+        if let Some(rc) = cc_criteria(cc) {
+            let terms = self.match_(
+                CritRef::restriction(rc),
+                &path,
+                values,
+                where_,
+                Some(&ak),
+            )?;
+            inner.extend(asserted(terms, qname(owner), &self.recs));
+        }
+        super::refuse_own_ancillary(
+            &|w| cc.write_xml(w, "CommandContainer"),
+            &format!("{where_}: command container {}", cc.name),
+        )?;
+        let entries = tc_entries(cc);
+        inner.extend(
+            self.tc_items(
+                &entries, be, scope, &path, &what, values, m, &stack,
+            )?,
+        );
+        let pad = self.tc_size_pad(be, &inner, m, where_, values, &path)?;
+        let mut items = vec![Item::Mark(Mark { id: m })];
+        items.extend(inner);
+        items.extend(pad);
+        let before = Some((&values[..start], Some(&ak as &dyn Fn(&str) -> _)));
+        self.wrap_transform(be, items, m, where_, &path, &qname(owner), before)
     }
 
     /// Gives the argument assignments that hold for a meta-command,

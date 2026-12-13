@@ -1141,7 +1141,7 @@ impl<'a> Compiler<'a> {
         n.get_mut(&mut self.recs).fixed = fixed;
         let derived = derived_sizes(n, &self.recs);
         n.get_mut(&mut self.recs).derived = derived;
-        let all = n.all_items(&self.recs);
+        let all = n.packet_items(&self.recs);
         let values: Vec<Shared<Local>> = {
             let nb = n.get(&self.recs);
             walk(&all, true, &self.recs)
