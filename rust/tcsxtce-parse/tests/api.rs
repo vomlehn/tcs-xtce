@@ -1823,8 +1823,18 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
 ///
 /// The mission.
 fn assigned(path: PathBuf) -> Mission {
-    let r = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "included-assignment:fixed,negative-size:yamcs,size-range:characters",
+    let mut r = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "included-assignment:fixed,overlap:runtime-error,negative-size:yamcs",
+        "size-range:characters,restriction-pattern:whole",
+        "signed-one-bit:arithmetic,bcd-size:nibbles,wide-calibration:double",
+        "float-size:green-book,number-text:xsd,lsb-partial:groups",
+        "little-endian:spp,time-scale-order:after-transform",
+        "size-value:whole,size-absent:runtime-error",
+    ])
+    .unwrap();
+    r.match_implementations([
+        "aggregate-array:yamcs",
+        "member-reference:yamcs",
     ])
     .unwrap();
     Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()
@@ -1861,6 +1871,56 @@ fn a_string_has_the_characters_its_size_range_allows() {
         let e = m.unpack(cmd, &packet(s), &mut scratch).unwrap_err();
         assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
     }
+}
+
+#[test]
+fn yamcs_member_counts_in_the_run_time_codec() {
+    // member-reference:yamcs: Yamcs's ArrayInArrayArgTest, a count left
+    // out filled in from its array's length, and a count from a member of
+    // an enclosing aggregate.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let m = assigned(path);
+    let cmd = m.meta_command(m.top(), "/Asg/SetBatches").unwrap();
+    let mut store = m.store();
+    let mut set = |name: &str, v: i128| {
+        let slot = m.entry(cmd, name).unwrap();
+        store.set(slot, Datum::Int(v)).unwrap();
+    };
+    set("Batch[0].Used", 2);
+    set("Batch[0].Words[0]", 0xab);
+    set("Batch[0].Words[1]", 0xcd);
+    set("Batch[1].Words[0]", 0x88);
+    let want = bytes("00020200ab00cd010088");
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, want);
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(cmd, &packed, &mut scratch).unwrap(), cmd);
+    // A count given that doesn't match its array.
+    let slot = m.entry(cmd, "Batch[0].Used").unwrap();
+    store.set(slot, Datum::Int(3)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(format!("{e:?}").contains("BadSize"), "{e:?}");
+
+    let cmd = m.meta_command(m.top(), "/Asg/SetGroup").unwrap();
+    let mut store = m.store();
+    for (name, v) in [
+        ("Group.Width", 2),
+        ("Group.Row.Tag", 1),
+        ("Group.Row.Cells[0]", 0xab),
+        ("Group.Row.Cells[1]", 0xcd),
+    ] {
+        store
+            .set(m.entry(cmd, name).unwrap(), Datum::Int(v))
+            .unwrap();
+    }
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [2, 1, 0, 0xab, 0, 0xcd]);
+    assert_eq!(m.unpack(cmd, &packed, &mut scratch).unwrap(), cmd);
+    let slot = m.entry(cmd, "Group.Width").unwrap();
+    store.set(slot, Datum::Int(3)).unwrap();
+    let e = pack(&m, cmd, &store).unwrap_err();
+    assert!(format!("{e:?}").contains("BadSize"), "{e:?}");
 }
 
 #[test]

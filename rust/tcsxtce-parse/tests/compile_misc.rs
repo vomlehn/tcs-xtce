@@ -16,9 +16,10 @@ use tcsxtce_parse::model::{
     Mission, Order, Spec, Term, VType,
 };
 use xtce::{
-    assert_invalid, assert_refused_as, command, command_with, compile,
-    compile_with, field_vt, invalid, last_vt, mission, node, param_refs,
-    try_compile_with, typed, unsupported, Options, U8_ARG,
+    assert_invalid, assert_refused_as, assert_rejected, command, command_with,
+    compile, compile_with, field_vt, invalid, last_vt, mission, node,
+    param_refs, resolved, try_compile_with, typed, unsupported, Options,
+    U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -334,18 +335,26 @@ fn orders() {
     let e = int_enc(r#"sizeInBits="12""#);
     assert_eq!((e.order, e.lsb, e.bits), (Order::Be, false, 12));
     // XTCE doesn't say how other orders lay out more than a byte that
-    // isn't whole bytes.
-    for attrs in [
-        r#"sizeInBits="12" byteOrder="leastSignificantByteFirst""#,
-        r#"sizeInBits="9" bitOrder="leastSignificantBitFirst""#,
-        r#"sizeInBits="13" bitOrder="leastSignificantBitFirst"
-        byteOrder="leastSignificantByteFirst""#,
+    // isn't whole bytes (undefined 3): each is refused by default, naming
+    // the issue that reads it.
+    for (attrs, reject) in [
+        (
+            r#"sizeInBits="12" byteOrder="leastSignificantByteFirst""#,
+            "little-endian:reject",
+        ),
+        (
+            r#"sizeInBits="9" bitOrder="leastSignificantBitFirst""#,
+            "lsb-partial:reject",
+        ),
+        (
+            r#"sizeInBits="13" bitOrder="leastSignificantBitFirst"
+            byteOrder="leastSignificantByteFirst""#,
+            "lsb-partial:reject",
+        ),
     ] {
         let got = unsupported(&typed(&int_type(attrs, ""), "T"));
-        assert!(
-            got.contains("XTCE doesn't say how those orders lay it out"),
-            "{attrs}: {got}"
-        );
+        assert!(got.contains("(undefined 3)"), "{attrs}: {got}");
+        assert!(got.contains(&format!("{reject} rejects it")), "{got}");
     }
     for attrs in [
         r#"sizeInBits="32" byteOrder="0,1,2""#,
@@ -368,9 +377,9 @@ fn bcd() {
     let vt = typed_vt(&int_type(r#"sizeInBits="16" encoding="BCD""#, u));
     assert_eq!(value_range(&vt), (Int::from(0), Int::from(99)));
     for (size, kind, why) in [
-        ("12", "BCD", "not whole bytes"),
-        ("10", "packedBCD", "not whole bytes"),
-        ("12", "packedBCD", "not whole bytes"),
+        ("12", "BCD", "bcd-size:reject rejects it"),
+        ("10", "packedBCD", "aren't whole 4-bit groups"),
+        ("12", "packedBCD", "bcd-size:reject rejects it"),
     ] {
         let attrs = format!(r#"sizeInBits="{size}" encoding="{kind}""#);
         let got = unsupported(&typed(&int_type(&attrs, ""), "T"));
@@ -397,18 +406,44 @@ fn float_formats() {
         )
     }
     for (kind, size) in [
-        ("IEEE754_1985", 16),
+        ("IEEE754", 16),
         ("IEEE754", 128),
+        ("IEEE754_1985", 80),
         ("MILSTD_1750A", 48),
         ("DEC", 64),
-        ("IBM", 128),
+        ("IBM", 64),
         ("TI", 40),
     ] {
         let vt = typed_vt(&float(kind, size));
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
-    let got = unsupported(&typed(&float("TI", 64), "T"));
-    assert!(got.contains("TI has no 64-bit format"), "{got}");
+    // Sizes the schema gives only other formats (contradictory 6) take
+    // float-size:green-book.
+    for (kind, size) in [
+        ("IEEE754_1985", 16),
+        ("IEEE754", 80),
+        ("IBM", 128),
+        ("TI", 16),
+    ] {
+        let doc = typed(&float(kind, size), "T");
+        assert_rejected(&doc, "float-size:reject");
+        assert_eq!(resolved(&doc, "float-size:green-book"), Ok(()), "{kind}");
+    }
+    // Pairs no document lays out are refused whatever the option.
+    for (kind, size) in [
+        ("TI", 64),
+        ("MILSTD_1750A", 16),
+        ("DEC", 48),
+        ("IEEE754", 40),
+    ] {
+        let doc = typed(&float(kind, size), "T");
+        let got = resolved(&doc, "float-size:green-book").unwrap_err();
+        assert!(
+            got.contains(&format!("{kind} has no {size}-bit format"))
+                && got.contains("(contradictory 6)"),
+            "{got}"
+        );
+    }
 }
 
 /// Builds a fixed-size string type T.
@@ -1007,18 +1042,34 @@ fn error_detection_rejected() {
 
 #[test]
 fn deprecated_in_a_data_encoding() {
-    let text = typed(
-        r#"<IntegerParameterType name="T"><IntegerDataEncoding>
-        <ErrorDetectCorrect><Parity type="Odd"/>
-        </ErrorDetectCorrect></IntegerDataEncoding>
-        </IntegerParameterType>"#,
-        "T",
-    );
-    let got = unsupported(&text);
-    assert!(
-        got.contains("ErrorDetectCorrect in a data encoding (deprecated"),
-        "{got}"
-    );
+    // A parity, whose bits XTCE's documents number differently
+    // (contradictory 14), and a CRC, checksum or XOR, for which XTCE gives
+    // no place or coverage (undefined 63): each refused, naming its issue.
+    for (edc, why) in [
+        (r#"<Parity type="Odd"/>"#, "contradictory 14"),
+        (
+            r#"<CRC width="8"><Polynomial>07</Polynomial></CRC>"#,
+            "undefined 63",
+        ),
+        (r#"<Checksum name="fletcher16"/>"#, "undefined 63"),
+        (r#"<XOR/>"#, "undefined 63"),
+    ] {
+        let text = typed(
+            &format!(
+                r#"<IntegerParameterType name="T"><IntegerDataEncoding>
+                <ErrorDetectCorrect>{edc}</ErrorDetectCorrect>
+                </IntegerDataEncoding></IntegerParameterType>"#
+            ),
+            "T",
+        );
+        let got = unsupported(&text);
+        assert!(
+            got.contains("ErrorDetectCorrect in a data encoding"),
+            "{got}"
+        );
+        assert!(got.contains(why), "{edc}: {got}");
+        assert!(got.contains("container's BinaryEncoding"), "{got}");
+    }
 }
 
 // --- TimeTests ----------------------------------------------------------
@@ -1077,7 +1128,11 @@ fn time_text_and_bytes() {
         </AbsoluteTimeParameterType>"#,
         "T",
     ));
-    assert!(got.contains("with units, scale or offset"), "{got}");
+    assert!(
+        got.contains("with units, a scale or an offset")
+            && got.contains("(undefined 15 and undefined 19)"),
+        "{got}"
+    );
 }
 
 // --- ContainerFeatureTests ----------------------------------------------

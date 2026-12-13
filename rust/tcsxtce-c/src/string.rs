@@ -37,6 +37,10 @@ pub struct xtce_pk_string_spec<'a> {
     pub size_tag_bits: c_uint,
     /// The character set, `XTCE_PK_UTF8` and so on.
     pub charset: c_int,
+    /// Whether a size tag of more than a byte that isn't whole bytes,
+    /// least significant bit first, has its 8-bit groups combined least
+    /// significant first.
+    pub tag_little: bool,
 }
 
 impl<'a> xtce_pk_string_spec<'a> {
@@ -65,6 +69,7 @@ impl<'a> xtce_pk_string_spec<'a> {
             max_bits: self.max_bits,
             terminator: self.terminator(),
             size_tag_bits: self.size_tag_bits,
+            tag_little: self.tag_little,
             charset: string::charset(self.charset, FIELD)?,
         })
     }
@@ -152,6 +157,7 @@ pub fn xtce_pk_string_spec_sized<'a>(
         terminator: spec.terminator().unwrap_or(&[]).into(),
         size_tag_bits: spec.size_tag_bits,
         charset: spec.charset,
+        tag_little: spec.tag_little,
     }
 }
 

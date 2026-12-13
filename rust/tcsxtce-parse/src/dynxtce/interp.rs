@@ -364,15 +364,7 @@ fn type_unsupported(vt: &VType, recs: &Records) -> Option<String> {
         _ => {}
     }
     match &vt.enc {
-        Encoding::Int(e) => {
-            if e.bits > 64
-                && vt.kind == "int"
-                && vt.calibrator.is_some()
-                && vt.wide()
-            {
-                return what("a calibrated integer of more than 64 bits");
-            }
-        }
+        Encoding::Int(_) => {}
         Encoding::Float(_) => {}
         Encoding::String(_) => {}
         Encoding::Binary(_) => {}
@@ -544,8 +536,9 @@ fn bcd(enc: &str) -> Option<bool> {
 fn byte_order<'b>(o: &Order, buf: &'b mut [u8]) -> ByteOrder<'b> {
     match o {
         Order::Be => ByteOrder::Big,
-        // Never wider than 64 bits, so raw_read and raw_write read and
-        // write these themselves.
+        // raw_read and raw_write read and write the layouts of Yamcs and
+        // space_packet_parser themselves, and wide::read_raw and
+        // wide::write_raw space_packet_parser's.
         Order::Le | Order::LeYamcs | Order::LeSpp => ByteOrder::Little,
         Order::List(l) => {
             for (d, x) in buf.iter_mut().zip(l) {
@@ -602,7 +595,7 @@ fn raw_read(
     } else if matches!(order, Order::LeYamcs) {
         Ok(r.le_yamcs(bits as u32, F)? as u128)
     } else if matches!(order, Order::LeSpp) {
-        Ok(r.le_spp(bits as u32, F)? as u128)
+        r.le_spp_wide(bits as u32, F)
     } else {
         // At most 128 bits.
         let mut b = [0u8; 16];
@@ -636,7 +629,7 @@ fn raw_write(
     } else if matches!(order, Order::LeYamcs) {
         w.le_yamcs(bits as u32, v as u64)?;
     } else if matches!(order, Order::LeSpp) {
-        w.le_spp(bits as u32, v as u64, F)?;
+        w.le_spp_wide(bits as u32, v, F)?;
     } else {
         let mut b = [0u8; 16];
         w.ordered(bits as u32, lsb, byte_order(order, &mut b), v)?;
@@ -1018,6 +1011,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         max_bits: e.max_bits as usize,
         terminator: e.terminator.as_deref(),
         size_tag_bits: e.size_tag_bits.unwrap_or(0) as u32,
+        tag_little: e.tag_little,
         charset,
     }
 }
@@ -1075,11 +1069,23 @@ fn lsb_bytes(vt: &VType) -> bool {
 /// BadSize, if the value isn't there, or an element it reads isn't.
 fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
     if let Some(m) = &d.member {
-        // A member's size from an earlier member of its aggregate.
-        let i = inner.0.iter().position(|x| &x.ident == m);
-        return match i.and_then(|i| inner.1.get(i)) {
-            Some(Val::Int(i)) => Ok(*i as f64),
-            _ => Err(PacketError::BadSize { field: F }),
+        // A member's size from an earlier member of its aggregate, or of
+        // one enclosing it (member-reference:yamcs).
+        let bad = || PacketError::BadSize { field: F };
+        let mut at = inner;
+        for _ in 0..d.up {
+            at = *at.outer.ok_or_else(bad)?;
+        }
+        let i = at.members.iter().position(|x| &x.ident == m);
+        return match i.map(|i| (&at.members[i], at.vals.get(i))) {
+            Some((_, Some(Val::Maybe(x, true)))) => as_size(x),
+            // Left out, so filled in from its array's length.
+            Some((m, Some(Val::Maybe(_, false)))) => match &m.fill {
+                Some(fl) => Ok(filled(fl, at)? as f64),
+                None => Err(PacketError::Missing { field: F }),
+            },
+            Some((_, Some(x))) => as_size(x),
+            _ => Err(bad()),
         };
     }
     if let Some(lookup) = &d.lookup {
@@ -1098,10 +1104,69 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
         return Ok(d.default as f64);
     }
     let l = d.local.as_ref().expect("a bound DynSize");
-    let v = vals
-        .val(l.get(vals.recs()).id)
-        .ok_or(PacketError::BadSize { field: F })?;
+    // A value with an IncludeCondition is absent when it doesn't hold
+    // (size-absent:runtime-error).
+    let absent = if l.get(vals.recs()).optional {
+        PacketError::Missing { field: F }
+    } else {
+        PacketError::BadSize { field: F }
+    };
+    let v = vals.val(l.get(vals.recs()).id).ok_or(absent)?;
     let (x, _) = reach(v, l.get(vals.recs()).vt(), &d.path)?;
+    as_size(x)
+}
+
+/// Gives the value encoding fills a member in with that the application
+/// left out, from the length of the array it counts, as Yamcs does
+/// (`--match-implementation member-reference:yamcs`).
+///
+/// # Arguments
+///
+/// * `fl` - How the member is filled in.
+/// * `at` - The aggregate the member and the array are members of.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// BadSize, if the array isn't there or no value gives its length.
+fn filled(fl: &crate::model::MemberFill, at: Inner<'_>) -> pk::Result<i64> {
+    let i = at.members.iter().position(|x| x.ident == fl.array);
+    let len = match i.and_then(|i| at.vals.get(i)) {
+        Some(Val::Arr(_, used)) => *used,
+        _ => return Err(PacketError::BadSize { field: F }),
+    };
+    let d = &fl.size;
+    if d.positive {
+        pk::positive(len, F)?;
+    }
+    pk::size_source(
+        len,
+        d.slope,
+        d.intercept,
+        d.unit as u32,
+        d.factor as usize,
+        F,
+    )
+}
+
+/// Gives the number a value that gives a size or count stands for.
+///
+/// # Arguments
+///
+/// * `x` - The value: an integer, or under `--resolve-open
+///         size-value:whole` a float or an enumeration.
+///
+/// # Returns
+///
+/// The number, as a float.
+///
+/// # Errors
+///
+/// BadSize, if the value isn't a number.
+fn as_size(x: &Val) -> pk::Result<f64> {
     Ok(match x {
         Val::Int(i) => *i as f64,
         Val::Big(i) => crate::dynxtce::wide::to_f64(i),
@@ -1123,26 +1188,43 @@ fn source(d: &DynSize, vals: &dyn Look, inner: Inner<'_>) -> pk::Result<f64> {
 ///
 /// # Returns
 ///
-/// The size, scaled by its factor.
+/// The size, less the StartingIndex it subtracts, times the sizes of the
+/// other dimensions and its factor.
 ///
 /// # Errors
 ///
-/// BadSize, if it isn't a size the DynSize allows.
+/// BadSize, if a size isn't one its DynSize allows.
 fn size_of(
     d: &DynSize,
     vals: &dyn Look,
     inner: Inner<'_>,
 ) -> pk::Result<usize> {
     let x = source(d, vals, inner)?;
+    let (x, slope, intercept) = match &d.minus {
+        // The EndingIndex's adjusted value less the StartingIndex's.
+        Some(m) => {
+            let y = source(m, vals, inner)?;
+            (
+                d.slope * x + d.intercept - (m.slope * y + m.intercept),
+                1.0,
+                0.0,
+            )
+        }
+        None => (x, d.slope, d.intercept),
+    };
     let n = pk::dynamic_size(
         x,
-        d.slope,
-        d.intercept,
+        slope,
+        intercept,
         d.unit as u32,
         d.max as usize,
         F,
     )?;
-    let n = if d.positive { pk::positive(n, F)? } else { n };
+    let mut n = if d.positive { pk::positive(n, F)? } else { n };
+    // The sizes of the other dimensions that other values give.
+    for t in &d.times {
+        n *= size_of(t, vals, inner)?;
+    }
     Ok(n * d.factor as usize)
 }
 
@@ -1309,6 +1391,47 @@ fn round_int(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<i128> {
     } else {
         v as u64 as i128
     })
+}
+
+/// Rounds a calibrated integer's engineering value to the integer its
+/// type holds, and puts it in a value's storage: one of more than 64 bits
+/// (`--resolve-open wide-calibration:double`) as a wide integer.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `y`    - The engineering value.
+/// * `dst`  - Where the value goes.
+/// * `vals` - The values of the packet, which say how it is rounded.
+///
+/// # Errors
+///
+/// OutOfRange, if the type can't hold it.
+fn put_rounded(
+    vt: &VType,
+    y: f64,
+    dst: &mut Val,
+    vals: &dyn Look,
+) -> pk::Result<()> {
+    if !vt.wide() {
+        *dst = Val::Int(round_int(vt, y, vals)?);
+        return Ok(());
+    }
+    let w = vt.width() as i32;
+    let (lo, lim) = if vt.signed() {
+        (-(2f64.powi(w - 1)), 2f64.powi(w - 1))
+    } else {
+        (0.0, 2f64.powi(w))
+    };
+    // Every whole double in the range converts exactly.
+    let v = pk::round_to_int(y, lo, lim, F, round_mode(vt, vals))?;
+    let x = if vt.signed() {
+        crate::dynxtce::wide::from_i128(v as i128)
+    } else {
+        crate::dynxtce::wide::from_u128(v as u128)
+    };
+    put_big(dst, x);
+    Ok(())
 }
 
 /// Says how a value of a type is rounded to an integer in the packet
@@ -1492,7 +1615,7 @@ fn read_plain(
             if !matches!(dst, Val::Agg(_)) {
                 *dst = template(vt);
             }
-            read_members(r, e, dst, vals, bufs)
+            read_members(r, e, dst, vals, inner, bufs)
         }
         Encoding::Array(e) => {
             let n = count_of(&e.count, vals, inner)? as usize;
@@ -1523,6 +1646,7 @@ fn read_plain(
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc: int_enc(vt),
                 bcd: bcd(&e.encoding),
                 signed: vt.signed(),
@@ -1533,7 +1657,7 @@ fn read_plain(
             } else if vt.kind == "int" && vt.calibrator.is_some() {
                 let y =
                     calibrate(vt, crate::dynxtce::wide::read_f64(r, w)?, vals)?;
-                Val::Int(round_int(vt, y, vals)?)
+                return put_rounded(vt, y, dst, vals);
             } else if vt.kind == "bool" {
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
                 let x = crate::dynxtce::wide::read(r, w)?;
@@ -1552,12 +1676,11 @@ fn read_plain(
                 raw = pk::bcd_decode(raw, bits, packed, F)?;
             }
             let enc = int_enc(vt);
+            if vt.kind == "int" && vt.calibrator.is_some() {
+                let y = calibrate(vt, pk::int_to_f64(raw, bits, enc), vals)?;
+                return put_rounded(vt, y, dst, vals);
+            }
             *dst = match vt.kind.as_str() {
-                "int" if vt.calibrator.is_some() => {
-                    let y =
-                        calibrate(vt, pk::int_to_f64(raw, bits, enc), vals)?;
-                    Val::Int(round_int(vt, y, vals)?)
-                }
                 "int" if vt.signed() => {
                     Val::Int(pk::to_signed(raw, bits, enc) as i128)
                 }
@@ -1636,6 +1759,24 @@ fn read_plain(
                 };
                 return Ok(());
             }
+            if matches!(vt.kind.as_str(), "int" | "float") {
+                // A number held as text (number-text:xsd).
+                pk::read_string_into(
+                    r,
+                    &sp,
+                    &mut bufs.wire,
+                    &mut bufs.text,
+                    F,
+                )?;
+                let text = bufs.text.as_bytes();
+                *dst = if vt.kind == "float" {
+                    Val::Float(pk::float_from_text(text, F)?)
+                } else {
+                    let bits = vt.width_bits() as u32;
+                    Val::Int(pk::int_from_text(text, bits, vt.signed(), F)?)
+                };
+                return Ok(());
+            }
             if !matches!(dst, Val::Str(_)) {
                 *dst = template(vt);
             }
@@ -1653,7 +1794,12 @@ fn read_plain(
             };
             if e.time {
                 let f = time_from(&e.decode, vals)?;
-                *dst = Val::Float(r.time_from(f.f, raw, F)?);
+                let t = r.time_from(f.f, raw, F)?;
+                *dst = Val::Float(if (e.scale, e.offset) == (1.0, 0.0) {
+                    t
+                } else {
+                    t * e.scale + e.offset
+                });
                 return Ok(());
             }
             if !matches!(dst, Val::Bytes(_)) {
@@ -1683,11 +1829,12 @@ fn read_plain(
 ///
 /// # Arguments
 ///
-/// * `r`    - The reader.
-/// * `e`    - The aggregate's encoding.
-/// * `dst`  - Its storage, an aggregate of its type.
-/// * `vals` - The values of the packet so far, which sizes come from.
-/// * `bufs` - Storage the decoding reuses.
+/// * `r`     - The reader.
+/// * `e`     - The aggregate's encoding.
+/// * `dst`   - Its storage, an aggregate of its type.
+/// * `vals`  - The values of the packet so far, which sizes come from.
+/// * `inner` - The members of the aggregate the aggregate is in, if any.
+/// * `bufs`  - Storage the decoding reuses.
 ///
 /// # Errors
 ///
@@ -1698,6 +1845,7 @@ fn read_members(
     e: &crate::model::AggregateEnc,
     dst: &mut Val,
     vals: &dyn Look,
+    inner: Inner<'_>,
     bufs: &mut Bufs,
 ) -> pk::Result<()> {
     let Val::Agg(ms) = dst else {
@@ -1706,7 +1854,20 @@ fn read_members(
     // Each member's size may come from those before it.
     for (i, m) in e.members.iter().enumerate() {
         let (done, rest) = ms.split_at_mut(i);
-        read_into(r, &m.vtype, &mut rest[0], vals, (&e.members, done), bufs)?;
+        let me = Inner {
+            members: &e.members,
+            vals: done,
+            outer: Some(&inner),
+        };
+        // A member encoding may fill in is there when decoded.
+        let x = match &mut rest[0] {
+            Val::Maybe(b, p) if m.fill.is_some() => {
+                *p = true;
+                &mut **b
+            }
+            x => x,
+        };
+        read_into(r, &m.vtype, x, vals, me, bufs)?;
     }
     copy_checks(e, dst, vals)
 }
@@ -2460,12 +2621,26 @@ impl Look for With<'_> {
 }
 
 /// The members of the aggregate being decoded or encoded, and their
-/// values, those decoded so far when decoding: a member's size may come
-/// from one before it.
-type Inner<'a> = (&'a [Member], &'a [Val]);
+/// values, those decoded so far when decoding, with the same of the
+/// aggregates that enclose it: a member's size may come from one before
+/// it, and under `--match-implementation member-reference:yamcs` from a
+/// member of an enclosing aggregate.
+#[derive(Clone, Copy)]
+struct Inner<'a> {
+    /// The aggregate's members.
+    members: &'a [Member],
+    /// Their values: when decoding, of those decoded so far.
+    vals: &'a [Val],
+    /// The aggregate that encloses it, if any.
+    outer: Option<&'a Inner<'a>>,
+}
 
 /// No aggregate: a value of a packet.
-const OUTER: Inner<'static> = (&[], &[]);
+const OUTER: Inner<'static> = Inner {
+    members: &[],
+    vals: &[],
+    outer: None,
+};
 
 /// Follows member and element steps into a value.
 ///
@@ -4661,7 +4836,8 @@ fn unset(l: &Local) -> PacketError {
 }
 
 /// Checks a string against the characters its type's
-/// SizeRangeInCharacters allows, as decoding and encoding both do.
+/// SizeRangeInCharacters allows and the pattern its restrictionPattern
+/// gives, as decoding and encoding both do.
 ///
 /// # Arguments
 ///
@@ -4670,7 +4846,8 @@ fn unset(l: &Local) -> PacketError {
 ///
 /// # Errors
 ///
-/// OutOfRange, if it has fewer or more characters (Unicode code points).
+/// OutOfRange, if it has fewer or more characters (Unicode code points),
+/// or doesn't match the pattern.
 pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
     match v {
         Val::Str(s) if !chars_allowed(vt, s) => {
@@ -4681,7 +4858,8 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
 }
 
 /// Tells whether a string has a number of characters its type's
-/// SizeRangeInCharacters allows; any string does where it gives none.
+/// SizeRangeInCharacters allows, and matches the pattern its
+/// restrictionPattern gives; any string does where it gives neither.
 ///
 /// # Arguments
 ///
@@ -4690,10 +4868,14 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
 ///
 /// # Returns
 ///
-/// Whether its count of characters (Unicode code points) is in range.
+/// Whether its count of characters (Unicode code points) is in range and
+/// it matches the pattern.
 pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
     vt.chars
         .is_none_or(|(lo, hi)| (lo..=hi).contains(&(s.chars().count() as i64)))
+        && vt.pattern.as_ref().is_none_or(|d| {
+            pk::dfa_accepts(&d.starts, &d.trans, &d.accept, s.as_bytes())
+        })
 }
 
 /// Checks a value against its type's valid ranges, as encoding does.
@@ -4828,6 +5010,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc,
                 bcd: bcd(&e.encoding),
                 signed: enc != IntEncoding::Unsigned,
@@ -4919,7 +5102,11 @@ pub fn raw_type(vt: &VType) -> VType {
     let mut r = vt.clone();
     r.calibrator = None;
     r.valid.clear();
-    r.eng = None;
+    // A number held as text keeps its own size, which its text has none
+    // of.
+    if !matches!(r.enc, Encoding::String(_)) {
+        r.eng = None;
+    }
     match &mut r.enc {
         Encoding::Int(_) => r.kind = "int".into(),
         Encoding::Float(_) => r.kind = "float".into(),
@@ -4995,6 +5182,12 @@ fn int_bits(
     Ok(match (vt.kind.as_str(), v) {
         ("int", Val::Int(x)) if vt.calibrator.is_some() => {
             let y = uncalibrate(vt, *x as f64, vals)?;
+            pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
+        }
+        // A calibrated integer of more than 64 bits
+        // (wide-calibration:double), through a double.
+        ("int", Val::Big(x)) if vt.calibrator.is_some() => {
+            let y = uncalibrate(vt, crate::dynxtce::wide::to_f64(x), vals)?;
             pk::f64_to_int(y, bits, enc, F, round_mode(vt, vals))?
         }
         ("int", Val::Int(x)) if vt.signed() => {
@@ -5163,6 +5356,7 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
             bits: e.bits as u32,
             lsb: e.lsb,
             order: byte_order(&e.order, &mut ob),
+            spp: e.order == Order::LeSpp,
             enc: int_enc(vt),
             bcd: bcd(&e.encoding),
             signed: int_enc(vt) != IntEncoding::Unsigned,
@@ -5173,6 +5367,11 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
     match (&vt.enc, v) {
         (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
         (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
+        (Encoding::Int(e), Val::Big(x))
+            if e.bits > 64 && vt.calibrator.is_some() =>
+        {
+            wide(e, uncalibrate(vt, crate::dynxtce::wide::to_f64(x), vals)?)
+        }
         (Encoding::Int(e), Val::Big(x)) if e.bits > 64 => {
             Ok(KeptRaw::Wide(**x))
         }
@@ -5229,8 +5428,23 @@ fn write_plain(
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
             copy_checks(e, v, vals)?;
+            let me = Inner {
+                members: &e.members,
+                vals: ms,
+                outer: Some(&inner),
+            };
             for (m, x) in e.members.iter().zip(ms) {
-                write_val(w, &m.vtype, x, vals, (&e.members, ms))?;
+                match (x, &m.fill) {
+                    (Val::Maybe(x, true), Some(_)) => {
+                        write_val(w, &m.vtype, x, vals, me)?
+                    }
+                    // Left out, so filled in from its array's length.
+                    (Val::Maybe(_, false), Some(fl)) => {
+                        let x = Val::Int(filled(fl, me)? as i128);
+                        write_val(w, &m.vtype, &x, vals, me)?
+                    }
+                    _ => write_val(w, &m.vtype, x, vals, me)?,
+                }
             }
             Ok(())
         }
@@ -5246,7 +5460,12 @@ fn write_plain(
             match v {
                 Val::Float(x) if e.time => {
                     let f = time_to(&e.encode, vals)?;
-                    w.time_to(f.f, *x, raw, cap, F)
+                    let t = if (e.scale, e.offset) == (1.0, 0.0) {
+                        *x
+                    } else {
+                        (*x - e.offset) / e.scale
+                    };
+                    w.time_to(f.f, t, raw, cap, F)
                 }
                 Val::Bytes(b) if !e.time => {
                     let f = binary_to(&e.encode, vals)?;
@@ -5275,6 +5494,7 @@ fn write_plain(
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc: int_enc(vt),
                 bcd: bcd(&e.encoding),
                 signed: vt.signed(),
@@ -5291,6 +5511,16 @@ fn write_plain(
                 }
                 Val::Int(x) if vt.calibrator.is_some() => {
                     let y = uncalibrate(vt, *x as f64, vals)?;
+                    crate::dynxtce::wide::write_f64(
+                        w,
+                        w_,
+                        y,
+                        round_mode(vt, vals),
+                    )
+                }
+                Val::Big(x) if vt.calibrator.is_some() => {
+                    let x = crate::dynxtce::wide::to_f64(x);
+                    let y = uncalibrate(vt, x, vals)?;
                     crate::dynxtce::wide::write_f64(
                         w,
                         w_,
@@ -5343,6 +5573,23 @@ fn write_plain(
                 }
                 None => pk::write_binary_bits(w, data, e.bits as usize, F),
             }
+        }
+        (Encoding::String(e), Val::Int(_) | Val::Float(_)) => {
+            // A number held as text (number-text:xsd).
+            let sp = match &e.dyn_ {
+                Some(d) => spec(e).sized(size_of(d, vals, inner)?),
+                None => spec(e),
+            };
+            let mut b = [0u8; pk::NUMBER_TEXT_MAX];
+            let text = match v {
+                Val::Int(x) => {
+                    let bits = vt.width_bits() as u32;
+                    pk::int_to_text(*x, bits, vt.signed(), F, &mut b)?
+                }
+                Val::Float(x) => pk::float_to_text(*x, &mut b),
+                _ => unreachable!("a number"),
+            };
+            pk::write_string(w, &sp, text, F)
         }
         (Encoding::String(e), Val::Bool(_) | Val::Str(_)) => {
             let sp = match &e.dyn_ {

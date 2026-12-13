@@ -568,7 +568,7 @@ impl Reader {
     ///
     /// # Arguments
     ///
-    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `bits`  - The field's size in bits, 1 to 128.
     /// * `field` - The field's name, for errors.
     ///
     /// # Returns
@@ -577,11 +577,14 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `PacketError` `Truncated` if the packet ends first, and
-    /// `ValueError` for more than 64 bits.
-    fn le_spp(&mut self, bits: u32, field: &Bound<'_, PyAny>) -> PyResult<u64> {
-        check_64(bits)?;
-        self.with(|r| r.le_spp(bits, F)).or_raise(field)
+    /// `PacketError` `Truncated` if the packet ends first, and `BadSize`
+    /// for more than 128 bits.
+    fn le_spp(
+        &mut self,
+        bits: u32,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<u128> {
+        self.with(|r| r.le_spp_wide(bits, F)).or_raise(field)
     }
 
     /// Reads an unsigned field in any bit and byte order.
@@ -1289,25 +1292,24 @@ impl Writer {
     ///
     /// # Arguments
     ///
-    /// * `bits`  - The field's size in bits, 1 to 64.
+    /// * `bits`  - The field's size in bits, 1 to 128.
     /// * `v`     - The value.
     /// * `field` - The field's name, for errors.
     ///
     /// # Errors
     ///
     /// `PacketError` `OutOfRange` if no `bits` bits read as `v`, and
-    /// `ValueError` for more than 64 bits.
+    /// `BadSize` for more than 128 bits.
     fn le_spp(
         &mut self,
         bits: u32,
         v: &Bound<'_, PyAny>,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        check_64(bits)?;
-        let Ok(v) = v.extract::<u64>() else {
+        let Ok(v) = v.extract::<u128>() else {
             return Err(raise("OutOfRange", field));
         };
-        self.with(field.py(), |w| w.le_spp(bits, v, F))?
+        self.with(field.py(), |w| w.le_spp_wide(bits, v, F))?
             .or_raise(field)
     }
 

@@ -414,29 +414,24 @@ fn a_size_from_an_array_varying_after_its_first_dimension_is_refused() {
 }
 
 #[test]
-fn a_binary_member_is_fitted_to_an_earlier_members_initial_value() {
-    // The parameter's own JSON, fitted in the packet.
-    let text = member_sized("", r#" initialValue='{"L": 1, "V": "ABCD"}'"#);
-    let want = Lit::Aggregate(vec![
-        Some(Lit::Int(Int::from(1))),
-        Some(Lit::Bytes(vec![0xcd])),
-    ]);
-    assert_eq!(d_initial(&text, BIN), Some(want.clone()));
-    // The type's, fitted in the type.
-    let text = member_sized(r#" initialValue='{"L": 1, "V": "ABCD"}'"#, "");
-    assert_eq!(d_initial(&text, BIN), Some(want));
-    // The member that gives the size has no initial value.
-    let text = member_sized("", r#" initialValue='{"V": "ABCD"}'"#);
-    let got = refusal(&text, BIN);
-    assert!(
-        got.contains("member L gives, which has no initial"),
-        "{got}"
-    );
-    let got = refusal(&text, "");
-    assert!(
-        got.contains("initial-binary-size:reject rejects it"),
-        "{got}"
-    );
+fn a_binary_member_sized_by_an_earlier_member_is_refused() {
+    // XTCE's DynamicValue names a parameter, not a member of the
+    // aggregate, so the size of V names a parameter L that isn't defined,
+    // whatever the initial values; member-reference:yamcs reads member
+    // references only for a command's array counts, as Yamcs does.
+    for (t_init, d_init) in [
+        ("", r#" initialValue='{"L": 1, "V": "ABCD"}'"#),
+        (r#" initialValue='{"L": 1, "V": "ABCD"}'"#, ""),
+    ] {
+        let text = member_sized(t_init, d_init);
+        for resolve in [BIN, ""] {
+            let got = refusal(&text, resolve);
+            assert!(
+                got.contains("unresolved parameter reference 'L'"),
+                "{got}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -526,5 +521,93 @@ fn an_unfitted_value_is_never_left_in_the_model() {
             assert!(m.contains("give the initialValue to the"), "{m}");
         }
         other => panic!("not refused as unsupported: {other:?}"),
+    }
+}
+
+/// A command Go of argument A, of aggregate type Agg: its member N, then
+/// its member Cells, an array counted by ArgumentInstanceRef N, which
+/// names no argument but, as Yamcs reads it, the member N.
+///
+/// # Arguments
+///
+/// * `a_init` - A's attributes after its type, such as its initialValue.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn member_counted(a_init: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
+            <IntegerArgumentType name="U8"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerArgumentType>
+            <IntegerArgumentType name="E" initialValue="9">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            <ArrayArgumentType name="Cells" arrayTypeRef="E">
+            <DimensionList><Dimension><StartingIndex><FixedValue>0
+            </FixedValue></StartingIndex><EndingIndex><DynamicValue>
+            <ArgumentInstanceRef argumentRef="N"/>
+            <LinearAdjustment intercept="-1"/></DynamicValue></EndingIndex>
+            </Dimension></DimensionList></ArrayArgumentType>
+            <AggregateArgumentType name="Agg"><MemberList>
+            <Member name="N" typeRef="U8"/>
+            <Member name="Cells" typeRef="Cells"/></MemberList>
+            </AggregateArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Go">
+            <ArgumentList><Argument name="A" argumentTypeRef="Agg"{a_init}/>
+            </ArgumentList><CommandContainer name="GoContainer"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// The departures that read a member as an array's count, as Yamcs does.
+const YAMCS: &str = "aggregate-array:yamcs,member-reference:yamcs";
+
+/// Gives the initial value of the argument A of the command Go.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The value, if A has one.
+///
+/// # Panics
+///
+/// If the document doesn't compile, or no command has an argument A.
+fn a_initial(text: &str, resolve: &'static str) -> Option<Lit> {
+    let opts = Options {
+        resolve: vec![resolve],
+        ..Options::matching(YAMCS)
+    };
+    let m = try_compile_with(&[text], &opts).unwrap_or_else(|e| panic!("{e}"));
+    m.nodes
+        .iter()
+        .flat_map(|n| n.get(&m.recs).fields.clone())
+        .map(|f| f.1.get(&m.recs))
+        .find(|l| l.name == "A")
+        .expect("an argument A")
+        .initial
+        .clone()
+}
+
+#[test]
+fn an_array_member_counted_by_an_earlier_member_is_fitted_under_yamcs() {
+    // member-reference:yamcs reads N as Cells' count, so Cells is cut,
+    // or filled out with E's initialValue, to N's initialValue.
+    for (cells, want) in [("[1, 2, 3]", vec![1, 2]), ("[1]", vec![1, 9])] {
+        let init = format!(r#" initialValue='{{"N": 2, "Cells": {cells}}}'"#);
+        let text = member_counted(&init);
+        let got = a_initial(&text, ARR);
+        let want = Lit::Aggregate(vec![
+            Some(Lit::Int(Int::from(2))),
+            Some(ints(&want)),
+        ]);
+        assert_eq!(got, Some(want), "{cells}");
     }
 }

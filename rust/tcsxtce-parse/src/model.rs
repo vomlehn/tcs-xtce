@@ -102,6 +102,24 @@ impl Error {
         }
     }
 
+    /// Puts what an error is about before its message.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What it is about, such as `type /Sat/S`.
+    ///
+    /// # Returns
+    ///
+    /// The error, of the same kind, its message `where_: message`.
+    pub fn prefixed(self, where_: &str) -> Self {
+        let text = |m: &Reason| Reason::from(format!("{where_}: {m}"));
+        match self {
+            Error::Unsupported(m) => Error::Unsupported(text(&m)),
+            Error::Invalid(m) => Error::Invalid(text(&m)),
+            Error::Cycle(m) => Error::Cycle(format!("{where_}: {m}")),
+        }
+    }
+
     /// Gives the name of the Python exception the error is.
     ///
     /// # Returns
@@ -428,18 +446,64 @@ pub struct DynSize {
     /// Bound, the largest value of `(slope * value + intercept) / unit`
     /// that the packet can hold.
     pub max: i64,
-    /// Bound to an integer of more than 64 bits: its type.
+    /// Bound to an integer of more than 64 bits, or under `--resolve-open
+    /// size-value:whole` to a float or an enumeration: its type, which
+    /// says how the value is made a double.
     pub wide_type: Option<Arc<VType>>,
     /// A RepeatEntry Count, which XTCE says "must be positive": 0 fails
     /// with BadSize.
     pub positive: bool,
+    /// An array dimension's StartingIndex, when another value gives it
+    /// and another its EndingIndex: the count is then `slope * value +
+    /// intercept` less this one's `slope * value + intercept`.
+    pub minus: Option<Box<DynSize>>,
+    /// For a DynSize that is another's `minus`, bound: the least its
+    /// `slope * value + intercept` can be.
+    pub low: f64,
+    /// The sizes of an array's other dimensions that other values give,
+    /// outermost first, multiplied in.
+    pub times: Vec<DynSize>,
+    /// The reference's `useCalibratedValue`: false where it asks for the
+    /// raw value.
+    pub calibrated: bool,
+    /// For a size from a member (`member`), how many aggregates out from
+    /// the one the sized value is a member of that member is: 0 for the
+    /// same aggregate (`--match-implementation member-reference:yamcs`).
+    pub up: i64,
+    /// For an argument's size in an aggregate type, the aggregate one of
+    /// whose members has the argument's name, which only
+    /// `--match-implementation member-reference:yamcs` reads it as; empty
+    /// for none. Only error messages use it.
+    pub names_member: String,
 }
 value_record!(
     DynSize,
     "DynSize",
     [
-        key, arg, name, member, table, lookup, default, members, path, slope,
-        intercept, factor, unit, instance, local, max, wide_type, positive
+        key,
+        arg,
+        name,
+        member,
+        table,
+        lookup,
+        default,
+        members,
+        path,
+        slope,
+        intercept,
+        factor,
+        unit,
+        instance,
+        local,
+        max,
+        wide_type,
+        positive,
+        minus,
+        low,
+        times,
+        calibrated,
+        up,
+        names_member
     ]
 );
 
@@ -464,6 +528,12 @@ impl Default for DynSize {
             max: 0,
             wide_type: None,
             positive: false,
+            minus: None,
+            low: 0.0,
+            times: Vec::new(),
+            calibrated: true,
+            up: 0,
+            names_member: String::new(),
         }
     }
 }
@@ -473,9 +543,35 @@ impl DynSize {
     ///
     /// # Returns
     ///
-    /// `factor * max`.
+    /// `factor * max`, times the most of each of `times`.
     pub fn max_total(&self) -> i64 {
-        self.factor * self.max
+        self.times
+            .iter()
+            .fold(self.factor * self.max, |n, t| n * t.max_total())
+    }
+
+    /// Gives it and each DynSize in it: the StartingIndex it subtracts and
+    /// the other dimensions' sizes, and theirs.
+    ///
+    /// # Returns
+    ///
+    /// The DynSizes, itself first.
+    pub fn parts(&self) -> Vec<&DynSize> {
+        let mut out = vec![self];
+        for p in self.minus.as_deref().into_iter().chain(&self.times) {
+            out.extend(p.parts());
+        }
+        out
+    }
+
+    /// Says whether it is more than one value: a StartingIndex taken from
+    /// an EndingIndex, or several dimensions' sizes.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn compound(&self) -> bool {
+        self.minus.is_some() || !self.times.is_empty()
     }
 
     /// Names the value that gives the size, for messages and reports.
@@ -516,6 +612,11 @@ pub struct StringEnc {
     pub charset: String,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
+    /// Whether a size tag of more than a byte that isn't whole bytes,
+    /// least significant bit first, has its 8-bit groups combined least
+    /// significant first, as `--resolve-open lsb-partial:whole-value`
+    /// reads it, rather than most significant first.
+    pub tag_little: bool,
 }
 value_record!(
     StringEnc,
@@ -527,7 +628,8 @@ value_record!(
         size_tag_bits,
         dyn_ as "dyn",
         charset,
-        lsb
+        lsb,
+        tag_little
     ]
 );
 
@@ -651,13 +753,18 @@ pub struct ArrayEnc {
     pub starts: Vec<i64>,
     /// Each dimension's size when every size is fixed; empty otherwise.
     pub shape: Vec<i64>,
-    /// Each dimension's size, `None` for the one another value gives.
+    /// Each dimension's size, `None` for one another value gives.
     pub sizes: Vec<Option<i64>>,
+    /// Whether another value gives a StartingIndex, or more than one
+    /// dimension's size: the elements are then numbered as one dimension,
+    /// from 0, the last dimension's index changing fastest, as XTCE
+    /// flattens arrays.
+    pub irregular: bool,
 }
 value_record!(
     ArrayEnc,
     "ArrayEnc",
-    [elem, count, gap, dims, starts, shape, sizes]
+    [elem, count, gap, dims, starts, shape, sizes, irregular]
 );
 
 impl ArrayEnc {
@@ -672,7 +779,12 @@ impl ArrayEnc {
     pub fn index_dims(
         &self,
     ) -> ([u32; MAX_ALARM_RANK], [u32; MAX_ALARM_RANK], usize) {
-        let dims = (self.dims.max(1) as usize).min(MAX_ALARM_RANK);
+        // An irregular array's elements are numbered as one dimension.
+        let dims = if self.irregular {
+            1
+        } else {
+            (self.dims.max(1) as usize).min(MAX_ALARM_RANK)
+        };
         let mut sizes = [0u32; MAX_ALARM_RANK];
         let mut starts = [0u32; MAX_ALARM_RANK];
         for k in 0..dims {
@@ -681,7 +793,11 @@ impl ArrayEnc {
                 _ => self.shape.get(k).copied().unwrap_or(0),
             };
             sizes[k] = u32::try_from(size).unwrap_or(0);
-            let start = self.starts.get(k).copied().unwrap_or(0);
+            let start = if self.irregular {
+                0
+            } else {
+                self.starts.get(k).copied().unwrap_or(0)
+            };
             starts[k] = u32::try_from(start).unwrap_or(0);
         }
         if dims == 1 {
@@ -701,13 +817,18 @@ impl ArrayEnc {
     }
 
     /// Gives how many dimensions the elements are laid out in: those of
-    /// an array type of more than one, else one.
+    /// an array type of more than one, else one, as for an irregular
+    /// array.
     ///
     /// # Returns
     ///
     /// The number.
     pub fn rank(&self) -> usize {
-        self.sizes.len().max(1)
+        if self.irregular {
+            1
+        } else {
+            self.sizes.len().max(1)
+        }
     }
 
     /// Gives the size of a dimension when the dimension another value
@@ -722,7 +843,7 @@ impl ArrayEnc {
     ///
     /// The size.
     pub fn dim_size(&self, k: usize, n: i64) -> i64 {
-        match (&self.count, self.sizes.len() > 1) {
+        match (&self.count, self.rank() > 1) {
             (_, true) => self.sizes.get(k).copied().flatten().unwrap_or(n),
             // A single dimension's size is the array's count.
             (Count::Int(c), false) => *c,
@@ -735,9 +856,11 @@ impl ArrayEnc {
     ///
     /// # Returns
     ///
-    /// The size, 0 for an array whose size is fixed.
+    /// The size, 0 for an array whose size is fixed; for an irregular
+    /// one, the most elements it can have.
     pub fn max_varying(&self) -> i64 {
         match &self.count {
+            Count::Dyn(_) if self.irregular => self.max_count().max(0),
             Count::Dyn(d) => d.max.max(0),
             Count::Int(_) => 0,
         }
@@ -752,7 +875,7 @@ impl ArrayEnc {
     /// Whether it is.
     pub fn varies_inside(&self) -> bool {
         matches!(self.count, Count::Dyn(_))
-            && self.sizes.len() > 1
+            && self.rank() > 1
             && self.sizes[0].is_some()
     }
 
@@ -795,7 +918,12 @@ impl ArrayEnc {
     ///
     /// The index.
     pub fn xtce_index(&self, place: usize, k: usize) -> i64 {
-        let start = self.starts.get(k).copied().unwrap_or(0);
+        // An irregular array's elements are numbered from 0.
+        let start = if self.irregular {
+            0
+        } else {
+            self.starts.get(k).copied().unwrap_or(0)
+        };
         start + self.index_at(place, k, self.max_varying())
     }
 
@@ -860,14 +988,31 @@ pub struct Member {
     /// included container's entry; empty for others.
     pub key: String,
     /// Whether a copy of a repeated container may lack it: an entry an
-    /// IncludeCondition leaves out when it doesn't hold.
+    /// IncludeCondition leaves out when it doesn't hold; or, with `fill`,
+    /// whether the application may leave it out.
     pub optional: bool,
+    /// For a member that counts an array member of the same aggregate,
+    /// with `--match-implementation member-reference:yamcs`: how encoding
+    /// fills it in from the array's length when the application leaves it
+    /// out, as Yamcs does.
+    pub fill: Option<MemberFill>,
 }
 value_record!(
     Member,
     "Member",
-    [name, ident, vtype, initial, key, fixed, optional]
+    [name, ident, vtype, initial, key, fixed, optional, fill]
 );
+
+/// How encoding fills in a member that counts an array member of the same
+/// aggregate from the array's length, when the application leaves it out.
+#[derive(Debug, Clone)]
+pub struct MemberFill {
+    /// The array member's field name.
+    pub array: String,
+    /// The array's count, which the member's value gives.
+    pub size: DynSize,
+}
+value_record!(MemberFill, "MemberFill", [array, size]);
 
 /// The value a member of a repeated container's copy is fixed at, and
 /// what checks it when decoding.
@@ -991,11 +1136,18 @@ pub struct XformEnc {
     /// at most `raw` bytes, and says how many it took (the Yamcs reading
     /// of a SizeInBits of -1, `negative-size:yamcs`).
     pub rest: bool,
+    /// For a time, what the seconds the decoding algorithm gives are
+    /// multiplied by, its units' seconds times its scale
+    /// (`time-scale-order:after-transform`); 1 otherwise.
+    pub scale: f64,
+    /// For a time, the seconds added after `scale`, its units' seconds
+    /// times its offset; 0 otherwise.
+    pub offset: f64,
 }
 value_record!(
     XformEnc,
     "XformEnc",
-    [raw, dyn_, decode, encode, cap, time, rest]
+    [raw, dyn_, decode, encode, cap, time, rest, scale, offset]
 );
 
 impl XformEnc {
@@ -1433,9 +1585,16 @@ pub struct VType {
     /// its SizeRangeInCharacters under `--resolve-open
     /// size-range:characters`; `i64::MAX` where it gives no most.
     pub chars: Option<(i64, i64)>,
+    /// The automaton a string's value must match, from its
+    /// restrictionPattern under `--resolve-open restriction-pattern:whole`
+    /// or `restriction-pattern:search`.
+    pub pattern: Option<Arc<Dfa>>,
     /// Whether it is an absolute time, whose value is seconds since its
     /// reference time. Not in the dump: `doc` already says so.
     pub absolute_time: bool,
+    /// Whether it is a relative time, whose value is seconds. Not in the
+    /// dump: `doc` already says so.
+    pub relative_time: bool,
 }
 value_record!(
     VType,
@@ -1457,7 +1616,8 @@ value_record!(
         valid,
         origin,
         initial,
-        chars
+        chars,
+        pattern
     ]
 );
 
@@ -1493,7 +1653,9 @@ impl VType {
             origin: None,
             initial: None,
             chars: None,
+            pattern: None,
             absolute_time: false,
+            relative_time: false,
         }
     }
 
@@ -1503,14 +1665,24 @@ impl VType {
     ///
     /// 8, 16, 32, 64 or 128, or the whole bytes of a wider value.
     pub fn width(&self) -> i64 {
-        let bits = match self.eng {
-            Some((b, _)) => b,
-            None => self.enc.bits(),
-        };
+        let bits = self.width_bits();
         [8, 16, 32, 64, 128]
             .into_iter()
             .find(|w| bits <= *w)
             .unwrap_or((bits + 7) / 8 * 8)
+    }
+
+    /// Gives the size in bits of an integer's own values: a calibrated
+    /// integer's or one held as text's own size, or else its encoding's.
+    ///
+    /// # Returns
+    ///
+    /// The bits.
+    pub fn width_bits(&self) -> i64 {
+        match self.eng {
+            Some((b, _)) => b,
+            None => self.enc.bits(),
+        }
     }
 
     /// Says whether the value is held as an integer of more than 64 bits.
@@ -4024,6 +4196,11 @@ pub struct Mission {
     /// `departure:implementation`, which the generated code's header
     /// names.
     pub match_named: Vec<String>,
+    /// The automata of the restrictionPatterns of the strings the
+    /// generated code holds, each once, in the order first used: the
+    /// generated code names each by its place here. Not in the dump: each
+    /// type's `pattern` is.
+    pub patterns: Vec<Arc<Dfa>>,
     /// The BlockMetaCommands, in document order.
     pub blocks: Vec<Block>,
     /// The names MetaCommandRefs give meta-commands, as `(name, key)`:

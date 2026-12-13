@@ -154,19 +154,20 @@ impl<'a> EncRef<'a> {
         }
     }
 
-    /// Says whether the encoding has an ErrorDetectCorrect.
+    /// Gives the encoding's ErrorDetectCorrect, which XTCE 1.3 deprecates
+    /// in a data encoding.
     ///
     /// # Returns
     ///
-    /// Whether it does.
-    pub fn has_edc(&self) -> bool {
+    /// The ErrorDetectCorrect, if it has one.
+    pub fn edc(&self) -> Option<&x::ErrorDetectCorrectType> {
         match self {
-            EncRef::Int(e) => e.error_detect_correct.is_some(),
-            EncRef::Float(e) => e.error_detect_correct.is_some(),
-            EncRef::Str(e) => e.error_detect_correct.is_some(),
-            EncRef::ArgStr(e) => e.error_detect_correct.is_some(),
-            EncRef::Bin(e) => e.error_detect_correct.is_some(),
-            EncRef::ArgBin(e) => e.error_detect_correct.is_some(),
+            EncRef::Int(e) => e.error_detect_correct.as_ref(),
+            EncRef::Float(e) => e.error_detect_correct.as_ref(),
+            EncRef::Str(e) => e.error_detect_correct.as_ref(),
+            EncRef::ArgStr(e) => e.error_detect_correct.as_ref(),
+            EncRef::Bin(e) => e.error_detect_correct.as_ref(),
+            EncRef::ArgBin(e) => e.error_detect_correct.as_ref(),
         }
     }
 }
@@ -877,25 +878,26 @@ impl XType {
         }
     }
 
-    /// Gives a string type's restrictionPattern, whether it has one, and
-    /// its SizeRangeInCharacters.
+    /// Gives a string type's restrictionPattern and its
+    /// SizeRangeInCharacters.
     ///
     /// # Returns
     ///
-    /// Whether it has a restrictionPattern, and its
-    /// SizeRangeInCharacters if it has one; false and `None` for other
-    /// kinds.
-    pub fn string_constraints(&self) -> (bool, Option<&x::IntegerRangeType>) {
+    /// Its restrictionPattern and its SizeRangeInCharacters, each if it
+    /// has one; `None`s for other kinds.
+    pub fn string_constraints(
+        &self,
+    ) -> (Option<&str>, Option<&x::IntegerRangeType>) {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::StringParameterType(t)) => (
-                t.restriction_pattern.is_some(),
+                t.restriction_pattern.as_deref(),
                 t.size_range_in_characters.as_ref(),
             ),
             XRef::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => (
-                t.restriction_pattern.is_some(),
+                t.restriction_pattern.as_deref(),
                 t.size_range_in_characters.as_ref(),
             ),
-            _ => (false, None),
+            _ => (None, None),
         }
     }
 

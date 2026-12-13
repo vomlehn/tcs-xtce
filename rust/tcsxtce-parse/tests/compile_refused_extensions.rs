@@ -300,10 +300,10 @@ fn array_member() {
     );
     assert_unsupported(
         &text,
-        &format!(
-            "member V of array type /Sat/Pair, which XTCE's MemberType does \
-             not allow, {YAMCS}"
-        ),
+        "member V of array type /Sat/Pair, which the schema allows but \
+         MemberType's documentation says is \"not supported\" \
+         (contradictory 77): make the member not an array, or give \
+         --match-implementation aggregate-array:yamcs",
     );
 }
 

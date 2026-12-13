@@ -909,8 +909,9 @@ without the prefix and any ``_t`` (``demo_int16_list6``,
 (``PositionType``, ``demo_PositionType`` in C), with one field per
 member, named like packet fields (snake_case, with a trailing ``_`` for
 reserved names). Members are encoded one after another in the order of
-the ``MemberList`` and may have any supported type, including arrays
-and other aggregates. In Rust the struct derives ``Debug``, ``Clone``,
+the ``MemberList`` and may have any supported type, including other
+aggregates, and arrays with ``--match-implementation
+aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
 ``PartialEq`` and ``Default``. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -1014,14 +1015,15 @@ argument, named with XTCE's dot syntax: in the demo, ``Route``'s
 included when ``RouteHdr.Kind`` is 2, and ``Plan``'s ``Points`` are
 counted by its argument ``Leg.Count``. Criteria use the same syntax.
 
-Inside an aggregate type, a reference may instead name an earlier member
-of the aggregate, as Yamcs reads it. Each value of the aggregate then
-uses its own member: in the demo, each ``BatchType`` in ``Batches`` has
-a ``Size`` that counts its ``Values``. The member's name wins over a
-parameter or argument with the same name. Any other reference from
-inside an aggregate type, and a ``DiscreteLookupList``, reads the values
+Inside an aggregate type, a reference names a parameter or argument, as
+XTCE says, and so does a ``DiscreteLookupList``: each reads the values
 decoded before the aggregate where it is used, as for a value outside
 one: the demo's ``OuterSized`` has its ``Body`` sized by ``OuterLen``.
+Yamcs reads a command's reference to a member of an aggregate around an
+array as that member, for the array's count; ``--match-implementation
+member-reference:yamcs`` does too (see `Matching other implementations:
+--match-implementation`_). Without it, such a reference that names no
+argument of the command is refused, naming the option.
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
@@ -1429,7 +1431,9 @@ formats the message.
        ``ValidRange`` (or an argument's ``ValidRangeSet``; `contradictory 34`_),
        or a binary value is too short, or a string has fewer or more
        characters than its ``SizeRangeInCharacters`` allows (under
-       ``--resolve-open size-range:characters``)
+       ``--resolve-open size-range:characters``), or doesn't match its
+       ``restrictionPattern`` (under ``--resolve-open
+       restriction-pattern:whole`` or ``search``)
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -2197,9 +2201,11 @@ words:
      WordCount             8 bits, 0 to 20
      Words[WordCount]      strings of up to 15 bytes, each after a 32-bit size tag
 
-An array type can have only one dimension whose size varies (see
-"Arrays" under `Supported XTCE`_), and an aggregate member can't be an
-array (see "Aggregates"), so each line is a copy of a container,
+An array's dimension has one size for all its elements (see "Arrays"
+under `Supported XTCE`_), so lines of different lengths can't be one
+array, and an aggregate member can't be an array without
+``--match-implementation aggregate-array:yamcs`` (see "Aggregates"), so
+each line is a copy of a container,
 ``Line``, holding ``WordCount`` and the array ``Words``, which
 ``Paragraph`` repeats ``LineCount`` times:
 
@@ -2325,7 +2331,7 @@ documents, records three packets after it, and decodes them again as a
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
    decode at 39: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding or its allowed number of characters)
+   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
 
 See the `split-mission README <../examples/split-mission/index.html>`__
 for more.
@@ -2415,7 +2421,9 @@ Strings and binary
    A string's size tag may be any size that fits in the string, but its
    value is at most 64 bits: in a larger tag, the bits above those 64
    are zero, and decoding fails with ``TooLong`` otherwise, as no string
-   is that long. Binary data of a fixed size may be any number of bits;
+   is that long. A size tag of more than a byte that isn't whole bytes,
+   least significant bit first (``--resolve-open lsb-partial``), is at
+   most 128 bits. Binary data of a fixed size may be any number of bits;
    a size another value gives is in whole bytes.
 
 Initial values
@@ -2427,8 +2435,10 @@ Initial values
    * A type's or a ``Member``'s own ``initialValue`` whose size or count
      comes from a value outside the aggregate it is in, which only a
      packet holds: give the ``initialValue`` to the parameter or
-     argument instead, which each packet fits, or take the size from an
-     earlier member of the aggregate.
+     argument instead, which each packet fits, or, for an array member
+     of a command's aggregate, take the count from an earlier member of
+     the aggregate under ``--match-implementation
+     member-reference:yamcs``.
    * A size or count from an element of an array whose size varies in a
      dimension after the first, such as ``M[1][0]`` where ``M``'s second
      dimension varies: take the size from a value outside such an array,
@@ -2447,6 +2457,48 @@ Stream algorithms' inputs
    any packet in it is decoded, so no parameter has a value yet when
    they do: only ``Constant`` inputs can ever reach them, once inputs
    are passed (see `Not implemented`_).
+
+Numbers held as text
+   An integer type held as text (``--resolve-open number-text:xsd``) is
+   1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
+   such limit.
+
+Sizes from checksum fields
+   A size, count or location may not come from a checksum, CRC or XOR's
+   field: encoding needs the size to lay out the data the check covers,
+   and the data to compute the check the size would come from, a cycle.
+   It is refused as unsupported, naming the field and the cycle; size the
+   data from another value.
+
+Counts from aggregate members (``member-reference:yamcs``)
+   ``--match-implementation member-reference:yamcs`` reads a count as
+   Yamcs does, except in two places, where tcs-xtce also decodes and
+   Yamcs only encodes. A count from a member after the array, or from the
+   member holding it, is refused as unsupported: decoding can't know the
+   count before it reads the array; put the member first. And a member
+   is filled in from its array's length, when the application leaves it
+   out, only where it is a plain integer (no calibrator, at most 64 bits)
+   counting an array member of the same aggregate, from the first such
+   array; one that counts only arrays further in, or isn't a plain
+   integer, must be given, where Yamcs would fill it in.
+
+Sizes from lookups on values that may be absent
+   A size or count from a ``DiscreteLookupList`` whose criteria compare a
+   value with an ``IncludeCondition`` is refused as unsupported under
+   both readings of ``--resolve-open size-absent`` (`undefined 72`_):
+   ``runtime-error`` covers a size taken from such a value, not one a
+   lookup's criteria compare it for. Compare a value without an
+   ``IncludeCondition``.
+
+Arrays whose layout several values give
+   An array whose ``StartingIndex`` another value gives, or more than one
+   of whose dimensions' sizes other values give, is held as one list of
+   its elements in the order they are encoded, the last index fastest. Its
+   elements are numbered from 0 in that list, in the run-time codec's
+   slots and in alarms, as their XTCE indexes depend on values known only
+   at run time; and a criterion, lookup or size may not index into it.
+   An aggregate member's array may take only one dimension's
+   ``EndingIndex`` from another member.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -2505,11 +2557,10 @@ Ancillary data
 
 Aggregates
    Members of any supported type except the aggregate itself and
-   arrays. A member's size may come from another value: a reference to
-   an earlier member's name means that member of the same aggregate
-   value, as Yamcs reads it; any other reference, and a
-   ``DiscreteLookupList``, is to the values of the packet decoded before
-   the aggregate, bound where the aggregate is used, as the demo's
+   arrays. A member's size may come from another value: a reference, and
+   a ``DiscreteLookupList``, is to the values of the packet decoded before
+   the aggregate, as XTCE's reference names a parameter or argument,
+   bound where the aggregate is used, as the demo's
    ``OuterSized`` has its ``Body`` sized by ``OuterLen`` and its ``Pick``
    by a lookup on ``OuterKind``. Each use of the aggregate holds such a
    member in the room its type gives it.
@@ -2522,10 +2573,17 @@ Aggregates
 
    A member may not be an array. The documentation of ``MemberType`` in
    the XTCE 1.2 and 1.3 schemas says "References to an array data type
-   is currently not supported", though the schemas accept such a member;
-   tcs-xtce refuses one as unsupported. Members of their own, as the demo's ``Probes`` has
-   (``Gain0`` and ``Gain1``), or a repeated container, as the
-   variable-array example's ``Line`` is, do instead.
+   is currently not supported", though the schemas accept such a member
+   and the Element Description allows one (`contradictory 77`_);
+   tcs-xtce refuses one as unsupported, and ``--match-implementation
+   aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
+   ``member-reference:yamcs`` too, a command's array may be counted by
+   a member before it of its aggregate, or of an aggregate around that,
+   as in Yamcs's test document ``array-in-array-arg.xml``; a counting
+   member of the same aggregate may be left out, to be filled in from the
+   array's length. Members of their own, as the demo's
+   ``Probes`` has (``Gain0`` and ``Gain1``), or a repeated container, as
+   the variable-array example's ``Line`` is, do instead.
 
 Array elements
    Criteria, lookups and sizes can refer to an element with XTCE's
@@ -2553,9 +2611,12 @@ Array elements
 Arrays
    Elements of any supported type, arrays among them (an array of
    arrays is a list of lists), and values whose size another field
-   gives, which every element then has. Each dimension's ``StartingIndex`` is a
-   ``FixedValue``; its ``EndingIndex`` is a ``FixedValue`` or, in at most
-   one dimension, a ``DynamicValue``. ``ArrayParameterRefEntry`` and
+   gives, which every element then has. Each dimension's ``StartingIndex``
+   and ``EndingIndex`` is a ``FixedValue`` or a ``DynamicValue``, in any
+   number of dimensions; the dimension's size is ``EndingIndex -
+   StartingIndex + 1`` (`ambiguous 7`_), and one below 0 fails decoding
+   and encoding with ``BadSize`` (see Arrays whose layout several values
+   give under `Limitations`_). ``ArrayParameterRefEntry`` and
    ``ArrayArgumentRefEntry`` (or a plain ``ParameterRefEntry`` or
    ``ArgumentRefEntry``) use the whole array, or with a ``DimensionList``
    a subset, with as many dimensions as the type and within its bounds
@@ -2586,12 +2647,17 @@ Sizes and counts from other fields
    argument types, ``ArgumentInstanceRef``, and an optional
    ``LinearAdjustment``, in array ``EndingIndex``, ``RepeatEntry``
    ``Count`` and ``Offset``, binary ``SizeInBits``, variable string sizes,
-   container ``SizeInBits`` and locations. It must refer to an integer value decoded earlier in the
-   packet, outside any ``IncludeCondition``, or, inside an aggregate
-   type, to an earlier integer member. ``DiscreteLookupList`` works in
-   the same places except aggregate members, with comparisons on values
-   decoded earlier. See `Generated packet types`_ for the checks and
-   bounds.
+   container ``SizeInBits`` and locations. It must refer to an integer
+   value decoded earlier in the packet, outside any ``IncludeCondition``;
+   a float or an enumeration only with ``--resolve-open size-value:whole``
+   (`undefined 71`_), and a value with an ``IncludeCondition`` only with
+   ``--resolve-open size-absent:runtime-error`` (`undefined 72`_). Inside
+   an aggregate type, it names a parameter or argument, as anywhere else;
+   it names an earlier member of the aggregate, or of one around it, only
+   in a command, for an array's count, with ``--match-implementation
+   member-reference:yamcs``. ``DiscreteLookupList`` works in the same
+   places except aggregate members, with comparisons on values decoded
+   earlier. See `Generated packet types`_ for the checks and bounds.
 
 Integer encoding
    1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
@@ -2599,8 +2665,11 @@ Integer encoding
    bit and byte order (see "Bit and byte order" below). Packed BCD has a
    decimal digit in every 4 bits; BCD has one in the low 4 bits of every
    byte, whose high 4 bits are zero. Both are unsigned, their size must be
-   whole bytes, and decoding fails with ``InvalidValue`` for any other
-   bits.
+   whole bytes (or, under ``--resolve-open bcd-size:nibbles``, 4-bit
+   groups: see `reading-undefined-11`_), and decoding fails with
+   ``InvalidValue`` for any other bits. A 1-bit signed integer is
+   refused unless ``--resolve-open signed-one-bit:twos`` or
+   ``arithmetic`` is given (see `reading-undefined-21`_).
 
    An integer of more than 64 bits, and at most 128 (see
    `Limitations`_), is a field of the type the field types table gives: a
@@ -2617,7 +2686,9 @@ Integer encoding
    ``OutOfRange`` if the encoding can't hold it. A double holds 53 bits
    exactly, so values past 2\ :sup:`53` lose their low bits: the demo's
    ``WideReal`` has a float, a calibrated integer, a time and a packed BCD
-   float of 72 to 96 bits.
+   float of 72 to 96 bits. A calibrated integer type of more than 64 bits
+   is refused unless ``--resolve-open wide-calibration:double`` is given,
+   which calibrates it in doubles too (see `reading-undefined-22`_).
 
    An integer of more than 64 bits may be an operand of a
    ``MathOperationCalibrator`` or an input of an algorithm, which take it
@@ -2693,14 +2764,27 @@ Bit and byte order
 
    Neither says how a value of more than a byte that isn't whole bytes is
    laid out in any other order than big endian and most significant bit
-   first, and Yamcs's layout for such little-endian values (that of C bit
-   fields on a little-endian machine) moves them off the bits their
-   location gives, so tcs-xtce refuses them: a 12-bit
+   first (`undefined 3`_), so by default tcs-xtce refuses one: a 12-bit
    ``leastSignificantByteFirst`` value, or a 13-bit
-   ``leastSignificantBitFirst`` one, is unsupported. A value of a byte or
-   less is one group, so its byte order changes nothing; a 3-bit
-   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields of either
-   bit order may share an octet, since both number its bits the same way.
+   ``leastSignificantBitFirst`` one, is unsupported. ``--resolve-open
+   lsb-partial`` reads a ``leastSignificantBitFirst`` one, in either byte
+   order: ``whole-value`` sends the value's bits least significant first,
+   as one string, and ``groups`` splits the field into groups of 8 bits
+   from its start, the last shorter, each sent least significant bit
+   first, the first group being the most significant under
+   ``mostSignificantByteFirst`` and the least under
+   ``leastSignificantByteFirst``. Under ``leastSignificantByteFirst`` the
+   two readings lay a value out alike: a 12-bit value holding ``0x123`` is
+   ``C4 8`` either way, and ``48 C`` under ``groups`` and
+   ``mostSignificantByteFirst``. ``--resolve-open little-endian:spp``
+   reads a ``leastSignificantByteFirst`` one as space_packet_parser does.
+   Yamcs's layout for such little-endian values (that of C bit fields on
+   a little-endian machine) moves them off the bits their location gives;
+   ``--match-implementation little-endian:yamcs`` copies it. A value of a
+   byte or less is one group, so its byte order changes nothing; a 3-bit
+   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields
+   of either bit order may share an octet, since both number its bits the
+   same way.
 
    Yamcs (5.14) and space_packet_parser (6.2) ignore ``bitOrder``, so they
    read ``leastSignificantBitFirst`` fields of more than one bit
@@ -2711,7 +2795,8 @@ Bit and byte order
    ``leastSignificantBitFirst`` string or binary value is a group of 8
    bits per byte, first bit least significant, wherever it starts, and a
    string's size tag is an integer in that bit order (more than a byte and
-   not whole bytes, it is refused). The demo's ``LsbBytes`` starts
+   not whole bytes, it is read as ``--resolve-open lsb-partial`` says, and
+   refused by default). The demo's ``LsbBytes`` starts
    ``LsbName``, ``LsbBlob`` and the 4-bit size tag of ``LsbTagged`` 4 bits
    into a byte.
 
@@ -2871,7 +2956,10 @@ Strings
 
    A ``SizeRangeInCharacters`` is taken under ``--resolve-open
    size-range:characters`` only, as the least and most characters a
-   value may have (see `contradictory 8`_).
+   value may have (see `contradictory 8`_). A ``restrictionPattern`` is
+   taken under ``--resolve-open restriction-pattern:whole`` or
+   ``search`` only, as a regular expression the value must match (see
+   `reading-undefined-18`_).
 
 Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
@@ -4268,78 +4356,9 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Medium priority
-   * Locations from the container's end that XTCE leaves undefined
-     (`undefined 28`_): for an entry whose size only decoding it tells,
-     such as a terminated string, whose start can't be found from its
-     end; in an included container without a ``SizeInBits`` whose
-     entries' sizes vary, which has no end but its entries'; and in a
-     packet whose size varies, for an entry that ordinary entries
-     follow, as XTCE doesn't say where such a packet ends when it is
-     encoded. Each is refused by default and has a ``--resolve-open``
-     reading (``end-self-sized``, ``end-unsized-container``,
-     ``end-not-last``). Weak evidence: the BogusSAT documents locate
-     entries from the container's end.
-   * Locations from the next entry for an entry whose size only decoding
-     it tells (`undefined 55`_), refused by default, with the
-     ``--resolve-open`` reading ``next-self-sized:after-previous``.
-   * An absolute time as a ``MathOperation``'s operand (`undefined 56`_),
-     refused by default, with the ``--resolve-open`` reading
-     ``time-operand:type-epoch``.
+   None left.
 
 Low priority
-   * An ``xs:dateTime`` value for a time whose ``ReferenceTime`` is an
-     ``OffsetFrom``, whose seconds depend on the other time's value at
-     run time; XTCE doesn't say how the two combine (`undefined 15`_).
-   * A string type's ``restrictionPattern`` (`undefined 18`_), and in a
-     ``StringAlarmList``'s ``matchPattern``: backreferences, lookarounds
-     and other assertions, POSIX and Unicode classes, a class inside a
-     class, class operations, and flags other than ``(?i)`` at the
-     start; XTCE doesn't say which regular expressions these are.
-   * ``ErrorDetectCorrect`` in a data encoding, which XTCE deprecates
-     (`contradictory 14`_); give it in the container's
-     ``BinaryEncoding``.
-   * BCD and packed BCD that aren't whole bytes (`undefined 11`_).
-   * An ``IntegerDataEncoding`` of a 1-bit signed integer (`undefined
-     21`_), and a calibrated integer type wider than 64 bits, which the
-     run-time codec doesn't run either (`undefined 22`_).
-   * A ``FloatDataEncoding`` of a size tcs-xtce has no layout for in its
-     format, such as the 16-bit ``MILSTD_1750A`` that the schema calls a
-     vendor's variation (`contradictory 6`_). Weak evidence: a 16-bit
-     ``MILSTD_1750A`` in the BogusSAT and UnitTest documents.
-   * A data encoding the type's kind can't take, such as a number held
-     as text (`undefined 19`_), and a calibrator on a type that isn't
-     numeric.
-   * A value of more than a byte that isn't whole bytes, under a
-     ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
-     string size tag of that kind; and under ``--resolve-open
-     little-endian:spp``, which ignores ``bitOrder``, a little-endian
-     value of more than 64 bits or one whose ``bitOrder`` is
-     ``leastSignificantBitFirst``.
-   * Transformed binary data whose ``bitOrder`` is
-     ``leastSignificantBitFirst``, or that isn't whole bytes (`undefined
-     30`_), and a string held as binary data that isn't whole bytes.
-   * A type of any other kind without a data encoding, and a data
-     encoding on a type whose base type has none, which the Element
-     Description doesn't allow (Table 4-1); a time type without an
-     ``Encoding``; and a time held as text or bytes with units, a scale
-     or an offset.
-   * An array's ``StartingIndex`` from a ``DynamicValue``, and more than
-     one dimension from one.
-   * An aggregate member that is an array (see Aggregates), which the
-     schema accepts and ``MemberType``'s
-     documentation says is "not supported". Evidence: one Yamcs test
-     document.
-   * A size or count from a value that isn't an integer, from a value
-     with an ``IncludeCondition``, or from a checksum field; the same
-     for an aggregate member's size or count.
-   * Dynamic container matching: a ``ContainerRefEntry`` to an abstract
-     container that others derive from, which the Element Description
-     (4.3.4.8.5.2) says includes whichever derived container matches,
-     and elsewhere contradicts. Yamcs does it, starting from the root of
-     the included container's tree; matching as Yamcs does may be added
-     later, as a ``--resolve-open`` issue ``dynamic-match`` (see
-     `contradictory 22`_). No public document includes an abstract
-     container so.
    * A ``SizeInBits`` on a concrete container that others derive from,
      which would size their packets too; a container ``SizeInBits``
      with entries whose size or position varies, or after entries that
@@ -4679,10 +4698,22 @@ Bit layout
 
    ``byteOrder`` **for sizes that aren't whole bytes** (`undefined 3`_).
    tcs-xtce: a value of a byte or less has no byte order; a larger one
-   that isn't whole bytes must be big endian and most significant bit
-   first, and is refused otherwise, as nothing places its shorter group
-   (``--resolve-open little-endian:spp`` reads a little-endian one as
-   space_packet_parser does).
+   that isn't whole bytes is laid out big endian and most significant bit
+   first, and in any other order is refused by default, as nothing places
+   its shorter group. ``--resolve-open lsb-partial`` reads a least
+   significant bit first one, a string's size tag included, in either
+   byte order: ``whole-value`` as one string of bits, least significant
+   first, and ``groups`` as groups of 8 from the field's start, the last
+   shorter, each least significant bit first, ordered as ``byteOrder``
+   says (see Bit order under `Supported XTCE`_).
+   ``--resolve-open little-endian:spp`` reads a most significant bit
+   first, little-endian one as space_packet_parser does, of up to 128
+   bits; a least significant bit first one only with
+   ``--match-implementation bit-order:spp`` too, as space_packet_parser
+   ignores ``bitOrder``. Binary data of more than a byte that isn't whole
+   bytes, least significant bit first, is refused as unsupported, naming
+   the issue, whatever ``lsb-partial`` says: both its readings are of
+   integers, and binary data has no most significant bit to order by.
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
@@ -4697,9 +4728,11 @@ Bit layout
    bits are ``ABC`` is ``0A BC``. This agrees with the schema's rule for
    a binary ``initialValue``, whose "Extra bits are truncated from the
    MSB (leftmost)", and an ``initialValue`` is cut to the field's bits
-   so. Least significant bit first, a value of more than a byte must be
-   whole bytes (`undefined 3`_); a string held as binary data, and
-   transformed binary data (`undefined 30`_), must be whole bytes.
+   so. Least significant bit first, binary data of more than a byte must
+   be whole bytes (`undefined 3`_); transformed binary data must be whole
+   bytes (`undefined 30`_). A string held as binary data must be whole
+   bytes too, as nothing says how the bits of binary data that isn't map
+   to the bytes of its text; it has no ``--resolve-open`` reading.
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
@@ -4734,9 +4767,11 @@ Types and encodings
 
     **BCD** (`undefined 11`_). tcs-xtce: ``packedBCD`` has a digit in
     every 4 bits, two to a byte, and ``BCD`` one in the low 4 bits of
-    every byte, whose high 4 bits are zero. Both have a size in whole
-    bytes and are unsigned, and decoding fails with ``InvalidValue`` for
-    any other bits.
+    every byte, whose high 4 bits are zero. Both are unsigned, and
+    decoding fails with ``InvalidValue`` for any other bits. A size that
+    isn't whole bytes is rejected (``--resolve-open bcd-size:reject``);
+    ``bcd-size:nibbles`` takes a size of 4\ *n* bits, packed BCD as *n*
+    digits and BCD as a 4-bit digit first, then a digit in each byte.
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
@@ -4770,11 +4805,27 @@ Types and encodings
     reference. The epochs are ``TAI``, 1958-01-01T00:00:00 TAI, counting
     seconds of TAI; ``GPS``, 1980-01-06T00:00:00 UTC, counting seconds of
     GPS time; and ``J2000``, 2000-01-01T12:00:00 TT, counting seconds of
-    TT (see `XTCE extensions`_).
+    TT (see `XTCE extensions`_). An ``xs:dateTime`` value of a time whose
+    reference is an ``OffsetFrom`` is rejected (``--resolve-open
+    offset-from-value:reject``, its only resolution), as its seconds
+    depend on the other time's value at run time. A time held as bytes
+    that transform algorithms make into seconds, with units, a ``scale``
+    or an ``offset``, is refused by default (``--resolve-open
+    time-scale-order:reject``), as nothing says whether they apply to what
+    the algorithm gives; ``time-scale-order:after-transform`` takes the
+    algorithm's value in the units, then the ``scale`` and ``offset``, as
+    a calibrator comes before them, and refuses a ``scale`` of 0, which
+    can't be undone to encode. A time held as text, or as bytes with no
+    transform, with units, a ``scale`` or an ``offset``, is refused as
+    unsupported, naming this issue and `undefined 19`_, as it has no
+    number to scale.
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
-    tcs-xtce refuses it.
+    tcs-xtce refuses it as unsupported, naming the issue, as nothing says
+    whether the calibrated value or the raw one picks the label or the
+    truth, nor what a value that isn't a whole number picks. It has no
+    ``--resolve-open`` reading.
 17. .. _reading-undefined-17:
 
     **What a time written in a document means** (`undefined 17`_).
@@ -4790,12 +4841,42 @@ Types and encodings
 18. .. _reading-undefined-18:
 
     **The regular expressions of string types** (`undefined 18`_).
-    tcs-xtce refuses ``restrictionPattern``.
+    tcs-xtce rejects ``restrictionPattern`` by default (``--resolve-open
+    restriction-pattern:reject``). ``restriction-pattern:whole`` reads it
+    in the syntax of string alarms (see `reading-undefined-40`_), matching
+    the whole string, and ``restriction-pattern:search`` the same,
+    matching anywhere in it; under either, decoding and encoding refuse a
+    value that doesn't match with ``OutOfRange``, and an ``initialValue``
+    that doesn't is refused.
 19. .. _reading-undefined-19:
 
     **Numbers and times held as text** (`undefined 19`_). tcs-xtce
-    refuses a number held as text, keeps a time held as text as its text,
-    unconverted, and refuses such a time with units, a scale or an offset.
+    refuses an integer or float type held as text by default
+    (``--resolve-open number-text:reject``), keeps a time held as text as
+    its text, unconverted, and refuses such a time with units, a scale or
+    an offset. ``number-text:xsd`` reads an integer's text in the lexical
+    form of XML Schema 1.0's ``xs:integer``, and a float's in that of
+    ``xs:double``: decimal, ASCII, with no space around it, and an
+    optional ``+`` or ``-``; a double also as ``INF``, ``-INF`` or
+    ``NaN``, and with an optional decimal point and exponent
+    (``1.5``, ``-.5E1``, ``1e3``, ``7.``). Anything else, ``+INF``,
+    ``inf`` and ``0x10`` included, fails decoding with ``InvalidValue``;
+    an integer outside its type's ``sizeInBits`` and ``signed``, or text
+    too large for a double, fails with ``OutOfRange``. Encoding writes
+    the canonical form of XML Schema 1.0: an integer in decimal, with
+    ``-`` only for a negative one and no leading zeros (``-12``, ``7``,
+    ``0``); a double as a mantissa of one digit, a point and at least one
+    more digit, then ``E`` and the exponent (``1.5E0``, ``1.0E2``,
+    ``1.0E-1``, ``0.0E0``, ``-0.0E0``), with the fewest digits that read
+    back as the same double, or ``INF``, ``-INF`` or ``NaN``. The text is
+    sized and ended as any string of its encoding is; the text written is
+    never longer than 48 bytes, and the text read may be as long as the
+    encoding allows (leading zeros included). An integer type held as
+    text is 1 to 64 bits (see `Limitations`_); a float type held as text
+    keeps a double, whatever its ``sizeInBits``. Nothing says whether the
+    raw value of a number held as text is its text or its number, so a
+    comparison of its raw value (``useCalibratedValue="false"``) is
+    refused as unsupported.
 20. .. _reading-undefined-20:
 
     **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
@@ -4805,12 +4886,17 @@ Types and encodings
 
     **A 1-bit signed integer** (`undefined 21`_). tcs-xtce refuses it;
     ``--resolve-open signed-one-bit:twos`` takes a two's complement one
-    as 0 or -1.
+    as 0 or -1, and ``signed-one-bit:arithmetic`` takes each encoding's
+    arithmetic: two's complement as 0 or -1, and sign-magnitude and ones'
+    complement as 0 for either bit, encoding 0 as a 0 bit.
 22. .. _reading-undefined-22:
 
     **The precision of calibration** (`undefined 22`_). tcs-xtce
-    calibrates in 64-bit floating point, and refuses a calibrated integer
-    type wider than 64 bits. Nothing says how exact an elementary function
+    calibrates in 64-bit floating point, and rejects a calibrated integer
+    type wider than 64 bits (``--resolve-open wide-calibration:reject``);
+    ``wide-calibration:double`` calibrates one in 64-bit floating point
+    all the same, rounds the result as ``rounding`` says, and refuses a
+    value outside the type's range with ``OutOfRange``. Nothing says how exact an elementary function
     must be -- a power (``^``, ``y^x``, and a ``PolynomialCalibrator`` term
     of any exponent but 0 and 1), a logarithm (``ln``, ``log``, ``e^x``),
     a trigonometric or a hyperbolic function -- and libraries differ in
@@ -4890,7 +4976,56 @@ Types and encodings
     one whose count comes from a value that the packet's restriction
     criteria or argument assignments fix at a value other than its
     ``initialValue``, or that two packets sharing the array would fit
-    differently.
+    differently. Under ``--match-implementation member-reference:yamcs``,
+    an array member of a command's aggregate counted by an earlier member
+    of it is fitted to that member's value in the same aggregate.
+
+63. .. _reading-undefined-63:
+
+    **A CRC, checksum or XOR in a data encoding** (`undefined 63`_).
+    tcs-xtce refuses it as unsupported, as nothing says which bits it
+    covers or where its value is, and XTCE 1.3 deprecates the element
+    there; give it in the container's ``BinaryEncoding``. It has no
+    ``--resolve-open`` reading.
+
+65. .. _reading-undefined-65:
+
+    **A type with another kind's data encoding** (`undefined 65`_).
+    tcs-xtce refuses as unsupported, naming the issue, each pair of type
+    and data encoding that the schema allows and nothing says how the
+    value converts to and from: an integer type with a
+    ``FloatDataEncoding`` or a ``BinaryDataEncoding``; a float type with a
+    ``BinaryDataEncoding``; an enumeration with a ``FloatDataEncoding``, a
+    ``StringDataEncoding`` or a ``BinaryDataEncoding``; a boolean with a
+    ``FloatDataEncoding`` or a ``BinaryDataEncoding``; a string type with
+    an ``IntegerDataEncoding`` or a ``FloatDataEncoding``; and a binary
+    type with an ``IntegerDataEncoding``, a ``FloatDataEncoding`` or a
+    ``StringDataEncoding``. None has a ``--resolve-open`` reading. A
+    number held as text is `reading-undefined-19`_; a boolean held as
+    text, a float with an ``IntegerDataEncoding`` and a string held as
+    binary data are read as `Supported XTCE`_ says.
+
+71. .. _reading-undefined-71:
+
+    **A size or count from a value that isn't an integer**
+    (`undefined 71`_). tcs-xtce refuses it by default (``--resolve-open
+    size-value:reject``). ``size-value:whole`` takes a float's value, or an
+    enumeration's integer value, adjusted by the ``LinearAdjustment``, and
+    decoding and encoding fail with ``BadSize`` unless the result is a
+    whole number from 0 to the size's largest, as for an integer. A
+    float's largest size comes from its ``ValidRange``, if it has one. A
+    boolean, a time, a string or binary data can't give a size under
+    either. A calibrated integer gives its calibrated value, which must be
+    whole, under both.
+72. .. _reading-undefined-72:
+
+    **A size or count from a value with an** ``IncludeCondition``
+    (`undefined 72`_). tcs-xtce refuses it by default (``--resolve-open
+    size-absent:reject``). ``size-absent:runtime-error`` makes decoding and
+    encoding fail with ``Missing``, naming the value, when the value is
+    absent; when it is there, it gives the size as any value does. A
+    ``DiscreteLookupList`` whose criteria compare such a value is refused
+    under both (see `Limitations`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -4949,7 +5084,11 @@ Containers and streams
 
     **Transforms on data that isn't whole bytes** (`undefined 30`_).
     tcs-xtce refuses a transform in a container whose ``SizeInBits`` isn't
-    whole bytes, or on data that may not start on a byte boundary.
+    whole bytes, or on data that may not start on a byte boundary; and
+    transformed binary data that isn't whole bytes, or whose ``bitOrder``
+    is ``leastSignificantBitFirst``, as nothing says whether the algorithm
+    takes each byte as sent or with its bits reversed. None of these has
+    a ``--resolve-open`` reading.
 31. .. _reading-undefined-31:
 
     **Checksums repeated, compared or assigned** (`undefined 31`_).
@@ -5157,8 +5296,11 @@ Alarms, algorithms and names
 40. .. _reading-undefined-40:
 
     **The regular expressions of string alarms** (`undefined 40`_).
-    tcs-xtce: Python's syntax, without backreferences or lookarounds,
-    matching the whole string.
+    tcs-xtce: Python's syntax, matching the whole string, without
+    backreferences, lookarounds and other assertions, POSIX and Unicode
+    classes, a class inside a class, class operations, and flags other
+    than ``(?i)`` at the start, which are rejected, naming what was found
+    (``--resolve-open alarm-pattern:reject``, its only resolution).
 41. .. _reading-undefined-41:
 
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
@@ -5272,9 +5414,12 @@ Types and encodings
    the value is first made: every initial value is set then, so the
    other value has its own ``initialValue`` (a parameter's or
    argument's, else its type's), through the ``DynamicValue``'s
-   ``LinearAdjustment``; or, for a member whose size an earlier member
-   gives, that member's value in the same aggregate. The value keeps its
-   last bytes, its "extra bits ... truncated from the MSB (leftmost)";
+   ``LinearAdjustment``. A member's size never comes from another member
+   of its aggregate, as XTCE's reference names a parameter or argument;
+   only an array's count may, under ``--match-implementation
+   member-reference:yamcs``, as `reading-undefined-62`_ says. The value
+   keeps its last bytes, its "extra bits ... truncated from the MSB
+   (leftmost)";
    one shorter is refused or padded as `reading-incomplete-2`_ says.
    Where encoding computes the other value from the data's length (see
    "Sizes and counts from other fields" under `Supported XTCE`_), the
@@ -5305,6 +5450,13 @@ Types and encodings
    ``--resolve-open initial-binary-short:pad`` pads it with zeros at the
    front, as a number is padded and as tcs-xtce did before, so that
    ``0A`` in a 16-bit field is ``00 0A``.
+3. .. _reading-incomplete-3:
+
+   **A value of a type without a data encoding in a packet**
+   (`incomplete 3`_). tcs-xtce takes such a type where no packet lays
+   it out, as for a local or derived value, and refuses as unsupported,
+   naming the issue, a container or command that lays one out: give the
+   type a data encoding. It has no ``--resolve-open`` reading.
 
 Ambiguous
 ---------
@@ -5516,14 +5668,22 @@ Types and encodings
 
 6. .. _reading-contradictory-6:
 
-   **Float formats and sizes** (`contradictory 6`_). tcs-xtce:
+   **Float formats and sizes** (`contradictory 6`_). tcs-xtce lays out
    ``IEEE754_1985`` and ``IEEE754`` alike of 16, 32, 64, 80 (x87's) or 128
    bits, ``MILSTD_1750A`` of 32 or 48, ``DEC`` of 32 (F_floating) or 64
    (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40, all
-   sizes the Element Description lists for every format (4.3.2.2.5.7.1);
-   a format with another of those sizes is refused as unsupported, not as
-   an issue, since the sources disagree on which sizes each format has.
-   The Element Description's ancillary data changes nothing.
+   sizes the Element Description lists for every format (4.3.2.2.5.7.1).
+   A format with another of those sizes, such as a 16-bit
+   ``MILSTD_1750A``, a 48-bit ``DEC``, a 64-bit ``TI`` or a 40-bit
+   ``IEEE754``, has no layout in any of XTCE's documents, and is refused
+   as unsupported, naming the issue, whatever the options. Of the sizes
+   it lays out, by default (``--resolve-open float-size:reject``) it
+   refuses those the 1.3 schema's annotations on
+   ``FloatEncodingSizeInBitsType`` say are "only valid" for other
+   formats: a 16-bit ``IEEE754_1985`` (the default encoding) or ``TI``,
+   an 80-bit ``IEEE754`` and a 128-bit ``IBM``; ``float-size:green-book``
+   takes them as the Element Description lists them. The Element
+   Description's ancillary data changes nothing.
 7. .. _reading-contradictory-7:
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
@@ -5569,8 +5729,10 @@ Types and encodings
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
-    tcs-xtce refuses a time type without an ``Encoding``, and supports
-    all four encodings.
+    tcs-xtce takes a time type without an ``Encoding`` where no packet
+    lays it out, as for a local value, and refuses as an issue a packet
+    that lays one out, as a time telemetered needs one; it supports all
+    four encodings.
 13. .. _reading-contradictory-13:
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
@@ -5578,7 +5740,10 @@ Types and encodings
 14. .. _reading-contradictory-14:
 
     ``ErrorDetectCorrect`` **in a data encoding** (`contradictory 14`_).
-    tcs-xtce refuses it; give it in the container's ``BinaryEncoding``.
+    tcs-xtce refuses a ``Parity`` there as unsupported, as the documents
+    place its bits differently, and XTCE 1.3 deprecates the element
+    there; give it in the container's ``BinaryEncoding``. A CRC,
+    checksum or XOR there is refused too (see `reading-undefined-63`_).
 
 36. .. _reading-contradictory-36:
 
@@ -5669,13 +5834,26 @@ Types and encodings
 
     **A parameter without a** ``dataSource`` (`contradictory 56`_). No reading
     needed: tcs-xtce ignores ``dataSource`` (see `Not implemented`_), and a
-    parameter in a packet must have an encoding, whatever its data source.
+    parameter in a packet must have an encoding, whatever its data source
+    (`incomplete 3`_).
 57. .. _reading-contradictory-57:
 
     **Which way a command's calibrator runs** (`contradictory 57`_). tcs-xtce
     follows the schema: a calibrator maps the raw value to the engineering
     value, for arguments too, and encoding inverts it (see Calibrators under
     `Supported XTCE`_).
+
+77. .. _reading-contradictory-77:
+
+    **An aggregate member that is an array** (`contradictory 77`_).
+    tcs-xtce follows the schema's annotation, and refuses such a member as
+    unsupported, naming the issue. ``--match-implementation
+    aggregate-array:yamcs`` lays it out as Yamcs does, and as the Element
+    Description allows: packed, with no alignment or padding, as any
+    member (`ambiguous 4`_). Its size may come from a parameter or
+    argument decoded before the aggregate, as any member's may; from
+    another member of the same aggregate, or of one around it, only with
+    ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5721,9 +5899,14 @@ Containers and streams
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
-    (`contradictory 22`_). tcs-xtce doesn't do this dynamic matching, and
-    refuses a container that includes an abstract container others derive
-    from (see `Not implemented`_).
+    (`contradictory 22`_). tcs-xtce refuses a container that includes an
+    abstract container others derive from (``--resolve-open
+    dynamic-match:reject``, its only resolution), as the Element
+    Description gives two answers to what it includes. Yamcs includes the
+    first derived container that matches, starting from the root of the
+    included container's tree; that may be added later, as a
+    ``dynamic-match`` resolution. No public document includes an abstract
+    container so.
 
 43. .. _reading-contradictory-43:
 
@@ -6034,13 +6217,18 @@ Alarms, algorithms and names
 .. _undefined 60: xtce-issues.html#undefined-60
 .. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 62: xtce-issues.html#undefined-62
+.. _undefined 63: xtce-issues.html#undefined-63
 .. _undefined 64: xtce-issues.html#undefined-64
+.. _undefined 65: xtce-issues.html#undefined-65
 .. _undefined 66: xtce-issues.html#undefined-66
 .. _undefined 68: xtce-issues.html#undefined-68
 .. _undefined 69: xtce-issues.html#undefined-69
 .. _undefined 70: xtce-issues.html#undefined-70
+.. _undefined 71: xtce-issues.html#undefined-71
+.. _undefined 72: xtce-issues.html#undefined-72
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
+.. _incomplete 3: xtce-issues.html#incomplete-3
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -6147,6 +6335,7 @@ Alarms, algorithms and names
 .. _contradictory 74: xtce-issues.html#contradictory-74
 .. _contradictory 75: xtce-issues.html#contradictory-75
 .. _contradictory 76: xtce-issues.html#contradictory-76
+.. _contradictory 77: xtce-issues.html#contradictory-77
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -6243,12 +6432,13 @@ The issues, each with its resolutions, the default first:
      - ``spp``
      - It is read as space_packet_parser reads it: its own bits, at its
        location, as a big-endian bit string, then its bytes, padded to
-       whole bytes, reversed. A 13-bit field holding ``0 0001 0010 0011``
-       is ``0x2301``, so a value may need more bits than the field;
-       encoding fails with ``OutOfRange`` for a value no bits read as.
-       Values of at most 64 bits, and most significant bit first only:
-       space_packet_parser ignores ``bitOrder``, which XTCE defines, so a
-       ``leastSignificantBitFirst`` one is refused.
+       whole bytes at the most significant end, reversed. A 13-bit field
+       holding ``0 0001 0010 0011`` is ``0x2301``, so a value may need more
+       bits than the field; encoding fails with ``OutOfRange`` for a value
+       no bits read as. Values of up to 128 bits. space_packet_parser
+       ignores ``bitOrder``, which XTCE defines, so a
+       ``leastSignificantBitFirst`` one is refused unless
+       ``--match-implementation bit-order:spp`` is given too.
    * - ``byte-order-mark``
      - ``xtce``
      - ``UTF-16`` and ``UTF-32`` are written in ``byteOrder``'s order,
@@ -6723,6 +6913,12 @@ The issues, each with its resolutions, the default first:
      - A 1-bit two's complement integer holds 0 or -1, as wider ones' sign
        bit would give; 1-bit sign-magnitude and ones' complement integers
        are still refused, as each would hold only 0.
+   * -
+     - ``arithmetic``
+     - Each encoding's own arithmetic: two's complement holds 0 or -1, as
+       under ``twos``; sign-magnitude and ones' complement read either bit
+       as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
+       with ``OutOfRange``.
    * - ``alarm-disabled``
      - ``chosen``
      - A disabled context alarm disables the parameter's alarm when its
@@ -6959,6 +7155,134 @@ The issues, each with its resolutions, the default first:
      - A reference whose path uses a SpaceSystem's alias as a step is
        rejected, as XTCE doesn't say whether a step may be one
        (`undefined 70`_).
+   * - ``offset-from-value``
+     - ``reject``
+     - An ``xs:dateTime`` value, such as an ``initialValue``, of a time
+       whose ``ReferenceTime`` is an ``OffsetFrom`` is refused as
+       unsupported, as XTCE doesn't say how it combines with the other
+       time's value, known only at run time (`undefined 15`_). It is the
+       only resolution for now.
+   * - ``restriction-pattern``
+     - ``reject``
+     - A string type's ``restrictionPattern`` is refused as unsupported,
+       so that ``--skip-unsupported`` skips the packets that use it, as
+       XTCE gives it no syntax and doesn't say whether it matches the
+       whole string (`undefined 18`_).
+   * -
+     - ``whole``
+     - It is a regular expression of the syntax string alarms' are read
+       with (see `reading-undefined-40`_), and must match the whole
+       string: decoding and encoding refuse a value that doesn't with
+       ``OutOfRange``, and an ``initialValue`` that doesn't is refused.
+   * -
+     - ``search``
+     - The same, but a match anywhere in the string is enough, as with
+       Python's ``re.search``: ``^`` anchors it at the start, and ``$`` at
+       the end or before a newline that ends the string.
+   * - ``alarm-pattern``
+     - ``reject``
+     - A string alarm's ``matchPattern`` that uses what the syntax read
+       for it doesn't have -- backreferences, lookarounds and other
+       assertions, POSIX and Unicode classes, a class inside a class,
+       class operations, and flags other than ``(?i)`` at the start -- is
+       refused as unsupported, naming what was found, as XTCE doesn't say
+       which regular expressions these are (`undefined 40`_). It is the
+       only resolution for now.
+   * - ``bcd-size``
+     - ``reject``
+     - BCD and packed BCD whose size isn't whole bytes are refused as
+       unsupported (`undefined 11`_).
+   * -
+     - ``nibbles``
+     - A size of 4\ *n* bits: packed BCD holds *n* digits, and BCD whole
+       bytes, a digit in each, after one 4-bit group, first (most
+       significant), holding a digit of its own. A size that isn't a
+       multiple of 4 is still refused.
+   * - ``wide-calibration``
+     - ``reject``
+     - A calibrated integer type wider than 64 bits is refused as
+       unsupported, as calibration is in 64-bit floating point, which
+       can't hold all its values (`undefined 22`_).
+   * -
+     - ``double``
+     - It is calibrated in 64-bit floating point all the same, and the
+       result rounded as ``rounding`` says; decoding and encoding refuse
+       a value outside the type's range with ``OutOfRange``.
+   * - ``float-size``
+     - ``reject``
+     - A ``FloatDataEncoding`` of a size the 1.3 schema says is only valid
+       for other formats -- a 16-bit ``IEEE754_1985`` or ``TI``, an 80-bit
+       ``IEEE754``, a 128-bit ``IBM`` -- is refused as unsupported, as the
+       Element Description lists every size for every format
+       (`contradictory 6`_).
+   * -
+     - ``green-book``
+     - Such a size is taken, as the Element Description lists it, and laid
+       out as tcs-xtce lays out its format at that size.
+   * - ``number-text``
+     - ``reject``
+     - An integer or float type with a ``StringDataEncoding`` is refused
+       as unsupported, as XTCE doesn't say what form its text takes
+       (`undefined 19`_).
+   * -
+     - ``xsd``
+     - Its text is in the lexical form of XML Schema 1.0's ``xs:integer``
+       or ``xs:double``, read exactly, and written in their canonical form
+       (see `reading-undefined-19`_); text of any other form fails decoding
+       with ``InvalidValue``.
+   * - ``lsb-partial``
+     - ``reject``
+     - A ``leastSignificantBitFirst`` value of more than a byte that isn't
+       whole bytes, or a string's size tag of that kind, is refused as
+       unsupported, as XTCE doesn't say how it is laid out (`undefined
+       3`_).
+   * -
+     - ``whole-value``
+     - The value's bits are sent least significant first, as one string,
+       whatever ``byteOrder`` says.
+   * -
+     - ``groups``
+     - The field is split into groups of 8 bits from its start, the last
+       shorter, each sent least significant bit first; under
+       ``mostSignificantByteFirst`` the first group is the most
+       significant, and under ``leastSignificantByteFirst`` the least,
+       which lays a value out as ``whole-value`` does.
+   * - ``time-scale-order``
+     - ``reject``
+     - A time held as bytes that transform algorithms make into seconds,
+       with units, a ``scale`` or an ``offset``, is refused as
+       unsupported, as XTCE doesn't say whether they apply to what the
+       algorithm gives (`undefined 15`_).
+   * -
+     - ``after-transform``
+     - The algorithm's value is taken in the units, then multiplied by
+       the ``scale`` and the ``offset`` added; a ``scale`` of 0 is
+       refused.
+   * - ``size-value``
+     - ``reject``
+     - A size, count or index from a float or an enumeration is refused
+       as unsupported, as XTCE doesn't say what a size that isn't a whole
+       number is (`undefined 71`_).
+   * -
+     - ``whole``
+     - The float's value, or the enumeration's integer value, adjusted,
+       gives the size; decoding and encoding fail with ``BadSize`` unless
+       it is a whole number from 0 to the size's largest.
+   * - ``size-absent``
+     - ``reject``
+     - A size, count or index from a value with an ``IncludeCondition`` is
+       refused as unsupported, as XTCE doesn't say what it is when the
+       value is absent (`undefined 72`_).
+   * -
+     - ``runtime-error``
+     - Decoding and encoding fail with ``Missing`` when the value is
+       absent.
+   * - ``dynamic-match``
+     - ``reject``
+     - A ``ContainerRefEntry`` to an abstract container that others derive
+       from is refused as unsupported, as XTCE's documents disagree on
+       what it includes (`contradictory 22`_). It is the only resolution
+       for now.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
@@ -6997,8 +7321,11 @@ departure given two implementations that depart differently.
        1.3.
    * - ``bit-order``
      - ``yamcs``, ``spp``
-     - Ignores ``bitOrder``: every value is read most significant bit
-       first. Both implementations do the same.
+     - Ignores ``bitOrder``, as both implementations do: a value is read
+       as though it were most significant bit first. Yamcs reads a
+       little-endian value least significant bit first within each byte
+       all the same (its ``BitBuffer.getBitsLE``), as a C bit field on a
+       little-endian machine, which ``little-endian:yamcs`` copies.
    * - ``little-endian``
      - ``yamcs``
      - Lays out a ``leastSignificantByteFirst`` value as a C bit field on
@@ -7033,6 +7360,31 @@ departure given two implementations that depart differently.
        its name alone, with no type, so its values aren't checked.
        Without it, the reference is unresolved, as XTCE defines only the
        documents' parameters.
+   * - ``aggregate-array``
+     - ``yamcs``
+     - Lays out an aggregate's member of an array type, packed, with no
+       alignment or padding, as Yamcs does. Without it, such a member is
+       refused as unsupported, as ``MemberType``'s documentation says it
+       is "not supported" (`contradictory 77`_).
+   * - ``member-reference``
+     - ``yamcs``
+     - In a command, an ``ArgumentInstanceRef`` that gives the count of an
+       array in an aggregate, naming a member of an aggregate around the
+       array, is read as that member of each value of the aggregate, as
+       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, as only an
+       array member has such a count): the aggregates are searched
+       innermost first, and a member found is used even if an argument
+       has the same name. A member given must match its array's length;
+       one left out (``None``, or its ``has_`` flag false in C) is filled
+       in from it, as Yamcs does. A count from the member's raw value
+       (``useCalibratedValue="false"``), or of an array of more than one
+       dimension, is refused, as Yamcs refuses it; so is one from a member
+       after the array, which decoding can't know before it reads the
+       array, though Yamcs, which only encodes, reads it (see
+       `Limitations`_). In telemetry a reference is never a member, as in
+       Yamcs. Without it, the reference names an argument, as XTCE says,
+       and one naming a member but no argument of the command is refused,
+       naming this option.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

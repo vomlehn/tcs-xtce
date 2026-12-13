@@ -1150,15 +1150,25 @@ gets a named struct, so values can be built and compared as a unit.
 ``Mission.aggregates`` lists them inner first, which is the order C
 needs to declare them in.
 
-A member can take its size or count from an earlier member of the same
-aggregate. XTCE has no clear way to say this: references name parameters
-and arguments. Yamcs reads a reference to a member's name as that member
-of the same value, and its test documents depend on it, so the parser
-does the same. Inside an aggregate type, a ``DynamicValue`` whose
-reference, as written, is the name of an earlier member binds to that
-member, even if a parameter or argument has the same name. Any other
-reference from inside an aggregate is still unsupported, since one type
-can be used in packets where the referenced value is not decoded first.
+A member's size or count comes from a parameter or argument, as XTCE's
+references name them, bound where the aggregate is used. Yamcs reads a
+command's reference to a member's name as that member of the same value,
+or of an aggregate around it, for an array's count, and its test
+document ``array-in-array-arg.xml`` depends on it; with
+``--match-implementation member-reference:yamcs`` the parser does the
+same: in a command's aggregate, an array's ``DynamicValue`` whose
+``ArgumentInstanceRef``, as written, is the name of a member before the
+member holding the array binds to that member (``Compiler::member_refs``
+and ``member_count``), even if an argument has the same name. Types are
+compiled once, so each aggregate binds the counts still unbound in its
+members' types, inner aggregates first; ``DynSize::up`` counts the
+aggregates between the array and the member's, and the emitters and the
+run-time codec pass each aggregate's members out to those inside it. A
+plain-integer member counting an array of its own aggregate gets
+``Member::fill`` and is optional: encoding fills it in from the array's
+length when it is left out. Without the departure, such a count is
+marked with ``DynSize::names_member``, so that binding names the option
+when the command has no argument of that name.
 
 A member's calibrator that uses other values is bound per packet, as a
 parameter's is, so a packet that uses the aggregate gets a copy of its

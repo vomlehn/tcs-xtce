@@ -16,7 +16,49 @@
      many bytes, with Tail after it. SetCallSign sends a string of 2 to 4
      characters, which the resolution size-range:characters (also in the
      Makefile) reads its SizeRangeInCharacters as: up to 16 bytes of
-     UTF-8, as a character may be up to 4. -->
+     UTF-8, as a character may be up to 4. SetTag sends a tag of two
+     capital letters and a digit, which the resolution
+     restriction-pattern:whole (also in the Makefile) reads its
+     restrictionPattern as, matching the whole string. SetBits sends three
+     1-bit signed integers, two's complement, sign-magnitude and ones'
+     complement, which the resolution signed-one-bit:arithmetic (also in
+     the Makefile) reads by each encoding's arithmetic: 0 or -1, and 0 for
+     either bit of the other two. SetDigits sends 12-bit BCD and packed
+     BCD, which the resolution bcd-size:nibbles (also in the Makefile)
+     reads as a 4-bit digit then a byte, and three 4-bit digits. SetScaled
+     sends a 128-bit integer calibrated from 96 bits, which the resolution
+     wide-calibration:double (also in the Makefile) calibrates in doubles.
+     SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
+     schema gives only other formats, which the resolution
+     float-size:green-book (also in the Makefile) takes as the Green Book
+     lists them. SetText sends a 16-bit signed integer and a float held as
+     text, which the resolution number-text:xsd (also in the Makefile)
+     reads in the lexical forms of xs:integer and xs:double. SetLsb sends
+     a 12-bit integer and a string with a 12-bit size tag, least
+     significant bit first, which the resolution lsb-partial:groups (also
+     in the Makefile) lays out as a group of 8 bits, the most significant,
+     then one of 4. SetSpp sends a 70-bit little-endian integer, which the
+     resolution little-endian:spp (also in the Makefile) lays out as
+     space_packet_parser reads it. SetTime sends a time held as one byte,
+     which algorithms Untick and Tick transform, then scaled by 2 and
+     offset by 10 minutes, as the resolution time-scale-order:after-transform
+     (also in the Makefile) orders them. SetDims sends arrays whose
+     StartingIndex, or more than one of whose dimensions, other arguments
+     give. SetSized sends binary data whose size a float gives, which the
+     resolution size-value:whole (also in the Makefile) takes when it is a
+     whole number. SetOptional sends binary data whose size an argument
+     with an IncludeCondition gives, which the resolution
+     size-absent:runtime-error (also in the Makefile) makes an error when
+     the argument is absent. SetBatches sends Yamcs's test command
+     array-in-array-arg.xml: arrays of an aggregate whose member is an
+     array counted by the member before it, which the departures
+     aggregate-array:yamcs and member-reference:yamcs (also in the
+     Makefile) lay out and bind as Yamcs does; the member giving a count
+     may be left out, to be filled in from the array's length. SetGroup
+     sends an aggregate whose member is an aggregate holding an array
+     counted by a member of the outer aggregate, which Yamcs finds by
+     searching the aggregates that enclose the array, innermost first.
+     -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -84,6 +126,241 @@
         </StringDataEncoding>
         <SizeRangeInCharacters minInclusive="2" maxInclusive="4"/>
       </StringArgumentType>
+      <IntegerArgumentType name="Twos1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="twosComplement"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="SignMag1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="signMagnitude"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="OnesComp1" signed="true">
+        <IntegerDataEncoding sizeInBits="1" encoding="onesComplement"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="U5" signed="false">
+        <IntegerDataEncoding sizeInBits="5"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Bcd12" signed="false">
+        <IntegerDataEncoding sizeInBits="12" encoding="BCD"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Packed12" signed="false">
+        <IntegerDataEncoding sizeInBits="12" encoding="packedBCD"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Scaled" sizeInBits="128" signed="false">
+        <IntegerDataEncoding sizeInBits="96">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1099511627776" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerArgumentType>
+      <StringArgumentType name="TagType" restrictionPattern="[A-Z]{2}\d">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="96">
+            <LeadingSize sizeInBitsOfSizeTag="32"/>
+          </Variable>
+        </StringDataEncoding>
+      </StringArgumentType>
+      <FloatArgumentType name="Ibm128" sizeInBits="128">
+        <FloatDataEncoding encoding="IBM" sizeInBits="128"/>
+      </FloatArgumentType>
+      <FloatArgumentType name="Ti16">
+        <FloatDataEncoding encoding="TI" sizeInBits="16"/>
+      </FloatArgumentType>
+      <IntegerArgumentType name="IntText" sizeInBits="16" signed="true">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="64">
+            <LeadingSize sizeInBitsOfSizeTag="8"/>
+          </Variable>
+        </StringDataEncoding>
+      </IntegerArgumentType>
+      <FloatArgumentType name="FloatText">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="256">
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </FloatArgumentType>
+      <IntegerArgumentType name="Lsb12" signed="false">
+        <IntegerDataEncoding sizeInBits="12"
+            bitOrder="leastSignificantBitFirst"/>
+      </IntegerArgumentType>
+      <StringArgumentType name="LsbTagged">
+        <StringDataEncoding encoding="UTF-8"
+            bitOrder="leastSignificantBitFirst">
+          <Variable maxSizeInBits="76">
+            <LeadingSize sizeInBitsOfSizeTag="12"/>
+          </Variable>
+        </StringDataEncoding>
+      </StringArgumentType>
+      <IntegerArgumentType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="U2" signed="false">
+        <IntegerDataEncoding sizeInBits="2"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Spp70" sizeInBits="128" signed="false">
+        <IntegerDataEncoding sizeInBits="70"
+            byteOrder="leastSignificantByteFirst"/>
+      </IntegerArgumentType>
+      <AbsoluteTimeArgumentType name="Ticks">
+        <Encoding units="minutes" scale="2" offset="10">
+          <BinaryDataEncoding>
+            <SizeInBits>
+              <FixedValue>8</FixedValue>
+            </SizeInBits>
+            <FromBinaryTransformAlgorithm name="Untick"/>
+            <ToBinaryTransformAlgorithm name="Tick"/>
+          </BinaryDataEncoding>
+        </Encoding>
+      </AbsoluteTimeArgumentType>
+      <ArrayArgumentType name="FromS" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="S"/>
+              </DynamicValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>3</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <ArrayArgumentType name="ByNM" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="N"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="M"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <ArrayArgumentType name="SToE" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="S"/>
+              </DynamicValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="E"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <FloatArgumentType name="Size32">
+        <FloatDataEncoding sizeInBits="32"/>
+        <ValidRangeSet>
+          <ValidRange minInclusive="0" maxInclusive="4"/>
+        </ValidRangeSet>
+      </FloatArgumentType>
+      <BinaryArgumentType name="FloatSized">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Size"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <BinaryArgumentType name="MaybeSized">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Len"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <IntegerArgumentType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerArgumentType>
+      <ArrayArgumentType name="Words" arrayTypeRef="U16">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="Used"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <AggregateArgumentType name="BatchType">
+        <MemberList>
+          <Member name="Used" typeRef="Count"/>
+          <Member name="Words" typeRef="Words"/>
+        </MemberList>
+      </AggregateArgumentType>
+      <ArrayArgumentType name="BatchesType" arrayTypeRef="BatchType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="Batches"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <ArrayArgumentType name="Cells" arrayTypeRef="U16">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="Width"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <AggregateArgumentType name="RowType">
+        <MemberList>
+          <Member name="Tag" typeRef="Count"/>
+          <Member name="Cells" typeRef="Cells"/>
+        </MemberList>
+      </AggregateArgumentType>
+      <AggregateArgumentType name="GroupType">
+        <MemberList>
+          <Member name="Width" typeRef="Count"/>
+          <Member name="Row" typeRef="RowType"/>
+        </MemberList>
+      </AggregateArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -280,6 +557,192 @@
         <CommandContainer name="SetCallSignContainer">
           <EntryList>
             <ArgumentRefEntry argumentRef="CallSign"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetBits">
+        <ArgumentList>
+          <Argument name="Twos" argumentTypeRef="Twos1"/>
+          <Argument name="SignMag" argumentTypeRef="SignMag1"/>
+          <Argument name="OnesComp" argumentTypeRef="OnesComp1"/>
+          <Argument name="Spare" argumentTypeRef="U5"/>
+        </ArgumentList>
+        <CommandContainer name="SetBitsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Twos"/>
+            <ArgumentRefEntry argumentRef="SignMag"/>
+            <ArgumentRefEntry argumentRef="OnesComp"/>
+            <ArgumentRefEntry argumentRef="Spare"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetDigits">
+        <ArgumentList>
+          <Argument name="Unpacked" argumentTypeRef="Bcd12"/>
+          <Argument name="Packed" argumentTypeRef="Packed12"/>
+        </ArgumentList>
+        <CommandContainer name="SetDigitsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Unpacked"/>
+            <ArgumentRefEntry argumentRef="Packed"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetScaled">
+        <ArgumentList>
+          <Argument name="Value" argumentTypeRef="Scaled"/>
+        </ArgumentList>
+        <CommandContainer name="SetScaledContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Value"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetTag">
+        <ArgumentList>
+          <Argument name="Tag" argumentTypeRef="TagType"/>
+        </ArgumentList>
+        <CommandContainer name="SetTagContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Tag"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetFloats">
+        <ArgumentList>
+          <Argument name="Ibm" argumentTypeRef="Ibm128"/>
+          <Argument name="Ti" argumentTypeRef="Ti16"/>
+        </ArgumentList>
+        <CommandContainer name="SetFloatsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Ibm"/>
+            <ArgumentRefEntry argumentRef="Ti"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetText">
+        <ArgumentList>
+          <Argument name="Count" argumentTypeRef="IntText"/>
+          <Argument name="Gain" argumentTypeRef="FloatText"/>
+        </ArgumentList>
+        <CommandContainer name="SetTextContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Count"/>
+            <ArgumentRefEntry argumentRef="Gain"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetLsb">
+        <ArgumentList>
+          <Argument name="Level" argumentTypeRef="Lsb12"/>
+          <Argument name="Pad" argumentTypeRef="U4"/>
+          <Argument name="Name" argumentTypeRef="LsbTagged"/>
+          <Argument name="Pad2" argumentTypeRef="U4"/>
+        </ArgumentList>
+        <CommandContainer name="SetLsbContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Level"/>
+            <ArgumentRefEntry argumentRef="Pad"/>
+            <ArgumentRefEntry argumentRef="Name"/>
+            <ArgumentRefEntry argumentRef="Pad2"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetSpp">
+        <ArgumentList>
+          <Argument name="Wide" argumentTypeRef="Spp70"/>
+          <Argument name="Spare" argumentTypeRef="U2"/>
+        </ArgumentList>
+        <CommandContainer name="SetSppContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Wide"/>
+            <ArgumentRefEntry argumentRef="Spare"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetTime">
+        <ArgumentList>
+          <Argument name="When" argumentTypeRef="Ticks"/>
+        </ArgumentList>
+        <CommandContainer name="SetTimeContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="When"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetDims">
+        <ArgumentList>
+          <Argument name="S" argumentTypeRef="Count"/>
+          <Argument name="E" argumentTypeRef="Count"/>
+          <Argument name="N" argumentTypeRef="Count"/>
+          <Argument name="M" argumentTypeRef="Count"/>
+          <Argument name="A1" argumentTypeRef="FromS"/>
+          <Argument name="A2" argumentTypeRef="ByNM"/>
+          <Argument name="A3" argumentTypeRef="SToE"/>
+        </ArgumentList>
+        <CommandContainer name="SetDimsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="S"/>
+            <ArgumentRefEntry argumentRef="E"/>
+            <ArgumentRefEntry argumentRef="N"/>
+            <ArgumentRefEntry argumentRef="M"/>
+            <ArgumentRefEntry argumentRef="A1"/>
+            <ArgumentRefEntry argumentRef="A2"/>
+            <ArgumentRefEntry argumentRef="A3"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetSized">
+        <ArgumentList>
+          <Argument name="Size" argumentTypeRef="Size32"/>
+          <Argument name="Data" argumentTypeRef="FloatSized"/>
+        </ArgumentList>
+        <CommandContainer name="SetSizedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Size"/>
+            <ArgumentRefEntry argumentRef="Data"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetOptional">
+        <ArgumentList>
+          <Argument name="Has" argumentTypeRef="U8"/>
+          <Argument name="Len" argumentTypeRef="Count"/>
+          <Argument name="Data" argumentTypeRef="MaybeSized"/>
+        </ArgumentList>
+        <CommandContainer name="SetOptionalContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Has"/>
+            <ArgumentRefEntry argumentRef="Len">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Has"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+            <ArgumentRefEntry argumentRef="Data"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetBatches">
+        <ArgumentList>
+          <Argument name="Batches" argumentTypeRef="U16"/>
+          <Argument name="Batch" argumentTypeRef="BatchesType"/>
+        </ArgumentList>
+        <CommandContainer name="SetBatchesContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Batches"/>
+            <ArgumentRefEntry argumentRef="Batch"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetGroup">
+        <ArgumentList>
+          <Argument name="Group" argumentTypeRef="GroupType"/>
+        </ArgumentList>
+        <CommandContainer name="SetGroupContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Group"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

@@ -14,7 +14,8 @@ use crate::buffer::Buffer;
 use crate::flat::swap_bytes;
 use crate::packet::{
     checksum, group_shift, mask, position, segment_bits, swap_bytes_padded,
-    BinaryToFn, ByteOrder, Checksum, PacketError, Result, TimeToFn,
+    swap_bytes_padded_wide, BinaryToFn, ByteOrder, Checksum, PacketError,
+    Result, TimeToFn, MAX_INT_BITS,
 };
 
 /// The field a writer names when its buffer can't hold what it writes.
@@ -384,6 +385,37 @@ impl<S: Sink> Writer<S> {
         self.put(bits, s)
     }
 
+    /// Writes a little-endian field of up to 128 bits, tcs-xtce's limit,
+    /// as space_packet_parser would read it, as [`BitWriter::le_spp`]
+    /// writes one of up to 64.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 128.
+    /// * `v`     - The value.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `OutOfRange` if no `bits` bits read as `v`, `BadSize` for more
+    /// than 128 bits, and `NoSpace` if the buffer can't hold it.
+    pub fn le_spp_wide(
+        &mut self,
+        bits: u32,
+        v: u128,
+        field: &'static str,
+    ) -> Result<()> {
+        if bits > MAX_INT_BITS {
+            return Err(PacketError::BadSize { field });
+        }
+        let n = bits.div_ceil(8);
+        let s = swap_bytes_padded_wide(v, bits);
+        if bits < 128 && ((n < 16 && v >> (8 * n) != 0) || s >> bits != 0) {
+            return Err(PacketError::OutOfRange { field });
+        }
+        self.wide(bits, false, ByteOrder::Big, &s.to_le_bytes())
+    }
+
     /// Writes the low `bits` bits of `v`, big endian, or little endian
     /// (whole bytes only) when `le`.
     ///
@@ -547,6 +579,42 @@ impl<S: Sink> Writer<S> {
     ///
     /// `NoSpace` if the buffer can't hold it.
     pub fn tag(&mut self, bits: u32, v: u64) -> Result<()> {
+        self.tag_ordered(bits, false, v)
+    }
+
+    /// Writes a string's size tag in the writer's bit order, as
+    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte
+    /// that isn't whole bytes, least significant bit first, has its 8-bit
+    /// groups combined least significant first when `little`.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`   - The tag's size in bits.
+    /// * `little` - Whether such a tag's groups combine least significant
+    ///              first.
+    /// * `v`      - The tag's value.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold it, and `BadSize` for such a tag
+    /// of more than 128 bits.
+    pub fn tag_ordered(
+        &mut self,
+        bits: u32,
+        little: bool,
+        v: u64,
+    ) -> Result<()> {
+        if self.lsb && bits > 8 && !bits.is_multiple_of(8) {
+            let order = if little {
+                ByteOrder::Little
+            } else {
+                ByteOrder::Big
+            };
+            if bits > MAX_INT_BITS {
+                return Err(PacketError::BadSize { field: "size tag" });
+            }
+            return self.wide(bits, true, order, &u128::from(v).to_le_bytes());
+        }
         self.zeros(bits.saturating_sub(64) as usize)?;
         let bits = bits.min(64);
         if self.lsb {

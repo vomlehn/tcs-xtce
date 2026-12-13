@@ -204,8 +204,11 @@ The ``/yamcs`` SpaceSystems
 An array as an aggregate's member
    A ``Member`` whose ``typeRef`` is an array type. The schema's
    ``MemberType`` allows any type by name, but says "References to an
-   array data type is currently not supported". tcs-xtce refuses it as
-   unsupported.
+   array data type is currently not supported", and the Element
+   Description allows it (`contradictory 77
+   <xtce-issues.html#contradictory-77>`__). tcs-xtce refuses it as
+   unsupported, unless ``--match-implementation aggregate-array:yamcs``
+   is given, which lays it out as Yamcs does, packed.
 
 space_packet_parser
 ===================

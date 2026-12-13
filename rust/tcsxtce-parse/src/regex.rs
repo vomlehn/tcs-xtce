@@ -1,13 +1,17 @@
-//! A string alarm's `matchPattern`, compiled into a deterministic
-//! automaton over UTF-8 bytes ([`Dfa`]) that the runtimes walk byte by
-//! byte, as the Python parser's `regex.py` did. A string matches when
-//! the whole of it matches.
+//! A string alarm's `matchPattern`, and a string type's
+//! `restrictionPattern`, compiled into a deterministic automaton over
+//! UTF-8 bytes ([`Dfa`]) that the runtimes walk byte by byte, as the
+//! Python parser's `regex.py` did. A string matches when the whole of it
+//! matches the automaton; a pattern that may match a part of the string
+//! (`--resolve-open restriction-pattern:search`) is compiled with what
+//! may come before and after it, so that its automaton matches the whole.
 //!
 //! Patterns are parsed by `regex-syntax`: literals, `.`, classes (`[a-z]`,
 //! `[^...]`, `\d`, `\w`, `\s` and their negations, which are ASCII),
 //! groups, `|`, `*`, `+`, `?` and `{m,n}` (lazy forms match the same
 //! strings), `^` at the start and `$` at the end, and `(?i)` at the start,
-//! which folds ASCII letters. Anything else is unsupported. The automaton
+//! which folds ASCII letters. Anything else is unsupported: in a
+//! `matchPattern`, as the issue `alarm-pattern`. The automaton
 //! is minimal and its states are numbered in the order they are first
 //! reached, so it is the one the Python parser made for the same
 //! language.
@@ -18,6 +22,7 @@ use regex_syntax::ast::{self, Ast};
 
 use crate::model::{invalid, unsupported, Dfa, Result};
 use crate::pyfmt::repr;
+use crate::resolve::rejected_unsupported;
 
 /// The last code point.
 const MAX_CODE: u32 = 0x10FFFF;
@@ -33,6 +38,96 @@ const WORD: &[(u32, u32)] =
     &[(0x30, 0x39), (0x41, 0x5A), (0x5F, 0x5F), (0x61, 0x7A)];
 /// `\s`, as ASCII.
 const SPACE: &[(u32, u32)] = &[(0x09, 0x0D), (0x20, 0x20)];
+
+/// What tcs-xtce reads in a pattern, for messages that refuse the rest.
+const SUBSET: &str = "literals, ., classes ([a-z], [^...], \\d, \\w, \\s and \
+                      their negations), groups, |, *, +, ? and {m,n}, ^ at \
+                      the start, $ at the end and (?i) at the start";
+
+/// Which attribute a pattern is, which decides how a construct outside
+/// what tcs-xtce reads is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Attr {
+    /// A string alarm's `matchPattern` (undefined 40): refused under the
+    /// issue `alarm-pattern`.
+    Match,
+    /// A string type's `restrictionPattern` (undefined 18), read under
+    /// `--resolve-open restriction-pattern:<reading>`.
+    Restriction(&'static str),
+}
+
+impl Attr {
+    /// Gives the attribute's name.
+    ///
+    /// # Returns
+    ///
+    /// `matchPattern` or `restrictionPattern`.
+    fn name(self) -> &'static str {
+        match self {
+            Attr::Match => "matchPattern",
+            Attr::Restriction(_) => "restrictionPattern",
+        }
+    }
+
+    /// Refuses a construct outside what tcs-xtce reads in a pattern.
+    ///
+    /// # Arguments
+    ///
+    /// * `pattern` - The pattern, for the message.
+    /// * `what`    - The construct.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, always: for a `matchPattern`, naming the issue
+    /// `alarm-pattern`; for a `restrictionPattern`, naming the reading
+    /// that reads it.
+    fn refuse<T>(self, pattern: &str, what: &str) -> Result<T> {
+        let where_ = format!("{} {}", self.name(), repr(pattern));
+        match self {
+            Attr::Match => rejected_unsupported(
+                "alarm-pattern",
+                &where_,
+                &format!(
+                    "it has {what}, but XTCE doesn't say which regular \
+                     expressions a string alarm's are (undefined 40), and \
+                     tcs-xtce reads only {SUBSET}"
+                ),
+            ),
+            Attr::Restriction(reading) => unsupported(format!(
+                "{where_}: it has {what}, but --resolve-open \
+                 restriction-pattern:{reading} reads only the regular \
+                 expressions of string alarms' matchPattern: {SUBSET}; \
+                 write the pattern with those"
+            )),
+        }
+    }
+
+    /// Refuses a pattern too large to compile, a limit of tcs-xtce's.
+    ///
+    /// # Arguments
+    ///
+    /// * `pattern` - The pattern, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, always.
+    fn too_large<T>(self, pattern: &str) -> Result<T> {
+        unsupported(format!(
+            "{} {} is too large to compile: its automaton would have more \
+             than {MAX_STATES} states; make the pattern simpler",
+            self.name(),
+            repr(pattern)
+        ))
+    }
+}
 
 /// Sorts and merges code point ranges, dropping the surrogates.
 ///
@@ -171,8 +266,11 @@ fn utf8_sequences(lo: u32, hi: u32) -> Vec<Vec<(u8, u8)>> {
 
 /// A Thompson automaton: each state has byte-range edges and epsilon
 /// edges.
-#[derive(Default)]
 struct Nfa {
+    /// The attribute the pattern is, for messages.
+    attr: Attr,
+    /// The pattern, for messages.
+    pattern: String,
     /// Each state's edges: (first byte, last byte, next state).
     edges: Vec<Vec<(u8, u8, usize)>>,
     /// Each state's epsilon edges.
@@ -194,7 +292,7 @@ impl Nfa {
     /// Unsupported, if the automaton has [`MAX_STATES`] states already.
     fn state(&mut self) -> Result<usize> {
         if self.edges.len() >= MAX_STATES {
-            return unsupported("a matchPattern too large to compile");
+            return self.attr.too_large(&self.pattern);
         }
         self.edges.push(Vec::new());
         self.eps.push(Vec::new());
@@ -321,8 +419,14 @@ impl Nfa {
 struct Builder<'a> {
     /// The pattern, for messages.
     pattern: &'a str,
+    /// The attribute it is, for messages.
+    attr: Attr,
     /// Whether ASCII letters match either case.
     ignore: bool,
+    /// Whether the pattern may match a part of the string, so that what
+    /// may come before and after it is built in, where `^` and `$` don't
+    /// stop it.
+    search: bool,
     /// The automaton so far.
     nfa: Nfa,
 }
@@ -342,10 +446,55 @@ impl Builder<'_> {
     ///
     /// Unsupported, always, naming the construct.
     fn refuse<T>(&self, what: &str) -> Result<T> {
-        unsupported(format!(
-            "matchPattern {}: {what} is not supported",
-            repr(self.pattern)
-        ))
+        self.attr.refuse(self.pattern, what)
+    }
+
+    /// Adds a fragment that matches any string, which a searched pattern
+    /// may have before or after it.
+    ///
+    /// # Returns
+    ///
+    /// The fragment.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the automaton grows too large.
+    fn anything(&mut self) -> Result<Frag> {
+        let one = self.nfa.chars(&negate(&[]))?;
+        self.nfa.star(one)
+    }
+
+    /// Adds, around a fragment that starts or ends a searched pattern, the
+    /// strings that may come before or after it.
+    ///
+    /// # Arguments
+    ///
+    /// * `core`   - The fragment.
+    /// * `before` - Whether any string may come before it.
+    /// * `after`  - Whether any string may come after it.
+    ///
+    /// # Returns
+    ///
+    /// The fragment with them.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the automaton grows too large.
+    fn around(
+        &mut self,
+        core: Frag,
+        before: bool,
+        after: bool,
+    ) -> Result<Frag> {
+        let mut frags = Vec::new();
+        if before {
+            frags.push(self.anything()?);
+        }
+        frags.push(core);
+        if after {
+            frags.push(self.anything()?);
+        }
+        self.nfa.concat(&frags)
     }
 
     /// Adds a fragment that matches one code point, folded if the pattern
@@ -389,6 +538,10 @@ impl Builder<'_> {
     /// Unsupported, for an item that isn't supported or a pattern too
     /// large.
     fn seq(&mut self, items: &[Ast], first: bool, last: bool) -> Result<Frag> {
+        if items.is_empty() && self.search && (first || last) {
+            // An empty pattern is found in any string.
+            return self.anything();
+        }
         let mut frags = Vec::new();
         for (k, a) in items.iter().enumerate() {
             frags.push(self.node(
@@ -418,8 +571,71 @@ impl Builder<'_> {
     /// large.
     fn node(&mut self, a: &Ast, first: bool, last: bool) -> Result<Frag> {
         match a {
-            Ast::Empty(_) => self.nfa.empty(),
             Ast::Concat(c) => self.seq(&c.asts, first, last),
+            Ast::Alternation(alt) => {
+                let mut frags = Vec::new();
+                for b in &alt.asts {
+                    frags.push(self.node(b, first, last)?);
+                }
+                self.nfa.alt(&frags)
+            }
+            Ast::Group(g) => {
+                if let ast::GroupKind::NonCapturing(f) = &g.kind {
+                    if !f.items.is_empty() {
+                        return self.refuse("flags in a group");
+                    }
+                }
+                self.node(&g.ast, first, last)
+            }
+            Ast::Assertion(at) => {
+                use ast::AssertionKind as K;
+                let (start, end) = match at.kind {
+                    K::StartLine | K::StartText if first => (true, false),
+                    K::EndLine | K::EndText if last => (false, true),
+                    _ => return self.refuse("an assertion here"),
+                };
+                let core = if end && self.search && at.kind == K::EndLine {
+                    // Python's $ also matches before a newline that ends
+                    // the string.
+                    let nl = self.nfa.chars(&[(0x0A, 0x0A)])?;
+                    let none = self.nfa.empty()?;
+                    self.nfa.alt(&[nl, none])?
+                } else {
+                    self.nfa.empty()?
+                };
+                if !self.search {
+                    return Ok(core);
+                }
+                self.around(core, first && !start, last && !end)
+            }
+            _ => {
+                let core = self.leaf(a)?;
+                if !self.search {
+                    return Ok(core);
+                }
+                self.around(core, first, last)
+            }
+        }
+    }
+
+    /// Builds the fragment for an item that holds no anchor of the
+    /// pattern: a literal, a class, a repeat or nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The item.
+    ///
+    /// # Returns
+    ///
+    /// The item's fragment.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for an item that isn't supported or a pattern too
+    /// large.
+    fn leaf(&mut self, a: &Ast) -> Result<Frag> {
+        match a {
+            Ast::Empty(_) => self.nfa.empty(),
             Ast::Literal(l) => {
                 let c = l.c as u32;
                 self.chars(&[(c, c)])
@@ -439,34 +655,14 @@ impl Builder<'_> {
                 self.nfa.chars(&r)
             }
             Ast::ClassUnicode(_) => self.refuse("a Unicode class"),
-            Ast::Alternation(alt) => {
-                let mut frags = Vec::new();
-                for b in &alt.asts {
-                    frags.push(self.node(b, first, last)?);
-                }
-                self.nfa.alt(&frags)
-            }
-            Ast::Group(g) => {
-                if let ast::GroupKind::NonCapturing(f) = &g.kind {
-                    if !f.items.is_empty() {
-                        return unsupported(format!(
-                            "matchPattern {}: flags in a group",
-                            repr(self.pattern)
-                        ));
-                    }
-                }
-                self.node(&g.ast, first, last)
-            }
             Ast::Repetition(r) => self.repeat(r),
-            Ast::Assertion(at) => {
-                use ast::AssertionKind as K;
-                match at.kind {
-                    K::StartLine | K::StartText if first => self.nfa.empty(),
-                    K::EndLine | K::EndText if last => self.nfa.empty(),
-                    _ => self.refuse("an assertion here"),
-                }
-            }
             Ast::Flags(_) => self.refuse("flags other than (?i) at the start"),
+            Ast::Concat(_)
+            | Ast::Alternation(_)
+            | Ast::Group(_)
+            | Ast::Assertion(_) => {
+                unreachable!("node() builds sequences, groups and anchors")
+            }
         }
     }
 
@@ -506,7 +702,10 @@ impl Builder<'_> {
             Some(hi) => {
                 if hi - lo > MAX_REPEAT_SPAN {
                     return unsupported(format!(
-                        "matchPattern {}: a repeat too large to compile",
+                        "{} {}: a repeat of more than {MAX_REPEAT_SPAN} \
+                         optional copies is too large to compile; make it \
+                         smaller",
+                        self.attr.name(),
                         repr(self.pattern)
                     ));
                 }
@@ -618,19 +817,75 @@ fn parse(pattern: &str) -> (std::result::Result<Ast, ast::Error>, bool) {
 /// # Errors
 ///
 /// Invalid, if the pattern's syntax is wrong; Unsupported, if it uses
-/// something not supported or is too large to compile.
+/// something not supported, naming the issue `alarm-pattern`, or is too
+/// large to compile.
 pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
+    compile(pattern, Attr::Match, false)
+}
+
+/// Compiles a string type's `restrictionPattern` into a minimal DFA over
+/// UTF-8 bytes, in the syntax of a `matchPattern`, as `--resolve-open
+/// restriction-pattern` reads it.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern.
+/// * `search`  - Whether it may match a part of the string
+///               (`restriction-pattern:search`), rather than the whole
+///               (`restriction-pattern:whole`). A searched pattern's `^`
+///               ties it to the string's start, and its `$` to the end, or
+///               before a newline that ends it, as Python's do.
+///
+/// # Returns
+///
+/// The automaton, which matches the whole of each string the pattern
+/// allows.
+///
+/// # Errors
+///
+/// Invalid, if the pattern's syntax is wrong; Unsupported, if it uses
+/// something a `matchPattern` may not, or is too large to compile.
+pub fn compile_restriction(pattern: &str, search: bool) -> Result<Dfa> {
+    let reading = if search { "search" } else { "whole" };
+    compile(pattern, Attr::Restriction(reading), search)
+}
+
+/// Compiles a pattern into a minimal DFA over UTF-8 bytes.
+///
+/// # Arguments
+///
+/// * `pattern` - The pattern.
+/// * `attr`    - The attribute it is, for messages.
+/// * `search`  - Whether it may match a part of the string.
+///
+/// # Returns
+///
+/// The automaton.
+///
+/// # Errors
+///
+/// Invalid, if the pattern's syntax is wrong; Unsupported, if it uses
+/// something not supported or is too large to compile.
+fn compile(pattern: &str, attr: Attr, search: bool) -> Result<Dfa> {
     let (parsed, mut ignore) = parse(pattern);
     let tree = match parsed {
         Ok(t) => t,
         // A backreference or look-around is valid but not supported;
         // anything else wrong is wrong syntax, an issue.
         Err(e) => {
-            let msg = format!("matchPattern {}: {}", repr(pattern), e.kind());
             return match e.kind() {
-                ast::ErrorKind::UnsupportedBackreference
-                | ast::ErrorKind::UnsupportedLookAround => unsupported(msg),
-                _ => invalid(msg),
+                ast::ErrorKind::UnsupportedBackreference => {
+                    attr.refuse(pattern, "a backreference")
+                }
+                ast::ErrorKind::UnsupportedLookAround => {
+                    attr.refuse(pattern, "a lookaround")
+                }
+                k => invalid(format!(
+                    "{} {}: it is not a regular expression tcs-xtce can \
+                     read: {k}; correct the pattern",
+                    attr.name(),
+                    repr(pattern)
+                )),
             };
         }
     };
@@ -646,18 +901,22 @@ pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
             )
         });
         if !only_i || f.flags.items.is_empty() {
-            return unsupported(format!(
-                "matchPattern {}: flags other than (?i)",
-                repr(pattern)
-            ));
+            return attr.refuse(pattern, "flags other than (?i)");
         }
         ignore = true;
         items.remove(0);
     }
     let mut b = Builder {
         pattern,
+        attr,
         ignore,
-        nfa: Nfa::default(),
+        search,
+        nfa: Nfa {
+            attr,
+            pattern: pattern.to_string(),
+            edges: Vec::new(),
+            eps: Vec::new(),
+        },
     };
     let (start, end) = b.seq(&items, true, true)?;
     determinize(&b.nfa, start, end, pattern)
@@ -730,10 +989,7 @@ fn determinize(
                 Some(&n) => n,
                 None => {
                     if order.len() >= MAX_STATES {
-                        return unsupported(format!(
-                            "matchPattern {} is too large to compile",
-                            repr(pattern)
-                        ));
+                        return nfa.attr.too_large(pattern);
                     }
                     let n = order.len();
                     index.insert(dest.clone(), n);
@@ -752,7 +1008,7 @@ fn determinize(
     }
     let accept: Vec<bool> =
         order.iter().map(|qs| qs.contains(&final_)).collect();
-    minimize(&table, &accept, pattern)
+    minimize(&table, &accept, pattern, nfa.attr)
 }
 
 /// A state's signature while minimizing: its class, and the class each
@@ -768,6 +1024,7 @@ type Signature = (usize, Vec<(u32, u32, usize)>);
 ///               ranges; state 0 is the start.
 /// * `accept`  - Whether each state accepts.
 /// * `pattern` - The pattern the automaton matches.
+/// * `attr`    - The attribute the pattern is, for messages.
 ///
 /// # Returns
 ///
@@ -782,6 +1039,7 @@ fn minimize(
     table: &[Vec<(u32, u32, usize)>],
     accept: &[bool],
     pattern: &str,
+    attr: Attr,
 ) -> Result<Dfa> {
     let mut cls: Vec<usize> = accept.iter().map(|&a| a as usize).collect();
     loop {
@@ -831,12 +1089,7 @@ fn minimize(
             reps.entry(n).or_insert(q);
         }
     }
-    let too_large = || {
-        unsupported(format!(
-            "matchPattern {} is too large to compile",
-            repr(pattern)
-        ))
-    };
+    let too_large = || attr.too_large(pattern);
     let mut starts = vec![0u16];
     let mut trans: Vec<(u8, u8, u16)> = Vec::new();
     let mut acc = Vec::new();

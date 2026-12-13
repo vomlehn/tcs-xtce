@@ -574,7 +574,8 @@ fn dynamic_container_matching_is_refused() {
              </RestrictionCriteria></BaseContainer></SequenceContainer>
            </ContainerSet>"#,
     );
-    assert!(refusal(&doc, "").contains("dynamic container matching"));
+    let got = refusal(&doc, "");
+    assert!(got.contains("dynamic-match:reject"), "{got}");
 }
 
 /// A mission whose container P holds C, an 8-bit integer calibrated as

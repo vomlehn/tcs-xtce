@@ -11,9 +11,10 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize, Encoding, Expr,
-    FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node, Num, Order,
-    PathStep, Records, Seek, Stream, Term, VType, Watched,
+    AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
+    Encoding, Expr, FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node,
+    Num, Order, PathStep, Records, Seek, Stream, Term, VType, Watched,
+    XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -127,6 +128,45 @@ pub fn flt(x: f64) -> String {
         panic!("non-finite constant {}", dump::float(x));
     }
     dump::float(x)
+}
+
+/// Writes the time a transformed time's decoding algorithm gives, in
+/// seconds, after its units, scale and offset
+/// (`time-scale-order:after-transform`): an expression valid in Rust, C
+/// and Python.
+///
+/// # Arguments
+///
+/// * `e` - The transformed time's encoding.
+/// * `x` - The expression for what the algorithm gives, a double.
+///
+/// # Returns
+///
+/// `x`, or `(x * scale + offset)` when they change it.
+pub fn scaled_time(e: &XformEnc, x: &str) -> String {
+    if (e.scale, e.offset) == (1.0, 0.0) {
+        return x.to_string();
+    }
+    format!("({x} * {} + {})", flt(e.scale), flt(e.offset))
+}
+
+/// Writes what a transformed time's encoding algorithm is given for a
+/// time in seconds, undoing its units, scale and offset: the inverse of
+/// [`scaled_time`].
+///
+/// # Arguments
+///
+/// * `e` - The transformed time's encoding.
+/// * `x` - The expression for the time in seconds, a double.
+///
+/// # Returns
+///
+/// `x`, or `((x - offset) / scale)` when they change it.
+pub fn unscaled_time(e: &XformEnc, x: &str) -> String {
+    if (e.scale, e.offset) == (1.0, 0.0) {
+        return x.to_string();
+    }
+    format!("(({x} - {}) / {})", flt(e.offset), flt(e.scale))
 }
 
 /// Names the runtimes' integer encoding of a type's integer encoding.
@@ -708,6 +748,9 @@ pub struct StringSpec<'a> {
     pub term: Option<&'a [u8]>,
     /// The bits of the size tag before the content, 0 for none.
     pub tag: i64,
+    /// Whether a size tag that isn't whole bytes, least significant bit
+    /// first, has its 8-bit groups combined least significant first.
+    pub tag_little: bool,
 }
 
 /// Gives the parts of a string type's encoding that the runtimes' string
@@ -731,6 +774,7 @@ pub fn string_spec(vt: &VType) -> StringSpec<'_> {
             max: e.max_bits,
             term: e.terminator.as_deref(),
             tag: e.size_tag_bits.unwrap_or(0),
+            tag_little: e.tag_little,
         },
         _ => panic!("string_spec of a type that is not encoded as a string"),
     }
@@ -2276,7 +2320,8 @@ pub fn int_role(vt: &VType) -> IntRole {
 pub enum IntWidth {
     /// In 64 bits.
     Narrow,
-    /// An integer or enumeration value of more than 64 bits.
+    /// An uncalibrated integer or an enumeration value of more than 64
+    /// bits.
     Wide,
     /// A boolean in an encoding of more than 64 bits.
     WideFlag,
@@ -2296,7 +2341,10 @@ pub enum IntWidth {
 ///
 /// How.
 pub fn int_width(vt: &VType, e: &IntEnc) -> IntWidth {
-    if vt.wide() {
+    // A calibrated integer, of any width, is read through a double
+    // (`--resolve-open wide-calibration:double` for one of more than 64
+    // bits).
+    if vt.wide() && int_role(vt) != IntRole::Rounded {
         IntWidth::Wide
     } else if e.bits <= 64 {
         IntWidth::Narrow
@@ -2314,10 +2362,35 @@ pub enum Refusal {
     Unlisted,
     /// A value outside its type's valid ranges: OutOfRange.
     OutOfRange,
-    /// A string with fewer characters (Unicode code points) than the
-    /// first, or more than the second, which its SizeRangeInCharacters
-    /// allows under `--resolve-open size-range:characters`: OutOfRange.
-    Chars(i64, i64),
+    /// A string with fewer or more characters (Unicode code points) than
+    /// its SizeRangeInCharacters allows under `--resolve-open
+    /// size-range:characters`, or that doesn't match its
+    /// restrictionPattern under `--resolve-open restriction-pattern`:
+    /// OutOfRange.
+    Text {
+        /// The least and most characters, `i64::MAX` for no most, if the
+        /// type limits them.
+        chars: Option<(i64, i64)>,
+        /// The place of the pattern's automaton in the mission's
+        /// `patterns`, if the type has one.
+        pattern: Option<usize>,
+    },
+}
+
+/// Names the automaton of a string's restrictionPattern, as the generated
+/// code holds each in a constant of its own.
+///
+/// # Arguments
+///
+/// * `prefix` - What the names start with in the language, such as
+///              `PATTERN`.
+/// * `i`      - The automaton's place in the mission's `patterns`.
+///
+/// # Returns
+///
+/// The constant's name.
+pub fn pattern_name(prefix: &str, i: usize) -> String {
+    format!("{prefix}{i}")
 }
 
 /// Builds the test that a count of characters is outside a
@@ -2350,8 +2423,8 @@ pub fn chars_outside(n: &str, lo: i64, hi: i64, or: &str) -> Option<String> {
 /// given; an integer or float outside its valid ranges, which
 /// encoding always refuses and decoding refuses unless `--resolve-open
 /// valid-range:accept` was given; and a string with fewer or more
-/// characters than its SizeRangeInCharacters allows, which decoding and
-/// encoding both refuse.
+/// characters than its SizeRangeInCharacters allows, or that doesn't
+/// match its restrictionPattern, which decoding and encoding both refuse.
 ///
 /// # Arguments
 ///
@@ -2367,7 +2440,19 @@ pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
         return checks_labels(mission).then_some(Refusal::Unlisted);
     }
     if vt.kind == "string" {
-        return vt.chars.map(|(lo, hi)| Refusal::Chars(lo, hi));
+        let pattern = vt.pattern.as_ref().map(|p| {
+            mission
+                .patterns
+                .iter()
+                .position(|q| Arc::ptr_eq(q, p))
+                .expect("a pattern the mission lists")
+        });
+        return (vt.chars.is_some() || pattern.is_some()).then_some(
+            Refusal::Text {
+                chars: vt.chars,
+                pattern,
+            },
+        );
     }
     let ranged =
         !vt.valid.is_empty() && matches!(vt.kind.as_str(), "int" | "float");
@@ -2565,4 +2650,67 @@ fn given(vt: &tcsxtce_parse::model::VType) -> bool {
                 .any(|m| m.initial.is_some() || given(&m.vtype)),
             _ => fixed_array(vt),
         }
+}
+
+/// Gives the members of an aggregate that give sizes or counts of values
+/// in it: of its array members, and under `--match-implementation
+/// member-reference:yamcs` of arrays in aggregates inside them.
+///
+/// # Arguments
+///
+/// * `e` - The aggregate's encoding.
+///
+/// # Returns
+///
+/// The members' field names, each once.
+pub fn member_sources(e: &AggregateEnc) -> Vec<&str> {
+    let mut out = Vec::new();
+    for m in &e.members {
+        sources_in(&m.vtype, 0, &mut out);
+    }
+    out
+}
+
+/// Adds the members of an aggregate that give sizes or counts in a type
+/// inside it, to those found.
+///
+/// # Arguments
+///
+/// * `vt`  - The type.
+/// * `up`  - How many aggregates out from `vt` the aggregate is.
+/// * `out` - The members' field names found.
+fn sources_in<'a>(vt: &'a VType, up: i64, out: &mut Vec<&'a str>) {
+    if let Some(d) = vt.dyn_size() {
+        if let Some(m) = d.member.as_deref().filter(|_| d.up == up) {
+            if !out.contains(&m) {
+                out.push(m);
+            }
+        }
+    }
+    match &vt.enc {
+        Encoding::Array(a) => sources_in(&a.elem, up, out),
+        Encoding::Aggregate(a) => {
+            for m in &a.members {
+                sources_in(&m.vtype, up + 1, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Gives the DynSize of a size from a member of an aggregate enclosing
+/// the one being read or written, as the next aggregate out sees it.
+///
+/// # Arguments
+///
+/// * `d` - The DynSize, its `up` above 0.
+///
+/// # Returns
+///
+/// The same, one aggregate nearer.
+pub fn outward(d: &DynSize) -> DynSize {
+    DynSize {
+        up: d.up - 1,
+        ..d.clone()
+    }
 }

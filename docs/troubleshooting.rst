@@ -259,7 +259,7 @@ A value doesn't fit its encoding or its valid range, or a string has
 fewer or more characters than its ``SizeRangeInCharacters`` allows
 (under ``--resolve-open size-range:characters``), such as::
 
-   value of Sequence is outside its valid range, its encoding or its allowed number of characters
+   value of Sequence is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern
 
 for a ``Sequence`` of 70000 in 16 bits. Check the value, or widen the
 encoding in the XTCE file and generate again.

@@ -787,8 +787,9 @@ pub enum SetError {
         want: &'static str,
     },
     /// The value is outside the type's valid ranges, isn't one of an
-    /// enumeration's values, is longer than the slot holds, or has fewer or
-    /// more characters than the type allows.
+    /// enumeration's values, is longer than the slot holds, has fewer or
+    /// more characters than the type allows, or doesn't match the type's
+    /// restrictionPattern.
     OutOfRange,
     /// The slot is another mission's.
     Foreign,
@@ -829,8 +830,9 @@ impl fmt::Display for SetError {
                 write!(f, "the slot holds {want} values")
             }
             SetError::OutOfRange => f.write_str(
-                "the value is out of range or has a number of characters \
-                 its type doesn't allow",
+                "the value is out of range, has a number of characters \
+                 its type doesn't allow, or doesn't match its type's \
+                 restrictionPattern",
             ),
             SetError::Foreign => f.write_str("a slot of another mission"),
             SetError::Count { want } => {
@@ -1479,6 +1481,14 @@ fn gather(
                     *at += n;
                     continue;
                 }
+                // An array whose count varies also ends at the first
+                // element none of whose slots is set, which a member that
+                // may be left out would otherwise make whole.
+                if !fixed && !any_set(store, *at, n) {
+                    ended = true;
+                    *at += n;
+                    continue;
+                }
                 let mut k = *at;
                 match gather(&e.elem, x, store, &mut k) {
                     Gathered::Whole => got += 1,
@@ -1583,7 +1593,8 @@ pub(crate) fn typed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// OutOfRange, if it is outside the type's valid ranges, isn't one of
 /// an enumeration's values (unless `unlisted-enum:accept` was given), or
 /// is a string with fewer or more characters than its
-/// SizeRangeInCharacters allows.
+/// SizeRangeInCharacters allows, or that doesn't match its
+/// restrictionPattern.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,

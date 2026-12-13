@@ -148,6 +148,23 @@ Inheriting through ``baseType``
    but not the Element Description's Tables 4-1 and 4-2 for elements
    (`contradictory 9 <xtce-issues.html#contradictory-9>`__).
 
+Arrays as aggregate members
+   A ``Member`` may be of an array type, laid out packed, with no
+   alignment or padding, as the Element Description allows and the
+   schema's annotation of ``MemberType`` doesn't (`contradictory 77
+   <xtce-issues.html#contradictory-77>`__).
+
+An array member counted by another member
+   Since Yamcs 5.11.9, in a command, an ``ArgumentInstanceRef`` that
+   gives an array's size is looked up first among the members of the
+   aggregates that enclose it, innermost first, by name, before or after
+   the array (``TcProcessingContext.getAggregateReference``); a member
+   with no value is set from the array's length, and one whose value
+   differs from it is an error. XTCE's ``ArgumentInstanceRef`` names an
+   argument. In telemetry a reference is never a member. In a command,
+   Yamcs refuses an array of more than one dimension, a dimension from a
+   ``ParameterInstanceRef``, and one from a raw value.
+
 Containers, commands and names
 ------------------------------
 

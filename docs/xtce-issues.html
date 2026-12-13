@@ -882,10 +882,20 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-62">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-63">63</a></td>
+<td>A CRC, checksum or XOR in a data encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-63">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-64">64</a></td>
 <td>The <tt class="docutils literal">initialValue</tt> of a repeated parameter or argument</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-64">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-65">65</a></td>
+<td>A type with another kind's data encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-65">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-66">66</a></td>
 <td>The <tt class="docutils literal">initialValue</tt> of an entry that holds part of an array</td>
@@ -911,6 +921,16 @@ number leads to the issue itself.</p>
 <td>A SpaceSystem's alias as a step of a reference path</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-70">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-71">71</a></td>
+<td>A size or count from a value that isn't an integer</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-71">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-72">72</a></td>
+<td>A size or count from a value with an <tt class="docutils literal">IncludeCondition</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-72">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -939,6 +959,11 @@ number leads to the issue itself.</p>
 <td>A binary <tt class="docutils literal">initialValue</tt> shorter than its size</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-2">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-3">3</a></td>
+<td>A value of a type without a data encoding in a packet</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-3">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1451,6 +1476,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-76">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-77">77</a></td>
+<td>An aggregate member that is an array</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-77">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -1563,7 +1593,13 @@ schema.</li>
 representing memory&quot;, only for whole bytes. Nothing says what byte order
 means for a value of, say, 12 or 20 bits: where its shorter group goes,
 or whether such a value has a byte order at all. The 1.1 schema's list
-was instead in &quot;stream order&quot;.</p>
+was instead in &quot;stream order&quot;. Nor does anything say how a
+<tt class="docutils literal">leastSignificantBitFirst</tt> value of such a size is laid out, in either
+byte order: whether its bits are reversed as one string, or in groups of
+8 from its start; the same holds for a string's size tag of such a size,
+which is &quot;an unsigned Integer&quot; in the string's encoding, and for binary
+data of such a size, which is no integer, so has no most significant bit
+for either to start from.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 7: &quot;The byte
@@ -1644,7 +1680,9 @@ schema.</li>
 <p>XTCE allows a binary encoding of any <tt class="docutils literal">SizeInBits</tt>, and its initial
 values are <tt class="docutils literal">hexBinary</tt>, whole bytes whose &quot;Extra bits are truncated from
 the MSB (leftmost)&quot;. Nothing says how the bits of a binary value that
-isn't whole bytes map to bytes when it is decoded or encoded.</p>
+isn't whole bytes map to bytes when it is decoded or encoded, nor so what
+a string type held as such binary data holds, its text being whole
+bytes.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 7:
@@ -2393,7 +2431,150 @@ gives.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-62">undefined 62 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-63-a-crc-checksum-or-xor-in-a-data-encoding">
+<span id="undefined-63"></span><h3>Undefined 63: A CRC, checksum or XOR in a data encoding</h3>
+<p>A data encoding may hold an <tt class="docutils literal">ErrorDetectCorrect</tt>, which XTCE 1.3
+deprecates there in favour of the container's. Each of its CRC, checksum
+and XOR is described only as &quot;applied to all or part of this container
+definition&quot;, with bits that &quot;may start at the beginning or the end of the
+container&quot; and a <tt class="docutils literal">parameterRef</tt> to the parameter holding &quot;the value of
+the CRC based on this container&quot;. In a data encoding there is no
+container of the encoding's own: nothing says which bits the check
+covers -- the one value's, or the container's that holds it -- nor where
+its value is, when no <tt class="docutils literal">parameterRef</tt> is given, nor whether decoding a
+value checks it. (Where a parity's bits are, the documents contradict
+each other: see <a class="reference internal" href="#contradictory-14">contradictory 14</a>.)</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">DataEncodingType</tt> (line 3976), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3981), annotation (line 3983):
+&quot;DEPRECATED: Use the ErrorDetectCorrect element in the container
+elements instead.&quot;; <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 4820), its
+<tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt> and <tt class="docutils literal">XOR</tt> annotations (lines 4827, 4832 and
+4837): &quot;applied to all or part of this container definition&quot;;
+<tt class="docutils literal">ChecksumType</tt>'s, <tt class="docutils literal">CRCType</tt>'s and <tt class="docutils literal">XORType</tt>'s <tt class="docutils literal">reference</tt>
+annotations (lines 2506, 3967 and 5715): &quot;may start at the beginning or
+the end of the container&quot;, and their <tt class="docutils literal">parameterRef</tt> annotations
+(lines 2543, 3972 and 5720): &quot;the value of the CRC based on this
+container&quot; (for the XOR, &quot;this computed XOR&quot;).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">DataEncodingType</tt> (line 3752), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 3757), not deprecated.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">DataEncodingType</tt> (line 2147), its
+<tt class="docutils literal">ErrorDetectCorrect</tt> (line 2152), not deprecated.</li>
+<li>660.1-G-2: 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, p. 4-25, as
+cited under contradictory 14, which gives a parity's bit positions.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-63">undefined 63 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-65-a-type-with-another-kind-s-data-encoding">
+<span id="undefined-65"></span><h3>Undefined 65: A type with another kind's data encoding</h3>
+<p><tt class="docutils literal">BaseDataType</tt> lets every type of a value -- integer, float,
+enumeration, boolean, string and binary -- take any of the four data
+encodings, but nothing says how a value converts to and from most of the
+pairs that aren't its own kind: an integer held as a float or as binary
+data, a float held as binary data, an enumeration held as a float, a
+string or binary data, a boolean held as a float or binary data, a string
+held as an integer or a float, and binary data held as an integer, a
+float or a string. Only the binary encoding is described as a &quot;pass
+through&quot; whose &quot;custom transformation capability is available if
+needed&quot;, without saying what the value is with none. (A number held as
+text is <a class="reference internal" href="#undefined-19">undefined 19</a>; a calibrator on an enumeration or boolean is
+<a class="reference internal" href="#undefined-16">undefined 16</a>.)</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseDataType</tt> (line 3203): &quot;The encoding elements
+are optional because they describe the raw wire encoded form of the
+data type&quot;; its choice (line 3215) of <tt class="docutils literal">BinaryDataEncoding</tt> (lines
+3216 and 3218): &quot;a &quot;pass through&quot; raw encoding form where one of the
+more common encodings is not required for the parameter. A custom
+transformation capability is available if needed.&quot;,
+<tt class="docutils literal">FloatDataEncoding</tt> (lines 3221 and 3223), <tt class="docutils literal">IntegerDataEncoding</tt>
+(lines 3226 and 3228) and <tt class="docutils literal">StringDataEncoding</tt> (lines 3231 and 3233),
+each &quot;a common encoding where the raw binary is in a form that gets
+interpreted as&quot; its own kind of value; <tt class="docutils literal">ArgumentBaseDataType</tt> (line
+3247), the same for arguments.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">BaseDataType</tt> (line 3050) and
+<tt class="docutils literal">ArgumentBaseDataType</tt> (line 3094), the same choice and annotations.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A, pp. 56 and 57, the same
+choice of encodings, without annotations.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BaseDataType</tt> (line 1919), its choice (line 1933),
+the same four encodings, without annotations.</li>
+<li>660.1-G-2: 4.3.2.4.4.5, &quot;IntegerDataEncoding Element&quot;, p. 4-86:
+&quot;StringDataEncoding and FloatDataEncoding are undefined for
+IntegerParameterType, and their use would be user dependent&quot;; nothing
+on the other types' pairs.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-65">undefined 65 in the manual</a>.</p>
 <p id="undefined-67">Undefined 67: withdrawn; see <a class="reference internal" href="#contradictory-54">contradictory 54</a>.</p>
+</div>
+<div class="section" id="undefined-71-a-size-or-count-from-a-value-that-isn-t-an-integer">
+<span id="undefined-71"></span><h3>Undefined 71: A size or count from a value that isn't an integer</h3>
+<p>A size, a count or an index is an integer (<tt class="docutils literal">IntegerValueType</tt>), and a
+<tt class="docutils literal">DynamicValue</tt> takes it from &quot;a parameter instance&quot;, any parameter or
+argument, adjusted by a <tt class="docutils literal">LinearAdjustment</tt> whose slope and intercept are
+doubles. Nothing says what a value that isn't an integer gives: a float, an
+enumeration, or an integer whose adjusted value isn't a whole number.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerValueType</tt> (line 4923), its annotation (line
+4925): &quot;Contains an Integer value; value may be provided directly or via
+the value in a parameter&quot;; <tt class="docutils literal">DynamicValueType</tt> (line 4803), its
+annotation (line 4805): &quot;Uses a parameter instance to obtain the value&quot;;
+<tt class="docutils literal">ArgumentDynamicValueType</tt> (line 1485); <tt class="docutils literal">LinearAdjustmentType</tt> (line
+6147), whose <tt class="docutils literal">slope</tt> and <tt class="docutils literal">intercept</tt> are <tt class="docutils literal">double</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">IntegerValueType</tt> (line 4627),
+<tt class="docutils literal">DynamicValueType</tt> (line 4524), <tt class="docutils literal">ArgumentDynamicValueType</tt> (line
+1443), <tt class="docutils literal">LinearAdjustmentType</tt> (line 5729).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerValueType</tt> (line 2605), its <tt class="docutils literal">DynamicValue</tt>
+(line 2613), the same annotation, and its <tt class="docutils literal">LinearAdjustment</tt>.</li>
+<li>660.1-G-2: 3.4.5.3, &quot;DynamicValue Element&quot;, p. 3-19: &quot;uses a
+ParameterInstanceRef to look up the size in the named parameter value
+table. The value may be adjusted using the slope and intercept of a
+line&quot;, nothing on a value that isn't whole.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-71">undefined 71 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-72-a-size-or-count-from-a-value-with-an-includecondition">
+<span id="undefined-72"></span><h3>Undefined 72: A size or count from a value with an <tt class="docutils literal">IncludeCondition</tt></h3>
+<p>A size, count or index may come from a value whose entry has an
+<tt class="docutils literal">IncludeCondition</tt>. When the condition doesn't hold, &quot;it is as if the
+entry does not exist&quot;, and nothing says what a size from it is then.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line 687),
+its annotation (line 689): &quot;When the include condition evaluates to
+false, it is as if the entry does not exist&quot;; the same for commands (lines
+724 and 726); <tt class="docutils literal">DynamicValueType</tt> (line 4803).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">IncludeCondition</tt> (lines 650 and 652, 687
+and 689), <tt class="docutils literal">DynamicValueType</tt> (line 4524).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IncludeCondition</tt> (line 390), and <tt class="docutils literal">IntegerValueType</tt>'s
+<tt class="docutils literal">DynamicValue</tt> (line 2613).</li>
+<li>660.1-G-2: not addressed. 3.4.5.3, &quot;DynamicValue Element&quot;, p. 3-19,
+says only that it &quot;uses a ParameterInstanceRef to look up the size in
+the named parameter value table&quot;; 5.3.4, &quot;IncludeCondition&quot;, p. 5-8,
+that the entry is included &quot;If the conditions are true&quot;; 5.3.5, &quot;In
+Combination&quot;, p. 5-9, that the parameter &quot;is only valid if ID (instance
+0) is '1'&quot;; and 5.8.4, &quot;In IncludeCondition&quot;, p. 5-29, that its
+instance &quot;cannot refer 'forward'&quot;. None says what size a value left
+out gives.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-72">undefined 72 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
@@ -2614,7 +2795,9 @@ with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</sp
 <div class="section" id="undefined-30-transforms-on-data-that-isn-t-whole-bytes">
 <span id="undefined-30"></span><h3>Undefined 30: Transforms on data that isn't whole bytes</h3>
 <p>Transform algorithms convert binary data, but nothing says how one takes
-data that doesn't fill whole bytes, or doesn't start on a byte boundary.</p>
+data that doesn't fill whole bytes, or doesn't start on a byte boundary;
+nor whether one takes the bytes of <tt class="docutils literal">leastSignificantBitFirst</tt> binary
+data as sent or with each byte's bits reversed.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3707,6 +3890,36 @@ annotation.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-2">incomplete 2 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-3-a-value-of-a-type-without-a-data-encoding-in-a-packet">
+<span id="incomplete-3"></span><h3>Incomplete 3: A value of a type without a data encoding in a packet</h3>
+<p>A type's data encoding is optional: the schema says it &quot;is only necessary
+when the type is telemetered in some form&quot;, and the Element Description
+calls a parameter of such a type a session variable, supplied by the
+processing system. Nothing says what a container or command that lays one
+out holds: the rule is given for local values, and not for such an entry.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseDataType</tt> (line 3203), its annotation (line
+3205): &quot;The encoding elements are optional because they describe the raw
+wire encoded form of the data type. Encoding is only necessary when the
+type is telemetered in some form. Local variables and derived typically
+do not require encoding&quot;; <tt class="docutils literal">ArgumentBaseDataType</tt> (line 3247), &quot;Identical
+to BaseDataType&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">BaseDataType</tt> (lines 3050 and 3052),
+<tt class="docutils literal">ArgumentBaseDataType</tt> (line 3094).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BaseDataType</tt> (line 1919), whose encodings are
+optional, with no annotation on them.</li>
+<li>660.1-G-2: 5.10, &quot;Defining Session Variables&quot;, p. 5-30: &quot;Session
+variables or parameters are parameters with a ParameterType that has no
+DataEncoding element ... The method of delivery is not specified in
+XTCE&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-3">incomplete 3 in the manual</a>.</p>
+</div>
 </div>
 </div>
 <div class="section" id="ambiguous">
@@ -4624,7 +4837,10 @@ formats and sizes from 16 to 128, then says &quot;Both IEEE-754 and MIL-1750A
 are supported&quot;, other formats being binary, and &quot;The sizeInBits attribute
 supports sizes 32, 64, or 128 bits&quot;; its Table 4-8 gives an 80-bit value
 as 32 bits with ancillary data saying &quot;interpret as 80&quot;. Nothing says
-which 80-bit layout is meant, or which 64-bit DEC format.</p>
+which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
+format and size have no layout in any of the documents: a 16-bit
+<tt class="docutils literal">MILSTD_1750A</tt>, the schema's &quot;vendor specific&quot; variation, a 48-bit
+<tt class="docutils literal">DEC</tt>, a 64-bit <tt class="docutils literal">TI</tt>, a 40-bit <tt class="docutils literal">IEEE754</tt>, and the like.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 7:
@@ -5602,6 +5818,31 @@ its third bullet, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-57">contradictory 57 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-77-an-aggregate-member-that-is-an-array">
+<span id="contradictory-77"></span><h3>Contradictory 77: An aggregate member that is an array</h3>
+<p>The schema lets a <tt class="docutils literal">Member</tt>'s <tt class="docutils literal">typeRef</tt> name any type, an array type
+included, but its annotation of <tt class="docutils literal">MemberType</tt> says &quot;References to an array
+data type is currently not supported&quot;. The Element Description says the
+opposite: &quot;Further members can now point to ArrayParamaterTypes&quot;.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MemberType</tt> (line 3670), its annotation (line 3672):
+&quot;References to an array data type is currently not supported&quot;, and its
+<tt class="docutils literal">typeRef</tt>, a <tt class="docutils literal">NameReferenceType</tt> that may name any type.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">MemberType</tt> (lines 3517 and 3519).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no contradiction; <tt class="docutils literal">Member</tt> (line 1893): &quot;The other
+DataType may be any other DataType&quot;.</li>
+<li>660.1-G-2: 4.3.2.4.11.2, &quot;MemberList/Member Elements&quot;, p. 4-110:
+&quot;Further members can now point to ArrayParamaterTypes&quot;; 5.9, &quot;Array
+Parameters&quot;, p. 5-30: &quot;a member of an Aggregate can refer to an
+ArrayParameterType in XTCE 1.2 now&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-77">contradictory 77 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">

@@ -501,6 +501,20 @@ leaves out from its base type's, if that is of the same kind. That
 follows the schema's &quot;any of which may be redefined&quot; for attributes,
 but not the Element Description's Tables 4-1 and 4-2 for elements
 (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</dd>
+<dt>Arrays as aggregate members</dt>
+<dd>A <tt class="docutils literal">Member</tt> may be of an array type, laid out packed, with no
+alignment or padding, as the Element Description allows and the
+schema's annotation of <tt class="docutils literal">MemberType</tt> doesn't (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).</dd>
+<dt>An array member counted by another member</dt>
+<dd>Since Yamcs 5.11.9, in a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that
+gives an array's size is looked up first among the members of the
+aggregates that enclose it, innermost first, by name, before or after
+the array (<tt class="docutils literal">TcProcessingContext.getAggregateReference</tt>); a member
+with no value is set from the array's length, and one whose value
+differs from it is an error. XTCE's <tt class="docutils literal">ArgumentInstanceRef</tt> names an
+argument. In telemetry a reference is never a member. In a command,
+Yamcs refuses an array of more than one dimension, a dimension from a
+<tt class="docutils literal">ParameterInstanceRef</tt>, and one from a raw value.</dd>
 </dl>
 </div>
 <div class="section" id="containers-commands-and-names">

@@ -23,6 +23,9 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 use crate::flat::swap_bytes;
+pub use crate::numtext::{
+    float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
+};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]
 pub use crate::writer::BitWriter;
@@ -248,8 +251,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Mismatch" => write!(f, "{n} requires {second}"),
         "OutOfRange" => write!(
             f,
-            "value of {n} is outside its valid range, its encoding or its \
-             allowed number of characters"
+            "value of {n} is outside its valid range, its encoding, its \
+             allowed number of characters or its restrictionPattern"
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
@@ -1147,6 +1150,32 @@ impl<'a> BitReader<'a> {
         Ok(swap_bytes_padded(self.be(bits, field)?, bits))
     }
 
+    /// Reads a little-endian field of up to 128 bits, tcs-xtce's limit, as
+    /// space_packet_parser reads one, as [`BitReader::le_spp`] does one of
+    /// up to 64.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 128.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value, which may need more than `bits` bits.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, and `BadSize` for more than
+    /// 128 bits.
+    pub fn le_spp_wide(
+        &mut self,
+        bits: u32,
+        field: &'static str,
+    ) -> Result<u128> {
+        let v = self.wide(bits, false, ByteOrder::Big, field)?;
+        Ok(swap_bytes_padded_wide(v, bits))
+    }
+
     /// Reads an unsigned little-endian field of whole bytes, up to 64
     /// bits.
     ///
@@ -1864,8 +1893,51 @@ impl<'a> BitReader<'a> {
     /// `Truncated` if the packet ends first, and `TooLong` if a tag of
     /// more than 64 bits has a value that 64 bits can't hold.
     pub fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+        self.tag_ordered(bits, false, field)
+    }
+
+    /// Reads a string's size tag, in its bit order, as [`BitReader::tag`]
+    /// does, but with the 8-bit groups of a tag of more than a byte that
+    /// isn't whole bytes, least significant bit first, combined least
+    /// significant first when `little` (`--resolve-open
+    /// lsb-partial:whole-value`, which makes the tag's bits one string,
+    /// least significant first), and else most significant first
+    /// (`lsb-partial:groups`).
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`   - The tag's size in bits, at least 1.
+    /// * `little` - Whether such a tag's groups combine least significant
+    ///              first.
+    /// * `field`  - The string's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The tag's value.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, `TooLong` if 64 bits can't
+    /// hold the tag's value, and `BadSize` for such a tag of more than
+    /// 128 bits.
+    pub fn tag_ordered(
+        &mut self,
+        bits: u32,
+        little: bool,
+        field: &'static str,
+    ) -> Result<u64> {
+        if self.lsb && bits > 8 && !bits.is_multiple_of(8) {
+            let order = if little {
+                ByteOrder::Little
+            } else {
+                ByteOrder::Big
+            };
+            let v = self.wide(bits, true, order, field)?;
+            return u64::try_from(v)
+                .map_err(|_| PacketError::TooLong { field });
+        }
         // The high bits come first in either bit order: a tag of more
-        // than a byte under leastSignificantBitFirst is whole bytes.
+        // than a byte under leastSignificantBitFirst is whole bytes here.
         let mut high = bits.saturating_sub(64);
         let mut over = 0u64;
         while high > 0 {
@@ -2102,6 +2174,28 @@ pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
     let mut out = 0u64;
     for &x in &b[..n] {
         out = (out << 8) | u64::from(x);
+    }
+    out
+}
+
+/// Reverses the bytes of a value of up to 128 bits, padded to whole bytes,
+/// as space_packet_parser does to read a little-endian value, as
+/// [`swap_bytes_padded`] does one of up to 64.
+///
+/// # Arguments
+///
+/// * `v`    - The value, in the low `8 * ceil(bits / 8)` bits.
+/// * `bits` - Its size in bits, 1 to 128.
+///
+/// # Returns
+///
+/// The value with those bytes in the other order.
+pub fn swap_bytes_padded_wide(v: u128, bits: u32) -> u128 {
+    let n = bits.div_ceil(8) as usize;
+    let b = v.to_le_bytes();
+    let mut out = 0u128;
+    for &x in &b[..n] {
+        out = (out << 8) | u128::from(x);
     }
     out
 }
@@ -2634,9 +2728,33 @@ pub fn int_to_f64(raw: u64, bits: u32, enc: IntEncoding) -> f64 {
     }
 }
 
+/// Says how a BCD field's bits hold its digits: packed BCD has a digit in
+/// every 4 bits; (unpacked) BCD one in the low 4 bits of every byte, and,
+/// in a field of whole bytes and 4 bits more (`--resolve-open
+/// bcd-size:nibbles`), one in the 4 bits before the bytes, at its most
+/// significant end.
+///
+/// # Arguments
+///
+/// * `bits`   - The field's size in bits.
+/// * `packed` - Whether it is packed BCD.
+///
+/// # Returns
+///
+/// The bits each of its groups but a leading one has, 4 or 8, and
+/// whether it has a leading 4-bit group.
+fn bcd_layout(bits: u32, packed: bool) -> (u32, bool) {
+    if packed {
+        (4, false)
+    } else {
+        (8, bits % 8 == 4)
+    }
+}
+
 /// Decodes a BCD field: packed BCD has a decimal digit in every 4 bits,
 /// and (unpacked) BCD one in the low 4 bits of every byte, whose high 4
-/// bits are zero; the first digit is the most significant.
+/// bits are zero, and in a field of whole bytes and 4 bits more one in
+/// the 4 bits before the bytes; the first digit is the most significant.
 ///
 /// # Arguments
 ///
@@ -2659,9 +2777,16 @@ pub fn bcd_decode(
     packed: bool,
     field: &'static str,
 ) -> Result<u64> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let mut v = 0u64;
     let mut shift = bits;
+    if lead {
+        shift -= 4;
+        v = (raw >> shift) & mask(4);
+        if v > 9 {
+            return Err(PacketError::InvalidValue { field });
+        }
+    }
     while shift >= width {
         shift -= width;
         let d = (raw >> shift) & mask(width);
@@ -2695,15 +2820,20 @@ pub fn bcd_encode(
     packed: bool,
     field: &'static str,
 ) -> Result<u64> {
-    let width = if packed { 4 } else { 8 };
-    let digits = bits / width;
-    if digits < 20 && v >= 10u64.pow(digits) {
-        return Err(PacketError::OutOfRange { field });
+    let (width, lead) = bcd_layout(bits, packed);
+    let groups = bits / width;
+    let (mut raw, mut rest) = (0u64, v);
+    for i in 0..groups {
+        raw |= (rest % 10) << (i * width);
+        rest /= 10;
     }
-    let (mut raw, mut v) = (0u64, v);
-    for i in 0..digits {
-        raw |= (v % 10) << (i * width);
-        v /= 10;
+    if lead {
+        raw |= (rest % 10) << (bits - 4);
+        rest /= 10;
+    }
+    // Whatever is left is more than the digits hold.
+    if rest != 0 {
+        return Err(PacketError::OutOfRange { field });
     }
     Ok(raw)
 }
@@ -2969,8 +3099,15 @@ pub fn wide_bcd_decode(
     packed: bool,
     field: &'static str,
 ) -> Result<u128> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let (mut v, mut shift) = (0u128, bits);
+    if lead {
+        shift -= 4;
+        v = low_bits(raw >> shift, 4);
+        if v > 9 {
+            return Err(PacketError::InvalidValue { field });
+        }
+    }
     while shift >= width {
         shift -= width;
         let d = low_bits(raw >> shift, width);
@@ -3006,10 +3143,14 @@ pub fn wide_bcd_encode(
     packed: bool,
     field: &'static str,
 ) -> Result<u128> {
-    let width = if packed { 4 } else { 8 };
+    let (width, lead) = bcd_layout(bits, packed);
     let (mut raw, mut rest) = (0u128, v);
     for i in 0..bits / width {
         raw |= (rest % 10) << (i * width);
+        rest /= 10;
+    }
+    if lead {
+        raw |= (rest % 10) << (bits - 4);
         rest /= 10;
     }
     // Whatever is left is more than the digits hold.
@@ -5026,7 +5167,13 @@ pub struct StringSpec<'a> {
     pub max_bits: usize,
     /// The bytes that end the string, found only where a code unit starts.
     pub terminator: Option<&'a [u8]>,
+    /// The bits of the size tag before the content, or 0 for none.
     pub size_tag_bits: u32,
+    /// Whether a size tag of more than a byte that isn't whole bytes,
+    /// read least significant bit first, has its 8-bit groups combined
+    /// least significant first (see [`BitReader::tag_ordered`]).
+    pub tag_little: bool,
+    /// The character set.
     pub charset: Charset,
 }
 
@@ -5294,7 +5441,7 @@ fn read_wire<S: ByteSink>(
             r.bytes_into(bits / 8, b, field)?;
         }
         (Some(bits), None) => {
-            let n = r.tag(tag, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
             if !fits(n, tag, bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5303,7 +5450,7 @@ fn read_wire<S: ByteSink>(
         }
         (None, Some(term)) => read_terminated(r, spec, term, b, field)?,
         (None, None) => {
-            let n = r.tag(tag, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
             if !fits(n, tag, spec.max_bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5860,7 +6007,7 @@ pub fn write_string<S: Sink>(
             {
                 return Err(too_long);
             }
-            w.tag(spec.size_tag_bits, len as u64)?;
+            w.tag_ordered(spec.size_tag_bits, spec.tag_little, len as u64)?;
             write_wire(w, cs, s, field)?;
             if let Some(bits) = fixed {
                 w.zeros(bits - tag - len * 8)?;
@@ -7684,6 +7831,7 @@ mod tests {
             max_bits: 88,
             terminator: None,
             size_tag_bits: 72,
+            tag_little: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -7705,6 +7853,7 @@ mod tests {
             max_bits: 64,
             terminator: None,
             size_tag_bits: 32,
+            tag_little: false,
             charset: Charset::Utf8,
         };
         assert_eq!(
@@ -7944,6 +8093,38 @@ mod tests {
         assert_eq!(bcd_encode(1234, 16, true, "x"), Ok(0x1234));
         assert_eq!(bcd_encode(99, 16, false, "x"), Ok(0x0909));
         assert!(bcd_encode(100, 16, false, "x").is_err());
+        // bcd-size:nibbles: packed BCD of 12 bits holds 3 digits; BCD of
+        // 12 bits a 4-bit digit first, then a byte, and of 4 bits one
+        // digit.
+        assert_eq!(bcd_decode(0x123, 12, true, "x"), Ok(123));
+        assert_eq!(bcd_encode(123, 12, true, "x"), Ok(0x123));
+        assert!(bcd_encode(1000, 12, true, "x").is_err());
+        assert_eq!(bcd_decode(0x107, 12, false, "x"), Ok(17));
+        assert_eq!(bcd_encode(17, 12, false, "x"), Ok(0x107));
+        assert_eq!(bcd_encode(99, 12, false, "x"), Ok(0x909));
+        assert!(bcd_encode(100, 12, false, "x").is_err());
+        assert_eq!(
+            bcd_decode(0xA07, 12, false, "x"),
+            Err(PacketError::InvalidValue { field: "x" })
+        );
+        assert_eq!(
+            bcd_decode(0x117, 12, false, "x"),
+            Err(PacketError::InvalidValue { field: "x" })
+        );
+        assert_eq!(bcd_decode(0x7, 4, false, "x"), Ok(7));
+        assert_eq!(bcd_encode(7, 4, false, "x"), Ok(0x7));
+        assert!(bcd_encode(10, 4, false, "x").is_err());
+        assert_eq!(bcd_encode(u64::MAX, 64, true, "x").ok(), None);
+        // The same of more than 64 bits: 68 bits of BCD hold 9 digits, a
+        // 4-bit one then 8 bytes.
+        let raw = (5u128 << 64) | 0x0102_0304_0506_0708;
+        assert_eq!(wide_bcd_decode(raw, 68, false, "x"), Ok(512_345_678));
+        assert_eq!(wide_bcd_encode(512_345_678, 68, false, "x"), Ok(raw));
+        assert!(wide_bcd_encode(1_000_000_000, 68, false, "x").is_err());
+        assert_eq!(
+            wide_bcd_decode(0x1_2345_6789_0123_4567, 68, true, "x"),
+            Ok(12_345_678_901_234_567)
+        );
     }
 
     #[test]

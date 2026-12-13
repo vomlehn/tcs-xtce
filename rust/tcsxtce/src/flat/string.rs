@@ -484,6 +484,7 @@ mod tests {
             max_bits,
             terminator: None,
             size_tag_bits: tag,
+            tag_little: false,
             charset: cs,
         }
     }
@@ -623,6 +624,7 @@ mod tests {
             max_bits: 128,
             terminator: Some(&[0]),
             size_tag_bits: 0,
+            tag_little: false,
             charset: Charset::Utf8,
         };
         let (wire, s) = round_trip(&term, "héllo");

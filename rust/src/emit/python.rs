@@ -27,15 +27,20 @@ use super::common::{
     checksum_mask, copy_struct, doc_header, eng_bounds, field_range,
     fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
     invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, monitor_summary, notes, num_str, patched_at, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, region, rounding, seek_call,
+    mask_hex, member_sources, monitor_summary, notes, num_str, outward,
+    patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, region, rounding, scaled_time, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, validity_inputs, validity_of, Doc,
-    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    stream_fn, string_spec, terms_hooks, unscaled_time, validity_inputs,
+    validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
+
+/// What the module constants holding strings' restrictionPattern automata
+/// are named, each followed by its place in the mission's `patterns`.
+const PATTERN: &str = "_PATTERN";
 
 /// Gives the name decoding keeps a raw value of a packet's record in:
 /// `raw<id>`, or `raws<id>[<n>]` for a member's or element's.
@@ -497,7 +502,7 @@ fn valid_test(vt: &VType, x: &str) -> String {
 /// ranges, `OutOfRange`, which encoding always refuses and decoding
 /// refuses unless `--resolve-open valid-range:accept` was given; a string
 /// with fewer or more characters than its SizeRangeInCharacters allows,
-/// `OutOfRange` too; and an
+/// or that doesn't match its restrictionPattern, `OutOfRange` too; and an
 /// enumerated value no label lists, `InvalidValue`, unless
 /// `--resolve-open unlisted-enum:accept` was given.
 ///
@@ -519,15 +524,29 @@ fn refusal(
     mission: &Mission,
 ) -> Option<(String, &'static str)> {
     Some(match common::refusal(vt, mission, encode)? {
-        Refusal::Chars(lo, hi) => (
-            match (lo > 0, hi != i64::MAX) {
-                (true, true) => format!("{lo} <= len({x}) <= {hi}"),
-                (false, true) => format!("len({x}) <= {hi}"),
-                (true, false) => format!("len({x}) >= {lo}"),
-                (false, false) => return None,
-            },
-            "OutOfRange",
-        ),
+        Refusal::Text { chars, pattern } => {
+            let mut tests = Vec::new();
+            if let Some((lo, hi)) = chars {
+                match (lo > 0, hi != i64::MAX) {
+                    (true, true) => {
+                        tests.push(format!("{lo} <= len({x}) <= {hi}"))
+                    }
+                    (false, true) => tests.push(format!("len({x}) <= {hi}")),
+                    (true, false) => tests.push(format!("len({x}) >= {lo}")),
+                    (false, false) => {}
+                }
+            }
+            if let Some(i) = pattern {
+                tests.push(format!(
+                    "pk.dfa_match({}, {x}.encode())",
+                    pattern_name(PATTERN, i)
+                ));
+            }
+            if tests.is_empty() {
+                return None;
+            }
+            (tests.join(" and "), "OutOfRange")
+        }
         Refusal::Unlisted => (
             format!("{}.label_of({x}) is not None", ident(vt)),
             "InvalidValue",
@@ -1007,13 +1026,13 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     // What the algorithm takes of the rest of the packet.
                     None if e.rest => "None".into(),
                     None => e.raw.to_string(),
                 };
                 let x = if e.time {
-                    format!("r.time_from({h}, {raw}, {f})")
+                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})"))
                 } else {
                     format!("r.binary_from({h}, {raw}, {}, {f})", e.cap)
                 };
@@ -1029,7 +1048,7 @@ impl<'m> Cx<'m> {
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
                     Some(d) => {
-                        format!("r.bytes({}, {f})", self.size(d, &r.call(d), f))
+                        format!("r.bytes({}, {f})", self.size(d, r, f))
                     }
                     // The rest of the packet (negative-size:yamcs).
                     None if e.rest => format!(
@@ -1054,6 +1073,17 @@ impl<'m> Cx<'m> {
                         "pk.bool_from_string({s}, {}, {}, {f})",
                         pstr(&vt.one_string),
                         pstr(&vt.zero_string)
+                    );
+                }
+                // A number held as text (number-text:xsd).
+                if vt.kind == "float" {
+                    return format!("pk.float_from_text({s}, {f})");
+                }
+                if vt.kind == "int" {
+                    return format!(
+                        "pk.int_from_text({s}, {}, {}, {f})",
+                        vt.width_bits(),
+                        pb(vt.signed())
                     );
                 }
                 s
@@ -1086,13 +1116,10 @@ impl<'m> Cx<'m> {
         depth: usize,
     ) -> String {
         let a = format!("_a{depth}_");
-        let sizes: Vec<&str> = e
-            .members
-            .iter()
-            .filter_map(|m| m.vtype.dyn_size())
-            .filter_map(|d| d.member.as_deref())
-            .collect();
+        let sizes = member_sources(e);
         let size = |d: &DynSize| match &d.member {
+            // A member of an aggregate enclosing this one's.
+            Some(_) if d.up > 0 => r.call(&outward(d)),
             Some(m) if !m.is_empty() => format!("{a}{m}"),
             _ => r.call(d),
         };
@@ -1306,10 +1333,15 @@ impl<'m> Cx<'m> {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let way = if e.time { "time_to" } else { "binary_to" };
                 let raw = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     // What the algorithm makes, up to the most.
                     None if e.rest => "None".into(),
                     None => e.raw.to_string(),
+                };
+                let x = if e.time {
+                    unscaled_time(e, x)
+                } else {
+                    x.to_string()
                 };
                 let x =
                     format!("w.{way}({h}, {x}, {raw}, {}, {f})", e.bits() / 8);
@@ -1350,6 +1382,18 @@ impl<'m> Cx<'m> {
                 );
                 format!("pk.write_string(w, {}, {s}, {f})", self.spec(vt, r, f))
             }
+            // A number held as text (number-text:xsd).
+            _ if vt.kind == "float" => format!(
+                "pk.write_string(w, {}, pk.float_to_text({x}), {f})",
+                self.spec(vt, r, f)
+            ),
+            _ if vt.kind == "int" => format!(
+                "pk.write_string(w, {}, pk.int_to_text({x}, {}, {}, {f}), \
+                 {f})",
+                self.spec(vt, r, f),
+                vt.width_bits(),
+                pb(vt.signed())
+            ),
             _ => {
                 format!("pk.write_string(w, {}, {x}, {f})", self.spec(vt, r, f))
             }
@@ -1569,9 +1613,15 @@ impl<'m> Cx<'m> {
             s.tag.to_string(),
             pyfmt::repr(&e.charset),
         ]);
+        // The sixth element, false unless given, only where it is true.
+        let t = if s.tag_little {
+            format!("{}, True)", &t[..t.len() - 1])
+        } else {
+            t
+        };
         match &e.dyn_ {
             Some(d) => {
-                format!("pk.sized({t}, {})", self.size(d, &r.call(d), f))
+                format!("pk.sized({t}, {})", self.size(d, r, f))
             }
             None => t,
         }
@@ -1667,6 +1717,10 @@ impl ValueExprs for Cx<'_> {
         x
     }
 
+    fn present(&self, x: &str, name: &str, _by_ref: bool) -> String {
+        format!("pk.present({x}, {name})")
+    }
+
     fn boolean(&self, b: bool) -> &'static str {
         pb(b)
     }
@@ -1734,6 +1788,9 @@ pub(super) struct PythonEmitter<'m> {
     dfas: Vec<(String, &'m Dfa)>,
     /// The lines written.
     out: Vec<String>,
+    /// How many aggregates have been written, which numbers the locals
+    /// holding the members encoding fills in.
+    aggs: usize,
 }
 
 impl<'m> PythonEmitter<'m> {
@@ -1855,7 +1912,11 @@ impl<'m> PythonEmitter<'m> {
         for st in &m.streams {
             self.stream(st);
         }
-        for (name, dfa) in std::mem::take(&mut self.dfas) {
+        let mut dfas = std::mem::take(&mut self.dfas);
+        for (i, dfa) in m.patterns.iter().enumerate() {
+            dfas.push((pattern_name(PATTERN, i), &**dfa));
+        }
+        for (name, dfa) in dfas {
             self.blank();
             self.blank();
             self.line(
@@ -2418,7 +2479,17 @@ impl<'m> PythonEmitter<'m> {
         let cx = self.cx;
         match &vt.enc {
             Encoding::Aggregate(e) => {
+                // A member encoding fills in is in _s<n>_<member>, n the
+                // aggregate's place among those written.
+                self.aggs += 1;
+                let k = self.aggs;
+                let fill = |m: &str| {
+                    e.members.iter().any(|x| x.ident == m && x.fill.is_some())
+                };
                 let size = |d: &DynSize| match &d.member {
+                    // A member of an aggregate enclosing this one's.
+                    Some(_) if d.up > 0 => r.call(&outward(d)),
+                    Some(m) if fill(m) => format!("_s{k}_{m}"),
                     Some(m) if !m.is_empty() => format!("{x}.{m}"),
                     _ => r.call(d),
                 };
@@ -2434,7 +2505,26 @@ impl<'m> PythonEmitter<'m> {
                         && e.members.iter().all(|m| m.fixed.is_none())
                 );
                 for m in &e.members {
-                    let v = format!("{x}.{}", m.ident);
+                    let mut v = format!("{x}.{}", m.ident);
+                    if let Some(fl) = &m.fill {
+                        // Left out, it is filled in from its array's
+                        // length, as Yamcs does.
+                        let s = format!("_s{k}_{}", m.ident);
+                        let mut len = format!("len({x}.{})", fl.array);
+                        if fl.size.positive {
+                            len = format!("pk.positive({len}, {f})");
+                        }
+                        self.line(&format!("{s} = {v}"), depth);
+                        self.line(&format!("if {s} is None:"), depth);
+                        self.line(
+                            &format!(
+                                "{s} = pk.size_source({len}, {}, {f})",
+                                size_args(&fl.size)
+                            ),
+                            depth + 1,
+                        );
+                        v = s;
+                    }
                     let cx = self.cx;
                     self.cx = cx.into_member(&m.ident);
                     self.write_value(&m.vtype, &v, f, inner, depth);
@@ -2490,7 +2580,7 @@ impl<'m> PythonEmitter<'m> {
                 self.line(
                     &format!(
                         "pk.check_size({data}, {}, {f})",
-                        self.cx.size(d, &r.call(d), f)
+                        self.cx.size(d, r, f)
                     ),
                     depth,
                 );
@@ -3895,6 +3985,7 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
         source,
         dfas: Vec::new(),
         out: Vec::new(),
+        aggs: 0,
     }
     .emit())
 }

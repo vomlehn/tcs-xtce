@@ -238,3 +238,369 @@ fn a_string_has_the_characters_its_size_range_allows() {
         );
     }
 }
+
+#[test]
+fn a_string_matches_its_restriction_pattern() {
+    // restriction-pattern:whole: two capital letters and a digit, the
+    // whole string.
+    let p = SetTag { tag: "AB1".into() };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, call_sign_packet("AB1"));
+    assert_eq!(SetTag::decode(&bytes).unwrap(), p);
+    // A part that matches isn't enough, nor is a lower-case letter.
+    for s in ["ab1", "AB12", "xAB1", "A1"] {
+        let p = SetTag { tag: s.into() };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{s}"
+        );
+        assert!(
+            matches!(
+                SetTag::decode(&call_sign_packet(s)),
+                Err(PacketError::OutOfRange { .. })
+            ),
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn one_bit_signed_integers_follow_their_encodings_arithmetic() {
+    // signed-one-bit:arithmetic: two's complement holds 0 or -1;
+    // sign-magnitude and ones' complement hold 0 in either bit.
+    let p = SetBits {
+        twos: -1,
+        sign_mag: 0,
+        ones_comp: 0,
+        spare: 0,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0x80]);
+    // Both 1 bits are -0, which is 0, and 0 is written as a 0 bit.
+    let q = SetBits::decode(&[0xe0]).unwrap();
+    assert_eq!(q, p);
+    assert_eq!(q.to_bytes().unwrap(), [0x80]);
+    assert_eq!(SetBits::decode(&[0x00]).unwrap().twos, 0);
+    for (sign_mag, ones_comp) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        let p = SetBits {
+            twos: 0,
+            sign_mag,
+            ones_comp,
+            spare: 0,
+        };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{sign_mag} {ones_comp}"
+        );
+    }
+    let p = SetBits {
+        twos: 1,
+        sign_mag: 0,
+        ones_comp: 0,
+        spare: 0,
+    };
+    assert!(matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })));
+}
+
+#[test]
+fn bcd_of_12_bits_holds_4_bit_digits() {
+    // bcd-size:nibbles: BCD's 4-bit digit comes first, then its byte;
+    // packed BCD has three 4-bit digits.
+    let p = SetDigits {
+        unpacked: 17,
+        packed: 345,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [0x10, 0x73, 0x45]);
+    assert_eq!(SetDigits::decode(&bytes).unwrap(), p);
+    for (unpacked, packed) in [(100, 0), (0, 1000)] {
+        let p = SetDigits { unpacked, packed };
+        assert!(
+            matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })),
+            "{unpacked} {packed}"
+        );
+    }
+    // A byte's high bits must be zero, and each digit at most 9.
+    for bad in [[0x1a, 0x73, 0x45], [0xa0, 0x73, 0x45], [0x10, 0x7a, 0x45]] {
+        assert!(
+            matches!(
+                SetDigits::decode(&bad),
+                Err(PacketError::InvalidValue { .. })
+            ),
+            "{bad:x?}"
+        );
+    }
+}
+
+#[test]
+fn a_calibrated_integer_of_128_bits_is_calibrated_in_doubles() {
+    // wide-calibration:double: the value is 2^40 times the raw 96 bits.
+    let p = SetScaled { value_: 1 << 100 };
+    let bytes = p.to_bytes().unwrap();
+    let mut want = [0u8; 12];
+    want[4] = 0x10;
+    assert_eq!(bytes, want);
+    assert_eq!(SetScaled::decode(&bytes).unwrap(), p);
+    // A raw value of 2^95 is 2^135, which 128 bits can't hold.
+    let mut big = [0u8; 12];
+    big[0] = 0x80;
+    assert!(matches!(
+        SetScaled::decode(&big),
+        Err(PacketError::OutOfRange { .. })
+    ));
+}
+
+#[test]
+fn floats_of_sizes_the_green_book_lists() {
+    // float-size:green-book: a 128-bit IBM float, its low half's
+    // characteristic 14 below its high half's, and a 16-bit TI one.
+    let p = SetFloats { ibm: 1.0, ti: 1.5 };
+    let want = [
+        0x41, 0x10, 0, 0, 0, 0, 0, 0, 0x33, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x00,
+    ];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetFloats::decode(&want).unwrap(), p);
+}
+
+#[test]
+fn numbers_held_as_text() {
+    // number-text:xsd: an 8-bit size tag, then "-12"; then "1.5E0" and its
+    // terminator.
+    let p = SetText {
+        count: -12,
+        gain: 1.5,
+    };
+    let want = b"\x03-12"
+        .iter()
+        .chain(b"1.5E0\0")
+        .copied()
+        .collect::<Vec<u8>>();
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetText::decode(&want).unwrap(), p);
+    // Leading zeros, a sign and an exponent read; the canonical form is
+    // written back.
+    let q = SetText::decode(b"\x04+007\x31e3\0").unwrap();
+    assert_eq!((q.count, q.gain), (7, 1000.0));
+    for (bad, kind) in [
+        (&b"\x031.0\x31\0"[..], "InvalidValue"),
+        (b"\x03 12\x31\0", "InvalidValue"),
+        (b"\x0540000\x31\0", "OutOfRange"),
+        (b"\x0212inf\0", "InvalidValue"),
+        (b"\x02121E400\0", "OutOfRange"),
+    ] {
+        let got = SetText::decode(bad).unwrap_err();
+        assert_eq!(got.kind(), kind, "{bad:?}");
+    }
+}
+
+#[test]
+fn least_significant_bit_first_groups() {
+    // lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
+    // least significant bit first; so is the string's 12-bit size tag, 2,
+    // before "AB", each byte least significant bit first.
+    let p = SetLsb {
+        level: 0x123,
+        pad: 0,
+        name_: "AB".into(),
+        pad2: 0,
+    };
+    let want = [0x48, 0xc0, 0x00, 0x48, 0x24, 0x20];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetLsb::decode(&want).unwrap(), p);
+}
+
+#[test]
+fn little_endian_as_space_packet_parser_reads_it() {
+    // little-endian:spp: the 70 bits read big endian are
+    // 0x01020304050607083f, whose 9 bytes reversed are the value.
+    let p = SetSpp {
+        wide: 0x003f_0807_0605_0403_0201,
+        spare: 0,
+    };
+    let want = [0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetSpp::decode(&want).unwrap(), p);
+    // A value whose reversed bytes need more than 70 bits isn't one.
+    let p = SetSpp {
+        wide: 0x40,
+        spare: 0,
+    };
+    assert!(matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })));
+}
+
+/// Takes a byte as a time in minutes, as `Untick` does.
+///
+/// # Arguments
+///
+/// * `b` - The rest of the packet.
+///
+/// # Returns
+///
+/// How many bytes it took, and the time.
+fn untick(b: &[u8]) -> Option<(usize, f64)> {
+    Some((1, f64::from(*b.first()?)))
+}
+
+/// Writes a time in minutes as a byte, as `Tick` does.
+///
+/// # Arguments
+///
+/// * `t`   - The time.
+/// * `out` - Where the byte goes.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn tick(t: f64, out: &mut [u8]) -> Option<usize> {
+    *out.first_mut()? = t as u8;
+    Some(1)
+}
+
+#[test]
+fn a_transformed_time_is_scaled_after_its_transform() {
+    // time-scale-order:after-transform: the byte 5 is 5 minutes, then
+    // (5 * 2 + 10) minutes, 1200 seconds.
+    hooks::UNTICK.set(untick).ok();
+    hooks::TICK.set(tick).ok();
+    let p = SetTime { when: 1200.0 };
+    assert_eq!(p.to_bytes().unwrap(), [5]);
+    assert_eq!(SetTime::decode(&[5]).unwrap(), p);
+}
+
+#[test]
+fn starting_indexes_and_dimensions_from_arguments() {
+    // A1 is S to 3, A2 N by M, A3 S to E: 3, 2 and 2 elements.
+    let p = SetDims {
+        s: 1,
+        e: 2,
+        n: 2,
+        m: 1,
+        a1: vec![1, 2, 3],
+        a2: vec![4, 5],
+        a3: vec![6, 7],
+    };
+    let want = [1, 2, 2, 1, 1, 2, 3, 4, 5, 6, 7];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetDims::decode(&want).unwrap(), p);
+    // S 4 to E 3 is no elements; to E 2, a count of -1.
+    assert!(SetDims::decode(&[4, 3, 0, 0]).is_ok());
+    let got = SetDims::decode(&[4, 2, 0, 0]).unwrap_err();
+    assert_eq!(got.kind(), "BadSize");
+    let short = SetDims { a2: vec![4], ..p };
+    assert_eq!(short.to_bytes().unwrap_err().kind(), "BadSize");
+}
+
+#[test]
+fn a_size_from_a_float() {
+    // size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+    let p = SetSized {
+        size: 2.0,
+        data_: vec![0xab, 0xcd],
+    };
+    let want = [0x40, 0, 0, 0, 0xab, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetSized::decode(&want).unwrap(), p);
+    let got = SetSized::decode(&[0x40, 0x20, 0, 0, 1, 2]).unwrap_err();
+    assert_eq!(got.kind(), "BadSize");
+}
+
+#[test]
+fn a_size_from_an_absent_argument_is_an_error() {
+    // size-absent:runtime-error: Len is there only when Has is 1.
+    let p = SetOptional {
+        has: 1,
+        len_: Some(2),
+        data_: vec![0xab, 0xcd],
+    };
+    let want = [1, 2, 0xab, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetOptional::decode(&want).unwrap(), p);
+    let absent = SetOptional {
+        has: 0,
+        len_: None,
+        data_: Vec::new(),
+    };
+    assert_eq!(absent.to_bytes().unwrap_err().kind(), "Missing");
+    assert_eq!(SetOptional::decode(&[0]).unwrap_err().kind(), "Missing");
+}
+
+#[test]
+fn yamcs_array_in_array_argument() {
+    // Yamcs's ArrayInArrayArgTest: 0002 | 02 00AB 00CD | 01 0088.
+    let p = SetBatches {
+        batch: vec![
+            BatchType {
+                used: Some(2),
+                words: vec![0xab, 0xcd],
+            },
+            BatchType {
+                used: Some(1),
+                words: vec![0x88],
+            },
+        ],
+    };
+    let want = [0, 2, 2, 0, 0xab, 0, 0xcd, 1, 0, 0x88];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetBatches::decode(&want).unwrap(), p);
+    // A count that doesn't match its array.
+    let wrong = SetBatches {
+        batch: vec![BatchType {
+            used: Some(3),
+            words: vec![0xab],
+        }],
+    };
+    assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
+    // A count left out is filled in from its array's length, as Yamcs
+    // does.
+    let left_out = SetBatches {
+        batch: vec![
+            BatchType {
+                used: Some(2),
+                words: vec![0xab, 0xcd],
+            },
+            BatchType {
+                used: None,
+                words: vec![0x88],
+            },
+        ],
+    };
+    assert_eq!(left_out.to_bytes().unwrap(), want);
+    let none = SetBatches {
+        batch: left_out
+            .batch
+            .iter()
+            .map(|b| BatchType {
+                used: None,
+                ..b.clone()
+            })
+            .collect(),
+    };
+    assert_eq!(none.to_bytes().unwrap(), want);
+    // One its type's ValidRange (0 to 4) doesn't allow.
+    let long = SetBatches {
+        batch: vec![BatchType {
+            used: None,
+            words: vec![1; 5],
+        }],
+    };
+    assert_eq!(long.to_bytes().unwrap_err().kind(), "OutOfRange");
+}
+
+#[test]
+fn yamcs_count_from_an_enclosing_aggregate() {
+    // Row's Cells is counted by Width, a member of the Group around Row.
+    let p = SetGroup {
+        group: GroupType {
+            width: 2,
+            row: RowType {
+                tag: 1,
+                cells: vec![0xab, 0xcd],
+            },
+        },
+    };
+    let want = [2, 1, 0, 0xab, 0, 0xcd];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetGroup::decode(&want).unwrap(), p);
+    let mut wrong = p.clone();
+    wrong.group.width = 3;
+    assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
+}

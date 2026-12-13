@@ -1175,8 +1175,10 @@ static void run_interface(xtce_dyn_mission *m)
 	r = xtce_dyn_store_set(m, store, mode, &d);
 	xtce_dyn_describe(&r, m, path, sizeof path);
 	check(r.status == XTCE_DYN_STATUS_SET
-	      && strcmp(path, "the value is out of range or has a number of "
-				"characters its type doesn't allow") == 0,
+	      && strcmp(path, "the value is out of range, has a number of "
+				"characters its type doesn't allow, or "
+				"doesn't match its type's "
+				"restrictionPattern") == 0,
 	      "Mode 99 is refused");
 	d.kind = XTCE_DYN_KIND_INT;
 	d.i = 7;

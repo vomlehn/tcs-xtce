@@ -240,6 +240,9 @@ pub struct Wide<'a> {
     pub lsb: bool,
     /// Its byte order.
     pub order: ByteOrder<'a>,
+    /// Whether it is little endian as space_packet_parser reads it
+    /// (`--resolve-open little-endian:spp`), which `order` doesn't say.
+    pub spp: bool,
     /// Its integer encoding.
     pub enc: IntEncoding,
     /// Whether it is BCD, and if so packed.
@@ -287,7 +290,11 @@ fn value_of(v: &WideInt, signed: bool) -> pk::Result<Result<i128, u128>> {
 ///
 /// The runtime's.
 fn read_raw(r: &mut BitReader<'_>, e: Wide) -> pk::Result<u128> {
-    let x = r.wide(e.bits, e.lsb, e.order, F)?;
+    let x = if e.spp {
+        r.le_spp_wide(e.bits, F)?
+    } else {
+        r.wide(e.bits, e.lsb, e.order, F)?
+    };
     match e.bcd {
         Some(packed) => pk::wide_bcd_decode(x, e.bits, packed, F),
         None => Ok(x),
@@ -311,7 +318,11 @@ fn write_raw(w: &mut BitWriter<'_>, e: Wide, raw: u128) -> pk::Result<()> {
         Some(packed) => pk::wide_bcd_encode(raw, e.bits, packed, F)?,
         None => raw,
     };
-    w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
+    if e.spp {
+        w.le_spp_wide(e.bits, raw, F)?;
+    } else {
+        w.wide(e.bits, e.lsb, e.order, &raw.to_le_bytes())?;
+    }
     Ok(())
 }
 

@@ -30,8 +30,9 @@ from ._native import (
     describe_alarms, describe_bytes, describe_enum, describe_outputs,
     describe_validity, describe_str, dfa_match, dynamic_size, element,
     element_at, encode_text, enum_alarm, find_label, float_decode, float_encode,
-    float_from_raw, float_to_int, float_to_raw, float_to_wide, from_signed,
-    from_unsigned, in_band, int_float, int_to_float, math_op, pattern_alarm,
+    float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
+    float_to_wide, from_signed, from_unsigned, in_band, int_float,
+    int_from_text, int_to_float, int_to_text, math_op, pattern_alarm,
     polynomial, polynomial_inverse, positive, read_string, round_to_int,
     rounded, segment_bits, segment_reader, segment_writer, size_source, sized,
     span_bits, spline, spline_inverse, spline_orders, string_from_bytes,
@@ -231,6 +232,25 @@ class Codec:
 def not_invertible(field: str):
     """Raises ``NotInvertible`` for ``field``: in generated expressions."""
     raise PacketError("NotInvertible", field)
+
+
+def present(value, field: str):
+    """Gives a value that may be absent, which a size or count comes from
+    (``--resolve-open size-absent:runtime-error``).
+
+    Args:
+        value: The value, ``None`` when it is absent.
+        field: Its name, for the error.
+
+    Returns:
+        The value.
+
+    Raises:
+        PacketError: ``Missing``, when it is absent.
+    """
+    if value is None:
+        raise PacketError("Missing", field)
+    return value
 
 
 def read_list_at(r: BitReader, n: int, gap: int, field: str, read) -> list:

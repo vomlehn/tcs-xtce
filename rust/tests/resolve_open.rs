@@ -11,7 +11,7 @@
 mod xtce;
 
 mod support;
-use support::unhex;
+use support::{assert_compiles, have_cc, unhex};
 
 use tcs_xtce::emit::{c, python, rust};
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
@@ -1154,7 +1154,11 @@ fn dynamic_container_matching_is_refused() {
         )
     };
     let got = refused(&doc("true"), "");
-    assert!(got.contains("dynamic container matching"), "{got}");
+    assert!(
+        got.contains("(contradictory 22)")
+            && got.contains("--resolve-open dynamic-match:reject"),
+        "{got}"
+    );
     // A concrete container is included as itself.
     let script = "print(sat.Main.decode(bytes([1])).x)\n";
     if let Some(got) = in_python(&doc("false"), "", script) {
@@ -1773,4 +1777,855 @@ fn initial_binary_size() {
         d.map(|x| debug(&x)),
         Some(debug(&Datum::Binary(b"\xcd\xef")))
     );
+}
+
+#[test]
+fn restriction_pattern_search_in_generated_code() {
+    // Under search, a part of the string matching is enough: "xAB1y"
+    // passes and "ab1" doesn't, in generated Python, and the C compiles.
+    let text = container(
+        r#"<StringParameterType name="T" restrictionPattern="[A-Z]{2}\d">
+           <StringDataEncoding><Variable maxSizeInBits="64"><LeadingSize
+           sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+           </StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let flags = "restriction-pattern:search";
+    let script = r#"print(sat.P(s="xAB1y").to_bytes().hex())
+print(sat.P.decode(bytes.fromhex("0578414231 79".replace(" ", ""))).s)
+print(attempt(lambda: sat.P(s="ab1").to_bytes()))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("03616231"))))
+"#;
+    if let Some(got) = in_python(&text, flags, script) {
+        assert_eq!(
+            got,
+            [
+                "057841423179",
+                "xAB1y",
+                "error OutOfRange",
+                "error OutOfRange"
+            ]
+        );
+    }
+    let m = generated(&text, flags);
+    let code = rust::emit(&m, "test.xtce", false);
+    assert!(code.contains("pk::dfa_match(&PATTERN0"), "{code}");
+    if have_cc() {
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert_compiles(&code, &["c", "c++"]);
+    }
+}
+
+#[test]
+fn lsb_partial_whole_value() {
+    // A 12-bit integer and a string with a 12-bit size tag, both least
+    // significant bit first, most significant byte first. As one string of
+    // bits, 0x123 is 1100 0100 1000 and the tag 1 is 1000 0000 0000; "A",
+    // 0100 0001, is sent reversed, 1000 0010.
+    let doc = container(
+        r#"<IntegerParameterType name="L" signed="false">
+            <IntegerDataEncoding sizeInBits="12"
+            bitOrder="leastSignificantBitFirst"/></IntegerParameterType>
+            <StringParameterType name="S"><StringDataEncoding
+            bitOrder="leastSignificantBitFirst"><Variable maxSizeInBits="32">
+            <LeadingSize sizeInBitsOfSizeTag="12"/></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="L"/>
+            <Parameter name="B" parameterTypeRef="S"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    );
+    let flags = "lsb-partial:whole-value";
+    let hex = "c4880082";
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{hex}"))
+print(vals(p))
+print(p.to_bytes().hex())
+"#
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[291, 'A']", hex]);
+    }
+    let m = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/B".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex(hex), &names, debug);
+    assert_eq!(got, Ok(vec!["Int(291)".into(), r#"Str("A")"#.into()]));
+}
+
+/// A container P of A, a 16-bit integer held as text after an 8-bit size
+/// tag, which gives the size in bits of the binary data D after it; and
+/// C, a float held as text, ended by a zero byte, present when A is more
+/// than 3.
+///
+/// # Arguments
+///
+/// * `cal` - The Comparison's useCalibratedValue.
+///
+/// # Returns
+///
+/// The document.
+fn text_sized_doc(cal: &str) -> String {
+    container(
+        r#"<IntegerParameterType name="I" sizeInBits="16" signed="true">
+            <StringDataEncoding><Variable maxSizeInBits="64"><LeadingSize
+            sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+            </IntegerParameterType>
+            <FloatParameterType name="F"><StringDataEncoding><Variable
+            maxSizeInBits="128"><TerminationChar>00</TerminationChar>
+            </Variable></StringDataEncoding></FloatParameterType>
+            <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+            <DynamicValue><ParameterInstanceRef parameterRef="A"/>
+            </DynamicValue></SizeInBits></BinaryDataEncoding>
+            </BinaryParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="I"/>
+            <Parameter name="C" parameterTypeRef="F"/>
+            <Parameter name="D" parameterTypeRef="B"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="C"><IncludeCondition>
+            <Comparison parameterRef="A" value="3" comparisonOperator="&gt;"
+            useCalibratedValue="{cal}"/></IncludeCondition>
+            </ParameterRefEntry>
+            <ParameterRefEntry parameterRef="D"/>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_number_held_as_text_gives_a_size_and_a_condition() {
+    // A, 40 as text, gives D 5 bytes, and makes C present; C, 6.25, is
+    // written back in canonical form.
+    let doc = text_sized_doc("true");
+    let flags = "number-text:xsd";
+    let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
+    let back = "023430362e32354530000001020304";
+    let script = format!(
+        "p = sat.P.decode(bytes.fromhex(\"{}\"))\nprint(vals(p))\n\
+         print(p.to_bytes().hex())\n",
+        hex(data)
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[6.25, b'\\x00\\x01\\x02\\x03\\x04']", back]);
+    }
+    let m = generated(&doc, flags);
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("pk::int_from_text("), "{rs}");
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/C".to_string()];
+    let got = unpacked(&rm, "/Sat/P", data, &names, debug);
+    assert_eq!(got, Ok(vec!["Int(40)".into(), "Float(6.25)".into()]));
+}
+
+#[test]
+fn the_raw_value_of_a_number_held_as_text_is_refused() {
+    // Nothing says whether it is the text or the number (undefined 19).
+    let got = refused(&text_sized_doc("false"), "number-text:xsd");
+    assert!(got.contains("a number held as text"), "{got}");
+    assert!(got.contains("(undefined 19)"), "{got}");
+}
+
+/// Writes bytes as hexadecimal.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// Two lowercase digits for each byte.
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// An 8-bit unsigned integer type, `U8`, and parameter `L` of a type `N`
+/// without a data encoding, whose dataSource is local.
+const NO_ENCODING: (&str, &str) = (
+    r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <IntegerParameterType name="N"/>
+        <AbsoluteTimeParameterType name="T"/>"#,
+    r#"<Parameter name="A" parameterTypeRef="U8"/>
+        <Parameter name="L" parameterTypeRef="N"><ParameterProperties
+        dataSource="local"/></Parameter>
+        <Parameter name="Tl" parameterTypeRef="T"><ParameterProperties
+        dataSource="local"/></Parameter>"#,
+);
+
+#[test]
+fn a_type_without_a_data_encoding() {
+    // Local values need no encoding, as BaseDataType says.
+    let (types, params) = NO_ENCODING;
+    let a = r#"<ParameterRefEntry parameterRef="A"/>"#;
+    let doc = container(types, params, a, "");
+    generated(&doc, "");
+    runtime(&doc, "");
+    // Laid out in a packet, XTCE says nothing of its bits (incomplete 3).
+    let l = r#"<ParameterRefEntry parameterRef="L"/>"#;
+    let got = refused(&container(types, params, l, ""), "");
+    assert!(
+        got.contains("a type without a data encoding, laid out in a packet")
+            && got.contains("(incomplete 3)"),
+        "{got}"
+    );
+    // A time type without an Encoding is invalid there (contradictory 12).
+    let t = r#"<ParameterRefEntry parameterRef="Tl"/>"#;
+    let got = invalid_under(&container(types, params, t, ""), "");
+    assert!(got.contains("(contradictory 12)"), "{got}");
+}
+
+/// A container P of T, a time held as one byte that algorithms Untick and
+/// Tick transform, scaled by 2 and offset by 10 minutes.
+///
+/// # Arguments
+///
+/// * `enc` - The time's data encoding.
+///
+/// # Returns
+///
+/// The document.
+fn scaled_time_doc(enc: &str) -> String {
+    container(
+        &format!(
+            r#"<AbsoluteTimeParameterType name="T"><Encoding units="minutes"
+            scale="2" offset="10">{enc}</Encoding>
+            </AbsoluteTimeParameterType>"#
+        ),
+        r#"<Parameter name="T" parameterTypeRef="T"/>"#,
+        r#"<ParameterRefEntry parameterRef="T"/>"#,
+        "",
+    )
+}
+
+/// A one-byte BinaryDataEncoding that Untick decodes and Tick encodes.
+const TICKED: &str = r#"<BinaryDataEncoding><SizeInBits><FixedValue>8
+    </FixedValue></SizeInBits><FromBinaryTransformAlgorithm name="Untick"/>
+    <ToBinaryTransformAlgorithm name="Tick"/></BinaryDataEncoding>"#;
+
+#[test]
+fn time_scale_order() {
+    let doc = scaled_time_doc(TICKED);
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("--resolve-open time-scale-order:reject")
+            && got.contains("(undefined 15)"),
+        "{got}"
+    );
+    // after-transform: byte 5 is 5 minutes, then (5 * 2 + 10) minutes,
+    // 1200 seconds; and back.
+    let flags = "time-scale-order:after-transform";
+    let script = r#"sat.HOOKS.update(untick=lambda b: (1, float(b[0])),
+                 tick=lambda t: bytes([int(t)]))
+p = sat.P.decode(bytes([5]))
+print(vals(p))
+print(p.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["[1200.0]", "05"]);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("* 120.0 + 600.0)"), "{rs}");
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    let mut rm = runtime(&doc, flags);
+    rm.set_algorithm(
+        "Untick",
+        dynxtce::Algorithm::time_from(|b| Some((1, f64::from(b[0])))),
+    )
+    .unwrap();
+    rm.set_algorithm(
+        "Tick",
+        dynxtce::Algorithm::time_to(|t, out| {
+            out[0] = t as u8;
+            Some(1)
+        }),
+    )
+    .unwrap();
+    let names = ["/Sat/T".to_string()];
+    let got = unpacked(&rm, "/Sat/P", &[5], &names, debug);
+    assert_eq!(got, Ok(vec!["Time(1200.0)".into()]));
+    // A time held as text has no number to scale (undefined 19).
+    let text = scaled_time_doc(
+        r#"<StringDataEncoding><Variable maxSizeInBits="64">
+        <TerminationChar>00</TerminationChar></Variable>
+        </StringDataEncoding>"#,
+    );
+    let got = refused(&text, flags);
+    assert!(got.contains("(undefined 15 and undefined 19)"), "{got}");
+}
+
+/// A container P of S, an 8-bit unsigned integer, then each array type's
+/// parameter, as `entries` names them: A1, from StartingIndex S to 7; A2,
+/// of three dimensions, 0 to N - 1, 1 to 2 and 0 to M - 1; and A3, from S
+/// to E.
+///
+/// # Arguments
+///
+/// * `entries` - The container's entries after S, E, N and M.
+///
+/// # Returns
+///
+/// The document.
+fn dims_doc(entries: &str) -> String {
+    let dynamic = |p: &str, adj: &str| {
+        format!(
+            r#"<DynamicValue><ParameterInstanceRef parameterRef="{p}"/>{adj}
+            </DynamicValue>"#
+        )
+    };
+    let fixed = |v: i64| format!("<FixedValue>{v}</FixedValue>");
+    let dim = |s: &str, e: &str| {
+        format!(
+            "<Dimension><StartingIndex>{s}</StartingIndex>\
+             <EndingIndex>{e}</EndingIndex></Dimension>"
+        )
+    };
+    let less = r#"<LinearAdjustment intercept="-1"/>"#;
+    let array = |name: &str, dims: &str| {
+        format!(
+            r#"<ArrayParameterType name="{name}" arrayTypeRef="U8">
+            <DimensionList>{dims}</DimensionList></ArrayParameterType>"#
+        )
+    };
+    let types = format!(
+        r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/><ValidRange minInclusive="0"
+        maxInclusive="7"/></IntegerParameterType>{}{}{}"#,
+        array("A1T", &dim(&dynamic("S", ""), &fixed(7))),
+        array(
+            "A2T",
+            &(dim(&fixed(0), &dynamic("N", less))
+                + &dim(&fixed(1), &fixed(2))
+                + &dim(&fixed(0), &dynamic("M", less)))
+        ),
+        array("A3T", &dim(&dynamic("S", ""), &dynamic("E", ""))),
+    );
+    let params: String = ["S:U8", "E:U8", "N:U8", "M:U8", "A1:A1T", "A2:A2T"]
+        .iter()
+        .chain(&["A3:A3T"])
+        .map(|p| {
+            let (n, t) = p.split_once(':').unwrap();
+            format!(r#"<Parameter name="{n}" parameterTypeRef="{t}"/>"#)
+        })
+        .collect();
+    let head: String = ["S", "E", "N", "M"]
+        .iter()
+        .map(|p| format!(r#"<ParameterRefEntry parameterRef="{p}"/>"#))
+        .collect();
+    container(&types, &params, &(head + entries), "")
+}
+
+#[test]
+fn dynamic_starting_indexes_and_dimensions() {
+    let doc = dims_doc(
+        r#"<ArrayParameterRefEntry parameterRef="A1"/>
+        <ArrayParameterRefEntry parameterRef="A2"/>
+        <ArrayParameterRefEntry parameterRef="A3"/>"#,
+    );
+    // S 2, E 4, N 2, M 1: A1 has elements 2 to 7, 6 of them; A2 2 x 2 x 1,
+    // 4; A3 2 to 4, 3.
+    let hex = "02040201010203040506070605040302 01".replace(' ', "");
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{hex}"))
+print(vals(p)[4:])
+print(p.to_bytes().hex())
+print(attempt(lambda: sat.P.decode(bytes([5, 4, 0, 0, 1, 2, 3]))))
+print(attempt(lambda: sat.P.decode(bytes([5, 3, 0, 0, 1, 2, 3]))))
+"#
+    );
+    if let Some(got) = in_python(&doc, "", &script) {
+        assert_eq!(
+            got,
+            [
+                "[[1, 2, 3, 4, 5, 6], [7, 6, 5, 4], [3, 2, 1]]",
+                hex.as_str(),
+                // S 5 to E 4 is no elements; to E 3, a count of -1.
+                "P{s=5, e=4, n=0, m=0, a1=[1, 2, 3], a2=[], a3=[]}",
+                "error BadSize",
+            ]
+        );
+    }
+    let m = generated(&doc, "");
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("(1.0 * "), "{rs}");
+    let rm = runtime(&doc, "");
+    // Such arrays' elements are numbered from 0, as one dimension.
+    let names = ["/Sat/A1[5]", "/Sat/A2[3]", "/Sat/A3[2]"].map(String::from);
+    let got = unpacked(&rm, "/Sat/P", &unhex(&hex), &names, debug);
+    assert_eq!(
+        got,
+        Ok(vec!["Int(6)".into(), "Int(4)".into(), "Int(1)".into()])
+    );
+    let bad = unpacked(&rm, "/Sat/P", &[5, 3, 0, 0, 1, 2, 3], &names, debug);
+    assert!(bad.is_err(), "{bad:?}");
+    // Where an element of A1 lies depends on S, so an index into it is
+    // refused.
+    let indexed = dims_doc(
+        r#"<ArrayParameterRefEntry parameterRef="A1"/>
+        <ParameterRefEntry parameterRef="S"><IncludeCondition><Comparison
+        parameterRef="A1[3]" value="1"/></IncludeCondition>
+        </ParameterRefEntry>"#,
+    );
+    let got = refused(&indexed, "");
+    assert!(got.contains("refer to a value outside the array"), "{got}");
+}
+
+/// A container P of an aggregate H whose member V is an array of two
+/// 8-bit integers, after an 8-bit member K.
+const AGGREGATE_ARRAY: (&str, &str, &str) = (
+    r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <ArrayParameterType name="Pair" arrayTypeRef="U8"><DimensionList>
+        <Dimension><StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+        <EndingIndex><FixedValue>1</FixedValue></EndingIndex></Dimension>
+        </DimensionList></ArrayParameterType>
+        <AggregateParameterType name="H"><MemberList>
+        <Member name="K" typeRef="U8"/><Member name="V" typeRef="Pair"/>
+        </MemberList></AggregateParameterType>"#,
+    r#"<Parameter name="Hdr" parameterTypeRef="H"/>"#,
+    r#"<ParameterRefEntry parameterRef="Hdr"/>"#,
+);
+
+#[test]
+fn aggregate_array() {
+    let (types, params, entries) = AGGREGATE_ARRAY;
+    let doc = container(types, params, entries, "");
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("(contradictory 77)")
+            && got.contains("--match-implementation aggregate-array:yamcs"),
+        "{got}"
+    );
+    // Packed, as Yamcs lays it out.
+    let flags = "aggregate-array:yamcs";
+    let script = r#"p = sat.P.decode(bytes([1, 2, 3]))
+print(p.hdr.k, p.hdr.v)
+print(p.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["1 [2, 3]", "010203"]);
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/Hdr.V[1]".to_string()];
+    let got = unpacked(&rm, "/Sat/P", &[1, 2, 3], &names, debug);
+    assert_eq!(got, Ok(vec!["Int(3)".into()]));
+}
+
+/// Yamcs's test document array-in-array-arg.xml, in XTCE 1.3's namespace:
+/// command cmd1 of outer_array_length and outer_array, an array of
+/// aggr_type, whose member inner_array is counted by its member
+/// inner_array_length.
+///
+/// # Arguments
+///
+/// * `cal`     - The inner count's ArgumentInstanceRef's
+///               useCalibratedValue attribute, or "".
+/// * `members` - aggr_type's members, in order.
+///
+/// # Returns
+///
+/// The document.
+fn array_in_array(cal: &str, members: &str) -> String {
+    let dim = |arg: &str, cal: &str| {
+        format!(
+            r#"<DimensionList><Dimension><StartingIndex><FixedValue>0
+            </FixedValue></StartingIndex><EndingIndex><DynamicValue>
+            <ArgumentInstanceRef argumentRef="{arg}"{cal}/>
+            <LinearAdjustment intercept="-1"/></DynamicValue></EndingIndex>
+            </Dimension></DimensionList>"#
+        )
+    };
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
+            <IntegerArgumentType name="uint8"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerArgumentType>
+            <IntegerArgumentType name="uint16"><IntegerDataEncoding
+            sizeInBits="16"/></IntegerArgumentType>
+            <ArrayArgumentType name="inner_array" arrayTypeRef="uint16">{}
+            </ArrayArgumentType>
+            <AggregateArgumentType name="aggr_type"><MemberList>{members}
+            </MemberList></AggregateArgumentType>
+            <ArrayArgumentType name="outer_array_type"
+            arrayTypeRef="aggr_type">{}</ArrayArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="cmd1">
+            <ArgumentList><Argument name="outer_array_length"
+            argumentTypeRef="uint16"/><Argument name="outer_array"
+            argumentTypeRef="outer_array_type"/></ArgumentList>
+            <CommandContainer name="cmd1_container"><EntryList>
+            <ArgumentRefEntry argumentRef="outer_array_length"/>
+            <ArgumentRefEntry argumentRef="outer_array"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+            dim("inner_array_length", cal),
+            dim("outer_array_length", ""),
+        ),
+    )
+}
+
+/// aggr_type's members as Yamcs's document has them.
+const LENGTH_FIRST: &str = r#"<Member name="inner_array_length"
+    typeRef="uint8"/><Member name="inner_array" typeRef="inner_array"/>"#;
+
+#[test]
+fn member_reference() {
+    let doc = array_in_array("", LENGTH_FIRST);
+    // XTCE's reference names an argument, and cmd1 has none of that name:
+    // the refusal names the option that reads it as Yamcs does.
+    let got = refused(&doc, "aggregate-array:yamcs");
+    assert!(
+        got.contains(
+            "an array in aggregate type /Sat/aggr_type is counted by \
+             ArgumentInstanceRef 'inner_array_length', which names no \
+             argument of the command"
+        ) && got.contains("--match-implementation member-reference:yamcs"),
+        "{got}"
+    );
+    // Yamcs reads it as the member; its test's packet.
+    let flags = "aggregate-array:yamcs,member-reference:yamcs";
+    let script = r#"c = sat.Cmd1(outer_array=[
+    sat.AggrType(2, [0xAB, 0xCD]), sat.AggrType(1, [0x88])])
+print(c.to_bytes().hex())
+print(sat.Cmd1.decode(c.to_bytes()) == c)
+print(attempt(lambda: sat.Cmd1(outer_array=[
+    sat.AggrType(5, [0xAB, 0xCD])]).to_bytes()))
+print(sat.Cmd1(outer_array=[sat.AggrType(2, [0xAB, 0xCD]),
+    sat.AggrType(inner_array=[0x88])]).to_bytes().hex())
+print(sat.Cmd1(outer_array=[sat.AggrType(inner_array=[0xAB, 0xCD]),
+    sat.AggrType(inner_array=[0x88])]).to_bytes().hex())
+"#;
+    // As Yamcs's test: the same bytes when a count is left out, and
+    // ErrorInCommand when one doesn't match its array.
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(
+            got,
+            [
+                "00020200ab00cd010088",
+                "True",
+                "error BadSize",
+                "00020200ab00cd010088",
+                "00020200ab00cd010088"
+            ]
+        );
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    runtime(&doc, flags);
+    // Yamcs refuses a raw value's count; a later member can't be decoded
+    // before the array.
+    let raw = array_in_array(r#" useCalibratedValue="false""#, LENGTH_FIRST);
+    let got = refused(&raw, flags);
+    assert!(got.contains("useCalibratedValue=\"false\""), "{got}");
+    let later = array_in_array(
+        "",
+        r#"<Member name="inner_array" typeRef="inner_array"/>
+        <Member name="inner_array_length" typeRef="uint8"/>"#,
+    );
+    let got = refused(&later, flags);
+    assert!(got.contains("which isn't before it"), "{got}");
+}
+
+/// A command Go of argument A, of aggregate type Outer: its member N,
+/// then its member In, of aggregate type Inner: Tag, then Cells, an
+/// array of 16-bit integers counted by ArgumentInstanceRef N.
+///
+/// # Arguments
+///
+/// * `outer` - Outer's members, in order.
+///
+/// # Returns
+///
+/// The document.
+fn nested_count(outer: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>
+            <IntegerArgumentType name="U8"><IntegerDataEncoding
+            sizeInBits="8"/></IntegerArgumentType>
+            <IntegerArgumentType name="U16"><IntegerDataEncoding
+            sizeInBits="16"/></IntegerArgumentType>
+            <ArrayArgumentType name="Cells" arrayTypeRef="U16">
+            <DimensionList><Dimension><StartingIndex><FixedValue>0
+            </FixedValue></StartingIndex><EndingIndex><DynamicValue>
+            <ArgumentInstanceRef argumentRef="N"/>
+            <LinearAdjustment intercept="-1"/></DynamicValue></EndingIndex>
+            </Dimension></DimensionList></ArrayArgumentType>
+            <AggregateArgumentType name="Inner"><MemberList>
+            <Member name="Tag" typeRef="U8"/>
+            <Member name="Cells" typeRef="Cells"/></MemberList>
+            </AggregateArgumentType>
+            <AggregateArgumentType name="Outer"><MemberList>{outer}
+            </MemberList></AggregateArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Go">
+            <ArgumentList><Argument name="A" argumentTypeRef="Outer"/>
+            </ArgumentList><CommandContainer name="GoContainer"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn member_reference_searches_enclosing_aggregates() {
+    let flags = "aggregate-array:yamcs,member-reference:yamcs";
+    let doc = nested_count(
+        r#"<Member name="N" typeRef="U8"/>
+        <Member name="In" typeRef="Inner"/>"#,
+    );
+    // Not a member of Inner, so Yamcs looks in Outer, around it.
+    let got = refused(&doc, "aggregate-array:yamcs");
+    assert!(
+        got.contains("aggregate type /Sat/Outer")
+            && got.contains("member-reference:yamcs"),
+        "{got}"
+    );
+    let script = r#"c = sat.Go(a=sat.Outer(2, sat.Inner(7, [0xAB, 0xCD])))
+print(c.to_bytes().hex())
+print(sat.Go.decode(c.to_bytes()) == c)
+print(attempt(lambda: sat.Go(a=sat.Outer(3, sat.Inner(7, [1]))).to_bytes()))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["020700ab00cd", "True", "error BadSize"]);
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    runtime(&doc, flags);
+    // N after In: decoding can't know the count before it reads Cells.
+    let later = nested_count(
+        r#"<Member name="In" typeRef="Inner"/>
+        <Member name="N" typeRef="U8"/>"#,
+    );
+    let got = refused(&later, flags);
+    assert!(
+        got.contains(
+            "member In holds an array counted by member N, which \
+             isn't before it"
+        ) && got.contains("Limitations"),
+        "{got}"
+    );
+}
+
+/// A container P of N, a value of type `ty`, then D, binary data of N
+/// bytes.
+///
+/// # Arguments
+///
+/// * `ty` - N's type, named NT.
+///
+/// # Returns
+///
+/// The document.
+fn sized_by(ty: &str) -> String {
+    container(
+        &format!(
+            r#"{ty}<BinaryParameterType name="B"><BinaryDataEncoding>
+            <SizeInBits><DynamicValue><ParameterInstanceRef
+            parameterRef="N"/><LinearAdjustment slope="8"/></DynamicValue>
+            </SizeInBits></BinaryDataEncoding></BinaryParameterType>"#
+        ),
+        r#"<Parameter name="N" parameterTypeRef="NT"/>
+            <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="N"/>
+            <ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    )
+}
+
+#[test]
+fn size_value() {
+    // A 32-bit float, at most 4.
+    let doc = sized_by(
+        r#"<FloatParameterType name="NT"><FloatDataEncoding
+        sizeInBits="32"/><ValidRange minInclusive="0"
+        maxInclusive="4"/></FloatParameterType>"#,
+    );
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("(undefined 71)")
+            && got.contains("--resolve-open size-value:reject"),
+        "{got}"
+    );
+    // 2.0 is 2 bytes; 2.5 isn't a size.
+    let flags = "size-value:whole";
+    let script = r#"p = sat.P.decode(bytes.fromhex("400000000102"))
+print(vals(p))
+print(p.to_bytes().hex())
+print(attempt(lambda: sat.P.decode(bytes.fromhex("402000000102"))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(
+            got,
+            ["[2.0, b'\\x01\\x02']", "400000000102", "error BadSize"]
+        );
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    // The float's ValidRange bounds the size: at most 4 bytes.
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("8.0, 0.0, 8, 4, \"D\")"), "{rs}");
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/D".to_string()];
+    let got = unpacked(&rm, "/Sat/P", &unhex("400000000102"), &names, debug);
+    assert!(got.is_ok(), "{got:?}");
+    let bad = unpacked(&rm, "/Sat/P", &unhex("402000000102"), &names, debug);
+    assert!(bad.is_err(), "{bad:?}");
+    // An enumeration gives its integer value.
+    let doc = sized_by(
+        r#"<EnumeratedParameterType name="NT"><IntegerDataEncoding
+        sizeInBits="8"/><EnumerationList><Enumeration value="1"
+        label="ONE"/><Enumeration value="2" label="TWO"/></EnumerationList>
+        </EnumeratedParameterType>"#,
+    );
+    let script = r#"p = sat.P.decode(bytes.fromhex("020102"))
+print(p.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["020102"]);
+    }
+}
+
+#[test]
+fn size_absent() {
+    // N is there only when K is 1.
+    let doc = container(
+        r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+        <DynamicValue><ParameterInstanceRef parameterRef="N"/>
+        <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+        </BinaryDataEncoding></BinaryParameterType>"#,
+        r#"<Parameter name="K" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="K"/>
+        <ParameterRefEntry parameterRef="N"><IncludeCondition><Comparison
+        parameterRef="K" value="1"/></IncludeCondition></ParameterRefEntry>
+        <ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    );
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("(undefined 72)")
+            && got.contains("--resolve-open size-absent:reject"),
+        "{got}"
+    );
+    let flags = "size-absent:runtime-error";
+    let script = r#"print(sat.P.decode(bytes([1, 2, 7, 8])).to_bytes().hex())
+print(attempt(lambda: sat.P.decode(bytes([0, 7]))))
+print(attempt(lambda: sat.P(k=0, n=None, d=b"").to_bytes()))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["01020708", "error Missing", "error Missing"]);
+    }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/D".to_string()];
+    let ok = unpacked(&rm, "/Sat/P", &[1, 2, 7, 8], &names, debug);
+    assert!(ok.is_ok(), "{ok:?}");
+    let got = unpacked(&rm, "/Sat/P", &[0, 7], &names, debug);
+    assert!(
+        got.as_ref().is_err_and(|e| e.contains("has no value")),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn size_absent_through_a_lookups_criteria() {
+    // D's size is 16 bits when N is 1, which is there only when K is 1:
+    // neither reading of size-absent covers a lookup's criteria, so both
+    // refuse it rather than compare an absent N.
+    let doc = container(
+        r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+        <DiscreteLookupList defaultValue="8"><DiscreteLookup value="16">
+        <Comparison parameterRef="N" value="1"/></DiscreteLookup>
+        </DiscreteLookupList></SizeInBits></BinaryDataEncoding>
+        </BinaryParameterType>"#,
+        r#"<Parameter name="K" parameterTypeRef="U8"/>
+        <Parameter name="N" parameterTypeRef="U8"/>
+        <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="K"/>
+        <ParameterRefEntry parameterRef="N"><IncludeCondition><Comparison
+        parameterRef="K" value="1"/></IncludeCondition></ParameterRefEntry>
+        <ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    );
+    for flags in ["", "size-absent:reject", "size-absent:runtime-error"] {
+        let got = refused(&doc, flags);
+        assert!(
+            got.contains("DiscreteLookupList whose criteria compare N")
+                && got.contains("(undefined 72)")
+                && got.contains("Limitations"),
+            "{flags}: {got}"
+        );
+    }
+}
+
+#[test]
+fn a_size_from_a_checksum_is_a_cycle() {
+    let doc = container(
+        r#"<IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+        <DynamicValue><ParameterInstanceRef parameterRef="K"/>
+        </DynamicValue></SizeInBits></BinaryDataEncoding>
+        </BinaryParameterType>"#,
+        r#"<Parameter name="K" parameterTypeRef="U8"/>
+        <Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="K"/>
+        <ParameterRefEntry parameterRef="D"/>"#,
+        r#"<BinaryEncoding><ErrorDetectCorrect><Checksum name="sum8"
+        parameterRef="K"/></ErrorDetectCorrect></BinaryEncoding>"#,
+    );
+    let got = refused(&doc, "");
+    assert!(got.contains("from checksum field K, a cycle"), "{got}");
+}
+
+#[test]
+fn binary_data_least_significant_bit_first() {
+    // 12 bits, not whole bytes: no reading lays it out (undefined 3).
+    let doc = container(
+        r#"<BinaryParameterType name="B"><BinaryDataEncoding
+        bitOrder="leastSignificantBitFirst"><SizeInBits><FixedValue>12
+        </FixedValue></SizeInBits></BinaryDataEncoding>
+        </BinaryParameterType>"#,
+        r#"<Parameter name="D" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="D"/>"#,
+        "",
+    );
+    for flags in ["", "lsb-partial:whole-value", "lsb-partial:groups"] {
+        let got = refused(&doc, flags);
+        assert!(got.contains("(undefined 3)"), "{flags}: {got}");
+    }
 }

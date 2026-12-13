@@ -560,17 +560,8 @@ fn array_rejected() {
             dim(&fixed(0), &dynamic_with("F", "1", "0")),
             r#"<ParameterRefEntry parameterRef="F"/>
                <ArrayParameterRefEntry parameterRef="Arr"/>"#,
-            "size or count from float value",
-        ),
-        (
-            dim(&by_n, &fixed(3)),
-            COUNT_THEN_ARRAY,
-            "StartingIndex from DynamicValue",
-        ),
-        (
-            dim(&fixed(0), &by_n).repeat(2),
-            COUNT_THEN_ARRAY,
-            "more than one dimension from DynamicValue",
+            "a float rather than an integer, but XTCE doesn't say what a \
+             size that isn't a whole number is (undefined 71)",
         ),
         (
             dim(&fixed(3), &fixed(1)),
@@ -767,24 +758,21 @@ fn aggregate_loop() {
 }
 
 #[test]
-fn aggregate_size_from_an_earlier_member() {
-    let types = aggregate("A", &[("N", "U8"), ("Data", "Blob")]) + &blob("8");
-    let m = compile(&aggregate_mission(&types, AGG_ONLY));
-    let Encoding::Aggregate(a) = &m.aggregates[0].enc else {
-        panic!("not an aggregate");
-    };
-    let d = a.members[1].vtype.dyn_size().expect("a size from N");
-    assert_eq!(
-        (d.member.as_deref(), d.local.is_none(), d.max),
-        (Some("n"), true, 255)
-    );
-    // Only earlier members count: a later N is a parameter's name.
-    let types = aggregate("A", &[("Data", "Blob"), ("N", "U8")]) + &blob("8");
-    let msg = unsupported(&aggregate_mission(&types, AGG_ONLY));
-    assert!(
-        msg.contains("from /Sat/N, which is not decoded before it"),
-        "{msg}"
-    );
+fn aggregate_size_names_a_parameter_not_a_member() {
+    // XTCE's reference names a parameter, here /Sat/N, which the packet
+    // doesn't decode before the aggregate, whether or not a member of the
+    // aggregate has that name, before or after the value it sizes.
+    for members in [
+        [("N", "U8"), ("Data", "Blob")],
+        [("Data", "Blob"), ("N", "U8")],
+    ] {
+        let types = aggregate("A", &members) + &blob("8");
+        let msg = unsupported(&aggregate_mission(&types, AGG_ONLY));
+        assert!(
+            msg.contains("from /Sat/N, which is not decoded before it"),
+            "{msg}"
+        );
+    }
 }
 
 #[test]

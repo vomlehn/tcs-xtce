@@ -803,6 +803,18 @@ int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
 int xtce_pk_read_le_spp(xtce_pk_reader* r, unsigned bits, const char* f,
 		     uint64_t* out);
 
+/** Reads a little-endian field of up to 128 bits as space_packet_parser
+ * reads one, as xtce_pk_read_le_spp does one of up to 64.
+ *
+ * @param r     The reader.
+ * @param bits  The field's size in bits, 1 to 128.
+ * @param f     The field, for the error.
+ * @param out   Filled in with the value; left alone on an error.
+ * @return      0, XTCE_PK_TRUNCATED if the packet ends first, or
+ *              XTCE_PK_BAD_SIZE for more than 128 bits. */
+int xtce_pk_read_le_spp_wide(xtce_pk_reader* r, unsigned bits,
+			     const char* f, xtce_u128* out);
+
 /** Reverses the bytes of a value of `bits` bits, padded to whole bytes,
  * as space_packet_parser does to read a little-endian value.
  *
@@ -1157,6 +1169,19 @@ int xtce_pk_write_le_yamcs(xtce_pk_writer* w, unsigned bits, uint64_t v);
  *              XTCE_PK_NO_SPACE when the buffer can't hold it. */
 int xtce_pk_write_le_spp(xtce_pk_writer* w, unsigned bits, uint64_t v,
 			 const char* f);
+
+/** Writes a little-endian field of up to 128 bits as space_packet_parser
+ * would read it, as xtce_pk_write_le_spp writes one of up to 64.
+ *
+ * @param w     The writer.
+ * @param bits  The field's size in bits, 1 to 128.
+ * @param v     The value.
+ * @param f     The field, for the error.
+ * @return      0; XTCE_PK_OUT_OF_RANGE if no `bits` bits read as `v`;
+ *              XTCE_PK_NO_SPACE when the buffer can't hold it; or
+ *              XTCE_PK_BAD_SIZE for more than 128 bits. */
+int xtce_pk_write_le_spp_wide(xtce_pk_writer* w, unsigned bits,
+			      xtce_u128 v, const char* f);
 
 /** Writes the low `bits` bits of `v` as xtce_pk_write_be does, or as
  * xtce_pk_write_le does when `le`.
@@ -1544,6 +1569,108 @@ enum {
  * @param enc   Its integer encoding (XTCE_PK_UNSIGNED and so on).
  * @return      The field's value; an unsigned field's value as it is. */
 int64_t xtce_pk_to_signed(uint64_t raw, unsigned bits, int enc);
+
+/* --- numbers held as text --------------------------------------------- */
+
+/* An integer or float type held as text, under --resolve-open
+ * number-text:xsd: the text is in the lexical form of XML Schema 1.0's
+ * xs:integer or xs:double, all of it, and is written in that type's
+ * canonical form.  Text and buffers are passed as (pointer, length). */
+
+/* Bytes that always hold a number's text and its NUL. */
+#define XTCE_PK_NUMBER_TEXT_MAX 48
+
+/** Reads a signed integer type's value held as text, in the lexical form
+ * of xs:integer.  Called as (s, n, bits, f, err, out).
+ *
+ * @param text  The text, all of it the number.
+ * @param bits  The type's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the value.
+ * @return      0, XTCE_PK_INVALID_VALUE if the text isn't of that form,
+ *              or XTCE_PK_OUT_OF_RANGE if the type can't hold its value. */
+int xtce_pk_int_from_text(xtce_bytes_ref text, unsigned bits, const char* f,
+			  xtce_pk_error* err, int64_t* out);
+#define xtce_pk_int_from_text(s, n, bits, f, err, out) \
+	xtce_pk_int_from_text(XTCE_REF((s), (n)), (bits), (f), (err), (out))
+
+/** Reads an unsigned integer type's value held as text, as
+ * xtce_pk_int_from_text reads a signed one's.  Called as (s, n, bits, f,
+ * err, out).
+ *
+ * @param text  The text, all of it the number.
+ * @param bits  The type's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the value.
+ * @return      0, XTCE_PK_INVALID_VALUE if the text isn't of that form,
+ *              or XTCE_PK_OUT_OF_RANGE if the type can't hold its value. */
+int xtce_pk_uint_from_text(xtce_bytes_ref text, unsigned bits,
+			   const char* f, xtce_pk_error* err, uint64_t* out);
+#define xtce_pk_uint_from_text(s, n, bits, f, err, out) \
+	xtce_pk_uint_from_text(XTCE_REF((s), (n)), (bits), (f), (err), (out))
+
+/** Reads a float type's value held as text, in the lexical form of
+ * xs:double.  Called as (s, n, f, err, out).
+ *
+ * @param text  The text, all of it the number.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param out   Filled in with the value.
+ * @return      0, XTCE_PK_INVALID_VALUE if the text isn't of that form,
+ *              or XTCE_PK_OUT_OF_RANGE if it is a finite number too large
+ *              for a double. */
+int xtce_pk_float_from_text(xtce_bytes_ref text, const char* f,
+			    xtce_pk_error* err, double* out);
+#define xtce_pk_float_from_text(s, n, f, err, out) \
+	xtce_pk_float_from_text(XTCE_REF((s), (n)), (f), (err), (out))
+
+/** Writes a signed integer type's value as text, in the canonical form of
+ * xs:integer, NUL-terminated.  Called as (v, bits, f, err, buf, cap, len).
+ *
+ * @param v     The value.
+ * @param bits  The type's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars; XTCE_PK_NUMBER_TEXT_MAX
+ *              are always enough.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      0, or XTCE_PK_OUT_OF_RANGE if the type can't hold `v`. */
+int xtce_pk_int_to_text(int64_t v, unsigned bits, const char* f,
+			xtce_pk_error* err, xtce_bytes_mut buf, size_t* len);
+#define xtce_pk_int_to_text(v, bits, f, err, buf, cap, len)              \
+	xtce_pk_int_to_text((v), (bits), (f), (err), XTCE_MUT((buf), (cap)), \
+			    (len))
+
+/** Writes an unsigned integer type's value as text, as
+ * xtce_pk_int_to_text writes a signed one's.  Called as (v, bits, f, err,
+ * buf, cap, len).
+ *
+ * @param v     The value.
+ * @param bits  The type's size in bits, 1 to 64.
+ * @param f     The field, for the error.
+ * @param err   The error to fill in, or NULL.
+ * @param buf   Where the text goes, `cap` chars; XTCE_PK_NUMBER_TEXT_MAX
+ *              are always enough.
+ * @param len   Filled in with the text's length, without the NUL.
+ * @return      0, or XTCE_PK_OUT_OF_RANGE if the type can't hold `v`. */
+int xtce_pk_uint_to_text(uint64_t v, unsigned bits, const char* f,
+			 xtce_pk_error* err, xtce_bytes_mut buf, size_t* len);
+#define xtce_pk_uint_to_text(v, bits, f, err, buf, cap, len)              \
+	xtce_pk_uint_to_text((v), (bits), (f), (err), XTCE_MUT((buf), (cap)), \
+			     (len))
+
+/** Writes a float type's value as text, in the canonical form of
+ * xs:double, NUL-terminated.  Called as (x, buf, cap).
+ *
+ * @param x    The value.
+ * @param buf  Where the text goes, `cap` chars; XTCE_PK_NUMBER_TEXT_MAX
+ *             are always enough.
+ * @return     The text's length without the NUL. */
+size_t xtce_pk_float_to_text(double x, xtce_bytes_mut buf);
+#define xtce_pk_float_to_text(x, buf, cap) \
+	xtce_pk_float_to_text((x), XTCE_MUT((buf), (cap)))
 
 /** Makes the raw field of an unsigned value.
  *
@@ -2485,6 +2612,10 @@ typedef struct xtce_pk_string_spec {
 	 * string with any other number fails with
 	 * XTCE_PK_INVALID_STRING. */
 	int charset;
+	/* Whether a size tag of more than a byte that isn't whole bytes,
+	 * least significant bit first, has its 8-bit groups combined
+	 * least significant first. */
+	bool tag_little;
 } xtce_pk_string_spec;
 
 /** Makes the spec of a string whose size another field gives.

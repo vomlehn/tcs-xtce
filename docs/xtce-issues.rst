@@ -413,10 +413,18 @@ number leads to the issue itself.
      - An array ``initialValue`` whose count another value gives
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-62>`__
+   * - `63 <undefined 63_>`__
+     - A CRC, checksum or XOR in a data encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-63>`__
    * - `64 <undefined 64_>`__
      - The ``initialValue`` of a repeated parameter or argument
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-64>`__
+   * - `65 <undefined 65_>`__
+     - A type with another kind's data encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-65>`__
    * - `66 <undefined 66_>`__
      - The ``initialValue`` of an entry that holds part of an array
      - Containers and streams
@@ -437,6 +445,14 @@ number leads to the issue itself.
      - A SpaceSystem's alias as a step of a reference path
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-70>`__
+   * - `71 <undefined 71_>`__
+     - A size or count from a value that isn't an integer
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-71>`__
+   * - `72 <undefined 72_>`__
+     - A size or count from a value with an ``IncludeCondition``
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-72>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -454,6 +470,10 @@ number leads to the issue itself.
      - A binary ``initialValue`` shorter than its size
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-2>`__
+   * - `3 <incomplete 3_>`__
+     - A value of a type without a data encoding in a packet
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-3>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -852,6 +872,10 @@ number leads to the issue itself.
      - How a block's step gives argument values
      - Commands
      - `reading <tcs-xtce.html#reading-contradictory-76>`__
+   * - `77 <contradictory 77_>`__
+     - An aggregate member that is an array
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-77>`__
 
 Undefined
 =========
@@ -982,7 +1006,13 @@ XTCE describes big and little endian, and byte lists "viewed as
 representing memory", only for whole bytes. Nothing says what byte order
 means for a value of, say, 12 or 20 bits: where its shorter group goes,
 or whether such a value has a byte order at all. The 1.1 schema's list
-was instead in "stream order".
+was instead in "stream order". Nor does anything say how a
+``leastSignificantBitFirst`` value of such a size is laid out, in either
+byte order: whether its bits are reversed as one string, or in groups of
+8 from its start; the same holds for a string's size tag of such a size,
+which is "an unsigned Integer" in the string's encoding, and for binary
+data of such a size, which is no integer, so has no most significant bit
+for either to start from.
 
 Locations:
 
@@ -1073,7 +1103,9 @@ Undefined 5: Binary values that aren't whole bytes
 XTCE allows a binary encoding of any ``SizeInBits``, and its initial
 values are ``hexBinary``, whole bytes whose "Extra bits are truncated from
 the MSB (leftmost)". Nothing says how the bits of a binary value that
-isn't whole bytes map to bytes when it is decoded or encoded.
+isn't whole bytes map to bytes when it is decoded or encoded, nor so what
+a string type held as such binary data holds, its text being whole
+bytes.
 
 Locations:
 
@@ -1931,9 +1963,172 @@ Locations:
 tcs-xtce's reading: `undefined 62 in the manual
 <tcs-xtce.html#reading-undefined-62>`__.
 
+.. _undefined 63:
+
+Undefined 63: A CRC, checksum or XOR in a data encoding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A data encoding may hold an ``ErrorDetectCorrect``, which XTCE 1.3
+deprecates there in favour of the container's. Each of its CRC, checksum
+and XOR is described only as "applied to all or part of this container
+definition", with bits that "may start at the beginning or the end of the
+container" and a ``parameterRef`` to the parameter holding "the value of
+the CRC based on this container". In a data encoding there is no
+container of the encoding's own: nothing says which bits the check
+covers -- the one value's, or the container's that holds it -- nor where
+its value is, when no ``parameterRef`` is given, nor whether decoding a
+value checks it. (Where a parity's bits are, the documents contradict
+each other: see `contradictory 14`_.)
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``DataEncodingType`` (line 3976), its
+  ``ErrorDetectCorrect`` (line 3981), annotation (line 3983):
+  "DEPRECATED: Use the ErrorDetectCorrect element in the container
+  elements instead."; ``ErrorDetectCorrectType`` (line 4820), its
+  ``Checksum``, ``CRC`` and ``XOR`` annotations (lines 4827, 4832 and
+  4837): "applied to all or part of this container definition";
+  ``ChecksumType``'s, ``CRCType``'s and ``XORType``'s ``reference``
+  annotations (lines 2506, 3967 and 5715): "may start at the beginning or
+  the end of the container", and their ``parameterRef`` annotations
+  (lines 2543, 3972 and 5720): "the value of the CRC based on this
+  container" (for the XOR, "this computed XOR").
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``DataEncodingType`` (line 3752), its
+  ``ErrorDetectCorrect`` (line 3757), not deprecated.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``DataEncodingType`` (line 2147), its
+  ``ErrorDetectCorrect`` (line 2152), not deprecated.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25, as
+  cited under contradictory 14, which gives a parity's bit positions.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 63 in the manual
+<tcs-xtce.html#reading-undefined-63>`__.
+
+.. _undefined 65:
+
+Undefined 65: A type with another kind's data encoding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``BaseDataType`` lets every type of a value -- integer, float,
+enumeration, boolean, string and binary -- take any of the four data
+encodings, but nothing says how a value converts to and from most of the
+pairs that aren't its own kind: an integer held as a float or as binary
+data, a float held as binary data, an enumeration held as a float, a
+string or binary data, a boolean held as a float or binary data, a string
+held as an integer or a float, and binary data held as an integer, a
+float or a string. Only the binary encoding is described as a "pass
+through" whose "custom transformation capability is available if
+needed", without saying what the value is with none. (A number held as
+text is `undefined 19`_; a calibrator on an enumeration or boolean is
+`undefined 16`_.)
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BaseDataType`` (line 3203): "The encoding elements
+  are optional because they describe the raw wire encoded form of the
+  data type"; its choice (line 3215) of ``BinaryDataEncoding`` (lines
+  3216 and 3218): "a "pass through" raw encoding form where one of the
+  more common encodings is not required for the parameter. A custom
+  transformation capability is available if needed.",
+  ``FloatDataEncoding`` (lines 3221 and 3223), ``IntegerDataEncoding``
+  (lines 3226 and 3228) and ``StringDataEncoding`` (lines 3231 and 3233),
+  each "a common encoding where the raw binary is in a form that gets
+  interpreted as" its own kind of value; ``ArgumentBaseDataType`` (line
+  3247), the same for arguments.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``BaseDataType`` (line 3050) and
+  ``ArgumentBaseDataType`` (line 3094), the same choice and annotations.
+* XTCE 1.1 specification: not addressed; Annex A, pp. 56 and 57, the same
+  choice of encodings, without annotations.
+* XTCE 1.1 schema: ``BaseDataType`` (line 1919), its choice (line 1933),
+  the same four encodings, without annotations.
+* 660.1-G-2: 4.3.2.4.4.5, "IntegerDataEncoding Element", p. 4-86:
+  "StringDataEncoding and FloatDataEncoding are undefined for
+  IntegerParameterType, and their use would be user dependent"; nothing
+  on the other types' pairs.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 65 in the manual
+<tcs-xtce.html#reading-undefined-65>`__.
+
 .. _undefined 67:
 
 Undefined 67: withdrawn; see `contradictory 54`_.
+
+.. _undefined 71:
+
+Undefined 71: A size or count from a value that isn't an integer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A size, a count or an index is an integer (``IntegerValueType``), and a
+``DynamicValue`` takes it from "a parameter instance", any parameter or
+argument, adjusted by a ``LinearAdjustment`` whose slope and intercept are
+doubles. Nothing says what a value that isn't an integer gives: a float, an
+enumeration, or an integer whose adjusted value isn't a whole number.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``IntegerValueType`` (line 4923), its annotation (line
+  4925): "Contains an Integer value; value may be provided directly or via
+  the value in a parameter"; ``DynamicValueType`` (line 4803), its
+  annotation (line 4805): "Uses a parameter instance to obtain the value";
+  ``ArgumentDynamicValueType`` (line 1485); ``LinearAdjustmentType`` (line
+  6147), whose ``slope`` and ``intercept`` are ``double``.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``IntegerValueType`` (line 4627),
+  ``DynamicValueType`` (line 4524), ``ArgumentDynamicValueType`` (line
+  1443), ``LinearAdjustmentType`` (line 5729).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``IntegerValueType`` (line 2605), its ``DynamicValue``
+  (line 2613), the same annotation, and its ``LinearAdjustment``.
+* 660.1-G-2: 3.4.5.3, "DynamicValue Element", p. 3-19: "uses a
+  ParameterInstanceRef to look up the size in the named parameter value
+  table. The value may be adjusted using the slope and intercept of a
+  line", nothing on a value that isn't whole.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 71 in the manual
+<tcs-xtce.html#reading-undefined-71>`__.
+
+.. _undefined 72:
+
+Undefined 72: A size or count from a value with an ``IncludeCondition``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A size, count or index may come from a value whose entry has an
+``IncludeCondition``. When the condition doesn't hold, "it is as if the
+entry does not exist", and nothing says what a size from it is then.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SequenceEntryType``'s ``IncludeCondition`` (line 687),
+  its annotation (line 689): "When the include condition evaluates to
+  false, it is as if the entry does not exist"; the same for commands (lines
+  724 and 726); ``DynamicValueType`` (line 4803).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``IncludeCondition`` (lines 650 and 652, 687
+  and 689), ``DynamicValueType`` (line 4524).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``IncludeCondition`` (line 390), and ``IntegerValueType``'s
+  ``DynamicValue`` (line 2613).
+* 660.1-G-2: not addressed. 3.4.5.3, "DynamicValue Element", p. 3-19,
+  says only that it "uses a ParameterInstanceRef to look up the size in
+  the named parameter value table"; 5.3.4, "IncludeCondition", p. 5-8,
+  that the entry is included "If the conditions are true"; 5.3.5, "In
+  Combination", p. 5-9, that the parameter "is only valid if ID (instance
+  0) is '1'"; and 5.8.4, "In IncludeCondition", p. 5-29, that its
+  instance "cannot refer 'forward'". None says what size a value left
+  out gives.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 72 in the manual
+<tcs-xtce.html#reading-undefined-72>`__.
 
 Containers and streams
 ----------------------
@@ -2187,7 +2382,9 @@ Undefined 30: Transforms on data that isn't whole bytes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Transform algorithms convert binary data, but nothing says how one takes
-data that doesn't fill whole bytes, or doesn't start on a byte boundary.
+data that doesn't fill whole bytes, or doesn't start on a byte boundary;
+nor whether one takes the bytes of ``leastSignificantBitFirst`` binary
+data as sent or with each byte's bits reversed.
 
 Locations:
 
@@ -3458,6 +3655,41 @@ Locations:
 tcs-xtce's reading: `incomplete 2 in the manual
 <tcs-xtce.html#reading-incomplete-2>`__.
 
+.. _incomplete 3:
+
+Incomplete 3: A value of a type without a data encoding in a packet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A type's data encoding is optional: the schema says it "is only necessary
+when the type is telemetered in some form", and the Element Description
+calls a parameter of such a type a session variable, supplied by the
+processing system. Nothing says what a container or command that lays one
+out holds: the rule is given for local values, and not for such an entry.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BaseDataType`` (line 3203), its annotation (line
+  3205): "The encoding elements are optional because they describe the raw
+  wire encoded form of the data type. Encoding is only necessary when the
+  type is telemetered in some form. Local variables and derived typically
+  do not require encoding"; ``ArgumentBaseDataType`` (line 3247), "Identical
+  to BaseDataType".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``BaseDataType`` (lines 3050 and 3052),
+  ``ArgumentBaseDataType`` (line 3094).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``BaseDataType`` (line 1919), whose encodings are
+  optional, with no annotation on them.
+* 660.1-G-2: 5.10, "Defining Session Variables", p. 5-30: "Session
+  variables or parameters are parameters with a ParameterType that has no
+  DataEncoding element ... The method of delivery is not specified in
+  XTCE".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 3 in the manual
+<tcs-xtce.html#reading-incomplete-3>`__.
+
 Ambiguous
 =========
 
@@ -4503,7 +4735,10 @@ formats and sizes from 16 to 128, then says "Both IEEE-754 and MIL-1750A
 are supported", other formats being binary, and "The sizeInBits attribute
 supports sizes 32, 64, or 128 bits"; its Table 4-8 gives an 80-bit value
 as 32 bits with ancillary data saying "interpret as 80". Nothing says
-which 80-bit layout is meant, or which 64-bit DEC format.
+which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
+format and size have no layout in any of the documents: a 16-bit
+``MILSTD_1750A``, the schema's "vendor specific" variation, a 48-bit
+``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like.
 
 Locations:
 
@@ -5602,6 +5837,36 @@ Locations:
 
 tcs-xtce's reading: `contradictory 57 in the manual
 <tcs-xtce.html#reading-contradictory-57>`__.
+
+.. _contradictory 77:
+
+Contradictory 77: An aggregate member that is an array
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The schema lets a ``Member``'s ``typeRef`` name any type, an array type
+included, but its annotation of ``MemberType`` says "References to an array
+data type is currently not supported". The Element Description says the
+opposite: "Further members can now point to ArrayParamaterTypes".
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``MemberType`` (line 3670), its annotation (line 3672):
+  "References to an array data type is currently not supported", and its
+  ``typeRef``, a ``NameReferenceType`` that may name any type.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``MemberType`` (lines 3517 and 3519).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: no contradiction; ``Member`` (line 1893): "The other
+  DataType may be any other DataType".
+* 660.1-G-2: 4.3.2.4.11.2, "MemberList/Member Elements", p. 4-110:
+  "Further members can now point to ArrayParamaterTypes"; 5.9, "Array
+  Parameters", p. 5-30: "a member of an Aggregate can refer to an
+  ArrayParameterType in XTCE 1.2 now".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 77 in the manual
+<tcs-xtce.html#reading-contradictory-77>`__.
 
 Containers and streams
 ----------------------

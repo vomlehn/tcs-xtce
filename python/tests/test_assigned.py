@@ -3,9 +3,11 @@
 They are generated with ``--resolve-open included-assignment:fixed``:
 every copy of an included container that an argument assignment fixes is
 written by the codec, and has no field; and with ``negative-size:yamcs``,
-which reads binary data of size -1 as Yamcs does.
+which reads binary data of size -1 as Yamcs does; and with the other
+resolutions the Makefile lists, each tested here.
 """
 
+import dataclasses
 import sys
 import unittest
 from pathlib import Path
@@ -109,6 +111,77 @@ class AssignedTest(unittest.TestCase):
                 asg.SetCallSign.decode(packet(s))
             self.assertEqual(e.exception.kind, "OutOfRange")
 
+    def test_a_string_matches_its_restriction_pattern(self):
+        def packet(s):
+            """Gives a tag as its packet holds it.
+
+            Args:
+                s: The tag.
+
+            Returns:
+                A 32-bit length, then the UTF-8.
+            """
+            b = s.encode()
+            return len(b).to_bytes(4, "big") + b
+
+        # restriction-pattern:whole: two capital letters and a digit, the
+        # whole string.
+        p = asg.SetTag(tag="AB1")
+        self.assertEqual(p.to_bytes(), packet("AB1"))
+        self.assertEqual(asg.SetTag.decode(packet("AB1")), p)
+        # A part that matches isn't enough, nor is a lower-case letter.
+        for s in ["ab1", "AB12", "xAB1", "A1"]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetTag(tag=s).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+            with self.assertRaises(PacketError) as e:
+                asg.SetTag.decode(packet(s))
+            self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_one_bit_signed_integers_follow_their_encodings_arithmetic(self):
+        # signed-one-bit:arithmetic: two's complement holds 0 or -1;
+        # sign-magnitude and ones' complement hold 0 in either bit.
+        p = asg.SetBits(twos=-1, sign_mag=0, ones_comp=0, spare=0)
+        self.assertEqual(p.to_bytes(), bytes([0x80]))
+        # Both 1 bits are -0, which is 0, and 0 is written as a 0 bit.
+        q = asg.SetBits.decode(bytes([0xE0]))
+        self.assertEqual(q, p)
+        self.assertEqual(q.to_bytes(), bytes([0x80]))
+        self.assertEqual(asg.SetBits.decode(bytes([0])).twos, 0)
+        for twos, sign_mag, ones_comp in [(0, -1, 0), (0, 1, 0), (0, 0, -1),
+                                          (0, 0, 1), (1, 0, 0)]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetBits(twos=twos, sign_mag=sign_mag,
+                            ones_comp=ones_comp).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_bcd_of_12_bits_holds_4_bit_digits(self):
+        # bcd-size:nibbles: BCD's 4-bit digit comes first, then its byte;
+        # packed BCD has three 4-bit digits.
+        p = asg.SetDigits(unpacked=17, packed=345)
+        self.assertEqual(p.to_bytes(), bytes([0x10, 0x73, 0x45]))
+        self.assertEqual(asg.SetDigits.decode(bytes([0x10, 0x73, 0x45])), p)
+        for unpacked, packed in [(100, 0), (0, 1000)]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetDigits(unpacked=unpacked, packed=packed).to_bytes()
+            self.assertEqual(e.exception.kind, "OutOfRange")
+        # A byte's high bits must be zero, and each digit at most 9.
+        for bad in [[0x1A, 0x73, 0x45], [0xA0, 0x73, 0x45], [0x10, 0x7A, 0x45]]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetDigits.decode(bytes(bad))
+            self.assertEqual(e.exception.kind, "InvalidValue")
+
+    def test_a_calibrated_integer_of_128_bits_is_calibrated_in_doubles(self):
+        # wide-calibration:double: the value is 2^40 times the raw 96 bits.
+        p = asg.SetScaled(value_=1 << 100)
+        want = bytes([0, 0, 0, 0, 0x10] + [0] * 7)
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetScaled.decode(want), p)
+        # A raw value of 2^95 is 2^135, which 128 bits can't hold.
+        with self.assertRaises(PacketError) as e:
+            asg.SetScaled.decode(bytes([0x80] + [0] * 11))
+        self.assertEqual(e.exception.kind, "OutOfRange")
+
     def test_binary_data_of_size_minus_one_is_the_rest_of_the_packet(self):
         p = asg.SetRest(head=9, rest=bytes([1, 2, 3]))
         data = p.to_bytes()
@@ -144,6 +217,158 @@ class AssignedTest(unittest.TestCase):
         data = p.to_bytes()
         self.assertEqual(data, bytes([2, 0xaa, 0xbb, 7]))
         self.assertEqual(asg.SetCounted.decode(data), p)
+
+
+    def test_floats_of_sizes_the_green_book_lists(self):
+        # float-size:green-book: IBM's low half has a characteristic 14
+        # below its high half's; TI's 1.5 is exponent 0, mantissa 0x400.
+        p = asg.SetFloats(ibm=1.0, ti=1.5)
+        want = bytes([0x41, 0x10] + [0] * 6 + [0x33] + [0] * 7 + [4, 0])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetFloats.decode(want), p)
+
+    def test_numbers_held_as_text(self):
+        # number-text:xsd: an 8-bit size tag, then "-12"; then "1.5E0" and
+        # its terminator.
+        p = asg.SetText(count=-12, gain=1.5)
+        want = b"\x03-121.5E0\0"
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetText.decode(want), p)
+        q = asg.SetText.decode(b"\x04+0071e3\0")
+        self.assertEqual((q.count, q.gain), (7, 1000.0))
+        self.assertEqual(asg.SetText(count=0, gain=100.0).to_bytes(),
+                         b"\x010" + b"1.0E2\0")
+        for bad, kind in [(b"\x031.01\0", "InvalidValue"),
+                          (b"\x03 121\0", "InvalidValue"),
+                          (b"\x05400001\0", "OutOfRange"),
+                          (b"\x0212inf\0", "InvalidValue"),
+                          (b"\x02121E400\0", "OutOfRange")]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetText.decode(bad)
+            self.assertEqual(e.exception.kind, kind, bad)
+
+    def test_least_significant_bit_first_groups(self):
+        # lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
+        # least significant bit first; so is the 12-bit size tag 2, before
+        # "AB", each byte least significant bit first.
+        p = asg.SetLsb(level=0x123, pad=0, name_="AB", pad2=0)
+        want = bytes([0x48, 0xc0, 0x00, 0x48, 0x24, 0x20])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetLsb.decode(want), p)
+
+    def test_little_endian_as_space_packet_parser_reads_it(self):
+        # little-endian:spp: read big endian, the 70 bits are
+        # 0x01020304050607083f, whose 9 bytes reversed are the value.
+        p = asg.SetSpp(wide=0x3f0807060504030201, spare=0)
+        want = bytes([4, 8, 0xc, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetSpp.decode(want), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SetSpp(wide=0x40, spare=0).to_bytes()
+        self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_a_transformed_time_is_scaled_after_its_transform(self):
+        # time-scale-order:after-transform: the byte 5 is 5 minutes, then
+        # (5 * 2 + 10) minutes, 1200 seconds.
+        def untick(b):
+            """Takes a byte as a time in minutes.
+
+            Args:
+                b: The rest of the packet.
+
+            Returns:
+                How many bytes it took, and the time.
+            """
+            return 1, float(b[0])
+
+        def tick(t):
+            """Writes a time in minutes as a byte.
+
+            Args:
+                t: The time.
+
+            Returns:
+                The bytes it made.
+            """
+            return bytes([int(t)])
+
+        asg.HOOKS.update(untick=untick, tick=tick)
+        p = asg.SetTime(when=1200.0)
+        self.assertEqual(p.to_bytes(), bytes([5]))
+        self.assertEqual(asg.SetTime.decode(bytes([5])), p)
+
+    def test_starting_indexes_and_dimensions_from_arguments(self):
+        # A1 is S to 3, A2 N by M, A3 S to E: 3, 2 and 2 elements.
+        p = asg.SetDims(s=1, e=2, n=2, m=1, a1=[1, 2, 3], a2=[4, 5], a3=[6, 7])
+        want = bytes([1, 2, 2, 1, 1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetDims.decode(want), p)
+        # S 4 to E 3 is no elements; to E 2, a count of -1.
+        asg.SetDims.decode(bytes([4, 3, 0, 0]))
+        for bad in [lambda: asg.SetDims.decode(bytes([4, 2, 0, 0])),
+                    lambda: dataclasses.replace(p, a2=[4]).to_bytes()]:
+            with self.assertRaises(PacketError) as e:
+                bad()
+            self.assertEqual(e.exception.kind, "BadSize")
+
+    def test_a_size_from_a_float(self):
+        # size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+        p = asg.SetSized(size=2.0, data_=bytes([0xab, 0xcd]))
+        want = bytes([0x40, 0, 0, 0, 0xab, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetSized.decode(want), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SetSized.decode(bytes([0x40, 0x20, 0, 0, 1, 2]))
+        self.assertEqual(e.exception.kind, "BadSize")
+
+    def test_a_size_from_an_absent_argument_is_an_error(self):
+        # size-absent:runtime-error: Len is there only when Has is 1.
+        p = asg.SetOptional(has=1, len_=2, data_=bytes([0xab, 0xcd]))
+        want = bytes([1, 2, 0xab, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetOptional.decode(want), p)
+        absent = asg.SetOptional(has=0, len_=None, data_=b"")
+        for bad in [absent.to_bytes,
+                    lambda: asg.SetOptional.decode(bytes([0]))]:
+            with self.assertRaises(PacketError) as e:
+                bad()
+            self.assertEqual(e.exception.kind, "Missing")
+
+    def test_yamcs_array_in_array_argument(self):
+        # Yamcs's ArrayInArrayArgTest: 0002 | 02 00AB 00CD | 01 0088.
+        p = asg.SetBatches(batch=[asg.BatchType(used=2, words=[0xab, 0xcd]),
+                                  asg.BatchType(used=1, words=[0x88])])
+        want = bytes.fromhex("00020200ab00cd010088")
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetBatches.decode(want), p)
+        # A count that doesn't match its array.
+        wrong = asg.SetBatches(batch=[asg.BatchType(used=3, words=[0xab])])
+        with self.assertRaises(PacketError) as e:
+            wrong.to_bytes()
+        self.assertEqual(e.exception.kind, "BadSize")
+        # Counts left out are filled in from their arrays' lengths, as
+        # Yamcs does.
+        none = asg.SetBatches(batch=[asg.BatchType(words=[0xab, 0xcd]),
+                                     asg.BatchType(words=[0x88])])
+        self.assertEqual(none.to_bytes(), want)
+        # One its type's ValidRange (0 to 4) doesn't allow.
+        long = asg.SetBatches(batch=[asg.BatchType(words=[1] * 5)])
+        with self.assertRaises(PacketError) as e:
+            long.to_bytes()
+        self.assertEqual(e.exception.kind, "OutOfRange")
+
+    def test_yamcs_count_from_an_enclosing_aggregate(self):
+        # Row's Cells is counted by Width, a member of the Group around it.
+        p = asg.SetGroup(
+            group=asg.GroupType(width=2,
+                                row=asg.RowType(tag=1, cells=[0xab, 0xcd])))
+        want = bytes([2, 1, 0, 0xab, 0, 0xcd])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetGroup.decode(want), p)
+        p.group.width = 3
+        with self.assertRaises(PacketError) as e:
+            p.to_bytes()
+        self.assertEqual(e.exception.kind, "BadSize")
 
 
 if __name__ == "__main__":

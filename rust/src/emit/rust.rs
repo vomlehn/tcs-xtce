@@ -11,9 +11,9 @@ use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
     Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
-    Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType, Watched, NARROW_MAX_BYTES,
+    Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill, Mission, Node,
+    Num, Order, PathStep, RawInput, Records, Require, Seek, Segment, Spec,
+    Stream, TailSeek, Term, Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
@@ -29,16 +29,21 @@ use super::common::{
     fixed_array, flt, header_lines, hex_items, hook_doc, ident, inputs,
     inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
     invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, math_op, math_value, monitor_summary, notes, num_lit,
-    num_str, patched_at, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, rounding, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, takes_inputs, terms_hooks, tf, validity_inputs, validity_of,
+    mark, mask_hex, math_op, math_value, member_sources, monitor_summary,
+    notes, num_lit, num_str, outward, patched_at, pattern_name, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
     wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
     RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
     MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
+
+/// What the statics holding strings' restrictionPattern automata are
+/// named, each followed by its place in the mission's `patterns`.
+const PATTERN: &str = "PATTERN";
 
 /// Writes the statement that seeks a reader or writer.
 ///
@@ -689,6 +694,48 @@ fn byte_order(e: &impl RawEnc) -> String {
     }
 }
 
+/// Writes the expression reading the raw field of an integer encoding of
+/// more than 64 bits with BitReader `r`.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+/// * `f` - The field's name, as a Rust string literal, for errors.
+///
+/// # Returns
+///
+/// A `u128` expression.
+fn wide_read(e: &IntEnc, f: &str) -> String {
+    if e.order == Order::LeSpp {
+        return format!("r.le_spp_wide({}, {f})?", e.bits);
+    }
+    format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e))
+}
+
+/// Writes the statement writing the raw field of an integer encoding of
+/// more than 64 bits with BitWriter `w`.
+///
+/// # Arguments
+///
+/// * `e`   - The encoding.
+/// * `raw` - The `u128` expression for the raw field.
+/// * `f`   - The field's name, as a Rust string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn wide_write(e: &IntEnc, raw: &str, f: &str) -> String {
+    if e.order == Order::LeSpp {
+        return format!("w.le_spp_wide({}, {raw}, {f})?;", e.bits);
+    }
+    format!(
+        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
+        e.bits,
+        tf(e.lsb),
+        byte_order(e)
+    )
+}
+
 /// Writes the expression reading the raw value of an integer or float
 /// encoding with BitReader `r`.
 ///
@@ -705,6 +752,9 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
     match raw_call(e) {
         RawCall::Fast(order) => {
             return format!("r.{order}({bits}, {f})?");
+        }
+        RawCall::LeSpp if bits > 64 => {
+            return format!("r.le_spp_wide({bits}, {f})?");
         }
         RawCall::LeSpp => {
             return format!("r.le_spp({bits}, {f})?");
@@ -745,6 +795,9 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         RawCall::Fast(order) => {
             return format!("w.{order}({bits}, {raw})?;");
         }
+        RawCall::LeSpp if bits > 64 => {
+            return format!("w.le_spp_wide({bits}, {raw}, {f})?;");
+        }
         RawCall::LeSpp => {
             return format!("w.le_spp({bits}, {raw}, {f})?;");
         }
@@ -778,8 +831,7 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
 /// The expression: true for any raw value but 0.
 fn read_wide_flag(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    let mut raw =
-        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
+    let mut raw = wide_read(e, f);
     if e.bcd() {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
@@ -806,12 +858,7 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     let e = int_encoding(vt);
     let raw =
         format!("pk::wide_from_unsigned(u128::from({x}), {}, {f})?", e.bits);
-    format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    )
+    wide_write(e, &raw, f)
 }
 
 /// Gives the expression for a value that encoding reaches: an entry of
@@ -926,8 +973,7 @@ fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
 /// The expression: a `u128` or `i128`.
 fn read_wide(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    let mut x =
-        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
+    let mut x = wide_read(e, f);
     if e.bcd() {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
@@ -1000,12 +1046,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
     } else {
         format!("pk::wide_from_unsigned({v}, {}, {f})?", e.bits)
     };
-    format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    )
+    wide_write(e, &raw, f)
 }
 
 /// Gives the pattern binding `e` to an element of a slice: by value when
@@ -1178,6 +1219,9 @@ struct Cx<'m> {
     /// Where the expressions being written stand among the members and
     /// elements whose raw values `keep` keeps.
     keep_at: Option<KeepAt>,
+    /// How many aggregates the expressions being written are members of,
+    /// which numbers the locals each aggregate's members are reached by.
+    aggs: usize,
 }
 
 impl<'m> Cx<'m> {
@@ -1215,7 +1259,11 @@ impl<'m> Cx<'m> {
             (Some(l), Some(k)) => k.member(l, ident),
             _ => None,
         };
-        Cx { keep_at, ..self }
+        Cx {
+            keep_at,
+            aggs: self.aggs + 1,
+            ..self
+        }
     }
 
     /// Gives the Cxs for the elements of the array being read or written:
@@ -1424,14 +1472,16 @@ impl<'m> Cx<'m> {
         };
         let text = format!(
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
-             {term}, size_tag_bits: {}, charset: pk::Charset::{} }}",
+             {term}, size_tag_bits: {}, tag_little: {}, charset: \
+             pk::Charset::{} }}",
             s.max,
             s.tag,
+            tf(s.tag_little),
             charset(&e.charset)
         );
         match &e.dyn_ {
             Some(d) => {
-                format!("&({text}).sized({})", self.size(d, &r.call(d), f))
+                format!("&({text}).sized({})", self.size(d, r, f))
             }
             None => format!("&{text}"),
         }
@@ -1532,13 +1582,13 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.decode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm takes of the rest of the packet.
                     None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let x = if e.time {
-                    format!("r.time_from({h}, {raw}, {f})?")
+                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})?"))
                 } else if alloc {
                     format!(
                         "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
@@ -1599,7 +1649,7 @@ impl<'m> Cx<'m> {
                     format!("fixed_{way}::<{}>", e.bytes())
                 };
                 let n = match &e.dyn_ {
-                    Some(d) => self.size(d, &r.call(d), f),
+                    Some(d) => self.size(d, r, f),
                     None if e.rest => {
                         // The rest of the packet (negative-size:yamcs).
                         return format!(
@@ -1617,6 +1667,28 @@ impl<'m> Cx<'m> {
                 }
                 let fixed = if alloc { "" } else { "fixed_" };
                 format!("pk::{fixed}string_from_bytes({b}, {f})?")
+            }
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                // A number held as text (number-text:xsd), read without
+                // allocating.
+                let text = format!(
+                    "pk::read_fixed_string::<{}, {}>(&mut r, {}, {f})?\
+                     .as_str().as_bytes()",
+                    str_cap(vt),
+                    wire_region(vt),
+                    self.spec(vt, r, f)
+                );
+                if vt.kind == "float" {
+                    return format!("pk::float_from_text({text}, {f})?");
+                }
+                format!(
+                    "(pk::int_from_text({text}, {}, {}, {f})? as {})",
+                    vt.width_bits(),
+                    vt.signed(),
+                    field_type(vt, alloc, false)
+                )
             }
             Encoding::String(_) => {
                 let read = if alloc {
@@ -1672,6 +1744,8 @@ impl<'m> Cx<'m> {
     ) -> String {
         let a = format!("a{depth}_");
         let size = |d: &DynSize| match &d.member {
+            // A member of an aggregate enclosing this one's.
+            Some(_) if d.up > 0 => r.call(&outward(d)),
             Some(m) if !m.is_empty() => format!("{a}{m}"),
             _ => r.call(d),
         };
@@ -1692,6 +1766,15 @@ impl<'m> Cx<'m> {
                 (m.ident.clone(), x)
             })
             .collect();
+        // A member encoding may fill in is optional.
+        let held = |i: &str, x: &str| match e
+            .members
+            .iter()
+            .any(|m| m.ident == i && m.fill.is_some())
+        {
+            true => format!("Some({x})"),
+            false => x.to_string(),
+        };
         let vi = ident(vt);
         // A copy of a repeated container, the one aggregate with members it
         // is fixed at or criteria of its own, is built from its entries'
@@ -1699,19 +1782,23 @@ impl<'m> Cx<'m> {
         debug_assert!(
             e.checks.is_empty() && e.members.iter().all(|m| m.fixed.is_none())
         );
-        if e.members.iter().any(|m| m.vtype.dyn_size().is_some()) {
-            // Read members into locals, in order, so later ones can use
-            // them.
+        if !member_sources(e).is_empty() {
+            // Read members into locals, in order, so later ones, and those
+            // of aggregates inside them, can use them.
             let lets: Vec<String> = reads
                 .iter()
                 .map(|(i, x)| format!("let {a}{i} = {x};"))
                 .collect();
-            let fields: Vec<String> =
-                reads.iter().map(|(i, _)| format!("{i}: {a}{i}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .map(|(i, _)| format!("{i}: {}", held(i, &format!("{a}{i}"))))
+                .collect();
             format!("{{ {} {vi} {{ {} }} }}", lets.join(" "), fields.join(", "))
         } else {
-            let fields: Vec<String> =
-                reads.iter().map(|(i, x)| format!("{i}: {x}")).collect();
+            let fields: Vec<String> = reads
+                .iter()
+                .map(|(i, x)| format!("{i}: {}", held(i, x)))
+                .collect();
             format!("{vi} {{ {} }}", fields.join(", "))
         }
     }
@@ -1824,12 +1911,7 @@ impl<'m> Cx<'m> {
             let raw = self.bits_read(vt, e, f);
             return format!("pk::int_to_f64({raw}, {}, {enc})", e.bits);
         }
-        let mut raw = format!(
-            "r.wide({}, {}, {}, {f})?",
-            e.bits,
-            tf(e.lsb),
-            byte_order(e)
-        );
+        let mut raw = wide_read(e, f);
         if e.bcd() {
             raw = format!(
                 "pk::wide_bcd_decode({raw}, {}, {packed}, {f})?",
@@ -1900,11 +1982,44 @@ impl<'m> Cx<'m> {
                 e.bits
             );
         }
+        wide_write(e, &raw, f)
+    }
+
+    /// Writes the statement giving the value of a member encoding fills in
+    /// from the length of the array it counts when the application leaves
+    /// it out, as Yamcs does (`--match-implementation
+    /// member-reference:yamcs`), in `s<k>_<member>`.
+    ///
+    /// # Arguments
+    ///
+    /// * `m`  - The member.
+    /// * `fl` - How it is filled in.
+    /// * `g`  - The local the aggregate is reached by.
+    /// * `k`  - The aggregate's depth among aggregates.
+    /// * `f`  - The field's name, as a Rust string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The statement.
+    fn filled(
+        &self,
+        m: &Member,
+        fl: &MemberFill,
+        g: &str,
+        k: usize,
+        f: &str,
+    ) -> String {
+        let mut len = format!("{g}.{}.len()", fl.array);
+        if fl.size.positive {
+            len = format!("pk::positive({len}, {f})?");
+        }
+        let ty = field_type(&m.vtype, self.alloc, false);
         format!(
-            "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-            e.bits,
-            tf(e.lsb),
-            byte_order(e)
+            "let s{k}_{id}: {ty} = match {g}.{id} {{ Some(v) => v, None => \
+             {ty}::try_from(pk::size_source({len}, {}, {f})?).map_err(|_| \
+             PacketError::OutOfRange {{ field: {f} }})? }};",
+            size_args(&fl.size),
+            id = m.ident,
         )
     }
 
@@ -1962,16 +2077,34 @@ impl<'m> Cx<'m> {
                      Err(PacketError::InvalidValue {{ field: {f} }}); }}"
                 );
             }
-            Some(Refusal::Chars(lo, hi)) => {
-                let range = match (lo > 0, hi != i64::MAX) {
-                    (_, true) => format!("{lo}..={hi}"),
-                    (true, false) => format!("{lo}.."),
-                    (false, false) => return String::new(),
-                };
+            Some(Refusal::Text { chars, pattern }) => {
+                let mut tests = Vec::new();
+                if let Some((lo, hi)) = chars {
+                    let range = match (lo > 0, hi != i64::MAX) {
+                        (_, true) => Some(format!("{lo}..={hi}")),
+                        (true, false) => Some(format!("{lo}..")),
+                        (false, false) => None,
+                    };
+                    if let Some(range) = range {
+                        tests.push(format!(
+                            "!({range}).contains(&(({x}).chars().count() as \
+                             i64))"
+                        ));
+                    }
+                }
+                if let Some(i) = pattern {
+                    tests.push(format!(
+                        "!pk::dfa_match(&{}, ({x}).as_bytes())",
+                        pattern_name(PATTERN, i)
+                    ));
+                }
+                if tests.is_empty() {
+                    return String::new();
+                }
                 return format!(
-                    "if !({range}).contains(&(({x}).chars().count() as i64)) \
-                     {{ return Err(PacketError::OutOfRange {{ field: {f} \
-                     }}); }}"
+                    "if {} {{ return Err(PacketError::OutOfRange {{ field: \
+                     {f} }}); }}",
+                    tests.join(" || ")
                 );
             }
             Some(Refusal::OutOfRange) => {}
@@ -2056,8 +2189,19 @@ impl<'m> Cx<'m> {
         };
         match &vt.enc {
             Encoding::Aggregate(e) => {
+                // The aggregate is reached by g<n>, and a member encoding
+                // fills in by s<n>_<member>, n its depth among aggregates:
+                // those inside it may be in elements also named `e`.
+                let k = self.aggs;
+                let g = format!("g{k}");
+                let fill = |m: &str| {
+                    e.members.iter().any(|x| x.ident == m && x.fill.is_some())
+                };
                 let size = |d: &DynSize| match &d.member {
-                    Some(m) if !m.is_empty() => format!("{x}.{m}"),
+                    // A member of an aggregate enclosing this one's.
+                    Some(_) if d.up > 0 => r.call(&outward(d)),
+                    Some(m) if fill(m) => format!("s{k}_{m}"),
+                    Some(m) if !m.is_empty() => format!("{g}.{m}"),
                     _ => r.call(d),
                 };
                 let inner = Ref {
@@ -2072,8 +2216,19 @@ impl<'m> Cx<'m> {
                         && e.members.iter().all(|m| m.fixed.is_none())
                 );
                 let mut parts = Vec::new();
+                let named = !member_sources(e).is_empty();
+                let at = if named {
+                    parts.push(format!("let {g} = &{x};"));
+                    g.clone()
+                } else {
+                    x.to_string()
+                };
                 for m in &e.members {
-                    let v = format!("{x}.{}", m.ident);
+                    let mut v = format!("{at}.{}", m.ident);
+                    if let Some(fl) = &m.fill {
+                        parts.push(self.filled(m, fl, &g, k, f));
+                        v = format!("s{k}_{}", m.ident);
+                    }
                     parts.push(
                         self.into_member(&m.ident)
                             .write_stmt(&m.vtype, &v, f, inner),
@@ -2110,13 +2265,14 @@ impl<'m> Cx<'m> {
             Encoding::Xform(e) => {
                 let h = transform_hook(e.encode.as_ref(), self.recs);
                 let raw = match &e.dyn_ {
-                    Some(d) => format!("Some({})", self.size(d, &r.call(d), f)),
+                    Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm makes, up to the most.
                     None if e.rest => opt_size(None),
                     None => opt_size(Some(e.raw)),
                 };
                 let cap = e.bits() / 8;
                 let s = if e.time {
+                    let x = unscaled_time(e, x);
                     format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
                     format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
@@ -2137,7 +2293,7 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");
-                let n = self.size(d, &r.call(d), f);
+                let n = self.size(d, r, f);
                 format!(
                     "{{ let n = {n}; if {x}.len() != n {{ {bad} }} \
                          w.bytes({data})?; }}"
@@ -2255,6 +2411,27 @@ impl<'m> Cx<'m> {
                 );
                 format!(
                     "pk::write_string(w, {}, {s}, {f})?;",
+                    self.spec(vt, r, f)
+                )
+            }
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                // A number held as text (number-text:xsd), written without
+                // allocating.
+                let text = if vt.kind == "float" {
+                    format!("pk::float_to_text({x}, &mut b)")
+                } else {
+                    format!(
+                        "pk::int_to_text(i128::from({x}), {}, {}, {f}, &mut \
+                         b)?",
+                        vt.width_bits(),
+                        vt.signed()
+                    )
+                };
+                format!(
+                    "{{ let mut b = [0u8; pk::NUMBER_TEXT_MAX]; \
+                     pk::write_string(w, {}, {text}, {f})?; }}",
                     self.spec(vt, r, f)
                 )
             }
@@ -2608,6 +2785,11 @@ impl ValueExprs for Cx<'_> {
         x + "?"
     }
 
+    fn present(&self, x: &str, name: &str, by_ref: bool) -> String {
+        let r = if by_ref { ".as_ref()" } else { "" };
+        format!("({x}{r}.ok_or(PacketError::Missing {{ field: {name} }})?)")
+    }
+
     fn boolean(&self, b: bool) -> &'static str {
         tf(b)
     }
@@ -2831,7 +3013,11 @@ impl<'m> RustEmitter<'m> {
             self.stream(st);
         }
         self.send_sync();
-        for (name, dfa) in std::mem::take(&mut self.dfas) {
+        let mut dfas = std::mem::take(&mut self.dfas);
+        for (i, dfa) in m.patterns.iter().enumerate() {
+            dfas.push((pattern_name(PATTERN, i), &**dfa));
+        }
+        for (name, dfa) in dfas {
             self.blank();
             self.line(
                 &format!("/// The automaton matching `{}`.", dfa.pattern),
@@ -5293,6 +5479,7 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             alloc,
             keep: None,
             keep_at: None,
+            aggs: 0,
         },
         source,
         dfas: Vec::new(),
