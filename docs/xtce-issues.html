@@ -743,9 +743,9 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-34">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-35">35</a></td>
-<td>A condition on a value that comes later</td>
+<td>Moved to contradictory 79</td>
 <td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-undefined-35">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-79">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-36">36</a></td>
 <td>How a received command is recognised</td>
@@ -931,6 +931,31 @@ number leads to the issue itself.</p>
 <td>A size or count from a value with an <tt class="docutils literal">IncludeCondition</tt></td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-72">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-75">75</a></td>
+<td>A checksum field that isn't a plain unsigned integer</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-75">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-76">76</a></td>
+<td>An indirect entry that chooses a checksum field</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-76">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-77">77</a></td>
+<td>Comparing a whole array or aggregate</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-77">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-78">78</a></td>
+<td>Ordering booleans, strings and binary data</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-78">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-79">79</a></td>
+<td>Comparing values of different kinds</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-79">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1480,6 +1505,11 @@ number leads to the issue itself.</p>
 <td>An aggregate member that is an array</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-77">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-79">79</a></td>
+<td>A condition on a value that comes later</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-79">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2920,37 +2950,11 @@ is included when the condition holds.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-34">undefined 34 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-35-a-condition-on-a-value-that-comes-later">
-<span id="undefined-35"></span><h3>Undefined 35: A condition on a value that comes later</h3>
-<p>An <tt class="docutils literal">IncludeCondition</tt> or a criterion may name a value that comes after it
-in the packet, but nothing says how a decoder knows it before reading it,
-or whether it uses an earlier value instead. Instance 0 is &quot;the current
-value&quot; or &quot;the first value in a container&quot; in the schema, and &quot;the last
-decommutated value&quot; in the Element Description.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: not addressed.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 1033 and 1035): &quot;a 0
-value for count means use the current value of the parameter or the first
-value in a container&quot;; <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line
-687).</li>
-<li>XTCE 1.2 specification: not addressed.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 996 and
-998) and <tt class="docutils literal">IncludeCondition</tt> (line 650).</li>
-<li>XTCE 1.1 specification: Annex A.2, &quot;Schema Text&quot;, p. 33, the same
-annotation of <tt class="docutils literal">ParameterInstanceRefType</tt>.</li>
-<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 674 and
-676) and <tt class="docutils literal">IncludeCondition</tt> (line 390).</li>
-<li>660.1-G-2: 3.4.4, &quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance
-of zero means the last decommutated value of the named Parameter&quot;;
-4.3.4.9.3, &quot;RestrictionCriteria Element&quot;, p. 4-151: an example whose
-criteria compare <tt class="docutils literal">ID</tt>, an entry of the derived container itself; 5.3.5,
-&quot;In Combination&quot;, p. 5-8: &quot;IncludeCondition should be processed first&quot;.
-Also 5.8.4, &quot;In IncludeCondition&quot;, p. 5-29: a condition &quot;cannot refer
-'forward'&quot;, though its own example compares <tt class="docutils literal">P2</tt>, which comes later.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-35">undefined 35 in the manual</a>.</p>
+<div class="section" id="undefined-35-moved-to-contradictory-79">
+<span id="undefined-35"></span><h3>Undefined 35: Moved to contradictory 79</h3>
+<p>A condition on a value that comes later in the packet was listed here,
+but the Green Book contradicts itself on it, so it is <a class="reference internal" href="#contradictory-79">contradictory 79</a>
+now. The number is kept, so that the others don't change.</p>
 </div>
 <div class="section" id="undefined-36-how-a-received-command-is-recognised">
 <span id="undefined-36"></span><h3>Undefined 36: How a received command is recognised</h3>
@@ -3247,6 +3251,66 @@ and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-66">undefined 66 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-75-a-checksum-field-that-isn-t-a-plain-unsigned-integer">
+<span id="undefined-75"></span><h3>Undefined 75: A checksum field that isn't a plain unsigned integer</h3>
+<p>A check's <tt class="docutils literal">parameterRef</tt> names &quot;the parameter that contains the value&quot;
+of the check, and nothing limits that parameter's type, but nothing says
+how a check is held in one that isn't an unsigned binary integer: one
+whose type calibrates it, is signed or BCD, is an enumeration or a float,
+or whose bits are sent least significant first. The check may be its raw
+bits, its calibrated value, or neither.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt> (lines 2541
+and 2543): &quot;Reference to the parameter that contains the value of this
+computed checksum or hash based on this container&quot;, and the same of
+<tt class="docutils literal">CRCType</tt> (lines 3970 and 3972), <tt class="docutils literal">ParityType</tt> (lines 4216 and 4218)
+and <tt class="docutils literal">XORType</tt> (lines 5718 and 5720), with nothing on the parameter's
+type.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">ChecksumType</tt> (line 2378),
+<tt class="docutils literal">CRCType</tt> (line 3730) and <tt class="docutils literal">ParityType</tt> (line 3961) have no
+<tt class="docutils literal">parameterRef</tt>, so name no parameter.</li>
+<li>XTCE 1.1 specification and schema: not addressed; the <tt class="docutils literal">Parity</tt> and
+<tt class="docutils literal">CRC</tt> of <tt class="docutils literal">ErrorDetectCorrectType</tt> (schema lines 2501 and 2525) name
+no parameter.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+pp. 4-24 and 4-25, gives where a check lies and what it covers, not the
+type of what holds it.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-75">undefined 75 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-76-an-indirect-entry-that-chooses-a-checksum-field">
+<span id="undefined-76"></span><h3>Undefined 76: An indirect entry that chooses a checksum field</h3>
+<p>An <tt class="docutils literal">IndirectParameterRefEntry</tt> includes whichever parameter its value
+names, and a check's <tt class="docutils literal">parameterRef</tt> names the parameter that holds the
+check, but nothing says what a check is whose field only the value puts in
+the packet: whether it covers the packet as laid out with the field, and
+when it is computed, since which field is there is known only once the
+value is.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IndirectParameterRefEntryType</tt> (line 572), its
+annotation (line 574): &quot;An entry whose name is given by the value of a
+ParamameterInstance&quot;; the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt> (lines
+2541 and 2543) and <tt class="docutils literal">CRCType</tt> (lines 3970 and 3972), &quot;the parameter that
+contains the value&quot;, with nothing on one an indirect entry chooses.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">IndirectParameterRefEntryType</tt> (line
+535), and checks that name no parameter.</li>
+<li>XTCE 1.1 specification and schema: not addressed;
+<tt class="docutils literal">IndirectParameterRefEntryType</tt> (schema line 524), and checks that
+name no parameter.</li>
+<li>660.1-G-2: not addressed; 4.3.4.8.8, &quot;IndirectParameterRefEntry&quot;,
+pp. 4-144 and 4-145, and 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+pp. 4-24 and 4-25, say nothing of each other.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-76">undefined 76 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands">
@@ -3820,6 +3884,88 @@ item&quot;; <tt class="docutils literal">AliasSetType</tt> (line 4460); <tt clas
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-70">undefined 70 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-77-comparing-a-whole-array-or-aggregate">
+<span id="undefined-77"></span><h3>Undefined 77: Comparing a whole array or aggregate</h3>
+<p>A comparison's <tt class="docutils literal">parameterRef</tt> may name an array or an aggregate, and its
+value is a string, but the forms given for that string are those of the
+scalar types only; nothing says how an array or an aggregate is written to
+compare with, nor what <tt class="docutils literal">&lt;</tt> and the like mean on one. An <tt class="docutils literal">initialValue</tt>
+of an array or an aggregate is written in JSON.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ComparisonType</tt> (line 4684), its <tt class="docutils literal">value</tt> (line
+4697): &quot;integer=xs:integer; float=xs:double; string=xs:string;
+boolean=xs:boolean; binary=xs:hexBinary; enum=xs:string from
+EnumerationList; relative time= xs:duration; absolute time=xs:dateTime&quot;,
+nothing for an array or an aggregate; <tt class="docutils literal">ComparisonCheckType</tt>'s <tt class="docutils literal">Value</tt>
+(line 4651), the same; a parameter's <tt class="docutils literal">initialValue</tt> (line 1106):
+&quot;arrays using JSON syntax ... and aggregates using JSON syntax&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ComparisonType</tt>'s <tt class="docutils literal">value</tt> (line 4423)
+and <tt class="docutils literal">ComparisonCheckType</tt>'s <tt class="docutils literal">Value</tt> (line 4377).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ComparisonCheckType</tt>'s <tt class="docutils literal">Value</tt> (line 2391):
+&quot;Value is assumed to be of the same type as the comparison Parameter&quot;.</li>
+<li>660.1-G-2: 3.4.3.2.6, &quot;value Attribute&quot;, pp. 3-8 and 3-9: the formats
+of numbers, booleans, enumerations and times, nothing for an array or
+an aggregate.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-77">undefined 77 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-78-ordering-booleans-strings-and-binary-data">
+<span id="undefined-78"></span><h3>Undefined 78: Ordering booleans, strings and binary data</h3>
+<p><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> may compare any value, but nothing says
+how booleans, strings or binary data are ordered: whether false is
+before true, whether text is ordered by its characters or its bytes, and
+where binary data that is the start of other binary data stands.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ComparisonOperatorsType</tt> (line 4671), all six
+operators for any comparison; <tt class="docutils literal">ComparisonType</tt>'s <tt class="docutils literal">value</tt> (line 4697):
+&quot;string=xs:string; boolean=xs:boolean; binary=xs:hexBinary&quot;, with no
+order given for them.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ComparisonOperatorsType</tt> (line 4397) and
+<tt class="docutils literal">ComparisonType</tt>'s <tt class="docutils literal">value</tt> (line 4423).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ComparisonOperatorsType</tt> (line 2408), all six
+operators.</li>
+<li>660.1-G-2: 3.4.3.2.5, &quot;comparisonOperator Attribute&quot;, p. 3-8: &quot;==, &lt;,
+&lt;=, &gt;, &gt;=, and !=&quot;, with no word on the types they apply to.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-78">undefined 78 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-79-comparing-values-of-different-kinds">
+<span id="undefined-79"></span><h3>Undefined 79: Comparing values of different kinds</h3>
+<p>A <tt class="docutils literal">Condition</tt> may compare two parameter instances, and the schema
+assumes the second &quot;of the same type as the comparison Parameter&quot;, but
+nothing says what a comparison of values of different kinds gives, such
+as an integer with a string, or a boolean's raw text with its value.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ComparisonCheckType</tt> (line 4626), its right hand
+side <tt class="docutils literal">ParameterInstanceRef</tt> (line 4646): &quot;Parameter is assumed to be of
+the same type as the comparison Parameter&quot;; the same for arguments
+(line 1423).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ComparisonCheckType</tt> (lines 4352 and
+4372), and for arguments (line 1386).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ComparisonCheckType</tt> (line 2376), its
+<tt class="docutils literal">ParameterInstanceRef</tt>: &quot;Parameter is assumed to be of the same type as
+the comparison Parameter&quot;.</li>
+<li>660.1-G-2: 3.4.3.4.1, &quot;General&quot;, pp. 3-10 to 3-12: &quot;Values or other
+parameters may be used on both sides of the comparison operator&quot;, and
+3.4.3.4.2, &quot;Condition Element&quot;, p. 3-12, nothing on their types.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-79">undefined 79 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -6431,6 +6577,47 @@ container. Read by the schema, the example makes no packet.</p>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-61">contradictory 61 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-79-a-condition-on-a-value-that-comes-later">
+<span id="contradictory-79"></span><h3>Contradictory 79: A condition on a value that comes later</h3>
+<p>An <tt class="docutils literal">IncludeCondition</tt> or a criterion may name a value that comes after it
+in the packet. The Element Description says an <tt class="docutils literal">IncludeCondition</tt>
+&quot;cannot refer 'forward'&quot; past its entry, yet its own example there
+compares a value that comes later; its <tt class="docutils literal">RestrictionCriteria</tt> refer
+&quot;first ... to the entries in that container&quot;, which come after its base's,
+and its example compares one. Nothing says how a decoder knows such a
+value before reading it, or whether it uses an earlier value instead.
+Instance 0 is &quot;the current value&quot; or &quot;the first value in a container&quot; in
+the schema, and &quot;the last decommutated value&quot; in the Element Description.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 1033 and 1035): &quot;a 0
+value for count means use the current value of the parameter or the first
+value in a container&quot;; <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line
+687).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 996 and
+998) and <tt class="docutils literal">IncludeCondition</tt> (line 650).</li>
+<li>XTCE 1.1 specification: Annex A.2, &quot;Schema Text&quot;, p. 33, the same
+annotation of <tt class="docutils literal">ParameterInstanceRefType</tt>.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (lines 674 and
+676) and <tt class="docutils literal">IncludeCondition</tt> (line 390).</li>
+<li>660.1-G-2: 3.4.4, &quot;ParameterInstanceReferences&quot;, p. 3-18: &quot;An instance
+of zero means the last decommutated value of the named Parameter&quot;;
+4.3.4.9.3, &quot;RestrictionCriteria Element&quot;, p. 4-151: an example whose
+criteria compare <tt class="docutils literal">ID</tt>, an entry of the derived container itself; 5.3.5,
+&quot;In Combination&quot;, p. 5-8: &quot;IncludeCondition should be processed first&quot;.
+5.8.3, &quot;In RestrictionCriteria&quot;, p. 5-29: &quot;ParameterInstanceRefs that
+are unqualified in a container's RestrictionCriteria and have an instance
+of zero first refer to the entries in that container&quot;; and 5.8.4, &quot;In
+IncludeCondition&quot;, p. 5-29: &quot;The instance cannot refer 'forward' in the
+container past the point in the EntryList in which the IncludeCondition
+has been defined&quot;, though its own example compares <tt class="docutils literal">P2</tt>, which comes
+later.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-79">contradictory 79 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-2">

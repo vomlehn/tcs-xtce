@@ -2629,3 +2629,58 @@ fn binary_data_least_significant_bit_first() {
         assert!(got.contains("(undefined 3)"), "{flags}: {got}");
     }
 }
+
+#[test]
+fn absent_compare_optional() {
+    // P holds F, B when F is 1, A, then L when B < A and D when B != A.
+    // With absent-compare:optional an absent B is below any A and
+    // differs from it; the demo checks absent-compare:false.
+    let cond = |name: &str, op: &str| {
+        format!(
+            r#"<ParameterRefEntry parameterRef="{name}"><IncludeCondition>
+            <BooleanExpression><Condition>
+            <ParameterInstanceRef parameterRef="B"/>
+            <ComparisonOperator>{op}</ComparisonOperator>
+            <ParameterInstanceRef parameterRef="A"/>
+            </Condition></BooleanExpression></IncludeCondition>
+            </ParameterRefEntry>"#
+        )
+    };
+    let params: String = ["F", "B", "A", "L", "D"]
+        .iter()
+        .map(|n| format!(r#"<Parameter name="{n}" parameterTypeRef="U8"/>"#))
+        .collect();
+    let doc = container(
+        &u(8),
+        &params,
+        &(r#"<ParameterRefEntry parameterRef="F"/>
+            <ParameterRefEntry parameterRef="B"><IncludeCondition>
+            <Comparison parameterRef="F" value="1"/></IncludeCondition>
+            </ParameterRefEntry><ParameterRefEntry parameterRef="A"/>"#
+            .to_string()
+            + &cond("L", "&lt;")
+            + &cond("D", "!=")),
+        "",
+    );
+    let flags = "absent-compare:optional";
+    let script =
+        "for h in [\"00050708\", \"0105050708\", \"0103050708\"]:\n    \
+                  print(attempt(lambda: vals(sat.P.decode(\
+                  bytes.fromhex(h)))))\n";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(
+            got,
+            [
+                "[0, None, 5, 7, 8]",
+                "[1, 5, 5, None, None]",
+                "[1, 3, 5, 7, 8]",
+            ]
+        );
+    }
+    // The generated Rust is run in tests/assigned.rs.
+    let m = generated(&doc, flags);
+    if have_cc() {
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert_compiles(&code, &["c", "c++"]);
+    }
+}

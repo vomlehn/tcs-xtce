@@ -1480,6 +1480,10 @@ pub struct Rules {
     /// by CORE-MATH, as `calibration-precision:correctly-rounded` asks,
     /// rather than by libm; only with the coremath-c feature.
     pub correctly_rounded: bool,
+    /// Whether a comparison of two values is false when either is absent,
+    /// as `absent-compare:false` asks, rather than an absent value being
+    /// below any value and equal to another absent one.
+    pub absent_false: bool,
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -2798,6 +2802,7 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
         (Val::Float(x), Val::Float(y)) => x.partial_cmp(y),
         (Val::Bool(x), Val::Bool(y)) => x.partial_cmp(y),
         (Val::Str(x), Val::Str(y)) => x.partial_cmp(y),
+        (Val::Bytes(x), Val::Bytes(y)) => x.partial_cmp(y),
         _ => None,
     }
 }
@@ -2912,20 +2917,28 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
+    if let Some(o) = &c.other {
+        let o = o.get(fz);
+        let (w, ovt) = side(o, c.other_raw, &c.other_target);
+        let (Some(v), Some(w)) = (v, w) else {
+            // Absent: false, as absent-compare:false asks, or less than
+            // any value and equal to another absent one, as absent-compare
+            // optional asks; a value that may be absent is compared with
+            // another under one of them only.
+            if vals.rules().absent_false {
+                return Ok(false);
+            }
+            return Ok(holds(&c.op, Some(v.is_some().cmp(&w.is_some()))));
+        };
+        let (x, _) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
+        return Ok(holds(&c.op, cmp_vals(x, y)));
+    }
     let Some(v) = v else {
         // Absent: less than any value.
         return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
     let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
-    if let Some(o) = &c.other {
-        let o = o.get(fz);
-        let (w, ovt) = side(o, c.other_raw, &c.other_target);
-        let Some(w) = w else {
-            return Ok(false);
-        };
-        let (y, _) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
-        return Ok(holds(&c.op, cmp_vals(x, y)));
-    }
     let lit = c.value.as_ref().expect("a literal");
     Ok(holds(&c.op, cmp_lit(x, xvt, lit)))
 }
@@ -4377,6 +4390,8 @@ impl Dec<'_, '_, '_> {
                         .be(f.bits as u32, F)
                         .map_err(at(self.plan, where_))?;
                 }
+                // Checked once the checks are.
+                Item::Require(q) if q.late => {}
                 Item::Require(q) => {
                     let got = require(
                         self.plan,
@@ -4550,7 +4565,10 @@ impl Dec<'_, '_, '_> {
             self.chain(b)?;
         }
         for (i, c) in m.criteria.iter().enumerate() {
-            require_term(self.plan, c, i, &self.ws.vals, &m.key)?;
+            // One on a checksum field once the checks are verified.
+            if !c.reads_check(self.plan.recs()) {
+                require_term(self.plan, c, i, &self.ws.vals, &m.key)?;
+            }
         }
         self.items(&m.items, &m.key)
     }
@@ -4676,6 +4694,7 @@ pub fn decode(
         d.chain(n)?;
         d.own(n)?;
         d.finish(n)?;
+        check_criteria(plan, n, &d.ws.vals)?;
         d.r.used_checked(F)
             .map_err(at(plan, &n.get(plan.recs()).key))
     })();
@@ -4766,6 +4785,12 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
         if let Some(w) = info.crit {
             return Err(w);
         }
+        if cm.criteria.iter().any(|t| t.reads_check(d.plan.recs())) {
+            // Criteria on a checksum field once the checks hold.
+            if let Err(e) = d.finish(c) {
+                return Ok(Err(e));
+            }
+        }
         let mut ok = true;
         for t in &cm.criteria {
             match term(t, &d.ws.vals) {
@@ -4806,6 +4831,9 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
         }));
     }
     if let Err(e) = d.finish(n) {
+        return Ok(Err(e));
+    }
+    if let Err(e) = check_criteria(d.plan, n, &d.ws.vals) {
         return Ok(Err(e));
     }
     let used = match d.r.used_checked(F) {
@@ -5866,6 +5894,8 @@ impl Enc<'_, '_> {
                     .w
                     .zeros(p.bits as usize)
                     .map_err(at(self.plan, where_))?,
+                // Checked once the checks are.
+                Item::Require(q) if q.late => {}
                 Item::Require(q) => {
                     let got = require(
                         self.plan,
@@ -6082,6 +6112,46 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
     }
 }
 
+/// Checks the criteria of a node and its bases that read a checksum
+/// field, and the RestrictionCriteria of its included containers that do,
+/// once its checks are verified or written (`--resolve-open
+/// check-criteria:computed`).
+///
+/// # Arguments
+///
+/// * `plan` - The plan, which numbers the names errors are about.
+/// * `m`    - The packet, or one of its bases.
+/// * `vals` - Its values, the checksum fields' among them.
+///
+/// # Errors
+///
+/// Mismatch, if one doesn't hold.
+fn check_criteria(
+    plan: &Plan,
+    m: &Shared<Node>,
+    vals: &Values,
+) -> CodecResult<()> {
+    let recs = plan.recs();
+    let mm = m.get(recs);
+    if let Some(b) = &mm.base {
+        check_criteria(plan, b, vals)?;
+    }
+    for (i, c) in mm.criteria.iter().enumerate() {
+        if c.reads_check(recs) {
+            require_term(plan, c, i, vals, &mm.key)?;
+        }
+    }
+    // Late ones are only at the top of a container's entries.
+    for it in &mm.items {
+        if let Item::Require(q) = it {
+            if q.late {
+                require(plan, &q.criteria, vals, &q.container, &q.text)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Checks the criteria of a node and its bases that read the packet's
 /// fields: before anything is written, those that read no raw value, and
 /// after, those that do.
@@ -6110,6 +6180,7 @@ fn field_criteria(
     }
     for (i, c) in mm.criteria.iter().enumerate() {
         if reads_field(c, n, plan.recs())
+            && !c.reads_check(plan.recs())
             && c.checked_after(plan.recs()) == after
         {
             require_term(plan, c, i, vals, &mm.key)?;
@@ -6216,6 +6287,17 @@ pub fn encode<'b>(
         for c in &nb.checks {
             e.patch(c.get(plan.recs()), false)?;
         }
+        // Criteria on checksum fields read what the checks wrote.
+        for c in &nb.checks {
+            let l = c.get(plan.recs()).local.get(plan.recs());
+            let at_ = e.ws.computed[l.id as usize];
+            if let (Encoding::Int(x), false) = (&l.vt().enc, at_ == ABSENT) {
+                let le = matches!(x.order, Order::Le);
+                let v = e.w.read_back(at_, x.bits as u32, le);
+                e.ws.vals.put(l.id, Val::Int(i128::from(v)));
+            }
+        }
+        check_criteria(plan, n, &e.ws.vals)?;
     }
     Ok(out.as_bytes())
 }

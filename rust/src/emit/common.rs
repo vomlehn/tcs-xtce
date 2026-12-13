@@ -13,7 +13,7 @@ use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
     Encoding, Expr, FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node,
-    Num, Order, PathStep, Records, Seek, Stream, Term, VType, Watched,
+    Num, Order, PathStep, Records, Require, Seek, Stream, Term, VType, Watched,
     XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
@@ -1789,6 +1789,20 @@ pub fn empty(op: &str) -> bool {
     }
 }
 
+/// Says whether a comparison operator orders, rather than tests
+/// equality.
+///
+/// # Arguments
+///
+/// * `op` - The operator, such as `<`.
+///
+/// # Returns
+///
+/// True for `<`, `<=`, `>` and `>=`.
+pub fn ordering(op: &str) -> bool {
+    !matches!(op, "==" | "!=")
+}
+
 /// Says whether a type is a string or binary value whose bytes are least
 /// significant bit first.
 ///
@@ -2713,4 +2727,51 @@ pub fn outward(d: &DynSize) -> DynSize {
         up: d.up - 1,
         ..d.clone()
     }
+}
+
+/// Lists the RestrictionCriteria of a packet's included containers that
+/// read a checksum field, which are checked once the packet's checks are
+/// (`--resolve-open check-criteria:computed`).
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The criteria.
+pub fn late_requires(n: &Shared<Node>, recs: &Records) -> Vec<Require> {
+    tcsxtce_parse::model::walk(&n.all_items(recs), true, recs)
+        .into_iter()
+        .filter_map(|it| match it {
+            Item::Require(r) if r.late => Some(r),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Lists the checksum fields that criteria read, each once.
+///
+/// # Arguments
+///
+/// * `terms` - The criteria.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The fields, in the order the criteria first read them.
+pub fn check_fields<'t>(
+    terms: impl IntoIterator<Item = &'t Term>,
+    recs: &Records,
+) -> Vec<Shared<Local>> {
+    let mut out: Vec<Shared<Local>> = Vec::new();
+    for t in terms {
+        for l in t.locals(recs) {
+            if l.get(recs).computed() && !out.iter().any(|x| x.same(&l)) {
+                out.push(l);
+            }
+        }
+    }
+    out
 }

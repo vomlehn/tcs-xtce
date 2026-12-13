@@ -199,6 +199,12 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "time-scale-order:after-transform",
             "size-value:whole",
             "size-absent:runtime-error",
+            "check-field:raw",
+            "indirect-boolean:string",
+            "absent-compare:false",
+            "compare-whole:json-equal",
+            "order-kinds:natural",
+            "check-criteria:computed",
         ],
         matching: vec!["aggregate-array:yamcs", "member-reference:yamcs"],
         ..Options::default()

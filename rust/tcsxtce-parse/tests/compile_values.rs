@@ -655,7 +655,7 @@ fn array_criterion_on_array() {
         array_mission(&dim(&fixed(0), &fixed(0)), ARRAY_ONLY, "U8", "U16");
     let text = compared_in_base(&text, ARRAY_ONLY, "Arr");
     let msg = unsupported(&text);
-    assert!(msg.contains("which is an array"), "{msg}");
+    assert!(msg.contains("which is a whole array"), "{msg}");
 }
 
 // --- aggregates ---------------------------------------------------------
@@ -780,5 +780,5 @@ fn aggregate_criterion_on_aggregate() {
     let text = aggregate_mission(&aggregate("A", &[("X", "U8")]), AGG_ONLY);
     let text = compared_in_base(&text, AGG_ONLY, "Agg");
     let msg = unsupported(&text);
-    assert!(msg.contains("which is an aggregate"), "{msg}");
+    assert!(msg.contains("which is a whole aggregate"), "{msg}");
 }

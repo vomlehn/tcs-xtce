@@ -23,17 +23,18 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, check_unused, checks_hooks,
-    checksum_mask, copy_struct, doc_header, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, member_sources, monitor_summary, notes, num_str, outward,
-    patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, region, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, string_spec, terms_hooks, unscaled_time, validity_inputs,
-    validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    self, alarms_summary, algorithms_summary, check_fields, check_unused,
+    checks_hooks, checksum_mask, copy_struct, doc_header, eng_bounds,
+    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
+    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
+    notes, num_str, outward, patched_at, pattern_name, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, region, resolved, rounding,
+    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, stream_doc, stream_fn, string_spec, terms_hooks, unscaled_time,
+    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1689,7 +1690,42 @@ impl Exprs for Cx<'_> {
             self.raw_at(lc, path, &place(lc))
         };
         let x = place(&c.local);
-        // A value a copy is fixed at is its literal, never absent.
+        // Whether a value may be absent: a value a copy is fixed at is its
+        // literal, never absent.
+        let present = |lc: &Shared<Local>| {
+            let p = place(lc);
+            (self.local(lc).optional && !is_literal(&p))
+                .then(|| format!("{p} is not None"))
+        };
+        if let Some(o) = c.other {
+            let (pa, pb) = (present(&c.local), present(&o));
+            let cond = self.condition(
+                c,
+                &at(&c.local, c.raw, &c.path),
+                Some(&at(&o, c.other_raw, &c.other_path)),
+            );
+            if pa.is_none() && pb.is_none() {
+                return cond;
+            }
+            // One that may be absent compares as --resolve-open
+            // absent-compare says: false, or as std::optional's do.
+            let both: Vec<&str> = [&pa, &pb]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            let both = both.join(" and ");
+            if resolved(self.m, "absent-compare:false") {
+                return format!("({both} and {cond})");
+            }
+            // Absent, False, is below present, True.
+            return format!(
+                "({cond} if {both} else ({}) {} ({}))",
+                pa.as_deref().unwrap_or("True"),
+                c.op,
+                pb.as_deref().unwrap_or("True")
+            );
+        }
         if self.local(&c.local).optional && !is_literal(&x) {
             // An absent value compares as std::optional's does: less than
             // any.
@@ -2678,6 +2714,57 @@ impl<'m> PythonEmitter<'m> {
         }
     }
 
+    /// Writes the statements checking, once encoding has written the
+    /// checks, the criteria that read their fields: each field read back
+    /// into `k<id>`, then the criteria (`--resolve-open
+    /// check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`      - The packet.
+    /// * `checked` - Its containers' criteria on checksum fields, each
+    ///               with its container.
+    /// * `place`   - Gives the expression for any other Local.
+    fn after_checks(
+        &mut self,
+        ns: &Shared<Node>,
+        checked: &[(Vec<Term>, &str)],
+        place: Place<'_>,
+    ) {
+        let recs = self.cx.recs;
+        let late = late_requires(ns, recs);
+        let terms = checked
+            .iter()
+            .flat_map(|(t, _)| t)
+            .chain(late.iter().flat_map(|r| &r.criteria));
+        for f in check_fields(terms, recs) {
+            let l = self.cx.local(&f);
+            self.line(
+                &format!(
+                    "k{0} = w.read_back(l{0}, {1}, {2})",
+                    l.id,
+                    l.vt().enc.bits(),
+                    pb(le(l.vt()))
+                ),
+                2,
+            );
+        }
+        let cx = self.cx;
+        let read = |lc: &Shared<Local>| {
+            if cx.local(lc).computed() {
+                format!("k{}", cx.local(lc).id)
+            } else {
+                place(lc)
+            }
+        };
+        for (terms, key) in checked {
+            self.mismatch(terms, key, &read, 2);
+        }
+        for r in &late {
+            self.require(r, &read, 2);
+        }
+    }
+
     /// Writes the statements checking the checksums when decoding ends.
     ///
     /// # Arguments
@@ -3059,13 +3146,27 @@ impl<'m> PythonEmitter<'m> {
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         let chain = ns.chain(recs);
+        // Criteria on checksum fields once the checks are verified.
+        let mut checked = Vec::new();
         for node in &chain {
             let node = node.get(recs);
-            self.mismatch(&node.criteria, &node.key, &v_place, 2);
+            let (late, now): (Vec<Term>, Vec<Term>) = node
+                .criteria
+                .iter()
+                .cloned()
+                .partition(|t| t.reads_check(recs));
+            self.mismatch(&now, &node.key, &v_place, 2);
             self.read_items(&node.items, 2, &node.key, false);
+            checked.push((late, &node.key));
         }
         self.mismatch(&n.own_criteria, &n.key, &v_place, 2);
         self.finish(ns, 2);
+        for (late, key) in checked {
+            self.mismatch(&late, key, &v_place, 2);
+        }
+        for r in late_requires(ns, recs) {
+            self.require(&r, &v_place, 2);
+        }
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             2,
@@ -3152,18 +3253,30 @@ impl<'m> PythonEmitter<'m> {
             );
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        // Criteria on raw values once the values are written.
+        // Criteria on raw values once the values are written, and on
+        // checksum fields once the checks are.
         let mut after = Vec::new();
+        let mut checked: Vec<(Vec<Term>, &str)> = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             let mine: Vec<Term> = node
                 .criteria
                 .iter()
                 .filter(|c| {
-                    c.locals(recs).iter().any(|lc| names.contains_key(lc))
+                    !c.reads_check(recs)
+                        && c.locals(recs)
+                            .iter()
+                            .any(|lc| names.contains_key(lc))
                 })
                 .cloned()
                 .collect();
+            let reads: Vec<Term> = node
+                .criteria
+                .iter()
+                .filter(|c| c.reads_check(recs))
+                .cloned()
+                .collect();
+            checked.push((reads, &node.key));
             let (late, now): (Vec<Term>, Vec<Term>) =
                 mine.into_iter().partition(|c| c.checked_after(recs));
             self.mismatch(&now, &node.key, &place, 2);
@@ -3187,6 +3300,7 @@ impl<'m> PythonEmitter<'m> {
         for c in &n.checks {
             self.patch(c.get(recs), 2, false);
         }
+        self.after_checks(ns, &checked, &place);
         if self.out.len() == body {
             // A packet without entries, such as a meta-command without a
             // command container, writes nothing.
@@ -3928,6 +4042,11 @@ impl<'m> PythonEmitter<'m> {
                 c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
             let cond = and(&t);
             self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
+            if c.criteria.iter().any(|t| t.reads_check(recs)) {
+                // Criteria on a checksum field once the checks hold.
+                self.need_hooks(&checks_hooks(&c.checks, recs), depth);
+                self.finish(cs, depth);
+            }
             self.line(&format!("if {cond}:"), depth);
             self.need_hooks(&items_hooks(&c.items, recs), depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
@@ -3952,6 +4071,9 @@ impl<'m> PythonEmitter<'m> {
         }
         self.need_hooks(&checks_hooks(&n.checks, recs), depth);
         self.finish(ns, depth);
+        for r in late_requires(ns, recs) {
+            self.require(&r, &v_place, depth);
+        }
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             depth,
@@ -4073,6 +4195,10 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        if r.late {
+            // Checked once the checks are.
+            return;
+        }
         let cx = self.cx;
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         self.require(r, &v_place, at.depth);
@@ -4340,6 +4466,10 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
     }
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
+        if r.late {
+            // Checked once the checks are written.
+            return;
+        }
         let (cx, n, names) = (self.e.cx, self.n, self.names);
         let copied = &self.copied;
         let place = |lc: &Shared<Local>| match copied.get(lc) {

@@ -302,9 +302,9 @@ number leads to the issue itself.
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-34>`__
    * - `35 <undefined 35_>`__
-     - A condition on a value that comes later
+     - Moved to contradictory 79
      - Containers and streams
-     - `reading <tcs-xtce.html#reading-undefined-35>`__
+     - `reading <tcs-xtce.html#reading-contradictory-79>`__
    * - `36 <undefined 36_>`__
      - How a received command is recognised
      - Containers and streams
@@ -453,6 +453,26 @@ number leads to the issue itself.
      - A size or count from a value with an ``IncludeCondition``
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-72>`__
+   * - `75 <undefined 75_>`__
+     - A checksum field that isn't a plain unsigned integer
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-75>`__
+   * - `76 <undefined 76_>`__
+     - An indirect entry that chooses a checksum field
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-76>`__
+   * - `77 <undefined 77_>`__
+     - Comparing a whole array or aggregate
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-77>`__
+   * - `78 <undefined 78_>`__
+     - Ordering booleans, strings and binary data
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-78>`__
+   * - `79 <undefined 79_>`__
+     - Comparing values of different kinds
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-79>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -876,6 +896,10 @@ number leads to the issue itself.
      - An aggregate member that is an array
      - Types and encodings
      - `reading <tcs-xtce.html#reading-contradictory-77>`__
+   * - `79 <contradictory 79_>`__
+     - A condition on a value that comes later
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-contradictory-79>`__
 
 Undefined
 =========
@@ -2531,40 +2555,12 @@ tcs-xtce's reading: `undefined 34 in the manual
 
 .. _undefined 35:
 
-Undefined 35: A condition on a value that comes later
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 35: Moved to contradictory 79
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An ``IncludeCondition`` or a criterion may name a value that comes after it
-in the packet, but nothing says how a decoder knows it before reading it,
-or whether it uses an earlier value instead. Instance 0 is "the current
-value" or "the first value in a container" in the schema, and "the last
-decommutated value" in the Element Description.
-
-Locations:
-
-* XTCE 1.3 specification: not addressed.
-* XTCE 1.3 schema: ``ParameterInstanceRefType`` (lines 1033 and 1035): "a 0
-  value for count means use the current value of the parameter or the first
-  value in a container"; ``SequenceEntryType``'s ``IncludeCondition`` (line
-  687).
-* XTCE 1.2 specification: not addressed.
-* XTCE 1.2 schema: the same, ``ParameterInstanceRefType`` (lines 996 and
-  998) and ``IncludeCondition`` (line 650).
-* XTCE 1.1 specification: Annex A.2, "Schema Text", p. 33, the same
-  annotation of ``ParameterInstanceRefType``.
-* XTCE 1.1 schema: the same, ``ParameterInstanceRefType`` (lines 674 and
-  676) and ``IncludeCondition`` (line 390).
-* 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "An instance
-  of zero means the last decommutated value of the named Parameter";
-  4.3.4.9.3, "RestrictionCriteria Element", p. 4-151: an example whose
-  criteria compare ``ID``, an entry of the derived container itself; 5.3.5,
-  "In Combination", p. 5-8: "IncludeCondition should be processed first".
-  Also 5.8.4, "In IncludeCondition", p. 5-29: a condition "cannot refer
-  'forward'", though its own example compares ``P2``, which comes later.
-* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
-
-tcs-xtce's reading: `undefined 35 in the manual
-<tcs-xtce.html#reading-undefined-35>`__.
+A condition on a value that comes later in the packet was listed here,
+but the Green Book contradicts itself on it, so it is `contradictory 79`_
+now. The number is kept, so that the others don't change.
 
 .. _undefined 36:
 
@@ -2901,6 +2897,76 @@ Locations:
 
 tcs-xtce's reading: `undefined 66 in the manual
 <tcs-xtce.html#reading-undefined-66>`__.
+
+.. _undefined 75:
+
+Undefined 75: A checksum field that isn't a plain unsigned integer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A check's ``parameterRef`` names "the parameter that contains the value"
+of the check, and nothing limits that parameter's type, but nothing says
+how a check is held in one that isn't an unsigned binary integer: one
+whose type calibrates it, is signed or BCD, is an enumeration or a float,
+or whose bits are sent least significant first. The check may be its raw
+bits, its calibrated value, or neither.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: the ``parameterRef`` of ``ChecksumType`` (lines 2541
+  and 2543): "Reference to the parameter that contains the value of this
+  computed checksum or hash based on this container", and the same of
+  ``CRCType`` (lines 3970 and 3972), ``ParityType`` (lines 4216 and 4218)
+  and ``XORType`` (lines 5718 and 5720), with nothing on the parameter's
+  type.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; ``ChecksumType`` (line 2378),
+  ``CRCType`` (line 3730) and ``ParityType`` (line 3961) have no
+  ``parameterRef``, so name no parameter.
+* XTCE 1.1 specification and schema: not addressed; the ``Parity`` and
+  ``CRC`` of ``ErrorDetectCorrectType`` (schema lines 2501 and 2525) name
+  no parameter.
+* 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  pp. 4-24 and 4-25, gives where a check lies and what it covers, not the
+  type of what holds it.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 75 in the manual
+<tcs-xtce.html#reading-undefined-75>`__.
+
+.. _undefined 76:
+
+Undefined 76: An indirect entry that chooses a checksum field
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``IndirectParameterRefEntry`` includes whichever parameter its value
+names, and a check's ``parameterRef`` names the parameter that holds the
+check, but nothing says what a check is whose field only the value puts in
+the packet: whether it covers the packet as laid out with the field, and
+when it is computed, since which field is there is known only once the
+value is.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``IndirectParameterRefEntryType`` (line 572), its
+  annotation (line 574): "An entry whose name is given by the value of a
+  ParamameterInstance"; the ``parameterRef`` of ``ChecksumType`` (lines
+  2541 and 2543) and ``CRCType`` (lines 3970 and 3972), "the parameter that
+  contains the value", with nothing on one an indirect entry chooses.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; ``IndirectParameterRefEntryType`` (line
+  535), and checks that name no parameter.
+* XTCE 1.1 specification and schema: not addressed;
+  ``IndirectParameterRefEntryType`` (schema line 524), and checks that
+  name no parameter.
+* 660.1-G-2: not addressed; 4.3.4.8.8, "IndirectParameterRefEntry",
+  pp. 4-144 and 4-145, and 4.3.2.2.5.3, "ErrorDetectCorrect Element",
+  pp. 4-24 and 4-25, say nothing of each other.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 76 in the manual
+<tcs-xtce.html#reading-undefined-76>`__.
 
 
 Commands
@@ -3575,6 +3641,103 @@ Locations:
 
 tcs-xtce's reading: `undefined 70 in the manual
 <tcs-xtce.html#reading-undefined-70>`__.
+
+.. _undefined 77:
+
+Undefined 77: Comparing a whole array or aggregate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A comparison's ``parameterRef`` may name an array or an aggregate, and its
+value is a string, but the forms given for that string are those of the
+scalar types only; nothing says how an array or an aggregate is written to
+compare with, nor what ``<`` and the like mean on one. An ``initialValue``
+of an array or an aggregate is written in JSON.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ComparisonType`` (line 4684), its ``value`` (line
+  4697): "integer=xs:integer; float=xs:double; string=xs:string;
+  boolean=xs:boolean; binary=xs:hexBinary; enum=xs:string from
+  EnumerationList; relative time= xs:duration; absolute time=xs:dateTime",
+  nothing for an array or an aggregate; ``ComparisonCheckType``'s ``Value``
+  (line 4651), the same; a parameter's ``initialValue`` (line 1106):
+  "arrays using JSON syntax ... and aggregates using JSON syntax".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ComparisonType``'s ``value`` (line 4423)
+  and ``ComparisonCheckType``'s ``Value`` (line 4377).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ComparisonCheckType``'s ``Value`` (line 2391):
+  "Value is assumed to be of the same type as the comparison Parameter".
+* 660.1-G-2: 3.4.3.2.6, "value Attribute", pp. 3-8 and 3-9: the formats
+  of numbers, booleans, enumerations and times, nothing for an array or
+  an aggregate.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 77 in the manual
+<tcs-xtce.html#reading-undefined-77>`__.
+
+.. _undefined 78:
+
+Undefined 78: Ordering booleans, strings and binary data
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``<``, ``<=``, ``>`` and ``>=`` may compare any value, but nothing says
+how booleans, strings or binary data are ordered: whether false is
+before true, whether text is ordered by its characters or its bytes, and
+where binary data that is the start of other binary data stands.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ComparisonOperatorsType`` (line 4671), all six
+  operators for any comparison; ``ComparisonType``'s ``value`` (line 4697):
+  "string=xs:string; boolean=xs:boolean; binary=xs:hexBinary", with no
+  order given for them.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ComparisonOperatorsType`` (line 4397) and
+  ``ComparisonType``'s ``value`` (line 4423).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ComparisonOperatorsType`` (line 2408), all six
+  operators.
+* 660.1-G-2: 3.4.3.2.5, "comparisonOperator Attribute", p. 3-8: "==, <,
+  <=, >, >=, and !=", with no word on the types they apply to.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 78 in the manual
+<tcs-xtce.html#reading-undefined-78>`__.
+
+.. _undefined 79:
+
+Undefined 79: Comparing values of different kinds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Condition`` may compare two parameter instances, and the schema
+assumes the second "of the same type as the comparison Parameter", but
+nothing says what a comparison of values of different kinds gives, such
+as an integer with a string, or a boolean's raw text with its value.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ComparisonCheckType`` (line 4626), its right hand
+  side ``ParameterInstanceRef`` (line 4646): "Parameter is assumed to be of
+  the same type as the comparison Parameter"; the same for arguments
+  (line 1423).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ComparisonCheckType`` (lines 4352 and
+  4372), and for arguments (line 1386).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ComparisonCheckType`` (line 2376), its
+  ``ParameterInstanceRef``: "Parameter is assumed to be of the same type as
+  the comparison Parameter".
+* 660.1-G-2: 3.4.3.4.1, "General", pp. 3-10 to 3-12: "Values or other
+  parameters may be used on both sides of the comparison operator", and
+  3.4.3.4.2, "Condition Element", p. 3-12, nothing on their types.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 79 in the manual
+<tcs-xtce.html#reading-undefined-79>`__.
 
 Incomplete
 ==========
@@ -6534,6 +6697,52 @@ Locations:
 
 tcs-xtce's reading: `contradictory 61 in the manual
 <tcs-xtce.html#reading-contradictory-61>`__.
+
+.. _contradictory 79:
+
+Contradictory 79: A condition on a value that comes later
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``IncludeCondition`` or a criterion may name a value that comes after it
+in the packet. The Element Description says an ``IncludeCondition``
+"cannot refer 'forward'" past its entry, yet its own example there
+compares a value that comes later; its ``RestrictionCriteria`` refer
+"first ... to the entries in that container", which come after its base's,
+and its example compares one. Nothing says how a decoder knows such a
+value before reading it, or whether it uses an earlier value instead.
+Instance 0 is "the current value" or "the first value in a container" in
+the schema, and "the last decommutated value" in the Element Description.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterInstanceRefType`` (lines 1033 and 1035): "a 0
+  value for count means use the current value of the parameter or the first
+  value in a container"; ``SequenceEntryType``'s ``IncludeCondition`` (line
+  687).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ParameterInstanceRefType`` (lines 996 and
+  998) and ``IncludeCondition`` (line 650).
+* XTCE 1.1 specification: Annex A.2, "Schema Text", p. 33, the same
+  annotation of ``ParameterInstanceRefType``.
+* XTCE 1.1 schema: the same, ``ParameterInstanceRefType`` (lines 674 and
+  676) and ``IncludeCondition`` (line 390).
+* 660.1-G-2: 3.4.4, "ParameterInstanceReferences", p. 3-18: "An instance
+  of zero means the last decommutated value of the named Parameter";
+  4.3.4.9.3, "RestrictionCriteria Element", p. 4-151: an example whose
+  criteria compare ``ID``, an entry of the derived container itself; 5.3.5,
+  "In Combination", p. 5-8: "IncludeCondition should be processed first".
+  5.8.3, "In RestrictionCriteria", p. 5-29: "ParameterInstanceRefs that
+  are unqualified in a container's RestrictionCriteria and have an instance
+  of zero first refer to the entries in that container"; and 5.8.4, "In
+  IncludeCondition", p. 5-29: "The instance cannot refer 'forward' in the
+  container past the point in the EntryList in which the IncludeCondition
+  has been defined", though its own example compares ``P2``, which comes
+  later.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 79 in the manual
+<tcs-xtce.html#reading-contradictory-79>`__.
 
 Commands
 --------

@@ -1493,6 +1493,18 @@ int xtce_pk_read_checksum(xtce_pk_reader* r, const xtce_pk_checksum_spec* spec,
 			  size_t start, size_t end, const char* f,
 			  uint64_t* out);
 
+/** Reads back a field of at most 64 bits already written, such as a
+ * checksum field xtce_pk_patch_checksum has filled in, for criteria that
+ * read it (--resolve-open check-criteria:computed).
+ *
+ * @param w     The writer.
+ * @param at    The field's position in bits.
+ * @param bits  Its size in bits, 1 to 64.
+ * @param le    Whether it is little endian, in whole bytes.
+ * @return      Its value; bits past what is written read as zero. */
+uint64_t xtce_pk_write_read_back(xtce_pk_writer* w, size_t at, unsigned bits,
+				 bool le);
+
 /** Fills in a checksum field: the checksum of the bits from `start` to
  * `end`, its low `bits` bits.  The position is kept.
  *

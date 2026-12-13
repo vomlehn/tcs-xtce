@@ -1199,6 +1199,28 @@ impl<S: Sink> Writer<S> {
         self.patch(at, bits, le, v & mask(bits))
     }
 
+    /// Reads back a field of at most 64 bits already written, such as a
+    /// checksum field once [`Writer::patch_checksum`] has filled it in, for
+    /// criteria that read it (`--resolve-open check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `at`   - The field's position in bits.
+    /// * `bits` - Its size in bits, 1 to 64.
+    /// * `le`   - Whether it is little endian, in whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// Its value; bits past what is written read as zero.
+    pub fn read_back(&self, at: usize, bits: u32, le: bool) -> u64 {
+        let v = self.peek(at, bits);
+        if le {
+            swap_bytes(v, bits)
+        } else {
+            v
+        }
+    }
+
     /// Gives the encoding of a value of at most 64 bits that the writer
     /// holds, to split into segments: the inverse of
     /// [`segment_bytes`](crate::packet::segment_bytes).

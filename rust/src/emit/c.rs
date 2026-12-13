@@ -34,17 +34,18 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    binary_cap, chars_outside, check_unused, checks_hooks, checksum_mask,
-    doc_header, empty, eng_bounds, field_range, fixed_array, flt, header_lines,
-    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
-    int_role, int_width, invertible, items_hooks, leaf_calibrators, lit_f64,
-    lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
-    num_lit, outward, patched_at, pattern_name, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, str_cap, stream_doc,
-    stream_fn, string_spec, takes_inputs, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    binary_cap, chars_outside, check_fields, check_unused, checks_hooks,
+    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
+    flt, header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks, late_requires,
+    leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_value, notes, num_lit, outward, patched_at, pattern_name,
+    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    region, resolved, rounding, scaled_time, seek_call, site_level_summary,
+    site_state, size_args, str_cap, stream_doc, stream_fn, string_spec,
+    takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1060,45 +1061,24 @@ impl<'m> Cx<'m> {
         let op = &c.op;
         let k = vt.kind.as_str();
         if let Some(other) = other {
-            // Both values are present: the compiler rejects optional ones.
-            let y = if c.other_raw {
-                other.expr.clone()
-            } else {
-                access(&other.expr, &c.other_path)
-            };
-            let ovt: &VType = match &c.other_target {
-                Some(t) => t,
-                None => self
-                    .local(&c.other.expect("a comparison of two values"))
-                    .vt(),
-            };
-            let int = matches!(k, "int" | "enum");
-            if int && (vt.wide() || ovt.wide()) {
-                let a = self.wide_operand(vt, &x);
-                let b = self.wide_operand(ovt, &y);
-                return wide_cmp(a, b, op);
+            let cond = self.two_condition(c, &x, other);
+            // One that may be absent compares as --resolve-open
+            // absent-compare says: false, or as std::optional's do.
+            let (pa, pb) = (acc.present.as_deref(), other.present.as_deref());
+            if pa.is_none() && pb.is_none() {
+                return cond;
             }
-            if int {
-                let a = if k == "enum" || vt.signed() { "i" } else { "u" };
-                let b = if k == "enum" || ovt.signed() {
-                    "i"
-                } else {
-                    "u"
-                };
-                let s = if a == b {
-                    a.to_string()
-                } else {
-                    format!("{a}{b}")
-                };
-                return format!("xtce_pk_cmp_{s}({x}, {y}) {op} 0");
+            let both: Vec<&str> = [pa, pb].into_iter().flatten().collect();
+            let both = both.join(" && ");
+            if resolved(self.m, "absent-compare:false") {
+                return format!("({both} && ({cond}))");
             }
-            if k == "string" {
-                return format!(
-                    "xtce_pk_bytes_cmp({x}.data, {x}.len, {y}.data, {y}.len) \
-                     {op} 0"
-                );
-            }
-            return format!("{x} {op} {y}");
+            // Absent, 0, is below present, 1.
+            return format!(
+                "(({both}) ? ({cond}) : ((int)({}) {op} (int)({})))",
+                pa.unwrap_or("1"),
+                pb.unwrap_or("1")
+            );
         }
         let v = c.value.as_ref().expect("a criterion's value");
         let cond = match k {
@@ -1141,12 +1121,7 @@ impl<'m> Cx<'m> {
             ),
             "binary" => format!(
                 "xtce_pk_bytes_cmp({x}.data, {}, {}, {}) {op} 0",
-                // A variable size's bytes are those it holds.
-                if variable(vt) {
-                    format!("{x}.len")
-                } else {
-                    vt.enc.bytes().to_string()
-                },
+                binary_len(vt, &x),
                 cstr(lit_bytes(v)),
                 py_len(v)
             ),
@@ -1157,6 +1132,68 @@ impl<'m> Cx<'m> {
             Some(p) if empty(op) => format!("!{p} || ({cond})"),
             Some(p) => format!("{p} && ({cond})"),
         }
+    }
+
+    /// Gives the condition comparing two values, both present.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion.
+    /// * `x`     - The expression for the first value, reached.
+    /// * `other` - How to reach the value it is compared with.
+    ///
+    /// # Returns
+    ///
+    /// The condition.
+    fn two_condition(&self, c: &Criterion, x: &str, other: &Acc) -> String {
+        let vt: &VType = c.vtype(self.recs);
+        let op = &c.op;
+        let k = vt.kind.as_str();
+        let y = if c.other_raw {
+            other.expr.clone()
+        } else {
+            access(&other.expr, &c.other_path)
+        };
+        let ovt: &VType = match &c.other_target {
+            Some(t) => t,
+            None => self
+                .local(&c.other.expect("a comparison of two values"))
+                .vt(),
+        };
+        let int = matches!(k, "int" | "enum");
+        if int && (vt.wide() || ovt.wide()) {
+            let a = self.wide_operand(vt, x);
+            let b = self.wide_operand(ovt, &y);
+            return wide_cmp(a, b, op);
+        }
+        if int {
+            let a = if k == "enum" || vt.signed() { "i" } else { "u" };
+            let b = if k == "enum" || ovt.signed() {
+                "i"
+            } else {
+                "u"
+            };
+            let s = if a == b {
+                a.to_string()
+            } else {
+                format!("{a}{b}")
+            };
+            return format!("xtce_pk_cmp_{s}({x}, {y}) {op} 0");
+        }
+        if k == "string" {
+            return format!(
+                "xtce_pk_bytes_cmp({x}.data, {x}.len, {y}.data, {y}.len) \
+                 {op} 0"
+            );
+        }
+        if k == "binary" {
+            return format!(
+                "xtce_pk_bytes_cmp({x}.data, {}, {y}.data, {}) {op} 0",
+                binary_len(vt, x),
+                binary_len(ovt, &y)
+            );
+        }
+        format!("{x} {op} {y}")
     }
 
     /// Lists the fields of a custom algorithm's inputs that one input
@@ -1614,6 +1651,25 @@ impl Exprs for Cx<'_> {
         };
         let other = c.other.map(|o| reach(&o, c.other_raw, &c.other_path));
         self.condition(c, &reach(&c.local, c.raw, &c.path), other.as_ref())
+    }
+}
+
+/// Gives the number of bytes binary data holds.
+///
+/// # Arguments
+///
+/// * `vt` - Its type.
+/// * `x`  - The expression for it.
+///
+/// # Returns
+///
+/// The expression: a variable size's bytes are those it holds, a fixed
+/// size's its encoding's.
+fn binary_len(vt: &VType, x: &str) -> String {
+    if variable(vt) {
+        format!("{x}.len")
+    } else {
+        vt.enc.bytes().to_string()
     }
 }
 
@@ -5565,6 +5621,60 @@ impl<'m> CEmitter<'m> {
         );
     }
 
+    /// Writes the statements checking, once encoding has written the
+    /// checks, the criteria that read their fields: each field read back
+    /// into `k<id>`, then the criteria (`--resolve-open
+    /// check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`      - The packet.
+    /// * `checked` - Its containers' criteria on checksum fields, each
+    ///               with its container.
+    /// * `place`   - Gives the expression for any other Local.
+    fn after_checks(
+        &mut self,
+        ns: &Shared<Node>,
+        checked: &[(Term, &str)],
+        place: Place<'_>,
+    ) {
+        let recs = self.cx.recs;
+        let late = late_requires(ns, recs);
+        let terms = checked
+            .iter()
+            .map(|(t, _)| t)
+            .chain(late.iter().flat_map(|r| &r.criteria));
+        for f in check_fields(terms, recs) {
+            let l = self.cx.local(&f);
+            self.line(
+                &format!(
+                    "{3} k{0} = ({3})xtce_pk_write_read_back(w, l{0}, {1}, \
+                     {2});",
+                    l.id,
+                    l.vt().enc.bits(),
+                    tf(super::common::le(l.vt())),
+                    self.cx.ctype(l.vt())
+                ),
+                1,
+            );
+        }
+        let cx = self.cx;
+        let read = |lc: &Shared<Local>| {
+            if cx.local(lc).computed() {
+                Acc::new(format!("k{}", cx.local(lc).id))
+            } else {
+                place(lc)
+            }
+        };
+        for (c, key) in checked {
+            self.element_guards(&c.paths(recs), &read, "w->err", 1);
+            self.mismatch(c, key, &read, "w->err");
+        }
+        for r in &late {
+            self.require(r, &read, "w->err", 1);
+        }
+    }
+
     /// Writes the statements checking the checksums when decoding ends.
     ///
     /// # Arguments
@@ -5868,9 +5978,15 @@ impl<'m> CEmitter<'m> {
         self.line("(void)out;", 1);
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
         let chain = ns.chain(recs);
+        // Criteria on checksum fields once the checks are verified.
+        let mut checked = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             for c in &node.criteria {
+                if c.reads_check(recs) {
+                    checked.push((c, &node.key));
+                    continue;
+                }
                 self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
                 self.mismatch(c, &node.key, &read_acc, "err");
             }
@@ -5881,6 +5997,13 @@ impl<'m> CEmitter<'m> {
             self.mismatch(c, &n.key, &read_acc, "err");
         }
         self.finish(ns, 1);
+        for (c, key) in checked {
+            self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
+            self.mismatch(c, key, &read_acc, "err");
+        }
+        for r in late_requires(ns, recs) {
+            self.require(&r, &read_acc, "r->err", 1);
+        }
         self.construct(n, "out", 1);
         self.used(n, 1);
         self.line("return 0;", 1);
@@ -5944,8 +6067,12 @@ impl<'m> CEmitter<'m> {
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
         for node in &chain {
+            // Those on checksum fields are guarded once the checks are
+            // written.
             for c in &node.get(recs).criteria {
-                self.element_guards(&c.paths(recs), &place, "w->err", 1);
+                if !c.reads_check(recs) {
+                    self.element_guards(&c.paths(recs), &place, "w->err", 1);
+                }
             }
         }
         let mut guards: Vec<((String, i64), String)> = Vec::new();
@@ -5975,11 +6102,17 @@ impl<'m> CEmitter<'m> {
                 1,
             );
         }
-        // Criteria on raw values once the values are written.
+        // Criteria on raw values once the values are written, and on
+        // checksum fields once the checks are.
         let mut after = Vec::new();
+        let mut checked = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             for c in &node.criteria {
+                if c.reads_check(recs) {
+                    checked.push((c.clone(), node.key.as_str()));
+                    continue;
+                }
                 if !c.locals(recs).iter().any(|lc| names.contains_key(lc)) {
                     continue;
                 }
@@ -6008,6 +6141,7 @@ impl<'m> CEmitter<'m> {
         for c in &n.checks {
             self.patch(c.get(recs), 1, false);
         }
+        self.after_checks(ns, &checked, &place);
         self.line("return 0;", 1);
         self.line("}", 0);
         self.encode(&t);
@@ -7917,6 +8051,11 @@ impl<'m> CEmitter<'m> {
                 _ => all_of(&conds),
             };
             self.need_hooks(&terms_hooks(&c.criteria, recs), "err", depth);
+            if c.criteria.iter().any(|t| t.reads_check(recs)) {
+                // Criteria on a checksum field once the checks hold.
+                self.need_hooks(&checks_hooks(&c.checks, recs), "err", depth);
+                self.finish(cs_, depth);
+            }
             self.line(&format!("if {} {{", wrapped(&cond)), depth);
             self.need_hooks(&items_hooks(&c.items, recs), "err", depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
@@ -7953,6 +8092,9 @@ impl<'m> CEmitter<'m> {
         }
         self.need_hooks(&checks_hooks(&n.checks, recs), "err", depth);
         self.finish(ns, depth);
+        for r in late_requires(ns, recs) {
+            self.require(&r, &read_acc, "r->err", depth);
+        }
         self.line(&format!("out->tag = {t}_{}_tag;", n.ident), depth);
         self.line("{", depth);
         self.line(
@@ -8168,6 +8310,10 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        if r.late {
+            // Checked once the checks are.
+            return;
+        }
         let cx = self.cx;
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
         self.require(r, &read_acc, "r->err", at.depth);
@@ -8440,6 +8586,10 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
     }
 
     fn write_require(&mut self, at: &At<'_>, q: &'m Require) {
+        if q.late {
+            // Checked once the checks are written.
+            return;
+        }
         let (cx, n, names) = (self.e.cx, self.n, &*self.names);
         let place = |lc: &Shared<Local>| cx.place(n, lc, names);
         self.e.require(q, &place, "w->err", at.depth);

@@ -152,10 +152,19 @@ ASG_RES  := $(ASG_RES),wide-calibration:double,float-size:green-book
 ASG_RES  := $(ASG_RES),number-text:xsd,lsb-partial:groups,little-endian:spp
 ASG_RES  := $(ASG_RES),time-scale-order:after-transform,size-value:whole
 ASG_RES  := $(ASG_RES),size-absent:runtime-error
+ASG_RES  := $(ASG_RES),check-field:raw,indirect-boolean:string
+ASG_RES  := $(ASG_RES),absent-compare:false,compare-whole:json-equal
+ASG_RES  := $(ASG_RES),order-kinds:natural,check-criteria:computed
 ASG_MATCH := aggregate-array:yamcs,member-reference:yamcs
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
 	--resolve-open $(ASG_RES) --match-implementation $(ASG_MATCH)
+# The same, but reading a comparison with an absent value as
+# absent-compare:optional does, for the generated Rust to be run with it.
+ASG_ORES := $(subst absent-compare:false,absent-compare:optional,$(ASG_RES))
+ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
+	--resolve-open $(ASG_ORES) --match-implementation $(ASG_MATCH)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
+            rust/tests/mission/demo_assigned_optional.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
@@ -255,6 +264,7 @@ $(PKT_GEN) &: $(MISSION) $(TCS_XTCE)
 
 $(ASG_GEN) &: $(ASG) $(TCS_XTCE)
 	$(ASG_PKT) rust/tests/mission/demo_assigned.rs --lang rust
+	$(ASG_OPT) rust/tests/mission/demo_assigned_optional.rs --lang rust
 	$(ASG_PKT) cpp/tests/mission/demo_assigned.h --lang c
 	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
 	@touch $(ASG_GEN)

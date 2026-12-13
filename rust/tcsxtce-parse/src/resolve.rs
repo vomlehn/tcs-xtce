@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 73] = [
+pub const ISSUES: [Issue; 82] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -268,6 +268,36 @@ pub const ISSUES: [Issue; 73] = [
     // A ContainerRefEntry to an abstract container others derive from
     // (contradictory 22): refused, the only reading so far.
     issue("dynamic-match", &["reject"], &[]),
+    // A checksum field that isn't an uncalibrated unsigned binary integer
+    // in whole bytes, most significant bit first (undefined 75): refused,
+    // or the check held in the field's raw bits.
+    issue("check-field", &["reject", "raw"], &[]),
+    // A boolean that chooses an IndirectParameterRefEntry (undefined 33):
+    // refused, or its oneStringValue or zeroStringValue as the name.
+    issue("indirect-boolean", &["reject", "string"], &[]),
+    // An IndirectParameterRefEntry that chooses a checksum field
+    // (undefined 76): refused, the only reading so far.
+    issue("indirect-checksum", &["reject"], &[]),
+    // A criterion or IncludeCondition on a value the packet decodes after
+    // it (contradictory 79): refused, the only reading so far.
+    issue("forward-condition", &["reject"], &[]),
+    // A comparison of a value that may be absent with another value of
+    // the packet (undefined 34): refused, absent below every value as
+    // with a constant, or false.
+    issue("absent-compare", &["reject", "optional", "false"], &[]),
+    // A comparison of a whole array or aggregate (undefined 77): refused,
+    // or == and != with a value written as a JSON initialValue is.
+    issue("compare-whole", &["reject", "json-equal"], &[]),
+    // <, <=, > and >= on a boolean, a string or binary data (undefined
+    // 78): refused, or in their natural orders.
+    issue("order-kinds", &["reject", "natural"], &[]),
+    // A comparison of two values of different kinds (undefined 79):
+    // refused, the only reading so far.
+    issue("compare-kinds", &["reject"], &[]),
+    // A criterion on a checksum field (undefined 31): refused, or read on
+    // the value the check computes, once the checks are verified or
+    // written.
+    issue("check-criteria", &["reject", "computed"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

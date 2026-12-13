@@ -2470,6 +2470,25 @@ Sizes from checksum fields
    It is refused as unsupported, naming the field and the cycle; size the
    data from another value.
 
+Criteria on checksum fields
+   Under ``--resolve-open check-criteria:computed``, a criterion on a
+   checksum field is refused as unsupported where it decides which
+   entries the packet holds: an ``IncludeCondition``, or a derived
+   container's ``RestrictionCriteria`` with entries after it. Where the
+   check covers those entries, they and the check would each need the
+   other first, a cycle; where it doesn't, tcs-xtce still computes and
+   verifies a check only once the whole packet is read or written. Also
+   refused: a criterion on a checksum field that may be absent or is
+   wider than 64 bits, and one in a container included under a
+   condition, repeated or transformed. XTCE sets no such limit.
+
+Checks in raw bits least significant bit first
+   Under ``--resolve-open check-field:raw``, a checksum field whose bits
+   are sent least significant bit first, or that is little-endian in part
+   of a byte, is refused as unsupported: tcs-xtce writes a check into a
+   field most significant bit first, in whole bytes when little-endian.
+   XTCE sets no such limit.
+
 Counts from aggregate members (``member-reference:yamcs``)
    ``--match-implementation member-reference:yamcs`` reads a count as
    Yamcs does, except in two places, where tcs-xtce also decodes and
@@ -3064,8 +3083,12 @@ Error detection
    encoding computes it once the packet is written, and decoding
    computes it and fails with
    ``BadChecksum`` if the field differs. It must be an uncalibrated
-   unsigned binary integer, big or little endian in whole bytes, and
-   nothing may compare it or take a size from it. A value wider than its field (a 16-bit CRC in an 8-bit
+   unsigned binary integer, big or little endian in whole bytes, or, with
+   ``--resolve-open check-field:raw``, any value on an
+   ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
+   the check (`undefined 75`_); nothing may take a size from it, and
+   only ``--resolve-open check-criteria:computed`` lets a criterion read it
+   (`undefined 31`_). A value wider than its field (a 16-bit CRC in an 8-bit
    field, say) is unsupported, since XTCE doesn't say how it would fit;
    a wider field holds the value with zeros above it. A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
@@ -3140,11 +3163,15 @@ Criteria
    ``BooleanExpression``: a ``Condition``, or ``ANDedConditions`` and
    ``ORedConditions`` nested to any depth. Comparisons use the operators
    ``== != < <= > >=`` on calibrated or raw values (only ``==`` and ``!=``
-   for booleans, strings and binary), on values that are not arrays or
-   aggregates. A ``Condition`` may compare two values of the packet
-   instead of a value and a constant: both of the same kind (integer,
-   enumeration, float, boolean or string) and calibrated; a signed
-   integer may be compared with an unsigned one, by value. In the demo,
+   for booleans, strings and binary, unless ``--resolve-open
+   order-kinds:natural`` orders them, `undefined 78`_), on values that
+   are not arrays or aggregates (``--resolve-open compare-whole:json-equal``
+   takes ``==`` and ``!=`` on one, `undefined 77`_). A ``Condition`` may
+   compare two values of the packet instead of a value and a constant:
+   both of the same kind (integer, enumeration, float, boolean, string or
+   binary data), as a comparison of different kinds is refused
+   (`undefined 79`_); a signed integer may be compared with an unsigned
+   one, by value. In the demo,
    ``Gate``'s ``GateSpan`` is included when ``GateLo < GateHi`` or both
    are zero, ``Open``'s ``Data`` is 2 bytes when its ``Lo < Hi``, and
    ``Compared``'s ``CmpBelow`` is included when the signed ``CmpNeg`` is
@@ -3166,8 +3193,9 @@ Criteria
    ``xs:double``, a string encoding a string, and a binary encoding an
    ``xs:hexBinary``.
    A boolean held as text compares its string, ``oneStringValue`` or
-   ``zeroStringValue`` exactly, and only with ``==`` and ``!=``; any
-   other string is refused as invalid. Two values compared raw must
+   ``zeroStringValue`` exactly, and only with ``==`` and ``!=``, unless
+   ``order-kinds:natural`` orders it as a string; with ``==`` and ``!=``,
+   any other string is refused as invalid. Two values compared raw must
    have raw values of the same kind; a boolean held as text may be
    compared with another one, or with a string. The demo's
    ``RawCompared`` includes ``RawCountBig`` when ``RawCount``'s raw value
@@ -3254,8 +3282,9 @@ Criteria
    value: it is ``!=``, ``<`` and ``<=`` any constant, and not ``==``,
    ``>`` or ``>=`` it. ``Compared``'s ``CmpFive`` is included when
    ``CmpOpt`` is present and 5, and ``CmpNotFive`` otherwise. Values that
-   may be absent can't be compared with another value of the packet or
-   used by a calibrator. Only a plain ``==``
+   may be absent can't be used by a calibrator, nor compared with another
+   value of the packet unless ``--resolve-open absent-compare`` says how
+   (`undefined 34`_). Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 
@@ -3561,7 +3590,14 @@ Indirect entries
    space, as Yamcs reads it. Each parameter the value can name gives an
    optional field, present when the value names it. An enumeration
    label that names no parameter is an issue, since the value must name
-   one (Element Description 4.3.4.8.8), and so is a float selector. A
+   one (Element Description 4.3.4.8.8), and so is a selector that is a
+   float, binary data, a time, an array or an aggregate, which can't be a
+   name. A boolean selector is refused, unless ``--resolve-open
+   indirect-boolean:string`` takes its ``oneStringValue`` or
+   ``zeroStringValue`` as the name, as an enumeration's label
+   (`undefined 33`_). An entry may not choose a checksum field
+   (`undefined 76`_), nor be chosen by a value decoded after it
+   (`contradictory 79`_). A
    value that is none of the enumeration's labels, or (for an integer or
    string) names no parameter, fails with ``Mismatch``, when decoding
    and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses
@@ -4380,23 +4416,7 @@ Low priority
      container's bytes; and a check inside a transformed container whose
      size varies that covers bytes after the container (`undefined
      32`_).
-   * A checksum field that isn't an uncalibrated unsigned binary integer
-     in whole bytes, most significant bit first; a check value wider
-     than its field; and criteria or assignments on a checksum field
-     (`undefined 31`_).
-   * An ``IndirectParameterRefEntry`` chosen by a value that isn't an
-     integer, a string or an enumeration (a float is an issue, as it
-     can't be a name; see `undefined 33`_), or that selects a checksum
-     field.
-   * A criterion or ``IncludeCondition`` on a value decoded after it
-     (`undefined 35`_) or on a checksum field.
-   * A comparison of a value that may be absent with another value
-     (`undefined 34`_).
-   * A criterion on a whole array or aggregate; ``<``, ``<=``, ``>`` and
-     ``>=`` on a boolean, a string or binary data; a comparison of two
-     values of different kinds, or of two held as text; and an ordering
-     by an enumeration label that stands for more than one raw value
-     (see `undefined 50`_).
+   * A check value wider than its field (`undefined 26`_).
    * A ``CommandContainer`` that extends a container other than its
      ``BaseMetaCommand``'s, and ``NextContainer`` on one.
    * Transform algorithms in a base container of a command, and
@@ -5092,8 +5112,22 @@ Containers and streams
 31. .. _reading-undefined-31:
 
     **Checksums repeated, compared or assigned** (`undefined 31`_).
-    tcs-xtce refuses a ``RepeatEntry`` on a checksum field, a checksum in a
-    repeated container, and criteria and assignments on a checksum field.
+    tcs-xtce refuses a ``RepeatEntry`` on a checksum field and a checksum
+    in a repeated container. It refuses a criterion on a checksum field by
+    default (``--resolve-open check-criteria:reject``), naming the issue.
+    ``check-criteria:computed`` reads it on the value the check computes:
+    decoding checks it once the check is verified, so a packet whose
+    check fails gives ``BadChecksum``, not ``Mismatch`` or ``NoMatch``;
+    encoding computes the check, writes it, and then checks the criterion,
+    failing with ``Mismatch`` if it doesn't hold. That covers a derived
+    container's ``RestrictionCriteria`` when no entry follows it, as the
+    demo's ``ChkFive`` is a ``ChkBase`` whose checksum is 5, and the
+    ``RestrictionCriteria`` of an included container, as ``ChkQ``'s
+    ``ChkTail`` requires its ``ChkSum2`` to be 5. A criterion that
+    decides which entries the packet holds, an ``IncludeCondition`` or a
+    derived container's ``RestrictionCriteria`` with entries after it, is
+    refused under both readings (see Limitations). An argument assignment
+    can't name a checksum field, which is always a parameter.
 32. .. _reading-undefined-32:
 
     **A check in a transformed container that covers bytes after it**
@@ -5104,17 +5138,29 @@ Containers and streams
     (`undefined 33`_). tcs-xtce takes an enumeration's label as the name or
     alias, a label that names no parameter being an issue, and matches an
     integer's decimal text against the names, or aliases, that are integer
-    texts.
+    texts. A boolean is refused by default (``--resolve-open
+    indirect-boolean:reject``), naming the issue;
+    ``indirect-boolean:string`` takes its ``oneStringValue`` or
+    ``zeroStringValue`` as the name or alias, as an enumeration's label,
+    and one that names no parameter is an issue. A float, binary data, a
+    time, an array or an aggregate is an issue, as none of them can be a
+    parameter's name or alias.
 34. .. _reading-undefined-34:
 
     **Comparing a value that may be absent** (`undefined 34`_). tcs-xtce:
     as with C++'s ``std::optional``, an absent value is below every
-    constant (see Comparisons under `Supported XTCE`_); comparing one with
-    another value of the packet is refused.
+    constant (see Comparisons under `Supported XTCE`_). Comparing one with
+    another value of the packet is refused by default (``--resolve-open
+    absent-compare:reject``), naming the issue; ``absent-compare:optional``
+    compares as with a constant, an absent value below any value and equal
+    to another absent one, and ``absent-compare:false`` makes any such
+    comparison false, as SQL's ``NULL`` does, ``!=`` too. Under either, the
+    raw text of a boolean that may be absent isn't compared with another
+    value.
 35. .. _reading-undefined-35:
 
-    **A condition on a value that comes later** (`undefined 35`_).
-    tcs-xtce refuses it.
+    **Moved to contradictory 79** (`undefined 35`_). See
+    `reading-contradictory-79`_.
 36. .. _reading-undefined-36:
 
     **How a received command is recognised** (`undefined 36`_). tcs-xtce:
@@ -5225,6 +5271,28 @@ Containers and streams
     part of an array whose own size another value gives. A
     ``DimensionList`` of the whole array, which XTCE says is not a
     subset, keeps the ``initialValue`` under either reading.
+
+75. .. _reading-undefined-75:
+
+    **A checksum field that isn't a plain unsigned integer**
+    (`undefined 75`_). tcs-xtce refuses a checksum field that isn't an
+    uncalibrated unsigned binary integer, big or little endian in whole
+    bytes, most significant bit first, by default (``--resolve-open
+    check-field:reject``), naming the issue. ``check-field:raw`` holds the
+    check in the field's raw bits: an unsigned integer of the field's size
+    in its byte order, its calibrator, signedness, BCD and kind left aside,
+    so the run-time codec gives the field's value as those bits. A field
+    with no ``IntegerDataEncoding``, or with alarms, is still refused, and
+    so is one sent least significant bit first, or little-endian in part of
+    a byte (see `Limitations`_).
+
+76. .. _reading-undefined-76:
+
+    **An indirect entry that chooses a checksum field** (`undefined 76`_).
+    tcs-xtce refuses it (``--resolve-open indirect-checksum:reject``, its
+    only resolution), naming the issue: no reading is reasonable, as the
+    check would cover a packet whose layout only the selector, decoded
+    first, gives, and nothing says when it is computed.
 
 Commands
 ~~~~~~~~
@@ -5395,6 +5463,35 @@ Alarms, algorithms and names
     ``AliasSet`` is ignored: a step that is no SpaceSystem's name or alias
     names nothing, as before. ``--resolve-open system-alias-path`` has
     only ``reject`` for now.
+
+77. .. _reading-undefined-77:
+
+    **Comparing a whole array or aggregate** (`undefined 77`_). tcs-xtce
+    refuses it by default (``--resolve-open compare-whole:reject``), naming
+    the issue. ``compare-whole:json-equal`` takes ``==`` and ``!=`` with a
+    value written as a JSON ``initialValue`` is (`undefined 53`_): equal
+    when every element and member is, each compared as a value of its own
+    type is. The value must give every member; ``<`` and the like, an array
+    whose size varies, and two whole values compared with each other are
+    still refused.
+
+78. .. _reading-undefined-78:
+
+    **Ordering booleans, strings and binary data** (`undefined 78`_).
+    tcs-xtce refuses ``<``, ``<=``, ``>`` and ``>=`` on them by default
+    (``--resolve-open order-kinds:reject``), naming the issue.
+    ``order-kinds:natural`` orders false before true, strings by Unicode
+    code point, and binary data as unsigned bytes, the first that differ
+    deciding and a shorter one first when it is the start of the other. A
+    boolean's raw text is ordered as a string. Numbers held as text
+    (``number-text:xsd``) are numbers, and are compared as numbers.
+
+79. .. _reading-undefined-79:
+
+    **Comparing values of different kinds** (`undefined 79`_). tcs-xtce
+    refuses it (``--resolve-open compare-kinds:reject``, its only
+    resolution), naming the issue: no reading is reasonable, as XTCE
+    assumes both are of one type and gives no conversion between kinds.
 
 Incomplete
 ----------
@@ -5952,6 +6049,17 @@ Containers and streams
     **The inheritance example's abstract packet** (`contradictory 61`_).
     tcs-xtce follows the schema: an abstract container is never a packet.
 
+79. .. _reading-contradictory-79:
+
+    **A condition on a value that comes later** (`contradictory 79`_).
+    tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
+    ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
+    after it as an issue (``--resolve-open forward-condition:reject``, its
+    only resolution), citing the Green Book (5.8.4): no reading is
+    reasonable, as the value isn't known when the condition is. A value the
+    packet doesn't hold at all is refused as unsupported (see `Not
+    implemented`_).
+
 Commands
 ~~~~~~~~
 
@@ -6226,6 +6334,11 @@ Alarms, algorithms and names
 .. _undefined 70: xtce-issues.html#undefined-70
 .. _undefined 71: xtce-issues.html#undefined-71
 .. _undefined 72: xtce-issues.html#undefined-72
+.. _undefined 75: xtce-issues.html#undefined-75
+.. _undefined 76: xtce-issues.html#undefined-76
+.. _undefined 77: xtce-issues.html#undefined-77
+.. _undefined 78: xtce-issues.html#undefined-78
+.. _undefined 79: xtce-issues.html#undefined-79
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -6336,6 +6449,7 @@ Alarms, algorithms and names
 .. _contradictory 75: xtce-issues.html#contradictory-75
 .. _contradictory 76: xtce-issues.html#contradictory-76
 .. _contradictory 77: xtce-issues.html#contradictory-77
+.. _contradictory 79: xtce-issues.html#contradictory-79
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7283,6 +7397,86 @@ The issues, each with its resolutions, the default first:
        from is refused as unsupported, as XTCE's documents disagree on
        what it includes (`contradictory 22`_). It is the only resolution
        for now.
+   * - ``check-criteria``
+     - ``reject``
+     - A criterion on a checksum field is refused as unsupported, as XTCE
+       doesn't say whether it reads the value received or the one the check
+       computes (`undefined 31`_).
+   * -
+     - ``computed``
+     - It reads the value the check computes, once the check is verified on
+       decoding and written on encoding.
+   * - ``check-field``
+     - ``reject``
+     - A checksum field that isn't an uncalibrated unsigned binary integer,
+       big or little endian in whole bytes, most significant bit first, is
+       refused as unsupported, as XTCE doesn't say how a check is held in
+       another (`undefined 75`_).
+   * -
+     - ``raw``
+     - The check is the field's raw bits, an unsigned integer of its size
+       in its byte order; its calibrator, signedness, BCD and kind are left
+       aside, and the field's value is those bits.
+   * - ``indirect-boolean``
+     - ``reject``
+     - An ``IndirectParameterRefEntry`` chosen by a boolean is refused as
+       unsupported, as XTCE doesn't say how a boolean names a parameter
+       (`undefined 33`_).
+   * -
+     - ``string``
+     - The boolean's ``oneStringValue`` or ``zeroStringValue`` is the
+       parameter's name, or its alias with ``aliasNameSpace``.
+   * - ``indirect-checksum``
+     - ``reject``
+     - An ``IndirectParameterRefEntry`` that chooses a checksum field is
+       refused as unsupported (`undefined 76`_). It is the only resolution,
+       as no reading is reasonable: the check would cover a packet whose
+       layout only the selector gives.
+   * - ``forward-condition``
+     - ``reject``
+     - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
+       a value the telemetry packet decodes after it is refused as an issue
+       (`contradictory 79`_). It is the only resolution, as no reading is
+       reasonable: the Green Book says such a reference can't be made, and
+       the value isn't known when the condition is.
+   * - ``absent-compare``
+     - ``reject``
+     - A comparison of a value that may be absent with another value of the
+       packet is refused as unsupported, as XTCE doesn't say what it gives
+       (`undefined 34`_).
+   * -
+     - ``optional``
+     - An absent value is below any value and equal to another absent one,
+       as with a constant and C++'s ``std::optional``.
+   * -
+     - ``false``
+     - A comparison with an absent value is false, ``!=`` too, as SQL's
+       ``NULL`` compares.
+   * - ``compare-whole``
+     - ``reject``
+     - A criterion on a whole array or aggregate is refused as unsupported,
+       as XTCE gives no form for a value to compare it with (`undefined
+       77`_).
+   * -
+     - ``json-equal``
+     - ``==`` and ``!=`` with a value written as a JSON ``initialValue`` is:
+       equal when every element and member is.
+   * - ``order-kinds``
+     - ``reject``
+     - ``<``, ``<=``, ``>`` and ``>=`` on a boolean, a string, binary data or
+       a boolean's raw text are refused as unsupported, as XTCE gives them
+       no order (`undefined 78`_).
+   * -
+     - ``natural``
+     - False before true; strings, and a boolean's raw text, by Unicode code
+       point; binary data as unsigned bytes, a shorter one first when it
+       is the start of the other.
+   * - ``compare-kinds``
+     - ``reject``
+     - A comparison of two values of different kinds is refused as
+       unsupported (`undefined 79`_). It is the only resolution, as no
+       reading is reasonable: XTCE assumes both are of one type and gives
+       no conversion between kinds.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

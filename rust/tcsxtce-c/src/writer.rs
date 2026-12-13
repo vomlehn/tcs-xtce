@@ -647,6 +647,30 @@ pub fn xtce_pk_write_packet_end<'a>(w: &'a xtce_pk_writer<'a>) -> usize {
     w.len * 8
 }
 
+/// Reads back a field of at most 64 bits already written, such as a
+/// checksum field `xtce_pk_patch_checksum` has filled in, for criteria
+/// that read it (`--resolve-open check-criteria:computed`).
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `at`   - The field's position in bits.
+/// * `bits` - Its size in bits, 1 to 64.
+/// * `le`   - Whether it is little endian, in whole bytes.
+///
+/// # Returns
+///
+/// Its value; bits past what is written read as zero.
+#[ffi_export]
+pub fn xtce_pk_write_read_back<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+) -> u64 {
+    w.with(None, |x| Ok(x.read_back(at, bits, le))).unwrap_or(0)
+}
+
 /// Fills in a checksum field: the low `bits` bits of the checksum of the
 /// bits from `start` to `end`.  The position is kept.
 ///

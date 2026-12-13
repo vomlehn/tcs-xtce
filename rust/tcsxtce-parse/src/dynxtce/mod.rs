@@ -1898,6 +1898,7 @@ impl Mission {
             correctly_rounded: c
                 .resolve
                 .is("calibration-precision", "correctly-rounded"),
+            absent_false: c.resolve.is("absent-compare", "false"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(

@@ -963,13 +963,40 @@ fn checks() {
 }
 
 #[test]
+fn a_checked_container_may_have_derived_ones() {
+    // P holds A and K, the XOR of A; D and E derive from it, and each
+    // checks it again, as P does.
+    let text = checked_mission(r#"<XOR parameterRef="K"/>"#, "", "U8").replace(
+        "</SequenceContainer></ContainerSet>",
+        r#"</SequenceContainer>
+            <SequenceContainer name="D"><EntryList/>
+            <BaseContainer containerRef="P"><RestrictionCriteria>
+            <Comparison parameterRef="A" value="1"/></RestrictionCriteria>
+            </BaseContainer></SequenceContainer>
+            <SequenceContainer name="E"><EntryList/>
+            <BaseContainer containerRef="P"><RestrictionCriteria>
+            <Comparison parameterRef="A" value="2"/></RestrictionCriteria>
+            </BaseContainer></SequenceContainer></ContainerSet>"#,
+    );
+    let m = compile(&text);
+    for name in ["P", "D", "E"] {
+        let specs: Vec<String> = node(&m, name)
+            .checks
+            .iter()
+            .map(|c| format!("{:?}", c.get(&m.recs).spec))
+            .collect();
+        assert_eq!(specs, ["Xor(8)"], "{name}");
+    }
+}
+
+#[test]
 fn error_detection_rejected() {
     let a = r#"<ParameterRefEntry parameterRef="A"/>"#;
     let xor = r#"<XOR parameterRef="K"/>"#;
     let cases = [
         (
             checked_mission(xor, "", "S8"),
-            "checksum field K must be an uncalibrated unsigned",
+            "checksum field K isn't an uncalibrated unsigned",
         ),
         (
             checked_mission(xor, a, "U8"),
