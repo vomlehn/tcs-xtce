@@ -2418,6 +2418,30 @@ Strings and binary
    is that long. Binary data of a fixed size may be any number of bits;
    a size another value gives is in whole bytes.
 
+Initial values
+   Fitting an ``initialValue`` to a size or count another value gives
+   (`reading-incomplete-1`_, `reading-undefined-62`_,
+   `reading-undefined-64`_, `reading-undefined-66`_) refuses, as
+   unsupported:
+
+   * A type's or a ``Member``'s own ``initialValue`` whose size or count
+     comes from a value outside the aggregate it is in, which only a
+     packet holds: give the ``initialValue`` to the parameter or
+     argument instead, which each packet fits, or take the size from an
+     earlier member of the aggregate.
+   * A size or count from an element of an array whose size varies in a
+     dimension after the first, such as ``M[1][0]`` where ``M``'s second
+     dimension varies: take the size from a value outside such an array,
+     or leave the ``initialValue`` out.
+   * A repeated entry that holds part of an array whose ``EndingIndex``
+     another value gives, where the parameter or argument has an
+     ``initialValue``: give the ``DimensionList`` a ``FixedValue``
+     ``EndingIndex``, or leave the ``initialValue`` out.
+   * An entry that holds part of an array whose type's size another
+     value gives, where the parameter or argument has an
+     ``initialValue``: give the array type ``FixedValue`` dimensions, or
+     leave the ``initialValue`` out.
+
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
    32 bits. A larger capacity is refused: Rust's ``Batch::with_capacity``
@@ -4100,6 +4124,16 @@ Initial values
    ``initialValue`` is kept whole instead (see `reading-incomplete-1`_
    and `reading-undefined-62`_).
 
+   An entry with a ``RepeatEntry`` whose parameter or argument has an
+   ``initialValue`` is refused by default, as XTCE doesn't say what the
+   copies start with (`undefined 64`_); ``--resolve-open
+   repeat-initial:each`` starts every copy with it (see
+   `reading-undefined-64`_). One whose ``DimensionList`` gives part of
+   the array is refused by default, as XTCE doesn't say which elements
+   the part starts with (`undefined 66`_); ``--resolve-open
+   subset-initial:indices`` starts it with the elements at its indices
+   (see `reading-undefined-66`_).
+
    A field that an ``IncludeCondition`` makes optional still starts
    absent. The demo's ``Preset`` command has an argument of each kind
    with one.
@@ -4339,6 +4373,9 @@ Not a codec's work
      packet's algorithm is left out.
    * An algorithm's ``AlgorithmText`` is never run: the application
      supplies the function (see Custom algorithms).
+   * An ``InputOutputTriggerAlgorithm``'s ``triggerContainer`` and
+     ``priority`` are read and not acted on: when and in what order
+     algorithms run is the work of the system running them.
    * Instances of values in other packets, and a size, count or
      calibrator from a ``ParameterInstanceRef`` to a value yet to come
      (a positive ``instance``), or to an instance the packet doesn't
@@ -4370,7 +4407,10 @@ Ignored, without a warning
    ``LongDescription`` and ``shortDescription``, a ``Header``, and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
    container's ``idlePattern`` is ignored too, as unallocated bits are
-   zero (see `contradictory 21`_).
+   zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
+   ``outputName``, as an algorithm's outputs are named by their
+   parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
+   find frames.
 
 Known limitations
 -----------------
@@ -4738,7 +4778,12 @@ Types and encodings
     computes the count from the data's length, keeping it whole, within
     its largest count. An array of several dimensions is laid out as
     `reading-ambiguous-18`_ says, and cut or filled out in its dimension
-    that varies.
+    that varies. A count from a ``DiscreteLookupList`` is found, and the
+    array refused, as `reading-incomplete-1`_ says for binary data; so is
+    one whose count comes from a value that the packet's restriction
+    criteria or argument assignments fix at a value other than its
+    ``initialValue``, or that two packets sharing the array would fit
+    differently.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -4897,6 +4942,44 @@ Containers and streams
     and it must end by the place the location gives (see Locations under
     `Supported XTCE`_).
 
+64. .. _reading-undefined-64:
+
+    **The** ``initialValue`` **of a repeated parameter or argument**
+    (`undefined 64`_). By default, tcs-xtce refuses an entry with a
+    ``RepeatEntry`` whose parameter or argument has an ``initialValue``,
+    its own or its type's, as an issue; a ``Count`` of 1, which XTCE says
+    is no repetition, is not refused. ``--resolve-open
+    repeat-initial:each`` starts every copy with the ``initialValue``: a
+    fixed ``Count`` gives that many copies. Where another value gives
+    the ``Count``, the copies follow ``initial-array-count``
+    (`reading-undefined-62`_): refused under its ``reject``, and under
+    its ``current`` as many as that value's own ``initialValue`` gives,
+    even where encoding computes the count from the copies, each the
+    repeated ``initialValue`` rather than its type's.
+
+66. .. _reading-undefined-66:
+
+    **The** ``initialValue`` **of an entry that holds part of an array**
+    (`undefined 66`_). By default, tcs-xtce refuses an
+    ``ArrayParameterRefEntry`` or ``ArrayArgumentRefEntry`` whose
+    ``DimensionList`` gives less than the whole array, where the
+    parameter or argument has an ``initialValue``, its own or its
+    type's, as an issue. ``--resolve-open subset-initial:indices`` starts
+    the part with the ``initialValue``'s elements at the part's indices,
+    in the array type's index space: elements 1 to 2 of ``[1, 2, 3, 4]``
+    give ``[2, 3]``; with several dimensions, the same in each, the last
+    index fastest, as the part's elements are laid out. Where another
+    value gives the part's ``EndingIndex``, the part follows
+    ``initial-array-count`` (`reading-undefined-62`_): refused under its
+    ``reject``, and under its ``current`` as many elements as that
+    value's own ``initialValue`` gives, refused if that reaches past the
+    array's end. Under ``repeat-initial:each`` (`reading-undefined-64`_)
+    each copy of a repeated part starts with the part's elements; a
+    repeated part whose size another value gives is refused, as is a
+    part of an array whose own size another value gives. A
+    ``DimensionList`` of the whole array, which XTCE says is not a
+    subset, keeps the ``initialValue`` under either reading.
+
 Commands
 ~~~~~~~~
 
@@ -4951,6 +5034,15 @@ Commands
     followed to the meta-command at the end of the chain, and a chain
     that loops is refused, naming each link. One naming a
     ``BlockMetaCommand`` is not implemented.
+
+68. .. _reading-undefined-68:
+
+    **What** ``lastEntryForThisArrayInstance`` **means**
+    (`undefined 68`_). tcs-xtce refuses a command's
+    ``ArrayArgumentRefEntry`` or ``ArrayParameterRefEntry`` with
+    ``lastEntryForThisArrayInstance="true"`` as an issue;
+    ``--resolve-open last-array-entry`` has only ``reject`` for now.
+    ``false``, its default, is read, and changes nothing.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5052,14 +5144,25 @@ Types and encodings
    Where encoding computes the other value from the data's length (see
    "Sizes and counts from other fields" under `Supported XTCE`_), the
    value is kept whole and that value follows it, within its largest
-   size. It is refused where the other
-   value has no ``initialValue``, gives a size that is negative, not
-   whole bytes or past its largest, or is a ``DiscreteLookupList``,
-   whose criteria tcs-xtce doesn't evaluate on initial values; where two
-   packets that share the value would fit it differently; and where a
-   type's or a member's own ``initialValue``, which no packet fits, has
-   its size from a value outside the aggregate it is in: give such an
-   ``initialValue`` to the parameter or argument instead.
+   size. Where a ``DiscreteLookupList`` gives the size, its entries'
+   comparisons are evaluated on the ``initialValue``\ s of the values
+   they read, and the first entry that matches gives it; where none
+   matches, the list's ``defaultValue`` does, as the schema says: "In
+   the event that no lookup condition evaluates to true, then this value
+   will be used" (XTCE 1.3 schema, ``DiscreteLookupListType``'s
+   ``defaultValue``, lines 4797 and 4799, and
+   ``ArgumentDiscreteLookupListType``'s, lines 1479 and 1481). A value
+   whose lookup has a comparison that is a custom algorithm's or reads a
+   raw value is refused. It is refused where the other
+   value, or a value a lookup reads, has no ``initialValue``, or gives a
+   size that is negative, not whole bytes or past its largest; where the
+   packet's restriction criteria or argument assignments fix the other
+   value at a value other than its ``initialValue``: give it the
+   ``initialValue`` the packet fixes; where two packets that share the
+   value would fit it differently, as one computes its size from its
+   length and the other from another value: give it the ``initialValue``
+   both fit it to; and in the cases under Initial values in
+   `Limitations`_.
 2. .. _reading-incomplete-2:
 
    **A binary** ``initialValue`` **shorter than its size**
@@ -5794,6 +5897,9 @@ Alarms, algorithms and names
 .. _undefined 60: xtce-issues.html#undefined-60
 .. _undefined 61: xtce-issues.html#undefined-61
 .. _undefined 62: xtce-issues.html#undefined-62
+.. _undefined 64: xtce-issues.html#undefined-64
+.. _undefined 66: xtce-issues.html#undefined-66
+.. _undefined 68: xtce-issues.html#undefined-68
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
@@ -6674,6 +6780,32 @@ The issues, each with its resolutions, the default first:
    * -
      - ``pad``
      - It is padded with zeros at the front, as tcs-xtce did before.
+   * - ``repeat-initial``
+     - ``reject``
+     - An entry with a ``RepeatEntry`` whose parameter or argument has an
+       ``initialValue`` is rejected, as XTCE doesn't say what the copies
+       start with (`undefined 64`_).
+   * -
+     - ``each``
+     - Every copy starts with the ``initialValue``; where another value
+       gives the count, as many as ``initial-array-count`` says (see
+       `reading-undefined-64`_).
+   * - ``subset-initial``
+     - ``reject``
+     - An entry whose ``DimensionList`` gives part of an array, where the
+       parameter or argument has an ``initialValue``, is rejected, as XTCE
+       doesn't say which elements the part starts with
+       (`undefined 66`_).
+   * -
+     - ``indices``
+     - The part starts with the ``initialValue``'s elements at its
+       indices; where another value gives its size, as many as
+       ``initial-array-count`` says (see `reading-undefined-66`_).
+   * - ``last-array-entry``
+     - ``reject``
+     - A command's array entry with ``lastEntryForThisArrayInstance``
+       true is rejected, as XTCE doesn't say what it means
+       (`undefined 68`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

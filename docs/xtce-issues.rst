@@ -413,6 +413,18 @@ number leads to the issue itself.
      - An array ``initialValue`` whose count another value gives
      - Types and encodings
      - `reading <tcs-xtce.html#reading-undefined-62>`__
+   * - `64 <undefined 64_>`__
+     - The ``initialValue`` of a repeated parameter or argument
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-64>`__
+   * - `66 <undefined 66_>`__
+     - The ``initialValue`` of an entry that holds part of an array
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-66>`__
+   * - `68 <undefined 68_>`__
+     - What ``lastEntryForThisArrayInstance`` means
+     - Commands
+     - `reading <tcs-xtce.html#reading-undefined-68>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -2584,6 +2596,99 @@ Locations:
 tcs-xtce's reading: `undefined 55 in the manual
 <tcs-xtce.html#reading-undefined-55>`__.
 
+.. _undefined 64:
+
+Undefined 64: The ``initialValue`` of a repeated parameter or argument
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An entry with a ``RepeatEntry`` reports the same parameter or argument
+more than once, and a parameter or argument may have an
+``initialValue``, its own or its type's. Nothing says what the copies
+start with: each the ``initialValue``; only the first, the others
+nothing; or whether the ``initialValue`` is allowed at all on a repeated
+entry. Nor, where another value gives the ``Count``, how many copies
+there are before that value is decoded. The ``RepeatEntry`` annotation
+says the copies have "the same physical meaning" but are not to be
+"construed to be equivalent to arrays", while the ``initialValue`` is
+given for one value of the type.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``SequenceEntryType``'s ``RepeatEntry`` (lines 682 and
+  684): "When an entry repeats, it effectively specifies that the same
+  entry is reported more than once in the container and has the same
+  physical meaning. This should not be construed to be equivalent to
+  arrays"; ``ArgumentSequenceEntryType``'s (lines 719 and 721), the
+  same; ``RepeatType`` (lines 5549 and 5551): "how an Entry is
+  identically repeated", and its ``Count`` (lines 5554 and 5556), "either
+  fixed or dynamic"; ``ArgumentRepeatType`` (line 5566).
+  ``ParameterType``'s ``initialValue`` (lines 1104 and 1106) and
+  ``ArgumentType``'s (lines 1689 and 1691), which give one value of the
+  type and say nothing of repeats.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same ``RepeatEntry`` annotations (lines 645 and
+  647, 682 and 684); ``RepeatType`` (lines 5194 and 5196);
+  ``ParameterType``'s ``initialValue`` (lines 1067 and 1069) and
+  ``ArgumentType``'s (line 1630).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``SequenceEntryType``'s ``RepeatEntry`` (lines 385 and
+  387): "May be used when this entry repeats itself in the sequence
+  container"; ``RepeatType`` (lines 2913 and 2915); an ``initialValue``
+  only on types, such as ``IntegerDataType``'s (lines 2078 and 2080), and
+  on a ``MetaCommand``'s ``Argument`` (lines 994 and 996).
+* 660.1-G-2: not addressed; 4.3.3.4, "initialValue Attribute", p. 4-125,
+  and 4.3.4.8.10.3.1, "General" (of "RepeatEntry"), p. 4-148, each speak
+  of its own element only.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 64 in the manual
+<tcs-xtce.html#reading-undefined-64>`__.
+
+.. _undefined 66:
+
+Undefined 66: The ``initialValue`` of an entry that holds part of an array
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``ArrayParameterRefEntry`` or ``ArrayArgumentRefEntry`` with a
+``DimensionList`` holds only part of its array, a subset, while the
+parameter's or argument's ``initialValue`` gives every element of the
+whole array. Nothing says which elements the part starts with: those at
+the part's own indices; the first ones, as many as the part holds; or
+whether the ``initialValue`` is allowed at all with a subset. A
+``DimensionList`` the same size as the type's is, the schema says, not a
+subset, and keeps the whole ``initialValue``.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ArrayParameterRefEntryType`` (lines 404 and 406):
+  "Specify the dimension sizes if you subsetting the array ... otherwise
+  the ones in the ParameterType are assumed"; its sequence (lines 410
+  and 412): "Only used for subsetting an array"; its ``DimensionList``
+  (lines 414 and 416): "The dimension here if used for subsetting must be less than
+  the ones in the type. It's not a subset if its the same size";
+  ``ArgumentArrayArgumentRefEntryType``'s ``DimensionList`` (lines 279
+  and 281) and ``ArgumentArrayParameterRefEntryType``'s (lines 300 and
+  302), the same. ``ParameterType``'s ``initialValue`` (lines 1104 and
+  1106) and ``ArgumentType``'s (lines 1689 and 1691) give "arrays using
+  JSON syntax", and ``ArrayDataTypeType``'s (lines 3195 and 3197) "the
+  individual elements of the array", each of the whole array.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same ``ArrayParameterRefEntryType`` (lines 367
+  and 369) and its ``DimensionList`` (lines 377 and 379); no
+  ``initialValue`` on an array type, and ``ParameterType``'s
+  ``initialValue`` (lines 1067 and 1069) lists scalar forms only.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``ArrayParameterRefEntryType`` (lines 537 and 539):
+  "the entry may represent only a part of the Array"; no array
+  ``initialValue``.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 66 in the manual
+<tcs-xtce.html#reading-undefined-66>`__.
+
 
 Commands
 --------
@@ -2754,6 +2859,37 @@ Locations:
 
 tcs-xtce's reading: `undefined 61 in the manual
 <tcs-xtce.html#reading-undefined-61>`__.
+
+.. _undefined 68:
+
+Undefined 68: What ``lastEntryForThisArrayInstance`` means
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A command container's ``ArrayArgumentRefEntry`` and
+``ArrayParameterRefEntry`` may say ``lastEntryForThisArrayInstance``,
+a boolean whose default is false, but nothing says what it does. Its
+name suggests that an array's elements may be spread over several
+entries, this one the last, but nothing says how the entries before it
+divide the array, whether it changes how the entry is encoded, or what
+follows from it being false.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ArgumentArrayArgumentRefEntryType``'s
+  ``lastEntryForThisArrayInstance`` (line 286) and
+  ``ArgumentArrayParameterRefEntryType``'s (line 307), each
+  ``type="boolean" default="false"``, with no annotation.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, lines 249 and 270.
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: on ``ArrayParameterRefEntryType`` (line 572), which
+  both containers' and commands' array entries use, with no annotation.
+* 660.1-G-2: not addressed.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 68 in the manual
+<tcs-xtce.html#reading-undefined-68>`__.
 
 Alarms, algorithms and names
 ----------------------------

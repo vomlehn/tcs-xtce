@@ -20,6 +20,7 @@ use super::layout::{
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
+use crate::model::InitialFill;
 use crate::model::Lit;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
@@ -2355,6 +2356,7 @@ impl<'a> Compiler<'a> {
                 optional: false,
                 checksum: false,
                 initial: None,
+                fill: InitialFill::Element,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),

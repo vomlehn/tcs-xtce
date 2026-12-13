@@ -5,7 +5,12 @@
 //! size has its own initial value then, and binary data is cut or padded
 //! at the front, and an array cut or filled out with its element type's
 //! initialValue, to fit it. Where encoding computes the size or count from
-//! the data's length, the initial value is kept whole instead.
+//! the data's length, the initial value is kept whole instead. A repeated
+//! value whose count another value gives, under `--resolve-open
+//! repeat-initial:each` (undefined 64), is filled out with the copies'
+//! initialValue in the same way; an entry holding part of an array whose
+//! size another value gives, under `subset-initial:indices` (undefined
+//! 66), is only cut, as its initial value runs to the array's end.
 //!
 //! Reading an initialValue keeps such a value whole; it is fitted where
 //! what gives the size is known: in a type, to an earlier member of the
@@ -16,9 +21,12 @@ use std::sync::Arc;
 use num_traits::ToPrimitive;
 
 use crate::dump::{Dict, Shared};
+use crate::dynxtce::interp::{
+    lit_assign, template, term, HookTable, Look, Rules, Val,
+};
 use crate::model::{
-    invalid, unsupported, Count, DynSize, Encoding, Lit, Local, Member,
-    PathStep, Records, Result, VType,
+    invalid, unsupported, Count, DynSize, Encoding, InitialFill, Lit, Local,
+    Member, PathStep, Records, Result, Term, VType,
 };
 use crate::pyfmt::repr;
 
@@ -30,6 +38,13 @@ pub const SHORT_ISSUE: &str = "initial-binary-short";
 
 /// The tag of the issue of an array's initialValue.
 pub const ARRAY_ISSUE: &str = "initial-array-count";
+
+/// The tag of the issue of a repeated value's initialValue.
+pub const REPEAT_ISSUE: &str = "repeat-initial";
+
+/// The tag of the issue of the initialValue of an entry that holds part
+/// of an array.
+pub const SUBSET_ISSUE: &str = "subset-initial";
 
 /// Gives the current value of what a size or count comes from, at the
 /// moment the initial values are set.
@@ -115,6 +130,231 @@ pub struct InPacket<'r> {
     pub pad: bool,
 }
 
+impl InPacket<'_> {
+    /// Gives the value another value of the packet holds when the initial
+    /// values are set: its initialValue.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - The other value.
+    /// * `name`  - What gives the size or count, for messages.
+    /// * `issue` - The issue whose reading fits the value, for messages.
+    /// * `here`  - Names the initialValue being fitted, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The other value's initialValue.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it has none; Unsupported, if encoding computes it from
+    /// another value's length, or the packet fixes it at another value.
+    fn start_of(
+        &self,
+        src: Shared<Local>,
+        name: &str,
+        issue: &str,
+        here: &str,
+    ) -> Result<&Lit> {
+        let computed = self
+            .derived
+            .0
+            .iter()
+            .find(|e| e.0.same(&src))
+            .map(|e| e.1 .0);
+        if let Some(c) = computed {
+            if !c.same(&self.value) {
+                return unsupported(format!(
+                    "{here}: it is fitted to a size or count that {name} \
+                     gives, from {}, which encoding computes from the length \
+                     of {} (--resolve-open {issue}:current): give the \
+                     initialValue only to {}, or leave this one out",
+                    src.get(self.recs).name,
+                    c.get(self.recs).name,
+                    c.get(self.recs).name
+                ));
+            }
+        }
+        let l = src.get(self.recs);
+        let Some(start) = &l.initial else {
+            return invalid(format!(
+                "{here}: it is fitted to the size or count that {name} \
+                 gives, from {}, which has no initialValue, and so no value \
+                 when the initial values are set (--resolve-open \
+                 {issue}:current): give {} an initialValue, or leave this \
+                 one out",
+                l.name, l.name
+            ));
+        };
+        if let Some(e) = self.fixed.0.iter().find(|e| e.0.same(&src)) {
+            if e.1 != *start {
+                return unsupported(format!(
+                    "{here}: it is fitted to the size or count that {name} \
+                     gives, from {}, whose initialValue the packet's \
+                     restriction criteria or argument assignments fix at \
+                     another value, and tcs-xtce doesn't choose between them \
+                     (--resolve-open {issue}:current): give {} the \
+                     initialValue the packet fixes it at",
+                    l.name, l.name
+                ));
+            }
+        }
+        Ok(start)
+    }
+
+    /// Gives the value a DiscreteLookupList gives when the initial values
+    /// are set: that of its first entry whose comparisons hold on the
+    /// initialValues of the values they read, else its defaultValue.
+    ///
+    /// # Arguments
+    ///
+    /// * `lookup`  - The list's entries, each its comparisons and value.
+    /// * `default` - The list's defaultValue.
+    /// * `issue`   - The issue whose reading fits the value, for messages.
+    /// * `here`    - Names the initialValue being fitted, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a value a comparison reads has no initialValue or no
+    /// element it reads; Unsupported, if a comparison
+    /// is a custom algorithm's or reads a raw value, or as
+    /// [`Self::start_of`] says.
+    fn lookup(
+        &self,
+        lookup: &[(Vec<Term>, i64)],
+        default: i64,
+        issue: &str,
+        here: &str,
+    ) -> Result<f64> {
+        let name = "a DiscreteLookupList";
+        let mut vals = Starts {
+            recs: self.recs,
+            vals: std::collections::HashMap::new(),
+            hooks: HookTable::default(),
+        };
+        for t in lookup.iter().flat_map(|e| &e.0) {
+            if let Some(what) = not_on_initials(t, self.recs) {
+                return unsupported(format!(
+                    "{here}: it is fitted to the size or count that {name} \
+                     gives, one of whose comparisons {what}, which initial \
+                     values can't be compared with (--resolve-open \
+                     {issue}:current): give the size as a FixedValue or a \
+                     DynamicValue, or leave out the initialValue"
+                ));
+            }
+            for l in t.locals(self.recs) {
+                let id = l.get(self.recs).id;
+                if vals.vals.contains_key(&id) {
+                    continue;
+                }
+                let start = self.start_of(l, name, issue, here)?;
+                let vt = l.get(self.recs).vt();
+                let mut v = template(vt);
+                lit_assign(&mut v, vt, start);
+                vals.vals.insert(id, v);
+            }
+        }
+        for (crit, v) in lookup {
+            let mut all = true;
+            for t in crit {
+                let holds = term(t, &vals).map_err(|_| {
+                    crate::model::Error::Invalid(
+                        format!(
+                            "{here}: it is fitted to the size or count that \
+                             {name} gives, one of whose comparisons reads an \
+                             element that the initial value it reads doesn't \
+                             have (--resolve-open {issue}:current): give that \
+                             value an initialValue that has it"
+                        )
+                        .into(),
+                    )
+                })?;
+                if !holds {
+                    all = false;
+                    break;
+                }
+            }
+            if all {
+                return Ok(*v as f64);
+            }
+        }
+        // "In the event that no lookup condition evaluates to true, then
+        // this value will be used."
+        Ok(default as f64)
+    }
+}
+
+/// Says why comparisons can't be evaluated on initial values, if they
+/// can't: initial values are engineering values, and no application
+/// function runs when they are set.
+///
+/// # Arguments
+///
+/// * `t`    - The comparisons.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// What in them can't be, or `None` if they can be.
+fn not_on_initials(t: &Term, recs: &Records) -> Option<&'static str> {
+    match t {
+        Term::Custom(_) => Some("is a custom algorithm's"),
+        Term::AllOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .find_map(|t| not_on_initials(t, recs)),
+        Term::AnyOf(a) => a
+            .get(recs)
+            .terms
+            .iter()
+            .find_map(|t| not_on_initials(t, recs)),
+        Term::Criterion(c) => {
+            let c = c.get(recs);
+            (c.raw || c.other_raw).then_some("reads a raw value")
+        }
+    }
+}
+
+/// The initial values of a packet's values that a DiscreteLookupList's
+/// comparisons read, as the run-time codec's comparisons take them.
+struct Starts<'r> {
+    /// The records of the model.
+    recs: &'r Records,
+    /// Each value's initial value, by the number of its Local.
+    vals: std::collections::HashMap<i64, Val>,
+    /// No functions: no custom algorithm is evaluated on initial values.
+    hooks: HookTable,
+}
+
+impl Look for Starts<'_> {
+    fn val(&self, id: i64) -> Option<&Val> {
+        self.vals.get(&id)
+    }
+
+    fn raw(&self, _id: i64) -> Option<&Val> {
+        // Initial values are engineering values; comparisons of raw
+        // values are refused before evaluating (see not_on_initials).
+        None
+    }
+
+    fn hooks(&self) -> &HookTable {
+        &self.hooks
+    }
+
+    fn rules(&self) -> Rules {
+        Rules::default()
+    }
+
+    fn recs(&self) -> &Records {
+        self.recs
+    }
+}
+
 impl Sources for InPacket<'_> {
     fn pad(&self) -> bool {
         self.pad
@@ -127,14 +367,8 @@ impl Sources for InPacket<'_> {
         here: &str,
     ) -> Result<(f64, String)> {
         let name = d.source(self.recs);
-        if d.lookup.is_some() {
-            return unsupported(format!(
-                "{here}: it is fitted to a size or count that a \
-                 DiscreteLookupList gives (--resolve-open {issue}:current), \
-                 whose criteria tcs-xtce doesn't evaluate on initial values; \
-                 give the size as a FixedValue or a DynamicValue, or leave \
-                 out the initialValue"
-            ));
+        if let Some(lookup) = &d.lookup {
+            return Ok((self.lookup(lookup, d.default, issue, here)?, name));
         }
         let Some(src) = d.local else {
             return unsupported(format!(
@@ -143,46 +377,21 @@ impl Sources for InPacket<'_> {
                 repr(&name)
             ));
         };
-        let computed = self
-            .derived
-            .0
-            .iter()
-            .find(|e| e.0.same(&src))
-            .map(|e| e.1 .0);
-        if let Some(c) = computed {
-            if !c.same(&self.value) {
-                return unsupported(format!(
-                    "{here}: it is fitted to a size or count that {name} \
-                     gives, which encoding computes from the length of {} \
-                     (--resolve-open {issue}:current): give the \
-                     initialValue only to {}, or leave this one out",
-                    c.get(self.recs).name,
-                    c.get(self.recs).name
-                ));
-            }
-        }
+        let start = self.start_of(src, &name, issue, here)?;
         let l = src.get(self.recs);
-        let Some(start) = &l.initial else {
-            return invalid(format!(
+        let strided = d
+            .path
+            .iter()
+            .any(|s| matches!(s, PathStep::Index(ix) if ix.stride != 0));
+        if strided {
+            return unsupported(format!(
                 "{here}: it is fitted to the size or count that {name} \
-                 gives, which has no initialValue, and so no value when the \
-                 initial values are set (--resolve-open {issue}:current): \
-                 give {} an initialValue, or leave this one out",
-                l.name
+                 gives, an element of an array whose size varies in a \
+                 dimension after the first, which tcs-xtce doesn't find in \
+                 an initial value (--resolve-open {issue}:current): take the \
+                 size from a value outside such an array, or leave this \
+                 initialValue out"
             ));
-        };
-        if let Some(e) = self.fixed.0.iter().find(|e| e.0.same(&src)) {
-            if e.1 != *start {
-                return unsupported(format!(
-                    "{here}: it is fitted to the size or count that {name} \
-                     gives, whose initialValue the packet's restriction \
-                     criteria or argument assignments fix at another value, \
-                     and tcs-xtce doesn't choose between them (--resolve-open \
-                     {issue}:current): give {} the initialValue the packet \
-                     fixes it at",
-                    l.name
-                ));
-            }
         }
         let Some(v) = at_path(l.vt(), start, &d.path) else {
             return invalid(format!(
@@ -214,7 +423,8 @@ impl Sources for InPacket<'_> {
 /// # Returns
 ///
 /// The value there, or `None` if the value has none there or an index
-/// is into a dimension after the first that varies.
+/// is into a dimension after the first that varies, which callers refuse
+/// first.
 fn at_path(vt: &Arc<VType>, v: &Lit, path: &[PathStep]) -> Option<Lit> {
     let mut vt = vt.clone();
     let mut v = v.clone();
@@ -322,6 +532,8 @@ pub fn starting(vt: &VType) -> Option<Lit> {
 /// * `v`     - The value, as read, whole.
 /// * `whole` - Whether encoding computes the value's own size or count
 ///             from its length, which then keeps it whole.
+/// * `fill`  - What elements added to it start with (see
+///             [`Local::fill`]).
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the initialValue, for messages.
 ///
@@ -337,10 +549,11 @@ pub fn fit(
     vt: &VType,
     v: &Lit,
     whole: bool,
+    fill: &InitialFill,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Lit> {
-    fit_in(vt, v, whole, None, src, here)
+    fit_in(vt, v, whole, fill, None, src, here)
 }
 
 /// Fits the initial values of an aggregate's members, each to the sizes
@@ -377,6 +590,7 @@ pub fn fit_members(
             &m.vtype,
             &x,
             false,
+            &InitialFill::Element,
             Some((members, &out)),
             src,
             &place,
@@ -392,6 +606,7 @@ pub fn fit_members(
 /// * `vt`    - The value's type.
 /// * `v`     - The value.
 /// * `whole` - Whether its own size or count is computed from it.
+/// * `fill`  - What elements added to it start with, as [`fit`] says.
 /// * `inner` - The members of the aggregate it is a member of, and their
 ///             values so far, which its size may come from.
 /// * `src`   - Gives the current values of what sizes come from.
@@ -408,6 +623,7 @@ fn fit_in(
     vt: &VType,
     v: &Lit,
     whole: bool,
+    fill: &InitialFill,
     inner: Option<(&[Member], &[Option<Lit>])>,
     src: &dyn Sources,
     here: &str,
@@ -456,7 +672,11 @@ fn fit_in(
                     } else {
                         0
                     };
-                    let want = if whole {
+                    // A repeated value's copies, or a part of an array,
+                    // have no length of their own to keep: they follow
+                    // the count's initial value even where encoding
+                    // computes the count.
+                    let want = if whole && *fill == InitialFill::Element {
                         if had > d.max || (d.positive && had == 0) {
                             return invalid(format!(
                                 "{here}: value of {} elements, where the \
@@ -472,10 +692,22 @@ fn fit_in(
                     } else {
                         size(d, inner, src, ARRAY_ISSUE, here)?
                     };
+                    if want > had && *fill == InitialFill::Within {
+                        return invalid(format!(
+                            "{here}: the part of the array the entry holds \
+                             starts with {want} elements, as the initial \
+                             value of {} gives (--resolve-open \
+                             {SUBSET_ISSUE}:indices), more than the {had} \
+                             from its first index to the array's end: give \
+                             {} an initialValue within the array",
+                            repr(&d.name),
+                            repr(&d.name)
+                        ));
+                    }
                     if want == had {
                         items.clone()
                     } else {
-                        resize(a, items, had, want, src, here)?
+                        resize(a, items, had, want, fill, src, here)?
                     }
                 }
                 Count::Int(_) => items.clone(),
@@ -486,6 +718,7 @@ fn fit_in(
                     &a.elem,
                     x,
                     false,
+                    &InitialFill::Element,
                     None,
                     src,
                     &format!("{here}, element {i}"),
@@ -501,8 +734,8 @@ fn fit_in(
 }
 
 /// Cuts an array's initial value, or fills it out with its element
-/// type's initialValue, to the size its dimension that varies now has;
-/// the others keep theirs.
+/// type's initialValue (or, for a repeated value, the copies'), to the
+/// size its dimension that varies now has; the others keep theirs.
 ///
 /// # Arguments
 ///
@@ -510,6 +743,8 @@ fn fit_in(
 /// * `items` - The elements, the last index fastest.
 /// * `had`   - The size of the dimension that varies in `items`.
 /// * `want`  - The size it is to have.
+/// * `fill`  - What elements added start with: [`InitialFill::Copy`]'s value,
+///             else the element type's initialValue.
 /// * `src`   - Gives the current values of what sizes come from.
 /// * `here`  - Names the value, for messages.
 ///
@@ -526,11 +761,16 @@ fn resize(
     items: &[Lit],
     had: i64,
     want: i64,
+    fill: &InitialFill,
     src: &dyn Sources,
     here: &str,
 ) -> Result<Vec<Lit>> {
     let fill = if want > had {
-        let Some(e) = &a.elem.initial else {
+        let own = match fill {
+            InitialFill::Copy(v) => Some(v),
+            _ => a.elem.initial.as_ref(),
+        };
+        let Some(e) = own else {
             return invalid(format!(
                 "{here}: an array of {had} where its size is now {want} \
                  (--resolve-open {ARRAY_ISSUE}:current), and its element \
@@ -540,7 +780,15 @@ fn resize(
                 a.elem.key
             ));
         };
-        Some(fit_in(&a.elem, e, false, None, src, here)?)
+        Some(fit_in(
+            &a.elem,
+            e,
+            false,
+            &InitialFill::Element,
+            None,
+            src,
+            here,
+        )?)
     } else {
         None
     };

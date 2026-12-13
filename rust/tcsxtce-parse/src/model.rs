@@ -2021,6 +2021,11 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
+    /// What fitting fills `initial` out with where another value gives
+    /// its count and `initial` holds fewer elements (see
+    /// [`crate::compile::fit`]). Not part of the model the parsers
+    /// compare: `initial` holds the value fitted.
+    pub fill: InitialFill,
     /// For a value of a container a meta-command's container includes,
     /// the includes that copy it there, outermost first: each included
     /// container's name and its place among that container's inclusions
@@ -2056,6 +2061,24 @@ shared_record!(
 
 /// The most members and elements of one value whose raw values are kept.
 pub const RAW_MEMBERS: usize = 64;
+
+/// What fitting fills a value's initial value out with where another
+/// value gives its count and the initial value holds fewer elements.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum InitialFill {
+    /// Its element type's initialValue, as `--resolve-open
+    /// initial-array-count:current` says.
+    #[default]
+    Element,
+    /// The value each copy of a repeated value starts with, under
+    /// `--resolve-open repeat-initial:each`.
+    Copy(Lit),
+    /// Nothing: the value holds part of an array, under `--resolve-open
+    /// subset-initial:indices`, and its initial value holds every
+    /// element from the part's first index to the array's end; a count
+    /// beyond them is refused.
+    Within,
+}
 
 /// A literal value of the document, as the Python holds it.
 #[derive(Debug, Clone, PartialEq)]

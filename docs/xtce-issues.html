@@ -882,6 +882,21 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-62">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-64">64</a></td>
+<td>The <tt class="docutils literal">initialValue</tt> of a repeated parameter or argument</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-64">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-66">66</a></td>
+<td>The <tt class="docutils literal">initialValue</tt> of an entry that holds part of an array</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-66">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-68">68</a></td>
+<td>What <tt class="docutils literal">lastEntryForThisArrayInstance</tt> means</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-68">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2951,6 +2966,89 @@ range&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-55">undefined 55 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-64-the-initialvalue-of-a-repeated-parameter-or-argument">
+<span id="undefined-64"></span><h3>Undefined 64: The <tt class="docutils literal">initialValue</tt> of a repeated parameter or argument</h3>
+<p>An entry with a <tt class="docutils literal">RepeatEntry</tt> reports the same parameter or argument
+more than once, and a parameter or argument may have an
+<tt class="docutils literal">initialValue</tt>, its own or its type's. Nothing says what the copies
+start with: each the <tt class="docutils literal">initialValue</tt>; only the first, the others
+nothing; or whether the <tt class="docutils literal">initialValue</tt> is allowed at all on a repeated
+entry. Nor, where another value gives the <tt class="docutils literal">Count</tt>, how many copies
+there are before that value is decoded. The <tt class="docutils literal">RepeatEntry</tt> annotation
+says the copies have &quot;the same physical meaning&quot; but are not to be
+&quot;construed to be equivalent to arrays&quot;, while the <tt class="docutils literal">initialValue</tt> is
+given for one value of the type.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">RepeatEntry</tt> (lines 682 and
+684): &quot;When an entry repeats, it effectively specifies that the same
+entry is reported more than once in the container and has the same
+physical meaning. This should not be construed to be equivalent to
+arrays&quot;; <tt class="docutils literal">ArgumentSequenceEntryType</tt>'s (lines 719 and 721), the
+same; <tt class="docutils literal">RepeatType</tt> (lines 5549 and 5551): &quot;how an Entry is
+identically repeated&quot;, and its <tt class="docutils literal">Count</tt> (lines 5554 and 5556), &quot;either
+fixed or dynamic&quot;; <tt class="docutils literal">ArgumentRepeatType</tt> (line 5566).
+<tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and 1106) and
+<tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691), which give one value of the
+type and say nothing of repeats.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same <tt class="docutils literal">RepeatEntry</tt> annotations (lines 645 and
+647, 682 and 684); <tt class="docutils literal">RepeatType</tt> (lines 5194 and 5196);
+<tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1067 and 1069) and
+<tt class="docutils literal">ArgumentType</tt>'s (line 1630).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">RepeatEntry</tt> (lines 385 and
+387): &quot;May be used when this entry repeats itself in the sequence
+container&quot;; <tt class="docutils literal">RepeatType</tt> (lines 2913 and 2915); an <tt class="docutils literal">initialValue</tt>
+only on types, such as <tt class="docutils literal">IntegerDataType</tt>'s (lines 2078 and 2080), and
+on a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">Argument</tt> (lines 994 and 996).</li>
+<li>660.1-G-2: not addressed; 4.3.3.4, &quot;initialValue Attribute&quot;, p. 4-125,
+and 4.3.4.8.10.3.1, &quot;General&quot; (of &quot;RepeatEntry&quot;), p. 4-148, each speak
+of its own element only.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-64">undefined 64 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-66-the-initialvalue-of-an-entry-that-holds-part-of-an-array">
+<span id="undefined-66"></span><h3>Undefined 66: The <tt class="docutils literal">initialValue</tt> of an entry that holds part of an array</h3>
+<p>An <tt class="docutils literal">ArrayParameterRefEntry</tt> or <tt class="docutils literal">ArrayArgumentRefEntry</tt> with a
+<tt class="docutils literal">DimensionList</tt> holds only part of its array, a subset, while the
+parameter's or argument's <tt class="docutils literal">initialValue</tt> gives every element of the
+whole array. Nothing says which elements the part starts with: those at
+the part's own indices; the first ones, as many as the part holds; or
+whether the <tt class="docutils literal">initialValue</tt> is allowed at all with a subset. A
+<tt class="docutils literal">DimensionList</tt> the same size as the type's is, the schema says, not a
+subset, and keeps the whole <tt class="docutils literal">initialValue</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 404 and 406):
+&quot;Specify the dimension sizes if you subsetting the array ... otherwise
+the ones in the ParameterType are assumed&quot;; its sequence (lines 410
+and 412): &quot;Only used for subsetting an array&quot;; its <tt class="docutils literal">DimensionList</tt>
+(lines 414 and 416): &quot;The dimension here if used for subsetting must be less than
+the ones in the type. It's not a subset if its the same size&quot;;
+<tt class="docutils literal">ArgumentArrayArgumentRefEntryType</tt>'s <tt class="docutils literal">DimensionList</tt> (lines 279
+and 281) and <tt class="docutils literal">ArgumentArrayParameterRefEntryType</tt>'s (lines 300 and
+302), the same. <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and
+1106) and <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691) give &quot;arrays using
+JSON syntax&quot;, and <tt class="docutils literal">ArrayDataTypeType</tt>'s (lines 3195 and 3197) &quot;the
+individual elements of the array&quot;, each of the whole array.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 367
+and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 379); no
+<tt class="docutils literal">initialValue</tt> on an array type, and <tt class="docutils literal">ParameterType</tt>'s
+<tt class="docutils literal">initialValue</tt> (lines 1067 and 1069) lists scalar forms only.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 537 and 539):
+&quot;the entry may represent only a part of the Array&quot;; no array
+<tt class="docutils literal">initialValue</tt>.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-66">undefined 66 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="commands">
 <h2><a class="toc-backref" href="#toc-entry-11">Commands</a></h2>
@@ -3095,6 +3193,32 @@ being referenced is in the MetaCommandSet.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-61">undefined 61 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-68-what-lastentryforthisarrayinstance-means">
+<span id="undefined-68"></span><h3>Undefined 68: What <tt class="docutils literal">lastEntryForThisArrayInstance</tt> means</h3>
+<p>A command container's <tt class="docutils literal">ArrayArgumentRefEntry</tt> and
+<tt class="docutils literal">ArrayParameterRefEntry</tt> may say <tt class="docutils literal">lastEntryForThisArrayInstance</tt>,
+a boolean whose default is false, but nothing says what it does. Its
+name suggests that an array's elements may be spread over several
+entries, this one the last, but nothing says how the entries before it
+divide the array, whether it changes how the entry is encoded, or what
+follows from it being false.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentArrayArgumentRefEntryType</tt>'s
+<tt class="docutils literal">lastEntryForThisArrayInstance</tt> (line 286) and
+<tt class="docutils literal">ArgumentArrayParameterRefEntryType</tt>'s (line 307), each
+<tt class="docutils literal"><span class="pre">type=&quot;boolean&quot;</span> <span class="pre">default=&quot;false&quot;</span></tt>, with no annotation.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 249 and 270.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: on <tt class="docutils literal">ArrayParameterRefEntryType</tt> (line 572), which
+both containers' and commands' array entries use, with no annotation.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-68">undefined 68 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">

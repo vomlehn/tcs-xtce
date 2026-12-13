@@ -53,6 +53,9 @@ pub struct Assign {
     pub own: HashMap<String, Term>,
 }
 
+/// The tag of the issue of `lastEntryForThisArrayInstance`.
+const LAST_ISSUE: &str = "last-array-entry";
+
 /// What an entry holds, of a CommandContainer or of a container a command
 /// includes.
 #[derive(Clone, Copy)]
@@ -65,6 +68,8 @@ enum Kind<'b> {
         rp: Option<RepeatRef<'b>>,
         /// Its DimensionList, for an array entry.
         dl: Option<Dims<'b>>,
+        /// Its `lastEntryForThisArrayInstance`, false where it has none.
+        last: bool,
     },
     /// An ArgumentRefEntry or ArrayArgumentRefEntry.
     Arg {
@@ -74,6 +79,8 @@ enum Kind<'b> {
         rp: Option<RepeatRef<'b>>,
         /// Its DimensionList, for an array entry.
         dl: Option<Dims<'b>>,
+        /// Its `lastEntryForThisArrayInstance`, false where it has none.
+        last: bool,
     },
     /// A segment entry.
     Seg(SegRef<'b>),
@@ -165,6 +172,7 @@ fn tm_entries(sc: &x::SequenceContainerType) -> Vec<Entry<'_>> {
                         name: &v.parameter_ref,
                         rp: RepeatRef::of(v.repeat_entry.as_ref()),
                         dl: None,
+                        last: false,
                     }
                 ),
                 E::ArrayParameterRefEntry(v) => e!(
@@ -174,6 +182,7 @@ fn tm_entries(sc: &x::SequenceContainerType) -> Vec<Entry<'_>> {
                         name: &v.parameter_ref,
                         rp: RepeatRef::of(v.repeat_entry.as_ref()),
                         dl: v.dimension_list.as_ref().map(Dims::P),
+                        last: false,
                     }
                 ),
                 E::ParameterSegmentRefEntry(v) => e!(
@@ -279,6 +288,7 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
                         name: &v.parameter_ref,
                         rp: RepeatRef::arg(v.repeat_entry.as_ref()),
                         dl: None,
+                        last: false,
                     }
                 ),
                 E::ArrayParameterRefEntry(v) => e!(
@@ -288,6 +298,9 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
                         name: &v.parameter_ref,
                         rp: RepeatRef::arg(v.repeat_entry.as_ref()),
                         dl: v.dimension_list.as_ref().map(Dims::P),
+                        last: v
+                            .last_entry_for_this_array_instance
+                            .unwrap_or(false),
                     }
                 ),
                 E::ArgumentRefEntry(v) => e!(
@@ -297,6 +310,7 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
                         name: &v.argument_ref,
                         rp: RepeatRef::arg(v.repeat_entry.as_ref()),
                         dl: None,
+                        last: false,
                     }
                 ),
                 E::ArrayArgumentRefEntry(v) => e!(
@@ -306,6 +320,9 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
                         name: &v.argument_ref,
                         rp: RepeatRef::arg(v.repeat_entry.as_ref()),
                         dl: v.dimension_list.as_ref().map(Dims::A),
+                        last: v
+                            .last_entry_for_this_array_instance
+                            .unwrap_or(false),
                     }
                 ),
                 E::ParameterSegmentRefEntry(v) => e!(
@@ -1386,7 +1403,21 @@ impl<'a> Compiler<'a> {
                         )?;
                     }
                 }
-                Kind::Param { name, rp, dl } | Kind::Arg { name, rp, dl } => {
+                Kind::Param { name, rp, dl, last }
+                | Kind::Arg { name, rp, dl, last } => {
+                    if last {
+                        return crate::resolve::rejected(
+                            LAST_ISSUE,
+                            where_,
+                            &format!(
+                                "{} {} has lastEntryForThisArrayInstance \
+                                 \"true\", which the schema gives no meaning \
+                                 (undefined 68); leave it out, as its \
+                                 default, false, is read",
+                                en.name, name
+                            ),
+                        );
+                    }
                     let local = if matches!(en.kind, Kind::Arg { .. }) {
                         self.arg_local(scope, name, where_)?
                     } else {
