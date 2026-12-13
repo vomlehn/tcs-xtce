@@ -2775,7 +2775,9 @@ format.</dd>
 <dd>A string's size tag may be any size that fits in the string, but its
 value is at most 64 bits: in a larger tag, the bits above those 64
 are zero, and decoding fails with <tt class="docutils literal">TooLong</tt> otherwise, as no string
-is that long. Binary data of a fixed size may be any number of bits;
+is that long. A size tag of more than a byte that isn't whole bytes,
+least significant bit first (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">lsb-partial</span></tt>), is at
+most 128 bits. Binary data of a fixed size may be any number of bits;
 a size another value gives is in whole bytes.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
@@ -2807,6 +2809,10 @@ leave the <tt class="docutils literal">initialValue</tt> out.</li>
 any packet in it is decoded, so no parameter has a value yet when
 they do: only <tt class="docutils literal">Constant</tt> inputs can ever reach them, once inputs
 are passed (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</dd>
+<dt>Numbers held as text</dt>
+<dd>An integer type held as text (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:xsd</span></tt>) is
+1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
+such limit.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -3042,14 +3048,27 @@ the Element Description's own example, a 24-bit
 <tt class="docutils literal">0x010203</tt> is <tt class="docutils literal">80 40 C0</tt>.</p>
 <p>Neither says how a value of more than a byte that isn't whole bytes is
 laid out in any other order than big endian and most significant bit
-first, and Yamcs's layout for such little-endian values (that of C bit
-fields on a little-endian machine) moves them off the bits their
-location gives, so tcs-xtce refuses them: a 12-bit
+first (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), so by default tcs-xtce refuses one: a 12-bit
 <tt class="docutils literal">leastSignificantByteFirst</tt> value, or a 13-bit
-<tt class="docutils literal">leastSignificantBitFirst</tt> one, is unsupported. A value of a byte or
-less is one group, so its byte order changes nothing; a 3-bit
-<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. Fields of either
-bit order may share an octet, since both number its bits the same way.</p>
+<tt class="docutils literal">leastSignificantBitFirst</tt> one, is unsupported. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">lsb-partial</span></tt> reads a <tt class="docutils literal">leastSignificantBitFirst</tt> one, in either byte
+order: <tt class="docutils literal"><span class="pre">whole-value</span></tt> sends the value's bits least significant first,
+as one string, and <tt class="docutils literal">groups</tt> splits the field into groups of 8 bits
+from its start, the last shorter, each sent least significant bit
+first, the first group being the most significant under
+<tt class="docutils literal">mostSignificantByteFirst</tt> and the least under
+<tt class="docutils literal">leastSignificantByteFirst</tt>. Under <tt class="docutils literal">leastSignificantByteFirst</tt> the
+two readings lay a value out alike: a 12-bit value holding <tt class="docutils literal">0x123</tt> is
+<tt class="docutils literal">C4 8</tt> either way, and <tt class="docutils literal">48 C</tt> under <tt class="docutils literal">groups</tt> and
+<tt class="docutils literal">mostSignificantByteFirst</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt>
+reads a <tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does.
+Yamcs's layout for such little-endian values (that of C bit fields on
+a little-endian machine) moves them off the bits their location gives;
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">little-endian:yamcs</span></tt> copies it. A value of a
+byte or less is one group, so its byte order changes nothing; a 3-bit
+<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. Fields
+of either bit order may share an octet, since both number its bits the
+same way.</p>
 <p class="last">Yamcs (5.14) and space_packet_parser (6.2) ignore <tt class="docutils literal">bitOrder</tt>, so they
 read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more than one bit
 differently, and Yamcs reads a little-endian field that isn't whole
@@ -3059,7 +3078,8 @@ encodings are bytes: a
 <tt class="docutils literal">leastSignificantBitFirst</tt> string or binary value is a group of 8
 bits per byte, first bit least significant, wherever it starts, and a
 string's size tag is an integer in that bit order (more than a byte and
-not whole bytes, it is refused). The demo's <tt class="docutils literal">LsbBytes</tt> starts
+not whole bytes, it is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">lsb-partial</span></tt> says, and
+refused by default). The demo's <tt class="docutils literal">LsbBytes</tt> starts
 <tt class="docutils literal">LsbName</tt>, <tt class="docutils literal">LsbBlob</tt> and the 4-bit size tag of <tt class="docutils literal">LsbTagged</tt> 4 bits
 into a byte.</p>
 </dd>
@@ -4584,22 +4604,6 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li>A <tt class="docutils literal">FloatDataEncoding</tt> of a size tcs-xtce has no layout for in its
-format, such as the 16-bit <tt class="docutils literal">MILSTD_1750A</tt> that the schema calls a
-vendor's variation (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). Weak evidence: a 16-bit
-<tt class="docutils literal">MILSTD_1750A</tt> in the BogusSAT and UnitTest documents.</li>
-<li>A data encoding the type's kind can't take, such as a number held
-as text (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>), and a calibrator on a type that isn't
-numeric.</li>
-<li>A value of more than a byte that isn't whole bytes, under a
-<tt class="docutils literal">byteOrder</tt> or a <tt class="docutils literal">bitOrder</tt> of <tt class="docutils literal">leastSignificantBitFirst</tt>; a
-string size tag of that kind; and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">little-endian:spp</span></tt>, which ignores <tt class="docutils literal">bitOrder</tt>, a little-endian
-value of more than 64 bits or one whose <tt class="docutils literal">bitOrder</tt> is
-<tt class="docutils literal">leastSignificantBitFirst</tt>.</li>
-<li>Transformed binary data whose <tt class="docutils literal">bitOrder</tt> is
-<tt class="docutils literal">leastSignificantBitFirst</tt>, or that isn't whole bytes (<a class="reference external" href="xtce-issues.html#undefined-30">undefined
-30</a>), and a string held as binary data that isn't whole bytes.</li>
 <li>A type of any other kind without a data encoding, and a data
 encoding on a type whose base type has none, which the Element
 Description doesn't allow (Table 4-1); a time type without an
@@ -4950,10 +4954,19 @@ tcs-xtce numbers every octet's bits one way, so they may share one.</p>
 </li>
 <li><p id="reading-undefined-3"><tt class="docutils literal">byteOrder</tt> <strong>for sizes that aren't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).
 tcs-xtce: a value of a byte or less has no byte order; a larger one
-that isn't whole bytes must be big endian and most significant bit
-first, and is refused otherwise, as nothing places its shorter group
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt> reads a little-endian one as
-space_packet_parser does).</p>
+that isn't whole bytes is laid out big endian and most significant bit
+first, and in any other order is refused by default, as nothing places
+its shorter group. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">lsb-partial</span></tt> reads a least
+significant bit first one, a string's size tag included, in either
+byte order: <tt class="docutils literal"><span class="pre">whole-value</span></tt> as one string of bits, least significant
+first, and <tt class="docutils literal">groups</tt> as groups of 8 from the field's start, the last
+shorter, each least significant bit first, ordered as <tt class="docutils literal">byteOrder</tt>
+says (see Bit order under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">little-endian:spp</span></tt> reads a most significant bit
+first, little-endian one as space_packet_parser does, of up to 128
+bits; a least significant bit first one only with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, as space_packet_parser
+ignores <tt class="docutils literal">bitOrder</tt>.</p>
 </li>
 <li><p id="reading-undefined-4"><strong>Bit and byte order on strings and binary</strong> (<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>).
 tcs-xtce: <tt class="docutils literal">leastSignificantBitFirst</tt> makes each byte, and the size
@@ -4966,9 +4979,11 @@ above the bits that don't make a whole byte, so a 12-bit value whose
 bits are <tt class="docutils literal">ABC</tt> is <tt class="docutils literal">0A BC</tt>. This agrees with the schema's rule for
 a binary <tt class="docutils literal">initialValue</tt>, whose &quot;Extra bits are truncated from the
 MSB (leftmost)&quot;, and an <tt class="docutils literal">initialValue</tt> is cut to the field's bits
-so. Least significant bit first, a value of more than a byte must be
-whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>); a string held as binary data, and
-transformed binary data (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>), must be whole bytes.</p>
+so. Least significant bit first, binary data of more than a byte must
+be whole bytes (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>); transformed binary data must be whole
+bytes (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>). A string held as binary data must be whole
+bytes too, as nothing says how the bits of binary data that isn't map
+to the bytes of its text; it has no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 <li><p id="reading-undefined-6"><strong>The value of bits no entry occupies</strong> (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>): gaps,
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
@@ -5038,7 +5053,10 @@ reference is an <tt class="docutils literal">OffsetFrom</tt> is rejected (<tt cl
 depend on the other time's value at run time.</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
-tcs-xtce refuses it.</p>
+tcs-xtce refuses it as unsupported, naming the issue, as nothing says
+whether the calibrated value or the raw one picks the label or the
+truth, nor what a value that isn't a whole number picks. It has no
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 <li><p id="reading-undefined-17"><strong>What a time written in a document means</strong> (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>).
 tcs-xtce reads an <tt class="docutils literal">xs:duration</tt> as its seconds, and an
@@ -5061,8 +5079,31 @@ value that doesn't match with <tt class="docutils literal">OutOfRange</tt>, and 
 that doesn't is refused.</p>
 </li>
 <li><p id="reading-undefined-19"><strong>Numbers and times held as text</strong> (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). tcs-xtce
-refuses a number held as text, keeps a time held as text as its text,
-unconverted, and refuses such a time with units, a scale or an offset.</p>
+refuses an integer or float type held as text by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:reject</span></tt>), keeps a time held as text as
+its text, unconverted, and refuses such a time with units, a scale or
+an offset. <tt class="docutils literal"><span class="pre">number-text:xsd</span></tt> reads an integer's text in the lexical
+form of XML Schema 1.0's <tt class="docutils literal">xs:integer</tt>, and a float's in that of
+<tt class="docutils literal">xs:double</tt>: decimal, ASCII, with no space around it, and an
+optional <tt class="docutils literal">+</tt> or <tt class="docutils literal">-</tt>; a double also as <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> or
+<tt class="docutils literal">NaN</tt>, and with an optional decimal point and exponent
+(<tt class="docutils literal">1.5</tt>, <tt class="docutils literal"><span class="pre">-.5E1</span></tt>, <tt class="docutils literal">1e3</tt>, <tt class="docutils literal">7.</tt>). Anything else, <tt class="docutils literal">+INF</tt>,
+<tt class="docutils literal">inf</tt> and <tt class="docutils literal">0x10</tt> included, fails decoding with <tt class="docutils literal">InvalidValue</tt>;
+an integer outside its type's <tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>, or text
+too large for a double, fails with <tt class="docutils literal">OutOfRange</tt>. Encoding writes
+the canonical form of XML Schema 1.0: an integer in decimal, with
+<tt class="docutils literal">-</tt> only for a negative one and no leading zeros (<tt class="docutils literal"><span class="pre">-12</span></tt>, <tt class="docutils literal">7</tt>,
+<tt class="docutils literal">0</tt>); a double as a mantissa of one digit, a point and at least one
+more digit, then <tt class="docutils literal">E</tt> and the exponent (<tt class="docutils literal">1.5E0</tt>, <tt class="docutils literal">1.0E2</tt>,
+<tt class="docutils literal"><span class="pre">1.0E-1</span></tt>, <tt class="docutils literal">0.0E0</tt>, <tt class="docutils literal"><span class="pre">-0.0E0</span></tt>), with the fewest digits that read
+back as the same double, or <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> or <tt class="docutils literal">NaN</tt>. The text is
+sized and ended as any string of its encoding is; the text written is
+never longer than 48 bytes, and the text read may be as long as the
+encoding allows (leading zeros included). An integer type held as text is 1 to 64 bits (see
+<a class="reference internal" href="#limitations">Limitations</a>); a float type held as text keeps a double, whatever
+its <tt class="docutils literal">sizeInBits</tt>. Nothing says whether the raw value of a number
+held as text is its text or its number, so a comparison of its raw
+value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) is refused as unsupported.</p>
 </li>
 <li><p id="reading-undefined-20"><strong>Enumeration ranges that overlap</strong> (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>). tcs-xtce
 refuses ranges that overlap; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-overlap:first</span></tt>
@@ -5166,6 +5207,23 @@ there; give it in the container's <tt class="docutils literal">BinaryEncoding</t
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="65">
+<li><p id="reading-undefined-65"><strong>A type with another kind's data encoding</strong> (<a class="reference external" href="xtce-issues.html#undefined-65">undefined 65</a>).
+tcs-xtce refuses as unsupported, naming the issue, each pair of type
+and data encoding that the schema allows and nothing says how the
+value converts to and from: an integer type with a
+<tt class="docutils literal">FloatDataEncoding</tt> or a <tt class="docutils literal">BinaryDataEncoding</tt>; a float type with a
+<tt class="docutils literal">BinaryDataEncoding</tt>; an enumeration with a <tt class="docutils literal">FloatDataEncoding</tt>, a
+<tt class="docutils literal">StringDataEncoding</tt> or a <tt class="docutils literal">BinaryDataEncoding</tt>; a boolean with a
+<tt class="docutils literal">FloatDataEncoding</tt> or a <tt class="docutils literal">BinaryDataEncoding</tt>; a string type with
+an <tt class="docutils literal">IntegerDataEncoding</tt> or a <tt class="docutils literal">FloatDataEncoding</tt>; and a binary
+type with an <tt class="docutils literal">IntegerDataEncoding</tt>, a <tt class="docutils literal">FloatDataEncoding</tt> or a
+<tt class="docutils literal">StringDataEncoding</tt>. None has a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading. A
+number held as text is <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>; a boolean held as
+text, a float with an <tt class="docutils literal">IntegerDataEncoding</tt> and a string held as
+binary data are read as <a class="reference internal" href="#supported-xtce">Supported XTCE</a> says.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -5216,7 +5274,11 @@ the mask as &quot;compare&quot;, and counts a frame in bits.</p>
 </li>
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
 tcs-xtce refuses a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
-whole bytes, or on data that may not start on a byte boundary.</p>
+whole bytes, or on data that may not start on a byte boundary; and
+transformed binary data that isn't whole bytes, or whose <tt class="docutils literal">bitOrder</tt>
+is <tt class="docutils literal">leastSignificantBitFirst</tt>, as nothing says whether the algorithm
+takes each byte as sent or with its bits reversed. None of these has
+a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 <li><p id="reading-undefined-31"><strong>Checksums repeated, compared or assigned</strong> (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).
 tcs-xtce refuses a <tt class="docutils literal">RepeatEntry</tt> on a checksum field, a checksum in a
@@ -5743,14 +5805,22 @@ the schema: the last dimension changes fastest.</p>
 <div class="section" id="types-and-encodings-3">
 <h3>Types and encodings</h3>
 <ol class="arabic simple" start="6">
-<li><p id="reading-contradictory-6"><strong>Float formats and sizes</strong> (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). tcs-xtce:
+<li><p id="reading-contradictory-6"><strong>Float formats and sizes</strong> (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). tcs-xtce lays out
 <tt class="docutils literal">IEEE754_1985</tt> and <tt class="docutils literal">IEEE754</tt> alike of 16, 32, 64, 80 (x87's) or 128
 bits, <tt class="docutils literal">MILSTD_1750A</tt> of 32 or 48, <tt class="docutils literal">DEC</tt> of 32 (F_floating) or 64
 (D_floating), <tt class="docutils literal">IBM</tt> of 32, 64 or 128 and <tt class="docutils literal">TI</tt> of 16, 32 or 40, all
-sizes the Element Description lists for every format (4.3.2.2.5.7.1);
-a format with another of those sizes is refused as unsupported, not as
-an issue, since the sources disagree on which sizes each format has.
-The Element Description's ancillary data changes nothing.</p>
+sizes the Element Description lists for every format (4.3.2.2.5.7.1).
+A format with another of those sizes, such as a 16-bit
+<tt class="docutils literal">MILSTD_1750A</tt>, a 48-bit <tt class="docutils literal">DEC</tt>, a 64-bit <tt class="docutils literal">TI</tt> or a 40-bit
+<tt class="docutils literal">IEEE754</tt>, has no layout in any of XTCE's documents, and is refused
+as unsupported, naming the issue, whatever the options. Of the sizes
+it lays out, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-size:reject</span></tt>) it
+refuses those the 1.3 schema's annotations on
+<tt class="docutils literal">FloatEncodingSizeInBitsType</tt> say are &quot;only valid&quot; for other
+formats: a 16-bit <tt class="docutils literal">IEEE754_1985</tt> (the default encoding) or <tt class="docutils literal">TI</tt>,
+an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>; <tt class="docutils literal"><span class="pre">float-size:green-book</span></tt>
+takes them as the Element Description lists them. The Element
+Description's ancillary data changes nothing.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
@@ -6254,12 +6324,13 @@ whole bytes is refused, as XTCE doesn't say how it is laid out
 <td><tt class="docutils literal">spp</tt></td>
 <td>It is read as space_packet_parser reads it: its own bits, at its
 location, as a big-endian bit string, then its bytes, padded to
-whole bytes, reversed. A 13-bit field holding <tt class="docutils literal">0 0001 0010 0011</tt>
-is <tt class="docutils literal">0x2301</tt>, so a value may need more bits than the field;
-encoding fails with <tt class="docutils literal">OutOfRange</tt> for a value no bits read as.
-Values of at most 64 bits, and most significant bit first only:
-space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
-<tt class="docutils literal">leastSignificantBitFirst</tt> one is refused.</td>
+whole bytes at the most significant end, reversed. A 13-bit field
+holding <tt class="docutils literal">0 0001 0010 0011</tt> is <tt class="docutils literal">0x2301</tt>, so a value may need more
+bits than the field; encoding fails with <tt class="docutils literal">OutOfRange</tt> for a value
+no bits read as. Values of up to 128 bits. space_packet_parser
+ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
+<tt class="docutils literal">leastSignificantBitFirst</tt> one is refused unless
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> is given too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">byte-order-mark</span></tt></td>
 <td><tt class="docutils literal">xtce</tt></td>
@@ -7192,6 +7263,52 @@ can't hold all its values (<a class="reference external" href="xtce-issues.html#
 result rounded as <tt class="docutils literal">rounding</tt> says; decoding and encoding refuse
 a value outside the type's range with <tt class="docutils literal">OutOfRange</tt>.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">float-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">FloatDataEncoding</tt> of a size the 1.3 schema says is only valid
+for other formats -- a 16-bit <tt class="docutils literal">IEEE754_1985</tt> or <tt class="docutils literal">TI</tt>, an 80-bit
+<tt class="docutils literal">IEEE754</tt>, a 128-bit <tt class="docutils literal">IBM</tt> -- is refused as unsupported, as the
+Element Description lists every size for every format
+(<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td>Such a size is taken, as the Element Description lists it, and laid
+out as tcs-xtce lays out its format at that size.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">number-text</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An integer or float type with a <tt class="docutils literal">StringDataEncoding</tt> is refused
+as unsupported, as XTCE doesn't say what form its text takes
+(<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">xsd</tt></td>
+<td>Its text is in the lexical form of XML Schema 1.0's <tt class="docutils literal">xs:integer</tt>
+or <tt class="docutils literal">xs:double</tt>, read exactly, and written in their canonical form
+(see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>); text of any other form fails decoding
+with <tt class="docutils literal">InvalidValue</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">lsb-partial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">leastSignificantBitFirst</tt> value of more than a byte that isn't
+whole bytes, or a string's size tag of that kind, is refused as
+unsupported, as XTCE doesn't say how it is laid out (<a class="reference external" href="xtce-issues.html#undefined-3">undefined
+3</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-value</span></tt></td>
+<td>The value's bits are sent least significant first, as one string,
+whatever <tt class="docutils literal">byteOrder</tt> says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">groups</tt></td>
+<td>The field is split into groups of 8 bits from its start, the last
+shorter, each sent least significant bit first; under
+<tt class="docutils literal">mostSignificantByteFirst</tt> the first group is the most
+significant, and under <tt class="docutils literal">leastSignificantByteFirst</tt> the least,
+which lays a value out as <tt class="docutils literal"><span class="pre">whole-value</span></tt> does.</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -7237,8 +7354,11 @@ it, where it is, and the namespace it is in; for XTCE 1.1's or
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bit-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt>, <tt class="docutils literal">spp</tt></td>
-<td>Ignores <tt class="docutils literal">bitOrder</tt>: every value is read most significant bit
-first. Both implementations do the same.</td>
+<td>Ignores <tt class="docutils literal">bitOrder</tt>, as both implementations do: a value is read
+as though it were most significant bit first. Yamcs reads a
+little-endian value least significant bit first within each byte
+all the same (its <tt class="docutils literal">BitBuffer.getBitsLE</tt>), as a C bit field on a
+little-endian machine, which <tt class="docutils literal"><span class="pre">little-endian:yamcs</span></tt> copies.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

@@ -2417,7 +2417,9 @@ Strings and binary
    A string's size tag may be any size that fits in the string, but its
    value is at most 64 bits: in a larger tag, the bits above those 64
    are zero, and decoding fails with ``TooLong`` otherwise, as no string
-   is that long. Binary data of a fixed size may be any number of bits;
+   is that long. A size tag of more than a byte that isn't whole bytes,
+   least significant bit first (``--resolve-open lsb-partial``), is at
+   most 128 bits. Binary data of a fixed size may be any number of bits;
    a size another value gives is in whole bytes.
 
 Initial values
@@ -2449,6 +2451,11 @@ Stream algorithms' inputs
    any packet in it is decoded, so no parameter has a value yet when
    they do: only ``Constant`` inputs can ever reach them, once inputs
    are passed (see `Not implemented`_).
+
+Numbers held as text
+   An integer type held as text (``--resolve-open number-text:xsd``) is
+   1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
+   such limit.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -2700,14 +2707,27 @@ Bit and byte order
 
    Neither says how a value of more than a byte that isn't whole bytes is
    laid out in any other order than big endian and most significant bit
-   first, and Yamcs's layout for such little-endian values (that of C bit
-   fields on a little-endian machine) moves them off the bits their
-   location gives, so tcs-xtce refuses them: a 12-bit
+   first (`undefined 3`_), so by default tcs-xtce refuses one: a 12-bit
    ``leastSignificantByteFirst`` value, or a 13-bit
-   ``leastSignificantBitFirst`` one, is unsupported. A value of a byte or
-   less is one group, so its byte order changes nothing; a 3-bit
-   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields of either
-   bit order may share an octet, since both number its bits the same way.
+   ``leastSignificantBitFirst`` one, is unsupported. ``--resolve-open
+   lsb-partial`` reads a ``leastSignificantBitFirst`` one, in either byte
+   order: ``whole-value`` sends the value's bits least significant first,
+   as one string, and ``groups`` splits the field into groups of 8 bits
+   from its start, the last shorter, each sent least significant bit
+   first, the first group being the most significant under
+   ``mostSignificantByteFirst`` and the least under
+   ``leastSignificantByteFirst``. Under ``leastSignificantByteFirst`` the
+   two readings lay a value out alike: a 12-bit value holding ``0x123`` is
+   ``C4 8`` either way, and ``48 C`` under ``groups`` and
+   ``mostSignificantByteFirst``. ``--resolve-open little-endian:spp``
+   reads a ``leastSignificantByteFirst`` one as space_packet_parser does.
+   Yamcs's layout for such little-endian values (that of C bit fields on
+   a little-endian machine) moves them off the bits their location gives;
+   ``--match-implementation little-endian:yamcs`` copies it. A value of a
+   byte or less is one group, so its byte order changes nothing; a 3-bit
+   ``leastSignificantBitFirst`` field holding 6 is sent as ``011``. Fields
+   of either bit order may share an octet, since both number its bits the
+   same way.
 
    Yamcs (5.14) and space_packet_parser (6.2) ignore ``bitOrder``, so they
    read ``leastSignificantBitFirst`` fields of more than one bit
@@ -2718,7 +2738,8 @@ Bit and byte order
    ``leastSignificantBitFirst`` string or binary value is a group of 8
    bits per byte, first bit least significant, wherever it starts, and a
    string's size tag is an integer in that bit order (more than a byte and
-   not whole bytes, it is refused). The demo's ``LsbBytes`` starts
+   not whole bytes, it is read as ``--resolve-open lsb-partial`` says, and
+   refused by default). The demo's ``LsbBytes`` starts
    ``LsbName``, ``LsbBlob`` and the 4-bit size tag of ``LsbTagged`` 4 bits
    into a byte.
 
@@ -4281,22 +4302,6 @@ Medium priority
    None left.
 
 Low priority
-   * A ``FloatDataEncoding`` of a size tcs-xtce has no layout for in its
-     format, such as the 16-bit ``MILSTD_1750A`` that the schema calls a
-     vendor's variation (`contradictory 6`_). Weak evidence: a 16-bit
-     ``MILSTD_1750A`` in the BogusSAT and UnitTest documents.
-   * A data encoding the type's kind can't take, such as a number held
-     as text (`undefined 19`_), and a calibrator on a type that isn't
-     numeric.
-   * A value of more than a byte that isn't whole bytes, under a
-     ``byteOrder`` or a ``bitOrder`` of ``leastSignificantBitFirst``; a
-     string size tag of that kind; and under ``--resolve-open
-     little-endian:spp``, which ignores ``bitOrder``, a little-endian
-     value of more than 64 bits or one whose ``bitOrder`` is
-     ``leastSignificantBitFirst``.
-   * Transformed binary data whose ``bitOrder`` is
-     ``leastSignificantBitFirst``, or that isn't whole bytes (`undefined
-     30`_), and a string held as binary data that isn't whole bytes.
    * A type of any other kind without a data encoding, and a data
      encoding on a type whose base type has none, which the Element
      Description doesn't allow (Table 4-1); a time type without an
@@ -4658,10 +4663,19 @@ Bit layout
 
    ``byteOrder`` **for sizes that aren't whole bytes** (`undefined 3`_).
    tcs-xtce: a value of a byte or less has no byte order; a larger one
-   that isn't whole bytes must be big endian and most significant bit
-   first, and is refused otherwise, as nothing places its shorter group
-   (``--resolve-open little-endian:spp`` reads a little-endian one as
-   space_packet_parser does).
+   that isn't whole bytes is laid out big endian and most significant bit
+   first, and in any other order is refused by default, as nothing places
+   its shorter group. ``--resolve-open lsb-partial`` reads a least
+   significant bit first one, a string's size tag included, in either
+   byte order: ``whole-value`` as one string of bits, least significant
+   first, and ``groups`` as groups of 8 from the field's start, the last
+   shorter, each least significant bit first, ordered as ``byteOrder``
+   says (see Bit order under `Supported XTCE`_).
+   ``--resolve-open little-endian:spp`` reads a most significant bit
+   first, little-endian one as space_packet_parser does, of up to 128
+   bits; a least significant bit first one only with
+   ``--match-implementation bit-order:spp`` too, as space_packet_parser
+   ignores ``bitOrder``.
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
@@ -4676,9 +4690,11 @@ Bit layout
    bits are ``ABC`` is ``0A BC``. This agrees with the schema's rule for
    a binary ``initialValue``, whose "Extra bits are truncated from the
    MSB (leftmost)", and an ``initialValue`` is cut to the field's bits
-   so. Least significant bit first, a value of more than a byte must be
-   whole bytes (`undefined 3`_); a string held as binary data, and
-   transformed binary data (`undefined 30`_), must be whole bytes.
+   so. Least significant bit first, binary data of more than a byte must
+   be whole bytes (`undefined 3`_); transformed binary data must be whole
+   bytes (`undefined 30`_). A string held as binary data must be whole
+   bytes too, as nothing says how the bits of binary data that isn't map
+   to the bytes of its text; it has no ``--resolve-open`` reading.
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
@@ -4758,7 +4774,10 @@ Types and encodings
 16. .. _reading-undefined-16:
 
     **A calibrator on an enumeration or boolean** (`undefined 16`_).
-    tcs-xtce refuses it.
+    tcs-xtce refuses it as unsupported, naming the issue, as nothing says
+    whether the calibrated value or the raw one picks the label or the
+    truth, nor what a value that isn't a whole number picks. It has no
+    ``--resolve-open`` reading.
 17. .. _reading-undefined-17:
 
     **What a time written in a document means** (`undefined 17`_).
@@ -4784,8 +4803,31 @@ Types and encodings
 19. .. _reading-undefined-19:
 
     **Numbers and times held as text** (`undefined 19`_). tcs-xtce
-    refuses a number held as text, keeps a time held as text as its text,
-    unconverted, and refuses such a time with units, a scale or an offset.
+    refuses an integer or float type held as text by default
+    (``--resolve-open number-text:reject``), keeps a time held as text as
+    its text, unconverted, and refuses such a time with units, a scale or
+    an offset. ``number-text:xsd`` reads an integer's text in the lexical
+    form of XML Schema 1.0's ``xs:integer``, and a float's in that of
+    ``xs:double``: decimal, ASCII, with no space around it, and an
+    optional ``+`` or ``-``; a double also as ``INF``, ``-INF`` or
+    ``NaN``, and with an optional decimal point and exponent
+    (``1.5``, ``-.5E1``, ``1e3``, ``7.``). Anything else, ``+INF``,
+    ``inf`` and ``0x10`` included, fails decoding with ``InvalidValue``;
+    an integer outside its type's ``sizeInBits`` and ``signed``, or text
+    too large for a double, fails with ``OutOfRange``. Encoding writes
+    the canonical form of XML Schema 1.0: an integer in decimal, with
+    ``-`` only for a negative one and no leading zeros (``-12``, ``7``,
+    ``0``); a double as a mantissa of one digit, a point and at least one
+    more digit, then ``E`` and the exponent (``1.5E0``, ``1.0E2``,
+    ``1.0E-1``, ``0.0E0``, ``-0.0E0``), with the fewest digits that read
+    back as the same double, or ``INF``, ``-INF`` or ``NaN``. The text is
+    sized and ended as any string of its encoding is; the text written is
+    never longer than 48 bytes, and the text read may be as long as the
+    encoding allows (leading zeros included). An integer type held as text is 1 to 64 bits (see
+    `Limitations`_); a float type held as text keeps a double, whatever
+    its ``sizeInBits``. Nothing says whether the raw value of a number
+    held as text is its text or its number, so a comparison of its raw
+    value (``useCalibratedValue="false"``) is refused as unsupported.
 20. .. _reading-undefined-20:
 
     **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
@@ -4895,6 +4937,23 @@ Types and encodings
     there; give it in the container's ``BinaryEncoding``. It has no
     ``--resolve-open`` reading.
 
+65. .. _reading-undefined-65:
+
+    **A type with another kind's data encoding** (`undefined 65`_).
+    tcs-xtce refuses as unsupported, naming the issue, each pair of type
+    and data encoding that the schema allows and nothing says how the
+    value converts to and from: an integer type with a
+    ``FloatDataEncoding`` or a ``BinaryDataEncoding``; a float type with a
+    ``BinaryDataEncoding``; an enumeration with a ``FloatDataEncoding``, a
+    ``StringDataEncoding`` or a ``BinaryDataEncoding``; a boolean with a
+    ``FloatDataEncoding`` or a ``BinaryDataEncoding``; a string type with
+    an ``IntegerDataEncoding`` or a ``FloatDataEncoding``; and a binary
+    type with an ``IntegerDataEncoding``, a ``FloatDataEncoding`` or a
+    ``StringDataEncoding``. None has a ``--resolve-open`` reading. A
+    number held as text is `reading-undefined-19`_; a boolean held as
+    text, a float with an ``IntegerDataEncoding`` and a string held as
+    binary data are read as `Supported XTCE`_ says.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -4952,7 +5011,11 @@ Containers and streams
 
     **Transforms on data that isn't whole bytes** (`undefined 30`_).
     tcs-xtce refuses a transform in a container whose ``SizeInBits`` isn't
-    whole bytes, or on data that may not start on a byte boundary.
+    whole bytes, or on data that may not start on a byte boundary; and
+    transformed binary data that isn't whole bytes, or whose ``bitOrder``
+    is ``leastSignificantBitFirst``, as nothing says whether the algorithm
+    takes each byte as sent or with its bits reversed. None of these has
+    a ``--resolve-open`` reading.
 31. .. _reading-undefined-31:
 
     **Checksums repeated, compared or assigned** (`undefined 31`_).
@@ -5522,14 +5585,22 @@ Types and encodings
 
 6. .. _reading-contradictory-6:
 
-   **Float formats and sizes** (`contradictory 6`_). tcs-xtce:
+   **Float formats and sizes** (`contradictory 6`_). tcs-xtce lays out
    ``IEEE754_1985`` and ``IEEE754`` alike of 16, 32, 64, 80 (x87's) or 128
    bits, ``MILSTD_1750A`` of 32 or 48, ``DEC`` of 32 (F_floating) or 64
    (D_floating), ``IBM`` of 32, 64 or 128 and ``TI`` of 16, 32 or 40, all
-   sizes the Element Description lists for every format (4.3.2.2.5.7.1);
-   a format with another of those sizes is refused as unsupported, not as
-   an issue, since the sources disagree on which sizes each format has.
-   The Element Description's ancillary data changes nothing.
+   sizes the Element Description lists for every format (4.3.2.2.5.7.1).
+   A format with another of those sizes, such as a 16-bit
+   ``MILSTD_1750A``, a 48-bit ``DEC``, a 64-bit ``TI`` or a 40-bit
+   ``IEEE754``, has no layout in any of XTCE's documents, and is refused
+   as unsupported, naming the issue, whatever the options. Of the sizes
+   it lays out, by default (``--resolve-open float-size:reject``) it
+   refuses those the 1.3 schema's annotations on
+   ``FloatEncodingSizeInBitsType`` say are "only valid" for other
+   formats: a 16-bit ``IEEE754_1985`` (the default encoding) or ``TI``,
+   an 80-bit ``IEEE754`` and a 128-bit ``IBM``; ``float-size:green-book``
+   takes them as the Element Description lists them. The Element
+   Description's ancillary data changes nothing.
 7. .. _reading-contradictory-7:
 
    **More than one size on a string** (`contradictory 7`_). tcs-xtce
@@ -6045,6 +6116,7 @@ Alarms, algorithms and names
 .. _undefined 62: xtce-issues.html#undefined-62
 .. _undefined 63: xtce-issues.html#undefined-63
 .. _undefined 64: xtce-issues.html#undefined-64
+.. _undefined 65: xtce-issues.html#undefined-65
 .. _undefined 66: xtce-issues.html#undefined-66
 .. _undefined 68: xtce-issues.html#undefined-68
 .. _undefined 69: xtce-issues.html#undefined-69
@@ -6253,12 +6325,13 @@ The issues, each with its resolutions, the default first:
      - ``spp``
      - It is read as space_packet_parser reads it: its own bits, at its
        location, as a big-endian bit string, then its bytes, padded to
-       whole bytes, reversed. A 13-bit field holding ``0 0001 0010 0011``
-       is ``0x2301``, so a value may need more bits than the field;
-       encoding fails with ``OutOfRange`` for a value no bits read as.
-       Values of at most 64 bits, and most significant bit first only:
-       space_packet_parser ignores ``bitOrder``, which XTCE defines, so a
-       ``leastSignificantBitFirst`` one is refused.
+       whole bytes at the most significant end, reversed. A 13-bit field
+       holding ``0 0001 0010 0011`` is ``0x2301``, so a value may need more
+       bits than the field; encoding fails with ``OutOfRange`` for a value
+       no bits read as. Values of up to 128 bits. space_packet_parser
+       ignores ``bitOrder``, which XTCE defines, so a
+       ``leastSignificantBitFirst`` one is refused unless
+       ``--match-implementation bit-order:spp`` is given too.
    * - ``byte-order-mark``
      - ``xtce``
      - ``UTF-16`` and ``UTF-32`` are written in ``byteOrder``'s order,
@@ -7028,6 +7101,45 @@ The issues, each with its resolutions, the default first:
      - It is calibrated in 64-bit floating point all the same, and the
        result rounded as ``rounding`` says; decoding and encoding refuse
        a value outside the type's range with ``OutOfRange``.
+   * - ``float-size``
+     - ``reject``
+     - A ``FloatDataEncoding`` of a size the 1.3 schema says is only valid
+       for other formats -- a 16-bit ``IEEE754_1985`` or ``TI``, an 80-bit
+       ``IEEE754``, a 128-bit ``IBM`` -- is refused as unsupported, as the
+       Element Description lists every size for every format
+       (`contradictory 6`_).
+   * -
+     - ``green-book``
+     - Such a size is taken, as the Element Description lists it, and laid
+       out as tcs-xtce lays out its format at that size.
+   * - ``number-text``
+     - ``reject``
+     - An integer or float type with a ``StringDataEncoding`` is refused
+       as unsupported, as XTCE doesn't say what form its text takes
+       (`undefined 19`_).
+   * -
+     - ``xsd``
+     - Its text is in the lexical form of XML Schema 1.0's ``xs:integer``
+       or ``xs:double``, read exactly, and written in their canonical form
+       (see `reading-undefined-19`_); text of any other form fails decoding
+       with ``InvalidValue``.
+   * - ``lsb-partial``
+     - ``reject``
+     - A ``leastSignificantBitFirst`` value of more than a byte that isn't
+       whole bytes, or a string's size tag of that kind, is refused as
+       unsupported, as XTCE doesn't say how it is laid out (`undefined
+       3`_).
+   * -
+     - ``whole-value``
+     - The value's bits are sent least significant first, as one string,
+       whatever ``byteOrder`` says.
+   * -
+     - ``groups``
+     - The field is split into groups of 8 bits from its start, the last
+       shorter, each sent least significant bit first; under
+       ``mostSignificantByteFirst`` the first group is the most
+       significant, and under ``leastSignificantByteFirst`` the least,
+       which lays a value out as ``whole-value`` does.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
@@ -7066,8 +7178,11 @@ departure given two implementations that depart differently.
        1.3.
    * - ``bit-order``
      - ``yamcs``, ``spp``
-     - Ignores ``bitOrder``: every value is read most significant bit
-       first. Both implementations do the same.
+     - Ignores ``bitOrder``, as both implementations do: a value is read
+       as though it were most significant bit first. Yamcs reads a
+       little-endian value least significant bit first within each byte
+       all the same (its ``BitBuffer.getBitsLE``), as a C bit field on a
+       little-endian machine, which ``little-endian:yamcs`` copies.
    * - ``little-endian``
      - ``yamcs``
      - Lays out a ``leastSignificantByteFirst`` value as a C bit field on

@@ -693,6 +693,48 @@ fn byte_order(e: &impl RawEnc) -> String {
     }
 }
 
+/// Writes the expression reading the raw field of an integer encoding of
+/// more than 64 bits with BitReader `r`.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+/// * `f` - The field's name, as a Rust string literal, for errors.
+///
+/// # Returns
+///
+/// A `u128` expression.
+fn wide_read(e: &IntEnc, f: &str) -> String {
+    if e.order == Order::LeSpp {
+        return format!("r.le_spp_wide({}, {f})?", e.bits);
+    }
+    format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e))
+}
+
+/// Writes the statement writing the raw field of an integer encoding of
+/// more than 64 bits with BitWriter `w`.
+///
+/// # Arguments
+///
+/// * `e`   - The encoding.
+/// * `raw` - The `u128` expression for the raw field.
+/// * `f`   - The field's name, as a Rust string literal, for errors.
+///
+/// # Returns
+///
+/// The statement.
+fn wide_write(e: &IntEnc, raw: &str, f: &str) -> String {
+    if e.order == Order::LeSpp {
+        return format!("w.le_spp_wide({}, {raw}, {f})?;", e.bits);
+    }
+    format!(
+        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
+        e.bits,
+        tf(e.lsb),
+        byte_order(e)
+    )
+}
+
 /// Writes the expression reading the raw value of an integer or float
 /// encoding with BitReader `r`.
 ///
@@ -709,6 +751,9 @@ fn raw_read(e: &impl RawEnc, f: &str) -> String {
     match raw_call(e) {
         RawCall::Fast(order) => {
             return format!("r.{order}({bits}, {f})?");
+        }
+        RawCall::LeSpp if bits > 64 => {
+            return format!("r.le_spp_wide({bits}, {f})?");
         }
         RawCall::LeSpp => {
             return format!("r.le_spp({bits}, {f})?");
@@ -749,6 +794,9 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
         RawCall::Fast(order) => {
             return format!("w.{order}({bits}, {raw})?;");
         }
+        RawCall::LeSpp if bits > 64 => {
+            return format!("w.le_spp_wide({bits}, {raw}, {f})?;");
+        }
         RawCall::LeSpp => {
             return format!("w.le_spp({bits}, {raw}, {f})?;");
         }
@@ -782,8 +830,7 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
 /// The expression: true for any raw value but 0.
 fn read_wide_flag(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    let mut raw =
-        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
+    let mut raw = wide_read(e, f);
     if e.bcd() {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
@@ -810,12 +857,7 @@ fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     let e = int_encoding(vt);
     let raw =
         format!("pk::wide_from_unsigned(u128::from({x}), {}, {f})?", e.bits);
-    format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    )
+    wide_write(e, &raw, f)
 }
 
 /// Gives the expression for a value that encoding reaches: an entry of
@@ -930,8 +972,7 @@ fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
 /// The expression: a `u128` or `i128`.
 fn read_wide(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    let mut x =
-        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
+    let mut x = wide_read(e, f);
     if e.bcd() {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
@@ -1004,12 +1045,7 @@ fn write_wide(vt: &VType, x: &str, f: &str) -> String {
     } else {
         format!("pk::wide_from_unsigned({v}, {}, {f})?", e.bits)
     };
-    format!(
-        "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    )
+    wide_write(e, &raw, f)
 }
 
 /// Gives the pattern binding `e` to an element of a slice: by value when
@@ -1428,9 +1464,11 @@ impl<'m> Cx<'m> {
         };
         let text = format!(
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
-             {term}, size_tag_bits: {}, charset: pk::Charset::{} }}",
+             {term}, size_tag_bits: {}, tag_little: {}, charset: \
+             pk::Charset::{} }}",
             s.max,
             s.tag,
+            tf(s.tag_little),
             charset(&e.charset)
         );
         match &e.dyn_ {
@@ -1621,6 +1659,28 @@ impl<'m> Cx<'m> {
                 }
                 let fixed = if alloc { "" } else { "fixed_" };
                 format!("pk::{fixed}string_from_bytes({b}, {f})?")
+            }
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                // A number held as text (number-text:xsd), read without
+                // allocating.
+                let text = format!(
+                    "pk::read_fixed_string::<{}, {}>(&mut r, {}, {f})?\
+                     .as_str().as_bytes()",
+                    str_cap(vt),
+                    wire_region(vt),
+                    self.spec(vt, r, f)
+                );
+                if vt.kind == "float" {
+                    return format!("pk::float_from_text({text}, {f})?");
+                }
+                format!(
+                    "(pk::int_from_text({text}, {}, {}, {f})? as {})",
+                    vt.width_bits(),
+                    vt.signed(),
+                    field_type(vt, alloc, false)
+                )
             }
             Encoding::String(_) => {
                 let read = if alloc {
@@ -1828,12 +1888,7 @@ impl<'m> Cx<'m> {
             let raw = self.bits_read(vt, e, f);
             return format!("pk::int_to_f64({raw}, {}, {enc})", e.bits);
         }
-        let mut raw = format!(
-            "r.wide({}, {}, {}, {f})?",
-            e.bits,
-            tf(e.lsb),
-            byte_order(e)
-        );
+        let mut raw = wide_read(e, f);
         if e.bcd() {
             raw = format!(
                 "pk::wide_bcd_decode({raw}, {}, {packed}, {f})?",
@@ -1904,12 +1959,7 @@ impl<'m> Cx<'m> {
                 e.bits
             );
         }
-        format!(
-            "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
-            e.bits,
-            tf(e.lsb),
-            byte_order(e)
-        )
+        wide_write(e, &raw, f)
     }
 
     /// Writes the statement writing a value with BitWriter `w`.
@@ -2277,6 +2327,27 @@ impl<'m> Cx<'m> {
                 );
                 format!(
                     "pk::write_string(w, {}, {s}, {f})?;",
+                    self.spec(vt, r, f)
+                )
+            }
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                // A number held as text (number-text:xsd), written without
+                // allocating.
+                let text = if vt.kind == "float" {
+                    format!("pk::float_to_text({x}, &mut b)")
+                } else {
+                    format!(
+                        "pk::int_to_text(i128::from({x}), {}, {}, {f}, &mut \
+                         b)?",
+                        vt.width_bits(),
+                        vt.signed()
+                    )
+                };
+                format!(
+                    "{{ let mut b = [0u8; pk::NUMBER_TEXT_MAX]; \
+                     pk::write_string(w, {}, {text}, {f})?; }}",
                     self.spec(vt, r, f)
                 )
             }

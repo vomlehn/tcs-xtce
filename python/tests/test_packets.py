@@ -728,15 +728,14 @@ class EncodingTests(unittest.TestCase):
             packed=9999, digits=99, half_value=65504.0, extended_value=1e300,
             quad_value=-5e-324, mil32_value=0.5, mil48_value=-0.75,
             vax_f_value=-2.0, dec_d_value=1e30, ibm32_value=0.1,
-            ibm64_value=-1e70, ibm128_value=1 / 3, ti16_value=-2.0,
-            ti32_value=1e-30, ti40_value=-3.5, latin1="ÿ", ansi="Œ", wide="",
-            wide_name="AB", wider="z", line="")
+            ibm64_value=-1e70, ti32_value=1e-30, ti40_value=-3.5, latin1="ÿ",
+            ansi="Œ", wide="", wide_name="AB", wider="z", line="")
         q = demo.Encodings.decode(p.to_bytes())
         self.assertEqual(q.packed, 9999)
         self.assertEqual(q.small, -2048)
         self.assertEqual(q.extended_value, 1e300)
         self.assertEqual(q.quad_value, -5e-324)
-        self.assertEqual(q.ibm128_value, 1 / 3)
+        self.assertEqual(q.ibm64_value, -1e70)
         self.assertEqual(q.ti40_value, -3.5)
         self.assertEqual((q.latin1, q.ansi, q.wide_name), ("ÿ", "Œ", "AB"))
         # Values too large for formats without infinity don't encode.

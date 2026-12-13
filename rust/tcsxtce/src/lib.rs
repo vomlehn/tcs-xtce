@@ -33,6 +33,7 @@ pub mod error;
 pub mod fixed;
 pub mod flat;
 mod math;
+pub mod numtext;
 pub mod packet;
 pub mod value;
 pub mod writer;

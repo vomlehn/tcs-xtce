@@ -132,14 +132,19 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # negative-size:yamcs, for binary data of size -1; size-range:characters,
 # for a string of 2 to 4 characters; restriction-pattern:whole, for a
 # string its restrictionPattern must match; signed-one-bit:arithmetic, for
-# 1-bit signed integers; bcd-size:nibbles, for BCD of 12 bits; and
-# wide-calibration:double, for a calibrated integer of 128 bits.
+# 1-bit signed integers; bcd-size:nibbles, for BCD of 12 bits;
+# wide-calibration:double, for a calibrated integer of 128 bits;
+# float-size:green-book, for 128-bit IBM and 16-bit TI floats;
+# number-text:xsd, for numbers held as text; lsb-partial:groups, for
+# least significant bit first values of 12 bits; and little-endian:spp, for
+# a little-endian integer of 70 bits.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_RES  := included-assignment:fixed,overlap:runtime-error
 ASG_RES  := $(ASG_RES),negative-size:yamcs,size-range:characters
 ASG_RES  := $(ASG_RES),restriction-pattern:whole
 ASG_RES  := $(ASG_RES),signed-one-bit:arithmetic,bcd-size:nibbles
-ASG_RES  := $(ASG_RES),wide-calibration:double
+ASG_RES  := $(ASG_RES),wide-calibration:double,float-size:green-book
+ASG_RES  := $(ASG_RES),number-text:xsd,lsb-partial:groups,little-endian:spp
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) --resolve-open $(ASG_RES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             cpp/tests/mission/demo_assigned.h \

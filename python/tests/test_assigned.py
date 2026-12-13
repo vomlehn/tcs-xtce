@@ -3,7 +3,8 @@
 They are generated with ``--resolve-open included-assignment:fixed``:
 every copy of an included container that an argument assignment fixes is
 written by the codec, and has no field; and with ``negative-size:yamcs``,
-which reads binary data of size -1 as Yamcs does.
+which reads binary data of size -1 as Yamcs does; and with the other
+resolutions the Makefile lists, each tested here.
 """
 
 import sys
@@ -215,6 +216,55 @@ class AssignedTest(unittest.TestCase):
         data = p.to_bytes()
         self.assertEqual(data, bytes([2, 0xaa, 0xbb, 7]))
         self.assertEqual(asg.SetCounted.decode(data), p)
+
+
+    def test_floats_of_sizes_the_green_book_lists(self):
+        # float-size:green-book: IBM's low half has a characteristic 14
+        # below its high half's; TI's 1.5 is exponent 0, mantissa 0x400.
+        p = asg.SetFloats(ibm=1.0, ti=1.5)
+        want = bytes([0x41, 0x10] + [0] * 6 + [0x33] + [0] * 7 + [4, 0])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetFloats.decode(want), p)
+
+    def test_numbers_held_as_text(self):
+        # number-text:xsd: an 8-bit size tag, then "-12"; then "1.5E0" and
+        # its terminator.
+        p = asg.SetText(count=-12, gain=1.5)
+        want = b"\x03-121.5E0\0"
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetText.decode(want), p)
+        q = asg.SetText.decode(b"\x04+0071e3\0")
+        self.assertEqual((q.count, q.gain), (7, 1000.0))
+        self.assertEqual(asg.SetText(count=0, gain=100.0).to_bytes(),
+                         b"\x010" + b"1.0E2\0")
+        for bad, kind in [(b"\x031.01\0", "InvalidValue"),
+                          (b"\x03 121\0", "InvalidValue"),
+                          (b"\x05400001\0", "OutOfRange"),
+                          (b"\x0212inf\0", "InvalidValue"),
+                          (b"\x02121E400\0", "OutOfRange")]:
+            with self.assertRaises(PacketError) as e:
+                asg.SetText.decode(bad)
+            self.assertEqual(e.exception.kind, kind, bad)
+
+    def test_least_significant_bit_first_groups(self):
+        # lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
+        # least significant bit first; so is the 12-bit size tag 2, before
+        # "AB", each byte least significant bit first.
+        p = asg.SetLsb(level=0x123, pad=0, name_="AB", pad2=0)
+        want = bytes([0x48, 0xc0, 0x00, 0x48, 0x24, 0x20])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetLsb.decode(want), p)
+
+    def test_little_endian_as_space_packet_parser_reads_it(self):
+        # little-endian:spp: read big endian, the 70 bits are
+        # 0x01020304050607083f, whose 9 bytes reversed are the value.
+        p = asg.SetSpp(wide=0x3f0807060504030201, spare=0)
+        want = bytes([4, 8, 0xc, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc])
+        self.assertEqual(p.to_bytes(), want)
+        self.assertEqual(asg.SetSpp.decode(want), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SetSpp(wide=0x40, spare=0).to_bytes()
+        self.assertEqual(e.exception.kind, "OutOfRange")
 
 
 if __name__ == "__main__":

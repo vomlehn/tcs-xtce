@@ -1341,7 +1341,7 @@ int main(void) {
 	{
 		static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
 		xtce_pk_string_spec spec = {true, 32, 32, false,
-					    NULL, 0,  0,  XTCE_PK_UTF8};
+					    NULL, 0,  0,  XTCE_PK_UTF8, false};
 		char out[8];
 		size_t n;
 		uint8_t o[4];

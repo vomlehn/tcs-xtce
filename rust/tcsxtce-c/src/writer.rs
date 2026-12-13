@@ -288,6 +288,30 @@ pub fn xtce_pk_write_le_spp<'a>(
     w.run(f, |x| x.le_spp(bits, v, FIELD))
 }
 
+/// Writes a little-endian field of up to 128 bits as space_packet_parser
+/// would read it, as `xtce_pk_write_le_spp` writes one of up to 64.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `bits` - The field's size in bits, 1 to 128.
+/// * `v`    - The value.
+/// * `f`    - The field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_OUT_OF_RANGE`, `XTCE_PK_NO_SPACE`, or `XTCE_PK_BAD_SIZE`
+/// for more than 128 bits.
+#[ffi_export]
+pub fn xtce_pk_write_le_spp_wide<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    bits: c_uint,
+    v: crate::int128::xtce_u128,
+    f: Name,
+) -> c_int {
+    w.run(f, |x| x.le_spp_wide(bits, v.into(), FIELD))
+}
+
 /// Writes the low `bits` bits of `v`, little endian (whole bytes only).
 ///
 /// # Arguments

@@ -2,11 +2,12 @@
 //! languages (tests/mission's demo, and demo-assigned with
 //! included-assignment:fixed, overlap:runtime-error, negative-size:yamcs,
 //! size-range:characters, restriction-pattern:whole,
-//! signed-one-bit:arithmetic, bcd-size:nibbles and wide-calibration:double,
-//! as the Makefile generates it) hold every kind of codec item the generators
-//! write, and each way the generators handle one: so that a change to how
-//! the generators walk the items can't go unseen because no generated test
-//! mission has the item it breaks.
+//! signed-one-bit:arithmetic, bcd-size:nibbles, wide-calibration:double,
+//! float-size:green-book, number-text:xsd, lsb-partial:groups and
+//! little-endian:spp, as the Makefile generates it) hold every kind of
+//! codec item the generators write, and each way the generators handle
+//! one: so that a change to how the generators walk the items can't go
+//! unseen because no generated test mission has the item it breaks.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -189,6 +190,10 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "signed-one-bit:arithmetic",
             "bcd-size:nibbles",
             "wide-calibration:double",
+            "float-size:green-book",
+            "number-text:xsd",
+            "lsb-partial:groups",
+            "little-endian:spp",
         ],
         ..Options::default()
     };

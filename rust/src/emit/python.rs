@@ -1075,6 +1075,17 @@ impl<'m> Cx<'m> {
                         pstr(&vt.zero_string)
                     );
                 }
+                // A number held as text (number-text:xsd).
+                if vt.kind == "float" {
+                    return format!("pk.float_from_text({s}, {f})");
+                }
+                if vt.kind == "int" {
+                    return format!(
+                        "pk.int_from_text({s}, {}, {}, {f})",
+                        vt.width_bits(),
+                        pb(vt.signed())
+                    );
+                }
                 s
             }
         }
@@ -1369,6 +1380,18 @@ impl<'m> Cx<'m> {
                 );
                 format!("pk.write_string(w, {}, {s}, {f})", self.spec(vt, r, f))
             }
+            // A number held as text (number-text:xsd).
+            _ if vt.kind == "float" => format!(
+                "pk.write_string(w, {}, pk.float_to_text({x}), {f})",
+                self.spec(vt, r, f)
+            ),
+            _ if vt.kind == "int" => format!(
+                "pk.write_string(w, {}, pk.int_to_text({x}, {}, {}, {f}), \
+                 {f})",
+                self.spec(vt, r, f),
+                vt.width_bits(),
+                pb(vt.signed())
+            ),
             _ => {
                 format!("pk.write_string(w, {}, {x}, {f})", self.spec(vt, r, f))
             }
@@ -1588,6 +1611,12 @@ impl<'m> Cx<'m> {
             s.tag.to_string(),
             pyfmt::repr(&e.charset),
         ]);
+        // The sixth element, false unless given, only where it is true.
+        let t = if s.tag_little {
+            format!("{}, True)", &t[..t.len() - 1])
+        } else {
+            t
+        };
         match &e.dyn_ {
             Some(d) => {
                 format!("pk.sized({t}, {})", self.size(d, &r.call(d), f))

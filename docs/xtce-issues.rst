@@ -421,6 +421,10 @@ number leads to the issue itself.
      - The ``initialValue`` of a repeated parameter or argument
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-64>`__
+   * - `65 <undefined 65_>`__
+     - A type with another kind's data encoding
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-undefined-65>`__
    * - `66 <undefined 66_>`__
      - The ``initialValue`` of an entry that holds part of an array
      - Containers and streams
@@ -986,7 +990,11 @@ XTCE describes big and little endian, and byte lists "viewed as
 representing memory", only for whole bytes. Nothing says what byte order
 means for a value of, say, 12 or 20 bits: where its shorter group goes,
 or whether such a value has a byte order at all. The 1.1 schema's list
-was instead in "stream order".
+was instead in "stream order". Nor does anything say how a
+``leastSignificantBitFirst`` value of such a size is laid out, in either
+byte order: whether its bits are reversed as one string, or in groups of
+8 from its start; the same holds for a string's size tag of such a size,
+which is "an unsigned Integer" in the string's encoding.
 
 Locations:
 
@@ -1077,7 +1085,9 @@ Undefined 5: Binary values that aren't whole bytes
 XTCE allows a binary encoding of any ``SizeInBits``, and its initial
 values are ``hexBinary``, whole bytes whose "Extra bits are truncated from
 the MSB (leftmost)". Nothing says how the bits of a binary value that
-isn't whole bytes map to bytes when it is decoded or encoded.
+isn't whole bytes map to bytes when it is decoded or encoded, nor so what
+a string type held as such binary data holds, its text being whole
+bytes.
 
 Locations:
 
@@ -1979,6 +1989,54 @@ Locations:
 tcs-xtce's reading: `undefined 63 in the manual
 <tcs-xtce.html#reading-undefined-63>`__.
 
+.. _undefined 65:
+
+Undefined 65: A type with another kind's data encoding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``BaseDataType`` lets every type of a value -- integer, float,
+enumeration, boolean, string and binary -- take any of the four data
+encodings, but nothing says how a value converts to and from most of the
+pairs that aren't its own kind: an integer held as a float or as binary
+data, a float held as binary data, an enumeration held as a float, a
+string or binary data, a boolean held as a float or binary data, a string
+held as an integer or a float, and binary data held as an integer, a
+float or a string. Only the binary encoding is described as a "pass
+through" whose "custom transformation capability is available if
+needed", without saying what the value is with none. (A number held as
+text is `undefined 19`_; a calibrator on an enumeration or boolean is
+`undefined 16`_.)
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``BaseDataType`` (line 3203): "The encoding elements
+  are optional because they describe the raw wire encoded form of the
+  data type"; its choice (line 3215) of ``BinaryDataEncoding`` (lines
+  3216 and 3218): "a "pass through" raw encoding form where one of the
+  more common encodings is not required for the parameter. A custom
+  transformation capability is available if needed.",
+  ``FloatDataEncoding`` (lines 3221 and 3223), ``IntegerDataEncoding``
+  (lines 3226 and 3228) and ``StringDataEncoding`` (lines 3231 and 3233),
+  each "a common encoding where the raw binary is in a form that gets
+  interpreted as" its own kind of value; ``ArgumentBaseDataType`` (line
+  3247), the same for arguments.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``BaseDataType`` (line 3050) and
+  ``ArgumentBaseDataType`` (line 3094), the same choice and annotations.
+* XTCE 1.1 specification: not addressed; Annex A, pp. 56 and 57, the same
+  choice of encodings, without annotations.
+* XTCE 1.1 schema: ``BaseDataType`` (line 1919), its choice (line 1933),
+  the same four encodings, without annotations.
+* 660.1-G-2: 4.3.2.4.4.5, "IntegerDataEncoding Element", p. 4-86:
+  "StringDataEncoding and FloatDataEncoding are undefined for
+  IntegerParameterType, and their use would be user dependent"; nothing
+  on the other types' pairs.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 65 in the manual
+<tcs-xtce.html#reading-undefined-65>`__.
+
 .. _undefined 67:
 
 Undefined 67: withdrawn; see `contradictory 54`_.
@@ -2235,7 +2293,9 @@ Undefined 30: Transforms on data that isn't whole bytes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Transform algorithms convert binary data, but nothing says how one takes
-data that doesn't fill whole bytes, or doesn't start on a byte boundary.
+data that doesn't fill whole bytes, or doesn't start on a byte boundary;
+nor whether one takes the bytes of ``leastSignificantBitFirst`` binary
+data as sent or with each byte's bits reversed.
 
 Locations:
 
@@ -4551,7 +4611,10 @@ formats and sizes from 16 to 128, then says "Both IEEE-754 and MIL-1750A
 are supported", other formats being binary, and "The sizeInBits attribute
 supports sizes 32, 64, or 128 bits"; its Table 4-8 gives an 80-bit value
 as 32 bits with ancillary data saying "interpret as 80". Nothing says
-which 80-bit layout is meant, or which 64-bit DEC format.
+which 80-bit layout is meant, or which 64-bit DEC format. Some pairs of
+format and size have no layout in any of the documents: a 16-bit
+``MILSTD_1750A``, the schema's "vendor specific" variation, a 48-bit
+``DEC``, a 64-bit ``TI``, a 40-bit ``IEEE754``, and the like.
 
 Locations:
 

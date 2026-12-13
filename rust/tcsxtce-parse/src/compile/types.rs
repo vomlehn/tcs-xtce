@@ -694,9 +694,20 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
 ///
 /// # Returns
 ///
-/// (smallest, largest); for a calibrator whose range isn't known, those
-/// of the type's own size.
+/// (smallest, largest); for a calibrator whose range isn't known, or a
+/// number held as text, those of the type's own size.
 pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
+    if let (Encoding::String(_), Some((bits, signed))) = (&vt.enc, vt.eng) {
+        // A number held as text (number-text:xsd) holds what its type's
+        // own size does.
+        let b = bits as u32;
+        let one = BigInt::from(1);
+        return if signed {
+            (-(&one << (b - 1)), (&one << (b - 1)) - 1)
+        } else {
+            (BigInt::zero(), (&one << b) - 1)
+        };
+    }
     let Encoding::Int(e) = &vt.enc else {
         panic!("value_range of a type that is not an integer");
     };
@@ -1054,6 +1065,33 @@ impl Compiler<'_> {
         Ok(vt)
     }
 
+    /// Checks that a number held as text is read, as `--resolve-open
+    /// number-text` says: XTCE gives no form for the text (undefined 19).
+    ///
+    /// # Arguments
+    ///
+    /// * `kind`   - `integer` or `float`, for the message.
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `number-text:reject`, the default, naming the
+    /// reading that reads it.
+    fn number_text(&self, kind: &str, where_: &str) -> Result<()> {
+        if self.resolve.is("number-text", "reject") {
+            return crate::resolve::rejected_unsupported(
+                "number-text",
+                where_,
+                &format!(
+                    "an {kind} type held as text, in a StringDataEncoding, \
+                     but XTCE doesn't say what form the text takes \
+                     (undefined 19)"
+                ),
+            );
+        }
+        Ok(())
+    }
+
     /// Compiles a parameter or argument type, without its alarm.
     ///
     /// # Arguments
@@ -1147,33 +1185,53 @@ impl Compiler<'_> {
         let calibrated = vt.calibrator.is_some();
         match base.as_str() {
             "Float" => {
-                if !matches!(vt.enc, Encoding::Int(_) | Encoding::Float(_)) {
-                    return unsupported(format!(
-                        "{where_}: float with {enc_name}"
-                    ));
+                if matches!(vt.enc, Encoding::String(_)) {
+                    self.number_text("float", &where_)?;
+                } else if !matches!(
+                    vt.enc,
+                    Encoding::Int(_) | Encoding::Float(_)
+                ) {
+                    return unconverted("float", enc_name, &where_);
                 }
                 vt.kind = "float".into();
                 vt.valid = valid_bands(&t, &vt, calibrated);
             }
             "Integer" | "Enumerated" | "Boolean" => {
+                let text = matches!(vt.enc, Encoding::String(_));
+                if text && base == "Integer" {
+                    self.number_text("integer", &where_)?;
+                }
                 let ok = matches!(vt.enc, Encoding::Int(_))
-                    || (base == "Boolean"
-                        && matches!(vt.enc, Encoding::String(_)));
+                    || (text && base != "Enumerated");
                 if !ok {
-                    return unsupported(format!(
-                        "{where_}: {} with {enc_name}",
-                        base.to_lowercase()
-                    ));
+                    let kind = if base == "Enumerated" {
+                        "enumeration"
+                    } else {
+                        &base.to_lowercase()
+                    };
+                    return unconverted(kind, enc_name, &where_);
                 }
                 if calibrated && base != "Integer" {
-                    let article = if "AEIOU".contains(&base[..1]) {
-                        "an"
+                    // Nothing says whether the calibrator gives the raw
+                    // value the labels or the truth are looked up with, or
+                    // what a value between them is (undefined 16).
+                    let kind = if base == "Enumerated" {
+                        "an enumeration"
                     } else {
-                        "a"
+                        "a boolean"
                     };
                     return unsupported(format!(
-                        "{where_}: calibrator on {article} {} type",
-                        base.to_lowercase()
+                        "{where_}: a calibrator on {kind} type, which XTCE \
+                         allows but doesn't say what it does: whether the \
+                         calibrated value or the raw one picks the {}, and \
+                         what a value that isn't a whole number picks \
+                         (undefined 16); remove the calibrator, or use an \
+                         integer type",
+                        if base == "Enumerated" {
+                            "label"
+                        } else {
+                            "truth"
+                        }
                     ));
                 }
                 vt.kind = match base.as_str() {
@@ -1193,6 +1251,22 @@ impl Compiler<'_> {
                                  it {MAX_INT_BITS} bits or fewer"
                             ));
                         }
+                    }
+                    if text {
+                        // Text holds the value, whose size and
+                        // signedness are the type's own.
+                        let (size, signed) = t.int_size();
+                        let bits = size.unwrap_or(32);
+                        if !(1..=64).contains(&bits) {
+                            return unsupported(format!(
+                                "{where_}: a {bits}-bit integer type held as \
+                                 text; tcs-xtce holds such integers in 1 to \
+                                 64 bits, a limitation of its own (see \
+                                 Limitations in the manual): make the type \
+                                 64 bits or fewer"
+                            ));
+                        }
+                        vt.eng = Some((bits, signed != Some(false)));
                     }
                     if calibrated {
                         // The calibrated value is rounded to an integer of
@@ -1235,7 +1309,10 @@ impl Compiler<'_> {
                     Encoding::Binary(b) if b.partial() => {
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes: its UTF-8 is bytes",
+                             bits, not whole bytes, but its UTF-8 is whole \
+                             bytes, and XTCE doesn't say how the bits of \
+                             binary data that isn't map to bytes (undefined \
+                             5); make the size whole bytes",
                             b.bits
                         ))
                     }
@@ -1246,11 +1323,7 @@ impl Compiler<'_> {
                         ))
                     }
                     Encoding::String(_) | Encoding::Binary(_) => {}
-                    _ => {
-                        return unsupported(format!(
-                            "{where_}: string with {enc_name}"
-                        ))
-                    }
+                    _ => return unconverted("string", enc_name, &where_),
                 }
                 vt.kind = "string".into();
                 vt.chars = chars;
@@ -1258,9 +1331,7 @@ impl Compiler<'_> {
             }
             _ => {
                 if !matches!(vt.enc, Encoding::Binary(_) | Encoding::Xform(_)) {
-                    return unsupported(format!(
-                        "{where_}: binary with {enc_name}"
-                    ));
+                    return unconverted("binary", enc_name, &where_);
                 }
                 vt.kind = "binary".into();
             }
@@ -2113,12 +2184,35 @@ impl Compiler<'_> {
                     if let Some(tag) =
                         s.size_tag_bits.filter(|t| *t > 8 && t % 8 != 0)
                     {
-                        return unsupported(format!(
-                            "{where_}: a {tag}-bit size tag, more than a \
-                             byte but not whole bytes, with bitOrder \
-                             leastSignificantBitFirst: XTCE doesn't say how \
-                             that order lays it out"
-                        ));
+                        // The size tag is an integer in the string's bit
+                        // order, so lsb-partial reads it (undefined 3).
+                        match self.resolve.get("lsb-partial") {
+                            "whole-value" => s.tag_little = true,
+                            "groups" => {}
+                            _ => {
+                                return crate::resolve::rejected_unsupported(
+                                    "lsb-partial",
+                                    where_,
+                                    &format!(
+                                        "a {tag}-bit size tag with bitOrder \
+                                         leastSignificantBitFirst, more \
+                                         than a byte but not whole bytes, \
+                                         which XTCE gives no layout for \
+                                         (undefined 3)"
+                                    ),
+                                );
+                            }
+                        }
+                        if tag > 128 {
+                            return unsupported(format!(
+                                "{where_}: a {tag}-bit size tag with \
+                                 bitOrder leastSignificantBitFirst, not \
+                                 whole bytes; tcs-xtce reads such a tag in \
+                                 at most 128 bits, a limitation of its own \
+                                 (see Limitations in the manual): make it \
+                                 128 bits or fewer, or whole bytes"
+                            ));
+                        }
                     }
                 }
                 Encoding::Binary(b) => {
@@ -2362,12 +2456,12 @@ impl Compiler<'_> {
                 ))
             }
             EncRef::Float(fe) => {
-                let kind =
+                let named =
                     fe.encoding.map(|k| k.as_str()).unwrap_or("IEEE754_1985");
-                let kind = if kind == "IEEE754_1985" {
+                let kind = if named == "IEEE754_1985" {
                     "IEEE754"
                 } else {
-                    kind
+                    named
                 };
                 let bits: i64 = fe
                     .size_in_bits
@@ -2382,15 +2476,32 @@ impl Compiler<'_> {
                 };
                 // The Element Description (4.3.2.2.5.7.1) lists every size
                 // for every format, and the schema's per-size notes differ
-                // (contradictory 6), so a size without a layout here isn't
-                // an issue, only one tcs-xtce can't encode.
+                // (contradictory 6); a format's size that no document lays
+                // out, such as a 16-bit MILSTD_1750A, has no reading.
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
                     return unsupported(format!(
-                        "{where_}: {kind} has no {bits}-bit format (it has {})",
+                        "{where_}: {named} has no {bits}-bit format that \
+                         XTCE's documents lay out (contradictory 6), so \
+                         tcs-xtce can't read one: give one of its sizes \
+                         tcs-xtce lays out ({})",
                         has.join(", ")
                     ));
+                }
+                if !schema_float_size(named, bits)
+                    && self.resolve.is("float-size", "reject")
+                {
+                    return crate::resolve::rejected_unsupported(
+                        "float-size",
+                        where_,
+                        &format!(
+                            "a {bits}-bit {named} float, a size the XTCE \
+                             1.3 schema says is only valid for other \
+                             formats, though the Green Book lists every \
+                             size for every format (contradictory 6)"
+                        ),
+                    );
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(
@@ -2567,6 +2678,7 @@ impl Compiler<'_> {
                 dyn_,
                 charset: cs.clone(),
                 lsb: false,
+                tag_little: false,
             };
         if let Some(f) = fixed {
             let bits = size(f.fixed.fixed_value, "string", where_)?;
@@ -2758,14 +2870,18 @@ impl Compiler<'_> {
         if e.lsb {
             return unsupported(format!(
                 "{where_}: transformed binary data with bitOrder \
-                 leastSignificantBitFirst"
+                 leastSignificantBitFirst, but XTCE doesn't say whether a \
+                 transform algorithm takes each byte as sent or with its \
+                 bits reversed (undefined 30); make the data \
+                 mostSignificantBitFirst"
             ));
         }
         if e.partial() {
             return unsupported(format!(
                 "{where_}: transformed binary data of {} bits, not whole \
-                 bytes: a transform algorithm works on bytes (undefined \
-                 30)",
+                 bytes, but a transform algorithm works on bytes, and XTCE \
+                 doesn't say how it takes bits that don't fill them \
+                 (undefined 30); make the size whole bytes",
                 e.bits
             ));
         }
@@ -3195,6 +3311,63 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
     }
 }
 
+/// Refuses a type held in an encoding that XTCE's BaseDataType allows it
+/// but says nothing of converting it to and from (undefined 65), such as
+/// a string held as an integer, or an enumeration held as a float.
+///
+/// # Arguments
+///
+/// * `kind`     - The type's kind, `integer`, `enumeration` and so on.
+/// * `enc_name` - The encoding's element name.
+/// * `where_`   - What the type is, for the message.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported.
+fn unconverted<T>(kind: &str, enc_name: &str, where_: &str) -> Result<T> {
+    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    unsupported(format!(
+        "{where_}: {article} {kind} type with a {enc_name}, which XTCE \
+         allows but doesn't say how the value converts to and from \
+         (undefined 65); give the type an encoding of its own kind"
+    ))
+}
+
+/// Says whether the XTCE 1.3 schema's notes on FloatEncodingSizeInBitsType
+/// call a size valid for a float format: 16 bits for IEEE754 (and the
+/// MILSTD_1750A variation no document lays out), 32 for every format, 40
+/// for TI, 48 for MILSTD_1750A, 64 for IEEE754, IEEE754_1985, DEC and IBM,
+/// 80 for IEEE754_1985 and 128 for IEEE754 and IEEE754_1985.
+///
+/// # Arguments
+///
+/// * `format` - The encoding attribute, as written.
+/// * `bits`   - The size in bits.
+///
+/// # Returns
+///
+/// Whether the schema's note for the size names the format.
+fn schema_float_size(format: &str, bits: i64) -> bool {
+    match bits {
+        16 => matches!(format, "IEEE754" | "MILSTD_1750A"),
+        32 => true,
+        40 => format == "TI",
+        48 => format == "MILSTD_1750A",
+        64 => matches!(format, "IEEE754" | "IEEE754_1985" | "DEC" | "IBM"),
+        80 => format == "IEEE754_1985",
+        128 => matches!(format, "IEEE754" | "IEEE754_1985"),
+        _ => false,
+    }
+}
+
 /// Reads the bit order and byte order of an encoding. A byte order list
 /// must give the significance of each of a whole number of bytes once; a
 /// list that amounts to big or little endian is that.
@@ -3215,7 +3388,8 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// Unsupported, if a byte order list doesn't give each byte once, or the
 /// value is more than a byte but not whole bytes, and little endian or
 /// least significant bit first, which XTCE leaves undefined, unless
-/// `--resolve-open little-endian:spp` reads it.
+/// `--resolve-open little-endian:spp` (for most significant bit first)
+/// or `lsb-partial` (for least significant bit first) reads it.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
@@ -3240,43 +3414,62 @@ pub fn byte_order(
         return Ok((false, Order::LeYamcs));
     }
     let open = bits > 8 && bits % 8 != 0;
-    if open
-        && bo == "leastSignificantByteFirst"
-        && resolve.is("little-endian", "spp")
-    {
+    let le = bo == "leastSignificantByteFirst";
+    if open && le && resolve.is("little-endian", "spp") {
         // space_packet_parser's reading of undefined 3, which takes the
-        // field's own bits; it ignores bitOrder, which XTCE defines.
+        // field's own bits, padded at the most significant end; it
+        // ignores bitOrder, which XTCE defines, so a value of
+        // leastSignificantBitFirst is read so only when
+        // --match-implementation bit-order:spp copies that too, which
+        // leaves `lsb` false.
         if lsb {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with bitOrder \
                  leastSignificantBitFirst under --resolve-open \
-                 little-endian:spp, which ignores bitOrder"
-            ));
-        }
-        if bits > 64 {
-            return unsupported(format!(
-                "{where_}: a {bits}-bit little-endian value under \
-                 --resolve-open little-endian:spp, which takes at most 64 \
-                 bits"
+                 little-endian:spp, whose layout is space_packet_parser's, \
+                 which ignores bitOrder: give --match-implementation \
+                 bit-order:spp too to ignore it as space_packet_parser \
+                 does, or make the value whole bytes"
             ));
         }
         return Ok((false, Order::LeSpp));
     }
-    // (A byte order list must be whole bytes, which is checked below.)
-    if open && (lsb || bo == "leastSignificantByteFirst") {
+    if open && lsb && (le || bo == "mostSignificantByteFirst") {
         // XTCE says how bit and byte order lay out whole bytes, but not
-        // where the shorter group of such a value goes.
-        return unsupported(format!(
-            "{where_}: a {bits}-bit value, more than a byte but not whole \
-             bytes, with byteOrder {} and bitOrder {}: XTCE doesn't say how \
-             those orders lay it out",
-            repr(bo),
-            if lsb {
-                "leastSignificantBitFirst"
-            } else {
-                "mostSignificantBitFirst"
+        // where the shorter group of such a value goes (undefined 3).
+        // Both readings put bit i of a little-endian value i-th.
+        match resolve.get("lsb-partial") {
+            "whole-value" => return Ok((true, Order::Le)),
+            "groups" => {
+                return Ok((true, if le { Order::Le } else { Order::Be }));
             }
-        ));
+            _ => {
+                return crate::resolve::rejected_unsupported(
+                    "lsb-partial",
+                    where_,
+                    &format!(
+                        "a {bits}-bit value with bitOrder \
+                         leastSignificantBitFirst, more than a byte but not \
+                         whole bytes, which XTCE gives no layout for \
+                         (undefined 3)"
+                    ),
+                );
+            }
+        }
+    }
+    // (A byte order list must be whole bytes, which is checked below.)
+    if open && le {
+        // XTCE says how byte order lays out whole bytes, but not where
+        // the shorter group of such a value goes (undefined 3).
+        return crate::resolve::rejected_unsupported(
+            "little-endian",
+            where_,
+            &format!(
+                "a {bits}-bit value with byteOrder \
+                 leastSignificantByteFirst, more than a byte but not whole \
+                 bytes, which XTCE gives no layout for (undefined 3)"
+            ),
+        );
     }
     if bo == "mostSignificantByteFirst" {
         return Ok((lsb, Order::Be));

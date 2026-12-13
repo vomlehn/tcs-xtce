@@ -536,8 +536,9 @@ fn bcd(enc: &str) -> Option<bool> {
 fn byte_order<'b>(o: &Order, buf: &'b mut [u8]) -> ByteOrder<'b> {
     match o {
         Order::Be => ByteOrder::Big,
-        // Never wider than 64 bits, so raw_read and raw_write read and
-        // write these themselves.
+        // raw_read and raw_write read and write the layouts of Yamcs and
+        // space_packet_parser themselves, and wide::read_raw and
+        // wide::write_raw space_packet_parser's.
         Order::Le | Order::LeYamcs | Order::LeSpp => ByteOrder::Little,
         Order::List(l) => {
             for (d, x) in buf.iter_mut().zip(l) {
@@ -594,7 +595,7 @@ fn raw_read(
     } else if matches!(order, Order::LeYamcs) {
         Ok(r.le_yamcs(bits as u32, F)? as u128)
     } else if matches!(order, Order::LeSpp) {
-        Ok(r.le_spp(bits as u32, F)? as u128)
+        r.le_spp_wide(bits as u32, F)
     } else {
         // At most 128 bits.
         let mut b = [0u8; 16];
@@ -628,7 +629,7 @@ fn raw_write(
     } else if matches!(order, Order::LeYamcs) {
         w.le_yamcs(bits as u32, v as u64)?;
     } else if matches!(order, Order::LeSpp) {
-        w.le_spp(bits as u32, v as u64, F)?;
+        w.le_spp_wide(bits as u32, v, F)?;
     } else {
         let mut b = [0u8; 16];
         w.ordered(bits as u32, lsb, byte_order(order, &mut b), v)?;
@@ -1010,6 +1011,7 @@ fn spec(e: &crate::model::StringEnc) -> StringSpec<'_> {
         max_bits: e.max_bits as usize,
         terminator: e.terminator.as_deref(),
         size_tag_bits: e.size_tag_bits.unwrap_or(0) as u32,
+        tag_little: e.tag_little,
         charset,
     }
 }
@@ -1556,6 +1558,7 @@ fn read_plain(
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc: int_enc(vt),
                 bcd: bcd(&e.encoding),
                 signed: vt.signed(),
@@ -1665,6 +1668,24 @@ fn read_plain(
                     Val::Bool(false)
                 } else {
                     return Err(PacketError::OutOfRange { field: F });
+                };
+                return Ok(());
+            }
+            if matches!(vt.kind.as_str(), "int" | "float") {
+                // A number held as text (number-text:xsd).
+                pk::read_string_into(
+                    r,
+                    &sp,
+                    &mut bufs.wire,
+                    &mut bufs.text,
+                    F,
+                )?;
+                let text = bufs.text.as_bytes();
+                *dst = if vt.kind == "float" {
+                    Val::Float(pk::float_from_text(text, F)?)
+                } else {
+                    let bits = vt.width_bits() as u32;
+                    Val::Int(pk::int_from_text(text, bits, vt.signed(), F)?)
                 };
                 return Ok(());
             }
@@ -4867,6 +4888,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc,
                 bcd: bcd(&e.encoding),
                 signed: enc != IntEncoding::Unsigned,
@@ -4958,7 +4980,11 @@ pub fn raw_type(vt: &VType) -> VType {
     let mut r = vt.clone();
     r.calibrator = None;
     r.valid.clear();
-    r.eng = None;
+    // A number held as text keeps its own size, which its text has none
+    // of.
+    if !matches!(r.enc, Encoding::String(_)) {
+        r.eng = None;
+    }
     match &mut r.enc {
         Encoding::Int(_) => r.kind = "int".into(),
         Encoding::Float(_) => r.kind = "float".into(),
@@ -5208,6 +5234,7 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
             bits: e.bits as u32,
             lsb: e.lsb,
             order: byte_order(&e.order, &mut ob),
+            spp: e.order == Order::LeSpp,
             enc: int_enc(vt),
             bcd: bcd(&e.encoding),
             signed: int_enc(vt) != IntEncoding::Unsigned,
@@ -5325,6 +5352,7 @@ fn write_plain(
                 bits: e.bits as u32,
                 lsb: e.lsb,
                 order: byte_order(&e.order, &mut ob),
+                spp: e.order == Order::LeSpp,
                 enc: int_enc(vt),
                 bcd: bcd(&e.encoding),
                 signed: vt.signed(),
@@ -5403,6 +5431,23 @@ fn write_plain(
                 }
                 None => pk::write_binary_bits(w, data, e.bits as usize, F),
             }
+        }
+        (Encoding::String(e), Val::Int(_) | Val::Float(_)) => {
+            // A number held as text (number-text:xsd).
+            let sp = match &e.dyn_ {
+                Some(d) => spec(e).sized(size_of(d, vals, inner)?),
+                None => spec(e),
+            };
+            let mut b = [0u8; pk::NUMBER_TEXT_MAX];
+            let text = match v {
+                Val::Int(x) => {
+                    let bits = vt.width_bits() as u32;
+                    pk::int_to_text(*x, bits, vt.signed(), F, &mut b)?
+                }
+                Val::Float(x) => pk::float_to_text(*x, &mut b),
+                _ => unreachable!("a number"),
+            };
+            pk::write_string(w, &sp, text, F)
         }
         (Encoding::String(e), Val::Bool(_) | Val::Str(_)) => {
             let sp = match &e.dyn_ {

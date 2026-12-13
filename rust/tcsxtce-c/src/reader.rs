@@ -596,6 +596,33 @@ pub fn xtce_pk_read_le_spp<'a>(
     r.get(f, out, |b| b.le_spp(bits, FIELD))
 }
 
+/// Reads a little-endian field of up to 128 bits as space_packet_parser
+/// reads one, as `xtce_pk_read_le_spp` does one of up to 64.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The field's size in bits, 1 to 128.
+/// * `f`    - The field, for the error.
+/// * `out`  - Filled in with the value; left alone on an error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or
+/// `XTCE_PK_BAD_SIZE` for more than 128 bits.
+#[ffi_export]
+pub fn xtce_pk_read_le_spp_wide<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: u32,
+    f: Name,
+    out: &mut crate::int128::xtce_u128,
+) -> c_int {
+    r.run(f, |b| {
+        *out = b.le_spp_wide(bits, FIELD)?.into();
+        Ok(())
+    })
+}
+
 /// Gives the end of the packet in bits: the end of the last byte read.
 ///
 /// # Arguments

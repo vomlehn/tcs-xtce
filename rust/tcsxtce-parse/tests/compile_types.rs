@@ -436,7 +436,7 @@ fn reports_root_causes() {
         "",
     );
     let msg = unsupported(&text);
-    let why = "calibrator on an enumerated type";
+    let why = "calibrator on an enumeration type";
     assert_eq!(msg.matches(why).count(), 1, "{msg}");
     assert!(!msg.contains("/Sat/D0"), "{msg}");
     assert!(

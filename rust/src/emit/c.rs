@@ -1995,6 +1995,7 @@ impl<'m> CEmitter<'m> {
                 s.term.map_or(0, <[u8]>::len).to_string(),
                 s.tag.to_string(),
                 charset(&e.charset).to_string(),
+                tf(s.tag_little).to_string(),
             ];
             self.line(
                 &format!(
@@ -2777,6 +2778,11 @@ impl<'m> CEmitter<'m> {
                 ),
                 depth,
             ),
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                self.read_number_text(vt, dst, f, depth, r);
+            }
             Encoding::String(_) if vt.kind == "bool" => {
                 // One of two strings.
                 let cap = str_cap(vt);
@@ -2833,6 +2839,65 @@ impl<'m> CEmitter<'m> {
                 self.line("}", depth);
             }
         }
+    }
+
+    /// Writes the statements reading a number held as text
+    /// (`--resolve-open number-text:xsd`): the string, then its number.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer or float type, whose encoding is a string.
+    /// * `dst`   - What receives the value.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size.
+    fn read_number_text(
+        &mut self,
+        vt: &VType,
+        dst: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        let cap = str_cap(vt);
+        self.line("{", depth);
+        let d = depth + 1;
+        self.line(&format!("char s[{}];", cap + 1), d);
+        self.line("size_t n;", d);
+        let spec = self.string_spec(vt, "r->err", f, r, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_read_string(r, {spec}, {f}, s, {cap}, \
+                 &n));"
+            ),
+            d,
+        );
+        if vt.kind == "float" {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_float_from_text(s, n, {f}, r->err, \
+                     &{dst}));"
+                ),
+                d,
+            );
+        } else {
+            let (t, u) = if vt.signed() {
+                ("int64_t", "")
+            } else {
+                ("uint64_t", "u")
+            };
+            self.line(&format!("{t} v;"), d);
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_{u}int_from_text(s, n, {}, {f}, \
+                     r->err, &v));",
+                    vt.width_bits()
+                ),
+                d,
+            );
+            self.line(&format!("{dst} = ({})v;", self.cx.ctype(vt)), d);
+        }
+        self.line("}", depth);
     }
 
     /// Writes the statements reading an aggregate's members.
@@ -2968,14 +3033,13 @@ impl<'m> CEmitter<'m> {
         depth: usize,
     ) {
         self.line("xtce_u128 raw;", depth);
-        let args = self.order_args(e, depth);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_read_wide(r, {}, {args}, {f}, &raw));",
-                e.bits
-            ),
-            depth,
-        );
+        let call = if e.order == Order::LeSpp {
+            format!("xtce_pk_read_le_spp_wide(r, {}, {f}, &raw)", e.bits)
+        } else {
+            let args = self.order_args(e, depth);
+            format!("xtce_pk_read_wide(r, {}, {args}, {f}, &raw)", e.bits)
+        };
+        self.line(&format!("XTCE_PK_TRY({call});"), depth);
         if e.bcd() {
             self.wide_bcd(e, f, "r", "decode", depth);
         }
@@ -3035,8 +3099,9 @@ impl<'m> CEmitter<'m> {
     ///
     /// * `vt`    - The type, whose encoding is an IntEnc.
     /// * `x`     - The value to write.
+    /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation of the statements.
-    fn write_wide_flag(&mut self, vt: &VType, x: &str, depth: usize) {
+    fn write_wide_flag(&mut self, vt: &VType, x: &str, f: &str, depth: usize) {
         let e = int_encoding(vt);
         let d = depth + 1;
         self.line("{", depth);
@@ -3044,7 +3109,7 @@ impl<'m> CEmitter<'m> {
             &format!("xtce_u128 raw = xtce_u128_from_u64(({x}) ? 1u : 0u);"),
             d,
         );
-        self.write_wide_raw(e, d);
+        self.write_wide_raw(e, f, d);
         self.line("}", depth);
     }
 
@@ -3125,7 +3190,7 @@ impl<'m> CEmitter<'m> {
         if e.bcd() {
             self.wide_bcd(e, f, "w", "encode", d);
         }
-        self.write_wide_raw(e, d);
+        self.write_wide_raw(e, f, d);
         self.line("}", depth);
     }
 
@@ -3174,7 +3239,59 @@ impl<'m> CEmitter<'m> {
         if e.bcd() {
             self.wide_bcd(e, f, "w", "encode", d);
         }
-        self.write_wide_raw(e, d);
+        self.write_wide_raw(e, f, d);
+        self.line("}", depth);
+    }
+
+    /// Writes the statements writing a number as text
+    /// (`--resolve-open number-text:xsd`): its text, then the string.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The integer or float type, whose encoding is a string.
+    /// * `x`     - The value to write.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    /// * `r`     - Gives the expression for a value that gives a size.
+    fn write_number_text(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        depth: usize,
+        r: CRef<'_>,
+    ) {
+        self.line("{", depth);
+        let d = depth + 1;
+        self.line("char t[XTCE_PK_NUMBER_TEXT_MAX];", d);
+        if vt.kind == "float" {
+            self.line(
+                &format!("size_t n = xtce_pk_float_to_text({x}, t, sizeof t);"),
+                d,
+            );
+        } else {
+            let (t, u) = if vt.signed() {
+                ("int64_t", "")
+            } else {
+                ("uint64_t", "u")
+            };
+            self.line("size_t n;", d);
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_{u}int_to_text(({t})({x}), {}, {f}, \
+                     w->err, t, sizeof t, &n));",
+                    vt.width_bits()
+                ),
+                d,
+            );
+        }
+        let spec = self.string_spec(vt, "w->err", f, r, d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_write_string(w, {spec}, t, n, {f}));"
+            ),
+            d,
+        );
         self.line("}", depth);
     }
 
@@ -3184,20 +3301,21 @@ impl<'m> CEmitter<'m> {
     /// # Arguments
     ///
     /// * `e`     - The integer encoding.
+    /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     fn write_wide_raw(
         &mut self,
         e: &tcsxtce_parse::model::IntEnc,
+        f: &str,
         depth: usize,
     ) {
-        let args = self.order_args(e, depth);
-        self.line(
-            &format!(
-                "XTCE_PK_TRY(xtce_pk_write_wide(w, {}, {args}, raw));",
-                e.bits
-            ),
-            depth,
-        );
+        let call = if e.order == Order::LeSpp {
+            format!("xtce_pk_write_le_spp_wide(w, {}, raw, {f})", e.bits)
+        } else {
+            let args = self.order_args(e, depth);
+            format!("xtce_pk_write_wide(w, {}, {args}, raw)", e.bits)
+        };
+        self.line(&format!("XTCE_PK_TRY({call});"), depth);
     }
 
     /// Gives the bit order, byte order and order list arguments of the
@@ -3569,7 +3687,7 @@ impl<'m> CEmitter<'m> {
                 self.write_wide(vt, x, f, depth)
             }
             Encoding::Int(e) if int_width(vt, e) == IntWidth::WideFlag => {
-                self.write_wide_flag(vt, x, depth)
+                self.write_wide_flag(vt, x, f, depth)
             }
             Encoding::Int(e) if int_width(vt, e) == IntWidth::WideRaw => {
                 self.write_wide_f64(vt, x, f, depth, r)
@@ -3727,6 +3845,11 @@ impl<'m> CEmitter<'m> {
                     ),
                     depth,
                 );
+            }
+            Encoding::String(_)
+                if matches!(vt.kind.as_str(), "int" | "float") =>
+            {
+                self.write_number_text(vt, x, f, depth, r);
             }
             Encoding::String(_) if vt.kind == "bool" => {
                 let (one, zero) = (&vt.one_string, &vt.zero_string);
@@ -5152,8 +5275,18 @@ impl<'m> CEmitter<'m> {
                     self.tables.push(t);
                 }
             }
+            // And its string spec, for a number held as text.
+            let keep_strings = self.strings.len();
+            let (a, b) = (addr::<VType>(l.vt()), addr::<VType>(vt));
+            if a != b {
+                if let Some(s) = self.strings.iter().find(|s| s.0 == a) {
+                    let name = s.1.clone();
+                    self.strings.push((b, name));
+                }
+            }
             self.write_value(vt, &format!("d{}", l.id), &f, depth, r, None);
             self.tables.truncate(keep);
+            self.strings.truncate(keep_strings);
         } else if let Source::Fixed(v) = src.source {
             let x = cx.literal(&src.vt, v);
             self.write_value(&src.vt, &x, &f, depth, r, Some(v));

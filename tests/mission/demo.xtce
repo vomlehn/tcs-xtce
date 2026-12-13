@@ -467,7 +467,7 @@
         <IntegerDataEncoding sizeInBits="16" encoding="BCD"/>
       </IntegerParameterType>
       <FloatParameterType name="Half">
-        <FloatDataEncoding sizeInBits="16"/>
+        <FloatDataEncoding sizeInBits="16" encoding="IEEE754"/>
       </FloatParameterType>
       <FloatParameterType name="Extended" sizeInBits="64">
         <FloatDataEncoding sizeInBits="80"/>
@@ -493,12 +493,6 @@
       </FloatParameterType>
       <FloatParameterType name="Ibm64" sizeInBits="64">
         <FloatDataEncoding encoding="IBM" sizeInBits="64"/>
-      </FloatParameterType>
-      <FloatParameterType name="Ibm128" sizeInBits="128">
-        <FloatDataEncoding encoding="IBM" sizeInBits="128"/>
-      </FloatParameterType>
-      <FloatParameterType name="Ti16">
-        <FloatDataEncoding encoding="TI" sizeInBits="16"/>
       </FloatParameterType>
       <FloatParameterType name="Ti32">
         <FloatDataEncoding encoding="TI" sizeInBits="32"/>
@@ -1875,8 +1869,6 @@
       <Parameter name="DecDValue" parameterTypeRef="DecD"/>
       <Parameter name="Ibm32Value" parameterTypeRef="Ibm32"/>
       <Parameter name="Ibm64Value" parameterTypeRef="Ibm64"/>
-      <Parameter name="Ibm128Value" parameterTypeRef="Ibm128"/>
-      <Parameter name="Ti16Value" parameterTypeRef="Ti16"/>
       <Parameter name="Ti32Value" parameterTypeRef="Ti32"/>
       <Parameter name="Ti40Value" parameterTypeRef="Ti40"/>
       <Parameter name="Latin1" parameterTypeRef="Latin1Name"/>
@@ -2645,8 +2637,6 @@
           <ParameterRefEntry parameterRef="DecDValue"/>
           <ParameterRefEntry parameterRef="Ibm32Value"/>
           <ParameterRefEntry parameterRef="Ibm64Value"/>
-          <ParameterRefEntry parameterRef="Ibm128Value"/>
-          <ParameterRefEntry parameterRef="Ti16Value"/>
           <ParameterRefEntry parameterRef="Ti32Value"/>
           <ParameterRefEntry parameterRef="Ti40Value"/>
           <ParameterRefEntry parameterRef="Latin1"/>

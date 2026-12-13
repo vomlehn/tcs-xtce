@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 66] = [
+pub const ISSUES: [Issue; 69] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -240,6 +240,19 @@ pub const ISSUES: [Issue; 66] = [
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"], &[]),
+    // A float size the 1.3 schema says is only valid for other formats,
+    // such as a 16-bit TI or a 128-bit IBM float (contradictory 6):
+    // refused, or taken as the Green Book, which lists every size for
+    // every format, allows.
+    issue("float-size", &["reject", "green-book"], &[]),
+    // An integer or float type held as a string (undefined 19): refused,
+    // or text in the lexical forms of xs:integer and xs:double.
+    issue("number-text", &["reject", "xsd"], &[]),
+    // A leastSignificantBitFirst value of more than a byte that isn't
+    // whole bytes (undefined 3): refused, its bits sent least significant
+    // first as one string, or groups of 8 bits from its start, each
+    // least significant bit first, ordered as byteOrder says.
+    issue("lsb-partial", &["reject", "whole-value", "groups"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

@@ -152,6 +152,188 @@ pub fn xtce_pk_to_signed(raw: u64, bits: c_uint, enc: c_int) -> i64 {
     packet::to_signed(raw, bits, read_encoding(enc))
 }
 
+/// Copies text a number was written as into a buffer, with a NUL after
+/// it.
+///
+/// # Arguments
+///
+/// * `text` - The text.
+/// * `out`  - Where it goes.
+///
+/// # Returns
+///
+/// The text's length, without the NUL. If `out` can't hold the text and
+/// its NUL, it gets an empty string, if it has room for one.
+fn copy_text(text: &str, out: &mut [u8]) -> usize {
+    let text = text.as_bytes();
+    if out.len() > text.len() {
+        out[..text.len()].copy_from_slice(text);
+        out[text.len()] = 0;
+    } else if let Some(first) = out.first_mut() {
+        *first = 0;
+    }
+    text.len()
+}
+
+/// Reads a signed integer type's value held as text, in the lexical form
+/// of `xs:integer` (`--resolve-open number-text:xsd`).
+///
+/// # Arguments
+///
+/// * `text` - The text, all of it the number.
+/// * `bits` - The type's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `out`  - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_INVALID_VALUE` if the text isn't of that form, or
+/// `XTCE_PK_OUT_OF_RANGE` if the type can't hold its value.
+#[ffi_export]
+pub fn xtce_pk_int_from_text(
+    text: c_slice::Ref<'_, u8>,
+    bits: c_uint,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut i64,
+) -> c_int {
+    let got = packet::int_from_text(text.as_slice(), bits, true, FIELD);
+    give(err, got.map(|v| v as i64), f, out)
+}
+
+/// Reads an unsigned integer type's value held as text, as
+/// `xtce_pk_int_from_text` reads a signed one's.
+///
+/// # Arguments
+///
+/// * `text` - The text, all of it the number.
+/// * `bits` - The type's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `out`  - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_INVALID_VALUE` if the text isn't of that form, or
+/// `XTCE_PK_OUT_OF_RANGE` if the type can't hold its value.
+#[ffi_export]
+pub fn xtce_pk_uint_from_text(
+    text: c_slice::Ref<'_, u8>,
+    bits: c_uint,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut u64,
+) -> c_int {
+    let got = packet::int_from_text(text.as_slice(), bits, false, FIELD);
+    give(err, got.map(|v| v as u64), f, out)
+}
+
+/// Reads a float type's value held as text, in the lexical form of
+/// `xs:double` (`--resolve-open number-text:xsd`).
+///
+/// # Arguments
+///
+/// * `text` - The text, all of it the number.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `out`  - Filled in with the value.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_INVALID_VALUE` if the text isn't of that form, or
+/// `XTCE_PK_OUT_OF_RANGE` if it is a finite number too large for a
+/// double.
+#[ffi_export]
+pub fn xtce_pk_float_from_text(
+    text: c_slice::Ref<'_, u8>,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut f64,
+) -> c_int {
+    give(err, packet::float_from_text(text.as_slice(), FIELD), f, out)
+}
+
+/// Writes a signed integer type's value as text, in the canonical form of
+/// `xs:integer`, with a NUL after it.
+///
+/// # Arguments
+///
+/// * `v`    - The value.
+/// * `bits` - The type's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `buf`  - Where the text goes; `XTCE_PK_NUMBER_TEXT_MAX` bytes always
+///            hold it.
+/// * `len`  - Filled in with the text's length, without the NUL.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_OUT_OF_RANGE` if the type can't hold `v`.
+#[ffi_export]
+pub fn xtce_pk_int_to_text(
+    v: i64,
+    bits: c_uint,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    mut buf: c_slice::Mut<'_, u8>,
+    len: &mut usize,
+) -> c_int {
+    let mut room = [0u8; packet::NUMBER_TEXT_MAX];
+    let got = packet::int_to_text(v.into(), bits, true, FIELD, &mut room)
+        .map(|t| copy_text(t, &mut buf));
+    give(err, got, f, len)
+}
+
+/// Writes an unsigned integer type's value as text, as
+/// `xtce_pk_int_to_text` writes a signed one's.
+///
+/// # Arguments
+///
+/// * `v`    - The value.
+/// * `bits` - The type's size in bits, 1 to 64.
+/// * `f`    - The field, for the error.
+/// * `err`  - The error to fill in, or NULL.
+/// * `buf`  - Where the text goes; `XTCE_PK_NUMBER_TEXT_MAX` bytes always
+///            hold it.
+/// * `len`  - Filled in with the text's length, without the NUL.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_OUT_OF_RANGE` if the type can't hold `v`.
+#[ffi_export]
+pub fn xtce_pk_uint_to_text(
+    v: u64,
+    bits: c_uint,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    mut buf: c_slice::Mut<'_, u8>,
+    len: &mut usize,
+) -> c_int {
+    let mut room = [0u8; packet::NUMBER_TEXT_MAX];
+    let got = packet::int_to_text(v.into(), bits, false, FIELD, &mut room)
+        .map(|t| copy_text(t, &mut buf));
+    give(err, got, f, len)
+}
+
+/// Writes a float type's value as text, in the canonical form of
+/// `xs:double`, with a NUL after it.
+///
+/// # Arguments
+///
+/// * `x`   - The value.
+/// * `buf` - Where the text goes; `XTCE_PK_NUMBER_TEXT_MAX` bytes always
+///           hold it.
+///
+/// # Returns
+///
+/// The text's length, without the NUL.
+#[ffi_export]
+pub fn xtce_pk_float_to_text(x: f64, mut buf: c_slice::Mut<'_, u8>) -> usize {
+    let mut room = [0u8; packet::NUMBER_TEXT_MAX];
+    copy_text(packet::float_to_text(x, &mut room), &mut buf)
+}
+
 /// Makes the raw field of an unsigned value.
 ///
 /// # Arguments

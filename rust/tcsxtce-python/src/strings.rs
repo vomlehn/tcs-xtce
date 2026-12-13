@@ -41,6 +41,9 @@ struct Spec {
     term: Option<PyBackedBytes>,
     /// The size tag's bits, 0 for none.
     tag: u32,
+    /// Whether a size tag that isn't whole bytes, least significant bit
+    /// first, has its 8-bit groups combined least significant first.
+    tag_little: bool,
     /// The encoding.
     charset: pk::Charset,
 }
@@ -51,7 +54,10 @@ impl Spec {
     /// # Arguments
     ///
     /// * `spec` - `(fixed_bits, max_bits, terminator, size_tag_bits,
-    ///            charset)`.
+    ///            charset)`, or that and whether a size tag that isn't
+    ///            whole bytes, least significant bit first, has its 8-bit
+    ///            groups combined least significant first, which is
+    ///            otherwise false.
     ///
     /// # Returns
     ///
@@ -61,13 +67,16 @@ impl Spec {
     ///
     /// `TypeError` or `ValueError` for a malformed tuple.
     fn from_py(spec: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let (fixed, max_bits, term, tag, cs): (
-            Option<usize>,
-            usize,
-            Bound<'_, PyAny>,
-            u32,
-            String,
-        ) = spec.extract()?;
+        type Six<'py> =
+            (Option<usize>, usize, Bound<'py, PyAny>, u32, String, bool);
+        let (fixed, max_bits, term, tag, cs, tag_little): Six<'_> =
+            match spec.extract() {
+                Ok(six) => six,
+                Err(_) => {
+                    let (a, b, c, d, e) = spec.extract()?;
+                    (a, b, c, d, e, false)
+                }
+            };
         Ok(Self {
             fixed,
             max_bits,
@@ -77,6 +86,7 @@ impl Spec {
                 Some(bytes_of(&term)?)
             },
             tag,
+            tag_little,
             charset: charset(&cs)?,
         })
     }
@@ -92,6 +102,7 @@ impl Spec {
             max_bits: self.max_bits,
             terminator: self.term.as_deref(),
             size_tag_bits: self.tag,
+            tag_little: self.tag_little,
             charset: self.charset,
         }
     }
@@ -218,7 +229,8 @@ fn sized<'py>(
         s.fixed_bits.into_pyobject(spec.py())?.into_any(),
         s.max_bits.into_pyobject(spec.py())?.into_any(),
     ];
-    for i in 2..5 {
+    // The terminator, size tag and charset, and any sixth element.
+    for i in 2..spec.len()?.min(6) {
         items.push(spec.get_item(i)?);
     }
     PyTuple::new(spec.py(), items)

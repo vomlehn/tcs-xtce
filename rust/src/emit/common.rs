@@ -708,6 +708,9 @@ pub struct StringSpec<'a> {
     pub term: Option<&'a [u8]>,
     /// The bits of the size tag before the content, 0 for none.
     pub tag: i64,
+    /// Whether a size tag that isn't whole bytes, least significant bit
+    /// first, has its 8-bit groups combined least significant first.
+    pub tag_little: bool,
 }
 
 /// Gives the parts of a string type's encoding that the runtimes' string
@@ -731,6 +734,7 @@ pub fn string_spec(vt: &VType) -> StringSpec<'_> {
             max: e.max_bits,
             term: e.terminator.as_deref(),
             tag: e.size_tag_bits.unwrap_or(0),
+            tag_little: e.tag_little,
         },
         _ => panic!("string_spec of a type that is not encoded as a string"),
     }

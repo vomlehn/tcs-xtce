@@ -1813,3 +1813,130 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("03616231"))))
         assert_compiles(&code, &["c", "c++"]);
     }
 }
+
+#[test]
+fn lsb_partial_whole_value() {
+    // A 12-bit integer and a string with a 12-bit size tag, both least
+    // significant bit first, most significant byte first. As one string of
+    // bits, 0x123 is 1100 0100 1000 and the tag 1 is 1000 0000 0000; "A",
+    // 0100 0001, is sent reversed, 1000 0010.
+    let doc = container(
+        r#"<IntegerParameterType name="L" signed="false">
+            <IntegerDataEncoding sizeInBits="12"
+            bitOrder="leastSignificantBitFirst"/></IntegerParameterType>
+            <StringParameterType name="S"><StringDataEncoding
+            bitOrder="leastSignificantBitFirst"><Variable maxSizeInBits="32">
+            <LeadingSize sizeInBitsOfSizeTag="12"/></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="L"/>
+            <Parameter name="B" parameterTypeRef="S"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    );
+    let flags = "lsb-partial:whole-value";
+    let hex = "c4880082";
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{hex}"))
+print(vals(p))
+print(p.to_bytes().hex())
+"#
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[291, 'A']", hex]);
+    }
+    let m = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/B".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex(hex), &names, debug);
+    assert_eq!(got, Ok(vec!["Int(291)".into(), r#"Str("A")"#.into()]));
+}
+
+/// A container P of A, a 16-bit integer held as text after an 8-bit size
+/// tag, which gives the size in bits of the binary data D after it; and
+/// C, a float held as text, ended by a zero byte, present when A is more
+/// than 3.
+///
+/// # Arguments
+///
+/// * `cal` - The Comparison's useCalibratedValue.
+///
+/// # Returns
+///
+/// The document.
+fn text_sized_doc(cal: &str) -> String {
+    container(
+        r#"<IntegerParameterType name="I" sizeInBits="16" signed="true">
+            <StringDataEncoding><Variable maxSizeInBits="64"><LeadingSize
+            sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+            </IntegerParameterType>
+            <FloatParameterType name="F"><StringDataEncoding><Variable
+            maxSizeInBits="128"><TerminationChar>00</TerminationChar>
+            </Variable></StringDataEncoding></FloatParameterType>
+            <BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
+            <DynamicValue><ParameterInstanceRef parameterRef="A"/>
+            </DynamicValue></SizeInBits></BinaryDataEncoding>
+            </BinaryParameterType>"#,
+        r#"<Parameter name="A" parameterTypeRef="I"/>
+            <Parameter name="C" parameterTypeRef="F"/>
+            <Parameter name="D" parameterTypeRef="B"/>"#,
+        &format!(
+            r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="C"><IncludeCondition>
+            <Comparison parameterRef="A" value="3" comparisonOperator="&gt;"
+            useCalibratedValue="{cal}"/></IncludeCondition>
+            </ParameterRefEntry>
+            <ParameterRefEntry parameterRef="D"/>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_number_held_as_text_gives_a_size_and_a_condition() {
+    // A, 40 as text, gives D 5 bytes, and makes C present; C, 6.25, is
+    // written back in canonical form.
+    let doc = text_sized_doc("true");
+    let flags = "number-text:xsd";
+    let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
+    let back = "023430362e32354530000001020304";
+    let script = format!(
+        "p = sat.P.decode(bytes.fromhex(\"{}\"))\nprint(vals(p))\n\
+         print(p.to_bytes().hex())\n",
+        hex(data)
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[6.25, b'\\x00\\x01\\x02\\x03\\x04']", back]);
+    }
+    let m = generated(&doc, flags);
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("pk::int_from_text("), "{rs}");
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/C".to_string()];
+    let got = unpacked(&rm, "/Sat/P", data, &names, debug);
+    assert_eq!(got, Ok(vec!["Int(40)".into(), "Float(6.25)".into()]));
+}
+
+#[test]
+fn the_raw_value_of_a_number_held_as_text_is_refused() {
+    // Nothing says whether it is the text or the number (undefined 19).
+    let got = refused(&text_sized_doc("false"), "number-text:xsd");
+    assert!(got.contains("a number held as text"), "{got}");
+    assert!(got.contains("(undefined 19)"), "{got}");
+}
+
+/// Writes bytes as hexadecimal.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// Two lowercase digits for each byte.
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}

@@ -1827,6 +1827,8 @@ fn assigned(path: PathBuf) -> Mission {
         "included-assignment:fixed,overlap:runtime-error,negative-size:yamcs",
         "size-range:characters,restriction-pattern:whole",
         "signed-one-bit:arithmetic,bcd-size:nibbles,wide-calibration:double",
+        "float-size:green-book,number-text:xsd,lsb-partial:groups",
+        "little-endian:spp",
     ])
     .unwrap();
     Mission::read_from_with([File::open(path).unwrap()], &r).unwrap()

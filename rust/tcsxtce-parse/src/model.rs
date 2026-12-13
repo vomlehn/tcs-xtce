@@ -534,6 +534,11 @@ pub struct StringEnc {
     pub charset: String,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
+    /// Whether a size tag of more than a byte that isn't whole bytes,
+    /// least significant bit first, has its 8-bit groups combined least
+    /// significant first, as `--resolve-open lsb-partial:whole-value`
+    /// reads it, rather than most significant first.
+    pub tag_little: bool,
 }
 value_record!(
     StringEnc,
@@ -545,7 +550,8 @@ value_record!(
         size_tag_bits,
         dyn_ as "dyn",
         charset,
-        lsb
+        lsb,
+        tag_little
     ]
 );
 
@@ -1527,14 +1533,24 @@ impl VType {
     ///
     /// 8, 16, 32, 64 or 128, or the whole bytes of a wider value.
     pub fn width(&self) -> i64 {
-        let bits = match self.eng {
-            Some((b, _)) => b,
-            None => self.enc.bits(),
-        };
+        let bits = self.width_bits();
         [8, 16, 32, 64, 128]
             .into_iter()
             .find(|w| bits <= *w)
             .unwrap_or((bits + 7) / 8 * 8)
+    }
+
+    /// Gives the size in bits of an integer's own values: a calibrated
+    /// integer's or one held as text's own size, or else its encoding's.
+    ///
+    /// # Returns
+    ///
+    /// The bits.
+    pub fn width_bits(&self) -> i64 {
+        match self.eng {
+            Some((b, _)) => b,
+            None => self.enc.bits(),
+        }
     }
 
     /// Says whether the value is held as an integer of more than 64 bits.

@@ -748,6 +748,103 @@ fn float_format(fmt: &str) -> PyResult<pk::FloatFormat> {
     })
 }
 
+/// Reads an integer type's value held as text, in the lexical form of
+/// `xs:integer` (`--resolve-open number-text:xsd`).
+///
+/// # Arguments
+///
+/// * `text`   - The text, all of it the number.
+/// * `bits`   - The type's size in bits, 1 to 64.
+/// * `signed` - Whether the type is signed.
+/// * `field`  - The field's name, for errors.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidValue` if the text isn't of that form, and
+/// `OutOfRange` if the type can't hold its value.
+#[pyfunction]
+fn int_from_text(
+    text: &str,
+    bits: u32,
+    signed: bool,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<i128> {
+    pk::int_from_text(text.as_bytes(), bits, signed, F).or_raise(field)
+}
+
+/// Reads a float type's value held as text, in the lexical form of
+/// `xs:double` (`--resolve-open number-text:xsd`).
+///
+/// # Arguments
+///
+/// * `text`  - The text, all of it the number.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// `PacketError` `InvalidValue` if the text isn't of that form, and
+/// `OutOfRange` if it is a finite number too large for a double.
+#[pyfunction]
+fn float_from_text(text: &str, field: &Bound<'_, PyAny>) -> PyResult<f64> {
+    pk::float_from_text(text.as_bytes(), F).or_raise(field)
+}
+
+/// Writes an integer type's value as text, in the canonical form of
+/// `xs:integer`.
+///
+/// # Arguments
+///
+/// * `v`      - The value.
+/// * `bits`   - The type's size in bits, 1 to 64.
+/// * `signed` - Whether the type is signed.
+/// * `field`  - The field's name, for errors.
+///
+/// # Returns
+///
+/// The text.
+///
+/// # Errors
+///
+/// `PacketError` `OutOfRange` if the type can't hold the value.
+#[pyfunction]
+fn int_to_text(
+    v: &Bound<'_, PyAny>,
+    bits: u32,
+    signed: bool,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let Ok(v) = v.extract::<i128>() else {
+        return Err(raise("OutOfRange", field));
+    };
+    let mut buf = [0u8; pk::NUMBER_TEXT_MAX];
+    let text = pk::int_to_text(v, bits, signed, F, &mut buf).or_raise(field)?;
+    Ok(text.to_string())
+}
+
+/// Writes a float type's value as text, in the canonical form of
+/// `xs:double`.
+///
+/// # Arguments
+///
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// The text.
+#[pyfunction]
+fn float_to_text(x: f64) -> String {
+    let mut buf = [0u8; pk::NUMBER_TEXT_MAX];
+    pk::float_to_text(x, &mut buf).to_string()
+}
+
 /// Decodes a float field.
 ///
 /// # Arguments
@@ -853,5 +950,9 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(float_to_raw, m)?)?;
     m.add_function(wrap_pyfunction!(float_decode, m)?)?;
     m.add_function(wrap_pyfunction!(float_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(int_from_text, m)?)?;
+    m.add_function(wrap_pyfunction!(float_from_text, m)?)?;
+    m.add_function(wrap_pyfunction!(int_to_text, m)?)?;
+    m.add_function(wrap_pyfunction!(float_to_text, m)?)?;
     Ok(())
 }

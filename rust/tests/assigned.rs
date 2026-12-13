@@ -348,3 +348,81 @@ fn a_calibrated_integer_of_128_bits_is_calibrated_in_doubles() {
         Err(PacketError::OutOfRange { .. })
     ));
 }
+
+#[test]
+fn floats_of_sizes_the_green_book_lists() {
+    // float-size:green-book: a 128-bit IBM float, its low half's
+    // characteristic 14 below its high half's, and a 16-bit TI one.
+    let p = SetFloats { ibm: 1.0, ti: 1.5 };
+    let want = [
+        0x41, 0x10, 0, 0, 0, 0, 0, 0, 0x33, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x00,
+    ];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetFloats::decode(&want).unwrap(), p);
+}
+
+#[test]
+fn numbers_held_as_text() {
+    // number-text:xsd: an 8-bit size tag, then "-12"; then "1.5E0" and its
+    // terminator.
+    let p = SetText {
+        count: -12,
+        gain: 1.5,
+    };
+    let want = b"\x03-12"
+        .iter()
+        .chain(b"1.5E0\0")
+        .copied()
+        .collect::<Vec<u8>>();
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetText::decode(&want).unwrap(), p);
+    // Leading zeros, a sign and an exponent read; the canonical form is
+    // written back.
+    let q = SetText::decode(b"\x04+007\x31e3\0").unwrap();
+    assert_eq!((q.count, q.gain), (7, 1000.0));
+    for (bad, kind) in [
+        (&b"\x031.0\x31\0"[..], "InvalidValue"),
+        (b"\x03 12\x31\0", "InvalidValue"),
+        (b"\x0540000\x31\0", "OutOfRange"),
+        (b"\x0212inf\0", "InvalidValue"),
+        (b"\x02121E400\0", "OutOfRange"),
+    ] {
+        let got = SetText::decode(bad).unwrap_err();
+        assert_eq!(got.kind(), kind, "{bad:?}");
+    }
+}
+
+#[test]
+fn least_significant_bit_first_groups() {
+    // lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
+    // least significant bit first; so is the string's 12-bit size tag, 2,
+    // before "AB", each byte least significant bit first.
+    let p = SetLsb {
+        level: 0x123,
+        pad: 0,
+        name_: "AB".into(),
+        pad2: 0,
+    };
+    let want = [0x48, 0xc0, 0x00, 0x48, 0x24, 0x20];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetLsb::decode(&want).unwrap(), p);
+}
+
+#[test]
+fn little_endian_as_space_packet_parser_reads_it() {
+    // little-endian:spp: the 70 bits read big endian are
+    // 0x01020304050607083f, whose 9 bytes reversed are the value.
+    let p = SetSpp {
+        wide: 0x003f_0807_0605_0403_0201,
+        spare: 0,
+    };
+    let want = [0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc];
+    assert_eq!(p.to_bytes().unwrap(), want);
+    assert_eq!(SetSpp::decode(&want).unwrap(), p);
+    // A value whose reversed bytes need more than 70 bits isn't one.
+    let p = SetSpp {
+        wide: 0x40,
+        spare: 0,
+    };
+    assert!(matches!(p.to_bytes(), Err(PacketError::OutOfRange { .. })));
+}

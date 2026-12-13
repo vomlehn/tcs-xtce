@@ -398,6 +398,115 @@ static void wide_calibration(void) {
 	      == XTCE_PK_OUT_OF_RANGE);
 }
 
+/** Checks a 128-bit IBM float and a 16-bit TI one under
+ * float-size:green-book: IBM's low half has a characteristic 14 below its
+ * high half's, and TI's 1.5 is exponent 0, mantissa 0x400. */
+static void float_sizes(void) {
+	uint8_t buf[asg_SetFloats_MAX_BYTES];
+	const uint8_t want[] = {0x41, 0x10, 0, 0, 0, 0, 0, 0,
+		0x33, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x00};
+	asg_SetFloats c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.ibm = 1.0;
+	c.ti = 1.5;
+	CHECK(asg_SetFloats_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetFloats_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.ibm == 1.0 && back.ti == 1.5);
+}
+
+/** Decodes SetText and gives the error code.
+ *
+ * @param data  The packet.
+ * @param n     Its size in bytes.
+ * @return      What decoding returns. */
+static int text_decode(const char* data, size_t n) {
+	asg_SetText back;
+	xtce_pk_error err;
+	return asg_SetText_decode(&back, (const uint8_t*)data, n, &err);
+}
+
+/** Checks numbers held as text under number-text:xsd: an integer in
+ * xs:integer's form after an 8-bit size tag, and a float in xs:double's
+ * form ended by a zero byte, each written in canonical form. */
+static void number_text(void) {
+	uint8_t buf[asg_SetText_MAX_BYTES];
+	static const char want[] = "\x03-12" "1.5E0";
+	static const char sign[] = "\x04+007" "1e3";
+	asg_SetText c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.count = -12;
+	c.gain = 1.5;
+	CHECK(asg_SetText_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetText_decode(&back, (const uint8_t*)want, sizeof want,
+		&err) == XTCE_PK_OK);
+	CHECK(back.count == -12 && back.gain == 1.5);
+	CHECK(asg_SetText_decode(&back, (const uint8_t*)sign, sizeof sign,
+		&err) == XTCE_PK_OK);
+	CHECK(back.count == 7 && back.gain == 1000.0);
+	c.gain = 100.0;
+	CHECK(asg_SetText_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == 10 && memcmp(buf + 4, "1.0E2", 6) == 0);
+	CHECK(text_decode("\x03" "1.01", 6) == XTCE_PK_INVALID_VALUE);
+	CHECK(text_decode("\x03 121", 6) == XTCE_PK_INVALID_VALUE);
+	CHECK(text_decode("\x05" "400001", 8) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(text_decode("\x02" "12inf", 7) == XTCE_PK_INVALID_VALUE);
+	CHECK(text_decode("\x02" "121E400", 9) == XTCE_PK_OUT_OF_RANGE);
+}
+
+/** Checks a 12-bit integer and a 12-bit size tag under lsb-partial:groups:
+ * 0x123 is the group 0x12 then the group 3, each least significant bit
+ * first, and the tag 2 is the group 0 then the group 2; "AB" follows, each
+ * byte least significant bit first. */
+static void lsb_groups(void) {
+	uint8_t buf[asg_SetLsb_MAX_BYTES];
+	const uint8_t want[] = {0x48, 0xc0, 0x00, 0x48, 0x24, 0x20};
+	asg_SetLsb c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SetLsb_init(&c);
+	c.level = 0x123;
+	c.name_.len = 2;
+	memcpy(c.name_.data, "AB", 3);
+	CHECK(asg_SetLsb_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetLsb_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.level == 0x123 && back.name_.len == 2
+	      && memcmp(back.name_.data, "AB", 2) == 0);
+}
+
+/** Checks a 70-bit little-endian integer under little-endian:spp: read big
+ * endian, its bits are 0x01020304050607083f, whose 9 bytes reversed are
+ * the value. */
+static void spp_wide(void) {
+	uint8_t buf[asg_SetSpp_MAX_BYTES];
+	const uint8_t want[] = {0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20,
+		0xfc};
+	asg_SetSpp c, back;
+	size_t len = 0;
+	xtce_pk_error err;
+	c.wide = XTCE_U128_LIT(0x3f, 0x0807060504030201);
+	c.spare = 0;
+	CHECK(asg_SetSpp_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SetSpp_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(xtce_u128_cmp(back.wide, c.wide) == 0);
+	c.wide = XTCE_U128_LIT(0, 0x40);
+	CHECK(asg_SetSpp_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OUT_OF_RANGE);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -413,6 +522,10 @@ int main(void) {
 	one_bit();
 	bcd_nibbles();
 	wide_calibration();
+	float_sizes();
+	number_text();
+	lsb_groups();
+	spp_wide();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

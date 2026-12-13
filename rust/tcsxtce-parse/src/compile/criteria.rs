@@ -963,6 +963,16 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
         Encoding::Int(_) | Encoding::Float(_) => Ok(RawForm::Kept(Arc::new(
             vt.raw_type().expect("an integer or float encoding"),
         ))),
+        // XTCE doesn't say whether the raw value of a number held as text
+        // (number-text:xsd) is its text or its number (undefined 19).
+        Encoding::String(_) if matches!(kind, "int" | "float") => {
+            unsupported(format!(
+                "{where_}: the raw value of {pkey}, a number held as text, \
+                 which XTCE doesn't say is the text or the number it reads \
+                 as (undefined 19); use its calibrated value, which is the \
+                 number"
+            ))
+        }
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
         Encoding::String(_) | Encoding::Binary(_) => Ok(RawForm::Held),

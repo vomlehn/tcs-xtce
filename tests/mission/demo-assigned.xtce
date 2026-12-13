@@ -28,6 +28,18 @@
      reads as a 4-bit digit then a byte, and three 4-bit digits. SetScaled
      sends a 128-bit integer calibrated from 96 bits, which the resolution
      wide-calibration:double (also in the Makefile) calibrates in doubles.
+     SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
+     schema gives only other formats, which the resolution
+     float-size:green-book (also in the Makefile) takes as the Green Book
+     lists them. SetText sends a 16-bit signed integer and a float held as
+     text, which the resolution number-text:xsd (also in the Makefile)
+     reads in the lexical forms of xs:integer and xs:double. SetLsb sends
+     a 12-bit integer and a string with a 12-bit size tag, least
+     significant bit first, which the resolution lsb-partial:groups (also
+     in the Makefile) lays out as a group of 8 bits, the most significant,
+     then one of 4. SetSpp sends a 70-bit little-endian integer, which the
+     resolution little-endian:spp (also in the Makefile) lays out as
+     space_packet_parser reads it.
      -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <CommandMetaData>
@@ -130,6 +142,48 @@
           </Variable>
         </StringDataEncoding>
       </StringArgumentType>
+      <FloatArgumentType name="Ibm128" sizeInBits="128">
+        <FloatDataEncoding encoding="IBM" sizeInBits="128"/>
+      </FloatArgumentType>
+      <FloatArgumentType name="Ti16">
+        <FloatDataEncoding encoding="TI" sizeInBits="16"/>
+      </FloatArgumentType>
+      <IntegerArgumentType name="IntText" sizeInBits="16" signed="true">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="64">
+            <LeadingSize sizeInBitsOfSizeTag="8"/>
+          </Variable>
+        </StringDataEncoding>
+      </IntegerArgumentType>
+      <FloatArgumentType name="FloatText">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="256">
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </FloatArgumentType>
+      <IntegerArgumentType name="Lsb12" signed="false">
+        <IntegerDataEncoding sizeInBits="12"
+            bitOrder="leastSignificantBitFirst"/>
+      </IntegerArgumentType>
+      <StringArgumentType name="LsbTagged">
+        <StringDataEncoding encoding="UTF-8"
+            bitOrder="leastSignificantBitFirst">
+          <Variable maxSizeInBits="76">
+            <LeadingSize sizeInBitsOfSizeTag="12"/>
+          </Variable>
+        </StringDataEncoding>
+      </StringArgumentType>
+      <IntegerArgumentType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="U2" signed="false">
+        <IntegerDataEncoding sizeInBits="2"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="Spp70" sizeInBits="128" signed="false">
+        <IntegerDataEncoding sizeInBits="70"
+            byteOrder="leastSignificantByteFirst"/>
+      </IntegerArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -374,6 +428,58 @@
         <CommandContainer name="SetTagContainer">
           <EntryList>
             <ArgumentRefEntry argumentRef="Tag"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetFloats">
+        <ArgumentList>
+          <Argument name="Ibm" argumentTypeRef="Ibm128"/>
+          <Argument name="Ti" argumentTypeRef="Ti16"/>
+        </ArgumentList>
+        <CommandContainer name="SetFloatsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Ibm"/>
+            <ArgumentRefEntry argumentRef="Ti"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetText">
+        <ArgumentList>
+          <Argument name="Count" argumentTypeRef="IntText"/>
+          <Argument name="Gain" argumentTypeRef="FloatText"/>
+        </ArgumentList>
+        <CommandContainer name="SetTextContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Count"/>
+            <ArgumentRefEntry argumentRef="Gain"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetLsb">
+        <ArgumentList>
+          <Argument name="Level" argumentTypeRef="Lsb12"/>
+          <Argument name="Pad" argumentTypeRef="U4"/>
+          <Argument name="Name" argumentTypeRef="LsbTagged"/>
+          <Argument name="Pad2" argumentTypeRef="U4"/>
+        </ArgumentList>
+        <CommandContainer name="SetLsbContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Level"/>
+            <ArgumentRefEntry argumentRef="Pad"/>
+            <ArgumentRefEntry argumentRef="Name"/>
+            <ArgumentRefEntry argumentRef="Pad2"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetSpp">
+        <ArgumentList>
+          <Argument name="Wide" argumentTypeRef="Spp70"/>
+          <Argument name="Spare" argumentTypeRef="U2"/>
+        </ArgumentList>
+        <CommandContainer name="SetSppContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Wide"/>
+            <ArgumentRefEntry argumentRef="Spare"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

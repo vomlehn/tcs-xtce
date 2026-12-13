@@ -23,6 +23,9 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 use crate::flat::swap_bytes;
+pub use crate::numtext::{
+    float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
+};
 use crate::value::write_double;
 #[cfg(feature = "alloc")]
 pub use crate::writer::BitWriter;
@@ -1147,6 +1150,32 @@ impl<'a> BitReader<'a> {
         Ok(swap_bytes_padded(self.be(bits, field)?, bits))
     }
 
+    /// Reads a little-endian field of up to 128 bits, tcs-xtce's limit, as
+    /// space_packet_parser reads one, as [`BitReader::le_spp`] does one of
+    /// up to 64.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The field's size in bits, 1 to 128.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The field's value, which may need more than `bits` bits.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, and `BadSize` for more than
+    /// 128 bits.
+    pub fn le_spp_wide(
+        &mut self,
+        bits: u32,
+        field: &'static str,
+    ) -> Result<u128> {
+        let v = self.wide(bits, false, ByteOrder::Big, field)?;
+        Ok(swap_bytes_padded_wide(v, bits))
+    }
+
     /// Reads an unsigned little-endian field of whole bytes, up to 64
     /// bits.
     ///
@@ -1864,8 +1893,51 @@ impl<'a> BitReader<'a> {
     /// `Truncated` if the packet ends first, and `TooLong` if a tag of
     /// more than 64 bits has a value that 64 bits can't hold.
     pub fn tag(&mut self, bits: u32, field: &'static str) -> Result<u64> {
+        self.tag_ordered(bits, false, field)
+    }
+
+    /// Reads a string's size tag, in its bit order, as [`BitReader::tag`]
+    /// does, but with the 8-bit groups of a tag of more than a byte that
+    /// isn't whole bytes, least significant bit first, combined least
+    /// significant first when `little` (`--resolve-open
+    /// lsb-partial:whole-value`, which makes the tag's bits one string,
+    /// least significant first), and else most significant first
+    /// (`lsb-partial:groups`).
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`   - The tag's size in bits, at least 1.
+    /// * `little` - Whether such a tag's groups combine least significant
+    ///              first.
+    /// * `field`  - The string's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The tag's value.
+    ///
+    /// # Errors
+    ///
+    /// `Truncated` if the packet ends first, `TooLong` if 64 bits can't
+    /// hold the tag's value, and `BadSize` for such a tag of more than
+    /// 128 bits.
+    pub fn tag_ordered(
+        &mut self,
+        bits: u32,
+        little: bool,
+        field: &'static str,
+    ) -> Result<u64> {
+        if self.lsb && bits > 8 && !bits.is_multiple_of(8) {
+            let order = if little {
+                ByteOrder::Little
+            } else {
+                ByteOrder::Big
+            };
+            let v = self.wide(bits, true, order, field)?;
+            return u64::try_from(v)
+                .map_err(|_| PacketError::TooLong { field });
+        }
         // The high bits come first in either bit order: a tag of more
-        // than a byte under leastSignificantBitFirst is whole bytes.
+        // than a byte under leastSignificantBitFirst is whole bytes here.
         let mut high = bits.saturating_sub(64);
         let mut over = 0u64;
         while high > 0 {
@@ -2102,6 +2174,28 @@ pub fn swap_bytes_padded(v: u64, bits: u32) -> u64 {
     let mut out = 0u64;
     for &x in &b[..n] {
         out = (out << 8) | u64::from(x);
+    }
+    out
+}
+
+/// Reverses the bytes of a value of up to 128 bits, padded to whole bytes,
+/// as space_packet_parser does to read a little-endian value, as
+/// [`swap_bytes_padded`] does one of up to 64.
+///
+/// # Arguments
+///
+/// * `v`    - The value, in the low `8 * ceil(bits / 8)` bits.
+/// * `bits` - Its size in bits, 1 to 128.
+///
+/// # Returns
+///
+/// The value with those bytes in the other order.
+pub fn swap_bytes_padded_wide(v: u128, bits: u32) -> u128 {
+    let n = bits.div_ceil(8) as usize;
+    let b = v.to_le_bytes();
+    let mut out = 0u128;
+    for &x in &b[..n] {
+        out = (out << 8) | u128::from(x);
     }
     out
 }
@@ -5073,7 +5167,13 @@ pub struct StringSpec<'a> {
     pub max_bits: usize,
     /// The bytes that end the string, found only where a code unit starts.
     pub terminator: Option<&'a [u8]>,
+    /// The bits of the size tag before the content, or 0 for none.
     pub size_tag_bits: u32,
+    /// Whether a size tag of more than a byte that isn't whole bytes,
+    /// read least significant bit first, has its 8-bit groups combined
+    /// least significant first (see [`BitReader::tag_ordered`]).
+    pub tag_little: bool,
+    /// The character set.
     pub charset: Charset,
 }
 
@@ -5341,7 +5441,7 @@ fn read_wire<S: ByteSink>(
             r.bytes_into(bits / 8, b, field)?;
         }
         (Some(bits), None) => {
-            let n = r.tag(tag, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
             if !fits(n, tag, bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5350,7 +5450,7 @@ fn read_wire<S: ByteSink>(
         }
         (None, Some(term)) => read_terminated(r, spec, term, b, field)?,
         (None, None) => {
-            let n = r.tag(tag, field)?;
+            let n = r.tag_ordered(tag, spec.tag_little, field)?;
             if !fits(n, tag, spec.max_bits) {
                 return Err(PacketError::TooLong { field });
             }
@@ -5907,7 +6007,7 @@ pub fn write_string<S: Sink>(
             {
                 return Err(too_long);
             }
-            w.tag(spec.size_tag_bits, len as u64)?;
+            w.tag_ordered(spec.size_tag_bits, spec.tag_little, len as u64)?;
             write_wire(w, cs, s, field)?;
             if let Some(bits) = fixed {
                 w.zeros(bits - tag - len * 8)?;
@@ -7731,6 +7831,7 @@ mod tests {
             max_bits: 88,
             terminator: None,
             size_tag_bits: 72,
+            tag_little: false,
             charset: Charset::Utf8,
         };
         let mut r = BitReader::new(&data);
@@ -7752,6 +7853,7 @@ mod tests {
             max_bits: 64,
             terminator: None,
             size_tag_bits: 32,
+            tag_little: false,
             charset: Charset::Utf8,
         };
         assert_eq!(
