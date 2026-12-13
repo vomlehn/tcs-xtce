@@ -1895,6 +1895,47 @@ pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
     }
 }
 
+/// Puts an integer into a value's storage: into the room for a wide
+/// integer made at setup if the type holds more than 64 bits, so that
+/// this never allocates, and as an ordinary integer otherwise.
+///
+/// # Arguments
+///
+/// * `dst` - The storage.
+/// * `vt`  - The value's type.
+/// * `x`   - The integer.
+fn put_int(dst: &mut Val, vt: &VType, x: i128) {
+    if vt.wide() {
+        put_big(dst, crate::dynxtce::wide::from_i128(x));
+    } else {
+        *dst = Val::Int(x);
+    }
+}
+
+/// Reads back an integer field the encoding has already written, such as
+/// a checksum field once its check has filled it in. A field of more
+/// than 64 bits holds its value in the 64 bits the writer's `be_or_le`
+/// put it in, the low ones of a big-endian field or the first of a
+/// little-endian one, with zeros in the rest.
+///
+/// # Arguments
+///
+/// * `w`    - What the encoding wrote.
+/// * `at`   - The field's position in bits.
+/// * `bits` - Its size in bits.
+/// * `le`   - Whether it is little endian, in whole bytes.
+///
+/// # Returns
+///
+/// Its value.
+fn read_back(w: &BitWriter<'_>, at: usize, bits: u32, le: bool) -> u64 {
+    match (bits > 64, le) {
+        (false, _) => w.read_back(at, bits, le),
+        (true, true) => w.read_back(at, 64, true),
+        (true, false) => w.read_back(at + (bits - 64) as usize, 64, false),
+    }
+}
+
 /// Takes away the room of the string and binary values, in storage,
 /// that have as much as a value with no largest size of its own, so that
 /// they grow as they need.
@@ -6338,8 +6379,10 @@ pub fn encode<'b>(
             let at_ = e.ws.computed[l.id as usize];
             if let (Encoding::Int(x), false) = (&l.vt().enc, at_ == ABSENT) {
                 let le = matches!(x.order, Order::Le);
-                let v = e.w.read_back(at_, x.bits as u32, le);
-                e.ws.vals.put(l.id, Val::Int(i128::from(v)));
+                let v = read_back(e.w, at_, x.bits as u32, le);
+                let mut d = e.ws.vals.take(l.id);
+                put_int(&mut d, l.vt(), i128::from(v));
+                e.ws.vals.put(l.id, d);
             }
         }
         check_criteria(plan, n, &e.ws.vals)?;

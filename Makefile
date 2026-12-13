@@ -12,6 +12,8 @@
 #   make test            run every language's tests, the cross-language
 #                        checks (packets and digests), the line-width
 #                        check and the naming check
+#   make test-debug      run every Rust crate's tests in a debug build, which
+#                        checks debug assertions and overflow (part of test)
 #   make ccsds-check     check tcsccsds's time codes in every language
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
@@ -292,7 +294,7 @@ python: $(PY_GEN) $(PKT_PY) $(ASG_GEN) $(NATIVE) $(RT_NATIVE)
 EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 
 .PHONY: test
-test: test-rust test-cpp tcsxtce-h-check test-python \
+test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
       stream-check digest-check float-check ccsds-check examples \
       test-editor line-width doc-headers html-check clippy \
@@ -339,6 +341,14 @@ test-rust: rust $(SAMPLES) $(RT_NATIVE)
 	cd rust && $(CARGO) test --release -p tcsxtce-parse-c
 	cd rust && $(CARGO) test --release -p tcs-xtce-binding
 	cd rust && $(CARGO) test --release -p tcs-xtce-format
+
+# Every crate of the workspace tested in a debug build, as test-rust's
+# release builds can't: their debug_assert! checks, such as that a wide
+# integer's storage is made at setup, and arithmetic overflow, which a
+# release build lets wrap, panic here.
+.PHONY: test-debug
+test-debug: rust $(SAMPLES) $(RT_NATIVE)
+	cd rust && $(CARGO) test --workspace
 
 # cpp/include/tcsxtce.h, written by hand but for the part make generate
 # writes, against the declarations safer_ffi makes of what

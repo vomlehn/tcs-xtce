@@ -157,8 +157,46 @@ fn packets_unpack_and_pack_without_allocating() {
     assert!(clean > 120, "only {clean} packets were run");
     assert!(failed > 20, "only {failed} packets failed");
     copies_a_program_sets_pack_without_allocating(&m);
+    wide_checksums_pack_again_without_allocating(&m);
     deframing_allocates_nothing(&m);
     unbounded_values_grow_only_with_dynamic_allocations();
+}
+
+/// Checks that packing a packet with a checksum field of more than 64
+/// bits, which the program sets, allocates nothing, time after time.
+/// Packing reads the field back once its check is written, and then
+/// decodes what it packed to compare the program's value with it, into
+/// the same workspace: the field's storage there is made at setup as
+/// room for a wide integer, and reading it back must keep it so, or
+/// decoding into it makes it again. Called from the one test.
+///
+/// # Arguments
+///
+/// * `m` - The demo mission.
+fn wide_checksums_pack_again_without_allocating(m: &Mission) {
+    let top = m.top();
+    let tm = m.container(top, "/Demo/CCSDSPacket").unwrap();
+    // From vectors.txt: a 72-bit WideBoxSum of 0x51.
+    let h = "0a3fc02a001400000000000000000b123400000000000000005177";
+    let data: Vec<u8> = (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect();
+    let mut scratch = m.scratch();
+    let node = m.unpack(tm, &data, &mut scratch).unwrap();
+    assert_eq!(node, m.container(top, "/Demo/WideFramed").unwrap());
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let slot = m.entry(node, "WideBoxSum").unwrap();
+    store.set(slot, Datum::Int(0x51)).unwrap();
+    let mut out = Buffer::with_capacity(256);
+    for round in 0..3 {
+        let before = ALLOCS.load(Ordering::Relaxed);
+        let packed = m.pack(node, &store, &mut out).unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(packed, &data[..]);
+        assert_eq!(made, 0, "packing WideFramed ({round}) allocates");
+    }
 }
 
 /// Checks that a stream deframes the bytes pushed through it without
