@@ -412,6 +412,16 @@ with <tt class="docutils literal">InputView</tt> reaching an array's elements an
 members. C reads the same through <tt class="docutils literal">xtce_dyn_inputs_*</tt> and
 <tt class="docutils literal">xtce_dyn_input_*</tt>, each returning a result; Python's callable gets
 keyword arguments, a list for an array and a dict for an aggregate.
+A checksum's, transform's or stream algorithm's closure is given
+<tt class="docutils literal">&amp;Inputs</tt> too, first, where its algorithm's <tt class="docutils literal">InputSet</tt> has inputs:
+<tt class="docutils literal"><span class="pre">Algorithm::checksum_in</span></tt>, <tt class="docutils literal">binary_from_in</tt>, <tt class="docutils literal">binary_to_in</tt>,
+<tt class="docutils literal">time_from_in</tt>, <tt class="docutils literal">time_to_in</tt>, <tt class="docutils literal">stream_decode_in</tt> and
+<tt class="docutils literal">bit_invert_in</tt>, and in C <tt class="docutils literal">xtce_dyn_set_checksum_in</tt> and the like,
+whose function takes the inputs after its context; C++'s <tt class="docutils literal">set_</tt>
+functions take either kind. <tt class="docutils literal">set_algorithm</tt> refuses a closure of the
+other kind, saying which the algorithm needs, and
+<tt class="docutils literal"><span class="pre">Mission::algorithm_takes_inputs</span></tt> tells them apart; Python's callable
+gets the inputs as keyword arguments after the others.
 Where the runtime takes a plain function pointer, the codec passes an
 adapter that calls the closure installed for that one call;
 <tt class="docutils literal"><span class="pre">Mission::algorithms</span></tt> lists them, and a packet that needs one not

@@ -12,9 +12,9 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
-    Encoding, Expr, FloatEnc, Hook, IntEnc, Item, Lit, Local, Mission, Node,
-    Num, Order, PathStep, Records, Require, Seek, Stream, Term, VType, Watched,
-    XformEnc,
+    Encoding, Expr, FloatEnc, Hook, HookInput, IntEnc, Item, Lit, Local,
+    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Stream, Term,
+    VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -965,6 +965,44 @@ pub fn stream_fn(kind: &str, st: &Stream) -> String {
     format!("{}_{kind}", snake(last))
 }
 
+/// Gives the Constants a stream's function is given: its
+/// DecodingAlgorithm's or its InvertAlgorithm's.
+///
+/// # Arguments
+///
+/// * `kind` - `decode` or `invert`.
+/// * `st`   - The stream.
+///
+/// # Returns
+///
+/// Each Constant as the function is given it, and its text, in order;
+/// both empty for an algorithm without inputs.
+pub fn stream_inputs<'s>(
+    kind: &str,
+    st: &'s Stream,
+) -> (&'s [HookInput], &'s [String]) {
+    if kind == "decode" {
+        (&st.decoder_inputs, &st.decoder_values)
+    } else {
+        (&st.inverter_inputs, &st.inverter_values)
+    }
+}
+
+/// Names the type of a stream function's Constants, in every language:
+/// the function's name in CamelCase, then `Inputs`.
+///
+/// # Arguments
+///
+/// * `kind` - `decode` or `invert`.
+/// * `st`   - The stream.
+///
+/// # Returns
+///
+/// The name, such as `ScrambledDecodeInputs`.
+pub fn stream_inputs_type(kind: &str, st: &Stream) -> String {
+    format!("{}Inputs", camel(&stream_fn(kind, st)))
+}
+
 /// Describes a stream, for its generated type's documentation.
 ///
 /// # Arguments
@@ -1012,6 +1050,35 @@ pub fn stream_doc(st: &Stream) -> String {
 /// Whether it is: for a criterion, an algorithm's outputs or an alarm.
 pub fn takes_inputs(kind: &str) -> bool {
     matches!(kind, "criterion" | "algorithm" | "alarm")
+}
+
+/// Says whether a hook's function is given an inputs type: always for
+/// the kinds [`takes_inputs`] names, and for one given bytes, such as a
+/// checksum or a transform, when its algorithm has inputs.
+///
+/// # Arguments
+///
+/// * `h` - The hook.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn has_inputs(h: &Hook) -> bool {
+    takes_inputs(&h.kind) || !h.inputs.is_empty()
+}
+
+/// Says whether a hook given bytes, such as a checksum's or a
+/// transform's, is also given its algorithm's inputs: when it has some.
+///
+/// # Arguments
+///
+/// * `h` - The hook.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn bytes_inputs(h: &Hook) -> bool {
+    !takes_inputs(&h.kind) && !h.inputs.is_empty()
 }
 
 /// Names the type of a custom algorithm's inputs, in every language: the

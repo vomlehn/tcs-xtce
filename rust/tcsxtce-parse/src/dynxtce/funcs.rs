@@ -44,6 +44,29 @@ pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
 /// A stream's InvertAlgorithm: what a bit is once AutoInvert has inverted
 /// the stream.
 pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
+/// A [`ChecksumFn`] whose algorithm has inputs, given them first.
+pub type ChecksumInFn =
+    dyn Fn(&Inputs<'_>, &[u8], usize, usize) -> u64 + Send + Sync;
+/// A [`BinaryFromFn`] whose algorithm has inputs, given them first.
+pub type BinaryFromInFn =
+    dyn Fn(&Inputs<'_>, &[u8], &mut [u8]) -> Took + Send + Sync;
+/// What a decoding of bytes gives: the bytes it took and those it made,
+/// or nothing if it can't.
+type Took = Option<(usize, usize)>;
+/// A [`BinaryToFn`] whose algorithm has inputs, given them first.
+pub type BinaryToInFn =
+    dyn Fn(&Inputs<'_>, &[u8], &mut [u8]) -> Option<usize> + Send + Sync;
+/// A [`TimeFromFn`] whose algorithm has inputs, given them first.
+pub type TimeFromInFn =
+    dyn Fn(&Inputs<'_>, &[u8]) -> Option<(usize, f64)> + Send + Sync;
+/// A [`TimeToFn`] whose algorithm has inputs, given them first.
+pub type TimeToInFn =
+    dyn Fn(&Inputs<'_>, f64, &mut [u8]) -> Option<usize> + Send + Sync;
+/// A [`StreamDecodeFn`] whose algorithm has Constants, given them first.
+pub type StreamDecodeInFn =
+    dyn Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
+/// A [`BitInvertFn`] whose algorithm has Constants, given them first.
+pub type BitInvertInFn = dyn Fn(&Inputs<'_>, u8) -> u8 + Send + Sync;
 
 /// A function the application supplies for one of a mission's
 /// algorithms, of the kind the algorithm's use needs: the same as the
@@ -73,6 +96,20 @@ pub enum Algorithm {
     StreamDecode(Arc<StreamDecodeFn>),
     /// A stream's InvertAlgorithm.
     BitInvert(Arc<BitInvertFn>),
+    /// A custom checksum whose algorithm has inputs.
+    ChecksumIn(Arc<ChecksumInFn>),
+    /// A transform's decoding algorithm, which has inputs.
+    BinaryFromIn(Arc<BinaryFromInFn>),
+    /// A transform's encoding algorithm, which has inputs.
+    BinaryToIn(Arc<BinaryToInFn>),
+    /// A time's decoding algorithm, which has inputs.
+    TimeFromIn(Arc<TimeFromInFn>),
+    /// A time's encoding algorithm, which has inputs.
+    TimeToIn(Arc<TimeToInFn>),
+    /// A CustomStream's DecodingAlgorithm, which has Constants.
+    StreamDecodeIn(Arc<StreamDecodeInFn>),
+    /// A stream's InvertAlgorithm, which has Constants.
+    BitInvertIn(Arc<BitInvertInFn>),
 }
 
 impl fmt::Debug for Algorithm {
@@ -234,6 +271,153 @@ impl Algorithm {
         Algorithm::BitInvert(Arc::new(f))
     }
 
+    /// Makes a custom checksum whose algorithm has inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - The checksum of the bits from `start` to `end` of the
+    ///         data, given the inputs first.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn checksum_in<F>(f: F) -> Self
+    where
+        F: Fn(&Inputs<'_>, &[u8], usize, usize) -> u64 + Send + Sync + 'static,
+    {
+        Algorithm::ChecksumIn(Arc::new(f))
+    }
+
+    /// Makes a transform's decoding algorithm that has inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Decodes bytes, given the inputs first: the bytes it took
+    ///         and those it made.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn binary_from_in(
+        f: impl Fn(&Inputs<'_>, &[u8], &mut [u8]) -> Option<(usize, usize)>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Algorithm::BinaryFromIn(Arc::new(f))
+    }
+
+    /// Makes a transform's encoding algorithm that has inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Encodes bytes, given the inputs first: the bytes it made.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn binary_to_in(
+        f: impl Fn(&Inputs<'_>, &[u8], &mut [u8]) -> Option<usize>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Algorithm::BinaryToIn(Arc::new(f))
+    }
+
+    /// Makes a time's decoding algorithm that has inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Decodes a time, given the inputs first: the bytes it took
+    ///         and the seconds.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn time_from_in(
+        f: impl Fn(&Inputs<'_>, &[u8]) -> Option<(usize, f64)>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Algorithm::TimeFromIn(Arc::new(f))
+    }
+
+    /// Makes a time's encoding algorithm that has inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Encodes a time, given the inputs first: the bytes it made.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn time_to_in(
+        f: impl Fn(&Inputs<'_>, f64, &mut [u8]) -> Option<usize>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Algorithm::TimeToIn(Arc::new(f))
+    }
+
+    /// Makes a CustomStream's DecodingAlgorithm that has Constants.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Gives its function the bytes it decodes from those it is
+    ///         given, given the Constants first.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn stream_decode_in(
+        f: impl Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8]))
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Algorithm::StreamDecodeIn(Arc::new(f))
+    }
+
+    /// Makes a stream's InvertAlgorithm that has Constants.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - What a bit is once AutoInvert has inverted the stream,
+    ///         given the Constants first.
+    ///
+    /// # Returns
+    ///
+    /// The algorithm.
+    pub fn bit_invert_in(
+        f: impl Fn(&Inputs<'_>, u8) -> u8 + Send + Sync + 'static,
+    ) -> Self {
+        Algorithm::BitInvertIn(Arc::new(f))
+    }
+
+    /// Says whether the function is given its algorithm's inputs: always
+    /// for a criterion's, a CustomAlgorithm's and an alarm's; for one of
+    /// another kind, when it was made by a constructor ending in `_in`,
+    /// for an algorithm that has inputs.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn takes_inputs(&self) -> bool {
+        !matches!(
+            self,
+            Algorithm::Checksum(_)
+                | Algorithm::BinaryFrom(_)
+                | Algorithm::BinaryTo(_)
+                | Algorithm::TimeFrom(_)
+                | Algorithm::TimeTo(_)
+                | Algorithm::StreamDecode(_)
+                | Algorithm::BitInvert(_)
+        )
+    }
+
     /// Says whether two are the one function, as supplied.
     ///
     /// # Arguments
@@ -265,6 +449,13 @@ impl Algorithm {
             Algorithm::TimeTo(f) => Arc::as_ptr(f) as *const (),
             Algorithm::StreamDecode(f) => Arc::as_ptr(f) as *const (),
             Algorithm::BitInvert(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::ChecksumIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BinaryFromIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BinaryToIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::TimeFromIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::TimeToIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::StreamDecodeIn(f) => Arc::as_ptr(f) as *const (),
+            Algorithm::BitInvertIn(f) => Arc::as_ptr(f) as *const (),
         }
     }
 
@@ -274,19 +465,23 @@ impl Algorithm {
     ///
     /// `criterion`, `algorithm`, `alarm`, `checksum`, `binary_from`,
     /// `binary_to`, `time_from`, `time_to`, `stream_decode` or
-    /// `bit_invert`.
+    /// `bit_invert`; one given inputs has its kind's.
     pub fn kind(&self) -> &'static str {
         match self {
             Algorithm::Criterion(_) => "criterion",
             Algorithm::Outputs(_) => "algorithm",
             Algorithm::Alarm(_) => "alarm",
-            Algorithm::Checksum(_) => "checksum",
-            Algorithm::BinaryFrom(_) => "binary_from",
-            Algorithm::BinaryTo(_) => "binary_to",
-            Algorithm::TimeFrom(_) => "time_from",
-            Algorithm::TimeTo(_) => "time_to",
-            Algorithm::StreamDecode(_) => "stream_decode",
-            Algorithm::BitInvert(_) => "bit_invert",
+            Algorithm::Checksum(_) | Algorithm::ChecksumIn(_) => "checksum",
+            Algorithm::BinaryFrom(_) | Algorithm::BinaryFromIn(_) => {
+                "binary_from"
+            }
+            Algorithm::BinaryTo(_) | Algorithm::BinaryToIn(_) => "binary_to",
+            Algorithm::TimeFrom(_) | Algorithm::TimeFromIn(_) => "time_from",
+            Algorithm::TimeTo(_) | Algorithm::TimeToIn(_) => "time_to",
+            Algorithm::StreamDecode(_) | Algorithm::StreamDecodeIn(_) => {
+                "stream_decode"
+            }
+            Algorithm::BitInvert(_) | Algorithm::BitInvertIn(_) => "bit_invert",
         }
     }
 }

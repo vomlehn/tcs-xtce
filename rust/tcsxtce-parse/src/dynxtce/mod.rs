@@ -944,9 +944,9 @@ pub struct Mission {
     /// The most bytes each string or binary slot holds.
     slot_caps: std::sync::Arc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
-    /// qualified name, its kind and its hook's name in the generated
-    /// code.
-    hooks: Vec<(String, String, String)>,
+    /// qualified name, its kind, its hook's name in the generated code,
+    /// and whether its function must be given its inputs.
+    hooks: Vec<(String, String, String, bool)>,
     /// The parameters whose alarms an alarm monitor keeps.
     monitored: alarms::Monitored,
     /// The sync patterns and masks its streams' deframers borrow.
@@ -1916,24 +1916,40 @@ impl Mission {
         if opts.dynamic_allocations {
             plan.set_lean(field);
         }
-        let mut hooks: Vec<(String, String, String)> = c
+        let mut hooks: Vec<(String, String, String, bool)> = c
             .hook_order
             .iter()
             .map(|h| {
                 let h = h.get(&c.recs);
-                (h.name.clone(), h.kind.clone(), h.ident.clone())
+                let given = matches!(
+                    h.kind.as_str(),
+                    "criterion" | "algorithm" | "alarm"
+                ) || !h.inputs.is_empty();
+                (h.name.clone(), h.kind.clone(), h.ident.clone(), given)
             })
             .collect();
         // The functions streams take.
         for st in &model.streams {
             let st = st.get(&c.recs);
-            for (name, kind) in
-                [(&st.decoder, "stream_decode"), (&st.inverter, "bit_invert")]
-            {
+            for (name, kind, consts) in [
+                (&st.decoder, "stream_decode", &st.decoder_inputs),
+                (&st.inverter, "bit_invert", &st.inverter_inputs),
+            ] {
                 let ident = format!("stream {kind} {name}");
-                if !name.is_empty() && !hooks.iter().any(|h| h.2 == ident) {
-                    plan.add_hook(&ident);
-                    hooks.push((name.clone(), kind.to_string(), ident));
+                let given = !consts.is_empty();
+                match hooks.iter_mut().find(|h| h.2 == ident) {
+                    // Shared by streams: given Constants if any has them.
+                    Some(h) => h.3 |= given,
+                    None if !name.is_empty() => {
+                        plan.add_hook(&ident);
+                        hooks.push((
+                            name.clone(),
+                            kind.to_string(),
+                            ident,
+                            given,
+                        ));
+                    }
+                    None => {}
                 }
             }
         }
@@ -4007,10 +4023,35 @@ impl Mission {
     pub fn algorithms(&self) -> Vec<(&str, &str, bool)> {
         self.hooks
             .iter()
-            .map(|(name, kind, ident)| {
+            .map(|(name, kind, ident, _)| {
                 (name.as_str(), kind.as_str(), self.plan.hook_set(ident))
             })
             .collect()
+    }
+
+    /// Says whether the function supplied for one of the mission's
+    /// algorithms is given the algorithm's inputs (see
+    /// [`Algorithm::takes_inputs`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The algorithm's name, as [`Mission::algorithms`]
+    ///            lists it.
+    /// * `kind` - The kind of function, as [`Algorithm::kind`] names it.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is, or `None` if the mission has no such algorithm
+    /// used in that way.
+    pub fn algorithm_takes_inputs(
+        &self,
+        name: &str,
+        kind: &str,
+    ) -> Option<bool> {
+        self.hooks
+            .iter()
+            .find(|(n, k, _, _)| n == name && k == kind)
+            .map(|h| h.3)
     }
 
     /// Supplies the function for one of the mission's algorithms, which
@@ -4034,13 +4075,34 @@ impl Mission {
         let found = self
             .hooks
             .iter()
-            .find(|(n, k, _)| n == name && k == f.kind());
+            .find(|(n, k, _, _)| n == name && k == f.kind());
         match found {
-            Some((_, _, ident)) => {
+            Some((_, _, ident, given)) if *given == f.takes_inputs() => {
                 let ident = ident.clone();
                 self.plan.set_hook(&ident, f);
                 Ok(())
             }
+            Some((_, k, _, given)) => Err(LookupError {
+                what: "algorithm",
+                path: name.to_string(),
+                tried: Vec::new(),
+                reason: Some(if *given {
+                    format!(
+                        "its InputSet has inputs, which its function is \
+                         given: supply a {k} function that takes them \
+                         first (in Rust Algorithm::{k}_in, in C \
+                         xtce_dyn_set_{k}_in, in C++ the set_{k} that \
+                         takes them)"
+                    )
+                } else {
+                    format!(
+                        "it has no inputs: supply a {k} function that \
+                         doesn't take them (in Rust Algorithm::{k}, in C \
+                         xtce_dyn_set_{k}, in C++ the set_{k} that \
+                         doesn't take them)"
+                    )
+                }),
+            }),
             None => Err(LookupError {
                 what: "algorithm",
                 path: name.to_string(),
@@ -4048,8 +4110,8 @@ impl Mission {
                 reason: self
                     .hooks
                     .iter()
-                    .find(|(n, _, _)| n == name)
-                    .map(|(_, k, _)| format!("it is used as a {k}")),
+                    .find(|(n, _, _, _)| n == name)
+                    .map(|(_, k, _, _)| format!("it is used as a {k}")),
             }),
         }
     }

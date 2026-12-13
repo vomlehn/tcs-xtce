@@ -1143,12 +1143,69 @@ pub struct XformEnc {
     /// For a time, the seconds added after `scale`, its units' seconds
     /// times its offset; 0 otherwise.
     pub offset: f64,
+    /// The InputSets of its decoding and encoding algorithms, as the
+    /// document gives them, which each value of the type binds to the
+    /// values decoded before it; `None` for an algorithm without one.
+    pub sets: (Option<InputSetDef>, Option<InputSetDef>),
+    /// The inputs of the decoding algorithm's hook, bound to the values
+    /// decoded before the value; empty when it has none.
+    pub decode_inputs: Vec<Input>,
+    /// The inputs of the encoding algorithm's hook, bound likewise.
+    pub encode_inputs: Vec<Input>,
 }
 value_record!(
     XformEnc,
     "XformEnc",
-    [raw, dyn_, decode, encode, cap, time, rest, scale, offset]
+    [
+        raw,
+        dyn_,
+        decode,
+        encode,
+        cap,
+        time,
+        rest,
+        scale,
+        offset,
+        sets,
+        decode_inputs,
+        encode_inputs
+    ]
 );
+
+/// An algorithm's InputSet as the document gives it, which a packet binds
+/// to its values: the key of the SpaceSystem it is written in, and the
+/// set.
+#[derive(Debug, Clone)]
+pub struct InputSetDef {
+    /// The key of the SpaceSystem the algorithm is written in.
+    pub path: Vec<String>,
+    /// The set.
+    pub set: InputSetElem,
+}
+
+impl ToTree for InputSetDef {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        self.set.tree(cx)
+    }
+}
+
+/// An InputSet of the document.
+#[derive(Debug, Clone)]
+pub enum InputSetElem {
+    /// A telemetry algorithm's: parameters and Constants.
+    Param(Elem<x::InputSetType>),
+    /// A command algorithm's: arguments too.
+    Arg(Elem<x::ArgumentInputSetType>),
+}
+
+impl ToTree for InputSetElem {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            InputSetElem::Param(e) => e.tree(cx),
+            InputSetElem::Arg(e) => e.tree(cx),
+        }
+    }
+}
 
 impl XformEnc {
     /// Gives the most bits it takes on the wire.
@@ -2149,16 +2206,17 @@ pub struct Hook {
     /// How many values it gives.
     pub outputs: i64,
     /// What it is given, in its InputSet's order: empty for an algorithm
-    /// without one. Only a criterion's, a CustomAlgorithm's and a
-    /// CustomAlarm's are filled in so far; the kinds whose functions are
-    /// given bytes, such as a checksum, don't pass their InputSets yet.
+    /// without one. A criterion's, a CustomAlgorithm's and a
+    /// CustomAlarm's function is always given its inputs; a checksum's or
+    /// a transform's is given them only when there are some, so that
+    /// one without keeps the signature it had before inputs were passed.
     pub inputs: Vec<HookInput>,
 }
 shared_record!(Hook, "Hook", [kind, name, ident, outputs, inputs]);
 
 /// One input of a custom algorithm, as every use of it has it: what the
 /// field of the inputs given its function is.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct HookInput {
     /// Its name: the `inputName`, else the name of the parameter or
     /// argument it reads, else the Constant's `constantName`.
@@ -2609,13 +2667,29 @@ pub struct Transform {
     pub patches: Vec<Shared<Check>>,
     /// Whether encoding keeps its bytes before the transform.
     pub keeps: bool,
+    /// The inputs of the decoding algorithm's hook, bound to the values
+    /// decoded before the container; empty when it has none.
+    pub decode_inputs: Vec<Input>,
+    /// The inputs of the encoding algorithm's hook, bound likewise.
+    pub encode_inputs: Vec<Input>,
 }
 value_record!(
     Transform,
     "Transform",
     [
-        items, decode, encode, raw, dyn_, cap, out_cap, name, start, patches,
-        keeps
+        items,
+        decode,
+        encode,
+        raw,
+        dyn_,
+        cap,
+        out_cap,
+        name,
+        start,
+        patches,
+        keeps,
+        decode_inputs,
+        encode_inputs
     ]
 );
 
@@ -2873,13 +2947,16 @@ pub struct Check {
     /// at the first, and encoding writes the value's bits into each.
     /// Empty for a field that is whole.
     pub parts: Vec<CheckPart>,
+    /// The inputs of a custom checksum's hook that has some, bound to the
+    /// packet's values; empty otherwise.
+    pub inputs: Vec<Input>,
 }
 shared_record!(
     Check,
     "Check",
     [
         spec, local, start, end, skip, from_end, container, stop, stop_back,
-        late, verified, parts
+        late, verified, parts, inputs
     ]
 );
 
@@ -4051,6 +4128,15 @@ pub struct Stream {
     pub feeder: Option<Mut<Stream>>,
     /// An InvertAlgorithm's name.
     pub inverter: String,
+    /// The Constants of a CustomStream's DecodingAlgorithm's InputSet, in
+    /// order, as its function is given them: each named, with no type.
+    pub decoder_inputs: Vec<HookInput>,
+    /// The Constants of an InvertAlgorithm's InputSet, in order.
+    pub inverter_inputs: Vec<HookInput>,
+    /// The text of each of `decoder_inputs`, as written.
+    pub decoder_values: Vec<String>,
+    /// The text of each of `inverter_inputs`, as written.
+    pub inverter_values: Vec<String>,
 }
 
 impl Stream {
@@ -4111,7 +4197,11 @@ value_record!(
         custom,
         decoder,
         feeder,
-        inverter
+        inverter,
+        decoder_inputs,
+        inverter_inputs,
+        decoder_values,
+        inverter_values
     ]
 );
 

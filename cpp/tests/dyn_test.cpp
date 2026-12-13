@@ -439,6 +439,160 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
 		      nullptr, nullptr),
 	      "Invert", &m);
+	// Unveil and Turn have Constants: the mask and ones.
+	expect(m.set_stream_decode(
+		      "Unveil",
+		      [](void*, const xtce_dyn_inputs* in,
+			 const std::uint8_t* b, std::size_t n) {
+			      std::vector<std::uint8_t> out(b, b + n);
+			      auto mask = std::uint8_t(number(in, 0));
+			      for (auto& x : out) x ^= mask;
+			      xtce_dyn_emit(out.data(), out.size());
+		      },
+		      nullptr, nullptr),
+	      "Unveil", &m);
+	expect(m.set_bit_invert(
+		      "Turn",
+		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b) {
+			      auto ones = std::uint8_t(number(in, 0));
+			      return std::uint8_t(b ^ ones);
+		      },
+		      nullptr, nullptr),
+	      "Turn", &m);
+}
+
+/** Checks that stream algorithms with Constants are given them: Veiled's
+ * bytes, XORed with Unveil's mask 0x0F, are C3 A5 96 5A 01 02 03 04.
+ *
+ * @param m  The demo mission, its algorithms set. */
+void run_constants(const tcsxtce::Mission& m) {
+	static const std::uint8_t veiled[] = {0xcc, 0xaa, 0x99, 0x55,
+					      0x0e, 0x0d, 0x0c, 0x0b};
+	static const std::vector<std::uint8_t> clear = {
+		0xc3, 0xa5, 0x96, 0x5a, 0x01, 0x02, 0x03, 0x04};
+	auto d = tcsxtce::Deframer::make(m, "/Demo/Veiled");
+	if (!expect(d, "Veiled", &m)) return;
+	std::vector<std::uint8_t> got;
+	d->push(veiled, [&](std::span<const std::uint8_t> f) {
+		got.insert(got.end(), f.begin(), f.end());
+	});
+	check(got == clear, "Veiled's bytes unveiled with the mask");
+}
+
+/** Checks that transforms and a checksum are given their inputs, in the
+ * assigned demo mission read with tests/mission/demo-assigned.options:
+ * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
+ * is 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the sum of 10
+ * 11 12 13 15, 5B, plus the key and the bias 3: 6E.
+ *
+ * @param dir  The directory of the demo missions' files. */
+void run_given(const std::string& dir) {
+	std::string resolve, matched;
+	std::istringstream opts(slurp(dir + "/demo-assigned.options"));
+	for (std::string line; std::getline(opts, line);) {
+		auto sp = line.find(' ');
+		std::string flag = line.substr(0, sp);
+		std::string* to = flag == "--resolve-open" ? &resolve
+				  : flag == "--match-implementation" ? &matched
+				  : nullptr;
+		check(to && sp != std::string::npos, line);
+		if (!to || sp == std::string::npos) continue;
+		if (!to->empty()) *to += ",";
+		*to += line.substr(sp + 1);
+	}
+	std::string doc = slurp(dir + "/demo-assigned.xtce");
+	std::array<std::string_view, 1> docs{doc};
+	auto m = tcsxtce::Mission::make(docs, resolve.c_str(),
+					tcsxtce::DynamicAllocations::Off,
+					matched.c_str());
+	if (!expect(m, "demo-assigned")) return;
+	auto unkey = [](void*, const xtce_dyn_inputs* in,
+			const std::uint8_t* b, std::size_t n,
+			std::uint8_t* o, std::size_t cap, std::size_t* took,
+			std::size_t* made) {
+		*took = *made = n;
+		for (std::size_t i = 0; i < n && i < cap; i++)
+			o[i] = std::uint8_t(b[i] ^ std::uint8_t(number(in, 0)));
+		return true;
+	};
+	auto key = [](void*, const xtce_dyn_inputs* in,
+		      const std::uint8_t* b, std::size_t n, std::uint8_t* o,
+		      std::size_t cap, std::size_t* made) {
+		*made = n;
+		for (std::size_t i = 0; i < n && i < cap; i++)
+			o[i] = std::uint8_t(b[i] ^ std::uint8_t(number(in, 0)));
+		return true;
+	};
+	expect(m->set_binary_from("Unkey", unkey), "Unkey", &*m);
+	expect(m->set_binary_to("Key", key), "Key", &*m);
+	expect(m->set_binary_from("Unseal", unkey), "Unseal", &*m);
+	expect(m->set_binary_to("Seal", key), "Seal", &*m);
+	expect(m->set_time_from(
+		       "Unclock",
+		       [](void*, const xtce_dyn_inputs* in,
+			  const std::uint8_t* b, std::size_t n,
+			  std::size_t* took, double* s) {
+			       if (n < 1) return false;
+			       *took = 1;
+			       *s = std::uint8_t(b[0] - number(in, 0)) *
+				    number(in, 1);
+			       return true;
+		       }),
+	       "Unclock", &*m);
+	expect(m->set_time_to(
+		       "Clock",
+		       [](void*, const xtce_dyn_inputs* in, double s,
+			  std::uint8_t* o, std::size_t cap, std::size_t* made) {
+			       *made = 1;
+			       if (cap >= 1)
+				       o[0] = std::uint8_t(
+					       unsigned(s / number(in, 1)) +
+					       unsigned(number(in, 0)));
+			       return true;
+		       }),
+	       "Clock", &*m);
+	expect(m->set_checksum(
+		       "KeySum",
+		       [](void*, const xtce_dyn_inputs* in,
+			  const std::uint8_t* d, std::size_t len,
+			  std::size_t start, std::size_t end) {
+			       auto sum = std::uint64_t(number(in, 0) +
+							number(in, 1));
+			       for (auto i = start / 8; i < end / 8 && i < len;
+				    i++)
+				       sum += d[i];
+			       return sum;
+		       }),
+	       "KeySum", &*m);
+	auto keyed = m->container(m->top(), "/Asg/Keyed");
+	auto store = tcsxtce::Store::make(*m);
+	if (!expect(keyed, "Keyed", &*m) || !expect(store, "a store")) return;
+	static const std::uint8_t blob[] = {1, 2};
+	const std::pair<const char*, xtce_dyn_datum> values[] = {
+		{"/Asg/KeyK", xtce_dyn_int_datum(0x10)},
+		{"/Asg/KeyB", xtce_dyn_bytes_datum(XTCE_DYN_KIND_BINARY, blob,
+						   sizeof blob)},
+		{"/Asg/KeyT", xtce_dyn_time_datum(6.0)},
+		{"/Asg/KeyC", xtce_dyn_int_datum(5)},
+	};
+	for (const auto& [name, d] : values) {
+		auto slot = m->parameter(m->top(), name);
+		if (expect(slot, name, &*m))
+			expect(store->set(*m, *slot, d), name, &*m);
+	}
+	static const std::vector<std::uint8_t> want = {0x10, 0x11, 0x12,
+						       0x13, 0x15, 0x6e};
+	auto out = tcsxtce::pack(*m, *keyed, *store);
+	check(out && std::vector<std::uint8_t>(out->begin(), out->end()) ==
+			     want,
+	      "Keyed packed with its inputs");
+	auto scratch = tcsxtce::Scratch::make(*m);
+	if (!expect(scratch, "a scratch")) return;
+	expect(tcsxtce::unpack(*m, *keyed, want, *scratch), "unpack Keyed",
+	       &*m);
+	std::vector<std::uint8_t> bad = want;
+	bad[5] = 0x6f;
+	check(!tcsxtce::unpack(*m, *keyed, bad, *scratch), "KeyS 6F");
 }
 
 /** Runs every vector: unpacks it, and packs it again to the bytes the
@@ -999,6 +1153,8 @@ int main(int argc, char** argv) {
 		      "past the last algorithm");
 		run_interface(mission);
 		run_commanding(dir);
+		run_constants(mission);
+		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);
 	}

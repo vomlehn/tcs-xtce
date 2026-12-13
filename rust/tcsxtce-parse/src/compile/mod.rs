@@ -181,40 +181,6 @@ fn own_ancillary(
     }
 }
 
-/// Refuses an InputSet with inputs on an algorithm whose hook tcs-xtce
-/// calls without inputs: a Checksum's InputAlgorithm, a
-/// From/ToBinaryTransformAlgorithm, an AutoInvert's InvertAlgorithm and a
-/// CustomStream's DecodingAlgorithm.  The hook would run without the
-/// inputs the document gives it.
-///
-/// # Arguments
-///
-/// * `given`   - Whether the algorithm's InputSet has any inputs.
-/// * `element` - The algorithm's element, such as `InvertAlgorithm`.
-/// * `name`    - The algorithm's name.
-/// * `where_`  - What holds it, for error messages.
-///
-/// # Errors
-///
-/// Unsupported, if `given`.
-pub fn refuse_hook_inputs(
-    given: bool,
-    element: &str,
-    name: &str,
-    where_: &str,
-) -> Result<()> {
-    if !given {
-        return Ok(());
-    }
-    unsupported(format!(
-        "{where_}: its {element} {name} has an InputSet, and tcs-xtce \
-         doesn't yet pass an InputSet to that kind of algorithm, so the \
-         algorithm would run without the inputs the document gives it \
-         (see Not implemented in the tcs-xtce manual): remove the \
-         InputSet, or use --skip-unsupported to skip the item"
-    ))
-}
-
 /// Says whether a telemetry algorithm's InputSet has any inputs.
 ///
 /// # Arguments

@@ -22,6 +22,8 @@ static demo_RelayStream relay;
 static demo_ScrambledStream scrambled;
 static demo_ClearStream clear;
 static demo_NestedStream nested;
+static demo_VeiledStream veiled;
+static demo_UnveiledStream unveiled;
 
 /** The demo's Descramble: XORs each byte with 0x55.
  *
@@ -46,6 +48,51 @@ static void descramble(void* ctx, const uint8_t* data, size_t len,
 
 /* The demo's Invert: the bit's complement, as AutoInvert does without it. */
 static uint8_t invert(uint8_t bit) { return (uint8_t)(bit ^ 1); }
+/** Reads a Constant's text as a whole number.
+ *
+ * @param text  The Constant's text, not terminated.
+ * @param len   Its length.
+ * @return      Its value. */
+static unsigned constant(const char* text, size_t len) {
+	unsigned v = 0;
+	size_t i;
+	for (i = 0; i < len; ++i)
+		v = v * 10 + (unsigned)(text[i] - '0');
+	return v;
+}
+
+/** The demo's Unveil: XORs each byte with the Constant mask it is given.
+ *
+ * @param in       The Constants: the mask.
+ * @param ctx      Unused.
+ * @param data     The bytes to unveil.
+ * @param len      How many there are.
+ * @param out      Called with each run of unveiled bytes, in order.
+ * @param out_ctx  What `out` is given as its first argument. */
+static void unveil(const demo_veiled_decode_inputs* in, void* ctx,
+	const uint8_t* data, size_t len,
+	void (*out)(void*, const uint8_t*, size_t), void* out_ctx) {
+	uint8_t buf[64];
+	uint8_t mask = (uint8_t)constant(in->mask, in->mask_len);
+	(void)ctx;
+	while (len) {
+		size_t n = len < sizeof buf ? len : sizeof buf, i;
+		for (i = 0; i < n; ++i) buf[i] = (uint8_t)(data[i] ^ mask);
+		out(out_ctx, buf, n);
+		data += n;
+		len -= n;
+	}
+}
+
+/** The demo's Turn: the bit XOR the Constant ones it is given, 1.
+ *
+ * @param in   The Constants: ones.
+ * @param bit  The bit.
+ * @return     What the bit is once inverted. */
+static uint8_t turn(const demo_unveiled_invert_inputs* in, uint8_t bit) {
+	return (uint8_t)(bit ^ constant(in->ones, in->ones_len));
+}
+
 static uint8_t input[65536];
 static int frames;
 
@@ -89,6 +136,8 @@ int main(int argc, char** argv) {
 	demo_ScrambledStream_init(&scrambled, descramble, NULL);
 	demo_ClearStream_init(&clear, descramble, NULL, invert);
 	demo_NestedStream_init(&nested, descramble, NULL, invert);
+	demo_VeiledStream_init(&veiled, unveil, NULL);
+	demo_UnveiledStream_init(&unveiled, unveil, NULL, turn);
 	while (fgets(line, sizeof line, in)) {
 		static char name[16], hex[sizeof line];
 		size_t n = 0, i;
@@ -119,6 +168,11 @@ int main(int argc, char** argv) {
 			demo_ClearStream_push(&clear, input, n, take, NULL);
 		} else if (strcmp(name, "nested") == 0) {
 			demo_NestedStream_push(&nested, input, n, take, NULL);
+		} else if (strcmp(name, "veiled") == 0) {
+			demo_VeiledStream_push(&veiled, input, n, take, NULL);
+		} else if (strcmp(name, "unveiled") == 0) {
+			demo_UnveiledStream_push(&unveiled, input, n, take,
+						 NULL);
 		} else {
 			fprintf(stderr, "unknown stream %s\n", name);
 			return 1;

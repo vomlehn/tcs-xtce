@@ -1,7 +1,7 @@
 //! Writing packets: `xtce_pk_writer` and its functions, on
 //! [`tcsxtce::flat::FlatWriter`].
 
-use core::ffi::{c_int, c_uint};
+use core::ffi::{c_int, c_uint, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::{self, FlatWriter};
@@ -42,6 +42,19 @@ pub type xtce_pk_binary_to_fn =
 pub type xtce_pk_time_to_fn =
     Option<extern "C" fn(f64, *mut u8, usize) -> usize>;
 
+/// A ToBinaryTransformAlgorithm that makes bytes of bytes, as
+/// `xtce_pk_binary_to_fn`, given first the `ctx` its call was given, such
+/// as the algorithm's inputs.
+pub type xtce_pk_binary_to_ctx_fn = Option<
+    extern "C" fn(*const c_void, *const u8, usize, *mut u8, usize) -> usize,
+>;
+
+/// A ToBinaryTransformAlgorithm that encodes a time, as
+/// `xtce_pk_time_to_fn`, given first the `ctx` its call was given, such
+/// as the algorithm's inputs.
+pub type xtce_pk_time_to_ctx_fn =
+    Option<extern "C" fn(*const c_void, f64, *mut u8, usize) -> usize>;
+
 /// Makes the Rust form of a C transform of bytes.
 ///
 /// # Arguments
@@ -54,9 +67,69 @@ pub type xtce_pk_time_to_fn =
 fn bytes_to(
     t: xtce_pk_binary_to_fn,
 ) -> Option<impl FnOnce(&[u8], &mut [u8]) -> tcsxtce::writer::Made> {
+    bytes_by(t.map(|t| move |d: *const u8, n, o, c| t(d, n, o, c)))
+}
+
+/// Makes the Rust form of a C transform of bytes given `ctx` first.
+///
+/// # Arguments
+///
+/// * `t`   - The C transform, or NULL.
+/// * `ctx` - What it is given first.
+///
+/// # Returns
+///
+/// A closure that calls it, or `None`.
+fn bytes_to_ctx(
+    t: xtce_pk_binary_to_ctx_fn,
+    ctx: *const c_void,
+) -> Option<impl FnOnce(&[u8], &mut [u8]) -> tcsxtce::writer::Made> {
+    bytes_by(t.map(|t| move |d: *const u8, n, o, c| t(ctx, d, n, o, c)))
+}
+
+/// Makes the Rust form of a call of a C transform of bytes.
+///
+/// # Arguments
+///
+/// * `t` - Calls the transform with the bytes, their number, where it
+///         puts what it makes and how many bytes that may be; or `None`.
+///
+/// # Returns
+///
+/// A closure that calls it, or `None`.
+fn bytes_by<T>(
+    t: Option<T>,
+) -> Option<impl FnOnce(&[u8], &mut [u8]) -> tcsxtce::writer::Made>
+where
+    T: FnOnce(*const u8, usize, *mut u8, usize) -> usize,
+{
     t.map(|t| {
         move |data: &[u8], out: &mut [u8]| {
             let m = t(data.as_ptr(), data.len(), out.as_mut_ptr(), out.len());
+            (m != NO_TRANSFORM).then_some(m)
+        }
+    })
+}
+
+/// Makes the Rust form of a call of a C transform of a time.
+///
+/// # Arguments
+///
+/// * `t` - Calls the transform with the time, where it puts the bytes it
+///         makes and how many that may be; or `None`.
+///
+/// # Returns
+///
+/// A closure that calls it, or `None`.
+fn time_by<T>(
+    t: Option<T>,
+) -> Option<impl FnOnce(f64, &mut [u8]) -> tcsxtce::writer::Made>
+where
+    T: FnOnce(f64, *mut u8, usize) -> usize,
+{
+    t.map(|t| {
+        move |s: f64, out: &mut [u8]| {
+            let m = t(s, out.as_mut_ptr(), out.len());
             (m != NO_TRANSFORM).then_some(m)
         }
     })
@@ -523,6 +596,44 @@ pub fn xtce_pk_write_transform<'a>(
     })
 }
 
+/// Replaces the bytes written from bit `start` with what a transform
+/// makes of them, as `xtce_pk_write_transform` does, with a transform
+/// given `ctx` first.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `start`   - The bit the bytes to transform start at.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `ctx`     - What `fn_` is given first, such as the inputs of its
+///               algorithm; used only during the call.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_write_transform_ctx<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    fn_: xtce_pk_binary_to_ctx_fn,
+    ctx: *const c_void,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = bytes_to_ctx(fn_, ctx);
+    w.run(f, |x| {
+        x.transform_with(start, t, has_raw.then_some(raw), cap, FIELD)
+    })
+}
+
 /// Writes what a transform makes of some bytes, on a byte boundary.
 ///
 /// # Arguments
@@ -556,6 +667,44 @@ pub fn xtce_pk_write_binary_to<'a>(
     })
 }
 
+/// Writes what a transform makes of some bytes, as
+/// `xtce_pk_write_binary_to` does, with a transform given `ctx` first.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `ctx`     - What `fn_` is given first, such as the inputs of its
+///               algorithm; used only during the call.
+/// * `data`    - The bytes to transform.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_write_binary_to_ctx<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    fn_: xtce_pk_binary_to_ctx_fn,
+    ctx: *const c_void,
+    data: c_slice::Ref<'_, u8>,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = bytes_to_ctx(fn_, ctx);
+    let data = data.as_slice();
+    w.run(f, |x| {
+        x.binary_to_with(t, data, has_raw.then_some(raw), cap, FIELD)
+    })
+}
+
 /// Writes what a transform makes of a time, on a byte boundary.
 ///
 /// # Arguments
@@ -582,12 +731,44 @@ pub fn xtce_pk_write_time_to<'a>(
     cap: usize,
     f: Name,
 ) -> c_int {
-    let t = fn_.map(|t| {
-        move |s: f64, out: &mut [u8]| {
-            let m = t(s, out.as_mut_ptr(), out.len());
-            (m != NO_TRANSFORM).then_some(m)
-        }
-    });
+    let t = time_by(fn_.map(|t| move |s, o, c| t(s, o, c)));
+    w.run(f, |x| {
+        x.time_to_with(t, s, has_raw.then_some(raw), cap, FIELD)
+    })
+}
+
+/// Writes what a transform makes of a time, as `xtce_pk_write_time_to`
+/// does, with a transform given `ctx` first.
+///
+/// # Arguments
+///
+/// * `w`       - The writer.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `ctx`     - What `fn_` is given first, such as the inputs of its
+///               algorithm; used only during the call.
+/// * `s`       - The time, in seconds.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - How many bytes the transform must make when `has_raw`.
+/// * `cap`     - The most bytes the transform may make.
+/// * `f`       - The field, for the error.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_write_time_to_ctx<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    fn_: xtce_pk_time_to_ctx_fn,
+    ctx: *const c_void,
+    s: f64,
+    has_raw: bool,
+    raw: usize,
+    cap: usize,
+    f: Name,
+) -> c_int {
+    let t = time_by(fn_.map(|t| move |s, o, c| t(ctx, s, o, c)));
     w.run(f, |x| {
         x.time_to_with(t, s, has_raw.then_some(raw), cap, FIELD)
     })
@@ -708,6 +889,49 @@ pub fn xtce_pk_patch_checksum<'a>(
         w.err.as_deref_mut(),
         &mut sum,
     );
+    if code != 0 {
+        return code;
+    }
+    w.run(f, |x| x.patch(at, bits, le, sum & packet::mask(bits)))
+}
+
+/// Fills in a checksum field with a custom checksum given `ctx`, as
+/// `xtce_pk_patch_checksum` does one of kind `XTCE_PK_CUSTOM`.  The
+/// position is kept.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `fn_`   - The checksum, or NULL when the application hasn't set it.
+/// * `ctx`   - What `fn_` is given first, such as the inputs of its
+///             algorithm; used only during the call.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `at`    - The bit the checksum field starts at.
+/// * `bits`  - The checksum field's size in bits.
+/// * `le`    - Whether the checksum field is little endian.
+/// * `f`     - The checksum field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL, or an error from
+/// `xtce_pk_write_be_or_le`.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_patch_checksum_ctx<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    fn_: checksum::xtce_pk_checksum_ctx_fn,
+    ctx: *const c_void,
+    start: usize,
+    end: usize,
+    at: usize,
+    bits: c_uint,
+    le: bool,
+    f: Name,
+) -> c_int {
+    let mut sum = 0;
+    let got = checksum::compute_ctx(fn_, ctx, &w.buf[..], start, end);
+    let code = crate::error::give(w.err.as_deref_mut(), got, f, &mut sum);
     if code != 0 {
         return code;
     }

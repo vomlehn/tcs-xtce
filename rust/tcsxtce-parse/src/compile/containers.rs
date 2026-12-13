@@ -13,7 +13,7 @@ use crate::xml::XmlElement;
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
-use super::criteria::{ArgKey, CritRef, XRef};
+use super::criteria::{set_inputs, ArgKey, CritRef, XRef};
 use super::layout::{
     check_aligned, copy_alignment, fixed_bits, max_bits, measure, span_of,
     static_end,
@@ -821,6 +821,7 @@ impl<'a> Compiler<'a> {
             &cpath,
             &qname(&ckey),
             Some((&scope[..before], None)),
+            &scope[..before],
         )?;
         out.extend(wrapped);
         let got = self.included_edc(
@@ -924,6 +925,7 @@ impl<'a> Compiler<'a> {
                     kp,
                     &qname(kkey),
                     Some((&outer, None)),
+                    &outer,
                 )?);
             } else {
                 items.extend(self.tm_items(
@@ -1017,6 +1019,7 @@ impl<'a> Compiler<'a> {
                     Some(end),
                     name,
                     where_,
+                    false,
                 )?;
                 out.push(Item::Verify(Verify { check: c }));
             }
@@ -2454,17 +2457,21 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The names of its from-binary and to-binary algorithms' functions,
-    /// each `None` where it has none.
+    /// each `None` where it has none, and their InputSets.
     ///
     /// # Errors
     ///
     /// As [`Compiler::algorithm`].
-    fn container_transform_names(
+    #[allow(clippy::type_complexity)] // two names and two InputSets
+    fn container_transform_names<'b>(
         &mut self,
-        be: &x::ContainerBinaryDataEncodingType,
+        be: &'b x::ContainerBinaryDataEncodingType,
         path: &Key,
         where_: &str,
-    ) -> Result<(Option<String>, Option<String>)> {
+    ) -> Result<(
+        (Option<String>, Option<String>),
+        (Option<&'b x::InputSetType>, Option<&'b x::InputSetType>),
+    )> {
         let mut names = [None, None];
         let algs = [
             ("binary_from", &be.from_binary_transform_algorithm),
@@ -2472,17 +2479,6 @@ impl<'a> Compiler<'a> {
         ];
         for (n, (kind, a)) in names.iter_mut().zip(algs) {
             if let Some(a) = a {
-                let element = if kind == "binary_from" {
-                    "FromBinaryTransformAlgorithm"
-                } else {
-                    "ToBinaryTransformAlgorithm"
-                };
-                super::refuse_hook_inputs(
-                    super::has_inputs(a.input_set.as_ref()),
-                    element,
-                    &a.name,
-                    where_,
-                )?;
                 *n = Some(self.algorithm(AlgorithmDef {
                     kind,
                     name: &a.name,
@@ -2494,7 +2490,16 @@ impl<'a> Compiler<'a> {
             }
         }
         let [fa, ta] = names;
-        Ok((fa, ta))
+        let set = |a: &'b Option<x::InputAlgorithmType>| {
+            a.as_ref().and_then(|a| a.input_set.as_ref())
+        };
+        Ok((
+            (fa, ta),
+            (
+                set(&be.from_binary_transform_algorithm),
+                set(&be.to_binary_transform_algorithm),
+            ),
+        ))
     }
 
     /// Compiles the checks of a copy of a repeated container: those of the
@@ -2550,8 +2555,17 @@ impl<'a> Compiler<'a> {
         let mut checks = vec![Item::Mark(Mark { id: end })];
         for (be, path, key) in &covering {
             for (n, v) in edc_items(*be) {
-                let c =
-                    self.check(n, v, path, scope, start, Some(end), key, what)?;
+                let c = self.check(
+                    n,
+                    v,
+                    path,
+                    scope,
+                    start,
+                    Some(end),
+                    key,
+                    what,
+                    false,
+                )?;
                 c.get_mut(&mut self.recs).verified = true;
                 checks.push(Item::Verify(Verify { check: c }));
             }
@@ -2567,6 +2581,7 @@ impl<'a> Compiler<'a> {
                     Some(i.end),
                     &i.key,
                     what,
+                    false,
                 )?;
                 c.get_mut(&mut self.recs).verified = true;
                 checks.push(Item::Verify(Verify { check: c }));
@@ -2608,7 +2623,9 @@ impl<'a> Compiler<'a> {
         if container_transform(be).is_none() {
             return Ok(None);
         }
-        let (fa, ta) = self.container_transform_names(be, path, what)?;
+        let ((fa, ta), sets) =
+            self.container_transform_names(be, path, what)?;
+        refuse_copy_inputs(sets, what)?;
         let size = match &be.size_in_bits {
             Some(s) => Some(self.int_value(
                 IntValueRef::P(s),
@@ -2649,6 +2666,9 @@ impl<'a> Compiler<'a> {
             rest: false,
             scale: 1.0,
             offset: 0.0,
+            sets: (None, None),
+            decode_inputs: Vec::new(),
+            encode_inputs: Vec::new(),
         }))
     }
 
@@ -2835,6 +2855,11 @@ impl<'a> Compiler<'a> {
                     // doesn't hold. A copy, as making the member changes
                     // the model.
                     let t = t.get(&self.recs).clone();
+                    if !t.decode_inputs.is_empty()
+                        || !t.encode_inputs.is_empty()
+                    {
+                        return copy_inputs(&t.name, what);
+                    }
                     let raw = t.raw.unwrap_or(0);
                     let short = t
                         .name
@@ -2858,6 +2883,9 @@ impl<'a> Compiler<'a> {
                             rest: false,
                             scale: 1.0,
                             offset: 0.0,
+                            sets: (None, None),
+                            decode_inputs: Vec::new(),
+                            encode_inputs: Vec::new(),
                         }),
                         "an included container, transformed on the wire",
                     )?;
@@ -2995,6 +3023,8 @@ impl<'a> Compiler<'a> {
                     start: m,
                     patches: Vec::new(),
                     keeps: false,
+                    decode_inputs: Vec::new(),
+                    encode_inputs: Vec::new(),
                 },
             ))];
         }
@@ -3158,6 +3188,9 @@ impl<'a> Compiler<'a> {
     /// * `before` - For an included container, the values read before it,
     ///              which its size may come from, and how to find a
     ///              command's arguments; `None` for the packet itself.
+    /// * `outer`  - The values read before it, which its algorithms'
+    ///              inputs may be: for the packet itself, its base
+    ///              containers'.
     ///
     /// # Returns
     ///
@@ -3178,6 +3211,7 @@ impl<'a> Compiler<'a> {
         path: &Key,
         name: &str,
         before: Option<(&[Shared<Local>], ArgKey<'_>)>,
+        outer: &[Shared<Local>],
     ) -> Result<Vec<Item>> {
         let packet = before.is_none();
         let Some(be) = bin else {
@@ -3186,7 +3220,8 @@ impl<'a> Compiler<'a> {
         if container_transform(be).is_none() {
             return Ok(items);
         }
-        let (fa, ta) = self.container_transform_names(be, path, where_)?;
+        let ((fa, ta), (fs, ts)) =
+            self.container_transform_names(be, path, where_)?;
         let mut items = items;
         let marks: Vec<i64> = walk(&items, true, &self.recs)
             .iter()
@@ -3224,6 +3259,7 @@ impl<'a> Compiler<'a> {
                     Some(inc.end),
                     &inc.key,
                     where_,
+                    false,
                 )?;
                 checks.push(Item::Verify(Verify { check: c }));
             }
@@ -3249,6 +3285,7 @@ impl<'a> Compiler<'a> {
                     Some(end),
                     name,
                     where_,
+                    false,
                 )?;
                 own.push(Item::Verify(Verify { check: c }));
             }
@@ -3311,6 +3348,30 @@ impl<'a> Compiler<'a> {
         };
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
+        let mut ins = [Vec::new(), Vec::new()];
+        let algs = [
+            (decode, fs, "FromBinaryTransformAlgorithm", "decoded"),
+            (encode, ts, "ToBinaryTransformAlgorithm", "encoded"),
+        ];
+        for (out, (h, set, element, how)) in ins.iter_mut().zip(algs) {
+            let Some(h) = h else {
+                continue;
+            };
+            let runs = format!(
+                "its {element} {} runs as its bytes are {how}",
+                h.get(&self.recs).name
+            );
+            *out = self.bytes_hook_inputs(
+                h,
+                &set_inputs(set),
+                path,
+                outer,
+                where_,
+                before.and_then(|b| b.1),
+                &runs,
+            )?;
+        }
+        let [decode_inputs, encode_inputs] = ins;
         Ok(vec![Item::Transform(Mut::new(
             &mut self.recs,
             Transform {
@@ -3325,6 +3386,8 @@ impl<'a> Compiler<'a> {
                 start,
                 patches: Vec::new(),
                 keeps: false,
+                decode_inputs,
+                encode_inputs,
             },
         ))])
     }
@@ -3558,6 +3621,7 @@ impl<'a> Compiler<'a> {
             // what the transform gives.
             let m = self.next_id();
             let mut items = vec![Item::Mark(Mark { id: m })];
+            let outer = scope.clone();
             items.extend(self.tm_items(
                 sc,
                 path,
@@ -3566,8 +3630,9 @@ impl<'a> Compiler<'a> {
                 &mut scope,
                 false,
             )?);
-            let wrapped =
-                self.wrap_transform(be, items, m, &where_, path, &nkey, None)?;
+            let wrapped = self.wrap_transform(
+                be, items, m, &where_, path, &nkey, None, &outer,
+            )?;
             node.get_mut(&mut self.recs).items = wrapped;
         } else {
             let items = self.tm_items(
@@ -3896,4 +3961,47 @@ fn with_conds(items: &[Item]) -> Vec<(&Item, bool)> {
         }
     }
     out
+}
+
+/// Refuses the inputs of a repeated container's transform algorithms,
+/// which tcs-xtce doesn't pass.
+///
+/// # Arguments
+///
+/// * `sets` - The InputSets of its FromBinaryTransformAlgorithm and
+///            ToBinaryTransformAlgorithm.
+/// * `what` - What the container is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, if either has an input.
+fn refuse_copy_inputs(
+    sets: (Option<&x::InputSetType>, Option<&x::InputSetType>),
+    what: &str,
+) -> Result<()> {
+    if super::has_inputs(sets.0) || super::has_inputs(sets.1) {
+        return copy_inputs("the container", what);
+    }
+    Ok(())
+}
+
+/// Refuses the inputs of a transform algorithm of a container that is
+/// repeated, or included in a repeated one, which tcs-xtce doesn't pass.
+///
+/// # Arguments
+///
+/// * `name` - The container.
+/// * `what` - What holds it, for error messages.
+///
+/// # Returns
+///
+/// The error, always.
+fn copy_inputs<T>(name: &str, what: &str) -> Result<T> {
+    unsupported(format!(
+        "{what}: the transform algorithms of {name} have an InputSet, and \
+         the container is repeated or is in a repeated container, where \
+         tcs-xtce doesn't pass a transform algorithm its inputs (see \
+         Limitations in the manual): remove the InputSet, or don't repeat \
+         the container"
+    ))
 }

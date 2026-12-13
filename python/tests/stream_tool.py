@@ -27,6 +27,32 @@ def invert(bit: int) -> int:
     return bit ^ 1
 
 
+def unveil(data: bytes, mask: str) -> bytes:
+    """The demo's Unveil: each byte XOR the Constant mask it is given.
+
+    Args:
+        data: The veiled bytes.
+        mask: The Constant mask, as text.
+
+    Returns:
+        The unveiled bytes.
+    """
+    return bytes(x ^ int(mask) for x in data)
+
+
+def turn(bit: int, ones: str) -> int:
+    """The demo's Turn: the bit XOR the Constant ones it is given, 1.
+
+    Args:
+        bit:  The bit.
+        ones: The Constant ones, as text.
+
+    Returns:
+        What the bit is once inverted.
+    """
+    return bit ^ int(ones)
+
+
 def main() -> None:
     """Pushes each line of the file named on the command line into its
     stream and prints the frames those bytes complete.
@@ -36,7 +62,9 @@ def main() -> None:
                "relay": demo.RelayStream(),
                "scrambled": demo.ScrambledStream(descramble),
                "clear": demo.ClearStream(descramble, invert),
-               "nested": demo.NestedStream(descramble, invert)}
+               "nested": demo.NestedStream(descramble, invert),
+               "veiled": demo.VeiledStream(unveil),
+               "unveiled": demo.UnveiledStream(unveil, turn)}
     for line in Path(sys.argv[1]).read_text().splitlines():
         line = line.split("#")[0].split()
         if line:

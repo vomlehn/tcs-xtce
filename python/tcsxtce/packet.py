@@ -531,6 +531,23 @@ def alarm_hook(hooks: dict, name: str, inputs: dict) -> int:
     return 0 if f is None else min(max(int(f(**inputs)), 0), 5)
 
 
+def bound_hook(f, inputs: dict):
+    """A checksum's or a transform's function, given the inputs of its
+    algorithm as keyword arguments after what the runtime gives it.
+
+    Args:
+        f:      The application's function, or None when it isn't set.
+        inputs: The algorithm's inputs, by name; None for one that is
+                absent.
+
+    Returns:
+        A function the runtime calls as it calls ``f``, or None.
+    """
+    if f is None:
+        return None
+    return lambda *given: f(*given, **inputs)
+
+
 def describe_optional(v, describe) -> str:
     """Describes an optional value: ``none`` when it is absent.
 

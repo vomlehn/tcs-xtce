@@ -22,8 +22,9 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Lit, Local,
-    LookupList, MathOp, NextSeek, Order, Result, Seek, Span, VType, ValueRef,
+    DynSize, Encoding, EndSeek, Expr, InputSetDef, InputSetElem, IntEnc, Item,
+    Key, Lit, Local, LookupList, MathOp, NextSeek, Order, Result, Seek, Span,
+    VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -133,6 +134,36 @@ fn keep_storage(bound: Arc<VType>, orig: &Arc<VType>) -> Arc<VType> {
         enc,
         ..(*bound).clone()
     })
+}
+
+/// Lists the inputs of an InputSet the document gives.
+///
+/// # Arguments
+///
+/// * `d` - The InputSet.
+///
+/// # Returns
+///
+/// Its inputs, in order.
+fn def_inputs(d: &InputSetDef) -> Vec<super::criteria::InputRef<'_>> {
+    use super::criteria::InputRef;
+    match &d.set {
+        InputSetElem::Param(e) => super::criteria::set_inputs(Some(&e.value)),
+        InputSetElem::Arg(e) => e
+            .value
+            .items
+            .iter()
+            .map(|ch| match ch {
+                x::ArgumentInputSetChoice::Constant(c) => InputRef::Const(c),
+                x::ArgumentInputSetChoice::InputParameterInstanceRef(p) => {
+                    InputRef::Param(p)
+                }
+                x::ArgumentInputSetChoice::InputArgumentInstanceRef(a) => {
+                    InputRef::Arg(a)
+                }
+            })
+            .collect(),
+    }
 }
 
 /// A LocationInContainerInBits, of a parameter's entry.
@@ -912,8 +943,94 @@ impl Compiler<'_> {
         let vt = local.get(&self.recs).vt().clone();
         let vt = self.bind_sizes(&vt, scope, where_, arg_key)?;
         let vt = self.bind_calibrators(&vt, scope, where_, arg_key)?;
+        let name = local.get(&self.recs).name.clone();
+        let vt = self.bind_transforms(&vt, scope, where_, arg_key, &name)?;
         local.get_mut(&mut self.recs).vtype = Some(vt);
         Ok(local)
+    }
+
+    /// Binds the inputs of the transform algorithms of a type, its array
+    /// elements' and aggregate members' too, to the values decoded before
+    /// the value, and notes them in the algorithms' hooks.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`      - The type.
+    /// * `scope`   - The Locals decoded before the value.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument.
+    /// * `name`    - The value's name, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// `vt`, or a copy whose transforms have their inputs.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::bytes_hook_inputs`]'s.
+    pub fn bind_transforms(
+        &mut self,
+        vt: &Arc<VType>,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        name: &str,
+    ) -> Result<Arc<VType>> {
+        match &vt.enc {
+            Encoding::Aggregate(_) => self.map_members(vt, |c, t| {
+                c.bind_transforms(t, scope, where_, arg_key, name)
+            }),
+            Encoding::Array(e) => {
+                let elem = self
+                    .bind_transforms(&e.elem, scope, where_, arg_key, name)?;
+                if Arc::ptr_eq(&elem, &e.elem) {
+                    return Ok(vt.clone());
+                }
+                Ok(Arc::new(VType {
+                    enc: Encoding::Array(Box::new(ArrayEnc {
+                        elem,
+                        ..*e.clone()
+                    })),
+                    ..(**vt).clone()
+                }))
+            }
+            Encoding::Xform(e) => {
+                let mut x = e.clone();
+                let algs = [
+                    (x.decode, &e.sets.0, "FromBinaryTransformAlgorithm"),
+                    (x.encode, &e.sets.1, "ToBinaryTransformAlgorithm"),
+                ];
+                let mut bound = [Vec::new(), Vec::new()];
+                for (out, (h, set, element)) in bound.iter_mut().zip(algs) {
+                    let Some(h) = h else {
+                        continue;
+                    };
+                    let runs = format!(
+                        "its {element} {} runs as {name} is decoded or \
+                         encoded",
+                        h.get(&self.recs).name
+                    );
+                    let (path, inputs) = match set {
+                        Some(d) => (d.path.clone(), def_inputs(d)),
+                        None => (Key::new(), Vec::new()),
+                    };
+                    *out = self.bytes_hook_inputs(
+                        h, &inputs, &path, scope, where_, arg_key, &runs,
+                    )?;
+                }
+                if bound.iter().all(|b| b.is_empty()) {
+                    return Ok(vt.clone());
+                }
+                let [d, n] = bound;
+                x.decode_inputs = d;
+                x.encode_inputs = n;
+                Ok(Arc::new(VType {
+                    enc: Encoding::Xform(x),
+                    ..(**vt).clone()
+                }))
+            }
+            _ => Ok(vt.clone()),
+        }
     }
 
     /// Binds the sizes, counts and gaps of a type that other values give,

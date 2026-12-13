@@ -1194,6 +1194,59 @@ impl<S: Sink> Writer<S> {
         self.patch(at, bits, le, v & mask(bits))
     }
 
+    /// The custom checksum `f` of the bits written from `start` to `end`,
+    /// as [`checksum`] gives a [`Checksum::Custom`], for any function or
+    /// closure, such as one that gives an algorithm its inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The checksum, given the bytes written and the range of
+    ///             bits it covers.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last; one before `start` is `start`.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    pub fn checksum_by<F>(&self, f: F, start: usize, end: usize) -> u64
+    where
+        F: FnOnce(&[u8], usize, usize) -> u64,
+    {
+        f(&self.buf[..self.len], start, end.max(start))
+    }
+
+    /// Fills in a checksum field with the custom checksum `f` of the bits
+    /// written from `start` to `end`, as [`Writer::patch_checksum`] does
+    /// with a [`Checksum::Custom`].
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The checksum, as [`Writer::checksum_by`] takes it.
+    /// * `start` - Where the summed bits start.
+    /// * `end`   - Where they end.
+    /// * `at`    - The checksum field's position in bits.
+    /// * `bits`  - The checksum field's size in bits.
+    /// * `le`    - Whether the checksum field is little endian.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold the field.
+    pub fn patch_checksum_by<F>(
+        &mut self,
+        f: F,
+        start: usize,
+        end: usize,
+        at: usize,
+        bits: u32,
+        le: bool,
+    ) -> Result<()>
+    where
+        F: FnOnce(&[u8], usize, usize) -> u64,
+    {
+        let v = self.checksum_by(f, start, end);
+        self.patch(at, bits, le, v & mask(bits))
+    }
+
     /// Fills in one segment of a checksum field split into segments with
     /// its bits of the field's encoding: the low `total` bits of the
     /// checksum of the bits written from `start` to `end`, in the field's

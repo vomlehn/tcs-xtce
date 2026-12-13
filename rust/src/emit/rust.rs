@@ -24,20 +24,21 @@ use super::codec_plan::{
     WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, check_fields, check_unused,
-    checks_hooks, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, header_lines, hex_items, hook_doc, ident,
-    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
-    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
-    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    alarms_summary, algorithms_summary, binary_cap, bytes_inputs, check_fields,
+    check_unused, checks_hooks, checksum_mask, copy_struct, doc_header, empty,
+    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
+    hex_items, hook_doc, ident, inputs, inputs_type, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invertible, items_hooks, late_requires,
+    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, member_sources, monitor_summary, notes, num_lit, num_str,
+    ordering, outward, patched_at, pattern_name, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, region, resolved, rounding,
+    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, str_cap, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -189,17 +190,25 @@ fn hook_type(h: &Hook, alloc: bool) -> String {
         let lt = if inputs_borrow(h, alloc) { "<'_>" } else { "" };
         format!("&{}{lt}", inputs_type(h))
     };
+    // A function given bytes takes its inputs first, when it has some.
+    let first = if bytes_inputs(h) {
+        format!("{}, ", ins())
+    } else {
+        String::new()
+    };
     match h.kind.as_str() {
         "criterion" => format!("fn({}) -> bool", ins()),
         "algorithm" => format!("fn({}, &mut [f64]) -> bool", ins()),
         "alarm" => format!("fn({}) -> u8", ins()),
-        "checksum" => "fn(&[u8], usize, usize) -> u64".into(),
+        "checksum" => format!("fn({first}&[u8], usize, usize) -> u64"),
         "binary_from" => {
-            "fn(&[u8], &mut [u8]) -> Option<(usize, usize)>".into()
+            format!("fn({first}&[u8], &mut [u8]) -> Option<(usize, usize)>")
         }
-        "binary_to" => "fn(&[u8], &mut [u8]) -> Option<usize>".into(),
-        "time_from" => "fn(&[u8]) -> Option<(usize, f64)>".into(),
-        "time_to" => "fn(f64, &mut [u8]) -> Option<usize>".into(),
+        "binary_to" => {
+            format!("fn({first}&[u8], &mut [u8]) -> Option<usize>")
+        }
+        "time_from" => format!("fn({first}&[u8]) -> Option<(usize, f64)>"),
+        "time_to" => format!("fn({first}f64, &mut [u8]) -> Option<usize>"),
         k => panic!("unknown kind of hook {k}"),
     }
 }
@@ -1580,7 +1589,23 @@ impl<'m> Cx<'m> {
                 )
             }
             Encoding::Xform(e) => {
-                let h = transform_hook(e.decode.as_ref(), self.recs);
+                let (params, args) = if e.time {
+                    ("d: &[u8]", "d")
+                } else {
+                    ("d: &[u8], o: &mut [u8]", "d, o")
+                };
+                let (h, by) = self.bound_hook(
+                    e.decode.as_ref(),
+                    &e.decode_inputs,
+                    r.place,
+                    params,
+                    args,
+                );
+                let (with, by, n) = if by {
+                    ("_with", "_by", ", _")
+                } else {
+                    ("", "", "")
+                };
                 let raw = match &e.dyn_ {
                     Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm takes of the rest of the packet.
@@ -1588,16 +1613,20 @@ impl<'m> Cx<'m> {
                     None => opt_size(Some(e.raw)),
                 };
                 let x = if e.time {
-                    scaled_time(e, &format!("r.time_from({h}, {raw}, {f})?"))
+                    scaled_time(
+                        e,
+                        &format!("r.time_from{with}({h}, {raw}, {f})?"),
+                    )
                 } else if alloc {
                     format!(
-                        "pk::read_binary_from(&mut r, {h}, {raw}, {}, {f})?",
+                        "pk::read_binary_from{by}(&mut r, {h}, {raw}, {}, \
+                         {f})?",
                         e.cap
                     )
                 } else {
                     format!(
-                        "pk::read_fixed_binary_from::<{}>(&mut r, {h}, \
-                         {raw}, {f})?",
+                        "pk::read_fixed_binary_from{by}::<{}{n}>(&mut r, \
+                         {h}, {raw}, {f})?",
                         e.cap
                     )
                 };
@@ -2263,7 +2292,19 @@ impl<'m> Cx<'m> {
                 )
             }
             Encoding::Xform(e) => {
-                let h = transform_hook(e.encode.as_ref(), self.recs);
+                let (params, args) = if e.time {
+                    ("s: f64, o: &mut [u8]", "s, o")
+                } else {
+                    ("d: &[u8], o: &mut [u8]", "d, o")
+                };
+                let (h, by) = self.bound_hook(
+                    e.encode.as_ref(),
+                    &e.encode_inputs,
+                    r.place,
+                    params,
+                    args,
+                );
+                let with = if by { "_with" } else { "" };
                 let raw = match &e.dyn_ {
                     Some(d) => format!("Some({})", self.size(d, r, f)),
                     // What the algorithm makes, up to the most.
@@ -2273,9 +2314,9 @@ impl<'m> Cx<'m> {
                 let cap = e.bits() / 8;
                 let s = if e.time {
                     let x = unscaled_time(e, x);
-                    format!("w.time_to({h}, {x}, {raw}, {cap}, {f})?;")
+                    format!("w.time_to{with}({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
-                    format!("w.binary_to({h}, &{x}, {raw}, {cap}, {f})?;")
+                    format!("w.binary_to{with}({h}, &{x}, {raw}, {cap}, {f})?;")
                 };
                 match self.kept() {
                     // The bytes on the wire, for a raw comparison.
@@ -2474,6 +2515,81 @@ impl<'m> Cx<'m> {
             })
             .collect();
         format!("hooks::{} {{ {} }}", inputs_type(h), fields.join(", "))
+    }
+
+    /// Gives the function a transform's runtime call is given: the
+    /// application's own, or, for an algorithm with inputs, a closure
+    /// that gives it this use's inputs first.
+    ///
+    /// # Arguments
+    ///
+    /// * `h`      - The hook, or `None` for a way the document doesn't
+    ///              give.
+    /// * `inputs` - This use's inputs, in the hook's order.
+    /// * `place`  - Gives the expression for a Local.
+    /// * `params` - The closure's parameters, such as `d: &[u8]`.
+    /// * `args`   - What it passes on after the inputs, such as `d`.
+    ///
+    /// # Returns
+    ///
+    /// The `Option` expression, and whether it is a closure, which the
+    /// runtime's generic `_with` and `_by` calls take.
+    fn bound_hook(
+        &self,
+        h: Option<&Shared<Hook>>,
+        inputs: &[Input],
+        place: Place<'_>,
+        params: &str,
+        args: &str,
+    ) -> (String, bool) {
+        let Some(hk) = h.map(|h| h.get(self.recs)).filter(|h| bytes_inputs(h))
+        else {
+            return (transform_hook(h, self.recs), false);
+        };
+        (
+            format!(
+                "hooks::{}.get().map(|g| {{ let i = {}; move |{params}| \
+                 g(&i, {args}) }})",
+                hk.ident.to_uppercase(),
+                self.hook_inputs(hk, inputs, place)
+            ),
+            true,
+        )
+    }
+
+    /// Gives what a custom checksum with inputs is computed with: the
+    /// statement taking its function into `g`, and its inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The check.
+    /// * `place` - Gives the expression for a Local.
+    ///
+    /// # Returns
+    ///
+    /// The statement and the inputs' expression, or `None` for any other
+    /// check, which the runtime's Checksum computes.
+    fn bound_sum(
+        &self,
+        c: &Check,
+        place: Place<'_>,
+    ) -> Option<(String, String)> {
+        let Spec::Custom(h) = &c.spec else {
+            return None;
+        };
+        let hk = h.get(self.recs);
+        if !bytes_inputs(hk) {
+            return None;
+        }
+        Some((
+            format!(
+                "let g = *hooks::{}.get().ok_or(PacketError::NoAlgorithm \
+                 {{ name: {} }})?;",
+                hk.ident.to_uppercase(),
+                rstr(&hk.ident)
+            ),
+            self.hook_inputs(hk, &c.inputs, place),
+        ))
     }
 
     /// Gives the expression for one field of a custom algorithm's inputs.
@@ -3156,17 +3272,65 @@ impl<'m> RustEmitter<'m> {
         };
         let functions =
             stream_functions(sm, recs).expect("the parser refuses loops");
-        let fns: Vec<(&str, String)> = functions
+        // Each function's name and type: one given Constants takes them
+        // first.
+        let fns: Vec<(&str, String, String)> = functions
             .iter()
-            .map(|(k, x)| (*k, stream_fn(k, x.get(recs))))
+            .map(|(k, x)| {
+                let x = x.get(recs);
+                let ty = match (*k, stream_inputs(k, x).0.is_empty()) {
+                    ("decode", true) => "pk::StreamDecode".to_string(),
+                    ("decode", false) => format!(
+                        "fn(&{}, &[u8], &mut dyn FnMut(&[u8]))",
+                        stream_inputs_type(k, x)
+                    ),
+                    (_, true) => "pk::BitInvert".to_string(),
+                    (_, false) => {
+                        format!("fn(&{}, u8) -> u8", stream_inputs_type(k, x))
+                    }
+                };
+                (*k, stream_fn(k, x), ty)
+            })
             .collect();
-        let types = |k: &str| {
-            if k == "decode" {
-                "pk::StreamDecode"
-            } else {
-                "pk::BitInvert"
-            }
+        let own_ty = |k: &str| {
+            let n = stream_fn(k, st);
+            fns.iter()
+                .find(|f| f.1 == n)
+                .map(|f| f.2.clone())
+                .expect("a function of the stream's own")
         };
+        // The inverter is the stream's to call when it is given Constants.
+        let inv_in = !st.inverter.is_empty() && !st.inverter_inputs.is_empty();
+        for k in ["decode", "invert"] {
+            let (ins, _) = stream_inputs(k, st);
+            if ins.is_empty() {
+                continue;
+            }
+            let (alg, what) = if k == "decode" {
+                (&st.decoder, "DecodingAlgorithm")
+            } else {
+                (&st.inverter, "InvertAlgorithm")
+            };
+            self.blank();
+            self.line(
+                &format!(
+                    "/// The Constants of the {what} `{alg}` of stream `{}`, \
+                     as its function is given them.",
+                    st.key
+                ),
+                0,
+            );
+            self.line("#[derive(Debug, Clone, Copy, PartialEq, Eq)]", 0);
+            self.line(
+                &format!("pub struct {} {{", stream_inputs_type(k, st)),
+                0,
+            );
+            for i in ins {
+                self.line(&format!("/// The Constant `{}`.", i.name), 1);
+                self.line(&format!("pub {}: &'static str,", i.ident), 1);
+            }
+            self.line("}", 0);
+        }
         self.blank();
         let mut doc = stream_doc(st).replace(&st.key, &format!("`{}`", st.key));
         if !st.container.is_empty() {
@@ -3181,7 +3345,7 @@ impl<'m> RustEmitter<'m> {
         }
         if !fns.is_empty() {
             let names: Vec<String> =
-                fns.iter().map(|(_, n)| format!("`{n}`")).collect();
+                fns.iter().map(|(_, n, _)| format!("`{n}`")).collect();
             doc += &format!(
                 " The application gives it its functions: {}.",
                 names.join(", ")
@@ -3193,12 +3357,15 @@ impl<'m> RustEmitter<'m> {
         self.line("#[derive(Debug, Clone)]", 0);
         self.line(&format!("pub struct {} {{", st.ident), 0);
         if st.custom {
-            self.line("decode: pk::StreamDecode,", 1);
+            self.line(&format!("decode: {},", own_ty("decode")), 1);
         } else {
             let (bits, size) = st.sync_capacity();
             // A FrameSync borrows its pattern and mask, constants here.
             let life = if st.fixed { "'static, " } else { "" };
             self.line(&format!("sync: pk::{sync}<{life}{bits}, {size}>,"), 1);
+        }
+        if inv_in {
+            self.line(&format!("invert: {},", own_ty("invert")), 1);
         }
         if let Some(fd) = feeder {
             self.line(&format!("feeder: {},", fd.ident), 1);
@@ -3258,10 +3425,31 @@ impl<'m> RustEmitter<'m> {
             self.line("};", 1);
             self.blank();
         }
-        let params: Vec<String> = fns
-            .iter()
-            .map(|(k, n)| format!("{n}: {}", types(k)))
-            .collect();
+        for k in ["decode", "invert"] {
+            let (ins, vals) = stream_inputs(k, st);
+            if ins.is_empty() {
+                continue;
+            }
+            let t = stream_inputs_type(k, st);
+            self.line(
+                &format!(
+                    "/// What the stream's `{}` is given.",
+                    stream_fn(k, st)
+                ),
+                1,
+            );
+            self.line(
+                &format!("pub const {}_INPUTS: {t} = {t} {{", k.to_uppercase()),
+                1,
+            );
+            for (i, v) in ins.iter().zip(vals) {
+                self.line(&format!("{}: {},", i.ident, rstr(v)), 2);
+            }
+            self.line("};", 1);
+            self.blank();
+        }
+        let params: Vec<String> =
+            fns.iter().map(|(_, n, t)| format!("{n}: {t}")).collect();
         let what: Vec<(String, String)> = functions
             .iter()
             .map(|(k, x)| {
@@ -3302,7 +3490,7 @@ impl<'m> RustEmitter<'m> {
         self.line("Self {", 2);
         if st.custom {
             self.line(&format!("decode: {},", stream_fn("decode", st)), 3);
-        } else if !st.inverter.is_empty() {
+        } else if !st.inverter.is_empty() && !inv_in {
             self.line(
                 &format!(
                     "sync: pk::{sync}::new(Self::SPEC).with_invert({}),",
@@ -3312,6 +3500,9 @@ impl<'m> RustEmitter<'m> {
             );
         } else {
             self.line(&format!("sync: pk::{sync}::new(Self::SPEC),"), 3);
+        }
+        if inv_in {
+            self.line(&format!("invert: {},", stream_fn("invert", st)), 3);
         }
         if let (Some(fm), Some(fd)) = (st.feeder, feeder) {
             let args: Vec<String> = stream_functions(&fm, recs)
@@ -3365,16 +3556,39 @@ impl<'m> RustEmitter<'m> {
             "pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {",
             1,
         );
+        // A function given Constants is given this stream's.
+        let first = |k: &str| {
+            if stream_inputs(k, st).0.is_empty() {
+                String::new()
+            } else {
+                format!("&Self::{}_INPUTS, ", k.to_uppercase())
+            }
+        };
+        let dec = first("decode");
+        let one = if inv_in {
+            self.line("let invert = self.invert;", 2);
+            format!(
+                "push_inverting(x, Some(&|b| invert({}b)), &mut f)",
+                first("invert")
+            )
+        } else {
+            "push(x, &mut f)".to_string()
+        };
         if st.custom && feeder.is_none() {
-            self.line("(self.decode)(data, &mut f);", 2);
+            self.line(&format!("(self.decode)({dec}data, &mut f);"), 2);
         } else if st.custom {
             self.line("let decode = self.decode;", 2);
-            self.line("self.feeder.push(data, |x| decode(x, &mut f));", 2);
-        } else if feeder.is_none() {
+            self.line(
+                &format!("self.feeder.push(data, |x| decode({dec}x, &mut f));"),
+                2,
+            );
+        } else if feeder.is_none() && !inv_in {
             self.line("self.sync.push(data, f);", 2);
+        } else if feeder.is_none() {
+            self.line(&format!("let x = data; self.sync.{one};"), 2);
         } else {
             self.line("let sync = &mut self.sync;", 2);
-            self.line("self.feeder.push(data, |x| sync.push(x, &mut f));", 2);
+            self.line(&format!("self.feeder.push(data, |x| sync.{one});"), 2);
         }
         self.line("}", 1);
         self.line("}", 0);
@@ -3448,7 +3662,7 @@ impl<'m> RustEmitter<'m> {
             .hooks
             .iter()
             .map(|h| h.get(self.cx.recs))
-            .filter(|h| takes_inputs(&h.kind))
+            .filter(|h| has_inputs(h))
             .flat_map(|h| h.inputs.iter().map(|i| input_type(i, alloc)))
             .collect();
         let outer = outer_names(&types);
@@ -3460,7 +3674,7 @@ impl<'m> RustEmitter<'m> {
         }
         for h in &m.hooks {
             let h = h.get(self.cx.recs);
-            if takes_inputs(&h.kind) {
+            if has_inputs(h) {
                 self.inputs_struct(h);
             }
             self.blank();
@@ -3977,10 +4191,17 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let f = rstr(&lc.name);
         let (start, end) = self.region(c, "r");
-        let x = format!(
-            "r.checksum(&{}, {start}, {end}, {f})?",
-            checksum_spec(&c.spec, self.cx.recs)
-        );
+        let place = |lc: &Shared<Local>| self.cx.v(lc);
+        let x = match self.cx.bound_sum(c, &place) {
+            Some((g, i)) => format!(
+                "{{ {g} let i = {i}; r.checksum_by(|d, s, e| g(&i, d, s, e), \
+                 {start}, {end}) }}"
+            ),
+            None => format!(
+                "r.checksum(&{}, {start}, {end}, {f})?",
+                checksum_spec(&c.spec, self.cx.recs)
+            ),
+        };
         let test = if lc.vt().wide() {
             // A wider field holds the value with zeros above it.
             format!("Some({x}) != u64::try_from({value}).ok()")
@@ -4005,7 +4226,15 @@ impl<'m> RustEmitter<'m> {
     /// * `c`     - The check.
     /// * `depth` - The indentation of the statement.
     /// * `early` - Whether this is before the transform of its field.
-    fn patch(&mut self, c: &Check, depth: usize, early: bool) {
+    /// * `place` - Gives the expression for a Local, for a custom
+    ///             checksum's inputs.
+    fn patch(
+        &mut self,
+        c: &Check,
+        depth: usize,
+        early: bool,
+        place: Place<'_>,
+    ) {
         if !patched_at(c, early) {
             return;
         }
@@ -4042,16 +4271,21 @@ impl<'m> RustEmitter<'m> {
         } else {
             depth
         };
-        self.line(
-            &format!(
-                "w.patch_checksum(&{}, {start}, {end}, l{}, {e}, {}, {})?;",
+        let le = tf(crate::emit::common::le(lc.vt()));
+        let s = match self.cx.bound_sum(c, place) {
+            Some((g, i)) => format!(
+                "{{ {g} let i = {i}; w.patch_checksum_by(|d, s, e| g(&i, d, \
+                 s, e), {start}, {end}, l{}, {e}, {le})?; }}",
+                lc.id
+            ),
+            None => format!(
+                "w.patch_checksum(&{}, {start}, {end}, l{}, {e}, {le}, {})?;",
                 checksum_spec(&c.spec, self.cx.recs),
                 lc.id,
-                tf(crate::emit::common::le(lc.vt())),
                 rstr(&lc.name)
             ),
-            depth,
-        );
+        };
+        self.line(&s, depth);
         if guard {
             self.line("}", depth - 1);
         }
@@ -4531,7 +4765,7 @@ impl<'m> RustEmitter<'m> {
             }
         }
         for c in &n.checks {
-            self.patch(c.get(recs), 2, false);
+            self.patch(c.get(recs), 2, false, &place);
         }
         self.after_checks(ns, &checked, &place);
         if empty {
@@ -5829,10 +6063,19 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             }
             None => opt_size(t.raw),
         };
+        let (h, by) = cx.with_read(|r| {
+            cx.bound_hook(
+                t.decode.as_ref(),
+                &t.decode_inputs,
+                r.place,
+                "d: &[u8], o: &mut [u8]",
+                "d, o",
+            )
+        });
+        let by = if by { "_by" } else { "" };
         self.line(
             &format!(
-                "let n{s} = r.binary_from({}, {raw}, &mut t{s}, {f})?;",
-                transform_hook(t.decode.as_ref(), recs),
+                "let n{s} = r.binary_from{by}({h}, {raw}, &mut t{s}, {f})?;"
             ),
             depth,
         );
@@ -6082,7 +6325,11 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     }
 
     fn write_patch(&mut self, at: &At<'_>, c: &'m Check, early: bool) {
-        self.e.patch(c, at.depth, early);
+        let (cx, n, names) = (self.e.cx, self.n, self.names);
+        let copied = &self.copied;
+        let place =
+            |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
+        self.e.patch(c, at.depth, early, &place);
     }
 
     fn write_fill(&mut self, at: &At<'_>, f: &'m Fill) {
@@ -6187,12 +6434,20 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             }
             None => opt_size(t.raw),
         };
+        let (h, with) = self.with_write(|_, r| {
+            cx.bound_hook(
+                t.encode.as_ref(),
+                &t.encode_inputs,
+                r.place,
+                "d: &[u8], o: &mut [u8]",
+                "d, o",
+            )
+        });
+        let with = if with { "_with" } else { "" };
         self.e.line(
             &format!(
-                "w.transform(t{}, {}, {raw}, {}, {f})?;",
-                t.start,
-                transform_hook(t.encode.as_ref(), cx.recs),
-                t.out_cap,
+                "w.transform{with}(t{}, {h}, {raw}, {}, {f})?;",
+                t.start, t.out_cap,
             ),
             at.depth,
         );

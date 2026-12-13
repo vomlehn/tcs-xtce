@@ -4806,6 +4806,34 @@
           <SyncPattern pattern="C3A5965A" patternLengthInBits="32"/>
         </SyncStrategy>
       </FixedFrameStream>
+      <!-- Bytes veiled by XOR with the Constant mask, 0x0F: the
+           application's Unveil, given it, decodes them into the Unveiled
+           stream. -->
+      <CustomStream name="Veiled" encodedStreamRef="Veiled"
+        decodedStreamRef="Unveiled">
+        <EncodingAlgorithm name="Veil"/>
+        <DecodingAlgorithm name="Unveil">
+          <InputSet>
+            <Constant constantName="mask" value="15"/>
+          </InputSet>
+        </DecodingAlgorithm>
+      </CustomStream>
+      <!-- 64-bit frames led by C3A5965A, as Clear's, inverted by the
+           application's Turn, given the Constant ones, 1, when the
+           pattern isn't found. -->
+      <FixedFrameStream name="Unveiled" frameLengthInBits="64">
+        <ContainerRef containerRef="DlFrame"/>
+        <SyncStrategy verifyToLockGoodFrames="1">
+          <AutoInvert badFramesToAutoInvert="2">
+            <InvertAlgorithm name="Turn">
+              <InputSet>
+                <Constant constantName="ones" value="1"/>
+              </InputSet>
+            </InvertAlgorithm>
+          </AutoInvert>
+          <SyncPattern pattern="C3A5965A" patternLengthInBits="32"/>
+        </SyncStrategy>
+      </FixedFrameStream>
       <!-- HDLC frames carried in Clear's frames. -->
       <VariableFrameStream name="Nested">
         <ContainerRef containerRef="CCSDSPacket"/>

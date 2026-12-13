@@ -1373,6 +1373,28 @@ impl<'a> BitReader<'a> {
         checksum(spec, self.data, start, end, field)
     }
 
+    /// The custom checksum `f` of the bits from `start` to `end`, as
+    /// [`BitReader::checksum`] gives a [`Checksum::Custom`], for any
+    /// function or closure, such as one that gives an algorithm its
+    /// inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The checksum, given the packet's bytes and the range of
+    ///             bits it covers.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last; one before `start` is `start`.
+    ///
+    /// # Returns
+    ///
+    /// What `f` gives.
+    pub fn checksum_by<F>(&self, f: F, start: usize, end: usize) -> u64
+    where
+        F: FnOnce(&[u8], usize, usize) -> u64,
+    {
+        f(self.data, start, end.max(start))
+    }
+
     /// Skips padding, which must be in the packet.
     ///
     /// # Arguments
@@ -1502,6 +1524,41 @@ impl<'a> BitReader<'a> {
         out: &mut [u8],
         field: &'static str,
     ) -> Result<usize> {
+        self.binary_from_by(f, raw, out, field)
+    }
+
+    /// Reads data that a transform decodes, as [`BitReader::binary_from`]
+    /// does, with any function or closure of the same form as the
+    /// transform, such as one that gives an algorithm its inputs.
+    ///
+    /// # Arguments
+    ///
+    /// * `f`     - The transform, or `None` if the document gives only the
+    ///             other direction: given the bytes offered and `out`, it
+    ///             gives how many it took and how many it made, or `None`
+    ///             if they are invalid.
+    /// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+    ///             packet.
+    /// * `out`   - Where the transform puts the decoded bytes.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// How many bytes the transform wrote to `out`.
+    ///
+    /// # Errors
+    ///
+    /// As [`BitReader::binary_from`].
+    pub fn binary_from_by<F>(
+        &mut self,
+        f: Option<F>,
+        raw: Option<usize>,
+        out: &mut [u8],
+        field: &'static str,
+    ) -> Result<usize>
+    where
+        F: FnOnce(&[u8], &mut [u8]) -> Option<(usize, usize)>,
+    {
         let cap = out.len();
         self.binary_from_with(
             f.map(|f| move |d: &[u8]| f(d, out)),
@@ -6991,8 +7048,42 @@ pub fn read_binary_from(
     cap: usize,
     field: &'static str,
 ) -> Result<Vec<u8>> {
+    read_binary_from_by(r, f, raw, cap, field)
+}
+
+#[cfg(feature = "alloc")]
+/// Reads binary data that a transform decodes, as [`read_binary_from`]
+/// does, with any function or closure of the same form as the transform.
+///
+/// # Arguments
+///
+/// * `r`     - The reader, at the field.
+/// * `f`     - The transform, or `None` if the document gives only the
+///             other direction.
+/// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+///             packet.
+/// * `cap`   - The most bytes the decoded data may take.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The decoded bytes.
+///
+/// # Errors
+///
+/// As [`BitReader::binary_from`].
+pub fn read_binary_from_by<F>(
+    r: &mut BitReader<'_>,
+    f: Option<F>,
+    raw: Option<usize>,
+    cap: usize,
+    field: &'static str,
+) -> Result<Vec<u8>>
+where
+    F: FnOnce(&[u8], &mut [u8]) -> Option<(usize, usize)>,
+{
     let mut out = vec![0u8; cap];
-    let n = r.binary_from(f, raw, &mut out, field)?;
+    let n = r.binary_from_by(f, raw, &mut out, field)?;
     out.truncate(n);
     Ok(out)
 }
@@ -7026,8 +7117,40 @@ pub fn read_fixed_binary_from<const N: usize>(
     raw: Option<usize>,
     field: &'static str,
 ) -> Result<FixedBytes<N>> {
+    read_fixed_binary_from_by(r, f, raw, field)
+}
+
+/// Reads binary data that a transform decodes into a fixed-capacity
+/// vector, as [`read_fixed_binary_from`] does, with any function or
+/// closure of the same form as the transform.
+///
+/// # Arguments
+///
+/// * `r`     - The reader, at the field.
+/// * `f`     - The transform, or `None` if the document gives only the
+///             other direction.
+/// * `raw`   - The encoded size in bytes, or `None` for the rest of the
+///             packet.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The decoded bytes.
+///
+/// # Errors
+///
+/// As [`BitReader::binary_from`].
+pub fn read_fixed_binary_from_by<const N: usize, F>(
+    r: &mut BitReader<'_>,
+    f: Option<F>,
+    raw: Option<usize>,
+    field: &'static str,
+) -> Result<FixedBytes<N>>
+where
+    F: FnOnce(&[u8], &mut [u8]) -> Option<(usize, usize)>,
+{
     let mut out = FixedBytes::<N>::new();
-    out.fill(|b| r.binary_from(f, raw, b, field))?;
+    out.fill(|b| r.binary_from_by(f, raw, b, field))?;
     Ok(out)
 }
 

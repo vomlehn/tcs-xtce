@@ -1,7 +1,7 @@
 //! Reading packets: `xtce_pk_reader` and its functions, on
 //! [`tcsxtce::packet::BitReader`].
 
-use core::ffi::c_int;
+use core::ffi::{c_int, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat;
@@ -47,6 +47,33 @@ pub type xtce_pk_binary_from_fn = Option<
 /// seconds, and returns true, or false if it can't.
 pub type xtce_pk_time_from_fn =
     Option<extern "C" fn(*const u8, usize, *mut usize, *mut f64) -> bool>;
+
+/// A FromBinaryTransformAlgorithm that makes bytes, as
+/// `xtce_pk_binary_from_fn`, given first the `ctx` its call was given,
+/// such as the algorithm's inputs.
+pub type xtce_pk_binary_from_ctx_fn = Option<
+    extern "C" fn(
+        *const c_void,
+        *const u8,
+        usize,
+        *mut usize,
+        *mut u8,
+        usize,
+    ) -> usize,
+>;
+
+/// A FromBinaryTransformAlgorithm that makes a time, as
+/// `xtce_pk_time_from_fn`, given first the `ctx` its call was given, such
+/// as the algorithm's inputs.
+pub type xtce_pk_time_from_ctx_fn = Option<
+    extern "C" fn(
+        *const c_void,
+        *const u8,
+        usize,
+        *mut usize,
+        *mut f64,
+    ) -> bool,
+>;
 
 impl<'a> xtce_pk_reader<'a> {
     /// Runs a function of the Rust reader on this one, keeping where it
@@ -765,9 +792,80 @@ pub fn xtce_pk_read_binary_from<'a>(
     f: Name,
     len: &mut usize,
 ) -> c_int {
+    let t = fn_.map(|t| move |d: *const u8, n, k, o, cap| t(d, n, k, o, cap));
+    binary_from(r, t, has_raw, raw, out, f, len)
+}
+
+/// Reads data that a transform decodes, as `xtce_pk_read_binary_from`
+/// does, with a transform given `ctx` first.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `ctx`     - What `fn_` is given first, such as the inputs of its
+///               algorithm; used only during the call.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `out`     - Where the transform puts the bytes it makes.
+/// * `f`       - The field, for the error.
+/// * `len`     - Filled in with how many bytes the transform made.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_read_binary_from_ctx<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    fn_: xtce_pk_binary_from_ctx_fn,
+    ctx: *const c_void,
+    has_raw: bool,
+    raw: usize,
+    out: c_slice::Mut<'_, u8>,
+    f: Name,
+    len: &mut usize,
+) -> c_int {
+    let t =
+        fn_.map(|t| move |d: *const u8, n, k, o, cap| t(ctx, d, n, k, o, cap));
+    binary_from(r, t, has_raw, raw, out, f, len)
+}
+
+/// Reads data that a C transform decodes, for
+/// `xtce_pk_read_binary_from` and its `_ctx` form.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `t`       - Calls the transform with the bytes offered, their
+///               number, where it puts how many it took, `out` and its
+///               size; `None` when the document gives only the other
+///               direction.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `out`     - Where the transform puts the bytes it makes.
+/// * `f`       - The field, for the error.
+/// * `len`     - Filled in with how many bytes the transform made.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+fn binary_from<'a, T>(
+    r: &'a mut xtce_pk_reader<'a>,
+    t: Option<T>,
+    has_raw: bool,
+    raw: usize,
+    out: c_slice::Mut<'_, u8>,
+    f: Name,
+    len: &mut usize,
+) -> c_int
+where
+    T: FnOnce(*const u8, usize, *mut usize, *mut u8, usize) -> usize,
+{
     let out = out.as_slice();
     let cap = out.len();
-    let t = fn_.map(|t| {
+    let t = t.map(|t| {
         move |data: &[u8]| {
             let mut k = 0;
             let m = t(
@@ -809,7 +907,72 @@ pub fn xtce_pk_read_time_from<'a>(
     f: Name,
     s: &mut f64,
 ) -> c_int {
-    let t = fn_.map(|t| {
+    let t = fn_.map(|t| move |d: *const u8, n, k, x| t(d, n, k, x));
+    time_from(r, t, has_raw, raw, f, s)
+}
+
+/// Reads a time that a transform decodes, as `xtce_pk_read_time_from`
+/// does, with a transform given `ctx` first.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `fn_`     - The transform, or NULL when the document gives only the
+///               other direction.
+/// * `ctx`     - What `fn_` is given first, such as the inputs of its
+///               algorithm; used only during the call.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `f`       - The field, for the error.
+/// * `s`       - Filled in with the time, in seconds.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+#[ffi_export]
+pub fn xtce_pk_read_time_from_ctx<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    fn_: xtce_pk_time_from_ctx_fn,
+    ctx: *const c_void,
+    has_raw: bool,
+    raw: usize,
+    f: Name,
+    s: &mut f64,
+) -> c_int {
+    let t = fn_.map(|t| move |d: *const u8, n, k, x| t(ctx, d, n, k, x));
+    time_from(r, t, has_raw, raw, f, s)
+}
+
+/// Reads a time that a C transform decodes, for
+/// `xtce_pk_read_time_from` and its `_ctx` form.
+///
+/// # Arguments
+///
+/// * `r`       - The reader.
+/// * `t`       - Calls the transform with the bytes offered, their
+///               number, where it puts how many it took and where it puts
+///               the time; `None` when the document gives only the other
+///               direction.
+/// * `has_raw` - Whether `raw` gives the encoded size.
+/// * `raw`     - The encoded size in bytes when `has_raw`.
+/// * `f`       - The field, for the error.
+/// * `s`       - Filled in with the time, in seconds.
+///
+/// # Returns
+///
+/// 0, or an `XTCE_PK_*` error code.
+fn time_from<'a, T>(
+    r: &'a mut xtce_pk_reader<'a>,
+    t: Option<T>,
+    has_raw: bool,
+    raw: usize,
+    f: Name,
+    s: &mut f64,
+) -> c_int
+where
+    T: FnOnce(*const u8, usize, *mut usize, *mut f64) -> bool,
+{
+    let t = t.map(|t| {
         move |data: &[u8]| {
             let (mut k, mut s) = (0, 0.0);
             let done = t(
@@ -1022,6 +1185,37 @@ pub fn xtce_pk_read_checksum<'a>(
 ) -> c_int {
     let got = checksum::compute(spec, r.data.as_slice(), start, end);
     checksum::answer(spec, got, f, r.err.as_deref_mut(), out)
+}
+
+/// Computes a custom checksum given `ctx` of bits of the packet read, as
+/// `xtce_pk_read_checksum` does one of kind `XTCE_PK_CUSTOM`.
+///
+/// # Arguments
+///
+/// * `r`     - The reader.
+/// * `fn_`   - The checksum, or NULL when the application hasn't set it.
+/// * `ctx`   - What `fn_` is given first, such as the inputs of its
+///             algorithm; used only during the call.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `f`     - The checksum field, for the error.
+/// * `out`   - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL.
+#[ffi_export]
+pub fn xtce_pk_read_checksum_ctx<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    fn_: checksum::xtce_pk_checksum_ctx_fn,
+    ctx: *const c_void,
+    start: usize,
+    end: usize,
+    f: Name,
+    out: &mut u64,
+) -> c_int {
+    let got = checksum::compute_ctx(fn_, ctx, r.data.as_slice(), start, end);
+    give(r.err.as_deref_mut(), got, f, out)
 }
 
 /// Reads an unsigned field of more than 64 bits, up to 128.

@@ -107,7 +107,16 @@
      segmented-check:first-segment (also in the Makefile) computes each
      where its first segment is. SumWatch's SwA has a watch range when
      SwS, its packet's checksum field, is 7, and SwB the level the
-     application's SumLevel gives SwS; SwX is valid only when SwS is 7. -->
+     application's SumLevel gives SwS; SwX is valid only when SwS is 7.
+
+     Keyed's algorithms are given inputs, the values of their InputSets:
+     KeyK, the key, decoded before them. KeyB's two bytes and KeyBox's
+     KeyC are XORed with the key on the wire by the application's Unkey
+     and Key; KeyT is a time held as one byte, the key plus the seconds
+     over the Constant step, 2, by Unclock and Clock; KeyS is KeySum, the
+     sum of the bytes before it, the key and the Constant bias, 3, modulo
+     256. SetSealed's SealData is XORed with its argument SealKey on the
+     wire by the application's Unseal and Seal. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -202,6 +211,46 @@
           </CustomAlarm>
         </DefaultAlarm>
       </IntegerParameterType>
+      <BinaryParameterType name="KeyedBlob">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unkey">
+            <InputSet>
+              <InputParameterInstanceRef parameterRef="KeyK" inputName="key"/>
+            </InputSet>
+          </FromBinaryTransformAlgorithm>
+          <ToBinaryTransformAlgorithm name="Key">
+            <InputSet>
+              <InputParameterInstanceRef parameterRef="KeyK" inputName="key"/>
+            </InputSet>
+          </ToBinaryTransformAlgorithm>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <AbsoluteTimeParameterType name="KeyedTime">
+        <Encoding>
+          <BinaryDataEncoding>
+            <SizeInBits>
+              <FixedValue>8</FixedValue>
+            </SizeInBits>
+            <FromBinaryTransformAlgorithm name="Unclock">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="KeyK"
+                    inputName="key"/>
+                <Constant constantName="step" value="2"/>
+              </InputSet>
+            </FromBinaryTransformAlgorithm>
+            <ToBinaryTransformAlgorithm name="Clock">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="KeyK"
+                    inputName="key"/>
+                <Constant constantName="step" value="2"/>
+              </InputSet>
+            </ToBinaryTransformAlgorithm>
+          </BinaryDataEncoding>
+        </Encoding>
+      </AbsoluteTimeParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
@@ -269,6 +318,11 @@
       <Parameter name="SwS" parameterTypeRef="U8"/>
       <Parameter name="SwA" parameterTypeRef="Watched"/>
       <Parameter name="SwB" parameterTypeRef="SumLeveled"/>
+      <Parameter name="KeyK" parameterTypeRef="U8"/>
+      <Parameter name="KeyB" parameterTypeRef="KeyedBlob"/>
+      <Parameter name="KeyT" parameterTypeRef="KeyedTime"/>
+      <Parameter name="KeyC" parameterTypeRef="U8"/>
+      <Parameter name="KeyS" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -679,6 +733,48 @@
           <ParameterRefEntry parameterRef="SwB"/>
         </EntryList>
       </SequenceContainer>
+      <SequenceContainer name="KeyBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>8</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unkey">
+            <InputSet>
+              <InputParameterInstanceRef parameterRef="KeyK" inputName="key"/>
+            </InputSet>
+          </FromBinaryTransformAlgorithm>
+          <ToBinaryTransformAlgorithm name="Key">
+            <InputSet>
+              <InputParameterInstanceRef parameterRef="KeyK" inputName="key"/>
+            </InputSet>
+          </ToBinaryTransformAlgorithm>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="KeyC"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Keyed">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="custom" parameterRef="KeyS">
+              <InputAlgorithm name="KeySum">
+                <InputSet>
+                  <InputParameterInstanceRef parameterRef="KeyK"
+                      inputName="key"/>
+                  <Constant constantName="bias" value="3"/>
+                </InputSet>
+              </InputAlgorithm>
+            </Checksum>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="KeyK"/>
+          <ParameterRefEntry parameterRef="KeyB"/>
+          <ParameterRefEntry parameterRef="KeyT"/>
+          <ContainerRefEntry containerRef="KeyBox"/>
+          <ParameterRefEntry parameterRef="KeyS"/>
+        </EntryList>
+      </SequenceContainer>
     </ContainerSet>
   </TelemetryMetaData>
   <CommandMetaData>
@@ -982,6 +1078,23 @@
           <Member name="Row" typeRef="RowType"/>
         </MemberList>
       </AggregateArgumentType>
+      <BinaryArgumentType name="SealedType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unseal">
+            <InputSet>
+              <InputArgumentInstanceRef argumentRef="SealKey"/>
+            </InputSet>
+          </FromBinaryTransformAlgorithm>
+          <ToBinaryTransformAlgorithm name="Seal">
+            <InputSet>
+              <InputArgumentInstanceRef argumentRef="SealKey"/>
+            </InputSet>
+          </ToBinaryTransformAlgorithm>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
     </ArgumentTypeSet>
     <MetaCommandSet>
       <MetaCommand name="LimitsBase" abstract="true">
@@ -1430,6 +1543,18 @@
           <EntryList>
             <ArgumentRefEntry argumentRef="SbN"/>
             <ContainerRefEntry containerRef="SumBox"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetSealed">
+        <ArgumentList>
+          <Argument name="SealKey" argumentTypeRef="U8"/>
+          <Argument name="SealData" argumentTypeRef="SealedType"/>
+        </ArgumentList>
+        <CommandContainer name="SetSealedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="SealKey"/>
+            <ArgumentRefEntry argumentRef="SealData"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

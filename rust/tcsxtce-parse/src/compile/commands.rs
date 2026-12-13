@@ -1079,8 +1079,10 @@ impl<'a> Compiler<'a> {
                     &[],
                 )?);
                 self.number_after_bases(&values, from);
-                let wrapped = self
-                    .wrap_transform(be, inner, m, &where_, path, &nkey, None)?;
+                let outer = values[..from].to_vec();
+                let wrapped = self.wrap_transform(
+                    be, inner, m, &where_, path, &nkey, None, &outer,
+                )?;
                 prefix.extend(wrapped);
                 node.get_mut(&mut self.recs).items = prefix;
             } else {
@@ -1754,7 +1756,16 @@ impl<'a> Compiler<'a> {
         items.extend(inner);
         items.extend(pad);
         let before = Some((&values[..start], Some(ak)));
-        self.wrap_transform(be, items, m, where_, path, &qname(key), before)
+        self.wrap_transform(
+            be,
+            items,
+            m,
+            where_,
+            path,
+            &qname(key),
+            before,
+            &values[..start],
+        )
     }
 
     /// Gives the ErrorDetectCorrect checks of a container a command

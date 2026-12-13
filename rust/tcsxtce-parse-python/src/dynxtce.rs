@@ -538,8 +538,11 @@ fn py_input(
 ///
 /// # Arguments
 ///
-/// * `kind` - The kind of function the algorithm needs.
-/// * `f`    - The Python function.
+/// * `kind`  - The kind of function the algorithm needs.
+/// * `f`     - The Python function.
+/// * `given` - Whether it is given the algorithm's inputs: always for a
+///             criterion, CustomAlgorithm or alarm; for the others, when
+///             the algorithm's InputSet has inputs.
 ///
 /// # Returns
 ///
@@ -548,7 +551,7 @@ fn py_input(
 /// # Errors
 ///
 /// `ValueError`, for a kind the codec has none of.
-fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
+fn algorithm(kind: &str, f: Py<PyAny>, given: bool) -> PyResult<Algorithm> {
     Ok(match kind {
         "criterion" => Algorithm::criterion(move |x| {
             attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
@@ -576,89 +579,272 @@ fn algorithm(kind: &str, f: Py<PyAny>) -> PyResult<Algorithm> {
             attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
                 .unwrap_or(0)
         }),
-        "checksum" => Algorithm::checksum(move |d, s, e| {
-            attach(&f, |g| {
-                let b = PyBytes::new(g.py(), d);
-                g.call1((b, s, e))?.extract()
+        // The others are given the inputs as keyword arguments too,
+        // when their algorithm has some.
+        "checksum" if given => Algorithm::checksum_in(move |x, d, s, e| {
+            checksum(&f, Some(x), d, s, e)
+        }),
+        "checksum" => {
+            Algorithm::checksum(move |d, s, e| checksum(&f, None, d, s, e))
+        }
+        "binary_from" if given => Algorithm::binary_from_in(move |x, b, o| {
+            binary_from(&f, Some(x), b, o)
+        }),
+        "binary_from" => {
+            Algorithm::binary_from(move |b, o| binary_from(&f, None, b, o))
+        }
+        "binary_to" if given => {
+            Algorithm::binary_to_in(move |x, b, o| binary_to(&f, Some(x), b, o))
+        }
+        "binary_to" => {
+            Algorithm::binary_to(move |b, o| binary_to(&f, None, b, o))
+        }
+        "time_from" if given => {
+            Algorithm::time_from_in(move |x, b| time_from(&f, Some(x), b))
+        }
+        "time_from" => Algorithm::time_from(move |b| time_from(&f, None, b)),
+        "time_to" if given => {
+            Algorithm::time_to_in(move |x, s, o| time_to(&f, Some(x), s, o))
+        }
+        "time_to" => Algorithm::time_to(move |s, o| time_to(&f, None, s, o)),
+        "stream_decode" if given => {
+            Algorithm::stream_decode_in(move |x, b, emit| {
+                stream_decode(&f, Some(x), b, emit)
             })
-            .unwrap_or(0)
-        }),
-        "binary_from" => Algorithm::binary_from(move |b, out| {
-            let got = attach(&f, |g| {
-                let r = g.call1((PyBytes::new(g.py(), b),))?;
-                if r.is_none() {
-                    return Ok(None);
-                }
-                r.extract::<(usize, Vec<u8>)>().map(Some)
-            });
-            let (took, made) = got.flatten()?;
-            if made.len() <= out.len() {
-                out[..made.len()].copy_from_slice(&made);
-            }
-            Some((took, made.len()))
-        }),
-        "binary_to" => Algorithm::binary_to(move |b, out| {
-            let got = attach(&f, |g| {
-                let r = g.call1((PyBytes::new(g.py(), b),))?;
-                if r.is_none() {
-                    return Ok(None);
-                }
-                r.extract::<Vec<u8>>().map(Some)
-            });
-            let made = got.flatten()?;
-            if made.len() <= out.len() {
-                out[..made.len()].copy_from_slice(&made);
-            }
-            Some(made.len())
-        }),
-        "time_from" => Algorithm::time_from(move |b| {
-            attach(&f, |g| {
-                let r = g.call1((PyBytes::new(g.py(), b),))?;
-                if r.is_none() {
-                    return Ok(None);
-                }
-                r.extract::<(usize, f64)>().map(Some)
-            })
-            .flatten()
-        }),
-        "time_to" => Algorithm::time_to(move |s, out| {
-            let got = attach(&f, |g| {
-                let r = g.call1((s,))?;
-                if r.is_none() {
-                    return Ok(None);
-                }
-                r.extract::<Vec<u8>>().map(Some)
-            });
-            let made = got.flatten()?;
-            if made.len() <= out.len() {
-                out[..made.len()].copy_from_slice(&made);
-            }
-            Some(made.len())
-        }),
+        }
         "stream_decode" => Algorithm::stream_decode(move |b, emit| {
-            let got = attach(&f, |g| {
-                let r = g.call1((PyBytes::new(g.py(), b),))?;
-                if r.is_none() {
-                    return Ok(Vec::new());
-                }
-                if let Ok(one) = r.extract::<Vec<u8>>() {
-                    return Ok(vec![one]);
-                }
-                r.extract::<Vec<Vec<u8>>>()
-            });
-            for piece in got.unwrap_or_default() {
-                emit(&piece);
-            }
+            stream_decode(&f, None, b, emit)
         }),
-        "bit_invert" => Algorithm::bit_invert(move |bit| {
-            attach(&f, |g| g.call1((bit,))?.extract()).unwrap_or(bit ^ 1)
-        }),
+        "bit_invert" if given => {
+            Algorithm::bit_invert_in(move |x, b| bit_invert(&f, Some(x), b))
+        }
+        "bit_invert" => Algorithm::bit_invert(move |b| bit_invert(&f, None, b)),
         k => {
             return Err(PyValueError::new_err(format!(
                 "no algorithms of kind {k}"
             )))
         }
     })
+}
+
+/// Calls a Python function supplied for an algorithm, with the inputs of
+/// one that has them as keyword arguments.
+///
+/// # Arguments
+///
+/// * `g`    - The function.
+/// * `x`    - The algorithm's inputs, or `None` for one without.
+/// * `args` - What it is given first.
+///
+/// # Returns
+///
+/// What it returns.
+///
+/// # Errors
+///
+/// What it raises, or a failure making the inputs.
+fn call_with<'py>(
+    g: &Bound<'py, PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    args: impl pyo3::call::PyCallArgs<'py>,
+) -> PyResult<Bound<'py, PyAny>> {
+    match x {
+        Some(x) => g.call(args, Some(&py_inputs(g.py(), x)?)),
+        None => g.call1(args),
+    }
+}
+
+/// Calls a Python custom checksum.
+///
+/// # Arguments
+///
+/// * `f` - The function.
+/// * `x` - Its algorithm's inputs, or `None` for one without.
+/// * `d` - The packet's bytes.
+/// * `s` - The first bit it covers.
+/// * `e` - The bit after the last.
+///
+/// # Returns
+///
+/// The checksum, or 0 if the function raised.
+fn checksum(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    d: &[u8],
+    s: usize,
+    e: usize,
+) -> u64 {
+    attach(f, |g| {
+        let b = PyBytes::new(g.py(), d);
+        call_with(g, x, (b, s, e))?.extract()
+    })
+    .unwrap_or(0)
+}
+
+/// Calls a Python FromBinaryTransformAlgorithm of binary data.
+///
+/// # Arguments
+///
+/// * `f`   - The function.
+/// * `x`   - Its algorithm's inputs, or `None` for one without.
+/// * `b`   - The bytes offered.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// The bytes it took and those it made, or `None` if it gave none.
+fn binary_from(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    b: &[u8],
+    out: &mut [u8],
+) -> Option<(usize, usize)> {
+    let got = attach(f, |g| {
+        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
+        if r.is_none() {
+            return Ok(None);
+        }
+        r.extract::<(usize, Vec<u8>)>().map(Some)
+    });
+    let (took, made) = got.flatten()?;
+    if made.len() <= out.len() {
+        out[..made.len()].copy_from_slice(&made);
+    }
+    Some((took, made.len()))
+}
+
+/// Calls a Python ToBinaryTransformAlgorithm of binary data.
+///
+/// # Arguments
+///
+/// * `f`   - The function.
+/// * `x`   - Its algorithm's inputs, or `None` for one without.
+/// * `b`   - The bytes to encode.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// The bytes it made, or `None` if it gave none.
+fn binary_to(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    b: &[u8],
+    out: &mut [u8],
+) -> Option<usize> {
+    let got = attach(f, |g| {
+        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
+        if r.is_none() {
+            return Ok(None);
+        }
+        r.extract::<Vec<u8>>().map(Some)
+    });
+    let made = got.flatten()?;
+    if made.len() <= out.len() {
+        out[..made.len()].copy_from_slice(&made);
+    }
+    Some(made.len())
+}
+
+/// Calls a Python function that decodes a time of a custom encoding.
+///
+/// # Arguments
+///
+/// * `f` - The function.
+/// * `x` - Its algorithm's inputs, or `None` for one without.
+/// * `b` - The bytes offered.
+///
+/// # Returns
+///
+/// The bytes it took and the seconds, or `None` if it gave none.
+fn time_from(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    b: &[u8],
+) -> Option<(usize, f64)> {
+    attach(f, |g| {
+        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
+        if r.is_none() {
+            return Ok(None);
+        }
+        r.extract::<(usize, f64)>().map(Some)
+    })
+    .flatten()
+}
+
+/// Calls a Python function that encodes a time of a custom encoding.
+///
+/// # Arguments
+///
+/// * `f`   - The function.
+/// * `x`   - Its algorithm's inputs, or `None` for one without.
+/// * `s`   - The seconds.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// The bytes it made, or `None` if it gave none.
+fn time_to(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    s: f64,
+    out: &mut [u8],
+) -> Option<usize> {
+    let got = attach(f, |g| {
+        let r = call_with(g, x, (s,))?;
+        if r.is_none() {
+            return Ok(None);
+        }
+        r.extract::<Vec<u8>>().map(Some)
+    });
+    let made = got.flatten()?;
+    if made.len() <= out.len() {
+        out[..made.len()].copy_from_slice(&made);
+    }
+    Some(made.len())
+}
+
+/// Calls a Python CustomStream's DecodingAlgorithm.
+///
+/// # Arguments
+///
+/// * `f`    - The function.
+/// * `x`    - Its algorithm's Constants, or `None` for one without.
+/// * `b`    - The bytes to decode.
+/// * `emit` - Given each piece it decodes.
+fn stream_decode(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    b: &[u8],
+    emit: &mut dyn FnMut(&[u8]),
+) {
+    let got = attach(f, |g| {
+        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
+        if r.is_none() {
+            return Ok(Vec::new());
+        }
+        if let Ok(one) = r.extract::<Vec<u8>>() {
+            return Ok(vec![one]);
+        }
+        r.extract::<Vec<Vec<u8>>>()
+    });
+    for piece in got.unwrap_or_default() {
+        emit(&piece);
+    }
+}
+
+/// Calls a Python InvertAlgorithm.
+///
+/// # Arguments
+///
+/// * `f`   - The function.
+/// * `x`   - Its algorithm's Constants, or `None` for one without.
+/// * `bit` - The bit.
+///
+/// # Returns
+///
+/// The bit it stands for; its complement if the function raised.
+fn bit_invert(f: &Py<PyAny>, x: Option<&xd::Inputs<'_>>, bit: u8) -> u8 {
+    attach(f, |g| call_with(g, x, (bit,))?.extract()).unwrap_or(bit ^ 1)
 }
 
 /// Gives a datum as a Python value.
@@ -1910,7 +2096,8 @@ impl Mission {
                 )))
             }
         };
-        let a = algorithm(&kind, f)?;
+        let given = self.m.algorithm_takes_inputs(name, &kind);
+        let a = algorithm(&kind, f, given.unwrap_or(false))?;
         let Some(m) = Arc::get_mut(&mut self.m) else {
             return Err(pyo3::exceptions::PyRuntimeError::new_err(
                 "the mission's streams must be gone before its algorithms \

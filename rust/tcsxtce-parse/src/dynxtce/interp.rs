@@ -309,6 +309,37 @@ hook_fn!(
     "encoding function of a time"
 );
 
+/// Gives the application's function for a checksum's or a transform's
+/// hook that is given its algorithm's inputs, when it has some.
+///
+/// # Arguments
+///
+/// * `h`    - The hook, or `None` where the document gives only the other
+///            way.
+/// * `vals` - The values of the packet, which carry the functions set.
+///
+/// # Returns
+///
+/// The hook and its function, or `None` for no hook or one without
+/// inputs, which the runtime calls through an adapter.
+///
+/// # Errors
+///
+/// NoAlgorithm, if the application hasn't set it.
+fn given<'v>(
+    h: &Option<Shared<Hook>>,
+    vals: &'v dyn Look,
+) -> pk::Result<Option<(&'v Hook, &'v Algorithm)>> {
+    let Some(h) = h else {
+        return Ok(None);
+    };
+    let hk = h.get(vals.recs());
+    if hk.inputs.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((hk, vals.hooks().get(hk)?)))
+}
+
 /// Calls a custom algorithm's function with its inputs, once each value
 /// that must be there is.
 ///
@@ -1803,8 +1834,20 @@ fn read_plain(
                 None => Some(e.raw as usize),
             };
             if e.time {
-                let f = time_from(&e.decode, vals)?;
-                let t = r.time_from(f.f, raw, F)?;
+                let t = match given(&e.decode, vals)? {
+                    Some((hk, Algorithm::TimeFromIn(g))) => {
+                        with_inputs(hk, &e.decode_inputs, vals, |i| {
+                            r.time_from_with(Some(|d: &[u8]| g(i, d)), raw, F)
+                        })??
+                    }
+                    Some(_) => {
+                        return Err(PacketError::NoAlgorithm { name: F })
+                    }
+                    None => {
+                        let f = time_from(&e.decode, vals)?;
+                        r.time_from(f.f, raw, F)?
+                    }
+                };
                 *dst = Val::Float(if (e.scale, e.offset) == (1.0, 0.0) {
                     t
                 } else {
@@ -1818,10 +1861,23 @@ fn read_plain(
             let Val::Bytes(b) = dst else {
                 unreachable!("binary")
             };
-            let f = binary_from(&e.decode, vals)?;
             b.clear();
             b.resize(e.cap.max(0) as usize, 0);
-            match r.binary_from(f.f, raw, &mut b[..], F) {
+            let got = match given(&e.decode, vals)? {
+                Some((hk, Algorithm::BinaryFromIn(g))) => {
+                    with_inputs(hk, &e.decode_inputs, vals, |i| {
+                        let f = |d: &[u8], o: &mut [u8]| g(i, d, o);
+                        r.binary_from_by(Some(f), raw, &mut b[..], F)
+                    })
+                    .and_then(|x| x)
+                }
+                Some(_) => Err(PacketError::NoAlgorithm { name: F }),
+                None => {
+                    let f = binary_from(&e.decode, vals)?;
+                    r.binary_from(f.f, raw, &mut b[..], F)
+                }
+            };
+            match got {
                 Ok(n) => {
                     b.truncate(n);
                     Ok(())
@@ -3161,6 +3217,36 @@ fn checksum_spec(
 /// The plain function the runtime takes for a custom checksum.
 type CustomSum = fn(&[u8], usize, usize) -> u64;
 
+/// Gives the application's function for a check's custom checksum when
+/// its algorithm has inputs.
+///
+/// # Arguments
+///
+/// * `c`    - The check.
+/// * `vals` - The values of the packet, which carry the functions set.
+///
+/// # Returns
+///
+/// The hook and the function, or `None` for any other check.
+///
+/// # Errors
+///
+/// NoAlgorithm, if the application hasn't set it, or has set one that
+/// isn't given inputs.
+fn given_sum<'v>(
+    c: &Check,
+    vals: &'v dyn Look,
+) -> pk::Result<Option<(&'v Hook, &'v Arc<funcs::ChecksumInFn>)>> {
+    let Spec::Custom(h) = &c.spec else {
+        return Ok(None);
+    };
+    match given(&Some(*h), vals)? {
+        Some((hk, Algorithm::ChecksumIn(g))) => Ok(Some((hk, g))),
+        Some(_) => Err(PacketError::NoAlgorithm { name: F }),
+        None => Ok(None),
+    }
+}
+
 /// Gives the bits a check covers, as the generated code works them out.
 ///
 /// # Arguments
@@ -4208,17 +4294,17 @@ impl Dec<'_, '_, '_> {
         }
         let pos = self.ws.sums[l.id as usize];
         let (start, end) = region(c, &self.ws.marks, pos, self.r.packet_end());
-        let x = self
-            .r
-            .checksum(
-                &checksum_spec(&c.spec, &self.ws.vals)
-                    .map_err(at(self.plan, &l.name))?
-                    .0,
-                start,
-                end,
-                F,
-            )
-            .map_err(at(self.plan, &l.name))?;
+        let x = match given_sum(c, &self.ws.vals) {
+            Ok(Some((hk, g))) => {
+                with_inputs(hk, &c.inputs, &self.ws.vals, |i| {
+                    self.r.checksum_by(|d, s, e| g(i, d, s, e), start, end)
+                })
+            }
+            Ok(None) => checksum_spec(&c.spec, &self.ws.vals)
+                .and_then(|k| self.r.checksum(&k.0, start, end, F)),
+            Err(x) => Err(x),
+        }
+        .map_err(at(self.plan, &l.name))?;
         let value = match self.ws.vals.val(l.id) {
             Some(Val::Int(v)) => Some(*v as u64),
             // A wider field holds the value with zeros above it.
@@ -4606,8 +4692,6 @@ impl Dec<'_, '_, '_> {
         buf: &mut [u8],
         where_: &str,
     ) -> CodecResult<()> {
-        let f = binary_from(&t.decode, &self.ws.vals)
-            .map_err(at(self.plan, &t.name))?;
         let raw = match &t.dyn_ {
             Some(d) => Some(
                 size_of(d, &self.ws.vals, OUTER)
@@ -4615,10 +4699,22 @@ impl Dec<'_, '_, '_> {
             ),
             None => t.raw.map(|r| r as usize),
         };
-        let n = self
-            .r
-            .binary_from(f.f, raw, buf, F)
-            .map_err(at(self.plan, &t.name))?;
+        let vals = &self.ws.vals;
+        let r = &mut self.r;
+        let n = match given(&t.decode, vals) {
+            Ok(Some((hk, Algorithm::BinaryFromIn(g)))) => {
+                with_inputs(hk, &t.decode_inputs, vals, |i| {
+                    let f = |d: &[u8], o: &mut [u8]| g(i, d, o);
+                    r.binary_from_by(Some(f), raw, buf, F)
+                })
+                .and_then(|x| x)
+            }
+            Ok(Some(_)) => Err(PacketError::NoAlgorithm { name: F }),
+            Ok(None) => binary_from(&t.decode, vals)
+                .and_then(|f| r.binary_from(f.f, raw, buf, F)),
+            Err(x) => Err(x),
+        }
+        .map_err(at(self.plan, &t.name))?;
         let mut d = Dec {
             r: BitReader::new(&buf[..n]),
             ws: &mut *self.ws,
@@ -5601,18 +5697,38 @@ fn write_plain(
             };
             match v {
                 Val::Float(x) if e.time => {
-                    let f = time_to(&e.encode, vals)?;
                     let t = if (e.scale, e.offset) == (1.0, 0.0) {
                         *x
                     } else {
                         (*x - e.offset) / e.scale
                     };
-                    w.time_to(f.f, t, raw, cap, F)
+                    match given(&e.encode, vals)? {
+                        Some((hk, Algorithm::TimeToIn(g))) => {
+                            with_inputs(hk, &e.encode_inputs, vals, |i| {
+                                let f = |s: f64, o: &mut [u8]| g(i, s, o);
+                                w.time_to_with(Some(f), t, raw, cap, F)
+                            })?
+                        }
+                        Some(_) => Err(PacketError::NoAlgorithm { name: F }),
+                        None => {
+                            let f = time_to(&e.encode, vals)?;
+                            w.time_to(f.f, t, raw, cap, F)
+                        }
+                    }
                 }
-                Val::Bytes(b) if !e.time => {
-                    let f = binary_to(&e.encode, vals)?;
-                    w.binary_to(f.f, b, raw, cap, F)
-                }
+                Val::Bytes(b) if !e.time => match given(&e.encode, vals)? {
+                    Some((hk, Algorithm::BinaryToIn(g))) => {
+                        with_inputs(hk, &e.encode_inputs, vals, |i| {
+                            let f = |d: &[u8], o: &mut [u8]| g(i, d, o);
+                            w.binary_to_with(Some(f), b, raw, cap, F)
+                        })?
+                    }
+                    Some(_) => Err(PacketError::NoAlgorithm { name: F }),
+                    None => {
+                        let f = binary_to(&e.encode, vals)?;
+                        w.binary_to(f.f, b, raw, cap, F)
+                    }
+                },
                 _ => Err(PacketError::OutOfRange { field: F }),
             }
         }
@@ -5876,19 +5992,21 @@ impl Enc<'_, '_> {
             return Ok(());
         }
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
-        self.w
-            .patch_checksum(
-                &checksum_spec(&c.spec, &self.ws.vals)
-                    .map_err(at(self.plan, &l.name))?
-                    .0,
-                start,
-                end,
-                at_,
-                e.bits as u32,
-                matches!(e.order, Order::Le),
-                F,
-            )
-            .map_err(at(self.plan, &l.name))
+        let (bits, le) = (e.bits as u32, matches!(e.order, Order::Le));
+        let vals = &self.ws.vals;
+        let w = &mut self.w;
+        match given_sum(c, vals) {
+            Ok(Some((hk, g))) => with_inputs(hk, &c.inputs, vals, |i| {
+                let f = |d: &[u8], s, e| g(i, d, s, e);
+                w.patch_checksum_by(f, start, end, at_, bits, le)
+            })
+            .and_then(|x| x),
+            Ok(None) => checksum_spec(&c.spec, vals).and_then(|k| {
+                w.patch_checksum(&k.0, start, end, at_, bits, le, F)
+            }),
+            Err(x) => Err(x),
+        }
+        .map_err(at(self.plan, &l.name))
     }
 
     /// Puts the checksum of a late check into its transformed data, which
@@ -5967,8 +6085,6 @@ impl Enc<'_, '_> {
             self.ws.tbufs[i] = buf;
             self.ws.kept[i] = n.map_err(at(self.plan, &t.name))?;
         }
-        let f = binary_to(&t.encode, &self.ws.vals)
-            .map_err(at(self.plan, &t.name))?;
         let raw = match &t.dyn_ {
             Some(d) => Some(
                 size_of(d, &self.ws.vals, OUTER)
@@ -5976,9 +6092,23 @@ impl Enc<'_, '_> {
             ),
             None => t.raw.map(|r| r as usize),
         };
-        self.w
-            .transform(start, f.f, raw, t.out_cap.max(0) as usize, F)
-            .map_err(at(self.plan, &t.name))
+        let cap = t.out_cap.max(0) as usize;
+        let vals = &self.ws.vals;
+        let w = &mut self.w;
+        match given(&t.encode, vals) {
+            Ok(Some((hk, Algorithm::BinaryToIn(g)))) => {
+                with_inputs(hk, &t.encode_inputs, vals, |i| {
+                    let f = |d: &[u8], o: &mut [u8]| g(i, d, o);
+                    w.transform_with(start, Some(f), raw, cap, F)
+                })
+                .and_then(|x| x)
+            }
+            Ok(Some(_)) => Err(PacketError::NoAlgorithm { name: F }),
+            Ok(None) => binary_to(&t.encode, vals)
+                .and_then(|f| w.transform(start, f.f, raw, cap, F)),
+            Err(x) => Err(x),
+        }
+        .map_err(at(self.plan, &t.name))
     }
 
     /// Writes items.

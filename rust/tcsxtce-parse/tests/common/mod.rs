@@ -382,6 +382,38 @@ fn invert(bit: u8) -> u8 {
     bit ^ 1
 }
 
+/// XORs each byte with its Constant mask, 0x0F, the demo's Unveil.
+///
+/// # Arguments
+///
+/// * `x`    - Its Constants: the mask.
+/// * `data` - The bytes.
+/// * `out`  - Called with the bytes it decodes, in pieces.
+fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+    let mask = number(x, 0) as u8;
+    let mut buf = [0u8; 64];
+    for chunk in data.chunks(buf.len()) {
+        for (b, &v) in buf.iter_mut().zip(chunk) {
+            *b = v ^ mask;
+        }
+        out(&buf[..chunk.len()]);
+    }
+}
+
+/// XORs a bit with its Constant ones, 1, the demo's Turn.
+///
+/// # Arguments
+///
+/// * `x`   - Its Constants: ones.
+/// * `bit` - The bit.
+///
+/// # Returns
+///
+/// The bit once inverted.
+fn turn(x: &Inputs<'_>, bit: u8) -> u8 {
+    bit ^ number(x, 0) as u8
+}
+
 /// Supplies the demo mission's custom algorithms.
 ///
 /// # Arguments
@@ -406,6 +438,8 @@ pub fn set_algorithms(m: &mut Mission) {
         ("VarTo", Algorithm::time_to(var_to)),
         ("Descramble", Algorithm::stream_decode(descramble)),
         ("Invert", Algorithm::bit_invert(invert)),
+        ("Unveil", Algorithm::stream_decode_in(unveil)),
+        ("Turn", Algorithm::bit_invert_in(turn)),
     ];
     for (name, f) in all {
         m.set_algorithm(name, f).unwrap();

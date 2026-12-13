@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    Algorithm, CopyFault, Datum, Mission, NodeId, Place, RunError, SetError,
-    Shown, Source, Store,
+    Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place, RunError,
+    SetError, Shown, Source, Store,
 };
 
 mod common;
@@ -1909,6 +1909,187 @@ fn yamcs_member_counts_in_the_run_time_codec() {
     store.set(slot, Datum::Int(3)).unwrap();
     let e = pack(&m, cmd, &store).unwrap_err();
     assert!(format!("{e:?}").contains("BadSize"), "{e:?}");
+}
+
+/// Gives a byte input, the key its transforms and checksum are given.
+///
+/// # Arguments
+///
+/// * `i`    - The inputs.
+/// * `name` - The input's name.
+///
+/// # Returns
+///
+/// The key.
+///
+/// # Panics
+///
+/// If the input isn't a whole number that fits a byte.
+fn key_of(i: &Inputs<'_>, name: &str) -> u8 {
+    match i.named(name) {
+        Some(Datum::Int(k)) => u8::try_from(k).unwrap(),
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+/// Gives a whole-number Constant input.
+///
+/// # Arguments
+///
+/// * `i`    - The inputs.
+/// * `name` - The Constant's name.
+///
+/// # Returns
+///
+/// Its value.
+///
+/// # Panics
+///
+/// If it isn't a Constant holding a whole number.
+fn constant_of(i: &Inputs<'_>, name: &str) -> u64 {
+    match i.named(name) {
+        Some(Datum::Str(t)) => t.parse().unwrap(),
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+/// Sets the assigned demo's algorithms that are given inputs: Unkey and
+/// Key XOR with the key, Unclock and Clock hold the key plus the seconds
+/// over the step, KeySum adds the key and the bias to the bytes' sum, and
+/// Unseal and Seal XOR with SealKey.
+///
+/// # Arguments
+///
+/// * `m` - The assigned demo mission.
+fn set_keyed(m: &mut Mission) {
+    let xor = |k: u8, b: &[u8], out: &mut [u8]| {
+        for (o, &x) in out.iter_mut().zip(b) {
+            *o = x ^ k;
+        }
+        b.len()
+    };
+    let all = [
+        (
+            "Unkey",
+            Algorithm::binary_from_in(move |i, b, out| {
+                let n = xor(key_of(i, "key"), b, out);
+                Some((n, n))
+            }),
+        ),
+        (
+            "Key",
+            Algorithm::binary_to_in(move |i, b, out| {
+                Some(xor(key_of(i, "key"), b, out))
+            }),
+        ),
+        (
+            "Unseal",
+            Algorithm::binary_from_in(move |i, b, out| {
+                let n = xor(key_of(i, "SealKey"), b, out);
+                Some((n, n))
+            }),
+        ),
+        (
+            "Seal",
+            Algorithm::binary_to_in(move |i, b, out| {
+                Some(xor(key_of(i, "SealKey"), b, out))
+            }),
+        ),
+        (
+            "Unclock",
+            Algorithm::time_from_in(|i, b| {
+                let k = b.first()?.wrapping_sub(key_of(i, "key"));
+                Some((1, f64::from(k) * constant_of(i, "step") as f64))
+            }),
+        ),
+        (
+            "Clock",
+            Algorithm::time_to_in(|i, s, out| {
+                let k = (s / constant_of(i, "step") as f64) as u8;
+                *out.first_mut()? = k.wrapping_add(key_of(i, "key"));
+                Some(1)
+            }),
+        ),
+        (
+            "KeySum",
+            Algorithm::checksum_in(|i, d, start, end| {
+                let sum: u64 =
+                    d[start / 8..end / 8].iter().map(|&b| u64::from(b)).sum();
+                sum + u64::from(key_of(i, "key")) + constant_of(i, "bias")
+            }),
+        ),
+    ];
+    for (name, f) in all {
+        m.set_algorithm(name, f).unwrap();
+    }
+}
+
+#[test]
+fn transforms_and_a_checksum_are_given_their_inputs() {
+    // KeyK 0x10 is the key: KeyB 01 02 is 11 12 on the wire, KeyT 6 s is
+    // 6 / 2 + 0x10, 13, KeyC 05 in KeyBox is 15, and KeyS is the sum of
+    // 10 11 12 13 15, 5B, plus the key and the bias 3: 6E.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let mut m = assigned(path);
+    // A function not given inputs is refused for an algorithm that has
+    // them.
+    let e = m
+        .set_algorithm("KeySum", Algorithm::checksum(|_, _, _| 0))
+        .unwrap_err();
+    assert!(e.to_string().contains("Algorithm::checksum_in"), "{e}");
+    set_keyed(&mut m);
+    let top = m.top();
+    let keyed = m.container(top, "/Asg/Keyed").unwrap();
+    let mut store = m.store();
+    let mut set = |name: &str, d: Datum<'_>| {
+        let slot = m.parameter(top, name).unwrap();
+        store.set(slot, d).unwrap();
+    };
+    set("/Asg/KeyK", Datum::Int(0x10));
+    set("/Asg/KeyB", Datum::Binary(&[1, 2]));
+    set("/Asg/KeyT", Datum::Time(6.0));
+    set("/Asg/KeyC", Datum::Int(5));
+    let want = [0x10, 0x11, 0x12, 0x13, 0x15, 0x6E];
+    assert_eq!(pack(&m, keyed, &store).unwrap(), want);
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(keyed, &want, &mut scratch).unwrap(), keyed);
+    let mut back = m.store();
+    back.commit(&scratch).unwrap();
+    for (name, d) in [
+        ("/Asg/KeyK", Datum::Int(0x10)),
+        ("/Asg/KeyB", Datum::Binary(&[1, 2])),
+        ("/Asg/KeyT", Datum::Time(6.0)),
+        ("/Asg/KeyC", Datum::Int(5)),
+    ] {
+        assert_eq!(back.get(m.parameter(top, name).unwrap()), Some(d));
+    }
+    let e = m
+        .unpack(keyed, &[0x10, 0x11, 0x12, 0x13, 0x15, 0x6F], &mut scratch)
+        .unwrap_err();
+    assert!(format!("{e:?}").contains("BadChecksum"), "{e:?}");
+    // Key 0x20: 21 22, 23, 25, and 20 + 21 + 22 + 23 + 25 + 20 + 3, CE.
+    let slot = m.parameter(top, "/Asg/KeyK").unwrap();
+    store.set(slot, Datum::Int(0x20)).unwrap();
+    let want = [0x20, 0x21, 0x22, 0x23, 0x25, 0xCE];
+    assert_eq!(pack(&m, keyed, &store).unwrap(), want);
+    assert_eq!(m.unpack(keyed, &want, &mut scratch).unwrap(), keyed);
+
+    // SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
+    let cmd = m.meta_command(top, "/Asg/SetSealed").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.entry(cmd, "SealKey").unwrap(), Datum::Int(0x0F))
+        .unwrap();
+    store
+        .set(
+            m.entry(cmd, "SealData").unwrap(),
+            Datum::Binary(&[0xA0, 0x0B]),
+        )
+        .unwrap();
+    let packed = pack(&m, cmd, &store).unwrap();
+    assert_eq!(packed, [0x0F, 0xAF, 0x04]);
+    assert_eq!(m.unpack(cmd, &packed, &mut scratch).unwrap(), cmd);
 }
 
 #[test]

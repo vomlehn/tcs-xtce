@@ -2743,6 +2743,85 @@ pub type xtce_dyn_stream_decode_fn =
 pub type xtce_dyn_bit_invert_fn =
     extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
 
+/// A custom checksum, as `xtce_dyn_checksum_fn`, whose algorithm has inputs,
+/// given them after `ctx`.
+pub type xtce_dyn_checksum_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    data: *const u8,
+    len: usize,
+    start: usize,
+    end: usize,
+) -> u64;
+
+/// A FromBinaryTransformAlgorithm of binary data, as
+/// `xtce_dyn_binary_from_fn`, whose algorithm has inputs, given them after
+/// `ctx`.
+pub type xtce_dyn_binary_from_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    data: *const u8,
+    n: usize,
+    out: *mut u8,
+    cap: usize,
+    took: *mut usize,
+    made: *mut usize,
+) -> bool;
+
+/// A ToBinaryTransformAlgorithm of binary data, as
+/// `xtce_dyn_binary_to_fn`, whose algorithm has inputs, given them after
+/// `ctx`.
+pub type xtce_dyn_binary_to_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    data: *const u8,
+    n: usize,
+    out: *mut u8,
+    cap: usize,
+    made: *mut usize,
+) -> bool;
+
+/// A decoding of a time of a custom encoding, as `xtce_dyn_time_from_fn`,
+/// whose algorithm has inputs, given them after `ctx`.
+pub type xtce_dyn_time_from_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    data: *const u8,
+    n: usize,
+    took: *mut usize,
+    seconds: *mut f64,
+) -> bool;
+
+/// An encoding of a time of a custom encoding, as `xtce_dyn_time_to_fn`,
+/// whose algorithm has inputs, given them after `ctx`.
+pub type xtce_dyn_time_to_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    seconds: f64,
+    out: *mut u8,
+    cap: usize,
+    made: *mut usize,
+) -> bool;
+
+/// A CustomStream's DecodingAlgorithm, which gives what it decodes to
+/// `xtce_dyn_emit`, as `xtce_dyn_stream_decode_fn`, whose algorithm has
+/// inputs, given them after `ctx`.
+pub type xtce_dyn_stream_decode_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    data: *const u8,
+    n: usize,
+);
+
+/// An InvertAlgorithm: the bit a bit stands for, as
+/// `xtce_dyn_bit_invert_fn`, whose algorithm has inputs, given them after
+/// `ctx`.
+pub type xtce_dyn_bit_invert_in_fn = extern "C" fn(
+    ctx: *mut c_void,
+    inputs: *const xtce_dyn_inputs<'static>,
+    bit: u8,
+) -> u8;
+
 /// Sets the function of a custom algorithm's criterion.
 ///
 /// # Arguments
@@ -3446,6 +3525,297 @@ pub fn xtce_dyn_set_bit_invert(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::bit_invert(move |b| f(c.ptr(), b));
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function of a custom checksum whose InputSet has inputs,
+/// which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_checksum_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_checksum_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::checksum_in(move |x, d, s, e| {
+        f(
+            c.ptr(),
+            inputs_ptr(&xtce_dyn_inputs { i: *x }),
+            d.as_ptr(),
+            d.len(),
+            s,
+            e,
+        )
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function of a binary data's FromBinaryTransformAlgorithm
+/// whose InputSet has inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_binary_from_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_binary_from_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::binary_from_in(move |x, b, o| {
+        let (mut took, mut made) = (0, 0);
+        let (op, ol) = (o.as_mut_ptr(), o.len());
+        // Held here, so that it lives through the call.
+        let held = xtce_dyn_inputs { i: *x };
+        let i = inputs_ptr(&held);
+        f(
+            c.ptr(),
+            i,
+            b.as_ptr(),
+            b.len(),
+            op,
+            ol,
+            &mut took,
+            &mut made,
+        )
+        .then_some((took, made))
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function of a binary data's ToBinaryTransformAlgorithm whose
+/// InputSet has inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_binary_to_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_binary_to_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::binary_to_in(move |x, b, o| {
+        let mut made = 0;
+        let (op, ol) = (o.as_mut_ptr(), o.len());
+        // Held here, so that it lives through the call.
+        let held = xtce_dyn_inputs { i: *x };
+        let i = inputs_ptr(&held);
+        f(c.ptr(), i, b.as_ptr(), b.len(), op, ol, &mut made).then_some(made)
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function that decodes a time of a custom encoding whose
+/// InputSet has inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_time_from_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_time_from_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::time_from_in(move |x, b| {
+        let (mut took, mut s) = (0, 0.0);
+        // Held here, so that it lives through the call.
+        let held = xtce_dyn_inputs { i: *x };
+        let i = inputs_ptr(&held);
+        f(c.ptr(), i, b.as_ptr(), b.len(), &mut took, &mut s)
+            .then_some((took, s))
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function that encodes a time of a custom encoding whose
+/// InputSet has inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_time_to_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_time_to_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::time_to_in(move |x, s, o| {
+        let mut made = 0;
+        // Held here, so that it lives through the call.
+        let held = xtce_dyn_inputs { i: *x };
+        let i = inputs_ptr(&held);
+        f(c.ptr(), i, s, o.as_mut_ptr(), o.len(), &mut made).then_some(made)
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function of a CustomStream's DecodingAlgorithm whose
+/// InputSet has inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_stream_decode_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_stream_decode_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::stream_decode_in(move |x, b, out| {
+        // Held here, so that it lives through the call.
+        let held = xtce_dyn_inputs { i: *x };
+        let i = inputs_ptr(&held);
+        decode_stream(|| f(c.ptr(), i, b.as_ptr(), b.len()), out)
+    });
+    set(m, name, a, Told::new(why, why_len))
+}
+
+/// Sets the function of a stream's InvertAlgorithm whose InputSet has
+/// inputs, which the function is given.
+///
+/// # Arguments
+///
+/// * `m`       - The mission, used by no other thread and no stream.
+/// * `name`    - The algorithm's name, NUL-terminated.
+/// * `f`       - The function.
+/// * `ctx`     - What `f` is given first.
+/// * `free`    - What frees `ctx` once the mission no longer needs it,
+///               or NULL.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               algorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_LOOKUP` if the mission has no such
+/// algorithm or it has no inputs, or `XTCE_DYN_STATUS_ARGUMENT`.
+#[ffi_export]
+pub fn xtce_dyn_set_bit_invert_in(
+    m: &mut xtce_dyn_mission,
+    name: Option<char_p::Ref<'_>>,
+    f: xtce_dyn_bit_invert_in_fn,
+    ctx: *mut c_void,
+    free: Option<xtce_dyn_free_fn>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let c = context(ctx, free);
+    let a = Algorithm::bit_invert_in(move |x, b| {
+        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }), b)
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 

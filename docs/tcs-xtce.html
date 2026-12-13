@@ -2896,6 +2896,31 @@ slots and in alarms, as their XTCE indexes depend on values known only
 at run time; and a criterion, lookup or size may not index into it.
 An aggregate member's array may take only one dimension's
 <tt class="docutils literal">EndingIndex</tt> from another member.</dd>
+<dt>Inputs of checksums and transforms</dt>
+<dd>An input of a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, or of a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>,
+that there is no value of when its hook runs is refused as
+unsupported: a value decoded after a type's or a container's transform
+runs, or one the packet doesn't hold (a parameter in a command); and a
+checksum field, which encoding computes only once the packet is
+written. XTCE doesn't say what value such an input has (see Custom
+algorithms, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); give an input decoded before the algorithm runs, or a
+<tt class="docutils literal">Constant</tt>. Where tcs-xtce makes a check or a transform in a way
+that doesn't yet pass inputs, their <tt class="docutils literal">InputSet</tt> is refused as well:
+a checksum checked where its container ends (a container with an
+<tt class="docutils literal">IncludeCondition</tt>, a repeated one, or one with transform
+algorithms), one whose field is split into segments or is in
+transformed data whose bits after it the check covers, and the
+transform algorithms of a repeated container, or of one in a repeated
+container. XTCE sets no such limit; remove the <tt class="docutils literal">InputSet</tt>, or move
+the check or transform where it is passed.</dd>
+<dt>Inputs of stream algorithms</dt>
+<dd>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> and an <tt class="docutils literal">AutoInvert</tt>'s
+<tt class="docutils literal">InvertAlgorithm</tt> may be given <tt class="docutils literal">Constant</tt> inputs, but a
+parameter's value (an <tt class="docutils literal">InputParameterInstanceRef</tt>) is refused as
+unsupported: a stream is decoded outside any packet, where tcs-xtce
+has no value of a parameter to give. XTCE's schema allows one; give
+the algorithm <tt class="docutils literal">Constant</tt> inputs only.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -4500,7 +4525,7 @@ double* s)</tt></td>
 </tr>
 </tbody>
 </table>
-<p class="last">A checksum hook gets the packet's bytes and the range of bits, from
+<p>A checksum hook gets the packet's bytes and the range of bits, from
 <tt class="docutils literal">start</tt> to <tt class="docutils literal">end</tt>; an algorithm hook returns false (or None) when it
 has no outputs. Each algorithm's inputs have a type of their own
 (<tt class="docutils literal">IsEvenInputs</tt> in Rust, <tt class="docutils literal">P_is_even_inputs</tt> in C), with a field
@@ -4517,6 +4542,39 @@ checksums need a hook that isn't set fails with <tt class="docutils literal">NoA
 nothing and giving no outputs. The demo's <tt class="docutils literal">Hooked</tt> packet uses one
 of each, and the test tools supply them. The algorithms' text and
 <tt class="docutils literal">ExternalAlgorithmSet</tt> only document them.</p>
+<p>A checksum's or transform's hook whose algorithm's <tt class="docutils literal">InputSet</tt> has
+inputs is given them too, as a criterion's is, before what the table
+gives it; one whose algorithm has none keeps the signature the table
+gives. In Rust the inputs struct comes first, <tt class="docutils literal"><span class="pre">fn(&amp;KeySumInputs,</span>
+&amp;[u8], usize, usize) <span class="pre">-&gt;</span> u64</tt>, and in C the inputs struct's pointer,
+<tt class="docutils literal">uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
+size_t)</tt>, the hook's type being <tt class="docutils literal">P_key_sum_fn</tt>; in Python the
+inputs are keyword arguments after the others, <tt class="docutils literal">f(data, start, end,
+<span class="pre">key=...,</span> <span class="pre">bias=...)</span></tt>. An input is the value decoded, or when
+encoding the value given, by the time the hook runs:</p>
+<ul class="simple">
+<li>a type's transform runs as its value is decoded or encoded, so its
+inputs are values decoded before that value, or arguments sent
+before that argument;</li>
+<li>a container's transform runs as its bytes are, so its inputs are
+values decoded before the container;</li>
+<li>a checksum's hook runs once the packet is decoded, or when encoding
+once it is written, so its inputs may be any of the packet's values,
+but not a checksum field, which encoding computes only after.</li>
+</ul>
+<p class="last">Each <tt class="docutils literal">Constant</tt> is its text. An input there is no value of when the
+hook runs is refused as unsupported, as are the other cases that
+Inputs of checksums and transforms, under <a class="reference internal" href="#limitations">Limitations</a>, lists: XTCE
+(6.1.2.6.3, XTCE 1.3 p. 11) says only that an <tt class="docutils literal">InputAlgorithm</tt>'s
+inputs are &quot;named Parameter Instances or constants&quot;, and neither it
+nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, pp.
+4-36 and 4-37; 4.3.2.4.5.3.3,
+p. 4-90) says when they are read. In the assigned demo
+(<tt class="docutils literal"><span class="pre">tests/mission/demo-assigned.xtce</span></tt>), <tt class="docutils literal">Keyed</tt>'s <tt class="docutils literal">Unkey</tt> and
+<tt class="docutils literal">Key</tt> XOR <tt class="docutils literal">KeyB</tt> and the container <tt class="docutils literal">KeyBox</tt> with the key
+<tt class="docutils literal">KeyK</tt>, <tt class="docutils literal">Unclock</tt> and <tt class="docutils literal">Clock</tt> are a time's, given <tt class="docutils literal">KeyK</tt> and
+a <tt class="docutils literal">Constant</tt>, and <tt class="docutils literal">KeySum</tt> is its checksum's; <tt class="docutils literal">SetSealed</tt>'s
+<tt class="docutils literal">Unseal</tt> and <tt class="docutils literal">Seal</tt> are given its argument <tt class="docutils literal">SealKey</tt>.</p>
 </dd>
 <dt>Streams</dt>
 <dd><p class="first">A <tt class="docutils literal">StreamSet</tt>'s <tt class="docutils literal">FixedFrameStream</tt> and <tt class="docutils literal">VariableFrameStream</tt>
@@ -4617,9 +4675,21 @@ out_ctx)</tt></td>
 </tr>
 </tbody>
 </table>
+<p>A <tt class="docutils literal">DecodingAlgorithm</tt> or <tt class="docutils literal">InvertAlgorithm</tt> whose <tt class="docutils literal">InputSet</tt> has
+<tt class="docutils literal">Constant</tt> inputs is given them, each as its text, before its
+other arguments: in Rust <tt class="docutils literal"><span class="pre">fn(&amp;VeiledDecodeInputs,</span> &amp;[u8], &amp;mut dyn
+<span class="pre">FnMut(&amp;[u8]))</span></tt> and <tt class="docutils literal"><span class="pre">fn(&amp;UnveiledInvertInputs,</span> u8) <span class="pre">-&gt;</span> u8</tt>, the
+stream type's <tt class="docutils literal">DECODE_INPUTS</tt> and <tt class="docutils literal">INVERT_INPUTS</tt> holding them;
+in C <tt class="docutils literal">P_veiled_decode_fn</tt>, <tt class="docutils literal">void f(const P_veiled_decode_inputs*,
+void* ctx, <span class="pre">...)</span></tt>, and <tt class="docutils literal">P_unveiled_invert_fn</tt>, <tt class="docutils literal">uint8_t f(const
+P_unveiled_invert_inputs*, uint8_t bit)</tt>; in Python as keyword
+arguments after the others. A stream's algorithm given a parameter's
+value is refused (see Inputs of stream algorithms, under <a class="reference internal" href="#limitations">Limitations</a>).</p>
 <p>The demo's <tt class="docutils literal">Scrambled</tt> stream XORs each byte with 0x55; its
 <tt class="docutils literal">Descramble</tt> gives the <tt class="docutils literal">Clear</tt> stream, whose frames carry the
-<tt class="docutils literal">Nested</tt> stream's HDLC frames.</p>
+<tt class="docutils literal">Nested</tt> stream's HDLC frames. <tt class="docutils literal">Veiled</tt> XORs each byte with its
+<tt class="docutils literal">Unveil</tt>'s <tt class="docutils literal">Constant</tt> mask, 0x0F, giving <tt class="docutils literal">Unveiled</tt>, whose
+<tt class="docutils literal">Turn</tt> inverts a bit by its <tt class="docutils literal">Constant</tt> ones.</p>
 <p class="last"><tt class="docutils literal">tests/stream_check.sh</tt> checks that every runtime finds the same
 frames, in <tt class="docutils literal">tests/mission/streams.txt</tt> and in random streams with
 slips, bit errors, inversions and aborts.</p>
@@ -4786,20 +4856,7 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
-<dd><ul class="first last simple">
-<li>The inputs of an algorithm whose hook takes none now: an
-<tt class="docutils literal">InputSet</tt> with inputs on a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, a
-<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>
-(of a parameter, argument or time type, or of a container's
-<tt class="docutils literal">BinaryEncoding</tt>), an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> or a
-<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>. tcs-xtce doesn't yet pass
-them, so such an algorithm would run without the inputs the
-document gives it, and it is refused. To build: a hook whose
-algorithm has an <tt class="docutils literal">InputSet</tt> with inputs will receive them; the
-others keep their signatures. No evidence; core; large, as it
-changes the algorithm hooks in every language.</li>
-</ul>
-</dd>
+<dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><p class="first">None left.</p>
 <p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too
