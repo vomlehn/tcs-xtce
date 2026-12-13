@@ -1,0 +1,269 @@
+//! Tests of checksum fields placed where their checks are hard to make:
+//! under an IncludeCondition in transformed data, and split into
+//! segments.
+
+mod xtce;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
+
+/// Reads a mission into the run-time codec, its Unxor and Xor transforms
+/// XORing each byte with 0x5A.
+///
+/// # Arguments
+///
+/// * `text`    - The XTCE document.
+/// * `resolve` - The `--resolve-open` choices, as it takes them.
+///
+/// # Returns
+///
+/// The mission.
+fn run_time(text: &str, resolve: &[&str]) -> Mission {
+    let r = Resolutions::parse(resolve.iter().copied()).unwrap();
+    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    // As many bytes as there are room for.
+    let xor = |b: &[u8], out: &mut [u8]| {
+        let n = b.len().min(out.len());
+        for (o, &x) in out.iter_mut().zip(&b[..n]) {
+            *o = x ^ 0x5A;
+        }
+        n
+    };
+    if m.algorithms().iter().any(|a| a.0 == "Unxor") {
+        m.set_algorithm(
+            "Unxor",
+            Algorithm::binary_from(move |b, out| {
+                let n = xor(b, out);
+                Some((n, n))
+            }),
+        )
+        .unwrap();
+        m.set_algorithm(
+            "Xor",
+            Algorithm::binary_to(move |b, out| Some(xor(b, out))),
+        )
+        .unwrap();
+    }
+    m
+}
+
+/// Decodes a packet P and encodes what it gave again.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `bytes` - The packet.
+///
+/// # Returns
+///
+/// The bytes encoding gave.
+///
+/// # Errors
+///
+/// The error decoding gave.
+fn round_trip(m: &Mission, bytes: &[u8]) -> Result<Vec<u8>, RunError> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(p, bytes, &mut scratch)?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    Ok(m.pack(got, &store, &mut out).unwrap().to_vec())
+}
+
+/// Says whether an error is a checksum's.
+///
+/// # Arguments
+///
+/// * `r` - What decoding gave.
+///
+/// # Returns
+///
+/// True for BadChecksum.
+fn bad_checksum(r: Result<Vec<u8>, RunError>) -> bool {
+    matches!(r, Err(RunError::Packet(e)) if e.kind() == "BadChecksum")
+}
+
+/// Builds a packet P of C, then Q, 16 bits transformed by Unxor and Xor
+/// on the wire, holding A when C is 1 and G otherwise, then F; then D,
+/// with P's sum8 in A.
+///
+/// # Arguments
+///
+/// * `sum` - The Checksum element's attributes after its parameterRef.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn gated_sum(sum: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="C" parameterTypeRef="U8"/>
+          <Parameter name="D" parameterTypeRef="U8"/>
+          <Parameter name="F" parameterTypeRef="U8"/>
+          <Parameter name="G" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Q" abstract="true"><BinaryEncoding>
+            <SizeInBits><FixedValue>16</FixedValue></SizeInBits>
+            <FromBinaryTransformAlgorithm name="Unxor"/>
+            <ToBinaryTransformAlgorithm name="Xor"/>
+          </BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="A"><IncludeCondition>
+              <Comparison parameterRef="C" value="1"/>
+            </IncludeCondition></ParameterRefEntry>
+            <ParameterRefEntry parameterRef="G"><IncludeCondition>
+              <Comparison parameterRef="C" value="1" comparisonOperator="!="/>
+            </IncludeCondition></ParameterRefEntry>
+            <ParameterRefEntry parameterRef="F"/>
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="A" {sum}/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="C"/>
+            <ContainerRefEntry containerRef="Q"/>
+            <ParameterRefEntry parameterRef="D"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_conditional_checksum_field_in_transformed_data_is_checked() {
+    // The sum covers C, before Q: Q's transform computes it first. Before,
+    // the field's IncludeCondition was refused as unsupported.
+    let m = run_time(&gated_sum(""), &[]);
+    // C 1: A is C's sum, 1, 0x5B on the wire; F 7, 0x5D; D 9.
+    let with = [1, 0x5B, 0x5D, 9];
+    assert_eq!(round_trip(&m, &with).unwrap(), with);
+    assert!(bad_checksum(round_trip(&m, &[1, 0x5C, 0x5D, 9])));
+    // C 2: G 3, 0x59, and no A, so nothing is checked.
+    let without = [2, 0x59, 0x5D, 9];
+    assert_eq!(round_trip(&m, &without).unwrap(), without);
+}
+
+#[test]
+fn a_conditional_checksum_field_before_its_bits_is_checked() {
+    // The sum covers D, after Q: computed once P is written, and put
+    // into Q's bytes, which are transformed again.
+    let m = run_time(&gated_sum(r#"bitsFromReference="24""#), &[]);
+    // C 1: A is D's sum, 9, 0x53 on the wire.
+    let with = [1, 0x53, 0x5D, 9];
+    assert_eq!(round_trip(&m, &with).unwrap(), with);
+    assert!(bad_checksum(round_trip(&m, &[1, 0x52, 0x5D, 9])));
+    let without = [2, 0x59, 0x5D, 9];
+    assert_eq!(round_trip(&m, &without).unwrap(), without);
+}
+
+/// Builds a packet P of X, the first segment of S, Y and the second
+/// segment of S, with P's checksum in S.
+///
+/// # Arguments
+///
+/// * `s_type` - The XML of S's type, named ST.
+/// * `name`   - The checksum's name.
+/// * `bits`   - The bits of each segment.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn split_sum(s_type: &str, name: &str, bits: i64) -> String {
+    xtce::mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+          {s_type}
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U16"/>
+          <Parameter name="S" parameterTypeRef="ST"/>
+          <Parameter name="Y" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="{name}" parameterRef="S"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterSegmentRefEntry parameterRef="S" sizeInBits="{bits}"/>
+            <ParameterRefEntry parameterRef="Y"/>
+            <ParameterSegmentRefEntry parameterRef="S" sizeInBits="{bits}"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// S as an 8-bit unsigned integer.
+const S8: &str = r#"<IntegerParameterType name="ST" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// S as a 16-bit little-endian unsigned integer.
+const S16_LE: &str = r#"<IntegerParameterType name="ST" signed="false">
+    <IntegerDataEncoding sizeInBits="16" byteOrder="leastSignificantByteFirst"/>
+    </IntegerParameterType>"#;
+
+#[test]
+fn a_checksum_field_split_into_segments_is_rejected_by_default() {
+    let text = split_sum(S8, "sum8", 4);
+    let e = xtce::unsupported(&text);
+    for want in [
+        "checksum field S is split into ParameterSegmentRefEntry segments",
+        "(undefined 83)",
+        "--resolve-open segmented-check:reject rejects it",
+        "its other resolution, first-segment",
+    ] {
+        assert!(e.contains(want), "{want}: {e}");
+    }
+}
+
+#[test]
+fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
+    // Before, it was refused as unsupported.
+    let m = run_time(
+        &split_sum(S8, "sum8", 4),
+        &["segmented-check:first-segment"],
+    );
+    // X is 0x5A01; S, the sum of its bytes, 0x5B: 5 in the first segment,
+    // B in the second, after Y, 0x33.
+    let p = [0x5A, 0x01, 0x53, 0x3B];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0x5A, 0x01, 0x53, 0x3C])));
+    // With segment-order:lsb-first, the first segment holds the low bits.
+    let m = run_time(
+        &split_sum(S8, "sum8", 4),
+        &["segmented-check:first-segment", "segment-order:lsb-first"],
+    );
+    let p = [0x5A, 0x01, 0xB3, 0x35];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+}
+
+#[test]
+fn a_segmented_little_endian_checksum_is_split_as_encoded() {
+    let m = run_time(
+        &split_sum(S16_LE, "sum16", 8),
+        &["segmented-check:first-segment", "little-endian:spp"],
+    );
+    // X is 0xF020; S, the sum of its bytes, 0x0110, encoded 10 01: 10 in
+    // the first segment, 01 in the second, after Y, 0x33.
+    let p = [0xF0, 0x20, 0x10, 0x33, 0x01];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(
+        &m,
+        &[0xF0, 0x20, 0x10, 0x33, 0x02]
+    )));
+}

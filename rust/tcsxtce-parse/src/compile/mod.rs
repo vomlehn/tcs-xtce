@@ -767,6 +767,13 @@ pub struct Compiler<'a> {
     /// that the checks of a container they include are made where it
     /// ends, when it is there.
     pub tc_conditional: bool,
+    /// Whether the criteria or inputs being compiled are an alarm's,
+    /// which read a checksum field as received: its raw value, which
+    /// decoding keeps beside the record's fields.
+    pub received: bool,
+    /// The Mark placed before each segment of a checksum field split into
+    /// segments, by the segment's record.
+    pub seg_marks: HashMap<usize, i64>,
     /// The records of the model being built, which its handles are
     /// indices into.
     pub recs: crate::model::Records,
@@ -943,6 +950,8 @@ impl<'a> Compiler<'a> {
             copy_origins: HashMap::new(),
             included_checks: Vec::new(),
             tc_conditional: false,
+            received: false,
+            seg_marks: HashMap::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),

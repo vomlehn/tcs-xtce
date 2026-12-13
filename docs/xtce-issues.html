@@ -983,6 +983,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-82">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-83">83</a></td>
+<td>A checksum field split into segments</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-83">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4206,6 +4211,45 @@ last decommutated value of the named Parameter&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-82">undefined 82 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-83-a-checksum-field-split-into-segments">
+<span id="undefined-83"></span><h3>Undefined 83: A checksum field split into segments</h3>
+<p>An error check names the parameter that holds its value, and the field
+may be split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments, each a part of
+the value in its own place in the container. A check with
+<tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> covers bits up to its field (<a class="reference internal" href="#undefined-25">undefined 25</a>), but
+with segments the field has several places: nothing says which of them
+the covered bits run up to, nor whether segments among the covered bits
+are covered too, nor when such a value is computed and written. It is
+kin to undefined 25, the bits a check covers.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3, &quot;ContainerSet&quot;, p. 9: an entry list
+holds &quot;raw parameters, parameter segments, stream segments, other
+containers, or container segments&quot;, with nothing on a check field so
+split.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (lines 629 and 631):
+&quot;the entire parameter value must be assembled from other parameter
+segments&quot;; the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt> (lines 2541 and
+2543): &quot;Reference to the parameter that contains the value of this
+computed checksum&quot;, and of <tt class="docutils literal">CRCType</tt> (line 3970), <tt class="docutils literal">ParityType</tt>
+(line 4216) and <tt class="docutils literal">XORType</tt> (line 5718), with nothing on a field in
+segments.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.3, p. 9.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (lines 592 and 594),
+the same text; <tt class="docutils literal">ChecksumType</tt> (line 2378), <tt class="docutils literal">CRCType</tt> (line 3730)
+and <tt class="docutils literal">ParityType</tt> (line 3961) have no <tt class="docutils literal">parameterRef</tt>.</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.3, &quot;ContainerSet&quot;, p. 10.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (lines 478 and 480),
+the same text; <tt class="docutils literal">ErrorDetectCorrectType</tt> (line 2496) names no field.</li>
+<li>660.1-G-2: 4.3.4.8.4, &quot;ParameterSegmentRefEntry&quot;, pp. 4-141 and 4-142:
+&quot;The segmented version of ParameterRefEntry is used to define the
+segment's width&quot;, with nothing on a check field; 4.3.2.2.5.3,
+&quot;ErrorDetectCorrect Element&quot;, p. 4-25: the parity runs &quot;to the last bit
+of the item, not including the parity bit itself&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-83">undefined 83 in the manual</a>.</p>
 </div>
 </div>
 </div>

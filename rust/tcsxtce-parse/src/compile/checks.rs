@@ -15,8 +15,9 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, walk_copies, Check, Encoding, IntEnc, Item,
-    Key, Local, Mark, Node, Require, Result, Spec, Term, Transform, VType,
+    invalid, unsupported, walk, walk_copies, Check, CheckPart, Encoding,
+    IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
+    Transform, VType,
 };
 use std::sync::Arc;
 
@@ -193,9 +194,7 @@ impl<'a> Compiler<'a> {
             local.get_mut(&mut self.recs).vtype = Some(vt.clone());
         }
         if self.segmented.contains(&local.get(&self.recs).id) {
-            return unsupported(format!(
-                "{where_}: checksum field {lname} is split into segments"
-            ));
+            self.segmented_check(&lname, bits_from, reference, where_)?;
         }
         // The same check, made again for each packet derived from its
         // container, claims its field again; another may not.
@@ -350,8 +349,162 @@ impl<'a> Compiler<'a> {
                 stop_back: 0,
                 late: None,
                 verified: false,
+                parts: Vec::new(),
             },
         ))
+    }
+
+    /// Notes where each segment of a check's field is, when it is split
+    /// into segments (`--resolve-open segmented-check:first-segment`): a
+    /// Mark before each, which its `parts` name.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check; left alone unless its field is segmented.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a segment is inside an IncludeCondition, transformed
+    /// data or a repeated container, or the field is in transformed data.
+    fn segment_parts(
+        &mut self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        where_: &str,
+    ) -> Result<()> {
+        let l = c.get(&self.recs).local;
+        if !self.segmented.contains(&l.get(&self.recs).id) {
+            return Ok(());
+        }
+        let is_part = |it: &Item, recs: &Records| match it {
+            Item::Segment(g) => g.get(recs).local.same(&l),
+            _ => false,
+        };
+        let all = walk_copies(&node.all_items(&self.recs), &self.recs);
+        let inside = all.iter().filter(|i| is_part(i, &self.recs)).count();
+        let chain = node.chain(&self.recs);
+        let top: usize = chain
+            .iter()
+            .map(|n| {
+                let items = &n.get(&self.recs).items;
+                items.iter().filter(|i| is_part(i, &self.recs)).count()
+            })
+            .sum();
+        let transformed = all.iter().any(|i| match i {
+            Item::Transform(t) => {
+                walk(&t.get(&self.recs).items, true, &self.recs)
+                    .iter()
+                    .any(|x| matches!(x, Item::Value(v) if v.local.same(&l)))
+            }
+            _ => false,
+        });
+        let c_ = c.get(&self.recs);
+        if top != inside
+            || transformed
+            || c_.stop.is_some()
+            || c_.late.is_some()
+        {
+            return unsupported(format!(
+                "{where_}: checksum field {} is split into segments inside \
+                 an IncludeCondition, transformed data or a repeated \
+                 container, where tcs-xtce can't write its value into each \
+                 segment (see Limitations)",
+                l.get(&self.recs).name
+            ));
+        }
+        let mut parts = Vec::new();
+        for n in chain {
+            let mut i = 0;
+            while i < n.get(&self.recs).items.len() {
+                let it = n.get(&self.recs).items[i].clone();
+                let Item::Segment(g) = &it else {
+                    i += 1;
+                    continue;
+                };
+                if !g.get(&self.recs).local.same(&l) {
+                    i += 1;
+                    continue;
+                }
+                // Each packet derived from the container makes the check
+                // again, and finds the Mark already there.
+                let mark = match self.seg_marks.get(&g.index()) {
+                    Some(m) => *m,
+                    None => {
+                        let m = self.next_id();
+                        self.seg_marks.insert(g.index(), m);
+                        n.get_mut(&mut self.recs)
+                            .items
+                            .insert(i, Item::Mark(Mark { id: m }));
+                        i += 1;
+                        m
+                    }
+                };
+                let g = g.get(&self.recs);
+                parts.push(CheckPart {
+                    mark,
+                    bits: g.bits,
+                    shift: g.shift,
+                    total: g.total,
+                });
+                i += 1;
+            }
+        }
+        c.get_mut(&mut self.recs).parts = parts;
+        Ok(())
+    }
+
+    /// Refuses a checksum field split into ParameterSegmentRefEntry
+    /// segments, as `--resolve-open segmented-check:reject` says
+    /// (undefined 83), unless `segmented-check:first-segment` ends its
+    /// bits at the first segment; then refuses one whose bits are given
+    /// otherwise than up to the field from where its container starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `lname`     - The field's name.
+    /// * `bits_from` - The check's bitsFromReference, if given.
+    /// * `reference` - The check's reference, if given.
+    /// * `where_`    - What the check is of, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, as above.
+    fn segmented_check(
+        &self,
+        lname: &str,
+        bits_from: Option<i64>,
+        reference: Option<x::ReferencePointType>,
+        where_: &str,
+    ) -> Result<()> {
+        if !self.resolve.is("segmented-check", "first-segment") {
+            return crate::resolve::rejected_unsupported(
+                "segmented-check",
+                where_,
+                &format!(
+                    "checksum field {lname} is split into \
+                     ParameterSegmentRefEntry segments, and XTCE doesn't say \
+                     where the bits a check covers up to its field end, nor \
+                     whether segments among those bits are covered \
+                     (undefined 83)"
+                ),
+            );
+        }
+        let from_end = reference.map(|r| r.as_str()) == Some("end");
+        if from_end || bits_from.unwrap_or(0) != 0 {
+            // Its bits might take in segments after the first, which the
+            // reading refuses, and only running it would tell.
+            return unsupported(format!(
+                "{where_}: checksum field {lname} is split into segments, \
+                 and its check gives its bits by reference=\"end\" or \
+                 bitsFromReference, which may take in segments after the \
+                 first; tcs-xtce reads a segmented field's check only from \
+                 its container's start to the first segment (see \
+                 Limitations)"
+            ));
+        }
+        Ok(())
     }
 
     /// Reads a checksum field that isn't an uncalibrated unsigned binary
@@ -516,6 +669,7 @@ impl<'a> Compiler<'a> {
         }
         for c in &out {
             self.early_check(node, c, &out, where_)?;
+            self.segment_parts(node, c, where_)?;
         }
         // A size, count or location from a checksum field of the packet:
         // encoding needs it to lay out what the checksum covers, a cycle.
@@ -721,10 +875,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the container is conditional, the field has an
-    /// IncludeCondition, the container follows the check's start, the
-    /// check's bits run into it, or they hold a field that encoding fills
-    /// in after the late check.
+    /// Unsupported, if the container is conditional, the container
+    /// follows the check's start, the check's bits run into it, or they
+    /// hold a field that encoding fills in after the late check.
     fn early_check(
         &mut self,
         node: &Shared<Node>,
@@ -763,13 +916,9 @@ impl<'a> Compiler<'a> {
         let Some(owner) = owner else {
             return unsupported(format!("{why} in a conditional container"));
         };
-        if cl.get(&self.recs).optional {
-            // Computed before the transform, or after it, at a place that
-            // is noted whether or not the field is there.
-            return unsupported(format!(
-                "{why}, and it has an IncludeCondition"
-            ));
-        }
+        // A field with an IncludeCondition is computed only when it is
+        // there, as one outside transformed data is: the Mark that ends
+        // the bits is placed whether or not it is.
         let flat = walk(&node.all_items(&self.recs), false, &self.recs);
         let at = flat.iter().position(is_outer).expect("the container");
         let mark_at = |mid: i64| {

@@ -1369,8 +1369,9 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The Acc of the field, of the computed size or count `d<id>`, or of
-    /// the fixed constant's literal.
+    /// The Acc of the field, of the computed size or count `d<id>`, of a
+    /// checksum field's kept raw value `raw<id>`, or of the fixed
+    /// constant's literal.
     fn place(
         &self,
         n: &Node,
@@ -1383,6 +1384,11 @@ impl<'m> Cx<'m> {
         let l = self.local(lc);
         if n.derived.contains_key(lc) {
             return Acc::new(format!("d{}", l.id));
+        }
+        if l.computed() {
+            // A checksum field holds no field of the packet: what reads it
+            // reads the value received, which the record keeps.
+            return Acc::new(format!("raw{}", l.id));
         }
         Acc::new(self.literal(l.vt(), n.fixed.get(lc).expect("a fixed value")))
     }
@@ -5795,6 +5801,26 @@ impl<'m> CEmitter<'m> {
             depth + 1,
         );
         let (start, end) = self.region(c, "w");
+        // A field split into segments: each gets its bits of the value.
+        for p in &c.parts {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_patch_checksum_part(w, &k, {start}, \
+                     {end}, m{}, {}, {}, {}, {}, {}));",
+                    p.mark,
+                    p.bits,
+                    p.shift,
+                    p.total,
+                    tf(super::common::le(lc.vt())),
+                    cs(&lc.name)
+                ),
+                depth + 1,
+            );
+        }
+        if !c.parts.is_empty() {
+            self.line("}", depth);
+            return;
+        }
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_patch_checksum(w, &k, {start}, {end}, \
@@ -5820,7 +5846,13 @@ impl<'m> CEmitter<'m> {
         let lc = cx.local(&c.local);
         let late = c.late.expect("a late check").get(cx.recs);
         let t = late.start;
-        self.line("{", depth);
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then SIZE_MAX until it is written.
+        if guarded(c, cx.recs) {
+            self.line(&format!("if (l{} != SIZE_MAX) {{", lc.id), depth);
+        } else {
+            self.line("{", depth);
+        }
         self.line(
             &format!(
                 "{} xtce_pk_checksum_spec k = {};",

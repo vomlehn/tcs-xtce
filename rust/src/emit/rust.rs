@@ -2718,8 +2718,9 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The field, the local of a computed size or count, or the literal of a
-    /// value its inheritance fixes.
+    /// The field, the local of a computed size or count, the raw value
+    /// kept of a checksum field, or the literal of a value its inheritance
+    /// fixes.
     fn place(
         &self,
         n: &Node,
@@ -2731,6 +2732,11 @@ impl<'m> Cx<'m> {
         }
         if n.derived.contains_key(lc) {
             return format!("d{}", self.local(lc).id);
+        }
+        if self.local(lc).computed() {
+            // A checksum field holds no field of the packet: what reads it
+            // reads the value received, which the record keeps.
+            return format!("raw{}", self.local(lc).id);
         }
         let vt = self.vt(lc);
         let x = fixed_literal(vt, n.fixed.get(lc).expect("a fixed value"));
@@ -4006,6 +4012,26 @@ impl<'m> RustEmitter<'m> {
         let lc = self.cx.local(&c.local);
         let e = lc.vt().enc.bits();
         let (start, end) = self.region(c, "w");
+        // A field split into segments: each gets its bits of the value.
+        for p in &c.parts {
+            self.line(
+                &format!(
+                    "w.patch_checksum_part(&{}, {start}, {end}, m{}, {}, {}, \
+                     {}, {}, {})?;",
+                    checksum_spec(&c.spec, self.cx.recs),
+                    p.mark,
+                    p.bits,
+                    p.shift,
+                    p.total,
+                    tf(crate::emit::common::le(lc.vt())),
+                    rstr(&lc.name)
+                ),
+                depth,
+            );
+        }
+        if !c.parts.is_empty() {
+            return;
+        }
         // Only if the field is there, when it may be absent: `l<id>` is
         // then an option.
         let guard = guarded(c, self.cx.recs);
@@ -4044,6 +4070,16 @@ impl<'m> RustEmitter<'m> {
         let (start, end) = self.region(c, "w");
         let late = c.late.expect("a late check").get(recs);
         let t = late.start;
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then an option.
+        let guard = guarded(c, recs);
+        let depth = if guard {
+            let l = format!("l{}", lc.id);
+            self.line(&format!("if let Some({l}) = {l} {{"), depth);
+            depth + 1
+        } else {
+            depth
+        };
         self.line(
             &format!(
                 "w.patch_transformed_checksum(&{}, {start}, {end}, \
@@ -4059,6 +4095,9 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
+        if guard {
+            self.line("}", depth - 1);
+        }
     }
 
     /// Writes the start and end of the bits a check covers.

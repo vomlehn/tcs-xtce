@@ -1095,6 +1095,166 @@ static void included_base_transform(void) {
 	CHECK(back.hold_n == 9 && back.flip_a == 1 && back.flip_b == 7);
 }
 
+/** Checks that GatedSum's sum8 of GaC goes in GaS, in GateBox when GaC
+ * is 1, which Flip XORs with 0x5A: GaS 1 is 0x5B on the wire, GaF 7 is
+ * 0x5D; without GaS, GaG 3 is 0x59. */
+static void gated_check(void) {
+	static const uint8_t with[] = {1, 0x5B, 0x5D, 9};
+	static const uint8_t bad[] = {1, 0x5C, 0x5D, 9};
+	static const uint8_t without[] = {2, 0x59, 0x5D, 9};
+	uint8_t buf[asg_GatedSum_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_GatedSum p, back;
+	asg_hook_unflip = unflip;
+	asg_hook_flip = flip;
+	memset(&p, 0, sizeof p);
+	p.ga_c = 1;
+	p.ga_f = 7;
+	p.ga_d = 9;
+	CHECK(asg_GatedSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof with && memcmp(buf, with, len) == 0);
+	CHECK(asg_GatedSum_decode(&back, with, sizeof with, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.ga_c == 1 && !back.has_ga_g && back.ga_f == 7
+	      && back.ga_d == 9);
+	CHECK(asg_GatedSum_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	p.ga_c = 2;
+	p.has_ga_g = true;
+	p.ga_g = 3;
+	CHECK(asg_GatedSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof without && memcmp(buf, without, len) == 0);
+	CHECK(asg_GatedSum_decode(&back, without, sizeof without, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.has_ga_g && back.ga_g == 3);
+}
+
+/** Checks that LateSum's sum8 of GaD, after LateBox, goes in LaS, in
+ * LateBox when GaC is 1: 9 is 0x53 on the wire. */
+static void gated_late_check(void) {
+	static const uint8_t with[] = {1, 0x53, 0x5D, 9};
+	static const uint8_t bad[] = {1, 0x52, 0x5D, 9};
+	static const uint8_t without[] = {2, 0x59, 0x5D, 9};
+	uint8_t buf[asg_LateSum_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_LateSum p, back;
+	asg_hook_unflip = unflip;
+	asg_hook_flip = flip;
+	memset(&p, 0, sizeof p);
+	p.ga_c = 1;
+	p.ga_f = 7;
+	p.ga_d = 9;
+	CHECK(asg_LateSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof with && memcmp(buf, with, len) == 0);
+	CHECK(asg_LateSum_decode(&back, with, sizeof with, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.ga_c == 1 && !back.has_ga_g && back.ga_d == 9);
+	CHECK(asg_LateSum_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	p.ga_c = 2;
+	p.has_ga_g = true;
+	p.ga_g = 3;
+	CHECK(asg_LateSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof without && memcmp(buf, without, len) == 0);
+}
+
+/** Checks segmented-check:first-segment: SplitSum's SpS, the sum8 of
+ * SpX's bytes 5A and 01, is 5B: 5 in its first segment, B in its second,
+ * after SpY; SplitLe's SlS, the sum16 of F0 and 20, is 0110,
+ * little-endian 10 01. */
+static void segmented_check(void) {
+	static const uint8_t want[] = {0x5A, 0x01, 0x53, 0x3B};
+	static const uint8_t bad[] = {0x5A, 0x01, 0x53, 0x3C};
+	static const uint8_t want_le[] = {0xF0, 0x20, 0x10, 0x33, 0x01};
+	static const uint8_t bad_le[] = {0xF0, 0x20, 0x10, 0x33, 0x02};
+	uint8_t buf[asg_SplitLe_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SplitSum p, back;
+	asg_SplitLe q, back_le;
+	p.sp_x = 0x5A01;
+	p.sp_y = 0x33;
+	CHECK(asg_SplitSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	CHECK(asg_SplitSum_decode(&back, want, sizeof want, &err)
+	      == XTCE_PK_OK);
+	CHECK(back.sp_x == 0x5A01 && back.sp_y == 0x33);
+	CHECK(asg_SplitSum_decode(&back, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	q.sp_x = 0xF020;
+	q.sp_y = 0x33;
+	CHECK(asg_SplitLe_encode(&q, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want_le && memcmp(buf, want_le, len) == 0);
+	CHECK(asg_SplitLe_decode(&back_le, want_le, sizeof want_le, &err)
+	      == XTCE_PK_OK);
+	CHECK(back_le.sp_x == 0xF020 && back_le.sp_y == 0x33);
+	CHECK(asg_SplitLe_decode(&back_le, bad_le, sizeof bad_le, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
+/** SumLevel: a warning when SwS is 7.
+ *
+ * @param in  The inputs.
+ * @return    The level. */
+static int sum_level(const asg_sum_level_inputs* in) {
+	return in->s == 7 ? XTCE_PK_WARNING : XTCE_PK_NORMAL;
+}
+
+/** Gives an alarm level in a decoded SumWatch.
+ *
+ * @param data  The packet, four bytes.
+ * @param k     Which alarm: 0 for SwA's, 1 for SwB's.
+ * @return      The level, or -1 if it doesn't decode or has none. */
+static int watch_level(const uint8_t* data, size_t k) {
+	xtce_pk_error err;
+	xtce_pk_alarm a[asg_SumWatch_ALARMS];
+	asg_SumWatch p;
+	if (asg_SumWatch_decode(&p, data, 4, &err) != XTCE_PK_OK
+	    || asg_SumWatch_alarms(&p, a) != 2)
+		return -1;
+	return (int)a[k].level;
+}
+
+/** Gives SwX's validity in a decoded SumWatch.
+ *
+ * @param data  The packet, four bytes.
+ * @return      1 or 0, XTCE_PK_ABSENT, or -1 if it doesn't decode. */
+static int watch_valid(const uint8_t* data) {
+	xtce_pk_error err;
+	xtce_pk_validity v[asg_SumWatch_VALIDITY];
+	asg_SumWatch p;
+	if (asg_SumWatch_decode(&p, data, 4, &err) != XTCE_PK_OK
+	    || asg_SumWatch_validity(&p, v) != 1)
+		return -1;
+	return v[0].valid;
+}
+
+/** Checks that alarms and validity conditions read SwS, their packet's
+ * checksum field, as received: SwA's has a watch range to 5 when SwS, the
+ * sum8 of SwX, is 7, and SwB's is SumLevel's of SwS; SwX is valid only
+ * when SwS is 7. */
+static void checksum_alarm(void) {
+	static const uint8_t watch[] = {7, 7, 5, 0}, low[] = {7, 7, 4, 0};
+	static const uint8_t other[] = {8, 8, 5, 0};
+	asg_hook_sum_level = sum_level;
+	CHECK(watch_level(watch, 0) == XTCE_PK_WATCH);
+	CHECK(watch_level(low, 0) == XTCE_PK_NORMAL);
+	CHECK(watch_level(other, 0) == XTCE_PK_NORMAL);
+	CHECK(watch_level(low, 1) == XTCE_PK_WARNING);
+	CHECK(watch_level(other, 1) == XTCE_PK_NORMAL);
+	/* SwX is valid only when SwS is 7. */
+	CHECK(watch_valid(low) == 1);
+	CHECK(watch_valid(other) == 0);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -1135,6 +1295,10 @@ int main(void) {
 	checksum_operand();
 	included_base_check();
 	included_base_transform();
+	gated_check();
+	gated_late_check();
+	segmented_check();
+	checksum_alarm();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

@@ -714,6 +714,54 @@ pub fn xtce_pk_patch_checksum<'a>(
     w.run(f, |x| x.patch(at, bits, le, sum & packet::mask(bits)))
 }
 
+/// Fills in one segment of a checksum field split into segments: its
+/// bits of the field's encoding, the low `total` bits of the checksum of
+/// the bits from `start` to `end`.  The position is kept.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `spec`  - The algorithm and its parameters.
+/// * `start` - The first bit the checksum covers.
+/// * `end`   - The bit past the last it covers.
+/// * `at`    - The bit the segment starts at.
+/// * `bits`  - The segment's size in bits.
+/// * `shift` - How far above the end of the field's encoding its bits lie.
+/// * `total` - The checksum field's size in bits, 1 to 64.
+/// * `le`    - Whether the checksum field is little endian.
+/// * `f`     - The checksum field, for the error.
+///
+/// # Returns
+///
+/// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_be`.
+#[allow(clippy::too_many_arguments)]
+#[ffi_export]
+pub fn xtce_pk_patch_checksum_part<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    spec: &xtce_pk_checksum_spec,
+    start: usize,
+    end: usize,
+    at: usize,
+    bits: c_uint,
+    shift: c_uint,
+    total: c_uint,
+    le: bool,
+    f: Name,
+) -> c_int {
+    let mut sum = 0;
+    let code = checksum::answer(
+        spec,
+        checksum::compute(spec, &w.buf[..], start, end),
+        f,
+        w.err.as_deref_mut(),
+        &mut sum,
+    );
+    if code != 0 {
+        return code;
+    }
+    w.run(f, |x| x.patch_part(at, bits, shift, total, le, sum))
+}
+
 /// Copies the bytes written from bit `start`, on a byte boundary, to the
 /// position.
 ///

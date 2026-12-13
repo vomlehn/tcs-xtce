@@ -158,6 +158,7 @@ ASG_RES  := $(ASG_RES),order-kinds:natural,check-criteria:computed
 ASG_RES  := $(ASG_RES),inherited-size:shared,repeated-check:each-copy
 ASG_RES  := $(ASG_RES),foreign-command-container:own-arguments
 ASG_RES  := $(ASG_RES),command-base-other:named
+ASG_RES  := $(ASG_RES),segmented-check:first-segment
 ASG_MATCH := aggregate-array:yamcs,member-reference:yamcs
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) \
 	--resolve-open $(ASG_RES) --match-implementation $(ASG_MATCH)
@@ -170,6 +171,14 @@ ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             rust/tests/mission/demo_assigned_optional.rs \
             cpp/tests/mission/demo_assigned.h \
             python/tests/mission/demo_assigned.py
+# A mission whose entries are located from the next entry, which tcs-xtce
+# warns of, as XTCE proposes nextEntry for deprecation. Its Rust is
+# generated with the warnings caught and compared with those expected,
+# NEXT_ERR, so that the build prints nothing and fails if they change; its
+# C and Python are generated in rust/tests/next_entry.rs.
+NEXT     := tests/mission/next-entry.xtce
+NEXT_ERR := tests/mission/next-entry.stderr
+NEXT_GEN := rust/tests/mission/next_entry.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -195,7 +204,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN)
+          $(ASG_GEN) $(NEXT_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -272,13 +281,18 @@ $(ASG_GEN) &: $(ASG) $(TCS_XTCE)
 	$(ASG_PKT) python/tests/mission/demo_assigned.py --lang python
 	@touch $(ASG_GEN)
 
+$(NEXT_GEN): $(NEXT) $(NEXT_ERR) $(TCS_XTCE)
+	$(TCS_XTCE) $(NEXT) --source-name $(NEXT) $@ --lang rust 2>$@.err
+	diff -u $(NEXT_ERR) $@.err || { rm -f $@; exit 1; }
+	rm -f $@.err
+
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN)
+packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
-rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) fmt-check
+rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -696,7 +710,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) pyalign
+           $(ASG_GEN) $(NEXT_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

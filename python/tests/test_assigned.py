@@ -15,7 +15,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "mission"))
 
 import demo_assigned as asg  # noqa: E402
-from tcsxtce.packet import PacketError  # noqa: E402
+from tcsxtce.packet import AlarmLevel, PacketError  # noqa: E402
+
+
+def unflip(b):
+    """XORs every byte with 0x5A, as Unflip does.
+
+    Args:
+        b: The bytes on the wire.
+
+    Returns:
+        How many bytes it took, and the bytes it made.
+    """
+    return len(b), bytes(x ^ 0x5A for x in b)
+
+
+def flip(b):
+    """XORs every byte with 0x5A, as Flip does.
+
+    Args:
+        b: The bytes before the transform.
+
+    Returns:
+        The bytes on the wire.
+    """
+    return bytes(x ^ 0x5A for x in b)
 
 
 class AssignedTest(unittest.TestCase):
@@ -285,34 +309,92 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(e.exception.kind, "BadChecksum")
 
     def test_an_included_containers_base_transform_is_made(self):
-        def unflip(b):
-            """XORs every byte with 0x5A, as Unflip does.
-
-            Args:
-                b: The bytes on the wire.
-
-            Returns:
-                How many bytes it took, and the bytes it made.
-            """
-            return len(b), bytes(x ^ 0x5A for x in b)
-
-        def flip(b):
-            """XORs every byte with 0x5A, as Flip does.
-
-            Args:
-                b: The bytes before the transform.
-
-            Returns:
-                The bytes on the wire.
-            """
-            return bytes(x ^ 0x5A for x in b)
-
         asg.HOOKS.update(unflip=unflip, flip=flip)
         # FlipBase's transform takes FlipA alone: 1 is 0x5B on the wire.
         p = asg.HoldFlip(hold_n=9, flip_a=1, flip_b=7)
         data = p.to_bytes()
         self.assertEqual(data, bytes([9, 0x5B, 7]))
         self.assertEqual(asg.HoldFlip.decode(data), p)
+
+    def assert_bad_checksum(self, cls, data: bytes):
+        """Checks that decoding fails on a checksum.
+
+        Args:
+            cls:  The packet's class.
+            data: The packet.
+        """
+        with self.assertRaises(PacketError) as e:
+            cls.decode(data)
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_a_conditional_checksum_field_in_transformed_data_is_checked(self):
+        # GaS, the sum8 of GaC, is in GateBox when GaC is 1, and Flip XORs
+        # GateBox with 0x5A: GaS 1 is 0x5B on the wire, GaF 7 is 0x5D.
+        asg.HOOKS.update(unflip=unflip, flip=flip)
+        p = asg.GatedSum(ga_c=1, ga_g=None, ga_f=7, ga_d=9)
+        self.assertEqual(p.to_bytes(), bytes([1, 0x5B, 0x5D, 9]))
+        self.assertEqual(asg.GatedSum.decode(bytes([1, 0x5B, 0x5D, 9])), p)
+        self.assert_bad_checksum(asg.GatedSum, bytes([1, 0x5C, 0x5D, 9]))
+        # Without GaS, GaG 3 is 0x59.
+        q = asg.GatedSum(ga_c=2, ga_g=3, ga_f=7, ga_d=9)
+        self.assertEqual(q.to_bytes(), bytes([2, 0x59, 0x5D, 9]))
+        self.assertEqual(asg.GatedSum.decode(bytes([2, 0x59, 0x5D, 9])), q)
+
+    def test_a_conditional_checksum_field_covering_later_bits_is_checked(self):
+        # LaS, in LateBox when GaC is 1, is the sum8 of GaD, 9, after it: 9
+        # is 0x53 on the wire.
+        asg.HOOKS.update(unflip=unflip, flip=flip)
+        p = asg.LateSum(ga_c=1, ga_g=None, ga_f=7, ga_d=9)
+        self.assertEqual(p.to_bytes(), bytes([1, 0x53, 0x5D, 9]))
+        self.assertEqual(asg.LateSum.decode(bytes([1, 0x53, 0x5D, 9])), p)
+        self.assert_bad_checksum(asg.LateSum, bytes([1, 0x52, 0x5D, 9]))
+        q = asg.LateSum(ga_c=2, ga_g=3, ga_f=7, ga_d=9)
+        self.assertEqual(q.to_bytes(), bytes([2, 0x59, 0x5D, 9]))
+        self.assertEqual(asg.LateSum.decode(bytes([2, 0x59, 0x5D, 9])), q)
+
+    def test_a_segmented_checksum_field_is_computed_where_it_starts(self):
+        # segmented-check:first-segment: SpS, the sum8 of SpX's bytes 5A
+        # and 01, is 5B: 5 in its first segment, B in its second.
+        p = asg.SplitSum(sp_x=0x5A01, sp_y=0x33)
+        data = bytes([0x5A, 0x01, 0x53, 0x3B])
+        self.assertEqual(p.to_bytes(), data)
+        self.assertEqual(asg.SplitSum.decode(data), p)
+        self.assert_bad_checksum(asg.SplitSum, bytes([0x5A, 1, 0x53, 0x3C]))
+        # SlS, the sum16 of F0 and 20, is 0110, little-endian 10 01.
+        q = asg.SplitLe(sp_x=0xF020, sp_y=0x33)
+        data = bytes([0xF0, 0x20, 0x10, 0x33, 0x01])
+        self.assertEqual(q.to_bytes(), data)
+        self.assertEqual(asg.SplitLe.decode(data), q)
+        self.assert_bad_checksum(asg.SplitLe,
+                                 bytes([0xF0, 0x20, 0x10, 0x33, 0x02]))
+
+    def test_an_alarm_reads_a_checksum_field_as_received(self):
+        # SwA has a watch range to 5 when SwS, the sum8 of SwX, is 7; SwB's
+        # level is SumLevel's of SwS: 2, a warning, when it is 7.
+        asg.HOOKS.update(sum_level=lambda s: 2 if s == 7 else 0)
+
+        def level(data, field):
+            """Gives a value's alarm level in a decoded SumWatch.
+
+            Args:
+                data:  The packet.
+                field: The value's field.
+
+            Returns:
+                The level.
+            """
+            return dict(asg.SumWatch.decode(data).alarms())[field]
+
+        self.assertEqual(level(bytes([7, 7, 5, 0]), "sw_a"), AlarmLevel.WATCH)
+        self.assertEqual(level(bytes([7, 7, 4, 0]), "sw_a"), AlarmLevel.NORMAL)
+        self.assertEqual(level(bytes([8, 8, 5, 0]), "sw_a"), AlarmLevel.NORMAL)
+        self.assertEqual(level(bytes([7, 7, 4, 0]), "sw_b"), AlarmLevel.WARNING)
+        self.assertEqual(level(bytes([8, 8, 4, 0]), "sw_b"), AlarmLevel.NORMAL)
+        # SwX is valid only when SwS is 7.
+        self.assertEqual(asg.SumWatch.decode(bytes([7, 7, 4, 0])).validity(),
+                         [("sw_x", True)])
+        self.assertEqual(asg.SumWatch.decode(bytes([8, 8, 4, 0])).validity(),
+                         [("sw_x", False)])
 
 
     def test_floats_of_sizes_the_green_book_lists(self):

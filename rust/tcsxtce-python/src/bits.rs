@@ -1526,6 +1526,46 @@ impl Writer {
             .or_raise(field)
     }
 
+    /// Fills in one segment of a checksum field split into segments with
+    /// its bits of the field's encoding: the low `total` bits of the
+    /// checksum of the bits from `start` to `end`, in the field's byte
+    /// order. The position is kept.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum, as `checksum` takes it.
+    /// * `start` - The first bit it covers.
+    /// * `end`   - The bit after the last it covers.
+    /// * `at`    - The segment's position in bits.
+    /// * `bits`  - The segment's size in bits.
+    /// * `shift` - How far above the end of the field's encoding its bits
+    ///             lie.
+    /// * `total` - The field's size in bits, 1 to 64.
+    /// * `le`    - Whether the field is little endian.
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As `checksum`.
+    #[allow(clippy::too_many_arguments)]
+    fn patch_checksum_part(
+        &mut self,
+        spec: &Bound<'_, PyAny>,
+        start: usize,
+        end: usize,
+        at: usize,
+        bits: u32,
+        shift: u32,
+        total: u32,
+        le: bool,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let v = self.checksum_of(spec, start, end, field)?;
+        let v = low_u64(&v, total.min(64))?;
+        self.with(field.py(), |w| w.patch_part(at, bits, shift, total, le, v))?
+            .or_raise(field)
+    }
+
     /// Reads back a field of at most 64 bits already written, such as a
     /// checksum field `patch_checksum` has filled in, for criteria that
     /// read it (`--resolve-open check-criteria:computed`).

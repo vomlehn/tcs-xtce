@@ -1057,7 +1057,7 @@ fn error_detection_rejected() {
                 <ParameterSegmentRefEntry parameterRef="K" sizeInBits="4"/>"#,
                 "U8",
             ),
-            "checksum field K is split into segments",
+            "checksum field K is split into ParameterSegmentRefEntry segments",
         ),
     ];
     for (text, why) in cases {

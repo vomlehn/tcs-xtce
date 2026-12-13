@@ -3193,7 +3193,12 @@ impl Compiler<'_> {
                 );
             }
         }
-        let raw = if (r.calibrated == Some(false)) != reversed {
+        let raw = if self.received && local.get(&self.recs).computed() {
+            // A checksum field holds no field of the record: an alarm
+            // reads the value received, kept beside them. It is a plain
+            // unsigned integer, whose raw value is the value.
+            Some(RawForm::Kept(vt.clone()))
+        } else if (r.calibrated == Some(false)) != reversed {
             Some(raw_form(&vt, &name, where_)?)
         } else {
             None

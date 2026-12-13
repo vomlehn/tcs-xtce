@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entries located from the next entry (referenceLocation="nextEntry"),
+     which XTCE 1.2 and 1.3 propose for deprecation, so that tcs-xtce
+     warns of each container that uses them. rust/tests/next_entry.rs
+     generates code from it inside a test, so that the warnings don't
+     show in the build.
+
+     NextBack's NbA ends as many bits before NbB as NbN gives, NbB at bit
+     40; NextPair's NpBox, NpA then NpBlob of as many bits as NpN gives,
+     ends 8 bits before NpB, the packet's last byte. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Next">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <BinaryParameterType name="NpBits">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="NpN"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="NbN" parameterTypeRef="U8"/>
+      <Parameter name="NbA" parameterTypeRef="U8"/>
+      <Parameter name="NbB" parameterTypeRef="U8"/>
+      <Parameter name="NpN" parameterTypeRef="U8"/>
+      <Parameter name="NpA" parameterTypeRef="U8"/>
+      <Parameter name="NpBlob" parameterTypeRef="NpBits"/>
+      <Parameter name="NpB" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="NextBack">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NbN"/>
+          <ParameterRefEntry parameterRef="NbA">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="NbN"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="NbB">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>40</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NpBox" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NpA"/>
+          <ParameterRefEntry parameterRef="NpBlob"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NextPair">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NpN"/>
+          <ContainerRefEntry containerRef="NpBox">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="NpB">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>0</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

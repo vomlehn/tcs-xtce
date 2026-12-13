@@ -206,19 +206,15 @@ fn count_dyn(c: &Count) -> Option<DynSize> {
 ///
 /// # Arguments
 ///
-/// * `s` - The span, if any.
+/// * `s` - The spans.
 ///
 /// # Returns
 ///
 /// The DynSizes.
-fn span_dyns(s: &Option<crate::model::Span>) -> Vec<DynSize> {
-    match s {
-        Some(s) => count_dyn(&s.count)
-            .into_iter()
-            .chain(count_dyn(&s.gap))
-            .collect(),
-        None => Vec::new(),
-    }
+fn span_dyns(s: &[crate::model::Span]) -> Vec<DynSize> {
+    s.iter()
+        .flat_map(|s| count_dyn(&s.count).into_iter().chain(count_dyn(&s.gap)))
+        .collect()
 }
 
 /// Gives the DynSizes an entry uses for its sizes, counts and
@@ -238,12 +234,12 @@ pub fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
         Item::Transform(t) => dyns.extend(t.get(recs).dyn_.iter().cloned()),
         Item::Seek(s) => {
             dyns.extend(count_dyn(&s.offset));
-            dyns.extend(span_dyns(&s.span));
-            dyns.extend(s.dist.iter().cloned());
+            dyns.extend(span_dyns(&s.spans));
+            dyns.extend(s.dists.iter().cloned());
         }
         Item::TailSeek(s) => {
-            dyns.extend(span_dyns(&s.span));
-            dyns.extend(s.dist.iter().cloned());
+            dyns.extend(span_dyns(&s.spans));
+            dyns.extend(s.dists.iter().cloned());
         }
         Item::TailPad(p) => dyns.extend(count_dyn(&p.bits)),
         Item::Fill(f) => dyns.extend(count_dyn(&f.size)),
@@ -439,12 +435,12 @@ fn derived_sizes(
                 if let Count::Dyn(d) = &s.offset {
                     dyn_uses(&mut add, d, None, true, recs);
                 }
-                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                for d in span_dyns(&s.spans).iter().chain(&s.dists) {
                     dyn_uses(&mut add, d, None, true, recs);
                 }
             }
             Item::TailSeek(s) => {
-                for d in span_dyns(&s.span).iter().chain(&s.dist) {
+                for d in span_dyns(&s.spans).iter().chain(&s.dists) {
                     dyn_uses(&mut add, d, None, true, recs);
                 }
             }
@@ -1772,12 +1768,17 @@ impl<'a> Compiler<'a> {
         known: &[Shared<Local>],
         where_: &str,
     ) -> Result<Vec<Term>> {
-        let ts = self.match_(mc, path, scope, where_, None)?;
-        // A raw value compared is kept in the packet's record when it is
-        // decoded (see Node::record_raws).
+        // A checksum field is read as received, which decoding keeps in
+        // the packet's record, as a raw value compared is (see
+        // Node::record_raws): it equals the value the check computes, or
+        // decoding fails with BadChecksum.
+        self.received = true;
+        let ts = self.match_(mc, path, scope, where_, None);
+        self.received = false;
+        let ts = ts?;
         for t in &ts {
             for x in t.locals(&self.recs) {
-                if !holds(known, &x) {
+                if !holds(known, &x) && !x.get(&self.recs).computed() {
                     let what =
                         format!("criteria on {}", x.get(&self.recs).name);
                     return computed(where_, &what);
@@ -1830,11 +1831,14 @@ impl<'a> Compiler<'a> {
                     let Some(x) = found? else {
                         continue;
                     };
-                    if !holds(known, &x) {
+                    // A checksum field is read as received, as in
+                    // alarm_terms.
+                    if !holds(known, &x) && !x.get(&self.recs).computed() {
                         let what = format!("input {}", x.get(&self.recs).name);
                         return computed(where_, &what);
                     }
                 }
+                self.received = true;
                 let inputs = self.hook_inputs(
                     *h,
                     &refs,
@@ -1843,7 +1847,9 @@ impl<'a> Compiler<'a> {
                     where_,
                     None,
                     Some(own.local),
-                )?;
+                );
+                self.received = false;
+                let inputs = inputs?;
                 let reads = inputs.iter().any(|i| match i {
                     Input::Value(l, p, ..) => own.same_instance(l, p),
                     Input::Const(_) => false,

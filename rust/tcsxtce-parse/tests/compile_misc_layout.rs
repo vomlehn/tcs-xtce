@@ -442,7 +442,7 @@ fn segments_repeated_from_end_by_a_count() {
     let Item::TailSeek(seek) = seek else {
         panic!("not a TailSeek: {seek:?}");
     };
-    let span = seek.span.as_ref().expect("a span");
+    let span = seek.spans.first().expect("a span");
     assert_eq!((seek.back, span.each, pad_bits(pad)), (0, 8, 0));
     assert!(matches!(span.gap, Count::Int(0)), "{:?}", span.gap);
     let Count::Dyn(count) = &span.count else {

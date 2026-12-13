@@ -2039,7 +2039,8 @@ pub trait RegionSyntax {
 /// * `c`  - The check.
 /// * `id` - The number of the check's field's Local.
 /// * `rw` - `r` when decoding, where `p<id>` holds the position of the
-///          field, or `w` when encoding, where `l<id>` does.
+///          field, or `w` when encoding, where `l<id>` does; for a field
+///          split into segments, the Mark of its first does.
 ///
 /// # Returns
 ///
@@ -2050,7 +2051,11 @@ pub fn region(
     id: i64,
     rw: &str,
 ) -> (String, String) {
-    let pos = format!("{}{id}", if rw == "r" { 'p' } else { 'l' });
+    // A field split into segments is where its first segment is.
+    let pos = match c.parts.first() {
+        Some(p) => format!("m{}", p.mark),
+        None => format!("{}{id}", if rw == "r" { 'p' } else { 'l' }),
+    };
     let skip = (c.skip != 0 && !c.from_end).then_some(c.skip);
     let start = s.start(&mark(c.start), skip);
     let end = match c.end {

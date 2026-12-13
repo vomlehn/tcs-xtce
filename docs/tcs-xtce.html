@@ -2839,6 +2839,30 @@ verifies a check only once the whole packet is read or written. Also
 refused: a criterion on a checksum field that may be absent or is
 wider than 64 bits, and one in a container included under a
 condition, repeated or transformed. XTCE sets no such limit.</dd>
+<dt>Checksum fields in segments</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segmented-check:first-segment</span></tt>, a check whose
+field is split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments is refused
+as unsupported when it has <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> or a
+<tt class="docutils literal">bitsFromReference</tt>; when a segment is under an
+<tt class="docutils literal">IncludeCondition</tt>, in an included container that is repeated,
+transformed or included under a condition; or when the check
+covers transformed data. tcs-xtce computes such a check over the
+bits before the first segment, from the container's start. XTCE sets
+no such limit.</dd>
+<dt>Locations from the next entry</dt>
+<dd>An entry located from the next entry goes back from that entry's
+place when it is located from its container's start or end; tcs-xtce
+refuses as unsupported an entry whose size IncludeConditions or
+transformed data vary (it can't work it out before reading it); one
+located from the next entry when that entry gives its own
+<tt class="docutils literal">previousEntry</tt> distance as well and values give one of the two
+(tcs-xtce can't tell they agree: give the distance in one entry
+only); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
+the end of a packet whose size varies (where it ends when that entry
+is absent isn't known); and one before an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
+places each parameter it may name in another place. XTCE sets no such
+limit.</dd>
 <dt>Checks in raw bits least significant bit first</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, a checksum field whose bits
 are sent least significant bit first, or that is little-endian in part
@@ -3460,8 +3484,21 @@ above. The
 demo's <tt class="docutils literal">Gated</tt> has three: <tt class="docutils literal">GatedSum</tt> and <tt class="docutils literal">GatedCrc</tt>, there when
 <tt class="docutils literal">GuardOn</tt> is true, and <tt class="docutils literal">GatedCheck</tt>, in an included container
 that is there when <tt class="docutils literal">GuardOn</tt> is true, and there itself only when
-<tt class="docutils literal">GatedData</tt> isn't 0. Such a field in transformed data is not
-supported.</p>
+<tt class="docutils literal">GatedData</tt> isn't 0. Such a field may be in transformed data: when the check is
+computed before the transform (<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>), it is
+written into the data only when the field is there. The assigned
+demo's <tt class="docutils literal">GatedSum</tt> and <tt class="docutils literal">LateSum</tt> hold <tt class="docutils literal">GaS</tt> and <tt class="docutils literal">LaS</tt> so in
+<tt class="docutils literal">GateBox</tt> and <tt class="docutils literal">LateBox</tt>, which the application's <tt class="docutils literal">Flip</tt>
+transforms.</p>
+<p>A checksum field split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments is
+refused by default, as XTCE doesn't say which of its places the
+covered bits run up to (<a class="reference external" href="xtce-issues.html#undefined-83">undefined 83</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">segmented-check:first-segment</span></tt> the check covers the bits up to its
+first segment, and encoding writes the value, assembled as for any
+segmented value (by <tt class="docutils literal"><span class="pre">segment-order</span></tt>, and little-endian as its
+encoding says), into each segment (see <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a> and
+<a class="reference internal" href="#limitations">Limitations</a>). The assigned demo's <tt class="docutils literal">SplitSum</tt> and <tt class="docutils literal">SplitLe</tt>
+split <tt class="docutils literal">SpS</tt> and <tt class="docutils literal">SlS</tt> around <tt class="docutils literal">SpY</tt>.</p>
 <p>A check in a repeated container -- the container's own, one of its
 base containers', or that of a container it includes -- is refused by
 default, as XTCE doesn't say what it covers (<a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).
@@ -3640,8 +3677,10 @@ values decoded before it give, so that its start is known before it is
 read: an array of fixed-size elements whose count or <tt class="docutils literal">RepeatEntry</tt>
 <tt class="docutils literal">Offset</tt> another value gives, or a string or binary value whose size
 one gives. An included container located from the next entry needs a
-fixed size: all its entries take, its <tt class="docutils literal">SizeInBits</tt> padding too, and
-one with an entry included under a condition has none.</p>
+size known before it is read: all its entries take, fixed or given by
+values decoded before it, or its <tt class="docutils literal">SizeInBits</tt> when a value decoded
+before it gives that; one with an entry included under a condition,
+or with transformed data, has none (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 <p>A <tt class="docutils literal">containerEnd</tt> location puts the end of the entry that many bits
 before the end of its container: a <tt class="docutils literal">FixedValue</tt>, or a
 <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> that values decoded before
@@ -3691,13 +3730,25 @@ demo's <tt class="docutils literal">VaryEnd</tt> packet ends the 64-bit <tt clas
 bytes; and ends <tt class="docutils literal">VaryText</tt>, <tt class="docutils literal">VaryTextLen</tt> bytes, a byte before the
 end of the packet.</p>
 <p>A <tt class="docutils literal">nextEntry</tt> location puts the end of the entry that many bits
-before the start of the entry after it in the same entry list. When
-that entry is located from its container's start, this one goes back
-from there, by its size: a fixed one, or one that values decoded
-before it give (failing with <tt class="docutils literal">BadPosition</tt> if that is before the
-previous entry's end); otherwise the offset is the gap between them,
-and the next entry's own <tt class="docutils literal">previousEntry</tt> offset, if it gives one,
-must be the same. An entry whose size only decoding it tells, such as
+before the start of the entry after it in the same entry list: a
+<tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> that
+values decoded before it give. When that entry is located from its
+container's start or end, this one goes back from there by the
+distance and its size: a fixed one, or one that values decoded before
+it give (failing with <tt class="docutils literal">BadPosition</tt> if that is before the previous
+entry's end). Before an entry located from the end of a packet whose
+size varies, encoding writes it after the entry before it, then the
+distance's bits as zeros. Several entries in a row located from the
+next entry go back, one after another, from the first entry after them
+located otherwise. Before an entry located from the entry before it,
+the distance is the gap between them, and the next entry's own
+<tt class="docutils literal">previousEntry</tt> offset, if it gives one, must be the same; where
+values give either, tcs-xtce can't tell they are, and refuses it (see
+<a class="reference internal" href="#limitations">Limitations</a>). In <tt class="docutils literal"><span class="pre">tests/mission/next-entry.xtce</span></tt>, <tt class="docutils literal">NextBack</tt>
+ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt> bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
+<tt class="docutils literal">NpBox</tt>, of
+<tt class="docutils literal">NpA</tt> and binary data that <tt class="docutils literal">NpN</tt> sizes, a byte before <tt class="docutils literal">NpB</tt>,
+the packet's last byte. An entry whose size only decoding it tells, such as
 a terminated string, has no start to go back to (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>),
 and is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
@@ -4127,9 +4178,15 @@ each drop is reported, as a warning (<tt class="docutils literal">skipped ...</t
 packet's generated documentation.</p>
 <ul class="simple">
 <li>A <tt class="docutils literal">ContextMatch</tt> that reads a value the packet doesn't hold, or one
-the packet computes (a size or checksum field): only that context is
-dropped. The alarm keeps its other contexts and its
-<tt class="docutils literal">DefaultAlarm</tt>.</li>
+the packet computes from its data (a size field): only that context
+is dropped. The alarm keeps its other contexts and its
+<tt class="docutils literal">DefaultAlarm</tt>. A checksum field is read as received, kept with
+the packet's raw values (see Criteria): it equals the value the
+check computes, or decoding fails with <tt class="docutils literal">BadChecksum</tt>. A packet the
+application makes has no value received, and such an alarm or
+validity condition has no result. The assigned demo's <tt class="docutils literal">SwA</tt> and
+<tt class="docutils literal">SwB</tt> read <tt class="docutils literal">SwS</tt> so, and so does <tt class="docutils literal">SwX</tt>'s
+<tt class="docutils literal">ValidityCondition</tt>.</li>
 <li><tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> inputs, in the
 <tt class="docutils literal">DefaultAlarm</tt> or a <tt class="docutils literal">ContextAlarm</tt>, that read such a value: only
 that field's alarm is dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts
@@ -4208,7 +4265,8 @@ test tools print <tt class="docutils literal">... | validity: al_temp=invalid</t
 <p>These conditions are unsupported, as an alarm context that a packet
 can't evaluate is:</p>
 <ul class="simple">
-<li>one that reads a value the packet doesn't hold or computes;</li>
+<li>one that reads a value the packet doesn't hold or computes from its
+data (a checksum field is read as received, as for alarms);</li>
 <li>one on a parameter that the packet only fixes, by the
 <tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
 <li>one on a parameter inside an aggregate or array of the packet, such
@@ -4743,15 +4801,7 @@ changes the algorithm hooks in every language.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
-<dd><ul class="first simple">
-<li>Locations from the next entry: where other values give the
-distance, for an included container or segment whose size varies,
-and for one that is located from another.</li>
-<li>A checksum field with an <tt class="docutils literal">IncludeCondition</tt> in transformed data,
-or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments.</li>
-<li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value the packet
-computes.</li>
-</ul>
+<dd><p class="first">None left.</p>
 <p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too
 large to compile are refused too; they are limits tcs-xtce sets, not
 parts of XTCE it lacks, and are under <a class="reference internal" href="#limitations">Limitations</a>.</p>
@@ -5563,7 +5613,8 @@ under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>, a
 <li><p id="reading-undefined-55"><tt class="docutils literal">nextEntry</tt> <strong>before an entry whose size varies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). tcs-xtce follows the Element Description's &quot;known
 fixed size or range&quot;: an entry whose size values decoded before it
-give goes back that size from the next entry. One whose size only
+give goes back that size from the next entry, an included container
+or segment as well as a value. One whose size only
 decoding it tells is refused; <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
 and it must end by the place the location gives (see Locations under
@@ -5638,6 +5689,20 @@ tcs-xtce refuses it (<tt class="docutils literal"><span class="pre">--resolve-op
 only resolution), naming the issue: no reading is reasonable, as the
 check would cover a packet whose layout only the selector, decoded
 first, gives, and nothing says when it is computed.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="83">
+<li><p id="reading-undefined-83"><strong>A checksum field split into segments</strong> (<a class="reference external" href="xtce-issues.html#undefined-83">undefined 83</a>). By
+default, tcs-xtce refuses one (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">segmented-check:reject</span></tt>), naming the issue.
+<tt class="docutils literal"><span class="pre">segmented-check:first-segment</span></tt> takes the field's first segment in
+the packet as its place: a check with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> covers
+the bits from the container's start to that segment, which leaves
+every segment out, and the value is assembled from the segments as
+any segmented value is, by <tt class="docutils literal"><span class="pre">segment-order</span></tt>. Encoding computes it
+once the packet is written and puts each part in its segment;
+decoding checks the value assembled. Other forms are refused as
+unsupported (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
 </li>
 </ol>
 </div>
@@ -7944,6 +8009,18 @@ the only resolution, as no reasonable reading exists (see
 <td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). It is the only resolution, as no
 reasonable reading exists (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">segmented-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A check whose field is split into <tt class="docutils literal">ParameterSegmentRefEntry</tt>
+segments is refused as unsupported, as XTCE doesn't say which of
+the field's places the bits it covers run up to (<a class="reference external" href="xtce-issues.html#undefined-83">undefined 83</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-segment</span></tt></td>
+<td>It covers the bits up to the field's first segment, and the value
+goes in the segments as any segmented value does (see
+<a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
 </tr>
 </tbody>
 </table>

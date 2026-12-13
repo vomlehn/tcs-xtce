@@ -2485,6 +2485,32 @@ Criteria on checksum fields
    wider than 64 bits, and one in a container included under a
    condition, repeated or transformed. XTCE sets no such limit.
 
+Checksum fields in segments
+   Under ``--resolve-open segmented-check:first-segment``, a check whose
+   field is split into ``ParameterSegmentRefEntry`` segments is refused
+   as unsupported when it has ``reference="end"`` or a
+   ``bitsFromReference``; when a segment is under an
+   ``IncludeCondition``, in an included container that is repeated,
+   transformed or included under a condition; or when the check
+   covers transformed data. tcs-xtce computes such a check over the
+   bits before the first segment, from the container's start. XTCE sets
+   no such limit.
+
+Locations from the next entry
+   An entry located from the next entry goes back from that entry's
+   place when it is located from its container's start or end; tcs-xtce
+   refuses as unsupported an entry whose size IncludeConditions or
+   transformed data vary (it can't work it out before reading it); one
+   located from the next entry when that entry gives its own
+   ``previousEntry`` distance as well and values give one of the two
+   (tcs-xtce can't tell they agree: give the distance in one entry
+   only); one before an entry with an ``IncludeCondition`` located from
+   the end of a packet whose size varies (where it ends when that entry
+   is absent isn't known); and one before an
+   ``IndirectParameterRefEntry`` located from its container's end, which
+   places each parameter it may name in another place. XTCE sets no such
+   limit.
+
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw``, a checksum field whose bits
    are sent least significant bit first, or that is little-endian in part
@@ -3143,8 +3169,22 @@ Error detection
    demo's ``Gated`` has three: ``GatedSum`` and ``GatedCrc``, there when
    ``GuardOn`` is true, and ``GatedCheck``, in an included container
    that is there when ``GuardOn`` is true, and there itself only when
-   ``GatedData`` isn't 0. Such a field in transformed data is not
-   supported.
+   ``GatedData`` isn't 0. Such a field may be in transformed data: when the check is
+   computed before the transform (`reading-undefined-74`_), it is
+   written into the data only when the field is there. The assigned
+   demo's ``GatedSum`` and ``LateSum`` hold ``GaS`` and ``LaS`` so in
+   ``GateBox`` and ``LateBox``, which the application's ``Flip``
+   transforms.
+
+   A checksum field split into ``ParameterSegmentRefEntry`` segments is
+   refused by default, as XTCE doesn't say which of its places the
+   covered bits run up to (`undefined 83`_). Under ``--resolve-open
+   segmented-check:first-segment`` the check covers the bits up to its
+   first segment, and encoding writes the value, assembled as for any
+   segmented value (by ``segment-order``, and little-endian as its
+   encoding says), into each segment (see `reading-undefined-83`_ and
+   `Limitations`_). The assigned demo's ``SplitSum`` and ``SplitLe``
+   split ``SpS`` and ``SlS`` around ``SpY``.
 
    A check in a repeated container -- the container's own, one of its
    base containers', or that of a container it includes -- is refused by
@@ -3330,8 +3370,10 @@ Locations
    read: an array of fixed-size elements whose count or ``RepeatEntry``
    ``Offset`` another value gives, or a string or binary value whose size
    one gives. An included container located from the next entry needs a
-   fixed size: all its entries take, its ``SizeInBits`` padding too, and
-   one with an entry included under a condition has none.
+   size known before it is read: all its entries take, fixed or given by
+   values decoded before it, or its ``SizeInBits`` when a value decoded
+   before it gives that; one with an entry included under a condition,
+   or with transformed data, has none (see `Limitations`_).
 
    A ``containerEnd`` location puts the end of the entry that many bits
    before the end of its container: a ``FixedValue``, or a
@@ -3385,13 +3427,25 @@ Locations
    end of the packet.
 
    A ``nextEntry`` location puts the end of the entry that many bits
-   before the start of the entry after it in the same entry list. When
-   that entry is located from its container's start, this one goes back
-   from there, by its size: a fixed one, or one that values decoded
-   before it give (failing with ``BadPosition`` if that is before the
-   previous entry's end); otherwise the offset is the gap between them,
-   and the next entry's own ``previousEntry`` offset, if it gives one,
-   must be the same. An entry whose size only decoding it tells, such as
+   before the start of the entry after it in the same entry list: a
+   ``FixedValue``, or a ``DynamicValue`` or ``DiscreteLookupList`` that
+   values decoded before it give. When that entry is located from its
+   container's start or end, this one goes back from there by the
+   distance and its size: a fixed one, or one that values decoded before
+   it give (failing with ``BadPosition`` if that is before the previous
+   entry's end). Before an entry located from the end of a packet whose
+   size varies, encoding writes it after the entry before it, then the
+   distance's bits as zeros. Several entries in a row located from the
+   next entry go back, one after another, from the first entry after them
+   located otherwise. Before an entry located from the entry before it,
+   the distance is the gap between them, and the next entry's own
+   ``previousEntry`` offset, if it gives one, must be the same; where
+   values give either, tcs-xtce can't tell they are, and refuses it (see
+   `Limitations`_). In ``tests/mission/next-entry.xtce``, ``NextBack``
+   ends ``NbA`` ``NbN`` bits before ``NbB``, and ``NextPair`` ends
+   ``NpBox``, of
+   ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
+   the packet's last byte. An entry whose size only decoding it tells, such as
    a terminated string, has no start to go back to (`undefined 55`_),
    and is refused, unless ``--resolve-open
    next-self-sized:after-previous`` reads it after the entry before it,
@@ -3825,9 +3879,15 @@ Alarms
    packet's generated documentation.
 
    * A ``ContextMatch`` that reads a value the packet doesn't hold, or one
-     the packet computes (a size or checksum field): only that context is
-     dropped. The alarm keeps its other contexts and its
-     ``DefaultAlarm``.
+     the packet computes from its data (a size field): only that context
+     is dropped. The alarm keeps its other contexts and its
+     ``DefaultAlarm``. A checksum field is read as received, kept with
+     the packet's raw values (see Criteria): it equals the value the
+     check computes, or decoding fails with ``BadChecksum``. A packet the
+     application makes has no value received, and such an alarm or
+     validity condition has no result. The assigned demo's ``SwA`` and
+     ``SwB`` read ``SwS`` so, and so does ``SwX``'s
+     ``ValidityCondition``.
    * ``AlarmConditions`` or ``CustomAlarm`` inputs, in the
      ``DefaultAlarm`` or a ``ContextAlarm``, that read such a value: only
      that field's alarm is dropped, its ``DefaultAlarm`` and contexts
@@ -3909,7 +3969,8 @@ Validity conditions
    These conditions are unsupported, as an alarm context that a packet
    can't evaluate is:
 
-   * one that reads a value the packet doesn't hold or computes;
+   * one that reads a value the packet doesn't hold or computes from its
+     data (a checksum field is read as received, as for alarms);
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -4454,13 +4515,7 @@ Medium priority
      changes the algorithm hooks in every language.
 
 Low priority
-   * Locations from the next entry: where other values give the
-     distance, for an included container or segment whose size varies,
-     and for one that is located from another.
-   * A checksum field with an ``IncludeCondition`` in transformed data,
-     or split into ``ParameterSegmentRefEntry`` segments.
-   * A criterion or ``IncludeCondition`` on a value the packet
-     computes.
+   None left.
 
    Integers of more than 128 bits, CRCs of more than 64 and patterns too
    large to compile are refused too; they are limits tcs-xtce sets, not
@@ -5320,7 +5375,8 @@ Containers and streams
     ``nextEntry`` **before an entry whose size varies**
     (`undefined 55`_). tcs-xtce follows the Element Description's "known
     fixed size or range": an entry whose size values decoded before it
-    give goes back that size from the next entry. One whose size only
+    give goes back that size from the next entry, an included container
+    or segment as well as a value. One whose size only
     decoding it tells is refused; ``--resolve-open
     next-self-sized:after-previous`` reads it after the entry before it,
     and it must end by the place the location gives (see Locations under
@@ -5399,6 +5455,20 @@ Containers and streams
     only resolution), naming the issue: no reading is reasonable, as the
     check would cover a packet whose layout only the selector, decoded
     first, gives, and nothing says when it is computed.
+
+83. .. _reading-undefined-83:
+
+    **A checksum field split into segments** (`undefined 83`_). By
+    default, tcs-xtce refuses one (``--resolve-open
+    segmented-check:reject``), naming the issue.
+    ``segmented-check:first-segment`` takes the field's first segment in
+    the packet as its place: a check with ``reference="start"`` covers
+    the bits from the container's start to that segment, which leaves
+    every segment out, and the value is assembled from the segments as
+    any segmented value is, by ``segment-order``. Encoding computes it
+    once the packet is written and puts each part in its segment;
+    decoding checks the value assembled. Other forms are refused as
+    unsupported (see `Limitations`_).
 
 Commands
 ~~~~~~~~
@@ -6533,6 +6603,7 @@ Alarms, algorithms and names
 .. _undefined 80: xtce-issues.html#undefined-80
 .. _undefined 81: xtce-issues.html#undefined-81
 .. _undefined 82: xtce-issues.html#undefined-82
+.. _undefined 83: xtce-issues.html#undefined-83
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -7771,6 +7842,16 @@ The issues, each with its resolutions, the default first:
      - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as
        unsupported (`undefined 29`_). It is the only resolution, as no
        reasonable reading exists (see `reading-undefined-29`_).
+   * - ``segmented-check``
+     - ``reject``
+     - A check whose field is split into ``ParameterSegmentRefEntry``
+       segments is refused as unsupported, as XTCE doesn't say which of
+       the field's places the bits it covers run up to (`undefined 83`_).
+   * -
+     - ``first-segment``
+     - It covers the bits up to the field's first segment, and the value
+       goes in the segments as any segmented value does (see
+       `reading-undefined-83`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
