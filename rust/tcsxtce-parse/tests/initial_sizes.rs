@@ -218,6 +218,43 @@ fn a_binary_initial_value_is_fitted_to_its_size_fields_initial_value() {
     assert_eq!(d_initial(&text, both), Some(Lit::Bytes(vec![0x00, 0x0a])));
 }
 
+/// Binary data T whose size a DiscreteLookupList on N gives: 2 bytes
+/// when N is 1, 3 when it is 2, and its defaultValue, 1, otherwise.
+///
+/// # Returns
+///
+/// The type's XML.
+fn looked_up() -> String {
+    r#"<BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
+    <DiscreteLookupList defaultValue="8">
+      <DiscreteLookup value="16"><Comparison parameterRef="N" value="1"/>
+      </DiscreteLookup>
+      <DiscreteLookup value="24"><Comparison parameterRef="N" value="2"/>
+      </DiscreteLookup>
+    </DiscreteLookupList></SizeInBits></BinaryDataEncoding>
+    </BinaryParameterType>"#
+        .to_string()
+}
+
+#[test]
+fn a_binary_initial_value_is_fitted_to_a_lookups_first_match() {
+    let d = r#" initialValue="ABCDEF01""#;
+    for (n, want) in [("1", vec![0xef, 0x01]), ("2", vec![0xcd, 0xef, 0x01])] {
+        let text =
+            sized(&looked_up(), &format!(r#" initialValue="{n}""#), d, true);
+        assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(want)), "{n}");
+    }
+    // No entry matches N's initial value 3: "In the event that no
+    // lookup condition evaluates to true, then this value will be used",
+    // the defaultValue, 1 byte.
+    let text = sized(&looked_up(), r#" initialValue="3""#, d, true);
+    assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(vec![0x01])));
+    // N has no initial value to compare.
+    let text = sized(&looked_up(), "", d, true);
+    let got = refusal(&text, BIN);
+    assert!(got.contains("give N an initialValue"), "{got}");
+}
+
 #[test]
 fn a_short_binary_initial_value_of_a_fixed_size_is_padded_on_request() {
     // A fixed size of 2 bytes, and a value of 1.
@@ -310,6 +347,70 @@ fn member_sized(t_init: &str, d_init: &str) -> String {
         dynamic_with("L", "8", "0")
     );
     sized(&types, "", d_init, false)
+}
+
+#[test]
+fn a_types_initial_value_sized_from_outside_its_aggregate_is_refused() {
+    // V's size comes from the parameter N, which only a packet holds.
+    let types = format!(
+        r#"<BinaryParameterType name="V"><BinaryDataEncoding><SizeInBits>
+        {}</SizeInBits></BinaryDataEncoding></BinaryParameterType>
+        <AggregateParameterType name="T"
+          initialValue='{{"V": "ABCD"}}'><MemberList>
+          <Member name="V" typeRef="V"/>
+        </MemberList></AggregateParameterType>"#,
+        dynamic_with("N", "8", "0")
+    );
+    let got = refusal(&sized(&types, r#" initialValue="1""#, "", false), BIN);
+    assert!(got.contains("outside the aggregate it is in"), "{got}");
+    assert!(
+        got.contains("give the initialValue to the parameter or argument"),
+        "{got}"
+    );
+}
+
+#[test]
+fn a_size_from_an_array_varying_after_its_first_dimension_is_refused() {
+    // M[1][0] is at 1 + 1 * d, d the size of M's second dimension.
+    let text = mission(
+        r#"<ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <ArrayParameterType name="MA" arrayTypeRef="U8"><DimensionList>
+            <Dimension><StartingIndex><FixedValue>0</FixedValue>
+              </StartingIndex><EndingIndex><FixedValue>1</FixedValue>
+              </EndingIndex></Dimension>
+            <Dimension><StartingIndex><FixedValue>0</FixedValue>
+              </StartingIndex><EndingIndex><DynamicValue>
+              <ParameterInstanceRef parameterRef="K"/></DynamicValue>
+              </EndingIndex></Dimension>
+          </DimensionList></ArrayParameterType>
+          <BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
+            <DynamicValue><ParameterInstanceRef parameterRef="M[1][0]"/>
+            <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
+          </BinaryDataEncoding></BinaryParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="K" parameterTypeRef="U8" initialValue="0"/>
+          <Parameter name="M" parameterTypeRef="MA"
+            initialValue="[[1], [2]]"/>
+          <Parameter name="D" parameterTypeRef="T" initialValue="ABCD"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="K"/>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList></SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    let resolve = "initial-binary-size:current,initial-array-count:current,\
+                   json-dimensions:nested";
+    let got = refusal(&text, resolve);
+    assert!(
+        got.contains("varies in a dimension after the first"),
+        "{got}"
+    );
+    assert!(got.contains("take the size from a value outside"), "{got}");
 }
 
 #[test]

@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 58] = [
+pub const ISSUES: [Issue; 59] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -212,6 +212,9 @@ pub const ISSUES: [Issue; 58] = [
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
+    // lastEntryForThisArrayInstance="true" on a command's array entry
+    // (undefined 68), which the schema gives no meaning: refused.
+    issue("last-array-entry", &["reject"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

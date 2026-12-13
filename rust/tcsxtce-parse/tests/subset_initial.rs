@@ -331,3 +331,17 @@ fn an_argument_subset_is_read_the_same() {
     assert_subset_refusal(&got, "argument /Sat/Go#X");
     assert_eq!(x_initial(&text, INDICES), Some(ints(&[2, 3])));
 }
+
+#[test]
+fn a_subset_of_an_array_whose_size_varies_is_refused() {
+    // X's type has 1 + N elements, so its initial value has no fixed
+    // elements for a part to start with.
+    let text = subset(OWN, "", 0, TWO, "").replace(
+        "<EndingIndex><FixedValue>3</FixedValue></EndingIndex>",
+        r#"<EndingIndex><DynamicValue><ParameterInstanceRef
+            parameterRef="N"/></DynamicValue></EndingIndex>"#,
+    );
+    let got = refusal(&text, INDICES_CURRENT);
+    assert!(got.contains("whose array type's size another"), "{got}");
+    assert!(got.contains("give the array type FixedValue"), "{got}");
+}

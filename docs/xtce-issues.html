@@ -892,6 +892,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-66">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-68">68</a></td>
+<td>What <tt class="docutils literal">lastEntryForThisArrayInstance</tt> means</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-68">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3188,6 +3193,32 @@ being referenced is in the MetaCommandSet.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-61">undefined 61 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-68-what-lastentryforthisarrayinstance-means">
+<span id="undefined-68"></span><h3>Undefined 68: What <tt class="docutils literal">lastEntryForThisArrayInstance</tt> means</h3>
+<p>A command container's <tt class="docutils literal">ArrayArgumentRefEntry</tt> and
+<tt class="docutils literal">ArrayParameterRefEntry</tt> may say <tt class="docutils literal">lastEntryForThisArrayInstance</tt>,
+a boolean whose default is false, but nothing says what it does. Its
+name suggests that an array's elements may be spread over several
+entries, this one the last, but nothing says how the entries before it
+divide the array, whether it changes how the entry is encoded, or what
+follows from it being false.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentArrayArgumentRefEntryType</tt>'s
+<tt class="docutils literal">lastEntryForThisArrayInstance</tt> (line 286) and
+<tt class="docutils literal">ArgumentArrayParameterRefEntryType</tt>'s (line 307), each
+<tt class="docutils literal"><span class="pre">type=&quot;boolean&quot;</span> <span class="pre">default=&quot;false&quot;</span></tt>, with no annotation.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 249 and 270.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: on <tt class="docutils literal">ArrayParameterRefEntryType</tt> (line 572), which
+both containers' and commands' array entries use, with no annotation.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-68">undefined 68 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
