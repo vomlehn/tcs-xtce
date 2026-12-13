@@ -87,7 +87,13 @@
      which has no entries, so that only the copies' offsets take bits.
      Joined's CommandContainer extends Shared's, another meta-command's,
      which the resolution foreign-command-container:own-arguments (also
-     in the Makefile) reads as holding Joined's own argument JoinA. -->
+     in the Makefile) reads as holding Joined's own argument JoinA.
+     Named, whose BaseMetaCommand is NamedBase, extends NamedOther's
+     container instead, which the resolution command-base-other:named
+     (also in the Makefile) reads as its only base: NamedBase's container
+     isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
+     OpSum's OpY is calibrated by adding OpS, its checksum field, as
+     received. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -141,6 +147,17 @@
           <Member name="Hi" typeRef="U8"/>
         </MemberList>
       </AggregateParameterType>
+      <FloatParameterType name="PlusSum">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="OpS"/>
+              <Operator>+</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
@@ -178,6 +195,11 @@
       <Parameter name="RecS" parameterTypeRef="U8"/>
       <Parameter name="HolN" parameterTypeRef="U8"/>
       <Parameter name="HolC" parameterTypeRef="U8"/>
+      <Parameter name="BoxA" parameterTypeRef="U8"/>
+      <Parameter name="BoxS" parameterTypeRef="U8"/>
+      <Parameter name="OpX" parameterTypeRef="U8"/>
+      <Parameter name="OpS" parameterTypeRef="U8"/>
+      <Parameter name="OpY" parameterTypeRef="PlusSum"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -404,6 +426,29 @@
             </RepeatEntry>
           </ContainerRefEntry>
           <ParameterRefEntry parameterRef="HolC"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumBox" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="BoxS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="BoxA"/>
+          <ParameterRefEntry parameterRef="BoxS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="OpSum">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="OpS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="OpX"/>
+          <ParameterRefEntry parameterRef="OpS"/>
+          <ParameterRefEntry parameterRef="OpY"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>
@@ -1114,6 +1159,50 @@
             <ArgumentRefEntry argumentRef="JoinB"/>
           </EntryList>
           <BaseContainer containerRef="SharedContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="NamedBase" abstract="true">
+        <ArgumentList>
+          <Argument name="NbA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedBaseContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NbA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="NamedOther" abstract="true">
+        <ArgumentList>
+          <Argument name="NoA" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedOtherContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NoA"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Named">
+        <BaseMetaCommand metaCommandRef="NamedBase"/>
+        <ArgumentList>
+          <Argument name="NoA" argumentTypeRef="U8"/>
+          <Argument name="NdX" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="NamedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="NdX"/>
+          </EntryList>
+          <BaseContainer containerRef="NamedOtherContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SendBox">
+        <ArgumentList>
+          <Argument name="SbN" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SendBoxContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="SbN"/>
+            <ContainerRefEntry containerRef="SumBox"/>
+          </EntryList>
         </CommandContainer>
       </MetaCommand>
     </MetaCommandSet>

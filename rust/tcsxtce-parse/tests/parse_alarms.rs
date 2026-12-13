@@ -534,6 +534,65 @@ fn change_alarms_over_seconds_are_refused() {
     );
 }
 
+/// Gives a mission whose packet P holds T, a relative time with a
+/// ChangePerSecondAlarmRanges, encoded as given.
+///
+/// # Arguments
+///
+/// * `encoding` - T's encoding, inside its Encoding element.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn time_alarm_mission(encoding: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <RelativeTimeParameterType name="TT"><Encoding>{encoding}
+          </Encoding><DefaultAlarm><ChangePerSecondAlarmRanges>
+          <WarningRange maxInclusive="3"/></ChangePerSecondAlarmRanges>
+          </DefaultAlarm></RelativeTimeParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="T" parameterTypeRef="TT"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="T"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn change_per_second_alarms_on_a_time_held_as_bytes_are_monitored() {
+    // Transform algorithms give the bytes' seconds.
+    let bytes = r#"<BinaryDataEncoding><SizeInBits><FixedValue>32
+        </FixedValue></SizeInBits>
+        <FromBinaryTransformAlgorithm name="Secs"/>
+        <ToBinaryTransformAlgorithm name="Bytes"/></BinaryDataEncoding>"#;
+    let m = compile(&time_alarm_mission(bytes));
+    assert_eq!(m.monitored.len(), 1);
+    let n = m.nodes[0].get(&m.recs);
+    let d = n.alarms[0].alarm.default.as_ref().expect("a default alarm");
+    let c = d.change.as_ref().expect("change ranges");
+    assert_eq!((c.per_second, c.percent, c.samples), (true, false, 1));
+}
+
+#[test]
+fn change_per_second_alarms_on_a_time_without_seconds_are_refused() {
+    let raw = r#"<BinaryDataEncoding><SizeInBits><FixedValue>32
+        </FixedValue></SizeInBits></BinaryDataEncoding>"#;
+    let e = unsupported(&time_alarm_mission(raw));
+    assert!(e.contains("give its BinaryDataEncoding transform"), "{e}");
+    let text = r#"<StringDataEncoding><SizeInBits><Fixed><FixedValue>32
+        </FixedValue></Fixed></SizeInBits></StringDataEncoding>"#;
+    let e = unsupported(&time_alarm_mission(text));
+    assert!(e.contains("(undefined 19)"), "{e}");
+}
+
 /// What says an alarm of A reads B, which isn't in the packet.
 const B_OUTSIDE: &str =
     "alarm of A: criterion on /Sat/B, which is not decoded before it";
@@ -1088,11 +1147,13 @@ fn alarms_may_read_one_member_of_their_own_parameter() {
 fn alarms_reading_their_own_array_by_index_are_refused() {
     // For a gain, Recs[1][0][0].Id means nothing relative to the gain's
     // own record; for S.X it is one value.
+    // Undefined 82, whose only resolution is reject.
     let why = "reads an element of Recs's array that the value is in";
     for alarm in alarms_reading("Recs[1][0][0].Id") {
         let text = member_alarm_mission(&alarm);
         let e = unsupported(&text);
         assert!(e.contains(why), "{e}");
+        assert!(e.contains("alarm-own-array:reject rejects it"), "{e}");
         assert!(e.contains("alarm of Recs[][][].Gain"), "{e}");
         let m = compile_skipping(&text);
         let n = m.nodes[0].get(&m.recs);

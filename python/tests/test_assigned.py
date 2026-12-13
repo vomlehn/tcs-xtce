@@ -250,6 +250,30 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(p.to_bytes(), bytes([1, 2]))
         self.assertEqual(asg.Joined.decode(bytes([1, 2])), p)
 
+    def test_a_named_base_is_the_only_base(self):
+        p = asg.Named(no_a=1, nd_x=2)
+        self.assertEqual(p.to_bytes(), bytes([1, 2]))
+        self.assertEqual(asg.Named.decode(bytes([1, 2])), p)
+
+    def test_an_included_containers_check_is_made(self):
+        p = asg.SendBox(sb_n=9, box_a=0x21)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x21, 0x21]))
+        self.assertEqual(asg.SendBox.decode(data), p)
+        with self.assertRaises(PacketError) as e:
+            asg.SendBox.decode(bytes([9, 0x21, 0x20]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_a_checksum_field_is_an_operand_as_received(self):
+        p = asg.OpSum.decode(bytes([5, 5, 10]))
+        self.assertEqual((p.op_x, p.op_y), (5, 15.0))
+        with self.assertRaises(PacketError) as e:
+            asg.OpSum.decode(bytes([5, 6, 10]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+        with self.assertRaises(PacketError) as e:
+            p.to_bytes()
+        self.assertEqual(e.exception.kind, "NotInvertible")
+
 
     def test_floats_of_sizes_the_green_book_lists(self):
         # float-size:green-book: IBM's low half has a characteristic 14

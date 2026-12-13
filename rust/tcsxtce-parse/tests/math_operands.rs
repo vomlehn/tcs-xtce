@@ -3,6 +3,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 use xtce::{assert_invalid, assert_rejects, compile, mission, resolved};
 
 /// The parameter types the operands are of: an enumeration E, a boolean
@@ -163,4 +164,62 @@ fn a_constant_must_be_a_decimal_number() {
             );
         }
     }
+}
+
+/// Gives a mission whose packet P holds X, then S, the sum8 of the bytes
+/// before it, then Y, which a MathOperationCalibrator calibrates by adding S
+/// to Y's raw value.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn checksum_operand_doc() -> String {
+    mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><MathOperationCalibrator>
+            <ThisParameterOperand/>
+            <ParameterInstanceRefOperand parameterRef="S"/>
+            <Operator>+</Operator></MathOperationCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U8"/>
+          <Parameter name="S" parameterTypeRef="U8"/>
+          <Parameter name="Y" parameterTypeRef="F"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
+          <ErrorDetectCorrect><Checksum name="sum8" parameterRef="S"/>
+          </ErrorDetectCorrect></BinaryEncoding><EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList></SequenceContainer></ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn a_checksum_field_is_an_operand_as_received() {
+    // Before, it was refused as unsupported. Decoding uses the value
+    // received, which a check that fails doesn't let through.
+    let m = Mission::read_from_with(
+        [checksum_operand_doc().as_bytes()],
+        &Resolutions::default(),
+    )
+    .unwrap();
+    assert_eq!(m.unsupported(), Vec::<String>::new());
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let y = m.parameter(m.top(), "/Sat/Y").unwrap();
+    // S is the sum of X, 5; Y is its raw 10 + 5.
+    let mut scratch = m.scratch();
+    m.unpack(p, &[5, 5, 10], &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert!(matches!(store.get(y), Some(Datum::Float(v)) if v == 15.0));
+    let mut scratch = m.scratch();
+    assert!(m.unpack(p, &[5, 6, 10], &mut scratch).is_err());
 }

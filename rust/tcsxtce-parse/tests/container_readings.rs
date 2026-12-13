@@ -397,7 +397,8 @@ fn a_count_from_a_discrete_lookup_under_the_green_book() {
         r#"<SequenceContainer name="P"><EntryList>
           <ParameterRefEntry parameterRef="N"/>
           <ParameterRefEntry parameterRef="A"><RepeatEntry><Count>
-            <DiscreteLookupList defaultValue="1"><DiscreteLookup value="2"><Comparison
+            <DiscreteLookupList defaultValue="1">
+              <DiscreteLookup value="2"><Comparison
               parameterRef="N" value="0"/></DiscreteLookup>
             </DiscreteLookupList></Count></RepeatEntry></ParameterRefEntry>
           <ParameterRefEntry parameterRef="C"/>

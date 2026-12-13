@@ -264,10 +264,18 @@ impl Compiler<'_> {
                 out.flag_bits =
                     flag.flag_size_in_bits.filter(|b| *b != 0).unwrap_or(6);
                 if out.flag_bits < 2 {
-                    return unsupported(format!(
-                        "{where_}: a flag of {} bit",
-                        out.flag_bits
-                    ));
+                    return crate::resolve::rejected_unsupported(
+                        "short-flag",
+                        &where_,
+                        &format!(
+                            "a flag of {} bit, and XTCE gives no pattern for \
+                             a flag, nor says which bits are inserted to \
+                             keep it out of the frames; tcs-xtce inserts one \
+                             after flagSizeInBits - 1 ones, none for 1 bit \
+                             (undefined 29)",
+                            out.flag_bits
+                        ),
+                    );
                 }
                 out.flag_ones =
                     flag.flag_bit_type.is_none_or(|t| t.as_str() == "ones");
@@ -284,8 +292,15 @@ impl Compiler<'_> {
         }
         // The pattern and mask are truncated from the left.
         let text = sp.pattern.trim();
-        let pattern =
-            hex(if text.is_empty() { "0" } else { text }, "pattern", &where_)?;
+        if text.is_empty() {
+            return invalid(format!(
+                "{where_}: an empty sync pattern, but its \
+                 patternLengthInBits is {n}, and the schema requires that \
+                 length to be positive, so the pattern must hold that many \
+                 bits; give the pattern in hexadecimal"
+            ));
+        }
+        let pattern = hex(text, "pattern", &where_)?;
         out.pattern = low(&pattern, n);
         let full = low(&BigInt::from(-1), n);
         let mut mask = full.clone();
@@ -381,17 +396,25 @@ impl Compiler<'_> {
         errors: &mut Vec<String>,
     ) -> Result<Vec<Mut<Stream>>> {
         let mut bad: Vec<(String, String)> = Vec::new();
-        for (st, refs) in streams {
+        // Each StreamRef first, then each CustomStream's streams, so that a
+        // CustomStream that decodes into a stream another one feeds is
+        // found whatever order they are written in.
+        let passes = streams.iter().map(|s| (s, false));
+        let passes = passes.chain(streams.iter().map(|s| (s, true)));
+        for ((st, refs), custom) in passes {
             let key = st.get(&self.recs).key.clone();
+            if custom && bad.iter().any(|b| b.0 == key) {
+                continue;
+            }
             let where_ = format!("stream {key}");
             let place = self.stream_place(&key);
             let linked: Result<()> = (|| {
-                if let Some(r) = &refs.stream_ref {
+                if let (Some(r), false) = (&refs.stream_ref, custom) {
                     let f =
                         self.find_stream(streams, &refs.path, r, &where_)?;
                     st.get_mut(&mut self.recs).feeder = Some(f);
                 }
-                if st.get(&self.recs).custom {
+                if custom && st.get(&self.recs).custom {
                     let d = refs.decoded.as_deref().unwrap();
                     let target =
                         self.find_stream(streams, &refs.path, d, &where_)?;

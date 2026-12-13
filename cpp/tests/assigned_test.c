@@ -961,6 +961,63 @@ static void own_arguments(void) {
 	CHECK(back.join_a == 1 && back.join_b == 2);
 }
 
+/** Checks command-base-other:named: Named is NamedOtherContainer's NoA,
+ * then its own NdX, without NamedBase's container. */
+static void named_base(void) {
+	static const uint8_t want[] = {1, 2};
+	uint8_t buf[asg_Named_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_Named p;
+	memset(&p, 0, sizeof p);
+	p.no_a = 1;
+	p.nd_x = 2;
+	CHECK(asg_Named_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_Named back;
+	CHECK(asg_Named_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.no_a == 1 && back.nd_x == 2);
+}
+
+/** Checks that SendBox computes and checks SumBox's sum8 of BoxA. */
+static void included_check(void) {
+	static const uint8_t want[] = {9, 0x21, 0x21};
+	uint8_t buf[asg_SendBox_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_SendBox p;
+	memset(&p, 0, sizeof p);
+	p.sb_n = 9;
+	p.box_a = 0x21;
+	CHECK(asg_SendBox_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_SendBox back;
+	CHECK(asg_SendBox_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.sb_n == 9 && back.box_a == 0x21);
+	buf[2] = 0x20;
+	CHECK(asg_SendBox_decode(&back, buf, len, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
+/** Checks that OpY adds OpS, its packet's checksum field, as received. */
+static void checksum_operand(void) {
+	static const uint8_t good[] = {5, 5, 10};
+	static const uint8_t bad[] = {5, 6, 10};
+	uint8_t buf[asg_OpSum_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_OpSum p;
+	CHECK(asg_OpSum_decode(&p, good, sizeof good, &err) == XTCE_PK_OK);
+	CHECK(p.op_x == 5 && p.op_y == 15.0);
+	CHECK(asg_OpSum_decode(&p, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	/* A MathOperationCalibrator isn't inverted. */
+	CHECK(asg_OpSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_NOT_INVERTIBLE);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -996,6 +1053,9 @@ int main(void) {
 	each_copy_checked();
 	empty_copies();
 	own_arguments();
+	named_base();
+	included_check();
+	checksum_operand();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

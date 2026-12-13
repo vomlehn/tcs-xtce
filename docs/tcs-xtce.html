@@ -1041,9 +1041,10 @@ container located from the end of the packet (under <tt class="docutils literal"
 <span class="pre">end-unsized-container:packet-end</span></tt>), which every copy would place on
 the same bits, an <tt class="docutils literal">InvertAlgorithm</tt> on a
 <tt class="docutils literal">VariableFrameStream</tt>, which can't be inverted, a sync pattern
-that lies outside its frame, or an entry located from the next entry
-(<tt class="docutils literal">nextEntry</tt>) with no entry after it in its entry list (see
-<a class="reference internal" href="#reading-undefined-28">reading-undefined-28</a>);</li>
+that lies outside its frame or is empty, though its
+<tt class="docutils literal">patternLengthInBits</tt> must be positive, or an entry located from the
+next entry (<tt class="docutils literal">nextEntry</tt>) with no entry after it in its entry list
+(see <a class="reference internal" href="#reading-undefined-28">reading-undefined-28</a>);</li>
 <li>a value that is invalid in itself: text that isn't hexBinary, a size,
 count or offset that is negative or zero where it must be positive
 (a string <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> among them), two enumeration labels
@@ -3438,6 +3439,8 @@ packet for a packet or base container (the packet ends with its last
 byte), and those of the included entries for an included container.
 Values are computed in the order of their fields, so a value may cover
 the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>.</p>
+<p>A command's included containers are checked the same way (see
+Commands).</p>
 <p>A check in an included container that is there only when an
 <tt class="docutils literal">IncludeCondition</tt> holds (its own or that of a container including
 it) is checked where the container ends, and computed there when
@@ -3790,12 +3793,25 @@ container is an array of aggregates of its arguments, as a repeated
 container is in telemetry, and its assignments are checked on each
 copy: the demo's <tt class="docutils literal">SetManyLimits</tt> sends <tt class="docutils literal">LimitsCount</tt> copies of
 <tt class="docutils literal">Limits</tt>' container, each with a <tt class="docutils literal">LimitKind</tt> of 7.</p>
-<p class="last">A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a <tt class="docutils literal">BaseMetaCommand</tt>
+<p>A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a <tt class="docutils literal">BaseMetaCommand</tt>
 may also extend another meta-command's, through its
 <tt class="docutils literal">BaseContainer</tt>; XTCE doesn't say whose arguments the extended
 container then holds, and it is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">foreign-command-container:own-arguments</span></tt> takes them as the
-extending meta-command's, by name (see <a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>).</p>
+extending meta-command's, by name (see <a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>).
+A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt>
+that extends a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s is
+refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:named</span></tt> takes the
+container it names as its only base (see <a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).
+Both readings, and <tt class="docutils literal"><span class="pre">command-base</span></tt>'s, hold for an included
+meta-command's container as for a command's own.</p>
+<p class="last">The <tt class="docutils literal">ErrorDetectCorrect</tt> checks of a container a command includes,
+of a <tt class="docutils literal">CommandContainerSet</tt>, of telemetry or of another meta-command,
+cover that container, as in telemetry (see Error detection), and
+those of one it repeats are read as <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a> says. A
+check or transform algorithms in a base container of a container a
+command includes, repeats or extends are refused, as XTCE doesn't say
+what they cover (see <a class="reference internal" href="#reading-undefined-81">reading-undefined-81</a>).</p>
 </dd>
 <dt>Verifiers and significance</dt>
 <dd>A meta-command's <tt class="docutils literal">VerifierSet</tt>, <tt class="docutils literal">DefaultSignificance</tt> and
@@ -4124,8 +4140,9 @@ dropped.</li>
 <li>The <tt class="docutils literal">ContextMatch</tt>, <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input
 of a value in an array that reads an element of that array by index
 (<tt class="docutils literal"><span class="pre">Recs[1].Id</span></tt> for <tt class="docutils literal"><span class="pre">Recs[].Temp</span></tt>): XTCE says nothing of whether
-it means that element or the value's own. A context is dropped, the
-others drop the alarm. A path that names one value, through no
+it means that element or the value's own (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-own-array:reject</span></tt>, see <a class="reference internal" href="#reading-undefined-82">reading-undefined-82</a>). A context is
+dropped, the others drop the alarm. A path that names one value, through no
 array the value is in, is evaluated as for a field: another
 parameter, a member of one (<tt class="docutils literal">P.x</tt>), or a sibling in the value's
 own parameter (<tt class="docutils literal">Attitude.Rate</tt> for <tt class="docutils literal">Attitude.Roll</tt>).</li>
@@ -4139,7 +4156,9 @@ An alarm may read its own value, which may be absent, since it is
 there whenever the alarm is evaluated: the demo's <tt class="docutils literal">DwellByName</tt>
 may hold <tt class="docutils literal">HkA</tt>, whose <tt class="docutils literal">Bands</tt> reads <tt class="docutils literal">HkA</tt>.</li>
 <li>Another alarm of a type that tcs-xtce can't evaluate: a
-<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, or a
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text, which has no
+seconds (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>), or as bytes without transform algorithms
+to give its seconds (one with them is taken as any time is), or a
 <tt class="docutils literal">StringAlarmList</tt> pattern that uses what isn't supported (a
 backreference, look-around or flags other than a leading <tt class="docutils literal"><span class="pre">(?i)</span></tt>)
 or is too large: only that field's alarm is dropped.</li>
@@ -4484,7 +4503,8 @@ row abort the frame, as does a frame larger than the container's
 largest packet; frames are found again from the next flag. A
 variable stream has no sync states, so its <tt class="docutils literal">SyncStrategy</tt>'s other
 settings don't apply. The demo's <tt class="docutils literal">Uplink</tt> carries CCSDS packets
-between flags, NRZ-M coded, and <tt class="docutils literal">Relay</tt> Bi-phase-M coded.</p>
+between flags, NRZ-M coded, and <tt class="docutils literal">Relay</tt> Bi-phase-M coded. A flag of
+fewer than 2 bits is refused (<a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</p>
 <p>A <tt class="docutils literal">CustomStream</tt> is processing XTCE leaves to the application, such
 as descrambling or decompression: its type gives the bytes that the
 application's function for its <tt class="docutils literal">DecodingAlgorithm</tt> decodes from its
@@ -4495,7 +4515,12 @@ stream whose output is its input: another stream's frames, or a custom
 stream's decoded bytes. Each stream type takes the raw stream's bytes,
 and holds the types of the streams that feed it, so the application
 pushes bytes into the last stream of a chain. Streams only find
-frames, so an <tt class="docutils literal">EncodingAlgorithm</tt> is not used.</p>
+frames, so an <tt class="docutils literal">EncodingAlgorithm</tt> is not used. Streams that feed
+one another in a loop, a custom stream that decodes into a stream
+that feeds it among them, are an error that names each stream of the
+loop in order, such as <tt class="docutils literal">/Sat/C &lt;- /Sat/T &lt;- /Sat/C</tt>; a stream that
+a custom stream decodes into and another stream feeds is refused as
+unsupported, in whatever order they are written.</p>
 <p>An <tt class="docutils literal">InvertAlgorithm</tt> under <tt class="docutils literal">AutoInvert</tt> replaces the complement of
 each bit once the stream is inverted: the application's function gives
 each bit instead.</p>
@@ -4735,24 +4760,18 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
 <li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</li>
-<li>A <tt class="docutils literal">CommandContainer</tt> that extends a container other than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
-<li>Transform algorithms in a base container of a command, and
-<tt class="docutils literal">ErrorDetectCorrect</tt> in a container a command includes.</li>
-<li><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text or bytes, and
-in an array, an alarm that reads an element of the array its value
-is in, which XTCE gives no meaning relative to the value.</li>
-<li>A <tt class="docutils literal">MathOperationCalibrator</tt> operand that is a checksum field.</li>
-<li>A stream flag of fewer than 2 bits, a sync pattern that is empty,
-and a stream that decodes into one that feeds it.</li>
 </ul>
 </dd>
 </dl>
 </div>
 <div class="section" id="not-planned">
 <h3>Not planned</h3>
-<p>These are a processor's, a commanding system's or a link's work rather
-than a codec's, or constructs tcs-xtce once read and dropped:</p>
+<p>These are parts of XTCE that tcs-xtce doesn't implement, and doesn't
+plan to: not gaps in XTCE, but the work of the system that runs the data
+or sends the commands -- a processor, a commanding system or a link --
+rather than a codec's, and constructs tcs-xtce once read and dropped.
+Unless an item says otherwise, a document that uses one is refused as
+unsupported, as under <a class="reference internal" href="#not-implemented">Not implemented</a>:</p>
 <dl class="docutils">
 <dt>Not a codec's work</dt>
 <dd><ul class="first last simple">
@@ -4789,6 +4808,10 @@ processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.<
 ignored, without a warning: it says which time to tag the entry's
 values with, and time-tagging values is the work of the system
 processing the data. It moves no bits.</li>
+<li>A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s
+<tt class="docutils literal">RestrictionCriteria</tt>, which names the container that must follow
+the command in what is sent (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>): the order of the
+packets sent is a commanding system's work.</li>
 <li>The run-time codec doesn't run a packet that uses a context
 calibrator whose context isn't in the packet; decoding or encoding
 one fails with <tt class="docutils literal">Unsupported</tt>, and the mission's
@@ -5382,7 +5405,10 @@ issue; an entry before the next whose size varies is
 the levels before decoding, starts NRZ at level 0, takes a flag as
 <tt class="docutils literal">flagSizeInBits</tt> ones with a zero on each side (HDLC's, for 6) and
 removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1 in
-the mask as &quot;compare&quot;, and counts a frame in bits.</p>
+the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit is
+rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only resolution):
+no reasonable reading exists, as a bit stuffed after no ones would
+follow every bit, and XTCE gives no other pattern for the flag.</p>
 </li>
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
 tcs-xtce rejects a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
@@ -5675,7 +5701,42 @@ as a <tt class="docutils literal">CommandContainerSet</tt> container's are, refu
 what that container extends in turn is taken the same way, and its
 <tt class="docutils literal">RestrictionCriteria</tt> fix or check values as a command's own do.
 The other meta-command must have no <tt class="docutils literal">BaseMetaCommand</tt> itself, as
-the reading doesn't say where its argument assignments would go.</p>
+the reading doesn't say where its argument assignments would go.
+A command that includes such a meta-command's container reads it the
+same way.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="80">
+<li><p id="reading-undefined-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
+<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). A <tt class="docutils literal">CommandContainer</tt> of a
+meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt> names a
+container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through bases
+with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">command-base-other:named</span></tt> takes the container it names as its only
+base: the packet is that container's entries, then its own, and the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
+and argument assignments are still inherited. Another meta-command's
+container named so is then read as <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a> says, under
+<tt class="docutils literal"><span class="pre">foreign-command-container</span></tt>. A command that includes such a
+meta-command's container reads it the same way.</p>
+</li>
+<li><p id="reading-undefined-81"><strong>Checks and transforms in a command's base containers</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
+in a base container of a container that a command includes, repeats
+or extends, in the container a meta-command's <tt class="docutils literal">CommandContainer</tt>
+extends, and in a <tt class="docutils literal">BaseMetaCommand</tt>'s container that an included
+meta-command's extends; and transform algorithms in a base container
+of a container that a command includes or repeats
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-check-transform:reject</span></tt>, its only
+resolution). A reading would cost too much: each place would need
+its own scope for the check or transform, the base's entries, the
+derived container's or the command's, kept apart from telemetry's in
+every language and in the run-time codec, for documents that no
+public one resembles. Transform algorithms in the container a
+meta-command's <tt class="docutils literal">CommandContainer</tt> extends, and in a
+<tt class="docutils literal">BaseMetaCommand</tt>'s container, transform that container's own
+entries, as a base's do in telemetry.</p>
 </li>
 </ol>
 </div>
@@ -5796,6 +5857,19 @@ boolean's raw text is ordered as a string. Numbers held as text
 refuses it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:reject</span></tt>, its only
 resolution), naming the issue: no reading is reasonable, as XTCE
 assumes both are of one type and gives no conversion between kinds.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="82">
+<li><p id="reading-undefined-82"><strong>An alarm in an array that reads an element of the array</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-82">undefined 82</a>). tcs-xtce rejects a <tt class="docutils literal">ContextMatch</tt>,
+<tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt> input of a value in an array
+that reads an element of that array by index (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-own-array:reject</span></tt>, its only resolution): no reasonable reading
+exists, as an index taken as written reads one element for every
+element's alarm, an element that may come after the value and isn't
+yet decoded, and nothing in XTCE says how one would be taken relative
+to the value. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> a context is dropped, and
+the others drop the alarm.</p>
 </li>
 </ol>
 </div>
@@ -6243,7 +6317,10 @@ unsupported.</p>
 </li>
 <li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
 packet: decoding the base never picks such a container, so it must be
-decoded directly.</p>
+decoded directly. A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s
+<tt class="docutils literal">RestrictionCriteria</tt> orders the packets a commanding system sends,
+which isn't a codec's work: it is refused as unsupported (see Not
+planned under <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-contradictory-19"><tt class="docutils literal">IndirectParameterRefEntry</tt> (<a class="reference external" href="xtce-issues.html#contradictory-19">contradictory 19</a>). tcs-xtce follows
 the second reading, an entry whose parameter the value of a
@@ -7819,6 +7896,41 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">
 wire varies, whose bits may start after the container, is refused
 as unsupported (<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>). It is the only resolution, as a
 reading would cost too much (see <a class="reference internal" href="#reading-undefined-32">reading-undefined-32</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-base-other</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a
+<tt class="docutils literal">BaseMetaCommand</tt> that extends a container other than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE doesn't
+say whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is included too
+(<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">named</tt></td>
+<td>The container it names is its only base; the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included (see
+<a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-base-check-transform</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check or transform algorithms in a base
+container of a container a command includes, repeats or extends
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). It is the only
+resolution, as a reading would cost too much (see
+<a class="reference internal" href="#reading-undefined-81">reading-undefined-81</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-own-array</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm of a value in an array that reads an element of that
+array by index is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-82">undefined 82</a>). It is
+the only resolution, as no reasonable reading exists (see
+<a class="reference internal" href="#reading-undefined-82">reading-undefined-82</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). It is the only resolution, as no
+reasonable reading exists (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</td>
 </tr>
 </tbody>
 </table>

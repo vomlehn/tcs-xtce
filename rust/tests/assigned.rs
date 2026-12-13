@@ -857,3 +857,44 @@ fn another_commands_container_holds_own_arguments() {
     assert_eq!(p.to_bytes().unwrap(), [1, 2]);
     assert_eq!(Joined::decode(&[1, 2]).unwrap(), p);
 }
+
+#[test]
+fn a_named_base_is_the_only_base() {
+    // command-base-other:named: Named is NamedOtherContainer's NoA, then
+    // its own NdX; NamedBase's container isn't sent.
+    let p = Named { no_a: 1, nd_x: 2 };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2]);
+    assert_eq!(Named::decode(&[1, 2]).unwrap(), p);
+}
+
+#[test]
+fn an_included_containers_check_is_made() {
+    // SumBox's sum8 covers BoxA, its byte before BoxS.
+    let p = SendBox {
+        sb_n: 9,
+        box_a: 0x21,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x21, 0x21]);
+    assert_eq!(SendBox::decode(&bytes).unwrap(), p);
+    assert!(matches!(
+        SendBox::decode(&[9, 0x21, 0x20]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn a_checksum_field_is_an_operand_as_received() {
+    // OpS, the sum8 of OpX, is 5; OpY is its raw 10 + 5.
+    let p = OpSum::decode(&[5, 5, 10]).unwrap();
+    assert_eq!((p.op_x, p.op_y), (5, 15.0));
+    assert!(matches!(
+        OpSum::decode(&[5, 6, 10]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // A MathOperationCalibrator isn't inverted.
+    assert!(matches!(
+        p.to_bytes(),
+        Err(PacketError::NotInvertible { .. })
+    ));
+}

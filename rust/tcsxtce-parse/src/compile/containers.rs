@@ -810,34 +810,82 @@ impl<'a> Compiler<'a> {
             Some((&scope[..before], None)),
         )?;
         out.extend(wrapped);
-        if !edc_items(be).is_empty() && !has_transform(be) {
-            let end = self.next_id();
-            out.push(Item::Mark(Mark { id: end }));
-            if conditional {
-                // Checked where the container ends, when it is there.
-                for (name, v) in edc_items(be) {
-                    let c = self.check(
-                        name,
-                        v,
-                        &cpath,
-                        scope,
-                        m,
-                        Some(end),
-                        &qname(&ckey),
-                        where_,
-                    )?;
-                    out.push(Item::Verify(Verify { check: c }));
-                }
-            } else {
-                self.included_checks.push(Included {
-                    container: be,
-                    path: cpath.clone(),
-                    start: m,
-                    end,
-                    scope: scope.clone(),
-                    key: qname(&ckey),
-                });
+        let got = self.included_edc(
+            be,
+            &cpath,
+            &qname(&ckey),
+            m,
+            scope,
+            conditional,
+            where_,
+        )?;
+        out.extend(got);
+        Ok(out)
+    }
+
+    /// Compiles the ErrorDetectCorrect checks of a container included once,
+    /// which cover it, from its start to its end: where it ends, if it is
+    /// inside an IncludeCondition, or else with the packet's checks. Those
+    /// of a container with transform algorithms are in its Transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`          - The container's BinaryEncoding.
+    /// * `path`        - The key of the SpaceSystem it is defined in.
+    /// * `name`        - Its qualified name.
+    /// * `start`       - The id of the Mark at its start.
+    /// * `scope`       - The values decoded by its end.
+    /// * `conditional` - Whether it is inside an IncludeCondition.
+    /// * `where_`      - What includes it, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The items to follow it: a Mark where it ends, and a Verify for each
+    /// check if it is conditional; nothing if it has no checks.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::check`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn included_edc(
+        &mut self,
+        be: Bin<'a>,
+        path: &Key,
+        name: &str,
+        start: i64,
+        scope: &[Shared<Local>],
+        conditional: bool,
+        where_: &str,
+    ) -> Result<Vec<Item>> {
+        if edc_items(be).is_empty() || has_transform(be) {
+            return Ok(Vec::new());
+        }
+        let end = self.next_id();
+        let mut out = vec![Item::Mark(Mark { id: end })];
+        if conditional {
+            // Checked where the container ends, when it is there.
+            for (n, v) in edc_items(be) {
+                let c = self.check(
+                    n,
+                    v,
+                    path,
+                    scope,
+                    start,
+                    Some(end),
+                    name,
+                    where_,
+                )?;
+                out.push(Item::Verify(Verify { check: c }));
             }
+        } else {
+            self.included_checks.push(Included {
+                container: be,
+                path: path.clone(),
+                start,
+                end,
+                scope: scope.to_vec(),
+                key: name.into(),
+            });
         }
         Ok(out)
     }
@@ -2213,13 +2261,19 @@ impl<'a> Compiler<'a> {
         for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
             let kbe = kc.binary_encoding.as_ref();
             let base = i + 1 < chain.len();
-            if tc && base && (has_transform(kbe) || !edc_items(kbe).is_empty())
-            {
-                return unsupported(format!(
-                    "{what}: transform algorithms or ErrorDetectCorrect in \
-                     its base container {}",
-                    qname(kkey)
-                ));
+            if tc && base && !edc_items(kbe).is_empty() {
+                return super::commands::base_check_transform(
+                    &what,
+                    &qname(kkey),
+                    "ErrorDetectCorrect",
+                );
+            }
+            if tc && base && has_transform(kbe) {
+                return super::commands::base_check_transform(
+                    &what,
+                    &qname(kkey),
+                    "transform algorithms",
+                );
             }
             let mut st = stack.to_vec();
             st.push(kkey.clone());
@@ -2242,7 +2296,7 @@ impl<'a> Compiler<'a> {
                 )?);
             } else {
                 items.extend(self.tm_items(kc, kp, &st, m, &mut scope, false)?);
-                if !tc && !has_transform(kbe) && !edc_items(kbe).is_empty() {
+                if !has_transform(kbe) && !edc_items(kbe).is_empty() {
                     covering.push((kbe, kp.clone(), qname(kkey)));
                 }
             }
@@ -2386,7 +2440,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if the copy has a check and `repeated-check:reject`
     /// refuses it, or a check can't be compiled.
-    fn copy_checks(
+    pub fn copy_checks(
         &mut self,
         items: &mut Vec<Item>,
         covering: Vec<(Bin<'a>, Key, String)>,

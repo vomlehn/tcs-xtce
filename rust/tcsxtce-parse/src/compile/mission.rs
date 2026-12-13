@@ -1509,7 +1509,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Says why an alarm inside an array is refused for reading an element
-    /// of that array.
+    /// of that array, as `--resolve-open alarm-own-array:reject` says
+    /// (undefined 82).
     ///
     /// # Arguments
     ///
@@ -1518,12 +1519,18 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// The reason.
+    /// The reason, naming the issue.
     fn same_instance_why(&self, where_: &str, field: &Shared<Local>) -> String {
-        format!(
-            "{where_}: reads an element of {}'s array that the value is \
-             in, which XTCE gives no meaning relative to the value",
-            field.get(&self.recs).name
+        crate::resolve::rejection(
+            "alarm-own-array",
+            where_,
+            &format!(
+                "it reads an element of {}'s array that the value is in, \
+                 by index, and XTCE doesn't say whether that means the \
+                 element at that index or the value's own, nor when one \
+                 decoded after the value is read (undefined 82)",
+                field.get(&self.recs).name
+            ),
         )
     }
 

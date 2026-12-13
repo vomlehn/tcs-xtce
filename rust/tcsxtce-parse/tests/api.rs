@@ -1834,6 +1834,7 @@ fn assigned(path: PathBuf) -> Mission {
         "compare-whole:json-equal,order-kinds:natural",
         "check-criteria:computed,inherited-size:shared",
         "repeated-check:each-copy,foreign-command-container:own-arguments",
+        "command-base-other:named",
     ])
     .unwrap();
     r.match_implementations([

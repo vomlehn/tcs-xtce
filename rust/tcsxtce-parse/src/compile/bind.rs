@@ -1184,8 +1184,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a value used is optional, isn't a number, is a
-    /// checksum field, or is raw but calibrated.
+    /// Unsupported, if a value used is optional, isn't a number, or is
+    /// raw but calibrated.
     pub fn bind_expr(
         &mut self,
         e: &Expr,
@@ -1228,12 +1228,9 @@ impl Compiler<'_> {
                     &name,
                     &format!("{where_}: MathOperationCalibrator"),
                 )?;
-                if local.get(&self.recs).computed() {
-                    return unsupported(format!(
-                        "{where_}: MathOperationCalibrator uses checksum \
-                         field {name}"
-                    ));
-                }
+                // A checksum field is read as received: decoding fails
+                // with BadChecksum unless it equals the check's value, and
+                // a MathOperationCalibrator isn't inverted for encoding.
                 if rf.value.use_calibrated_value == Some(false)
                     && vt.calibrator.is_some()
                 {

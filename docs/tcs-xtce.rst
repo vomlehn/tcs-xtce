@@ -617,9 +617,10 @@ judged. These issues are
   end-unsized-container:packet-end``), which every copy would place on
   the same bits, an ``InvertAlgorithm`` on a
   ``VariableFrameStream``, which can't be inverted, a sync pattern
-  that lies outside its frame, or an entry located from the next entry
-  (``nextEntry``) with no entry after it in its entry list (see
-  `reading-undefined-28`_);
+  that lies outside its frame or is empty, though its
+  ``patternLengthInBits`` must be positive, or an entry located from the
+  next entry (``nextEntry``) with no entry after it in its entry list
+  (see `reading-undefined-28`_);
 * a value that is invalid in itself: text that isn't hexBinary, a size,
   count or offset that is negative or zero where it must be positive
   (a string ``SizeInBits`` of ``-1`` among them), two enumeration labels
@@ -3119,6 +3120,9 @@ Error detection
    Values are computed in the order of their fields, so a value may cover
    the fields of those before it, as in the demo's ``Checked``.
 
+   A command's included containers are checked the same way (see
+   Commands).
+
    A check in an included container that is there only when an
    ``IncludeCondition`` holds (its own or that of a container including
    it) is checked where the container ends, and computed there when
@@ -3494,6 +3498,20 @@ Commands
    container then holds, and it is refused unless ``--resolve-open
    foreign-command-container:own-arguments`` takes them as the
    extending meta-command's, by name (see `reading-undefined-73`_).
+   A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
+   that extends a container other than its ``BaseMetaCommand``'s is
+   refused unless ``--resolve-open command-base-other:named`` takes the
+   container it names as its only base (see `reading-undefined-80`_).
+   Both readings, and ``command-base``'s, hold for an included
+   meta-command's container as for a command's own.
+
+   The ``ErrorDetectCorrect`` checks of a container a command includes,
+   of a ``CommandContainerSet``, of telemetry or of another meta-command,
+   cover that container, as in telemetry (see Error detection), and
+   those of one it repeats are read as `reading-undefined-31`_ says. A
+   check or transform algorithms in a base container of a container a
+   command includes, repeats or extends are refused, as XTCE doesn't say
+   what they cover (see `reading-undefined-81`_).
 
 Verifiers and significance
    A meta-command's ``VerifierSet``, ``DefaultSignificance`` and
@@ -3820,8 +3838,9 @@ Alarms
    * The ``ContextMatch``, ``AlarmConditions`` or ``CustomAlarm`` input
      of a value in an array that reads an element of that array by index
      (``Recs[1].Id`` for ``Recs[].Temp``): XTCE says nothing of whether
-     it means that element or the value's own. A context is dropped, the
-     others drop the alarm. A path that names one value, through no
+     it means that element or the value's own (``--resolve-open
+     alarm-own-array:reject``, see `reading-undefined-82`_). A context is
+     dropped, the others drop the alarm. A path that names one value, through no
      array the value is in, is evaluated as for a field: another
      parameter, a member of one (``P.x``), or a sibling in the value's
      own parameter (``Attitude.Rate`` for ``Attitude.Roll``).
@@ -3835,7 +3854,9 @@ Alarms
      there whenever the alarm is evaluated: the demo's ``DwellByName``
      may hold ``HkA``, whose ``Bands`` reads ``HkA``.
    * Another alarm of a type that tcs-xtce can't evaluate: a
-     ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, or a
+     ``ChangePerSecondAlarmRanges`` on a time held as text, which has no
+     seconds (`undefined 19`_), or as bytes without transform algorithms
+     to give its seconds (one with them is taken as any time is), or a
      ``StringAlarmList`` pattern that uses what isn't supported (a
      backreference, look-around or flags other than a leading ``(?i)``)
      or is too large: only that field's alarm is dropped.
@@ -4184,7 +4205,8 @@ Streams
    largest packet; frames are found again from the next flag. A
    variable stream has no sync states, so its ``SyncStrategy``'s other
    settings don't apply. The demo's ``Uplink`` carries CCSDS packets
-   between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded.
+   between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded. A flag of
+   fewer than 2 bits is refused (`reading-undefined-29`_).
 
    A ``CustomStream`` is processing XTCE leaves to the application, such
    as descrambling or decompression: its type gives the bytes that the
@@ -4196,7 +4218,12 @@ Streams
    stream's decoded bytes. Each stream type takes the raw stream's bytes,
    and holds the types of the streams that feed it, so the application
    pushes bytes into the last stream of a chain. Streams only find
-   frames, so an ``EncodingAlgorithm`` is not used.
+   frames, so an ``EncodingAlgorithm`` is not used. Streams that feed
+   one another in a loop, a custom stream that decodes into a stream
+   that feeds it among them, are an error that names each stream of the
+   loop in order, such as ``/Sat/C <- /Sat/T <- /Sat/C``; a stream that
+   a custom stream decodes into and another stream feeds is refused as
+   unsupported, in whatever order they are written.
 
    An ``InvertAlgorithm`` under ``AutoInvert`` replaces the complement of
    each bit once the stream is inverted: the application's function gives
@@ -4441,22 +4468,16 @@ Medium priority
 
 Low priority
    * A check value wider than its field (`undefined 26`_).
-   * A ``CommandContainer`` that extends a container other than its
-     ``BaseMetaCommand``'s, and ``NextContainer`` on one.
-   * Transform algorithms in a base container of a command, and
-     ``ErrorDetectCorrect`` in a container a command includes.
-   * ``ChangePerSecondAlarmRanges`` on a time held as text or bytes, and
-     in an array, an alarm that reads an element of the array its value
-     is in, which XTCE gives no meaning relative to the value.
-   * A ``MathOperationCalibrator`` operand that is a checksum field.
-   * A stream flag of fewer than 2 bits, a sync pattern that is empty,
-     and a stream that decodes into one that feeds it.
 
 Not planned
 ~~~~~~~~~~~
 
-These are a processor's, a commanding system's or a link's work rather
-than a codec's, or constructs tcs-xtce once read and dropped:
+These are parts of XTCE that tcs-xtce doesn't implement, and doesn't
+plan to: not gaps in XTCE, but the work of the system that runs the data
+or sends the commands -- a processor, a commanding system or a link --
+rather than a codec's, and constructs tcs-xtce once read and dropped.
+Unless an item says otherwise, a document that uses one is refused as
+unsupported, as under `Not implemented`_:
 
 Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
@@ -4492,6 +4513,10 @@ Not a codec's work
      ignored, without a warning: it says which time to tag the entry's
      values with, and time-tagging values is the work of the system
      processing the data. It moves no bits.
+   * A ``NextContainer`` in a ``CommandContainer``'s
+     ``RestrictionCriteria``, which names the container that must follow
+     the command in what is sent (`contradictory 18`_): the order of the
+     packets sent is a commanding system's work.
    * The run-time codec doesn't run a packet that uses a context
      calibrator whose context isn't in the packet; decoding or encoding
      one fails with ``Unsupported``, and the mission's
@@ -5127,7 +5152,10 @@ Containers and streams
     the levels before decoding, starts NRZ at level 0, takes a flag as
     ``flagSizeInBits`` ones with a zero on each side (HDLC's, for 6) and
     removes the bit stuffed after ``flagSizeInBits - 1`` ones, takes a 1 in
-    the mask as "compare", and counts a frame in bits.
+    the mask as "compare", and counts a frame in bits. A flag of 1 bit is
+    rejected (``--resolve-open short-flag:reject``, its only resolution):
+    no reasonable reading exists, as a bit stuffed after no ones would
+    follow every bit, and XTCE gives no other pattern for the flag.
 30. .. _reading-undefined-30:
 
     **Transforms on data that isn't whole bytes** (`undefined 30`_).
@@ -5438,6 +5466,43 @@ Commands
     ``RestrictionCriteria`` fix or check values as a command's own do.
     The other meta-command must have no ``BaseMetaCommand`` itself, as
     the reading doesn't say where its argument assignments would go.
+    A command that includes such a meta-command's container reads it the
+    same way.
+
+80. .. _reading-undefined-80:
+
+    ``CommandContainer`` **extending another than its**
+    ``BaseMetaCommand``'s (`undefined 80`_). A ``CommandContainer`` of a
+    meta-command with a ``BaseMetaCommand`` whose ``BaseContainer`` names a
+    container other than its ``BaseMetaCommand``'s (or, through bases
+    with no ``CommandContainer`` of their own, theirs) is rejected by
+    default (``--resolve-open command-base-other:reject``).
+    ``command-base-other:named`` takes the container it names as its only
+    base: the packet is that container's entries, then its own, and the
+    ``BaseMetaCommand``'s container isn't included, though its arguments
+    and argument assignments are still inherited. Another meta-command's
+    container named so is then read as `undefined 73`_ says, under
+    ``foreign-command-container``. A command that includes such a
+    meta-command's container reads it the same way.
+
+81. .. _reading-undefined-81:
+
+    **Checks and transforms in a command's base containers**
+    (`undefined 81`_). tcs-xtce rejects an ``ErrorDetectCorrect`` check
+    in a base container of a container that a command includes, repeats
+    or extends, in the container a meta-command's ``CommandContainer``
+    extends, and in a ``BaseMetaCommand``'s container that an included
+    meta-command's extends; and transform algorithms in a base container
+    of a container that a command includes or repeats
+    (``--resolve-open command-base-check-transform:reject``, its only
+    resolution). A reading would cost too much: each place would need
+    its own scope for the check or transform, the base's entries, the
+    derived container's or the command's, kept apart from telemetry's in
+    every language and in the run-time codec, for documents that no
+    public one resembles. Transform algorithms in the container a
+    meta-command's ``CommandContainer`` extends, and in a
+    ``BaseMetaCommand``'s container, transform that container's own
+    entries, as a base's do in telemetry.
 
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5573,6 +5638,19 @@ Alarms, algorithms and names
     refuses it (``--resolve-open compare-kinds:reject``, its only
     resolution), naming the issue: no reading is reasonable, as XTCE
     assumes both are of one type and gives no conversion between kinds.
+
+82. .. _reading-undefined-82:
+
+    **An alarm in an array that reads an element of the array**
+    (`undefined 82`_). tcs-xtce rejects a ``ContextMatch``,
+    ``AlarmConditions`` or ``CustomAlarm`` input of a value in an array
+    that reads an element of that array by index (``--resolve-open
+    alarm-own-array:reject``, its only resolution): no reasonable reading
+    exists, as an index taken as written reads one element for every
+    element's alarm, an element that may come after the value and isn't
+    yet decoded, and nothing in XTCE says how one would be taken relative
+    to the value. With ``--skip-unsupported`` a context is dropped, and
+    the others drop the alarm.
 
 Incomplete
 ----------
@@ -6063,7 +6141,10 @@ Containers and streams
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
     packet: decoding the base never picks such a container, so it must be
-    decoded directly.
+    decoded directly. A ``NextContainer`` in a ``CommandContainer``'s
+    ``RestrictionCriteria`` orders the packets a commanding system sends,
+    which isn't a codec's work: it is refused as unsupported (see Not
+    planned under `Not implemented`_).
 19. .. _reading-contradictory-19:
 
     ``IndirectParameterRefEntry`` (`contradictory 19`_). tcs-xtce follows
@@ -6436,6 +6517,9 @@ Alarms, algorithms and names
 .. _undefined 77: xtce-issues.html#undefined-77
 .. _undefined 78: xtce-issues.html#undefined-78
 .. _undefined 79: xtce-issues.html#undefined-79
+.. _undefined 80: xtce-issues.html#undefined-80
+.. _undefined 81: xtce-issues.html#undefined-81
+.. _undefined 82: xtce-issues.html#undefined-82
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -7644,6 +7728,36 @@ The issues, each with its resolutions, the default first:
        wire varies, whose bits may start after the container, is refused
        as unsupported (`undefined 32`_). It is the only resolution, as a
        reading would cost too much (see `reading-undefined-32`_).
+   * - ``command-base-other``
+     - ``reject``
+     - A ``CommandContainer`` of a meta-command with a
+       ``BaseMetaCommand`` that extends a container other than its
+       ``BaseMetaCommand``'s is refused as unsupported, as XTCE doesn't
+       say whether the ``BaseMetaCommand``'s container is included too
+       (`undefined 80`_).
+   * -
+     - ``named``
+     - The container it names is its only base; the
+       ``BaseMetaCommand``'s container isn't included (see
+       `reading-undefined-80`_).
+   * - ``command-base-check-transform``
+     - ``reject``
+     - An ``ErrorDetectCorrect`` check or transform algorithms in a base
+       container of a container a command includes, repeats or extends
+       is refused as unsupported (`undefined 81`_). It is the only
+       resolution, as a reading would cost too much (see
+       `reading-undefined-81`_).
+   * - ``alarm-own-array``
+     - ``reject``
+     - An alarm of a value in an array that reads an element of that
+       array by index is refused as unsupported (`undefined 82`_). It is
+       the only resolution, as no reasonable reading exists (see
+       `reading-undefined-82`_).
+   * - ``short-flag``
+     - ``reject``
+     - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as
+       unsupported (`undefined 29`_). It is the only resolution, as no
+       reasonable reading exists (see `reading-undefined-29`_).
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
