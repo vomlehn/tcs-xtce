@@ -3437,6 +3437,10 @@ with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</s
 container's last bits. The container's start and end are those of the
 packet for a packet or base container (the packet ends with its last
 byte), and those of the included entries for an included container.
+A base container of a container included once covers that container
+as it would cover a packet extending it: from the included
+container's start, as <tt class="docutils literal">SumBase</tt>'s check covers <tt class="docutils literal">SumKid</tt> in the
+assigned demo's <tt class="docutils literal">HoldSum</tt>.
 Values are computed in the order of their fields, so a value may cover
 the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>.</p>
 <p>A command's included containers are checked the same way (see
@@ -4290,7 +4294,8 @@ Its <tt class="docutils literal">ErrorDetectCorrect</tt> checks then cover each 
 before the transform, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeated-check:each-copy</span></tt>
 (see Error detection). A base container of a repeated one may have
 transform algorithms too: as in a packet, they transform the base's
-own entries, in each copy. It may also be included
+own entries, in each copy, and so in a container included once, as
+<tt class="docutils literal">FlipBase</tt>'s do in the assigned demo's <tt class="docutils literal">HoldFlip</tt>. It may also be included
 in a repeated container, as <tt class="docutils literal">ZipCopy</tt> is in each copy of the demo's
 <tt class="docutils literal">ZipLabeled</tt>: the copy's field for it (<tt class="docutils literal">zip_copy</tt>) holds its
 entries, and it is transformed in each copy. There it may have an
@@ -4520,7 +4525,8 @@ one another in a loop, a custom stream that decodes into a stream
 that feeds it among them, are an error that names each stream of the
 loop in order, such as <tt class="docutils literal">/Sat/C &lt;- /Sat/T &lt;- /Sat/C</tt>; a stream that
 a custom stream decodes into and another stream feeds is refused as
-unsupported, in whatever order they are written.</p>
+unsupported, in whatever order they are written (see <a class="reference internal" href="#known-limitations">Known
+limitations</a>, which says how to work around it).</p>
 <p>An <tt class="docutils literal">InvertAlgorithm</tt> under <tt class="docutils literal">AutoInvert</tt> replaces the complement of
 each bit once the stream is inverted: the application's function gives
 each bit instead.</p>
@@ -4928,6 +4934,13 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
+<li>A stream takes its bytes from one place only. A stream that a
+<tt class="docutils literal">CustomStream</tt> decodes into and that another stream also feeds,
+through its <tt class="docutils literal">StreamRef</tt> or a second <tt class="docutils literal">CustomStream</tt>'s
+<tt class="docutils literal">decodedStreamRef</tt>, is refused as unsupported, as are the streams it
+feeds: two paths to one stream, which isn't a loop. To work around
+it, have the <tt class="docutils literal">CustomStream</tt> decode into a stream of its own, a copy
+of the other with another name, so that each stream has one source.</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">

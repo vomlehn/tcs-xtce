@@ -93,7 +93,10 @@
      (also in the Makefile) reads as its only base: NamedBase's container
      isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
      OpSum's OpY is calibrated by adding OpS, its checksum field, as
-     received. -->
+     received. HoldSum includes SumKid once, whose base SumBase's sum8 of
+     KidA is KidS, as it would be in a packet extending SumBase; HoldFlip
+     includes FlipKid once, whose base FlipBase's FlipA is XORed with 0x5A
+     on the wire by the application's Unflip and Flip. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -200,6 +203,11 @@
       <Parameter name="OpX" parameterTypeRef="U8"/>
       <Parameter name="OpS" parameterTypeRef="U8"/>
       <Parameter name="OpY" parameterTypeRef="PlusSum"/>
+      <Parameter name="HoldN" parameterTypeRef="U8"/>
+      <Parameter name="KidA" parameterTypeRef="U8"/>
+      <Parameter name="KidS" parameterTypeRef="U8"/>
+      <Parameter name="FlipA" parameterTypeRef="U8"/>
+      <Parameter name="FlipB" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -449,6 +457,52 @@
           <ParameterRefEntry parameterRef="OpX"/>
           <ParameterRefEntry parameterRef="OpS"/>
           <ParameterRefEntry parameterRef="OpY"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumBase" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="KidS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidA"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumKid" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="KidS"/>
+        </EntryList>
+        <BaseContainer containerRef="SumBase"/>
+      </SequenceContainer>
+      <SequenceContainer name="HoldSum">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HoldN"/>
+          <ContainerRefEntry containerRef="SumKid"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipBase" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>8</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unflip"/>
+          <ToBinaryTransformAlgorithm name="Flip"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlipA"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipKid" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlipB"/>
+        </EntryList>
+        <BaseContainer containerRef="FlipBase"/>
+      </SequenceContainer>
+      <SequenceContainer name="HoldFlip">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HoldN"/>
+          <ContainerRefEntry containerRef="FlipKid"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

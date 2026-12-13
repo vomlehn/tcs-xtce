@@ -769,10 +769,52 @@ impl<'a> Compiler<'a> {
         // The values its size may come from, read before it.
         let before = scope.len();
         // A derived container is its bases' entries, then its own.
-        for (kp, kc, kkey) in self.include_chain(&ckey, stack, where_, false)? {
+        let chain = self.include_chain(&ckey, stack, where_, false)?;
+        // The bases whose ErrorDetectCorrect checks cover the container
+        // from its start, as a base's cover a packet extending it.
+        let mut covering: Vec<(Bin<'a>, Key, String)> = Vec::new();
+        for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
             let mut st = stack.to_vec();
             st.push(kkey.clone());
-            inner.extend(self.tm_items(kc, &kp, &st, m, scope, conditional)?);
+            let kbe = kc.binary_encoding.as_ref();
+            let base = i + 1 < chain.len();
+            if base && has_transform(kbe) {
+                // A base's own entries are transformed, as in a packet
+                // extending it; its checks are in its transform.
+                let mk = self.next_id();
+                let own_start = scope.len();
+                let mut own = vec![Item::Mark(Mark { id: mk })];
+                own.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    mk,
+                    scope,
+                    conditional,
+                )?);
+                let outer = scope[..own_start].to_vec();
+                inner.extend(self.wrap_transform(
+                    kbe,
+                    own,
+                    mk,
+                    where_,
+                    kp,
+                    &qname(kkey),
+                    Some((&outer, None)),
+                )?);
+            } else {
+                inner.extend(self.tm_items(
+                    kc,
+                    kp,
+                    &st,
+                    m,
+                    scope,
+                    conditional,
+                )?);
+                if base && !edc_items(kbe).is_empty() {
+                    covering.push((kbe, kp.clone(), qname(kkey)));
+                }
+            }
             if let Some(rc) = kc
                 .base_container
                 .as_ref()
@@ -780,7 +822,7 @@ impl<'a> Compiler<'a> {
             {
                 let terms = self.match_(
                     CritRef::restriction(rc),
-                    &kp,
+                    kp,
                     scope,
                     where_,
                     None,
@@ -789,7 +831,7 @@ impl<'a> Compiler<'a> {
                     terms.iter().map(|t| t.text(&self.recs)).collect();
                 inner.push(Item::Require(Require {
                     criteria: terms,
-                    container: qname(&kkey),
+                    container: qname(kkey),
                     text: text.join(" and "),
                     fixes: false,
                     late: false,
@@ -800,6 +842,20 @@ impl<'a> Compiler<'a> {
         let (sbe, spath) = self.sized(&ckey);
         let pad = self.size_pad(sbe, &inner, m, where_, scope, &spath)?;
         inner.extend(pad);
+        // The bases' checks end where the container ends: inside its
+        // transform, if it has one, which then makes them.
+        for (kbe, kp, kname) in covering {
+            let got = self.included_edc(
+                kbe,
+                &kp,
+                &kname,
+                m,
+                scope,
+                conditional,
+                where_,
+            )?;
+            inner.extend(got);
+        }
         let wrapped = self.wrap_transform(
             be,
             inner,

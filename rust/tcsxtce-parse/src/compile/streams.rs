@@ -420,9 +420,12 @@ impl Compiler<'_> {
                         self.find_stream(streams, &refs.path, d, &where_)?;
                     let tf = target.get(&self.recs).feeder;
                     if let Some(tf) = tf.filter(|f| !f.same(st)) {
+                        let tk = target.get(&self.recs).key.clone();
                         return unsupported(format!(
-                            "{where_}: decodes into {}, which {} feeds",
-                            target.get(&self.recs).key,
+                            "{where_}: decodes into {tk}, which {} feeds \
+                             too; tcs-xtce takes a stream's bytes from one \
+                             place only. Have it decode into a stream of its \
+                             own instead, a copy of {tk} with another name",
                             tf.get(&self.recs).key
                         ));
                     }

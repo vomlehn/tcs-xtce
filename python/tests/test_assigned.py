@@ -274,6 +274,46 @@ class AssignedTest(unittest.TestCase):
             p.to_bytes()
         self.assertEqual(e.exception.kind, "NotInvertible")
 
+    def test_an_included_containers_base_check_is_made(self):
+        # SumBase's sum8 covers SumKid from its start: KidA alone.
+        p = asg.HoldSum(hold_n=9, kid_a=0x21)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x21, 0x21]))
+        self.assertEqual(asg.HoldSum.decode(data), p)
+        with self.assertRaises(PacketError) as e:
+            asg.HoldSum.decode(bytes([9, 0x21, 0x20]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_an_included_containers_base_transform_is_made(self):
+        def unflip(b):
+            """XORs every byte with 0x5A, as Unflip does.
+
+            Args:
+                b: The bytes on the wire.
+
+            Returns:
+                How many bytes it took, and the bytes it made.
+            """
+            return len(b), bytes(x ^ 0x5A for x in b)
+
+        def flip(b):
+            """XORs every byte with 0x5A, as Flip does.
+
+            Args:
+                b: The bytes before the transform.
+
+            Returns:
+                The bytes on the wire.
+            """
+            return bytes(x ^ 0x5A for x in b)
+
+        asg.HOOKS.update(unflip=unflip, flip=flip)
+        # FlipBase's transform takes FlipA alone: 1 is 0x5B on the wire.
+        p = asg.HoldFlip(hold_n=9, flip_a=1, flip_b=7)
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([9, 0x5B, 7]))
+        self.assertEqual(asg.HoldFlip.decode(data), p)
+
 
     def test_floats_of_sizes_the_green_book_lists(self):
         # float-size:green-book: IBM's low half has a characteristic 14

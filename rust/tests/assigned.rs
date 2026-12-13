@@ -898,3 +898,68 @@ fn a_checksum_field_is_an_operand_as_received() {
         Err(PacketError::NotInvertible { .. })
     ));
 }
+
+#[test]
+fn an_included_containers_base_check_is_made() {
+    // SumBase's sum8 covers SumKid from its start: KidA alone.
+    let p = HoldSum {
+        hold_n: 9,
+        kid_a: 0x21,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x21, 0x21]);
+    assert_eq!(HoldSum::decode(&bytes).unwrap(), p);
+    assert!(matches!(
+        HoldSum::decode(&[9, 0x21, 0x20]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+/// XORs every byte with 0x5A, as `Unflip` does.
+///
+/// # Arguments
+///
+/// * `b`   - The bytes on the wire.
+/// * `out` - Where the bytes it makes go.
+///
+/// # Returns
+///
+/// How many bytes it took and how many it made.
+fn unflip(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ 0x5A;
+    }
+    Some((b.len(), b.len()))
+}
+
+/// XORs every byte with 0x5A, as `Flip` does.
+///
+/// # Arguments
+///
+/// * `b`   - The bytes before the transform.
+/// * `out` - Where the bytes on the wire go.
+///
+/// # Returns
+///
+/// How many bytes it made.
+fn flip(b: &[u8], out: &mut [u8]) -> Option<usize> {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ 0x5A;
+    }
+    Some(b.len())
+}
+
+#[test]
+fn an_included_containers_base_transform_is_made() {
+    // FlipBase's transform takes FlipA alone: 1 is 0x5B on the wire.
+    hooks::UNFLIP.set(unflip).ok();
+    hooks::FLIP.set(flip).ok();
+    let p = HoldFlip {
+        hold_n: 9,
+        flip_a: 1,
+        flip_b: 7,
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [9, 0x5B, 7]);
+    assert_eq!(HoldFlip::decode(&bytes).unwrap(), p);
+}

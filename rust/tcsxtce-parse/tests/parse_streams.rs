@@ -403,7 +403,10 @@ fn a_stream_decoded_into_by_two_is_refused_in_either_order() {
     for streams in [format!("{custom}{x}{t}"), format!("{x}{t}{custom}")] {
         assert_unsupported(
             &stream_mission(&streams),
-            "stream /Sat/C: decodes into /Sat/T, which /Sat/X feeds",
+            "stream /Sat/C: decodes into /Sat/T, which /Sat/X feeds too; \
+             tcs-xtce takes a stream's bytes from one place only. Have it \
+             decode into a stream of its own instead, a copy of /Sat/T with \
+             another name",
         );
     }
 }

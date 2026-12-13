@@ -1018,6 +1018,83 @@ static void checksum_operand(void) {
 	      == XTCE_PK_NOT_INVERTIBLE);
 }
 
+/** Checks that SumBase's sum8 covers SumKid, included once, from its
+ * start: KidA alone. */
+static void included_base_check(void) {
+	static const uint8_t want[] = {9, 0x21, 0x21};
+	uint8_t buf[asg_HoldSum_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_HoldSum p;
+	memset(&p, 0, sizeof p);
+	p.hold_n = 9;
+	p.kid_a = 0x21;
+	CHECK(asg_HoldSum_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_HoldSum back;
+	CHECK(asg_HoldSum_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.hold_n == 9 && back.kid_a == 0x21);
+	buf[2] = 0x20;
+	CHECK(asg_HoldSum_decode(&back, buf, len, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
+/** XORs every byte with 0x5A, as Unflip does.
+ *
+ * @param in        The bytes on the wire.
+ * @param n         How many.
+ * @param consumed  Set to how many bytes it took.
+ * @param out       Where the bytes it makes go.
+ * @param cap       The most bytes `out` holds.
+ * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t unflip(const uint8_t* in, size_t n, size_t* consumed,
+		     uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t i = 0; i < n; i++)
+		out[i] = in[i] ^ 0x5A;
+	*consumed = n;
+	return n;
+}
+
+/** XORs every byte with 0x5A, as Flip does.
+ *
+ * @param in   The bytes before the transform.
+ * @param n    How many.
+ * @param out  Where the bytes on the wire go.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t flip(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t i = 0; i < n; i++)
+		out[i] = in[i] ^ 0x5A;
+	return n;
+}
+
+/** Checks that FlipBase's transform takes FlipA alone when FlipKid is
+ * included once: 1 is 0x5B on the wire. */
+static void included_base_transform(void) {
+	static const uint8_t want[] = {9, 0x5B, 7};
+	uint8_t buf[asg_HoldFlip_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_HoldFlip p;
+	asg_hook_unflip = unflip;
+	asg_hook_flip = flip;
+	memset(&p, 0, sizeof p);
+	p.hold_n = 9;
+	p.flip_a = 1;
+	p.flip_b = 7;
+	CHECK(asg_HoldFlip_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_HoldFlip back;
+	CHECK(asg_HoldFlip_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.hold_n == 9 && back.flip_a == 1 && back.flip_b == 7);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -1056,6 +1133,8 @@ int main(void) {
 	named_base();
 	included_check();
 	checksum_operand();
+	included_base_check();
+	included_base_transform();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

@@ -3117,6 +3117,10 @@ Error detection
    container's last bits. The container's start and end are those of the
    packet for a packet or base container (the packet ends with its last
    byte), and those of the included entries for an included container.
+   A base container of a container included once covers that container
+   as it would cover a packet extending it: from the included
+   container's start, as ``SumBase``'s check covers ``SumKid`` in the
+   assigned demo's ``HoldSum``.
    Values are computed in the order of their fields, so a value may cover
    the fields of those before it, as in the demo's ``Checked``.
 
@@ -3995,7 +3999,8 @@ Transform algorithms
    before the transform, under ``--resolve-open repeated-check:each-copy``
    (see Error detection). A base container of a repeated one may have
    transform algorithms too: as in a packet, they transform the base's
-   own entries, in each copy. It may also be included
+   own entries, in each copy, and so in a container included once, as
+   ``FlipBase``'s do in the assigned demo's ``HoldFlip``. It may also be included
    in a repeated container, as ``ZipCopy`` is in each copy of the demo's
    ``ZipLabeled``: the copy's field for it (``zip_copy``) holds its
    entries, and it is transformed in each copy. There it may have an
@@ -4223,7 +4228,8 @@ Streams
    that feeds it among them, are an error that names each stream of the
    loop in order, such as ``/Sat/C <- /Sat/T <- /Sat/C``; a stream that
    a custom stream decodes into and another stream feeds is refused as
-   unsupported, in whatever order they are written.
+   unsupported, in whatever order they are written (see `Known
+   limitations`_, which says how to work around it).
 
    An ``InvertAlgorithm`` under ``AutoInvert`` replaces the complement of
    each bit once the stream is inverted: the application's function gives
@@ -4631,6 +4637,13 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* A stream takes its bytes from one place only. A stream that a
+  ``CustomStream`` decodes into and that another stream also feeds,
+  through its ``StreamRef`` or a second ``CustomStream``'s
+  ``decodedStreamRef``, is refused as unsupported, as are the streams it
+  feeds: two paths to one stream, which isn't a loop. To work around
+  it, have the ``CustomStream`` decode into a stream of its own, a copy
+  of the other with another name, so that each stream has one source.
 
 
 XTCE extensions
