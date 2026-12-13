@@ -5307,7 +5307,8 @@ isn't whole bytes is rejected (<tt class="docutils literal"><span class="pre">--
 digits and BCD as a 4-bit digit first, then a digit in each byte. A
 size that isn't a multiple of 4 bits leaves bits that hold no digit,
 and is refused as unsupported under either (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">bcd-bits:reject</span></tt>, its only resolution). A reading would cost too
+<span class="pre">bcd-bits:reject</span></tt>, its only resolution, tcs-xtce's own, as no
+document gives such a size a layout). A reading would cost too
 much: the spare bits could come first or last, and be zero or
 anything, and each choice is a layout of its own in every language's
 codec, for a size no known document uses.</p>
@@ -5383,7 +5384,9 @@ with a time zone (see <a class="reference internal" href="#xtce-extensions">XTCE
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-zone:reject</span></tt>), as the leap seconds
 counted depend on the zone, which only the document's writer knows.
 <tt class="docutils literal"><span class="pre">time-zone:utc</span></tt> reads one without a zone as UTC, as one is read for
-the other epochs. It refuses an
+the other epochs; it is tcs-xtce's own reading, as no document says
+what a time without a zone is (the Element Description, 3.4.3.2.6,
+p. 3-9, only recommends one). It refuses an
 <tt class="docutils literal">xs:dateTime</tt> for a time with no <tt class="docutils literal">Epoch</tt> or an <tt class="docutils literal">OffsetFrom</tt>,
 and a plain number, which is neither form (see Criteria under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
@@ -5427,7 +5430,8 @@ refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve
 <tt class="docutils literal"><span class="pre">raw-text:number</span></tt> takes the raw value as the number the text
 spells, read as the calibrated value is, which no calibrator changes,
 as a string encoding has none; the comparison's value is then read as
-the calibrated value's is. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
+the calibrated value's is. It is tcs-xtce's own reading: no document
+says what that raw value is. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
 refused as unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-text:reject</span></tt>,
 its only resolution): a reading would cost too much, as it would take
 reading a text time format into seconds, and XTCE names none.</p>
@@ -7227,7 +7231,8 @@ none is allowed.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>BCD and packed BCD whose size isn't a multiple of 4 bits are refused
 as unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">undefined 11</a>). It is the only resolution, as a
-reading would cost too much (see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>).</td>
+reading would cost too much (see <a class="reference internal" href="#reading-undefined-11">reading-undefined-11</a>). Source:
+tcs-xtce's own, as no document gives such a size a layout.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8059,7 +8064,8 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">
 <td><tt class="docutils literal">number</tt></td>
 <td>The raw value is the number the text spells, read as the calibrated
 value is, and the comparison's value is read as the calibrated
-value's is.</td>
+value's is. Source: tcs-xtce's own, as no document says what the
+raw value of a number held as text is.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8341,7 +8347,8 @@ exists (see <a class="reference internal" href="#reading-undefined-15">reading-u
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">utc</tt></td>
 <td>It is read as a time of UTC, as one without a zone is for a <tt class="docutils literal">UNIX</tt>
-epoch or an epoch given as a date.</td>
+epoch or an epoch given as a date. Source: tcs-xtce's own; the Element
+Description only recommends a zone (3.4.3.2.6, p. 3-9).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">transform-bit-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

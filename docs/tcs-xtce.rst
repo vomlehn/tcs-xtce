@@ -5056,7 +5056,8 @@ Types and encodings
     digits and BCD as a 4-bit digit first, then a digit in each byte. A
     size that isn't a multiple of 4 bits leaves bits that hold no digit,
     and is refused as unsupported under either (``--resolve-open
-    bcd-bits:reject``, its only resolution). A reading would cost too
+    bcd-bits:reject``, its only resolution, tcs-xtce's own, as no
+    document gives such a size a layout). A reading would cost too
     much: the spare bits could come first or last, and be zero or
     anything, and each choice is a layout of its own in every language's
     codec, for a size no known document uses.
@@ -5140,7 +5141,9 @@ Types and encodings
     unsupported (``--resolve-open time-zone:reject``), as the leap seconds
     counted depend on the zone, which only the document's writer knows.
     ``time-zone:utc`` reads one without a zone as UTC, as one is read for
-    the other epochs. It refuses an
+    the other epochs; it is tcs-xtce's own reading, as no document says
+    what a time without a zone is (the Element Description, 3.4.3.2.6,
+    p. 3-9, only recommends one). It refuses an
     ``xs:dateTime`` for a time with no ``Epoch`` or an ``OffsetFrom``,
     and a plain number, which is neither form (see Criteria under
     `Supported XTCE`_).
@@ -5186,7 +5189,8 @@ Types and encodings
     ``raw-text:number`` takes the raw value as the number the text
     spells, read as the calibrated value is, which no calibrator changes,
     as a string encoding has none; the comparison's value is then read as
-    the calibrated value's is. ``ChangePerSecondAlarmRanges`` on a time held as text is
+    the calibrated value's is. It is tcs-xtce's own reading: no document
+    says what that raw value is. ``ChangePerSecondAlarmRanges`` on a time held as text is
     refused as unsupported too (``--resolve-open change-rate-text:reject``,
     its only resolution): a reading would cost too much, as it would take
     reading a text time format into seconds, and XTCE names none.
@@ -7293,7 +7297,8 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - BCD and packed BCD whose size isn't a multiple of 4 bits are refused
        as unsupported (`undefined 11`_). It is the only resolution, as a
-       reading would cost too much (see `reading-undefined-11`_).
+       reading would cost too much (see `reading-undefined-11`_). Source:
+       tcs-xtce's own, as no document gives such a size a layout.
    * - ``bcd-size``
      - ``reject``
      - BCD and packed BCD whose size isn't whole bytes are refused as
@@ -7987,7 +7992,8 @@ The issues, each with its resolutions, the default first:
      - ``number``
      - The raw value is the number the text spells, read as the calibrated
        value is, and the comparison's value is read as the calibrated
-       value's is.
+       value's is. Source: tcs-xtce's own, as no document says what the
+       raw value of a number held as text is.
    * - ``repeat-count``
      - ``reject``
      - Every ``RepeatEntry`` is rejected, as the readings differ by one on every
@@ -8221,7 +8227,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``utc``
      - It is read as a time of UTC, as one without a zone is for a ``UNIX``
-       epoch or an epoch given as a date.
+       epoch or an epoch given as a date. Source: tcs-xtce's own; the Element
+       Description only recommends a zone (3.4.3.2.6, p. 3-9).
    * - ``transform-bit-order``
      - ``reject``
      - Transformed binary data whose ``bitOrder`` is
