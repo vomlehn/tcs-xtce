@@ -6932,7 +6932,7 @@ Description recommends (3.4.3.2.6), one of the forms of the schema's
 Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="69">
+<ol class="arabic" start="69">
 <li><p id="reading-contradictory-69"><strong>The Header's</strong> <tt class="docutils literal">validationStatus</tt> (<a class="reference external" href="xtce-issues.html#contradictory-69">contradictory 69</a>). tcs-xtce
 follows the schema, whose reader takes only its values, and otherwise
 ignores the <tt class="docutils literal">Header</tt>.</p>
@@ -6957,13 +6957,12 @@ parameter type may share a name.</p>
 string is its whole field, zeros too, and a shorter one is written
 followed by zeros; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:zero</span></tt> ends it at its
 first zero byte, as the schema's default <tt class="docutils literal">TerminationChar</tt> would.</p>
-</li>
-</ol>
-<blockquote>
-By default tcs-xtce refuses a document that relies on this point as
+<p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-string:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">fixed-string:field</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-string:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</blockquote>
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">

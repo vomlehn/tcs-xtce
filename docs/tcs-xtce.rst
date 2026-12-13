@@ -6866,6 +6866,11 @@ Alarms, algorithms and names
     followed by zeros; ``--resolve-open fixed-string:zero`` ends it at its
     first zero byte, as the schema's default ``TerminationChar`` would.
 
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open fixed-string:reject``); the reading above is
+    ``fixed-string:field``, which ``fixed-string:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
+
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
 .. _undefined 3: xtce-issues.html#undefined-3
@@ -7048,11 +7053,6 @@ Alarms, algorithms and names
 .. _contradictory 76: xtce-issues.html#contradictory-76
 .. _contradictory 77: xtce-issues.html#contradictory-77
 .. _contradictory 79: xtce-issues.html#contradictory-79
-
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open fixed-string:reject``); the reading above is
-    ``fixed-string:field``, which ``fixed-string:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
 
 Resolving open issues: --resolve-open
 -------------------------------------
