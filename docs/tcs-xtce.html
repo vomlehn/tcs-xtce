@@ -5126,9 +5126,10 @@ sources are cited.</p>
 Description, 3.4.3.2.6: &quot;Specifying the time zone is recommended&quot;).
 tcs-xtce requires one where its type's <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt>
 or <tt class="docutils literal">J2000</tt>, as the leap seconds between it and the epoch depend on
-the zone, and refuses the value without one (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>). One
-without a zone for a <tt class="docutils literal">UNIX</tt> epoch, or an epoch given as a date, is
-still taken as UTC.</dd>
+the zone, and refuses the value without one (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>), unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-zone:utc</span></tt>, which takes it as UTC. One without a
+zone for a <tt class="docutils literal">UNIX</tt> epoch, or an epoch given as a date, is still taken
+as UTC.</dd>
 <dt>The instants and time scales of the <tt class="docutils literal">GPS</tt> and <tt class="docutils literal">J2000</tt> epochs</dt>
 <dd>XTCE gives only <tt class="docutils literal">TAI</tt>'s instant, 1 January 1958, and no epoch's time
 scale (<a class="reference external" href="xtce-issues.html#undefined-15">undefined 15</a>). tcs-xtce takes <tt class="docutils literal">TAI</tt> as
@@ -5373,10 +5374,10 @@ tcs-xtce reads an <tt class="docutils literal">xs:duration</tt> as its seconds, 
 seconds, one without a time zone being UTC; for <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or
 <tt class="docutils literal">J2000</tt>, as a time of UTC with the leap seconds between, and only
 with a time zone (see <a class="reference internal" href="#xtce-extensions">XTCE extensions</a>): one without is refused as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-zone:reject</span></tt>, its only
-resolution), as no reasonable reading exists: the leap seconds
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-zone:reject</span></tt>), as the leap seconds
 counted depend on the zone, which only the document's writer knows.
-It refuses an
+<tt class="docutils literal"><span class="pre">time-zone:utc</span></tt> reads one without a zone as UTC, as one is read for
+the other epochs. It refuses an
 <tt class="docutils literal">xs:dateTime</tt> for a time with no <tt class="docutils literal">Epoch</tt> or an <tt class="docutils literal">OffsetFrom</tt>,
 and a plain number, which is neither form (see Criteria under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
@@ -8318,9 +8319,12 @@ exists (see <a class="reference internal" href="#reading-undefined-15">reading-u
 <tr><td><tt class="docutils literal"><span class="pre">time-zone</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">xs:dateTime</tt> without a time zone, of a time counted from a <tt class="docutils literal">TAI</tt>,
-<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt> epoch, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>).
-It is the only resolution, as no reasonable reading exists (see
-<a class="reference internal" href="#reading-undefined-17">reading-undefined-17</a>).</td>
+<tt class="docutils literal">J2000</tt> or <tt class="docutils literal">GPS</tt> epoch, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-17">undefined 17</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">utc</tt></td>
+<td>It is read as a time of UTC, as one without a zone is for a <tt class="docutils literal">UNIX</tt>
+epoch or an epoch given as a date.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">transform-bit-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

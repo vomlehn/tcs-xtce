@@ -791,6 +791,29 @@ const FORMS: &str = r#"
     </ParameterTypeSet>"#;
 
 #[test]
+fn a_time_without_a_zone_is_utc_under_time_zone_utc() {
+    // Undefined 17: time-zone:utc reads a date and time without a zone,
+    // for a TAI, GPS or J2000 epoch, as the same time with Z.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["time-zone:utc"]).unwrap();
+    let mut value = |t: &str, v: &str| {
+        let key = vec!["Sat".to_string(), t.to_string()];
+        let vt = c.vtype(&key, TypeTable::Param).unwrap();
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &c.resolve,
+        };
+        literal(&vt, v, false, "here", vx).unwrap()
+    };
+    for t in ["Tai", "Gps", "J2000"] {
+        let zoned = value(t, "2020-01-01T00:00:00Z");
+        assert_eq!(value(t, "2020-01-01T00:00:00"), zoned, "{t}");
+    }
+}
+
+#[test]
 fn values_in_xtces_forms() {
     // A Comparison's or ArgumentAssignment's value is "a string compliant
     // with the XML schema (xs) type specified for each XTCE type ...
@@ -931,10 +954,15 @@ fn values_in_xtces_forms() {
         ),
         ("Unix", "PT5S", false, "does not fit float type"),
     ];
-    // A date and time without a zone, for a TAI epoch, has no reading.
+    // A date and time without a zone, for a TAI epoch, is refused by
+    // default, naming time-zone:utc, which reads it as UTC.
     match value("Tai", "2020-01-01T00:00:00", false) {
         Ok(got) => panic!("gave {got:?}"),
-        Err(e) => assert_reject_only(e.message(), "time-zone"),
+        Err(e) => assert!(
+            e.message().contains("--resolve-open time-zone:reject")
+                && e.message().contains("its other resolution, utc"),
+            "{e}"
+        ),
     }
     for (t, v, raw, why) in bad {
         let want = format!("here: value '{v}' {why}");

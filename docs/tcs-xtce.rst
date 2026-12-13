@@ -4850,9 +4850,10 @@ A time zone on a date and time counted from ``TAI``, ``GPS`` or ``J2000``
    Description, 3.4.3.2.6: "Specifying the time zone is recommended").
    tcs-xtce requires one where its type's ``Epoch`` is ``TAI``, ``GPS``
    or ``J2000``, as the leap seconds between it and the epoch depend on
-   the zone, and refuses the value without one (`undefined 17`_). One
-   without a zone for a ``UNIX`` epoch, or an epoch given as a date, is
-   still taken as UTC.
+   the zone, and refuses the value without one (`undefined 17`_), unless
+   ``--resolve-open time-zone:utc``, which takes it as UTC. One without a
+   zone for a ``UNIX`` epoch, or an epoch given as a date, is still taken
+   as UTC.
 
 The instants and time scales of the ``GPS`` and ``J2000`` epochs
    XTCE gives only ``TAI``'s instant, 1 January 1958, and no epoch's time
@@ -5130,10 +5131,10 @@ Types and encodings
     seconds, one without a time zone being UTC; for ``TAI``, ``GPS`` or
     ``J2000``, as a time of UTC with the leap seconds between, and only
     with a time zone (see `XTCE extensions`_): one without is refused as
-    unsupported (``--resolve-open time-zone:reject``, its only
-    resolution), as no reasonable reading exists: the leap seconds
+    unsupported (``--resolve-open time-zone:reject``), as the leap seconds
     counted depend on the zone, which only the document's writer knows.
-    It refuses an
+    ``time-zone:utc`` reads one without a zone as UTC, as one is read for
+    the other epochs. It refuses an
     ``xs:dateTime`` for a time with no ``Epoch`` or an ``OffsetFrom``,
     and a plain number, which is neither form (see Criteria under
     `Supported XTCE`_).
@@ -8202,8 +8203,10 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An ``xs:dateTime`` without a time zone, of a time counted from a ``TAI``,
        ``J2000`` or ``GPS`` epoch, is refused as unsupported (`undefined 17`_).
-       It is the only resolution, as no reasonable reading exists (see
-       `reading-undefined-17`_).
+   * -
+     - ``utc``
+     - It is read as a time of UTC, as one without a zone is for a ``UNIX``
+       epoch or an epoch given as a date.
    * - ``transform-bit-order``
      - ``reject``
      - Transformed binary data whose ``bitOrder`` is

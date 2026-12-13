@@ -785,7 +785,7 @@ pub fn literal(
             // XTCE gives a time's value as an xs:duration or an
             // xs:dateTime, never as a number.
             let time = is_time(vt);
-            let v = match time_literal(vt, s, text, where_, vx.leap)? {
+            let v = match time_literal(vt, s, text, where_, vx)? {
                 Some(v) => v,
                 None if time => return bad(),
                 None => match crate::pyparse::float(s) {
@@ -1758,7 +1758,8 @@ fn fraction(f: &str) -> f64 {
 /// * `s`      - The value, stripped.
 /// * `text`   - The value as written, for the message.
 /// * `where_` - Where it is written, for the message.
-/// * `leap`   - The leap seconds, for the TAI, GPS and J2000 epochs.
+/// * `vx`     - The leap seconds, for the TAI, GPS and J2000 epochs, and
+///              the resolutions, for a date and time without a zone.
 ///
 /// # Returns
 ///
@@ -1770,13 +1771,14 @@ fn fraction(f: &str) -> f64 {
 /// Unsupported, if the value is an xs:dateTime, but the time has no Epoch
 /// it can be counted from, its ReferenceTime is an OffsetFrom (the issue
 /// `offset-from-value`), or its epoch is TAI, GPS or J2000 and it has no
-/// time zone or is outside what the leap-second table covers.
+/// time zone (unless `time-zone:utc`) or is outside what the leap-second
+/// table covers.
 fn time_literal(
     vt: &VType,
     s: &str,
     text: &str,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Option<f64>> {
     if let Some(_ref) = vt.doc.strip_prefix("relative time, seconds ") {
         let Some((neg, parts, secs)) = xs_duration(s) else {
@@ -1825,7 +1827,9 @@ fn time_literal(
     let start = match epoch {
         "UNIX" => (0, "", true),
         "TAI" | "J2000" | "GPS" => {
-            if !zoned {
+            // time-zone:utc takes one without a zone as UTC, as
+            // date_time_seconds does.
+            if !zoned && !vx.resolve.is("time-zone", "utc") {
                 return crate::resolve::rejected(
                     "time-zone",
                     where_,
@@ -1838,7 +1842,7 @@ fn time_literal(
                     ),
                 );
             }
-            let tai = tai_seconds(at, text, where_, leap)?;
+            let tai = tai_seconds(at, text, where_, vx.leap)?;
             let (whole, frac) = epoch_tai(epoch);
             let v = (tai - whole) as f64 + fraction(at_frac) - frac;
             return Ok(Some(v));

@@ -490,8 +490,8 @@ pub const ISSUES: [Issue; 113] = [
     // reading.
     issue("time-text-scale", &["reject"], &[]),
     // A date and time without a time zone, for a time counted from a
-    // TAI, J2000 or GPS epoch (undefined 17): refused, the only reading.
-    issue("time-zone", &["reject"], &[]),
+    // TAI, J2000 or GPS epoch (undefined 17): refused, or read as UTC.
+    issue("time-zone", &["reject", "utc"], &[]),
     // Transformed binary data with bitOrder
     // leastSignificantBitFirst (undefined 30): refused, the only reading.
     issue("transform-bit-order", &["reject"], &[]),
