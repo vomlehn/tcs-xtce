@@ -381,21 +381,24 @@ ul.auto-toc {
 <li><a class="reference internal" href="#alarms-algorithms-and-names" id="toc-entry-12">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#incomplete" id="toc-entry-13">Incomplete</a></li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-14">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-15">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-16">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-17">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-18">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-19">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#incomplete" id="toc-entry-13">Incomplete</a><ul>
+<li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-14">Types and encodings</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-20">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-21">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-22">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-23">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-2" id="toc-entry-24">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-25">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-15">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-1" id="toc-entry-16">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-17">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-18">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-19">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-20">Alarms, algorithms and names</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-21">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-22">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-3" id="toc-entry-23">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-24">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-2" id="toc-entry-25">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-26">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -874,6 +877,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-61">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-62">62</a></td>
+<td>An array <tt class="docutils literal">initialValue</tt> whose count another value gives</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-62">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -892,10 +900,15 @@ number leads to the issue itself.</p>
 </tr>
 </thead>
 <tbody valign="top">
-<tr><td>--</td>
-<td>None yet.</td>
-<td>&nbsp;</td>
-<td>&nbsp;</td>
+<tr><td><a class="reference internal" href="#incomplete-1">1</a></td>
+<td>A binary <tt class="docutils literal">initialValue</tt> whose size another value gives</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-1">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-2">2</a></td>
+<td>A binary <tt class="docutils literal">initialValue</tt> shorter than its size</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-2">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2319,6 +2332,38 @@ initial value&quot;, and no more.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-53">undefined 53 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-62-an-array-initialvalue-whose-count-another-value-gives">
+<span id="undefined-62"></span><h3>Undefined 62: An array <tt class="docutils literal">initialValue</tt> whose count another value gives</h3>
+<p>An array type's <tt class="docutils literal">initialValue</tt> gives &quot;Initial values for the
+individual elements of the array&quot;. A dimension's <tt class="docutils literal">EndingIndex</tt> is an
+<tt class="docutils literal">IntegerValueType</tt>, which may be a <tt class="docutils literal">DynamicValue</tt> that another
+parameter or argument gives, so that the array has no count of its own.
+Nothing says how many elements such an array starts with: as many as the
+JSON gives, the other value then set to match; as many as that other
+value has when the initial values are set, the JSON cut or filled out;
+or whether the <tt class="docutils literal">initialValue</tt> is allowed at all. Nor, where elements
+must be added, what they start with.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArrayDataTypeType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 3195
+and 3197): &quot;Initial values for the individual elements of the array
+may be provided here at the type definition using JSON style array
+notation&quot;; <tt class="docutils literal">DimensionType</tt>'s <tt class="docutils literal">EndingIndex</tt> (line 3431) and
+<tt class="docutils literal">ArgumentDimensionType</tt>'s (line 3444), each an
+<tt class="docutils literal">IntegerValueType</tt>, whose <tt class="docutils literal">DynamicValue</tt> (line 4933) another value
+gives.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: no <tt class="docutils literal">initialValue</tt> on an array type;
+<tt class="docutils literal">DimensionType</tt>'s <tt class="docutils literal">EndingIndex</tt> (line 3278) is an
+<tt class="docutils literal">IntegerValueType</tt>.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; no array <tt class="docutils literal">initialValue</tt>.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-62">undefined 62 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-10">Containers and streams</a></h2>
@@ -3394,12 +3439,77 @@ the element.&quot;</li>
 </div>
 <div class="section" id="incomplete">
 <h1><a class="toc-backref" href="#toc-entry-13">Incomplete</a></h1>
-<p>None yet.</p>
+<div class="section" id="types-and-encodings-1">
+<h2><a class="toc-backref" href="#toc-entry-14">Types and encodings</a></h2>
+<div class="section" id="incomplete-1-a-binary-initialvalue-whose-size-another-value-gives">
+<span id="incomplete-1"></span><h3>Incomplete 1: A binary <tt class="docutils literal">initialValue</tt> whose size another value gives</h3>
+<p>A binary type's <tt class="docutils literal">initialValue</tt> is <tt class="docutils literal">hexBinary</tt>, whose &quot;Extra bits are
+truncated from the MSB (leftmost)&quot;: extra, that is, beyond the size of
+the field. A binary encoding's <tt class="docutils literal">SizeInBits</tt> is an
+<tt class="docutils literal">IntegerValueType</tt>, which may be a <tt class="docutils literal">DynamicValue</tt> that another
+parameter or argument gives. Then the field has no size of its own to
+truncate to: the rule is given for a fixed size and not for one that
+varies. Nothing says whether the value is truncated to the size that
+other value has when the initial values are set, kept whole and the
+other value set to match it, or refused.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7: &quot;BinaryDataEncoding: specifies the bit order, the size in bits&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BinaryDataType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 3363
+and 3365) and <tt class="docutils literal">ArgumentBinaryDataType</tt>'s (lines 3349 and 3351):
+&quot;Extra bits are truncated from the MSB (leftmost)&quot;;
+<tt class="docutils literal">BinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt> (line 3863), an
+<tt class="docutils literal">IntegerValueType</tt>, whose <tt class="docutils literal">DynamicValue</tt> (line 4933) another value
+gives.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7: the same words.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">BinaryDataType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 3210 and
+3212) and <tt class="docutils literal">ArgumentBinaryDataType</tt>'s (lines 3196 and 3198), the same
+annotation.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A, p. 57,
+<tt class="docutils literal">BinaryDataType</tt>'s <tt class="docutils literal">initialValue</tt>: &quot;Extra bits are truncated from
+the MSB (leftmost)&quot;.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BinaryDataType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1987
+and 1989), the same annotation; <tt class="docutils literal">BinaryDataEncodingType</tt>'s
+<tt class="docutils literal">SizeInBits</tt> (line 2289), an <tt class="docutils literal">IntegerValueType</tt>.</li>
+<li>660.1-G-2: not addressed; 4.3.3.4, &quot;initialValue Attribute&quot;, p. 4-125:
+&quot;Any supplied initialValue should be interpreted as a format
+compatible with the referenced ParameterType&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-1">incomplete 1 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-2-a-binary-initialvalue-shorter-than-its-size">
+<span id="incomplete-2"></span><h3>Incomplete 2: A binary <tt class="docutils literal">initialValue</tt> shorter than its size</h3>
+<p>The same annotation says what becomes of a binary <tt class="docutils literal">initialValue</tt>
+longer than its field: &quot;Extra bits are truncated from the MSB
+(leftmost)&quot;. It says nothing of one shorter than its field, which may
+be padded with zeros at the front, as a number would be, or at the end,
+or refused.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BinaryDataType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 3363
+and 3365) and <tt class="docutils literal">ArgumentBinaryDataType</tt>'s (lines 3349 and 3351):
+&quot;Extra bits are truncated from the MSB (leftmost)&quot;, and nothing on a
+shorter value.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 3196, 3198, 3210 and 3212.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A, p. 57, the same
+annotation.</li>
+<li>XTCE 1.1 schema: the same, lines 1987 and 1989.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-2">incomplete 2 in the manual</a>.</p>
+</div>
+</div>
 </div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-14">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-15">Ambiguous</a></h1>
 <div class="section" id="bit-layout-1">
-<h2><a class="toc-backref" href="#toc-entry-15">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -3544,8 +3654,8 @@ p. 4-148: &quot;placed 'back to back' without gap&quot;.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-4">ambiguous 4 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="types-and-encodings-1">
-<h2><a class="toc-backref" href="#toc-entry-16">Types and encodings</a></h2>
+<div class="section" id="types-and-encodings-2">
+<h2><a class="toc-backref" href="#toc-entry-17">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -3721,7 +3831,7 @@ matches the sequence of the Dimension elements in the DimensionList.&quot;</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-1">
-<h2><a class="toc-backref" href="#toc-entry-17">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -3830,7 +3940,7 @@ unannotated.</li>
 </div>
 </div>
 <div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-18">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -3911,7 +4021,7 @@ p. 3-2, lists neither.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-19">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -4094,9 +4204,9 @@ an <tt class="docutils literal">ExternalAlgorithm</tt> with <tt class="docutils 
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-20">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-21">Contradictory</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-21">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -4298,8 +4408,8 @@ major order.&quot;</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-50">contradictory 50 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-22">Types and encodings</a></h2>
+<div class="section" id="types-and-encodings-3">
+<h2><a class="toc-backref" href="#toc-entry-23">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -5292,7 +5402,7 @@ its third bullet, as quoted.</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-23">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -5880,7 +5990,7 @@ container. Read by the schema, the example makes no packet.</p>
 </div>
 </div>
 <div class="section" id="commands-2">
-<h2><a class="toc-backref" href="#toc-entry-24">Commands</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-25">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -6271,7 +6381,7 @@ element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-25">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its

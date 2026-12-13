@@ -846,6 +846,7 @@ impl<'a> Compiler<'a> {
         let mut monitored: Vec<(String, i64, i64)> = Vec::new();
         for n in &concrete {
             self.finish(n);
+            self.fit_initials(n)?;
             self.bind_alarms(n)?;
             self.bind_validity(n)?;
             self.bind_algorithms(n)?;
@@ -1145,6 +1146,82 @@ impl<'a> Compiler<'a> {
         more.extend(checks_hooks(&n.get(&self.recs).checks, &self.recs));
         add_hooks(&mut hooks, more);
         n.get_mut(&mut self.recs).hooks = hooks;
+    }
+
+    /// Fits the initialValues of a packet's values whose size or count
+    /// another value gives to the values the packet's others start with,
+    /// as `--resolve-open initial-binary-size:current` and
+    /// `initial-array-count:current` read them (see [`super::fit`]); one
+    /// whose size or count encoding computes from its length stays whole.
+    /// A fixed-size array whose elements vary starts with its elements'
+    /// initial values, fitted, where fitting changes them.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet, finished.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::fit::fit`]'s; Unsupported, if packets that share a
+    /// value fit its initialValue differently.
+    fn fit_initials(&mut self, n: &Shared<Node>) -> Result<()> {
+        let nkey = n.get(&self.recs).key.clone();
+        for it in walk(&n.all_items(&self.recs), true, &self.recs) {
+            let Item::Value(v) = it else { continue };
+            let lc = v.local;
+            let vt = lc.get(&self.recs).vt().clone();
+            if !super::fit::varies(&vt) {
+                continue;
+            }
+            let l = lc.get(&self.recs);
+            let read = match self.fitted.get(&lc.index()) {
+                Some(f) => f.0.clone(),
+                None => match l.initial.clone() {
+                    Some(r) => r,
+                    None => match super::fit::starting(&vt) {
+                        Some(r) => r,
+                        None => continue,
+                    },
+                },
+            };
+            let what = if l.key.contains('#') {
+                "argument"
+            } else {
+                "parameter"
+            };
+            let here = format!("{nkey}: {what} {}'s initialValue", l.key);
+            let nb = n.get(&self.recs);
+            let whole = nb.derived.0.iter().any(|e| e.1 .0.same(&lc));
+            let src = super::fit::InPacket {
+                recs: &self.recs,
+                fixed: &nb.fixed,
+                derived: &nb.derived,
+                value: lc,
+                pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
+            };
+            let got = super::fit::fit(&vt, &read, whole, &src, &here)?;
+            if let Some((_, first, by)) = self.fitted.get(&lc.index()) {
+                if *first != got {
+                    return unsupported(format!(
+                        "{here}: packets {by} and {nkey} share the value, and \
+                         fit its initialValue to different sizes, as one \
+                         computes its size or count from its length and the \
+                         other from another value's initialValue: give the \
+                         initialValue the size both give it"
+                    ));
+                }
+                continue;
+            }
+            self.fitted
+                .insert(lc.index(), (read.clone(), got.clone(), nkey.clone()));
+            // A value fitting leaves as it was is left as it was read, so
+            // that the generated code doesn't change for it.
+            let l = lc.get_mut(&mut self.recs);
+            if l.initial.is_some() || got != read {
+                l.initial = Some(got);
+            }
+        }
+        Ok(())
     }
 
     /// Adds the values of a packet with alarms to its `alarms`: its fields,

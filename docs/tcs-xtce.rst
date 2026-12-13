@@ -4058,7 +4058,10 @@ Initial values
    ``--resolve-open string-escapes:c`` reads them (see `undefined 23`_),
    and the string must fit its field. Binary data is fitted to its fixed
    size: as the binary types' annotation says, "extra bits are truncated
-   from the MSB (leftmost)", and missing ones are zeros there.
+   from the MSB (leftmost)". A value shorter than its field is refused,
+   as XTCE doesn't say what fills it out, unless ``--resolve-open
+   initial-binary-short:pad`` pads it with zeros at the front
+   (`incomplete 2`_).
 
    An array's or an aggregate's ``initialValue`` is JSON, as XTCE 1.3
    gives it, such as ``[1, 2, 3]`` or ``{"First": 1, "Second": 7}``,
@@ -4083,8 +4086,19 @@ Initial values
    a member's of an aggregate); where they have none, it starts empty,
    so that encoding it before the program fills it fails with
    ``BadSize`` rather than sending zeros. An array whose size varies
-   starts empty unless it has an ``initialValue``. One of binary data
-   or an array whose size varies is unsupported.
+   starts empty unless it has an ``initialValue``.
+
+   An ``initialValue`` of binary data whose size another value gives,
+   or of an array whose count another value gives, is refused by
+   default, as XTCE doesn't say what size to fit it to (`incomplete 1`_,
+   `undefined 62`_). ``--resolve-open initial-binary-size:current`` and
+   ``initial-array-count:current`` fit it to the value that other value
+   has when the initial values are set, its own ``initialValue``:
+   binary data keeps its last bytes, and an array its first elements or
+   is filled out with its element type's ``initialValue``. Where
+   encoding computes that other value from the data's length, the
+   ``initialValue`` is kept whole instead (see `reading-incomplete-1`_
+   and `reading-undefined-62`_).
 
    A field that an ``IncludeCondition`` makes optional still starts
    absent. The demo's ``Preset`` command has an argument of each kind
@@ -4172,8 +4186,6 @@ Medium priority
    None left.
 
 Low priority
-   * An ``initialValue`` of binary data, or of an array, whose size
-     varies.
    * Locations from the next entry: where other values give the
      distance, for an included container or segment whose size varies,
      and for one that is located from another.
@@ -4698,7 +4710,9 @@ Types and encodings
     ``false``, and a string, an enumeration's label, binary data's
     hexadecimal digits and a time in XTCE's form are JSON strings, with
     JSON's escapes. An array's gives exactly one value for each element;
-    one whose size varies is unsupported. An aggregate's may leave
+    one whose count varies is refused unless ``--resolve-open
+    initial-array-count:current`` reads it (`reading-undefined-62`_). An
+    aggregate's may leave
     members out, which start with their own ``initialValue``, else their
     type's; a name the aggregate hasn't, or one given twice, is refused.
     Each member takes the first of these that gives it a value: the
@@ -4709,6 +4723,22 @@ Types and encodings
     boolean as the strings ``True`` and ``False``, a number as an
     enumeration's label, and an array of any length, which tcs-xtce
     refuses.
+
+62. .. _reading-undefined-62:
+
+    **An array** ``initialValue`` **whose count another value gives**
+    (`undefined 62`_). By default, tcs-xtce refuses one as an issue.
+    ``--resolve-open initial-array-count:current`` reads its JSON as
+    having as many elements as it gives in the dimension that varies, the
+    same in each of that dimension's arrays, and then fits it as
+    `reading-incomplete-1`_ fits binary data: to the count the other
+    value has when the value is first made, cutting elements from the
+    end or filling it out with the element type's own ``initialValue``
+    (refused where the element type has none); or, where encoding
+    computes the count from the data's length, keeping it whole, within
+    its largest count. An array of several dimensions is laid out as
+    `reading-ambiguous-18`_ says, and cut or filled out in its dimension
+    that varies.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -5000,8 +5030,43 @@ Alarms, algorithms and names
 Incomplete
 ----------
 
-None yet. Points found before incomplete issues had a kind of their own
-are among the undefined ones, such as `reading-undefined-57`_.
+Points found before incomplete issues had a kind of their own are among
+the undefined ones, such as `reading-undefined-57`_.
+
+Types and encodings
+~~~~~~~~~~~~~~~~~~~
+
+1. .. _reading-incomplete-1:
+
+   **A binary** ``initialValue`` **whose size another value gives**
+   (`incomplete 1`_). By default, tcs-xtce refuses one as an issue.
+   ``--resolve-open initial-binary-size:current`` reads it as XTCE's
+   rule for a fixed size applied to the size that other value has when
+   the value is first made: every initial value is set then, so the
+   other value has its own ``initialValue`` (a parameter's or
+   argument's, else its type's), through the ``DynamicValue``'s
+   ``LinearAdjustment``; or, for a member whose size an earlier member
+   gives, that member's value in the same aggregate. The value keeps its
+   last bytes, its "extra bits ... truncated from the MSB (leftmost)";
+   one shorter is refused or padded as `reading-incomplete-2`_ says.
+   Where encoding computes the other value from the data's length (see
+   "Sizes and counts from other fields" under `Supported XTCE`_), the
+   value is kept whole and that value follows it, within its largest
+   size. It is refused where the other
+   value has no ``initialValue``, gives a size that is negative, not
+   whole bytes or past its largest, or is a ``DiscreteLookupList``,
+   whose criteria tcs-xtce doesn't evaluate on initial values; where two
+   packets that share the value would fit it differently; and where a
+   type's or a member's own ``initialValue``, which no packet fits, has
+   its size from a value outside the aggregate it is in: give such an
+   ``initialValue`` to the parameter or argument instead.
+2. .. _reading-incomplete-2:
+
+   **A binary** ``initialValue`` **shorter than its size**
+   (`incomplete 2`_). By default, tcs-xtce refuses one as an issue.
+   ``--resolve-open initial-binary-short:pad`` pads it with zeros at the
+   front, as a number is padded and as tcs-xtce did before, so that
+   ``0A`` in a 16-bit field is ``00 0A``.
 
 Ambiguous
 ---------
@@ -5728,6 +5793,9 @@ Alarms, algorithms and names
 .. _undefined 59: xtce-issues.html#undefined-59
 .. _undefined 60: xtce-issues.html#undefined-60
 .. _undefined 61: xtce-issues.html#undefined-61
+.. _undefined 62: xtce-issues.html#undefined-62
+.. _incomplete 1: xtce-issues.html#incomplete-1
+.. _incomplete 2: xtce-issues.html#incomplete-2
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -6577,6 +6645,35 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``initial-binary-size``
+     - ``reject``
+     - An ``initialValue`` of binary data whose size another value gives
+       is rejected, as XTCE says only that extra bits are truncated from
+       the most significant end (`incomplete 1`_).
+   * -
+     - ``current``
+     - It is fitted to the size that value has when the initial values
+       are set, its own ``initialValue``, keeping its last bytes; or kept
+       whole where encoding computes the size from its length (see
+       `reading-incomplete-1`_).
+   * - ``initial-array-count``
+     - ``reject``
+     - An ``initialValue`` of an array whose count another value gives is
+       rejected, as XTCE doesn't say what count it has
+       (`undefined 62`_).
+   * -
+     - ``current``
+     - It is cut, or filled out with its element type's ``initialValue``,
+       to the count that value has when the initial values are set; or
+       kept whole where encoding computes the count from its length (see
+       `reading-undefined-62`_).
+   * - ``initial-binary-short``
+     - ``reject``
+     - A binary ``initialValue`` shorter than its size is rejected, as
+       XTCE doesn't say what fills it out (`incomplete 2`_).
+   * -
+     - ``pad``
+     - It is padded with zeros at the front, as tcs-xtce did before.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------

@@ -1,0 +1,724 @@
+//! Fitting an initialValue to a size or count that another value gives,
+//! as `--resolve-open initial-binary-size:current` (incomplete 1) and
+//! `initial-array-count:current` (undefined 62) read it: every initial
+//! value is set together when a value is first made, so what gives the
+//! size has its own initial value then, and binary data is cut or padded
+//! at the front, and an array cut or filled out with its element type's
+//! initialValue, to fit it. Where encoding computes the size or count from
+//! the data's length, the initial value is kept whole instead.
+//!
+//! Reading an initialValue keeps such a value whole; it is fitted where
+//! what gives the size is known: in a type, to an earlier member of the
+//! same aggregate, and in a packet, to the packet's values.
+
+use std::sync::Arc;
+
+use num_traits::ToPrimitive;
+
+use crate::dump::{Dict, Shared};
+use crate::model::{
+    invalid, unsupported, Count, DynSize, Encoding, Lit, Local, Member,
+    PathStep, Records, Result, VType,
+};
+use crate::pyfmt::repr;
+
+/// The tag of the issue of binary data's initialValue.
+pub const BINARY_ISSUE: &str = "initial-binary-size";
+
+/// The tag of the issue of a binary initialValue shorter than its size.
+pub const SHORT_ISSUE: &str = "initial-binary-short";
+
+/// The tag of the issue of an array's initialValue.
+pub const ARRAY_ISSUE: &str = "initial-array-count";
+
+/// Gives the current value of what a size or count comes from, at the
+/// moment the initial values are set.
+pub trait Sources {
+    /// Gives the value a DynSize uses, other than an earlier member of
+    /// the same aggregate, which fitting finds itself.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The DynSize.
+    /// * `issue` - The issue whose reading fits the value, for messages.
+    /// * `here`  - Names the initialValue being fitted, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The value, as a number, and what has it, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid or Unsupported, if it has no current value or can't be
+    /// found.
+    fn current(
+        &self,
+        d: &DynSize,
+        issue: &str,
+        here: &str,
+    ) -> Result<(f64, String)>;
+
+    /// Says whether a binary value shorter than its size is padded with
+    /// zeros at the front, as `--resolve-open initial-binary-short:pad`
+    /// says, rather than refused.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn pad(&self) -> bool;
+}
+
+/// The sources of a type's own initialValue, or a member's, which no
+/// packet gives: only an earlier member of the same aggregate has a value.
+pub struct InType {
+    /// Whether a binary value shorter than its size is padded with zeros
+    /// at the front (`--resolve-open initial-binary-short:pad`).
+    pub pad: bool,
+}
+
+impl Sources for InType {
+    fn pad(&self) -> bool {
+        self.pad
+    }
+
+    fn current(
+        &self,
+        d: &DynSize,
+        issue: &str,
+        here: &str,
+    ) -> Result<(f64, String)> {
+        unsupported(format!(
+            "{here}: it is fitted to a size or count that {} gives, outside \
+             the aggregate it is in, whose value is known only in a packet \
+             (--resolve-open {issue}:current); give the initialValue to the \
+             parameter or argument instead, which each packet fits, or take \
+             the size from an earlier member of the aggregate",
+            repr(&d.name)
+        ))
+    }
+}
+
+/// The sources of the initialValue of a value of a packet: the packet's
+/// other values.
+pub struct InPacket<'r> {
+    /// The records of the model.
+    pub recs: &'r Records,
+    /// The packet's values that its inheritance fixes.
+    pub fixed: &'r Dict<Shared<Local>, Lit>,
+    /// The packet's values that encoding computes, each with the value
+    /// whose size or count it gives.
+    pub derived: &'r Dict<Shared<Local>, (Shared<Local>, DynSize)>,
+    /// The value whose initialValue is fitted.
+    pub value: Shared<Local>,
+    /// Whether a binary value shorter than its size is padded with zeros
+    /// at the front (`--resolve-open initial-binary-short:pad`).
+    pub pad: bool,
+}
+
+impl Sources for InPacket<'_> {
+    fn pad(&self) -> bool {
+        self.pad
+    }
+
+    fn current(
+        &self,
+        d: &DynSize,
+        issue: &str,
+        here: &str,
+    ) -> Result<(f64, String)> {
+        let name = d.source(self.recs);
+        if d.lookup.is_some() {
+            return unsupported(format!(
+                "{here}: it is fitted to a size or count that a \
+                 DiscreteLookupList gives (--resolve-open {issue}:current), \
+                 whose criteria tcs-xtce doesn't evaluate on initial values; \
+                 give the size as a FixedValue or a DynamicValue, or leave \
+                 out the initialValue"
+            ));
+        }
+        let Some(src) = d.local else {
+            return unsupported(format!(
+                "{here}: it is fitted to a size or count that {} gives, \
+                 which isn't bound to a value of the packet",
+                repr(&name)
+            ));
+        };
+        let computed = self
+            .derived
+            .0
+            .iter()
+            .find(|e| e.0.same(&src))
+            .map(|e| e.1 .0);
+        if let Some(c) = computed {
+            if !c.same(&self.value) {
+                return unsupported(format!(
+                    "{here}: it is fitted to a size or count that {name} \
+                     gives, which encoding computes from the length of {} \
+                     (--resolve-open {issue}:current): give the \
+                     initialValue only to {}, or leave this one out",
+                    c.get(self.recs).name,
+                    c.get(self.recs).name
+                ));
+            }
+        }
+        let l = src.get(self.recs);
+        let Some(start) = &l.initial else {
+            return invalid(format!(
+                "{here}: it is fitted to the size or count that {name} \
+                 gives, which has no initialValue, and so no value when the \
+                 initial values are set (--resolve-open {issue}:current): \
+                 give {} an initialValue, or leave this one out",
+                l.name
+            ));
+        };
+        if let Some(e) = self.fixed.0.iter().find(|e| e.0.same(&src)) {
+            if e.1 != *start {
+                return unsupported(format!(
+                    "{here}: it is fitted to the size or count that {name} \
+                     gives, whose initialValue the packet's restriction \
+                     criteria or argument assignments fix at another value, \
+                     and tcs-xtce doesn't choose between them (--resolve-open \
+                     {issue}:current): give {} the initialValue the packet \
+                     fixes it at",
+                    l.name
+                ));
+            }
+        }
+        let Some(v) = at_path(l.vt(), start, &d.path) else {
+            return invalid(format!(
+                "{here}: it is fitted to the size or count that {name} \
+                 gives, which has no initial value there (--resolve-open \
+                 {issue}:current): give {} an initialValue that has it",
+                l.name
+            ));
+        };
+        match number(&v) {
+            Some(x) => Ok((x, name)),
+            None => invalid(format!(
+                "{here}: the size or count it is fitted to comes from {name}, \
+                 whose initial value isn't a number: give the size from a \
+                 number"
+            )),
+        }
+    }
+}
+
+/// Follows a path into a value.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `v`    - The value.
+/// * `path` - The member and index steps into it.
+///
+/// # Returns
+///
+/// The value there, or `None` if the value has none there or an index
+/// is into a dimension after the first that varies.
+fn at_path(vt: &Arc<VType>, v: &Lit, path: &[PathStep]) -> Option<Lit> {
+    let mut vt = vt.clone();
+    let mut v = v.clone();
+    for step in path {
+        match (step, &vt.enc.clone(), v) {
+            (
+                PathStep::Field(f),
+                Encoding::Aggregate(e),
+                Lit::Aggregate(vals),
+            ) => {
+                let i = e.members.iter().position(|m| m.ident == *f)?;
+                v = vals.get(i).cloned().flatten()?;
+                vt = e.members[i].vtype.clone();
+            }
+            (PathStep::Index(ix), Encoding::Array(a), Lit::Array(items))
+                if ix.stride == 0 =>
+            {
+                v = items.get(usize::try_from(ix.i).ok()?)?.clone();
+                vt = a.elem.clone();
+            }
+            _ => return None,
+        }
+    }
+    Some(v)
+}
+
+/// Gives a value as a number, as a size takes it.
+///
+/// # Arguments
+///
+/// * `v` - The value.
+///
+/// # Returns
+///
+/// The number, or `None` for a value that isn't one.
+fn number(v: &Lit) -> Option<f64> {
+    match v {
+        Lit::Int(i) => i.to_f64(),
+        Lit::Float(x) => Some(*x),
+        Lit::Bool(b) => Some(f64::from(u8::from(*b))),
+        _ => None,
+    }
+}
+
+/// Says whether a type has binary data or an array whose size or count
+/// another value gives, whose initial value may need fitting.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it has.
+pub fn varies(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Binary(e) => e.dyn_.is_some(),
+        Encoding::Array(a) => {
+            matches!(a.count, Count::Dyn(_)) || varies(&a.elem)
+        }
+        Encoding::Aggregate(e) => e.members.iter().any(|m| varies(&m.vtype)),
+        _ => false,
+    }
+}
+
+/// Gives the value a fixed-size array starts with when it has no
+/// initialValue of its own, as the generated code does: each element its
+/// type's starting value, where the element type gives one.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The value, or `None` where the type gives none.
+pub fn starting(vt: &VType) -> Option<Lit> {
+    if let Some(v) = &vt.initial {
+        return Some(v.clone());
+    }
+    match &vt.enc {
+        Encoding::Array(a) => match a.count {
+            Count::Int(n) if n > 0 => {
+                let e = starting(&a.elem)?;
+                Some(Lit::Array(vec![e; n as usize]))
+            }
+            _ => None,
+        },
+        Encoding::Aggregate(e) if vt.kind == "aggregate" => {
+            let vals: Vec<Option<Lit>> =
+                e.members.iter().map(|m| m.initial.clone()).collect();
+            vals.iter()
+                .any(Option::is_some)
+                .then_some(Lit::Aggregate(vals))
+        }
+        _ => None,
+    }
+}
+
+/// Fits an initial value to the sizes and counts other values give it.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `v`     - The value, as read, whole.
+/// * `whole` - Whether encoding computes the value's own size or count
+///             from its length, which then keeps it whole.
+/// * `src`   - Gives the current values of what sizes come from.
+/// * `here`  - Names the initialValue, for messages.
+///
+/// # Returns
+///
+/// The value, fitted.
+///
+/// # Errors
+///
+/// Invalid, if a size isn't one the value can have, or what gives it has
+/// no current value; Unsupported, as `src` says.
+pub fn fit(
+    vt: &VType,
+    v: &Lit,
+    whole: bool,
+    src: &dyn Sources,
+    here: &str,
+) -> Result<Lit> {
+    fit_in(vt, v, whole, None, src, here)
+}
+
+/// Fits the initial values of an aggregate's members, each to the sizes
+/// that earlier members' values give it.
+///
+/// # Arguments
+///
+/// * `members` - The members.
+/// * `vals`    - Each member's initial value, as read.
+/// * `src`     - Gives the current values of what sizes come from.
+/// * `here`    - Names the aggregate's initialValue, for messages.
+///
+/// # Returns
+///
+/// The values, fitted.
+///
+/// # Errors
+///
+/// As [`fit`]'s.
+pub fn fit_members(
+    members: &[Member],
+    vals: &[Option<Lit>],
+    src: &dyn Sources,
+    here: &str,
+) -> Result<Vec<Option<Lit>>> {
+    let mut out = vals.to_vec();
+    for (i, m) in members.iter().enumerate() {
+        let Some(x) = out[i].clone() else { continue };
+        if !varies(&m.vtype) {
+            continue;
+        }
+        let place = format!("{here}, member {}", m.name);
+        out[i] = Some(fit_in(
+            &m.vtype,
+            &x,
+            false,
+            Some((members, &out)),
+            src,
+            &place,
+        )?);
+    }
+    Ok(out)
+}
+
+/// Fits an initial value, as [`fit`] does, inside an aggregate.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `v`     - The value.
+/// * `whole` - Whether its own size or count is computed from it.
+/// * `inner` - The members of the aggregate it is a member of, and their
+///             values so far, which its size may come from.
+/// * `src`   - Gives the current values of what sizes come from.
+/// * `here`  - Names the value, for messages.
+///
+/// # Returns
+///
+/// The value, fitted.
+///
+/// # Errors
+///
+/// As [`fit`]'s.
+fn fit_in(
+    vt: &VType,
+    v: &Lit,
+    whole: bool,
+    inner: Option<(&[Member], &[Option<Lit>])>,
+    src: &dyn Sources,
+    here: &str,
+) -> Result<Lit> {
+    if !varies(vt) {
+        return Ok(v.clone());
+    }
+    match (&vt.enc, v) {
+        (Encoding::Binary(e), Lit::Bytes(b)) => {
+            let Some(d) = &e.dyn_ else {
+                return Ok(v.clone());
+            };
+            if whole {
+                if b.len() as i64 > d.max {
+                    return invalid(format!(
+                        "{here}: value of {} bytes, more than the {} bytes \
+                         that binary type {} can hold where {} gives its \
+                         size: give a shorter initialValue",
+                        b.len(),
+                        d.max,
+                        vt.key,
+                        repr(&d.name)
+                    ));
+                }
+                return Ok(v.clone());
+            }
+            let n = size(d, inner, src, BINARY_ISSUE, here)? as usize;
+            short(b.len(), n, &vt.key, src.pad(), here)?;
+            // "Extra bits are truncated from the MSB (leftmost)", and a
+            // shorter value is padded with zeros there, as a fixed size's
+            // is under initial-binary-short:pad.
+            Ok(Lit::Bytes(if b.len() < n {
+                let mut out = vec![0; n - b.len()];
+                out.extend_from_slice(b);
+                out
+            } else {
+                b[b.len() - n..].to_vec()
+            }))
+        }
+        (Encoding::Array(a), Lit::Array(items)) => {
+            let items = match &a.count {
+                Count::Dyn(d) => {
+                    let factor = d.factor.max(0);
+                    let had = if factor > 0 {
+                        items.len() as i64 / factor
+                    } else {
+                        0
+                    };
+                    let want = if whole {
+                        if had > d.max || (d.positive && had == 0) {
+                            return invalid(format!(
+                                "{here}: value of {} elements, where the \
+                                 count {} gives can be {} to {}: give an \
+                                 initialValue of that many",
+                                items.len(),
+                                repr(&d.name),
+                                if d.positive { factor } else { 0 },
+                                factor * d.max
+                            ));
+                        }
+                        had
+                    } else {
+                        size(d, inner, src, ARRAY_ISSUE, here)?
+                    };
+                    if want == had {
+                        items.clone()
+                    } else {
+                        resize(a, items, had, want, src, here)?
+                    }
+                }
+                Count::Int(_) => items.clone(),
+            };
+            let mut out = Vec::with_capacity(items.len());
+            for (i, x) in items.iter().enumerate() {
+                out.push(fit_in(
+                    &a.elem,
+                    x,
+                    false,
+                    None,
+                    src,
+                    &format!("{here}, element {i}"),
+                )?);
+            }
+            Ok(Lit::Array(out))
+        }
+        (Encoding::Aggregate(e), Lit::Aggregate(vals)) => {
+            Ok(Lit::Aggregate(fit_members(&e.members, vals, src, here)?))
+        }
+        _ => Ok(v.clone()),
+    }
+}
+
+/// Cuts an array's initial value, or fills it out with its element
+/// type's initialValue, to the size its dimension that varies now has;
+/// the others keep theirs.
+///
+/// # Arguments
+///
+/// * `a`     - The array's encoding.
+/// * `items` - The elements, the last index fastest.
+/// * `had`   - The size of the dimension that varies in `items`.
+/// * `want`  - The size it is to have.
+/// * `src`   - Gives the current values of what sizes come from.
+/// * `here`  - Names the value, for messages.
+///
+/// # Returns
+///
+/// The elements.
+///
+/// # Errors
+///
+/// Invalid, if elements must be added and the element type has no
+/// initialValue; as [`fit`]'s for the element added.
+fn resize(
+    a: &crate::model::ArrayEnc,
+    items: &[Lit],
+    had: i64,
+    want: i64,
+    src: &dyn Sources,
+    here: &str,
+) -> Result<Vec<Lit>> {
+    let fill = if want > had {
+        let Some(e) = &a.elem.initial else {
+            return invalid(format!(
+                "{here}: an array of {had} where its size is now {want} \
+                 (--resolve-open {ARRAY_ISSUE}:current), and its element \
+                 type {} has no initialValue to fill out the rest with: \
+                 give the element type an initialValue, or give as many \
+                 elements as the size",
+                a.elem.key
+            ));
+        };
+        Some(fit_in(&a.elem, e, false, None, src, here)?)
+    } else {
+        None
+    };
+    // The size of each dimension, before and after; one varies.
+    let k = a.sizes.iter().position(Option::is_none).unwrap_or(0);
+    let dims = |n: i64| -> Vec<i64> {
+        if a.sizes.len() <= 1 {
+            vec![n]
+        } else {
+            a.sizes.iter().map(|s| s.unwrap_or(n)).collect()
+        }
+    };
+    let (old, new) = (dims(had), dims(want));
+    let total: i64 = new.iter().product();
+    let mut out = Vec::with_capacity(total.max(0) as usize);
+    let mut at = vec![0i64; new.len()];
+    for _ in 0..total.max(0) {
+        if at[k] < had {
+            let mut flat = 0i64;
+            for (i, s) in at.iter().zip(&old) {
+                flat = flat * s + i;
+            }
+            out.push(items[flat as usize].clone());
+        } else {
+            out.push(fill.clone().expect("a fill where elements are added"));
+        }
+        // The last index fastest.
+        for j in (0..at.len()).rev() {
+            at[j] += 1;
+            if at[j] < new[j] {
+                break;
+            }
+            at[j] = 0;
+        }
+    }
+    Ok(out)
+}
+
+/// Gives the size or count a DynSize gives when the initial values are
+/// set: binary data's in bytes, an array's in elements of its dimension
+/// that varies.
+///
+/// # Arguments
+///
+/// * `d`     - The DynSize.
+/// * `inner` - The members of the aggregate the value is in, and their
+///             values, which a member's size may come from.
+/// * `src`   - Gives the current values of other values.
+/// * `issue` - The issue whose reading fits the value, for messages.
+/// * `here`  - Names the initialValue, for messages.
+///
+/// # Returns
+///
+/// The size.
+///
+/// # Errors
+///
+/// Invalid, if what gives it has no current value, or the size is
+/// negative, not whole, not whole bytes, or more than the value can have.
+fn size(
+    d: &DynSize,
+    inner: Option<(&[Member], &[Option<Lit>])>,
+    src: &dyn Sources,
+    issue: &str,
+    here: &str,
+) -> Result<i64> {
+    let (x, name) = match &d.member {
+        Some(m) => {
+            let found = inner.and_then(|(ms, vals)| {
+                let i = ms.iter().position(|x| x.ident == *m)?;
+                Some((ms[i].name.clone(), vals.get(i).cloned().flatten()))
+            });
+            let (mname, val) = match found {
+                Some(f) => f,
+                None => (m.clone(), None),
+            };
+            let Some(val) = val else {
+                return invalid(format!(
+                    "{here}: it is fitted to the size or count that member \
+                     {mname} gives, which has no initial value \
+                     (--resolve-open {issue}:current): give member {mname} \
+                     an initialValue, or leave this one out"
+                ));
+            };
+            let Some(x) = number(&val) else {
+                return invalid(format!(
+                    "{here}: the size or count it is fitted to comes from \
+                     member {mname}, whose initial value isn't a number: \
+                     give the size from a number"
+                ));
+            };
+            (x, format!("member {mname}"))
+        }
+        None => src.current(d, issue, here)?,
+    };
+    let y = d.slope * x + d.intercept;
+    let unit = d.unit.max(1) as f64;
+    let what = if d.unit == 8 { "bits" } else { "elements" };
+    let from = format!(
+        "{name}'s initial value {} gives {} {what}",
+        crate::pyfmt::g(x),
+        crate::pyfmt::g(y)
+    );
+    let fix = format!(
+        "give {name} an initialValue that gives a size the value can have, \
+         or leave this initialValue out"
+    );
+    if !y.is_finite() || y < 0.0 {
+        return invalid(format!(
+            "{here}: {from}, a negative size (--resolve-open \
+             {issue}:current): {fix}"
+        ));
+    }
+    if y.fract() != 0.0 {
+        return invalid(format!(
+            "{here}: {from}, which isn't a whole number (--resolve-open \
+             {issue}:current): {fix}"
+        ));
+    }
+    if (y / unit).fract() != 0.0 {
+        return invalid(format!(
+            "{here}: {from}, which isn't a whole number of bytes, as \
+             tcs-xtce holds a binary value whose size varies \
+             (--resolve-open {issue}:current): {fix}"
+        ));
+    }
+    let n = y / unit;
+    if n > d.max as f64 {
+        return invalid(format!(
+            "{here}: {from}, more than the {} {} the value can have \
+             (--resolve-open {issue}:current): {fix}",
+            d.max,
+            if d.unit == 8 { "bytes" } else { "elements" }
+        ));
+    }
+    if d.positive && n == 0.0 {
+        return invalid(format!(
+            "{here}: {from}, a count of 0 where XTCE says it must be \
+             positive (--resolve-open {issue}:current): {fix}"
+        ));
+    }
+    Ok(n as i64)
+}
+
+/// Refuses a binary initialValue shorter than the bytes it is fitted to,
+/// unless `--resolve-open initial-binary-short:pad` pads it with zeros at
+/// the front (incomplete 2).
+///
+/// # Arguments
+///
+/// * `len`  - The value's bytes.
+/// * `n`    - The bytes it is fitted to.
+/// * `key`  - The binary type's qualified name, for the message.
+/// * `pad`  - Whether a shorter value is padded.
+/// * `here` - Names the initialValue, for the message.
+///
+/// # Errors
+///
+/// Invalid, as `initial-binary-short:reject` rejects a shorter value.
+pub fn short(
+    len: usize,
+    n: usize,
+    key: &str,
+    pad: bool,
+    here: &str,
+) -> Result<()> {
+    if len >= n || pad {
+        return Ok(());
+    }
+    crate::resolve::rejected(
+        SHORT_ISSUE,
+        here,
+        &format!(
+            "a value of {len} byte{} for binary type {key}, which holds {n}, \
+             where XTCE says only that extra bits are truncated from the most \
+             significant end, not what fills out a shorter value \
+             (incomplete 2); give a value of {n} bytes",
+            if len == 1 { "" } else { "s" }
+        ),
+    )
+}

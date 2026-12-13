@@ -1,0 +1,429 @@
+//! Tests of an initialValue of binary data or of an array whose size or
+//! count another value gives: refused by default (`--resolve-open
+//! initial-binary-size:reject`, incomplete 1, and
+//! `initial-array-count:reject`, undefined 62), and fitted to the value
+//! that gives the size, as it is when the initial values are set, with
+//! `current`; kept whole where encoding computes the size from the data.
+
+mod xtce;
+
+use tcsxtce_parse::model::{Error, Int, Lit, Mission};
+use xtce::{dim, dynamic_with, fixed, mission, try_compile_with, Options};
+
+/// An 8-bit unsigned type U8 and one E with an initialValue of 9.
+const INTS: &str = r#"
+    <IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <IntegerParameterType name="E" signed="false" initialValue="9">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// Builds a packet P of a parameter N, of type U8, and a parameter D of a
+/// type whose size or count N gives.
+///
+/// # Arguments
+///
+/// * `dtype`  - The XML of D's type, named T, beside [`INTS`].
+/// * `n_init` - N's attributes after its type, such as its initialValue.
+/// * `d_init` - D's attributes after its type.
+/// * `cond`   - Whether D is included only when N isn't 0, so that N is
+///              a field of P rather than computed from D's length.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sized(dtype: &str, n_init: &str, d_init: &str, cond: bool) -> String {
+    let when = if cond {
+        r#"<IncludeCondition><Comparison parameterRef="N" value="0"
+           comparisonOperator="!="/></IncludeCondition>"#
+    } else {
+        ""
+    };
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{INTS}{dtype}</ParameterTypeSet>
+            <ParameterSet>
+              <Parameter name="N" parameterTypeRef="U8"{n_init}/>
+              <Parameter name="D" parameterTypeRef="T"{d_init}/>
+            </ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="D">{when}</ParameterRefEntry>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Binary data T whose size is N bytes.
+///
+/// # Returns
+///
+/// The type's XML.
+fn binary() -> String {
+    format!(
+        r#"<BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
+        {}</SizeInBits></BinaryDataEncoding></BinaryParameterType>"#,
+        dynamic_with("N", "8", "0")
+    )
+}
+
+/// An array T of N elements of a type.
+///
+/// # Arguments
+///
+/// * `elem` - The elements' type.
+///
+/// # Returns
+///
+/// The type's XML.
+fn array(elem: &str) -> String {
+    format!(
+        r#"<ArrayParameterType name="T" arrayTypeRef="{elem}">
+        <DimensionList>{}</DimensionList></ArrayParameterType>"#,
+        dim(&fixed(0), &dynamic_with("N", "1", "-1"))
+    )
+}
+
+/// Compiles a document.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` value; empty for none.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The text of the error, if the document doesn't compile.
+fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
+    let opts = if resolve.is_empty() {
+        Options::default()
+    } else {
+        Options::resolving(resolve)
+    };
+    try_compile_with(&[text], &opts).map_err(|e| e.to_string())
+}
+
+/// Gives the initial value of the parameter D of packet P.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The value, if D has one.
+///
+/// # Panics
+///
+/// If the document doesn't compile, or P has no field D.
+fn d_initial(text: &str, resolve: &'static str) -> Option<Lit> {
+    let m = compiled(text, resolve).unwrap_or_else(|e| panic!("{e}"));
+    let n = m.nodes[0].get(&m.recs);
+    n.fields
+        .iter()
+        .map(|f| f.1.get(&m.recs))
+        .find(|l| l.name == "D")
+        .expect("a field D")
+        .initial
+        .clone()
+}
+
+/// Gives the error a document draws.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The error's text.
+///
+/// # Panics
+///
+/// If the document compiles.
+fn refusal(text: &str, resolve: &'static str) -> String {
+    match compiled(text, resolve) {
+        Ok(_) => panic!("compiled, but should be refused"),
+        Err(e) => e,
+    }
+}
+
+/// Makes an array value of integers.
+///
+/// # Arguments
+///
+/// * `v` - The integers.
+///
+/// # Returns
+///
+/// The value.
+fn ints(v: &[i64]) -> Lit {
+    Lit::Array(v.iter().map(|i| Lit::Int(Int::from(*i))).collect())
+}
+
+/// The `--resolve-open` value that fits binary data.
+const BIN: &str = "initial-binary-size:current";
+
+/// The `--resolve-open` value that fits arrays.
+const ARR: &str = "initial-array-count:current";
+
+#[test]
+fn a_binary_initial_value_whose_size_varies_is_rejected_by_default() {
+    let text = sized(
+        &binary(),
+        r#" initialValue="2""#,
+        r#" initialValue="AB""#,
+        true,
+    );
+    let got = refusal(&text, "");
+    for want in [
+        "(incomplete 1)",
+        "initial-binary-size:reject rejects it",
+        "its other resolution, current",
+        "parameter /Sat/D's initialValue",
+    ] {
+        assert!(got.contains(want), "{got:?} does not say {want:?}");
+    }
+}
+
+#[test]
+fn a_binary_initial_value_is_fitted_to_its_size_fields_initial_value() {
+    // "Extra bits are truncated from the MSB (leftmost)": the last N
+    // bytes are kept.
+    let n2 = r#" initialValue="2""#;
+    for (d, want) in [("ABCDEF", vec![0xcd, 0xef]), ("ABCD", vec![0xab, 0xcd])]
+    {
+        let text =
+            sized(&binary(), n2, &format!(r#" initialValue="{d}""#), true);
+        assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(want)), "{d}");
+    }
+    // A shorter value is refused (incomplete 2), or padded with zeros at
+    // the front with initial-binary-short:pad.
+    let text = sized(&binary(), n2, r#" initialValue="0A""#, true);
+    let got = refusal(&text, BIN);
+    for want in [
+        "(incomplete 2)",
+        "initial-binary-short:reject rejects it",
+        "its other resolution, pad",
+    ] {
+        assert!(got.contains(want), "{got:?} does not say {want:?}");
+    }
+    let both = "initial-binary-size:current,initial-binary-short:pad";
+    assert_eq!(d_initial(&text, both), Some(Lit::Bytes(vec![0x00, 0x0a])));
+}
+
+#[test]
+fn a_short_binary_initial_value_of_a_fixed_size_is_padded_on_request() {
+    // A fixed size of 2 bytes, and a value of 1.
+    let fixed2 = r#"<BinaryParameterType name="T" initialValue="0A">
+        <BinaryDataEncoding><SizeInBits><FixedValue>16</FixedValue>
+        </SizeInBits></BinaryDataEncoding></BinaryParameterType>"#;
+    let text = sized(fixed2, "", "", false);
+    let got = refusal(&text, "");
+    assert!(
+        got.contains("initial-binary-short:reject rejects it"),
+        "{got}"
+    );
+    assert!(got.contains("a value of 1 byte for binary type"), "{got}");
+    assert_eq!(
+        d_initial(&text, "initial-binary-short:pad"),
+        Some(Lit::Bytes(vec![0x00, 0x0a]))
+    );
+    // A whole value needs neither.
+    let whole = fixed2.replace(r#""0A""#, r#""000A""#);
+    let text = sized(&whole, "", "", false);
+    assert_eq!(d_initial(&text, ""), Some(Lit::Bytes(vec![0x00, 0x0a])));
+}
+
+#[test]
+fn a_binary_initial_value_is_whole_where_its_size_is_computed() {
+    // N gives only D's size, so encoding computes it from D's length.
+    let text = sized(
+        &binary(),
+        r#" initialValue="1""#,
+        r#" initialValue="ABCDEF""#,
+        false,
+    );
+    assert_eq!(
+        d_initial(&text, BIN),
+        Some(Lit::Bytes(vec![0xab, 0xcd, 0xef]))
+    );
+    // N need have no initialValue then.
+    let text = sized(&binary(), "", r#" initialValue="ABCDEF""#, false);
+    assert_eq!(
+        d_initial(&text, BIN),
+        Some(Lit::Bytes(vec![0xab, 0xcd, 0xef]))
+    );
+}
+
+#[test]
+fn a_binary_initial_value_needs_its_size_fields_initial_value() {
+    let text = sized(&binary(), "", r#" initialValue="AB""#, true);
+    let got = refusal(&text, BIN);
+    for want in ["/Sat/P: parameter /Sat/D's initialValue", "no initialValue"] {
+        assert!(got.contains(want), "{got:?} does not say {want:?}");
+    }
+}
+
+#[test]
+fn a_binary_initial_value_is_fitted_only_to_whole_bytes() {
+    // N counts bits here: 4 bits is half a byte.
+    let bits = binary()
+        .replace(&dynamic_with("N", "8", "0"), &dynamic_with("N", "1", "0"));
+    let text =
+        sized(&bits, r#" initialValue="4""#, r#" initialValue="AB""#, true);
+    let got = refusal(&text, BIN);
+    assert!(got.contains("isn't a whole number of bytes"), "{got}");
+    let text = sized(
+        &bits,
+        r#" initialValue="8""#,
+        r#" initialValue="ABCD""#,
+        true,
+    );
+    assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(vec![0xcd])));
+}
+
+/// Builds a packet P of a parameter D of an aggregate type T of a U8
+/// member L and binary data V whose size, in bytes, L gives.
+///
+/// # Arguments
+///
+/// * `t_init` - T's attributes, such as its initialValue.
+/// * `d_init` - D's attributes after its type.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn member_sized(t_init: &str, d_init: &str) -> String {
+    let types = format!(
+        r#"<BinaryParameterType name="V"><BinaryDataEncoding><SizeInBits>
+        {}</SizeInBits></BinaryDataEncoding></BinaryParameterType>
+        <AggregateParameterType name="T"{t_init}><MemberList>
+          <Member name="L" typeRef="U8"/><Member name="V" typeRef="V"/>
+        </MemberList></AggregateParameterType>"#,
+        dynamic_with("L", "8", "0")
+    );
+    sized(&types, "", d_init, false)
+}
+
+#[test]
+fn a_binary_member_is_fitted_to_an_earlier_members_initial_value() {
+    // The parameter's own JSON, fitted in the packet.
+    let text = member_sized("", r#" initialValue='{"L": 1, "V": "ABCD"}'"#);
+    let want = Lit::Aggregate(vec![
+        Some(Lit::Int(Int::from(1))),
+        Some(Lit::Bytes(vec![0xcd])),
+    ]);
+    assert_eq!(d_initial(&text, BIN), Some(want.clone()));
+    // The type's, fitted in the type.
+    let text = member_sized(r#" initialValue='{"L": 1, "V": "ABCD"}'"#, "");
+    assert_eq!(d_initial(&text, BIN), Some(want));
+    // The member that gives the size has no initial value.
+    let text = member_sized("", r#" initialValue='{"V": "ABCD"}'"#);
+    let got = refusal(&text, BIN);
+    assert!(
+        got.contains("member L gives, which has no initial"),
+        "{got}"
+    );
+    let got = refusal(&text, "");
+    assert!(
+        got.contains("initial-binary-size:reject rejects it"),
+        "{got}"
+    );
+}
+
+#[test]
+fn an_array_initial_value_whose_count_varies_is_rejected_by_default() {
+    let text = sized(
+        &array("U8"),
+        r#" initialValue="2""#,
+        r#" initialValue="[1, 2, 3]""#,
+        true,
+    );
+    let got = refusal(&text, "");
+    for want in [
+        "(undefined 62)",
+        "initial-array-count:reject rejects it",
+        "its other resolution, current",
+    ] {
+        assert!(got.contains(want), "{got:?} does not say {want:?}");
+    }
+}
+
+#[test]
+fn an_array_initial_value_is_cut_or_filled_to_its_count() {
+    let d = r#" initialValue="[1, 2, 3]""#;
+    let text = sized(&array("U8"), r#" initialValue="2""#, d, true);
+    assert_eq!(d_initial(&text, ARR), Some(ints(&[1, 2])));
+    // Filled out with the element type's initialValue.
+    let text = sized(&array("E"), r#" initialValue="5""#, d, true);
+    assert_eq!(d_initial(&text, ARR), Some(ints(&[1, 2, 3, 9, 9])));
+    // An element type without one has nothing to fill out with.
+    let text = sized(&array("U8"), r#" initialValue="5""#, d, true);
+    let got = refusal(&text, ARR);
+    assert!(
+        got.contains("element type /Sat/U8 has no initialValue"),
+        "{got}"
+    );
+    // Nor has a count without an initial value.
+    let text = sized(&array("U8"), "", d, true);
+    let got = refusal(&text, ARR);
+    assert!(got.contains("no initialValue"), "{got}");
+}
+
+#[test]
+fn an_array_initial_value_is_whole_where_its_count_is_computed() {
+    let d = r#" initialValue="[1, 2, 3]""#;
+    let text = sized(&array("U8"), r#" initialValue="1""#, d, false);
+    assert_eq!(d_initial(&text, ARR), Some(ints(&[1, 2, 3])));
+}
+
+#[test]
+fn an_array_of_several_dimensions_is_cut_in_the_one_that_varies() {
+    // Two rows of N: [[1, 2, 3], [4, 5, 6]] cut to N = 2.
+    let t = format!(
+        r#"<ArrayParameterType name="T" arrayTypeRef="U8"><DimensionList>
+        {}{}</DimensionList></ArrayParameterType>"#,
+        dim(&fixed(0), &fixed(1)),
+        dim(&fixed(0), &dynamic_with("N", "1", "-1"))
+    );
+    let d = r#" initialValue="[[1, 2, 3], [4, 5, 6]]""#;
+    let text = sized(&t, r#" initialValue="2""#, d, true);
+    let both = "initial-array-count:current,json-dimensions:nested";
+    assert_eq!(d_initial(&text, both), Some(ints(&[1, 2, 4, 5])));
+    let got = refusal(&text, ARR);
+    assert!(got.contains("json-dimensions:reject rejects it"), "{got}");
+    // Rows of different lengths are refused.
+    let d = r#" initialValue="[[1, 2, 3], [4, 5]]""#;
+    let text = sized(&t, r#" initialValue="2""#, d, true);
+    let got = refusal(&text, both);
+    assert!(got.contains("element [1]: an array of 2 elements"), "{got}");
+}
+
+#[test]
+fn an_unfitted_value_is_never_left_in_the_model() {
+    // A size from outside an aggregate, given in the type, which no packet
+    // can fit for every use of the type.
+    let types = format!(
+        r#"<BinaryParameterType name="V"><BinaryDataEncoding><SizeInBits>
+        {}</SizeInBits></BinaryDataEncoding></BinaryParameterType>
+        <AggregateParameterType name="T"><MemberList>
+          <Member name="V" typeRef="V" initialValue="AB"/>
+        </MemberList></AggregateParameterType>"#,
+        dynamic_with("N", "8", "0")
+    );
+    let text = sized(&types, r#" initialValue="1""#, "", true);
+    match try_compile_with(&[&text], &Options::resolving(BIN)) {
+        Err(Error::Unsupported(m)) => {
+            let m: String = m.into();
+            assert!(m.contains("give the initialValue to the"), "{m}");
+        }
+        other => panic!("not refused as unsupported: {other:?}"),
+    }
+}

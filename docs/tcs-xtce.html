@@ -4366,7 +4366,10 @@ valid value of its type. A string's may have C's simple escapes
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>),
 and the string must fit its field. Binary data is fitted to its fixed
 size: as the binary types' annotation says, &quot;extra bits are truncated
-from the MSB (leftmost)&quot;, and missing ones are zeros there.</p>
+from the MSB (leftmost)&quot;. A value shorter than its field is refused,
+as XTCE doesn't say what fills it out, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">initial-binary-short:pad</span></tt> pads it with zeros at the front
+(<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>).</p>
 <p>An array's or an aggregate's <tt class="docutils literal">initialValue</tt> is JSON, as XTCE 1.3
 gives it, such as <tt class="docutils literal">[1, 2, 3]</tt> or <tt class="docutils literal">{&quot;First&quot;: 1, &quot;Second&quot;: 7}</tt>,
 read strictly as RFC 8259 defines it (see <a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): a number
@@ -4390,8 +4393,18 @@ its elements have starting values (their type's <tt class="docutils literal">ini
 a member's of an aggregate); where they have none, it starts empty,
 so that encoding it before the program fills it fails with
 <tt class="docutils literal">BadSize</tt> rather than sending zeros. An array whose size varies
-starts empty unless it has an <tt class="docutils literal">initialValue</tt>. One of binary data
-or an array whose size varies is unsupported.</p>
+starts empty unless it has an <tt class="docutils literal">initialValue</tt>.</p>
+<p>An <tt class="docutils literal">initialValue</tt> of binary data whose size another value gives,
+or of an array whose count another value gives, is refused by
+default, as XTCE doesn't say what size to fit it to (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>,
+<a class="reference external" href="xtce-issues.html#undefined-62">undefined 62</a>). <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> and
+<tt class="docutils literal"><span class="pre">initial-array-count:current</span></tt> fit it to the value that other value
+has when the initial values are set, its own <tt class="docutils literal">initialValue</tt>:
+binary data keeps its last bytes, and an array its first elements or
+is filled out with its element type's <tt class="docutils literal">initialValue</tt>. Where
+encoding computes that other value from the data's length, the
+<tt class="docutils literal">initialValue</tt> is kept whole instead (see <a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>
+and <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</p>
 <p class="last">A field that an <tt class="docutils literal">IncludeCondition</tt> makes optional still starts
 absent. The demo's <tt class="docutils literal">Preset</tt> command has an argument of each kind
 with one.</p>
@@ -4472,8 +4485,6 @@ codec's work is listed last, not ranked.</p>
 <dd>None left.</dd>
 <dt>Low priority</dt>
 <dd><ul class="first simple">
-<li>An <tt class="docutils literal">initialValue</tt> of binary data, or of an array, whose size
-varies.</li>
 <li>Locations from the next entry: where other values give the
 distance, for an included container or segment whose size varies,
 and for one that is located from another.</li>
@@ -4971,7 +4982,9 @@ fraction or exponent, a float any JSON number, a boolean <tt class="docutils lit
 <tt class="docutils literal">false</tt>, and a string, an enumeration's label, binary data's
 hexadecimal digits and a time in XTCE's form are JSON strings, with
 JSON's escapes. An array's gives exactly one value for each element;
-one whose size varies is unsupported. An aggregate's may leave
+one whose count varies is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">initial-array-count:current</span></tt> reads it (<a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>). An
+aggregate's may leave
 members out, which start with their own <tt class="docutils literal">initialValue</tt>, else their
 type's; a name the aggregate hasn't, or one given twice, is refused.
 Each member takes the first of these that gives it a value: the
@@ -4982,6 +4995,22 @@ this JSON, agrees on missing and unknown members; it also takes a
 boolean as the strings <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, a number as an
 enumeration's label, and an array of any length, which tcs-xtce
 refuses.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="62">
+<li><p id="reading-undefined-62"><strong>An array</strong> <tt class="docutils literal">initialValue</tt> <strong>whose count another value gives</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-62">undefined 62</a>). By default, tcs-xtce refuses one as an issue.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-array-count:current</span></tt> reads its JSON as
+having as many elements as it gives in the dimension that varies, the
+same in each of that dimension's arrays, and then fits it as
+<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a> fits binary data: to the count the other
+value has when the value is first made, cutting elements from the
+end or filling it out with the element type's own <tt class="docutils literal">initialValue</tt>
+(refused where the element type has none); or, where encoding
+computes the count from the data's length, keeping it whole, within
+its largest count. An array of several dimensions is laid out as
+<a class="reference internal" href="#reading-ambiguous-18">reading-ambiguous-18</a> says, and cut or filled out in its dimension
+that varies.</p>
 </li>
 </ol>
 </div>
@@ -5247,8 +5276,42 @@ number (XTCE 1.1 made it a <tt class="docutils literal">double</tt>). A raw valu
 </div>
 <div class="section" id="incomplete">
 <h2><a class="toc-backref" href="#toc-entry-44">Incomplete</a></h2>
-<p>None yet. Points found before incomplete issues had a kind of their own
-are among the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
+<p>Points found before incomplete issues had a kind of their own are among
+the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
+<div class="section" id="types-and-encodings-1">
+<h3>Types and encodings</h3>
+<ol class="arabic simple">
+<li><p id="reading-incomplete-1"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>whose size another value gives</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>). By default, tcs-xtce refuses one as an issue.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> reads it as XTCE's
+rule for a fixed size applied to the size that other value has when
+the value is first made: every initial value is set then, so the
+other value has its own <tt class="docutils literal">initialValue</tt> (a parameter's or
+argument's, else its type's), through the <tt class="docutils literal">DynamicValue</tt>'s
+<tt class="docutils literal">LinearAdjustment</tt>; or, for a member whose size an earlier member
+gives, that member's value in the same aggregate. The value keeps its
+last bytes, its &quot;extra bits ... truncated from the MSB (leftmost)&quot;;
+one shorter is refused or padded as <a class="reference internal" href="#reading-incomplete-2">reading-incomplete-2</a> says.
+Where encoding computes the other value from the data's length (see
+&quot;Sizes and counts from other fields&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), the
+value is kept whole and that value follows it, within its largest
+size. It is refused where the other
+value has no <tt class="docutils literal">initialValue</tt>, gives a size that is negative, not
+whole bytes or past its largest, or is a <tt class="docutils literal">DiscreteLookupList</tt>,
+whose criteria tcs-xtce doesn't evaluate on initial values; where two
+packets that share the value would fit it differently; and where a
+type's or a member's own <tt class="docutils literal">initialValue</tt>, which no packet fits, has
+its size from a value outside the aggregate it is in: give such an
+<tt class="docutils literal">initialValue</tt> to the parameter or argument instead.</p>
+</li>
+<li><p id="reading-incomplete-2"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>shorter than its size</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>). By default, tcs-xtce refuses one as an issue.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-short:pad</span></tt> pads it with zeros at the
+front, as a number is padded and as tcs-xtce did before, so that
+<tt class="docutils literal">0A</tt> in a 16-bit field is <tt class="docutils literal">00 0A</tt>.</p>
+</li>
+</ol>
+</div>
 </div>
 <div class="section" id="ambiguous">
 <h2><a class="toc-backref" href="#toc-entry-45">Ambiguous</a></h2>
@@ -5275,7 +5338,7 @@ implementation does.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="types-and-encodings-1">
+<div class="section" id="types-and-encodings-2">
 <h3>Types and encodings</h3>
 <ol class="arabic simple" start="5">
 <li><p id="reading-ambiguous-5"><tt class="docutils literal">ThisParameterOperand</tt> <strong>in a calibrator</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>). tcs-xtce:
@@ -5436,7 +5499,7 @@ the schema: the last dimension changes fastest.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="types-and-encodings-2">
+<div class="section" id="types-and-encodings-3">
 <h3>Types and encodings</h3>
 <ol class="arabic simple" start="6">
 <li><p id="reading-contradictory-6"><strong>Float formats and sizes</strong> (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>). tcs-xtce:
@@ -6730,6 +6793,41 @@ SpaceSystem is rejected, as XTCE may give them one set of names
 <td><tt class="docutils literal">separate</tt></td>
 <td>Their names are kept apart; a step or reference with the name
 means the meta-command.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">initial-binary-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">initialValue</tt> of binary data whose size another value gives
+is rejected, as XTCE says only that extra bits are truncated from
+the most significant end (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">current</tt></td>
+<td>It is fitted to the size that value has when the initial values
+are set, its own <tt class="docutils literal">initialValue</tt>, keeping its last bytes; or kept
+whole where encoding computes the size from its length (see
+<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">initial-array-count</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">initialValue</tt> of an array whose count another value gives is
+rejected, as XTCE doesn't say what count it has
+(<a class="reference external" href="xtce-issues.html#undefined-62">undefined 62</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">current</tt></td>
+<td>It is cut, or filled out with its element type's <tt class="docutils literal">initialValue</tt>,
+to the count that value has when the initial values are set; or
+kept whole where encoding computes the count from its length (see
+<a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">initial-binary-short</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A binary <tt class="docutils literal">initialValue</tt> shorter than its size is rejected, as
+XTCE doesn't say what fills it out (<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">pad</tt></td>
+<td>It is padded with zeros at the front, as tcs-xtce did before.</td>
 </tr>
 </tbody>
 </table>

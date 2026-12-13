@@ -8,7 +8,7 @@ use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess};
 
 use super::criteria::{scalar_initial, string_initial, ValueRules};
 use super::xtype::InitialValue;
-use crate::model::{invalid, unsupported, Count, Encoding, Lit, Result, VType};
+use crate::model::{invalid, Count, Encoding, Lit, Result, VType};
 use crate::pyfmt::repr;
 
 /// A JSON value, as RFC 8259 defines one, with an object's members kept
@@ -171,9 +171,10 @@ pub fn parse(text: &str) -> std::result::Result<Json, String> {
 ///
 /// # Errors
 ///
-/// Invalid, if it isn't JSON, or isn't a value of the type; Unsupported,
-/// if it is of an array whose size varies; and as `--resolve-open
-/// json-dimensions` says for an array of more than one dimension.
+/// Invalid, if it isn't JSON, or isn't a value of the type; and as
+/// `--resolve-open initial-array-count` says for an array whose count
+/// another value gives, and `--resolve-open json-dimensions` for an array
+/// of more than one dimension.
 pub fn compound_initial(
     vt: &VType,
     text: &str,
@@ -277,6 +278,10 @@ fn value(
 
 /// Turns a JSON array into a value of an array type: one element for
 /// each the type has, the last index fastest, as XTCE lays arrays out.
+/// Where another value gives the size of a dimension, under
+/// `--resolve-open initial-array-count:current`, that dimension takes as
+/// many as the JSON gives, the same in each of its arrays, for
+/// [`super::fit`] to fit where that value is known.
 ///
 /// # Arguments
 ///
@@ -296,16 +301,31 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
     let Encoding::Array(a) = &vt.enc else {
         unreachable!("an array type's encoding is an array's")
     };
-    let Count::Int(count) = a.count else {
-        return unsupported(format!(
-            "{here}: an initialValue of an array whose size varies, which \
-             another value gives"
-        ));
-    };
-    let shape: Vec<i64> = if a.shape.len() > 1 {
-        a.shape.clone()
-    } else {
-        vec![count]
+    let shape: Vec<Option<i64>> = match &a.count {
+        Count::Int(_) if a.shape.len() > 1 => {
+            a.shape.iter().map(|n| Some(*n)).collect()
+        }
+        Count::Int(count) => vec![Some(*count)],
+        Count::Dyn(d) => {
+            if vx.resolve.is(super::fit::ARRAY_ISSUE, "reject") {
+                return crate::resolve::rejected(
+                    super::fit::ARRAY_ISSUE,
+                    here,
+                    &format!(
+                        "an initialValue of array type {}, whose count {} \
+                         gives, where XTCE doesn't say what count to fit it \
+                         to (undefined 62)",
+                        vt.key,
+                        repr(&d.name)
+                    ),
+                );
+            }
+            if a.sizes.len() > 1 {
+                a.sizes.clone()
+            } else {
+                vec![None]
+            }
+        }
     };
     if shape.len() > 1 && vx.resolve.is("json-dimensions", "reject") {
         return crate::resolve::rejected(
@@ -320,10 +340,30 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
             ),
         );
     }
-    let mut out = Vec::with_capacity(count.max(0) as usize);
+    let mut out = Vec::new();
     let mut at = Vec::with_capacity(shape.len());
-    elements(a.elem.as_ref(), v, &shape, here, vx, &mut at, &mut out)?;
+    let mut seen = None;
+    let mut cx = Dims {
+        elem: a.elem.as_ref(),
+        here,
+        vx,
+        seen: &mut seen,
+    };
+    elements(&mut cx, v, &shape, &mut at, &mut out)?;
     Ok(Lit::Array(out))
+}
+
+/// What reading the elements of an array's dimensions keeps.
+struct Dims<'a, 'v> {
+    /// The elements' type.
+    elem: &'a VType,
+    /// Names the value, for error messages.
+    here: &'a str,
+    /// The leap seconds and resolutions a value is read with.
+    vx: ValueRules<'v>,
+    /// The size of the dimension another value gives, once one of its
+    /// arrays has given it.
+    seen: &'a mut Option<usize>,
 }
 
 /// Reads the elements of one dimension of a JSON array, and those of the
@@ -331,11 +371,10 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
 ///
 /// # Arguments
 ///
-/// * `elem`  - The elements' type.
+/// * `cx`    - The elements' type, and what reading keeps.
 /// * `v`     - The JSON array of this dimension.
-/// * `shape` - The size of this dimension and of each inside it.
-/// * `here`  - Names the value, for error messages.
-/// * `vx`    - The leap seconds and resolutions a value is read with.
+/// * `shape` - The size of this dimension and of each inside it, `None`
+///             for the one another value gives.
 /// * `at`    - The indices of the dimensions outside this one, from 0.
 /// * `out`   - Receives the elements.
 ///
@@ -344,14 +383,13 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
 /// Invalid, if a dimension has another number of elements, or an element
 /// isn't a value of the type.
 fn elements(
-    elem: &VType,
+    cx: &mut Dims<'_, '_>,
     v: &Json,
-    shape: &[i64],
-    here: &str,
-    vx: ValueRules<'_>,
+    shape: &[Option<i64>],
     at: &mut Vec<usize>,
     out: &mut Vec<Lit>,
 ) -> Result<()> {
+    let here = cx.here;
     let place = |at: &[usize]| -> String {
         let idx: String = at.iter().map(|i| format!("[{i}]")).collect();
         if idx.is_empty() {
@@ -361,33 +399,44 @@ fn elements(
         }
     };
     let Json::List(items) = v else {
+        let n = match shape[0] {
+            Some(n) => format!("{n} elements"),
+            None => "elements".into(),
+        };
         return invalid(format!(
-            "{}: found {} where an array of {} elements, one dimension of \
-             the array, belongs",
+            "{}: found {} where an array of {n}, one dimension of the \
+             array, belongs",
             place(at),
             v.kind(),
-            shape[0]
         ));
     };
-    if items.len() as i64 != shape[0] {
-        return invalid(format!(
-            "{}: an array of {} element{} where the array's dimension has \
-             {}: give one value for each element",
-            place(at),
-            items.len(),
-            if items.len() == 1 { "" } else { "s" },
-            shape[0]
-        ));
+    let want = match shape[0] {
+        Some(n) => Some(n),
+        // The dimension another value gives: as many as its first array.
+        None => cx.seen.map(|n| n as i64),
+    };
+    match want {
+        Some(n) if items.len() as i64 != n => {
+            return invalid(format!(
+                "{}: an array of {} element{} where the array's dimension \
+                 has {n}: give one value for each element",
+                place(at),
+                items.len(),
+                if items.len() == 1 { "" } else { "s" },
+            ));
+        }
+        None => *cx.seen = Some(items.len()),
+        _ => {}
     }
     for (i, item) in items.iter().enumerate() {
         at.push(i);
         if shape.len() > 1 {
-            elements(elem, item, &shape[1..], here, vx, at, out)?;
+            elements(cx, item, &shape[1..], at, out)?;
         } else {
             // An array's initialValue makes its element type's ignored,
             // as the schema says, so a member of an aggregate element the
             // JSON doesn't give starts with the member's own.
-            out.push(value(elem, item, None, &place(at), vx)?);
+            out.push(value(cx.elem, item, None, &place(at), cx.vx)?);
         }
         at.pop();
     }

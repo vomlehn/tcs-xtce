@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 53] = [
+pub const ISSUES: [Issue; 56] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -194,6 +194,18 @@ pub const ISSUES: [Issue; 53] = [
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
     issue("block-names", &["reject", "separate"], &[]),
+    // A binary initialValue whose size another value gives (incomplete
+    // 1): refused, or fitted to the size that value has when the initial
+    // values are set, or kept whole where encoding computes the size.
+    issue("initial-binary-size", &["reject", "current"], &[]),
+    // An array initialValue whose count another value gives (undefined
+    // 62): refused, or cut or filled out to the count that value has when
+    // the initial values are set, or kept whole where encoding computes
+    // the count.
+    issue("initial-array-count", &["reject", "current"], &[]),
+    // A binary initialValue shorter than its size (incomplete 2): refused,
+    // or padded with zeros at the front.
+    issue("initial-binary-short", &["reject", "pad"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
