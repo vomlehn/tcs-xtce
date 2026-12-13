@@ -267,3 +267,53 @@ fn a_segmented_little_endian_checksum_is_split_as_encoded() {
         &[0xF0, 0x20, 0x10, 0x33, 0x02]
     )));
 }
+
+/// Builds a packet P of X and a 72-bit little-endian checksum field S
+/// holding P's sum8.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn wide_le_sum() -> String {
+    xtce::mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+          <IntegerParameterType name="ST" signed="false">
+          <IntegerDataEncoding sizeInBits="72"
+            byteOrder="leastSignificantByteFirst"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U16"/>
+          <Parameter name="S" parameterTypeRef="ST"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="S"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="S"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn a_wide_little_endian_checksum_field_is_read_back_after_packing() {
+    // Packing reads S back once its check is written. Before, a field of
+    // more than 64 bits was read back as one of at most 64: a
+    // little-endian one overflowed, a panic in a debug build and 0 in a
+    // release build, and the value replaced S's storage, made at setup as
+    // a wide integer's.
+    let m = run_time(&wide_le_sum(), &[]);
+    // X is 0x5A01; S, the sum of its bytes, 0x5B, least significant
+    // byte first.
+    let p = [0x5A, 0x01, 0x5B, 0, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(
+        &m,
+        &[0x5A, 0x01, 0x5C, 0, 0, 0, 0, 0, 0, 0, 0]
+    )));
+}
