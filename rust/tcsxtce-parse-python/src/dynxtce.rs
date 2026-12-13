@@ -654,6 +654,53 @@ fn call_with<'py>(
     }
 }
 
+/// Calls a Python function supplied for an algorithm, as [`call_with`]
+/// does, for what it returns unless it returns None.
+///
+/// # Arguments
+///
+/// * `g`    - The function.
+/// * `x`    - The algorithm's inputs, or `None` for one without.
+/// * `args` - What it is given first.
+///
+/// # Returns
+///
+/// What it returns, or `None` if it returned None.
+///
+/// # Errors
+///
+/// What it raises, a failure making the inputs, or what it returns not
+/// being a `T`.
+fn call_opt<'py, T: for<'a> FromPyObject<'a, 'py>>(
+    g: &Bound<'py, PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    args: impl pyo3::call::PyCallArgs<'py>,
+) -> PyResult<Option<T>> {
+    let r = call_with(g, x, args)?;
+    if r.is_none() {
+        return Ok(None);
+    }
+    r.extract::<T>().map(Some).map_err(Into::into)
+}
+
+/// Puts the bytes a Python transform made where the runtime wants them,
+/// when they fit; the runtime refuses more than fit.
+///
+/// # Arguments
+///
+/// * `made` - The bytes.
+/// * `out`  - Where they go.
+///
+/// # Returns
+///
+/// How many it made.
+fn put_made(made: &[u8], out: &mut [u8]) -> usize {
+    if made.len() <= out.len() {
+        out[..made.len()].copy_from_slice(made);
+    }
+    made.len()
+}
+
 /// Calls a Python custom checksum.
 ///
 /// # Arguments
@@ -700,17 +747,10 @@ fn binary_from(
     out: &mut [u8],
 ) -> Option<(usize, usize)> {
     let got = attach(f, |g| {
-        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
-        if r.is_none() {
-            return Ok(None);
-        }
-        r.extract::<(usize, Vec<u8>)>().map(Some)
+        call_opt::<(usize, Vec<u8>)>(g, x, (PyBytes::new(g.py(), b),))
     });
     let (took, made) = got.flatten()?;
-    if made.len() <= out.len() {
-        out[..made.len()].copy_from_slice(&made);
-    }
-    Some((took, made.len()))
+    Some((took, put_made(&made, out)))
 }
 
 /// Calls a Python ToBinaryTransformAlgorithm of binary data.
@@ -731,18 +771,9 @@ fn binary_to(
     b: &[u8],
     out: &mut [u8],
 ) -> Option<usize> {
-    let got = attach(f, |g| {
-        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
-        if r.is_none() {
-            return Ok(None);
-        }
-        r.extract::<Vec<u8>>().map(Some)
-    });
-    let made = got.flatten()?;
-    if made.len() <= out.len() {
-        out[..made.len()].copy_from_slice(&made);
-    }
-    Some(made.len())
+    let got =
+        attach(f, |g| call_opt::<Vec<u8>>(g, x, (PyBytes::new(g.py(), b),)));
+    Some(put_made(&got.flatten()?, out))
 }
 
 /// Calls a Python function that decodes a time of a custom encoding.
@@ -762,11 +793,7 @@ fn time_from(
     b: &[u8],
 ) -> Option<(usize, f64)> {
     attach(f, |g| {
-        let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
-        if r.is_none() {
-            return Ok(None);
-        }
-        r.extract::<(usize, f64)>().map(Some)
+        call_opt::<(usize, f64)>(g, x, (PyBytes::new(g.py(), b),))
     })
     .flatten()
 }
@@ -789,18 +816,8 @@ fn time_to(
     s: f64,
     out: &mut [u8],
 ) -> Option<usize> {
-    let got = attach(f, |g| {
-        let r = call_with(g, x, (s,))?;
-        if r.is_none() {
-            return Ok(None);
-        }
-        r.extract::<Vec<u8>>().map(Some)
-    });
-    let made = got.flatten()?;
-    if made.len() <= out.len() {
-        out[..made.len()].copy_from_slice(&made);
-    }
-    Some(made.len())
+    let got = attach(f, |g| call_opt::<Vec<u8>>(g, x, (s,)));
+    Some(put_made(&got.flatten()?, out))
 }
 
 /// Calls a Python CustomStream's DecodingAlgorithm.

@@ -1040,6 +1040,43 @@ static void included_base_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
+/** XORs every byte with a key, what each XOR transform of the tests
+ * does.
+ *
+ * @param k    The key.
+ * @param in   The bytes.
+ * @param n    How many.
+ * @param out  Where the bytes it makes go.
+ * @param cap  The most bytes `out` holds.
+ * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t xor_bytes(uint8_t k, const uint8_t* in, size_t n, uint8_t* out,
+	size_t cap) {
+	if (n > cap)
+		return XTCE_PK_NO_TRANSFORM;
+	for (size_t i = 0; i < n; i++)
+		out[i] = in[i] ^ k;
+	return n;
+}
+
+/** XORs every byte with a key as xor_bytes() does, taking them all, what
+ * each XOR decoding transform of the tests does.
+ *
+ * @param k         The key.
+ * @param in        The bytes on the wire.
+ * @param n         How many.
+ * @param consumed  Set to how many bytes it took, when it makes some.
+ * @param out       Where the bytes it makes go.
+ * @param cap       The most bytes `out` holds.
+ * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
+static size_t xor_from(uint8_t k, const uint8_t* in, size_t n,
+	size_t* consumed, uint8_t* out, size_t cap) {
+	size_t made = xor_bytes(k, in, n, out, cap);
+
+	if (made != XTCE_PK_NO_TRANSFORM)
+		*consumed = n;
+	return made;
+}
+
 /** XORs every byte with 0x5A, as Unflip does.
  *
  * @param in        The bytes on the wire.
@@ -1050,12 +1087,7 @@ static void included_base_check(void) {
  * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t unflip(const uint8_t* in, size_t n, size_t* consumed,
 		     uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t i = 0; i < n; i++)
-		out[i] = in[i] ^ 0x5A;
-	*consumed = n;
-	return n;
+	return xor_from(0x5A, in, n, consumed, out, cap);
 }
 
 /** XORs every byte with 0x5A, as Flip does.
@@ -1066,11 +1098,7 @@ static size_t unflip(const uint8_t* in, size_t n, size_t* consumed,
  * @param cap  The most bytes `out` holds.
  * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t flip(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t i = 0; i < n; i++)
-		out[i] = in[i] ^ 0x5A;
-	return n;
+	return xor_bytes(0x5A, in, n, out, cap);
 }
 
 /** Checks that FlipBase's transform takes FlipA alone when FlipKid is
@@ -1266,12 +1294,7 @@ static void checksum_alarm(void) {
  * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t unkey(const asg_unkey_inputs* i, const uint8_t* in, size_t n,
 	size_t* consumed, uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t k = 0; k < n; k++)
-		out[k] = in[k] ^ i->key;
-	*consumed = n;
-	return n;
+	return xor_from(i->key, in, n, consumed, out, cap);
 }
 
 /** XORs every byte with the key, its input, as Key does.
@@ -1284,11 +1307,7 @@ static size_t unkey(const asg_unkey_inputs* i, const uint8_t* in, size_t n,
  * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t key(const asg_key_inputs* i, const uint8_t* in, size_t n,
 	uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t k = 0; k < n; k++)
-		out[k] = in[k] ^ i->key;
-	return n;
+	return xor_bytes(i->key, in, n, out, cap);
 }
 
 /** Reads a Constant's text as a whole number, for the tests' hooks.
@@ -1408,12 +1427,7 @@ static void given_inputs(void) {
  * @return          How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t unseal(const asg_unseal_inputs* i, const uint8_t* in,
 	size_t n, size_t* consumed, uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t k = 0; k < n; k++)
-		out[k] = in[k] ^ i->seal_key;
-	*consumed = n;
-	return n;
+	return xor_from(i->seal_key, in, n, consumed, out, cap);
 }
 
 /** XORs every byte with SealKey, its input, as Seal does.
@@ -1426,11 +1440,7 @@ static size_t unseal(const asg_unseal_inputs* i, const uint8_t* in,
  * @return     How many bytes it made, or XTCE_PK_NO_TRANSFORM. */
 static size_t seal(const asg_seal_inputs* i, const uint8_t* in, size_t n,
 	uint8_t* out, size_t cap) {
-	if (n > cap)
-		return XTCE_PK_NO_TRANSFORM;
-	for (size_t k = 0; k < n; k++)
-		out[k] = in[k] ^ i->seal_key;
-	return n;
+	return xor_bytes(i->seal_key, in, n, out, cap);
 }
 
 /** Checks that SetSealed's argument transform is given SealKey: SealData

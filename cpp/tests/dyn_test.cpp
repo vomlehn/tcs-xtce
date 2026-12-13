@@ -221,6 +221,32 @@ bool total(const xtce_dyn_inputs* in, double* out) {
 	return !std::isnan(sum);
 }
 
+/** XORs each byte with a key, giving the codec what it decodes: what
+ * each XOR stream decoder of the demo does.
+ *
+ * @param k  The key.
+ * @param b  The bytes.
+ * @param n  How many. */
+void xor_emit(std::uint8_t k, const std::uint8_t* b, std::size_t n) {
+	std::vector<std::uint8_t> out(b, b + n);
+	for (auto& x : out) x ^= k;
+	xtce_dyn_emit(out.data(), out.size());
+}
+
+/** XORs every byte with a key, as much as fits: what each XOR transform
+ * of the assigned demo does.
+ *
+ * @param k    The key.
+ * @param b    The bytes.
+ * @param n    How many.
+ * @param o    Where the bytes it makes go.
+ * @param cap  The room there. */
+void xor_into(std::uint8_t k, const std::uint8_t* b, std::size_t n,
+	std::uint8_t* o, std::size_t cap) {
+	for (std::size_t i = 0; i < n && i < cap; i++)
+		o[i] = std::uint8_t(b[i] ^ k);
+}
+
 /** Supplies the demo mission's custom algorithms, as lambdas.
  *
  * @param m      The mission.
@@ -428,9 +454,7 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	expect(m.set_stream_decode(
 		      "Descramble",
 		      [](void*, const std::uint8_t* b, std::size_t n) {
-			      std::vector<std::uint8_t> out(b, b + n);
-			      for (auto& x : out) x ^= 0x55;
-			      xtce_dyn_emit(out.data(), out.size());
+			      xor_emit(0x55, b, n);
 		      },
 		      nullptr, nullptr),
 	      "Descramble", &m);
@@ -444,10 +468,7 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      "Unveil",
 		      [](void*, const xtce_dyn_inputs* in,
 			 const std::uint8_t* b, std::size_t n) {
-			      std::vector<std::uint8_t> out(b, b + n);
-			      auto mask = std::uint8_t(number(in, 0));
-			      for (auto& x : out) x ^= mask;
-			      xtce_dyn_emit(out.data(), out.size());
+			      xor_emit(std::uint8_t(number(in, 0)), b, n);
 		      },
 		      nullptr, nullptr),
 	      "Unveil", &m);
@@ -511,16 +532,14 @@ void run_given(const std::string& dir) {
 			std::uint8_t* o, std::size_t cap, std::size_t* took,
 			std::size_t* made) {
 		*took = *made = n;
-		for (std::size_t i = 0; i < n && i < cap; i++)
-			o[i] = std::uint8_t(b[i] ^ std::uint8_t(number(in, 0)));
+		xor_into(std::uint8_t(number(in, 0)), b, n, o, cap);
 		return true;
 	};
 	auto key = [](void*, const xtce_dyn_inputs* in,
 		      const std::uint8_t* b, std::size_t n, std::uint8_t* o,
 		      std::size_t cap, std::size_t* made) {
 		*made = n;
-		for (std::size_t i = 0; i < n && i < cap; i++)
-			o[i] = std::uint8_t(b[i] ^ std::uint8_t(number(in, 0)));
+		xor_into(std::uint8_t(number(in, 0)), b, n, o, cap);
 		return true;
 	};
 	expect(m->set_binary_from("Unkey", unkey), "Unkey", &*m);

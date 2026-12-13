@@ -24,21 +24,22 @@ use super::codec_plan::{
     WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, bytes_inputs, check_fields,
-    check_unused, checks_hooks, checksum_mask, copy_struct, doc_header, empty,
-    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
-    hex_items, hook_doc, ident, inputs, inputs_type, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invertible, items_hooks, late_requires,
-    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, member_sources, monitor_summary, notes, num_lit, num_str,
-    ordering, outward, patched_at, pattern_name, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, region, resolved, rounding,
-    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
-    size_args, str_cap, stream_doc, stream_fn, stream_inputs,
-    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN, MONITOR_PARAMS,
+    alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
+    bytes_inputs, check_fields, check_unused, checks_hooks, checksum_mask,
+    copy_struct, doc_header, empty, eng_bounds, field_range, fixed_array, flt,
+    has_inputs, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
+    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
+    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
+    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
+    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
+    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -2542,16 +2543,15 @@ impl<'m> Cx<'m> {
         params: &str,
         args: &str,
     ) -> (String, bool) {
-        let Some(hk) = h.map(|h| h.get(self.recs)).filter(|h| bytes_inputs(h))
-        else {
+        let Some(b) = bound_call(h, inputs, self.recs) else {
             return (transform_hook(h, self.recs), false);
         };
         (
             format!(
                 "hooks::{}.get().map(|g| {{ let i = {}; move |{params}| \
                  g(&i, {args}) }})",
-                hk.ident.to_uppercase(),
-                self.hook_inputs(hk, inputs, place)
+                b.hook.ident.to_uppercase(),
+                self.hook_inputs(b.hook, b.inputs, place)
             ),
             true,
         )
@@ -2574,21 +2574,15 @@ impl<'m> Cx<'m> {
         c: &Check,
         place: Place<'_>,
     ) -> Option<(String, String)> {
-        let Spec::Custom(h) = &c.spec else {
-            return None;
-        };
-        let hk = h.get(self.recs);
-        if !bytes_inputs(hk) {
-            return None;
-        }
+        let b = bound_check(c, self.recs)?;
         Some((
             format!(
                 "let g = *hooks::{}.get().ok_or(PacketError::NoAlgorithm \
                  {{ name: {} }})?;",
-                hk.ident.to_uppercase(),
-                rstr(&hk.ident)
+                b.hook.ident.to_uppercase(),
+                rstr(&b.hook.ident)
             ),
-            self.hook_inputs(hk, &c.inputs, place),
+            self.hook_inputs(b.hook, b.inputs, place),
         ))
     }
 
@@ -3300,17 +3294,13 @@ impl<'m> RustEmitter<'m> {
                 .expect("a function of the stream's own")
         };
         // The inverter is the stream's to call when it is given Constants.
-        let inv_in = !st.inverter.is_empty() && !st.inverter_inputs.is_empty();
+        let inv_in = inverter_inputs(st);
         for k in ["decode", "invert"] {
             let (ins, _) = stream_inputs(k, st);
             if ins.is_empty() {
                 continue;
             }
-            let (alg, what) = if k == "decode" {
-                (&st.decoder, "DecodingAlgorithm")
-            } else {
-                (&st.inverter, "InvertAlgorithm")
-            };
+            let (alg, what) = stream_algorithm(k, st);
             self.blank();
             self.line(
                 &format!(

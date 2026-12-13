@@ -34,19 +34,20 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    binary_cap, bytes_inputs, chars_outside, check_fields, check_unused,
-    checks_hooks, checksum_mask, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
-    inputs, int_bytes, int_enc, int_encoding, int_role, int_width, invertible,
-    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
-    patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, resolved, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
-    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
+    check_fields, check_unused, checks_hooks, checksum_mask, doc_header, empty,
+    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
+    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
+    int_role, int_width, inverter_inputs, invertible, items_hooks,
+    late_requires, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, patched_at,
+    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
+    site_level_summary, site_state, size_args, size_span, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
+    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -214,6 +215,33 @@ fn hook_type(p: &str, h: &Hook) -> String {
         k => panic!("unknown kind of hook {k}"),
     }
     .into()
+}
+
+/// The parameters of a function given a custom algorithm's inputs field
+/// by field, one entry in each list for each, in order.
+#[derive(Debug, Clone, Default)]
+struct InputParams {
+    /// Each parameter's C declaration, such as `int32_t count`.
+    params: Vec<String>,
+    /// Each statement setting the parameter's field of `in`.
+    sets: Vec<String>,
+    /// Each parameter's name and what it means, for the function's
+    /// header.
+    docs: Vec<(String, String)>,
+}
+
+/// What a call of the runtime is given for one use of a checksum's or a
+/// transform's algorithm that has inputs.
+#[derive(Debug, Clone)]
+struct Bound {
+    /// The statement declaring this use's inputs, as `in<id>`.
+    decl: String,
+    /// The header's function that calls the application's with the
+    /// inputs, or NULL when that isn't set.
+    func: String,
+    /// The inputs' address, which the runtime's `_ctx` functions pass
+    /// the function.
+    addr: String,
 }
 
 /// Gives what a stream's function is given before the runtime's
@@ -861,11 +889,10 @@ impl<'m> Cx<'m> {
     ///
     /// # Arguments
     ///
-    /// * `h`      - The hook, or `None` for a way the document doesn't
-    ///              give.
-    /// * `inputs` - This use's inputs, in the hook's order.
-    /// * `place`  - Gives the Acc of a Local.
-    /// * `id`     - Tells this use's `in<id>` from others in scope.
+    /// * `b`     - The use, as [`bound_call`] or [`bound_check`] plans
+    ///             it, or `None` for one without inputs.
+    /// * `place` - Gives the Acc of a Local.
+    /// * `id`    - Tells this use's `in<id>` from others in scope.
     ///
     /// # Returns
     ///
@@ -873,30 +900,29 @@ impl<'m> Cx<'m> {
     /// algorithm without inputs, which the runtime calls as it is.
     fn bound_hook(
         &self,
-        h: Option<&Shared<Hook>>,
-        inputs: &[Input],
+        b: Option<BoundCall<'_>>,
         place: Place<'_>,
         id: &str,
-    ) -> Option<(String, String, String)> {
-        let h = h?;
-        let hk = h.get(self.recs);
-        if !bytes_inputs(hk) {
-            return None;
-        }
+    ) -> Option<Bound> {
+        let b = b?;
         let mut args = Vec::new();
-        for (hi, i) in hk.inputs.iter().zip(inputs) {
+        for (hi, i) in b.hook.inputs.iter().zip(b.inputs) {
             args.extend(self.input_args(hi, i, place));
         }
-        let p = self.p;
-        Some((
-            format!(
+        let (p, hk) = (self.p, b.hook);
+        Some(Bound {
+            decl: format!(
                 "{p}{0}_inputs in{id} = {p}inputs_{0}({1});",
                 hk.ident,
                 args.join(", ")
             ),
-            format!("({} ? {p}ctx_{} : NULL)", self.hook(h), hk.ident),
-            format!("&in{id}"),
-        ))
+            func: format!(
+                "({} ? {p}ctx_{} : NULL)",
+                self.hook(b.shared),
+                hk.ident
+            ),
+            addr: format!("&in{id}"),
+        })
     }
 
     /// Names the C type that holds a value.
@@ -1298,6 +1324,35 @@ impl<'m> Cx<'m> {
             );
         }
         format!("{x} {op} {y}")
+    }
+
+    /// Lists the parameters of a function given a custom algorithm's
+    /// inputs field by field, as [`Cx::input_fields`] gives each input's.
+    ///
+    /// # Arguments
+    ///
+    /// * `hk` - The algorithm's hook.
+    ///
+    /// # Returns
+    ///
+    /// The parameters, in the order of the inputs' fields.
+    fn input_params(&self, hk: &Hook) -> InputParams {
+        let mut ps = InputParams::default();
+        for hi in &hk.inputs {
+            for (ty, name) in self.input_fields(hi) {
+                ps.params.push(format!("{ty} {name}"));
+                ps.sets.push(format!("in.{name} = {name};"));
+                let d = if name == format!("has_{}", hi.ident) {
+                    format!("Whether {} is there.", hi.name)
+                } else if name == format!("{}_len", hi.ident) {
+                    format!("How many of {} there are.", hi.name)
+                } else {
+                    format!("{}, as the inputs hold it.", hi.name)
+                };
+                ps.docs.push((name, d));
+            }
+        }
+        ps
     }
 
     /// Lists the fields of a custom algorithm's inputs that one input
@@ -2852,19 +2907,11 @@ impl<'m> CEmitter<'m> {
                 let has = tf(!e.rest);
                 let kept = self.keep_wire_start("r", depth);
                 let bound = cx.bound_hook(
-                    e.decode.as_ref(),
-                    &e.decode_inputs,
+                    bound_call(e.decode.as_ref(), &e.decode_inputs, cx.recs),
                     r.place,
                     "",
                 );
-                let (ctx, d) = match &bound {
-                    Some((decl, g, a)) => {
-                        self.line("{", depth);
-                        self.line(decl, depth + 1);
-                        (format!("_ctx(r, {g}, {a}"), depth + 1)
-                    }
-                    None => (format!("(r, {h}"), depth),
-                };
+                let (ctx, d) = self.open_bound(bound, "r", &h, depth, true);
                 let text = if e.time {
                     format!(
                         "XTCE_PK_TRY(xtce_pk_read_time_from{ctx}, {has}, \
@@ -2878,9 +2925,7 @@ impl<'m> CEmitter<'m> {
                     )
                 };
                 self.line(&text, d);
-                if bound.is_some() {
-                    self.line("}", depth);
-                }
+                self.close_bound(d, depth);
                 if e.time && (e.scale, e.offset) != (1.0, 0.0) {
                     let t = scaled_time(e, dst);
                     self.line(&format!("{dst} = {t};"), depth);
@@ -3956,19 +4001,11 @@ impl<'m> CEmitter<'m> {
                 let has = tf(!e.rest);
                 let kept = self.keep_wire_start("w", depth);
                 let bound = cx.bound_hook(
-                    e.encode.as_ref(),
-                    &e.encode_inputs,
+                    bound_call(e.encode.as_ref(), &e.encode_inputs, cx.recs),
                     r.place,
                     "",
                 );
-                let (ctx, d) = match &bound {
-                    Some((decl, g, a)) => {
-                        self.line("{", depth);
-                        self.line(decl, depth + 1);
-                        (format!("_ctx(w, {g}, {a}"), depth + 1)
-                    }
-                    None => (format!("(w, {h}"), depth),
-                };
+                let (ctx, d) = self.open_bound(bound, "w", &h, depth, true);
                 if e.time {
                     let x = unscaled_time(e, x);
                     self.line(
@@ -3991,9 +4028,7 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                 }
-                if bound.is_some() {
-                    self.line("}", depth);
-                }
+                self.close_bound(d, depth);
                 self.keep_wire_end(kept, "w", "buf", depth);
                 if e.dyn_.is_some() {
                     self.line("}", outer);
@@ -5846,17 +5881,65 @@ impl<'m> CEmitter<'m> {
         call: impl FnOnce(&str, &str) -> String,
         d: usize,
     ) -> bool {
-        let Spec::Custom(h) = &c.spec else {
+        let cx = self.cx;
+        let Some(b) = cx.bound_hook(bound_check(c, cx.recs), place, "") else {
             return false;
         };
-        let Some((decl, g, a)) =
-            self.cx.bound_hook(Some(h), &c.inputs, place, "")
-        else {
-            return false;
-        };
-        self.line(&decl, d);
-        self.line(&call(&g, &a), d);
+        self.line(&b.decl, d);
+        self.line(&call(&b.func, &b.addr), d);
         true
+    }
+
+    /// Starts a transform's call of the runtime: for an algorithm with
+    /// inputs, writes the declaration of this use's inputs, in a block of
+    /// its own when asked, and names the runtime's `_ctx` function.
+    ///
+    /// # Arguments
+    ///
+    /// * `bound` - The use's inputs, as [`Cx::bound_hook`] gives them, or
+    ///             `None` for an algorithm without inputs.
+    /// * `first` - The call's arguments before the hook, such as `r`.
+    /// * `hook`  - The hook's variable, for an algorithm without inputs.
+    /// * `depth` - The indentation level of the call.
+    /// * `block` - Whether the inputs are declared in a block of their
+    ///             own, which [`CEmitter::close_bound`] ends.
+    ///
+    /// # Returns
+    ///
+    /// The call's suffix and its arguments up to the hook's, unclosed,
+    /// such as `_ctx(r, f, &in` or `(r, hook`, and the indentation level
+    /// of the call.
+    fn open_bound(
+        &mut self,
+        bound: Option<Bound>,
+        first: &str,
+        hook: &str,
+        depth: usize,
+        block: bool,
+    ) -> (String, usize) {
+        let Some(b) = bound else {
+            return (format!("({first}, {hook}"), depth);
+        };
+        let d = if block {
+            self.line("{", depth);
+            depth + 1
+        } else {
+            depth
+        };
+        self.line(&b.decl, d);
+        (format!("_ctx({first}, {}, {}", b.func, b.addr), d)
+    }
+
+    /// Ends the block [`CEmitter::open_bound`] opened, if it opened one.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The indentation level it gave for the call.
+    /// * `depth` - The indentation level it was given.
+    fn close_bound(&mut self, d: usize, depth: usize) {
+        if d != depth {
+            self.line("}", depth);
+        }
     }
 
     /// Writes the statements failing with XTCE_PK_BAD_CHECKSUM unless a
@@ -7165,7 +7248,7 @@ impl<'m> CEmitter<'m> {
                 }
             })
             .collect();
-        let inv_in = !st.inverter.is_empty() && !st.inverter_inputs.is_empty();
+        let inv_in = inverter_inputs(st);
         for k in ["decode", "invert"] {
             self.stream_inputs(st, k);
         }
@@ -7533,11 +7616,7 @@ impl<'m> CEmitter<'m> {
         let p = self.cx.p;
         let n = stream_fn(kind, st);
         let t = format!("{p}{n}_inputs");
-        let (alg, what) = if kind == "decode" {
-            (&st.decoder, "DecodingAlgorithm")
-        } else {
-            (&st.inverter, "InvertAlgorithm")
-        };
+        let (alg, what) = stream_algorithm(kind, st);
         self.blank();
         self.comment(
             &format!(
@@ -7774,60 +7853,21 @@ impl<'m> CEmitter<'m> {
         let hk = h.get(cx.recs);
         let (p, id) = (cx.p, &hk.ident);
         let t = format!("{p}{id}_inputs");
-        let mut params = Vec::new();
-        let mut sets = Vec::new();
-        let mut docs: Vec<(String, String)> = Vec::new();
-        for hi in &hk.inputs {
-            for (ty, name) in cx.input_fields(hi) {
-                params.push(format!("{ty} {name}"));
-                sets.push(format!("in.{name} = {name};"));
-                let d = if name == format!("has_{}", hi.ident) {
-                    format!("Whether {} is there.", hi.name)
-                } else if name == format!("{}_len", hi.ident) {
-                    format!("How many of {} there are.", hi.name)
-                } else {
-                    format!("{}, as the inputs hold it.", hi.name)
-                };
-                docs.push((name, d));
-            }
-        }
-        let w = docs.iter().map(|d| d.0.len()).max().unwrap_or(0).max(6);
+        let ps = cx.input_params(hk);
         self.blank();
-        self.line(
+        self.input_doc(
             &format!("/** Makes {}'s inputs of their parts.", hk.name),
-            0,
+            &ps.docs,
+            "The inputs.",
         );
-        self.line(" *", 0);
-        for (name, d) in &docs {
-            let lead = format!(" * @param {name:<w$}  ");
-            let pad = " ".repeat(lead.len() - 2);
-            for (k, t) in
-                tcs_xtce_format::textwrap::wrap(d, 77 - lead.len(), "", "")
-                    .iter()
-                    .enumerate()
-            {
-                if k == 0 {
-                    self.line(&format!("{lead}{t}"), 0);
-                } else {
-                    self.line(&format!(" *{pad}{t}"), 0);
-                }
-            }
-        }
-        self.line(&format!(" * @return {:<w$} The inputs. */", ""), 0);
         self.line(
             &format!(
                 "static inline {t} {p}inputs_{id}({}) {{",
-                params.join(", ")
+                ps.params.join(", ")
             ),
             0,
         );
-        self.line(&format!("{t} in;"), 1);
-        self.line("memset(&in, 0, sizeof in);", 1);
-        for x in &sets {
-            self.line(x, 1);
-        }
-        self.line("return in;", 1);
-        self.line("}", 0);
+        self.input_body(&t, &ps.sets, "in");
         let (ret, sig) = bytes_sig(&hk.kind);
         let names: Vec<&str> = sig
             .split(", ")
@@ -7877,16 +7917,11 @@ impl<'m> CEmitter<'m> {
         let cx = self.cx;
         let hk = h.get(cx.recs);
         let t = format!("{}{}_inputs", cx.p, hk.ident);
-        let mut params = Vec::new();
-        let mut sets = Vec::new();
+        let mut ps = cx.input_params(hk);
         if hk.kind == "algorithm" {
-            params.push("double* out".to_string());
-        }
-        for hi in &hk.inputs {
-            for (ty, name) in cx.input_fields(hi) {
-                params.push(format!("{ty} {name}"));
-                sets.push(format!("in.{name} = {name};"));
-            }
+            ps.params.insert(0, "double* out".to_string());
+            ps.docs
+                .insert(0, ("out".into(), "Where its outputs go.".into()));
         }
         let ret = match hk.kind.as_str() {
             "criterion" | "algorithm" => "bool",
@@ -7897,39 +7932,50 @@ impl<'m> CEmitter<'m> {
         } else {
             format!("{}(&in)", cx.hook(h))
         };
-        let params = if params.is_empty() {
+        let params = if ps.params.is_empty() {
             "void".to_string()
         } else {
-            params.join(", ")
+            ps.params.join(", ")
         };
-        let mut docs: Vec<(String, String)> = Vec::new();
-        if hk.kind == "algorithm" {
-            docs.push(("out".into(), "Where its outputs go.".into()));
-        }
-        for hi in &hk.inputs {
-            for (_, name) in cx.input_fields(hi) {
-                let d = if name == format!("has_{}", hi.ident) {
-                    format!("Whether {} is there.", hi.name)
-                } else if name == format!("{}_len", hi.ident) {
-                    format!("How many of {} there are.", hi.name)
-                } else {
-                    format!("{}, as the inputs hold it.", hi.name)
-                };
-                docs.push((name, d));
-            }
-        }
-        let w = docs.iter().map(|d| d.0.len()).max().unwrap_or(0).max(6);
         self.blank();
-        self.line(
+        self.input_doc(
             &format!(
                 "/** Calls {}'s function, which must be set, with the \
                  inputs given.",
                 hk.name
             ),
+            &ps.docs,
+            "What the function returns.",
+        );
+        self.line(
+            &format!(
+                "static inline {ret} {}call_{}({params}) {{",
+                cx.p, hk.ident
+            ),
             0,
         );
+        self.input_body(&t, &ps.sets, &call);
+    }
+
+    /// Writes the Doxygen header of a function given a custom
+    /// algorithm's inputs field by field, as [`Cx::input_params`] lists
+    /// them.
+    ///
+    /// # Arguments
+    ///
+    /// * `first`   - Its first line, which opens the comment.
+    /// * `params`  - Each parameter's name and what it means.
+    /// * `returns` - What the function returns.
+    fn input_doc(
+        &mut self,
+        first: &str,
+        params: &[(String, String)],
+        returns: &str,
+    ) {
+        let w = params.iter().map(|d| d.0.len()).max().unwrap_or(0).max(6);
+        self.line(first, 0);
         self.line(" *", 0);
-        for (name, d) in &docs {
+        for (name, d) in params {
             let lead = format!(" * @param {name:<w$}  ");
             let pad = " ".repeat(lead.len() - 2);
             for (k, t) in
@@ -7944,23 +7990,25 @@ impl<'m> CEmitter<'m> {
                 }
             }
         }
-        self.line(
-            &format!(" * @return {:<w$} What the function returns. */", ""),
-            0,
-        );
-        self.line(
-            &format!(
-                "static inline {ret} {}call_{}({params}) {{",
-                cx.p, hk.ident
-            ),
-            0,
-        );
+        self.line(&format!(" * @return {:<w$} {returns} */", ""), 0);
+    }
+
+    /// Writes the body of a function given a custom algorithm's inputs
+    /// field by field: it fills in the inputs and returns a value made
+    /// with them.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The C type of the inputs.
+    /// * `sets` - The statements setting each field, from its parameter.
+    /// * `ret`  - What the function returns, which `in` names.
+    fn input_body(&mut self, t: &str, sets: &[String], ret: &str) {
         self.line(&format!("{t} in;"), 1);
         self.line("memset(&in, 0, sizeof in);", 1);
         for x in sets {
-            self.line(&x, 1);
+            self.line(x, 1);
         }
-        self.line(&format!("return {call};"), 1);
+        self.line(&format!("return {ret};"), 1);
         self.line("}", 0);
     }
 
@@ -8947,16 +8995,11 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         self.line(&format!("size_t k{s};"), depth);
         self.line(&format!("uint8_t t{s}[{}];", t.cap), depth);
         let id = s.to_string();
-        let bound = cx.with_read(|r| {
-            cx.bound_hook(t.decode.as_ref(), &t.decode_inputs, r.place, &id)
-        });
-        let ctx = match bound {
-            Some((decl, g, a)) => {
-                self.line(&decl, depth);
-                format!("_ctx(r, {g}, {a}")
-            }
-            None => format!("(r, {}", cx.transform_hook(t.decode.as_ref())),
-        };
+        let b = bound_call(t.decode.as_ref(), &t.decode_inputs, recs);
+        let bound = cx.with_read(|r| cx.bound_hook(b, r.place, &id));
+        let h = cx.transform_hook(t.decode.as_ref());
+        // The use's start number tells its inputs from others in scope.
+        let (ctx, _) = self.open_bound(bound, "r", &h, depth, false);
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_read_binary_from{ctx}, {}, \
@@ -9236,20 +9279,12 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         };
         let has = t.raw.is_some() || t.dyn_.is_some();
         let id = s.to_string();
-        let bound = self.with_write(|_, r| {
-            cx.bound_hook(t.encode.as_ref(), &t.encode_inputs, r.place, &id)
-        });
-        let (ctx, d) = match bound {
-            Some((decl, g, a)) => {
-                self.e.line("{", depth);
-                self.e.line(&decl, depth + 1);
-                (format!("_ctx(w, t{s}, {g}, {a}"), depth + 1)
-            }
-            None => (
-                format!("(w, t{s}, {}", cx.transform_hook(t.encode.as_ref())),
-                depth,
-            ),
-        };
+        let b = bound_call(t.encode.as_ref(), &t.encode_inputs, cx.recs);
+        let bound = self.with_write(|_, r| cx.bound_hook(b, r.place, &id));
+        let h = cx.transform_hook(t.encode.as_ref());
+        let (ctx, d) =
+            self.e
+                .open_bound(bound, &format!("w, t{s}"), &h, depth, true);
         self.e.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_write_transform{ctx}, {}, {raw}, {}, \
@@ -9259,9 +9294,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             ),
             d,
         );
-        if d != depth {
-            self.e.line("}", depth);
-        }
+        self.e.close_bound(d, depth);
     }
 
     fn open_write_copies(&mut self, at: &At<'_>, c: &WriteCopies<'m>) {

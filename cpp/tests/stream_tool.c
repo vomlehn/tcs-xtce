@@ -25,6 +25,26 @@ static demo_NestedStream nested;
 static demo_VeiledStream veiled;
 static demo_UnveiledStream unveiled;
 
+/** XORs each byte with a key, giving out each run of the bytes it
+ * makes: what each XOR stream decoder of the demo does.
+ *
+ * @param k        The key.
+ * @param data     The bytes.
+ * @param len      How many there are.
+ * @param out      Called with each run of the bytes it makes, in order.
+ * @param out_ctx  What `out` is given as its first argument. */
+static void xor_pieces(uint8_t k, const uint8_t* data, size_t len,
+	void (*out)(void*, const uint8_t*, size_t), void* out_ctx) {
+	uint8_t buf[64];
+	while (len) {
+		size_t n = len < sizeof buf ? len : sizeof buf, i;
+		for (i = 0; i < n; ++i) buf[i] = (uint8_t)(data[i] ^ k);
+		out(out_ctx, buf, n);
+		data += n;
+		len -= n;
+	}
+}
+
 /** The demo's Descramble: XORs each byte with 0x55.
  *
  * @param ctx      Unused.
@@ -35,19 +55,13 @@ static demo_UnveiledStream unveiled;
 static void descramble(void* ctx, const uint8_t* data, size_t len,
 		       void (*out)(void*, const uint8_t*, size_t),
 		       void* out_ctx) {
-	uint8_t buf[64];
 	(void)ctx;
-	while (len) {
-		size_t n = len < sizeof buf ? len : sizeof buf, i;
-		for (i = 0; i < n; ++i) buf[i] = (uint8_t)(data[i] ^ 0x55);
-		out(out_ctx, buf, n);
-		data += n;
-		len -= n;
-	}
+	xor_pieces(0x55, data, len, out, out_ctx);
 }
 
 /* The demo's Invert: the bit's complement, as AutoInvert does without it. */
 static uint8_t invert(uint8_t bit) { return (uint8_t)(bit ^ 1); }
+
 /** Reads a Constant's text as a whole number.
  *
  * @param text  The Constant's text, not terminated.
@@ -72,16 +86,9 @@ static unsigned constant(const char* text, size_t len) {
 static void unveil(const demo_veiled_decode_inputs* in, void* ctx,
 	const uint8_t* data, size_t len,
 	void (*out)(void*, const uint8_t*, size_t), void* out_ctx) {
-	uint8_t buf[64];
-	uint8_t mask = (uint8_t)constant(in->mask, in->mask_len);
 	(void)ctx;
-	while (len) {
-		size_t n = len < sizeof buf ? len : sizeof buf, i;
-		for (i = 0; i < n; ++i) buf[i] = (uint8_t)(data[i] ^ mask);
-		out(out_ctx, buf, n);
-		data += n;
-		len -= n;
-	}
+	xor_pieces((uint8_t)constant(in->mask, in->mask_len), data, len, out,
+		out_ctx);
 }
 
 /** The demo's Turn: the bit XOR the Constant ones it is given, 1.

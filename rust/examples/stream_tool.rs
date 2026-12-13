@@ -10,6 +10,25 @@
 #[path = "../tests/mission/demo.rs"]
 mod demo;
 
+/// XORs each byte with a key, giving out each run of the bytes it makes:
+/// what each XOR stream decoder of the demo does.
+///
+/// # Arguments
+///
+/// * `k`    - The key.
+/// * `data` - The bytes.
+/// * `out`  - Called with each run of the bytes it makes, up to 64 at a
+///            time.
+fn xor_pieces(k: u8, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+    let mut buf = [0u8; 64];
+    for chunk in data.chunks(buf.len()) {
+        for (b, &x) in buf.iter_mut().zip(chunk) {
+            *b = x ^ k;
+        }
+        out(&buf[..chunk.len()]);
+    }
+}
+
 /// Implements the demo's Descramble algorithm: each byte XOR 0x55.
 ///
 /// # Arguments
@@ -18,13 +37,7 @@ mod demo;
 /// * `out`  - Called with each run of descrambled bytes, up to 64 at a
 ///            time.
 fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
-    let mut buf = [0u8; 64];
-    for chunk in data.chunks(buf.len()) {
-        for (b, &x) in buf.iter_mut().zip(chunk) {
-            *b = x ^ 0x55;
-        }
-        out(&buf[..chunk.len()]);
-    }
+    xor_pieces(0x55, data, out);
 }
 
 /// The demo's Invert: the bit's complement, as AutoInvert does without it.
@@ -49,14 +62,7 @@ fn unveil(
     data: &[u8],
     out: &mut dyn FnMut(&[u8]),
 ) {
-    let mask: u8 = i.mask.parse().expect("mask is a byte");
-    let mut buf = [0u8; 64];
-    for chunk in data.chunks(buf.len()) {
-        for (b, &x) in buf.iter_mut().zip(chunk) {
-            *b = x ^ mask;
-        }
-        out(&buf[..chunk.len()]);
-    }
+    xor_pieces(i.mask.parse().expect("mask is a byte"), data, out);
 }
 
 /// The demo's Turn: the bit XOR the Constant ones it is given, 1.

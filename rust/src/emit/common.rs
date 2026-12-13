@@ -12,9 +12,9 @@ use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
-    Encoding, Expr, FloatEnc, Hook, HookInput, IntEnc, Item, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Stream, Term,
-    VType, Watched, XformEnc,
+    Encoding, Expr, FloatEnc, Hook, HookInput, Input, IntEnc, Item, Lit, Local,
+    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Spec, Stream,
+    Term, VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -1003,6 +1003,43 @@ pub fn stream_inputs_type(kind: &str, st: &Stream) -> String {
     format!("{}Inputs", camel(&stream_fn(kind, st)))
 }
 
+/// Names the algorithm behind a stream's function, for the generated
+/// documentation of its Constants.
+///
+/// # Arguments
+///
+/// * `kind` - `decode` or `invert`.
+/// * `st`   - The stream.
+///
+/// # Returns
+///
+/// The algorithm's name and the XTCE element giving it, such as
+/// `DecodingAlgorithm`.
+pub fn stream_algorithm<'s>(
+    kind: &str,
+    st: &'s Stream,
+) -> (&'s str, &'static str) {
+    if kind == "decode" {
+        (&st.decoder, "DecodingAlgorithm")
+    } else {
+        (&st.inverter, "InvertAlgorithm")
+    }
+}
+
+/// Says whether a stream's InvertAlgorithm is given Constants, which
+/// makes the inverter the stream's own to call, not its frame sync's.
+///
+/// # Arguments
+///
+/// * `st` - The stream.
+///
+/// # Returns
+///
+/// Whether it has an inverter with Constants.
+pub fn inverter_inputs(st: &Stream) -> bool {
+    !st.inverter.is_empty() && !st.inverter_inputs.is_empty()
+}
+
 /// Describes a stream, for its generated type's documentation.
 ///
 /// # Arguments
@@ -1079,6 +1116,67 @@ pub fn has_inputs(h: &Hook) -> bool {
 /// Whether it is.
 pub fn bytes_inputs(h: &Hook) -> bool {
     !takes_inputs(&h.kind) && !h.inputs.is_empty()
+}
+
+/// One use of a hook given bytes, such as a checksum's or a transform's,
+/// whose algorithm has inputs: what every language's call of it is made
+/// from. A use of one without inputs has none, and each language calls
+/// the application's function as it is.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundCall<'a> {
+    /// The hook, as the model refers to it.
+    pub shared: &'a Shared<Hook>,
+    /// The hook itself.
+    pub hook: &'a Hook,
+    /// This use's inputs, in the order of the hook's.
+    pub inputs: &'a [Input],
+}
+
+/// Plans a use of a transform's hook: whether it is given its
+/// algorithm's inputs, and which.
+///
+/// # Arguments
+///
+/// * `h`      - The hook, or `None` for a way the document doesn't give.
+/// * `inputs` - This use's inputs, in the order of the hook's.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The plan, or `None` for no hook or one without inputs.
+pub fn bound_call<'a>(
+    h: Option<&'a Shared<Hook>>,
+    inputs: &'a [Input],
+    recs: &'a Records,
+) -> Option<BoundCall<'a>> {
+    let shared = h?;
+    let hook = shared.get(recs);
+    bytes_inputs(hook).then_some(BoundCall {
+        shared,
+        hook,
+        inputs,
+    })
+}
+
+/// Plans a check's checksum, as [`bound_call`] plans a transform's hook.
+///
+/// # Arguments
+///
+/// * `c`    - The check.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The plan, or `None` for a checksum the runtime computes or a custom
+/// one without inputs.
+pub fn bound_check<'a>(
+    c: &'a Check,
+    recs: &'a Records,
+) -> Option<BoundCall<'a>> {
+    match &c.spec {
+        Spec::Custom(h) => bound_call(Some(h), &c.inputs, recs),
+        _ => None,
+    }
 }
 
 /// Names the type of a custom algorithm's inputs, in every language: the
