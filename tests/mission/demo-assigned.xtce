@@ -83,7 +83,10 @@
      from, which the resolution inherited-size:shared (also in the
      Makefile) reads as a size both share. Summed repeats Rec, whose
      ErrorDetectCorrect the resolution repeated-check:each-copy (also in
-     the Makefile) reads as a check of each copy. Hollow repeats Empty,
+     the Makefile) reads as a check of each copy. FlipSummed repeats
+     FlipRec the same way: each copy is FlLen bytes on the wire, which
+     Unflip and Flip XOR with 0x5A, and its sum8 of FlA is FlS, checked
+     before the transform. Hollow repeats Empty,
      which has no entries, so that only the copies' offsets take bits.
      Joined's CommandContainer extends Shared's, another meta-command's,
      which the resolution foreign-command-container:own-arguments (also
@@ -286,6 +289,10 @@
       <Parameter name="SumN" parameterTypeRef="U8"/>
       <Parameter name="RecA" parameterTypeRef="U8"/>
       <Parameter name="RecS" parameterTypeRef="U8"/>
+      <Parameter name="FlN" parameterTypeRef="U8"/>
+      <Parameter name="FlLen" parameterTypeRef="U8"/>
+      <Parameter name="FlA" parameterTypeRef="U8"/>
+      <Parameter name="FlS" parameterTypeRef="U8"/>
       <Parameter name="HolN" parameterTypeRef="U8"/>
       <Parameter name="HolC" parameterTypeRef="U8"/>
       <Parameter name="BoxA" parameterTypeRef="U8"/>
@@ -524,6 +531,40 @@
               <Count>
                 <DynamicValue>
                   <ParameterInstanceRef parameterRef="SumN"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipRec" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="FlS"/>
+          </ErrorDetectCorrect>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="FlLen"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unflip"/>
+          <ToBinaryTransformAlgorithm name="Flip"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlA"/>
+          <ParameterRefEntry parameterRef="FlS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="FlipSummed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="FlN"/>
+          <ParameterRefEntry parameterRef="FlLen"/>
+          <ContainerRefEntry containerRef="FlipRec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="FlN"/>
                 </DynamicValue>
               </Count>
             </RepeatEntry>

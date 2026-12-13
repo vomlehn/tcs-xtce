@@ -965,6 +965,40 @@ fn an_included_containers_base_transform_is_made() {
 }
 
 #[test]
+fn each_sized_transformed_copy_is_checked_on_its_own() {
+    // repeated-check:each-copy with a size from FlLen, read before the
+    // copies: each copy's sum8 covers its FlA before Flip XORs its two
+    // bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
+    hooks::UNFLIP.set(unflip).ok();
+    hooks::FLIP.set(flip).ok();
+    let p = FlipSummed {
+        fl_len: 2,
+        flip_rec: vec![
+            FlipRec { fl_a: 1, fl_s: 0 },
+            FlipRec {
+                fl_a: 0x12,
+                fl_s: 0,
+            },
+        ],
+    };
+    let bytes = p.to_bytes().unwrap();
+    assert_eq!(bytes, [2, 2, 0x5B, 0x5B, 0x48, 0x48]);
+    let back = FlipSummed::decode(&bytes).unwrap();
+    assert_eq!(back.flip_rec[0], FlipRec { fl_a: 1, fl_s: 1 });
+    assert_eq!(back.flip_rec[1].fl_s, 0x12);
+    let mut bad = bytes.clone();
+    bad[5] = 0x49;
+    assert!(matches!(
+        FlipSummed::decode(&bad),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // FlLen is a field the application sets: 3 bytes on the wire, where
+    // Flip makes 2, fails.
+    let wrong = FlipSummed { fl_len: 3, ..p };
+    assert_eq!(wrong.to_bytes().unwrap_err().kind(), "BadSize");
+}
+
+#[test]
 fn a_conditional_checksum_field_in_transformed_data_is_checked() {
     // GaS, the sum8 of GaC, is in GateBox when GaC is 1, and Flip XORs
     // GateBox with 0x5A: GaS 1 is 0x5B on the wire, GaF 7 is 0x5D. Before,

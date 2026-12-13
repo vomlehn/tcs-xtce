@@ -388,6 +388,25 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(data, bytes([9, 0x5B, 7]))
         self.assertEqual(asg.HoldFlip.decode(data), p)
 
+    def test_each_sized_transformed_copy_is_checked_on_its_own(self):
+        # repeated-check:each-copy with a size from FlLen, read before the
+        # copies: each copy's sum8 covers its FlA before Flip XORs its two
+        # bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
+        asg.HOOKS.update(unflip=unflip, flip=flip)
+        p = asg.FlipSummed(fl_len=2,
+                           flip_rec=[asg.FlipRec(fl_a=1, fl_s=0),
+                                     asg.FlipRec(fl_a=0x12, fl_s=0)])
+        data = p.to_bytes()
+        self.assertEqual(data, bytes([2, 2, 0x5B, 0x5B, 0x48, 0x48]))
+        back = asg.FlipSummed.decode(data)
+        self.assertEqual([r.fl_s for r in back.flip_rec], [1, 0x12])
+        self.assert_bad_checksum(asg.FlipSummed, data[:5] + b"\x49")
+        # FlLen is a field the application sets: 3 bytes on the wire,
+        # where Flip makes 2, fails.
+        with self.assertRaises(PacketError) as e:
+            dataclasses.replace(p, fl_len=3).to_bytes()
+        self.assertEqual(e.exception.kind, "BadSize")
+
     def assert_bad_checksum(self, cls, data: bytes):
         """Checks that decoding fails on a checksum.
 

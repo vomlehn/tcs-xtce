@@ -2400,6 +2400,9 @@ impl<'a> Compiler<'a> {
         // The checks of the containers included in a copy, which cover
         // the copy's bytes, not the packet's.
         let pending = self.included_checks.len();
+        // The values decoded before the copies, which a transform's size
+        // may come from; the copy's own follow them.
+        let outer = scope.len();
         // The ErrorDetectCorrect of each container of the chain whose
         // entries aren't transformed on their own, which covers the copy.
         let (mut items, mut covering) = self.chain_items(
@@ -2432,7 +2435,8 @@ impl<'a> Compiler<'a> {
         }
         let inside = self.included_checks.split_off(pending);
         self.copy_checks(&mut items, covering, inside, m, &scope, &what)?;
-        let xf = self.copy_transform(be, &items, &what, &cpath)?;
+        let xf =
+            self.copy_transform(be, &items, &what, &cpath, &scope, outer)?;
         let vt = self.aggregate_of(
             &items,
             m,
@@ -2602,6 +2606,10 @@ impl<'a> Compiler<'a> {
     /// * `items` - Its entries' items.
     /// * `what`  - What it is, for error messages.
     /// * `path`  - The key of the SpaceSystem it is defined in.
+    /// * `scope` - The values decoded before the copies, then those of
+    ///             the copy.
+    /// * `outer` - How many of `scope` are decoded before the copies,
+    ///             which alone may give its SizeInBits.
     ///
     /// # Returns
     ///
@@ -2609,13 +2617,16 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it has no fixed SizeInBits of whole bytes.
+    /// Unsupported, if it has no SizeInBits, a fixed one that isn't whole
+    /// bytes, or one that a value of the copy itself gives.
     fn copy_transform(
         &mut self,
         bin: Bin<'_>,
         items: &[Item],
         what: &str,
         path: &Key,
+        scope: &[Shared<Local>],
+        outer: usize,
     ) -> Result<Option<XformEnc>> {
         let Some(be) = bin else {
             return Ok(None);
@@ -2635,15 +2646,12 @@ impl<'a> Compiler<'a> {
             )?),
             None => None,
         };
-        let size =
+        let (size, dyn_) =
             match size {
-                Some(IntValue::Int(s)) if s % 8 == 0 && s >= 0 => s,
-                Some(IntValue::Dyn(_)) => {
-                    return unsupported(format!(
-                    "{what} has transform algorithms and a SizeInBits that \
-                     another value gives, which tcs-xtce doesn't implement \
-                     for a repeated container; give it a fixed SizeInBits"
-                ))
+                Some(IntValue::Int(s)) if s % 8 == 0 && s >= 0 => (s / 8, None),
+                Some(IntValue::Dyn(d)) => {
+                    let b = self.copy_size(*d, scope, outer, what)?;
+                    (b.max, Some(b))
                 }
                 _ => return crate::resolve::rejected_unsupported(
                     "transform-size",
@@ -2657,8 +2665,8 @@ impl<'a> Compiler<'a> {
         let decode = fa.map(|n| self.hook("binary_from", &n, 0));
         let encode = ta.map(|n| self.hook("binary_to", &n, 0));
         Ok(Some(XformEnc {
-            raw: size / 8,
-            dyn_: None,
+            raw: size,
+            dyn_,
             decode,
             encode,
             cap: (max_bits(items, &self.recs) + 7).div_euclid(8),
@@ -2670,6 +2678,58 @@ impl<'a> Compiler<'a> {
             decode_inputs: Vec::new(),
             encode_inputs: Vec::new(),
         }))
+    }
+
+    /// Binds the SizeInBits that another value gives a transformed
+    /// repeated container, as [`Compiler::wrap_transform`] binds an
+    /// included container's: in whole bytes, a size of bits that aren't
+    /// failing with BadSize when the packet is decoded or encoded.
+    ///
+    /// # Arguments
+    ///
+    /// * `d`     - The size, unbound.
+    /// * `scope` - The values decoded before the copies, then those of
+    ///             the copy.
+    /// * `outer` - How many of `scope` are decoded before the copies.
+    /// * `what`  - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The size bound to a value decoded before the copies, its `max` the
+    /// most bytes it can give.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::bind_dyn`]'s, or Unsupported if the value is one
+    /// of the copy's own, decoded before its transformed entries.
+    fn copy_size(
+        &mut self,
+        mut d: DynSize,
+        scope: &[Shared<Local>],
+        outer: usize,
+        what: &str,
+    ) -> Result<DynSize> {
+        d.unit = 8;
+        let (mut b, rng) = self.bind_dyn(&d, scope, what, None)?;
+        let inside = &scope[outer.min(scope.len())..];
+        let mut reads: Vec<Shared<Local>> = b.local.iter().copied().collect();
+        for (crit, _) in b.lookup.iter().flatten() {
+            reads.extend(crit.iter().flat_map(|c| c.locals(&self.recs)));
+        }
+        if let Some(lc) = reads.iter().find(|l| inside.contains(l)) {
+            return unsupported(format!(
+                "{what} has transform algorithms and a SizeInBits that \
+                 {} gives, a value of each copy itself; XTCE doesn't say \
+                 which copy's value sizes which copy's bytes on the wire, \
+                 nor how a value inside a container can give that \
+                 container's own size, so tcs-xtce doesn't support it. \
+                 Give the size by a value decoded before the copies, or a \
+                 fixed SizeInBits",
+                lc.get(&self.recs).name
+            ));
+        }
+        b.max = dyn_units(&b, &rng, MAX_FIELD_BITS / 8);
+        Ok(b)
     }
 
     /// Makes the aggregate of a repeated container's items. A size or

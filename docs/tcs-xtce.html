@@ -1391,7 +1391,9 @@ up to its size at run time, and decoding and encoding fail with
 come only from an earlier entry of the same copy, and each copy is
 padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in <tt class="docutils literal">SizedRecs</tt>
 is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever the size of
-its <tt class="docutils literal">PrData</tt>.</p>
+its <tt class="docutils literal">PrData</tt>. A repeated container with transform algorithms is the
+other way about: its size, on the wire, may come only from a value
+read before the copies (see Transform algorithms).</p>
 <p><strong>Arrays and repeated entries.</strong> An <tt class="docutils literal">ArrayParameterType</tt> or
 <tt class="docutils literal">ArrayArgumentType</tt>, and a parameter or argument entry with a
 <tt class="docutils literal">RepeatEntry</tt>, is a list of its elements in the order they are
@@ -4372,8 +4374,17 @@ packet of its own, whose size can't come from another value. A
 transformed container may have an
 <tt class="docutils literal">IncludeCondition</tt>, as the demo's <tt class="docutils literal">OptZip</tt> does, and may be
 repeated, as in its <tt class="docutils literal">ZipRepeat</tt>: each copy is then transformed on
-its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire, which must be fixed.
-Its <tt class="docutils literal">ErrorDetectCorrect</tt> checks then cover each copy's entries
+its own, and is its <tt class="docutils literal">SizeInBits</tt> on the wire. That size may come
+from a value read before the copies, which gives every copy the same
+size, as the demo's <tt class="docutils literal">ZipBits</tt> gives the bits of each <tt class="docutils literal">ZipBitBox</tt>
+in <tt class="docutils literal">ZipBitRepeat</tt>; as for a container included once, that value
+is a field the application sets, and a size that isn't whole bytes
+fails with <tt class="docutils literal">BadSize</tt>. A size from a value of the copy itself, such
+as a base container's entry before its transformed entries, is
+refused as unsupported: XTCE doesn't say which copy's value sizes
+which copy's bytes on the wire, nor how a value inside a container
+gives that container's own size. Its <tt class="docutils literal">ErrorDetectCorrect</tt> checks
+then cover each copy's entries
 before the transform, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeated-check:each-copy</span></tt>
 (see Error detection). A base container of a repeated one may have
 transform algorithms too: as in a packet, they transform the base's
