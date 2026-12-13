@@ -2800,6 +2800,11 @@ value gives, where the parameter or argument has an
 leave the <tt class="docutils literal">initialValue</tt> out.</li>
 </ul>
 </dd>
+<dt>Stream algorithms' inputs</dt>
+<dd>A stream's <tt class="docutils literal">InvertAlgorithm</tt> and <tt class="docutils literal">DecodingAlgorithm</tt> run before
+any packet in it is decoded, so no parameter has a value yet when
+they do: only <tt class="docutils literal">Constant</tt> inputs can ever reach them, once inputs
+are passed (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -2842,10 +2847,16 @@ may have several entries of different values.</p>
 <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt>: those names are kept for tcs-xtce's own use, and it
 defines none, so a document that uses one was written for something
 tcs-xtce can't do. It refuses each as unsupported rather than ignore
-what the document meant. On a parameter, argument, type,
-container or meta-command, <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips what holds
-it; on a <tt class="docutils literal">SpaceSystem</tt>, which would change every packet, it always
-fails the run.</dd>
+what the document meant, wherever it is: on any element that has an
+<tt class="docutils literal">AncillaryDataSet</tt>, such as an alarm, a calibrator, an entry, a
+verifier, an algorithm or a member, as well as on the items that
+hold them. Within a parameter, argument, type, container,
+meta-command, <tt class="docutils literal">BlockMetaCommand</tt>, stream or message,
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips that item, and the message names the
+elements within it that hold the <tt class="docutils literal">AncillaryData</tt>; anywhere else in a
+<tt class="docutils literal">SpaceSystem</tt>, such as on the <tt class="docutils literal">SpaceSystem</tt> itself, an algorithm
+of its <tt class="docutils literal">AlgorithmSet</tt>, a service or a <tt class="docutils literal">MessageSet</tt>, which could
+change every packet, it always fails the run.</dd>
 <dt>Aggregates</dt>
 <dd><p class="first">Members of any supported type except the aggregate itself and
 arrays. A member's size may come from another value: a reference to
@@ -3654,8 +3665,9 @@ none of them, which is the commanding system's work.
 <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt> gives each verifier's stage, name, condition
 (a comparison, a <tt class="docutils literal">ComparisonList</tt>, a <tt class="docutils literal">BooleanExpression</tt>, a
 <tt class="docutils literal">ContainerRef</tt>, a <tt class="docutils literal">ParameterValueChange</tt> or a
-<tt class="docutils literal">CustomAlgorithm</tt>'s name), <tt class="docutils literal">CheckWindow</tt> or
-<tt class="docutils literal">CheckWindowAlgorithms</tt>, <tt class="docutils literal">ArgumentRestrictionList</tt>, a complete
+<tt class="docutils literal">CustomAlgorithm</tt>'s name and inputs), <tt class="docutils literal">CheckWindow</tt> or
+<tt class="docutils literal">CheckWindowAlgorithms</tt> (their <tt class="docutils literal">StartCheck</tt>'s and <tt class="docutils literal">StopTime</tt>'s
+names and inputs), <tt class="docutils literal">ArgumentRestrictionList</tt>, a complete or failed
 verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution verifier's
 <tt class="docutils literal">PercentComplete</tt>, its bases' combined with its own (see
 <a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>). <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
@@ -3669,8 +3681,17 @@ written, after checking that it fits the parameter's type; a
 duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
 SpaceSystem named that doesn't exist, a value that doesn't fit, a
 positive <tt class="docutils literal">instance</tt> (a value yet to come), or a percentage or
-change from a value that isn't a number, is refused. The C bridge
-(<tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutils literal">xtce_dyn_significance</tt>) and the Python
+change from a value that isn't a number, is refused. An algorithm's
+inputs, here and in a context's or a transmission constraint's
+condition, are those of its <tt class="docutils literal">InputSet</tt>, in order: a parameter it
+reads (an <tt class="docutils literal">InputParameterInstanceRef</tt>, named by its <tt class="docutils literal">inputName</tt>,
+else by the parameter's name) or a <tt class="docutils literal">Constant</tt> (named by its
+<tt class="docutils literal">constantName</tt>, its value as written). Such an algorithm's
+<tt class="docutils literal">ExternalAlgorithmSet</tt> must agree with any other algorithm's of the
+same name, as an <tt class="docutils literal">AlgorithmSet</tt>'s must (see
+<a class="reference internal" href="#reading-ambiguous-17">reading-ambiguous-17</a>). The C bridge (<tt class="docutils literal">xtce_dyn_verifier</tt> and
+<tt class="docutils literal">xtce_dyn_significance</tt>, with <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt>
+and <tt class="docutils literal">xtce_dyn_verifier_window_input</tt> for the inputs) and the Python
 one (<tt class="docutils literal">verifiers</tt> and <tt class="docutils literal">significance</tt>) give the same.</dd>
 <dt>Sending a command</dt>
 <dd>A meta-command's <tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">Interlock</tt>,
@@ -4516,7 +4537,20 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li>The inputs of an algorithm whose hook takes none now: an
+<tt class="docutils literal">InputSet</tt> with inputs on a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>
+(of a parameter, argument or time type, or of a container's
+<tt class="docutils literal">BinaryEncoding</tt>), an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> or a
+<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>. tcs-xtce doesn't yet pass
+them, so such an algorithm would run without the inputs the
+document gives it, and it is refused. To build: a hook whose
+algorithm has an <tt class="docutils literal">InputSet</tt> with inputs will receive them; the
+others keep their signatures. No evidence; core; large, as it
+changes the algorithm hooks in every language.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><ul class="first simple">
 <li>Locations from the next entry: where other values give the
@@ -4681,8 +4715,11 @@ packet's algorithm is left out.</li>
 <li>An algorithm's <tt class="docutils literal">AlgorithmText</tt> is never run: the application
 supplies the function (see Custom algorithms).</li>
 <li>An <tt class="docutils literal">InputOutputTriggerAlgorithm</tt>'s <tt class="docutils literal">triggerContainer</tt> and
-<tt class="docutils literal">priority</tt> are read and not acted on: when and in what order
-algorithms run is the work of the system running them.</li>
+<tt class="docutils literal">priority</tt>, and an <tt class="docutils literal">InputOutputAlgorithm</tt>'s <tt class="docutils literal">thread</tt> (on an
+<tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">CustomAlgorithm</tt> and a <tt class="docutils literal">CustomStream</tt>'s
+<tt class="docutils literal">DecodingAlgorithm</tt>), are read and not acted on: when, in what
+order and on which thread algorithms run is the work of the system
+running them.</li>
 <li>Instances of values in other packets, and a size, count or
 calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet to come
 (a positive <tt class="docutils literal">instance</tt>), or to an instance the packet doesn't
@@ -4715,7 +4752,7 @@ names an aggregate's member after a <tt class="docutils literal">/</tt>: Yamcs e
 <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>). Evidence: two Yamcs test documents use
 <tt class="docutils literal">_yamcs_ignore</tt>.</dd>
 <dt>Ignored, without a warning</dt>
-<dd>What describes data rather than lays it out, which a codec has no
+<dd><p class="first">What describes data rather than lays it out, which a codec has no
 use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docutils literal">dataSource</tt>, <tt class="docutils literal">readOnly</tt>,
 <tt class="docutils literal">persistence</tt>, <tt class="docutils literal">SystemName</tt>, <tt class="docutils literal">PhysicalAddressSet</tt>,
 <tt class="docutils literal">TimeAssociation</tt>; its <tt class="docutils literal">ValidityCondition</tt> is supported, see
@@ -4731,7 +4768,65 @@ find frames. A float type's <tt class="docutils literal">sizeInBits</tt> and a s
 <tt class="docutils literal">characterWidth</tt> are ignored too: the schema calls each a hint about
 the size of the value to use internally, and the encoding gives the
 sizes in the packet (see Floats under Limitations: engineering values
-are 64-bit doubles).</dd>
+are 64-bit doubles).</p>
+<p>So is what names, groups or describes items without changing a bit
+of a packet:</p>
+<ul class="last simple">
+<li>a container's <tt class="docutils literal">RateInStreamSet</tt>, as its <tt class="docutils literal">DefaultRateInStream</tt>
+is;</li>
+<li>a type's <tt class="docutils literal">UnitSet</tt> and its <tt class="docutils literal">Unit</tt> elements, which describe the
+units of the value. They are not a time encoding's <tt class="docutils literal">units</tt>, which
+are used;</li>
+<li>a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">SystemName</tt>;</li>
+<li>a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">systemType</tt>, <tt class="docutils literal">assetType</tt>,
+<tt class="docutils literal">operationalStatus</tt> and <tt class="docutils literal">xml:base</tt> (which matters only to a
+relative address, such as an <tt class="docutils literal">AncillaryData</tt>'s <tt class="docutils literal">href</tt>, which is
+ignored too);</li>
+<li>a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">AliasSet</tt>, but for a reference path that
+uses one of its aliases as a step, which is refused (see
+<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>);</li>
+<li>the optional <tt class="docutils literal">name</tt> of the elements that nothing refers to by
+name: <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarm</tt> (of every kind of
+type), <tt class="docutils literal">CustomAlarm</tt>, <tt class="docutils literal">StaticAlarmRanges</tt>,
+<tt class="docutils literal">ChangeAlarmRanges</tt>, <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>,
+<tt class="docutils literal">AlarmMultiRanges</tt>, <tt class="docutils literal">DefaultCalibrator</tt> and <tt class="docutils literal">Calibrator</tt>,
+<tt class="docutils literal">PolynomialCalibrator</tt>, <tt class="docutils literal">SplineCalibrator</tt>,
+<tt class="docutils literal">MathOperationCalibrator</tt>, a <tt class="docutils literal">TriggerSet</tt>, a
+<tt class="docutils literal">MathAlgorithm</tt>'s <tt class="docutils literal">MathOperation</tt>, a command container's
+<tt class="docutils literal">FixedValueEntry</tt> and a <tt class="docutils literal">MessageSet</tt>. By type, these are the 25
+types <tt class="docutils literal">AlarmMultiRangesType</tt>, <tt class="docutils literal">AlarmRangesType</tt>,
+<tt class="docutils literal">ArgumentFixedValueEntryType</tt>, <tt class="docutils literal">BinaryAlarmType</tt>,
+<tt class="docutils literal">BinaryContextAlarmType</tt>, <tt class="docutils literal">BooleanAlarmType</tt>,
+<tt class="docutils literal">BooleanContextAlarmType</tt>, <tt class="docutils literal">CalibratorType</tt>,
+<tt class="docutils literal">ChangeAlarmRangesType</tt>, <tt class="docutils literal">CustomAlarmType</tt>,
+<tt class="docutils literal">EnumerationAlarmType</tt>, <tt class="docutils literal">EnumerationContextAlarmType</tt>,
+<tt class="docutils literal">MathOperationCalibratorType</tt>, <tt class="docutils literal">MessageSetType</tt>,
+<tt class="docutils literal">NumericAlarmType</tt>, <tt class="docutils literal">NumericContextAlarmType</tt>,
+<tt class="docutils literal">PolynomialCalibratorType</tt>, <tt class="docutils literal">SplineCalibratorType</tt>,
+<tt class="docutils literal">StringAlarmType</tt>, <tt class="docutils literal">StringContextAlarmType</tt>,
+<tt class="docutils literal">TimeAlarmRangesType</tt>, <tt class="docutils literal">TimeAlarmType</tt>,
+<tt class="docutils literal">TimeContextAlarmType</tt>, <tt class="docutils literal">TriggerSetType</tt> and
+<tt class="docutils literal">TriggeredMathOperationType</tt>;</li>
+<li>the <tt class="docutils literal">AliasSet</tt> of the elements that no reference reaches by an
+alias: each of the 8 verifiers (<tt class="docutils literal">TransferredToRangeVerifier</tt>,
+<tt class="docutils literal">SentFromRangeVerifier</tt>, <tt class="docutils literal">ReceivedVerifier</tt>,
+<tt class="docutils literal">AcceptedVerifier</tt>, <tt class="docutils literal">QueuedVerifier</tt>, <tt class="docutils literal">ExecutionVerifier</tt>,
+<tt class="docutils literal">CompleteVerifier</tt> and <tt class="docutils literal">FailedVerifier</tt>), a command's
+<tt class="docutils literal">Argument</tt>, an aggregate's <tt class="docutils literal">Member</tt>, a <tt class="docutils literal">MessageSet</tt>, and an
+algorithm written in place, whether an <tt class="docutils literal">InputAlgorithm</tt>, an
+<tt class="docutils literal">ArgumentInputAlgorithm</tt> or an <tt class="docutils literal">InputOutputAlgorithm</tt>. The
+aliases of parameters, containers, types, meta-commands and streams
+are used;</li>
+<li>the attributes with a namespace prefix that XML and XML Schema
+allow on any element: namespace declarations (<tt class="docutils literal">xmlns</tt> and
+<tt class="docutils literal">xmlns:</tt><em>prefix</em>), <tt class="docutils literal">xsi:schemaLocation</tt> and
+<tt class="docutils literal">xsi:noNamespaceSchemaLocation</tt>; and <tt class="docutils literal">xml:base</tt> on a
+<tt class="docutils literal">SpaceSystem</tt>, which the schema declares there. Any other
+attribute with a prefix, such as <tt class="docutils literal">xml:lang</tt>, <tt class="docutils literal">xsi:type</tt>,
+<tt class="docutils literal">xsi:nil</tt> or one in a namespace of another vocabulary, is refused
+as invalid, as the XTCE schema doesn't allow it.</li>
+</ul>
+</dd>
 </dl>
 </div>
 </div>
@@ -5396,6 +5491,15 @@ loops is refused, naming each link. One that names the parameter
 through an alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>)
 is not implemented, as its name isn't known until it is resolved.</p>
 </li>
+<li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). tcs-xtce rejects a reference whose path has a step
+that names no SpaceSystem but is the alias of one at that place,
+written alone or after its <tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the
+SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
+<tt class="docutils literal">AliasSet</tt> is ignored: a step that is no SpaceSystem's name or alias
+names nothing, as before. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path</span></tt> has
+only <tt class="docutils literal">reject</tt> for now.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -5763,7 +5867,9 @@ follows the schema, whose reader takes a number, and otherwise ignores
 <li><p id="reading-contradictory-54"><strong>What</strong> <tt class="docutils literal">signed</tt> <strong>means, and its values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>).
 tcs-xtce follows the schema: <tt class="docutils literal">signed</tt> is a boolean that says whether a
 calibrated integer's value is signed, and the encoding alone says how the
-raw value is held.</p>
+raw value is held. This covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too: a signed
+type may have a BCD encoding, whose raw digits are unsigned, and a
+calibrator may give it negative values.</p>
 </li>
 <li><p id="reading-contradictory-55"><strong>A</strong> <tt class="docutils literal"><span class="pre">UTF-16</span></tt> <strong>example without room for its mark</strong> (<a class="reference external" href="xtce-issues.html#contradictory-55">contradictory
 55</a>). tcs-xtce follows the schema: the mark is inside the size, so the
@@ -7006,6 +7112,12 @@ say how a name finds the parameter it includes (<a class="reference external" hr
 <td>The parameter is found under its own name in the <tt class="docutils literal">ParameterRef</tt>'s
 SpaceSystem too, as one declared there would be; it stays one
 parameter (see <a class="reference internal" href="#reading-undefined-69">reading-undefined-69</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">system-alias-path</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A reference whose path uses a SpaceSystem's alias as a step is
+rejected, as XTCE doesn't say whether a step may be one
+(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>).</td>
 </tr>
 </tbody>
 </table>

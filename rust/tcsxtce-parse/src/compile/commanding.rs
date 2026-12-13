@@ -8,14 +8,14 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::criteria::{
-    literal, raw_form, raw_literal, walk_members, xs_duration, CritRef,
-    ValueRules,
+    input_name, inputs_of, literal, raw_form, raw_literal, walk_members,
+    xs_duration, CritRef, InputRef, ValueRules,
 };
 use super::types::member_path;
-use super::{prefixed, qname, Compiler, TypeTable};
+use super::{prefixed, qname, AlgorithmDef, Compiler, TypeTable};
 use crate::model::{
-    invalid, unsupported, Condition, Key, Operand, ParamRef, Percent, Result,
-    Significance, VType, Verifier, Window,
+    invalid, unsupported, AlgorithmInput, Condition, Key, Operand, ParamRef,
+    Percent, Result, Significance, VType, Verifier, Window,
 };
 
 /// What a verifier's condition is, whatever its stage's element.
@@ -54,7 +54,7 @@ struct VerifierView<'b> {
     window: WindowView<'b>,
     /// Its ArgumentRestrictionList.
     args: Option<&'b x::ArgumentAssignmentListType>,
-    /// A complete verifier's ReturnParmRef.
+    /// A complete or failed verifier's ReturnParmRef.
     returns: Option<&'b x::ParameterRefType>,
     /// An execution verifier's PercentComplete.
     percent: Option<&'b x::PercentCompleteType>,
@@ -181,7 +181,7 @@ fn views(set: &x::VerifierSetType) -> Vec<VerifierView<'_>> {
             "Failed",
             FailedVerifierChoice1,
             FailedVerifierChoice2,
-            None,
+            v.return_parm_ref.as_ref(),
             None
         ));
     }
@@ -488,10 +488,26 @@ impl<'a> Compiler<'a> {
                             .to_string(),
                     }
                 }
-                WindowView::Algorithms(w) => Window::Algorithms {
-                    start: w.start_check.name.clone(),
-                    stop: w.stop_time.name.clone(),
-                },
+                WindowView::Algorithms(w) => {
+                    let (start, start_inputs) = self.algorithm_data(
+                        &w.start_check,
+                        "check_start",
+                        &path,
+                        &format!("{where_}: StartCheck"),
+                    )?;
+                    let (stop, stop_inputs) = self.algorithm_data(
+                        &w.stop_time,
+                        "check_stop",
+                        &path,
+                        &format!("{where_}: StopTime"),
+                    )?;
+                    Window::Algorithms {
+                        start,
+                        stop,
+                        start_inputs,
+                        stop_inputs,
+                    }
+                }
             };
             let mut arguments = Vec::new();
             for a in v.args.iter().flat_map(|l| l.argument_assignment.iter()) {
@@ -752,9 +768,77 @@ impl<'a> Compiler<'a> {
                     self.ored(o, path, where_)
                 }
             },
-            CritRef::Custom(a) => Ok(Condition::Algorithm(a.name.clone())),
+            CritRef::Custom(a) => {
+                let (name, inputs) =
+                    self.algorithm_data(a, "condition", path, where_)?;
+                Ok(Condition::Algorithm { name, inputs })
+            }
             _ => unreachable!("a parameter's criteria"),
         }
+    }
+
+    /// Reads a custom algorithm that a verifier, a significance's context
+    /// or a transmission constraint names, as data: its name, and what its
+    /// InputSet gives it, its parameters resolved. Under
+    /// `--resolve-open external-algorithms:reject` its
+    /// ExternalAlgorithmSet must agree with those of the other
+    /// definitions of its name (ambiguous 17).
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The algorithm.
+    /// * `kind`   - What it gives: `condition`, `check_start` or
+    ///              `check_stop`.
+    /// * `path`   - The SpaceSystem it is written in.
+    /// * `where_` - Where it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Its name, as written, and its inputs, in order.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if an input names no parameter, or under `reject` its
+    /// external algorithms differ from another definition's;
+    /// Unsupported, for an input of an instance yet to come.
+    fn algorithm_data(
+        &mut self,
+        a: &x::InputAlgorithmType,
+        kind: &str,
+        path: &Key,
+        where_: &str,
+    ) -> Result<(String, Vec<AlgorithmInput>)> {
+        self.check_external(&AlgorithmDef {
+            kind,
+            name: &a.name,
+            path,
+            def: format!("element {:p}", a),
+            external: a.external_algorithm_set.as_ref(),
+            where_,
+        })?;
+        let mut inputs = Vec::new();
+        for i in inputs_of(a) {
+            inputs.push(match i {
+                InputRef::Const(c) => AlgorithmInput::Constant {
+                    name: c.constant_name.clone(),
+                    value: c.value.clone(),
+                },
+                InputRef::Param(p) => AlgorithmInput::Parameter {
+                    name: input_name(&i),
+                    parameter: self
+                        .param_data(
+                            &p.parameter_ref,
+                            p.instance.unwrap_or(0),
+                            p.use_calibrated_value.unwrap_or(true),
+                            path,
+                            &format!("{where_}: CustomAlgorithm {}", a.name),
+                        )?
+                        .0,
+                },
+                InputRef::Arg(_) => unreachable!("a telemetry InputSet"),
+            });
+        }
+        Ok((a.name.clone(), inputs))
     }
 
     /// Reads ANDedConditions.

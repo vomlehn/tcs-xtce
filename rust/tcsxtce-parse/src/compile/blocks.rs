@@ -11,6 +11,7 @@
 
 use crate::model::{Block, BlockStep};
 use crate::pyfmt::repr;
+use crate::xml::XmlElement;
 
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
 
@@ -29,9 +30,14 @@ impl Compiler<'_> {
     ///
     /// Invalid, if a step names something other than a concrete
     /// meta-command, or its arguments are wrong (see the module's
-    /// description); Unsupported, if a step's meta-command is.
+    /// description); Unsupported, if a step's meta-command is, or the
+    /// BlockMetaCommand holds AncillaryData kept for tcs-xtce.
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
         let (path, b) = self.blocks.get(key).unwrap().clone();
+        super::refuse_own_ancillary(
+            &|w| b.write_xml(w, "BlockMetaCommand"),
+            &format!("BlockMetaCommand {}", qname(key)),
+        )?;
         let mut steps = Vec::new();
         for (i, st) in b
             .meta_command_step_list

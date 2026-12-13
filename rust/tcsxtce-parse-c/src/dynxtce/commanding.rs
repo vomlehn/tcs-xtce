@@ -30,19 +30,19 @@
 
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
-    AlarmSuspension, Condition, Constraint, Interlock, Mission, NodeId,
-    Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
+    AlarmSuspension, AlgorithmInput, Condition, Constraint, Interlock, Mission,
+    NodeId, Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
     Significance, Verifier, Window,
 };
 
 use super::{
     fail, node, place, tell_bytes, xtce_dyn_mission, xtce_dyn_node,
-    xtce_dyn_result, Told, FOREIGN, OK, XTCE_DYN_ERROR_NO_CONDITION,
-    XTCE_DYN_ERROR_NO_CONSTRAINT, XTCE_DYN_ERROR_NO_INTERLOCK,
-    XTCE_DYN_ERROR_NO_PARAMETER_TO_SET, XTCE_DYN_ERROR_NO_POSTFIX,
-    XTCE_DYN_ERROR_NO_RESTRICTION, XTCE_DYN_ERROR_NO_SIGNIFICANCE,
-    XTCE_DYN_ERROR_NO_SUSPENSION, XTCE_DYN_ERROR_NO_TEXT,
-    XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
+    xtce_dyn_result, Told, FOREIGN, OK, XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
+    XTCE_DYN_ERROR_NO_CONDITION, XTCE_DYN_ERROR_NO_CONSTRAINT,
+    XTCE_DYN_ERROR_NO_INTERLOCK, XTCE_DYN_ERROR_NO_PARAMETER_TO_SET,
+    XTCE_DYN_ERROR_NO_POSTFIX, XTCE_DYN_ERROR_NO_RESTRICTION,
+    XTCE_DYN_ERROR_NO_SIGNIFICANCE, XTCE_DYN_ERROR_NO_SUSPENSION,
+    XTCE_DYN_ERROR_NO_TEXT, XTCE_DYN_ERROR_NO_VERIFIER, XTCE_DYN_ERROR_UNKNOWN,
     XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_STATUS_INTERNAL,
 };
 
@@ -85,9 +85,29 @@ pub type xtce_dyn_window = i32;
 
 /// A CheckWindow: durations, from what `relative_to` says.
 pub const XTCE_DYN_WINDOW_TIMES: xtce_dyn_window = 0;
-/// CheckWindowAlgorithms: the names of the algorithms that give when
-/// checking starts and stops.
+/// CheckWindowAlgorithms: the algorithms that give when checking starts
+/// and stops, their names and their inputs.
 pub const XTCE_DYN_WINDOW_ALGORITHMS: xtce_dyn_window = 1;
+
+/// Which of a CheckWindowAlgorithms' algorithms: one of the
+/// `XTCE_DYN_CHECK_` constants, in the schema's order of its elements.
+pub type xtce_dyn_check = i32;
+
+/// StartCheck, which gives when checking starts.
+pub const XTCE_DYN_CHECK_START: xtce_dyn_check = 0;
+/// StopTime, which gives when it stops.
+pub const XTCE_DYN_CHECK_STOP: xtce_dyn_check = 1;
+
+/// What an input of a custom algorithm is, as its InputSet gives it: one
+/// of the `XTCE_DYN_ALGORITHM_INPUT_` constants, in the order the Rust
+/// codec's `AlgorithmInput` gives them.
+pub type xtce_dyn_algorithm_input_kind = i32;
+
+/// An InputParameterInstanceRef: `parameter`, with the texts
+/// `XTCE_DYN_TEXT_PARAMETER` and `_PATH`.
+pub const XTCE_DYN_ALGORITHM_INPUT_PARAMETER: xtce_dyn_algorithm_input_kind = 0;
+/// A Constant: its value, as written, is the text `XTCE_DYN_TEXT_VALUE`.
+pub const XTCE_DYN_ALGORITHM_INPUT_CONSTANT: xtce_dyn_algorithm_input_kind = 1;
 
 /// What a CheckWindow's times count from: one of the `XTCE_DYN_RELATIVE_`
 /// constants, in the schema's order of `timeWindowIsRelativeTo`'s values.
@@ -134,7 +154,8 @@ pub const XTCE_DYN_CONDITION_CONTAINER: xtce_dyn_condition_kind = 3;
 /// change in its value that passes the verifier, `delta`.
 pub const XTCE_DYN_CONDITION_CHANGE: xtce_dyn_condition_kind = 4;
 /// A CustomAlgorithm, which the application evaluates: its name is its
-/// text `XTCE_DYN_TEXT_NAME`.
+/// text `XTCE_DYN_TEXT_NAME`, and its `inputs` are given by the matching
+/// `_condition_input` function.
 pub const XTCE_DYN_CONDITION_ALGORITHM: xtce_dyn_condition_kind = 5;
 
 /// A comparison's operator: one of the `XTCE_DYN_OP_` constants, in the
@@ -269,7 +290,8 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 /// name, is empty when it lacks it.
 pub type xtce_dyn_text = i32;
 
-/// A verifier's name; a container's or algorithm's node's name.
+/// A verifier's name; a container's or algorithm's node's name; an
+/// algorithm's input's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
 /// The qualified name of the meta-command that gives a verifier, a
 /// significance, a transmission constraint, an Interlock, a parameter to
@@ -282,8 +304,8 @@ pub const XTCE_DYN_TEXT_START: xtce_dyn_text = 2;
 /// When a verifier's checking stops: a CheckWindow's
 /// `timeToStopChecking`, or the name of its stop's algorithm.
 pub const XTCE_DYN_TEXT_STOP: xtce_dyn_text = 3;
-/// The qualified name of the parameter of a complete verifier's
-/// ReturnParmRef.
+/// The qualified name of the parameter of a complete or failed
+/// verifier's ReturnParmRef.
 pub const XTCE_DYN_TEXT_RETURNS_PARAMETER: xtce_dyn_text = 4;
 /// The members and indexes after that parameter's name, as `.Member[2]`.
 pub const XTCE_DYN_TEXT_RETURNS_PATH: xtce_dyn_text = 5;
@@ -302,7 +324,8 @@ pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
 /// The value a comparison compares it with, as written; a parameter to
-/// set's NewValue, or a derivation's ValueOperand.
+/// set's NewValue, a derivation's ValueOperand, or an algorithm's
+/// Constant input's value.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
@@ -314,8 +337,8 @@ pub const XTCE_DYN_TEXT_TIME_OUT: xtce_dyn_text = 15;
 /// holds back.
 pub const XTCE_DYN_TEXT_SCOPE: xtce_dyn_text = 16;
 /// The qualified name of the parameter a parameter to set sets, an item
-/// of its derivation reads, or an alarm suspension suspends the alarms
-/// of.
+/// of its derivation reads, an alarm suspension suspends the alarms of,
+/// or an algorithm's input reads.
 pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
@@ -362,7 +385,7 @@ pub struct xtce_dyn_verifier_info {
     /// The number of its argument restrictions: 0 when it applies for
     /// every value.
     pub arguments: usize,
-    /// Whether a complete verifier gives a ReturnParmRef.
+    /// Whether a complete or failed verifier gives a ReturnParmRef.
     pub has_returns: bool,
     /// That ReturnParmRef's numbers; zero when there is none.
     pub returns: xtce_dyn_param_ref,
@@ -378,6 +401,11 @@ pub struct xtce_dyn_verifier_info {
     pub slope: f64,
     /// The parameter's intercept, 0 when not given or for the others.
     pub intercept: f64,
+    /// The number of inputs of CheckWindowAlgorithms' StartCheck, given
+    /// by `xtce_dyn_verifier_window_input`; 0 for a CheckWindow.
+    pub start_inputs: usize,
+    /// The number of inputs of its StopTime; 0 for a CheckWindow.
+    pub stop_inputs: usize,
 }
 
 /// One significance of a meta-command: its numbers. Its texts are written
@@ -421,6 +449,26 @@ pub struct xtce_dyn_condition_info {
     pub right: xtce_dyn_param_ref,
     /// The change a change's node looks for; 0 for the others.
     pub delta: f64,
+    /// The number of inputs an algorithm's node gives its algorithm,
+    /// given by the matching `_condition_input` function; 0 for the
+    /// others.
+    pub inputs: usize,
+}
+
+/// One input of a custom algorithm, as its InputSet gives it: its
+/// numbers. Its texts are written by the matching `_input_text` function:
+/// `XTCE_DYN_TEXT_NAME`, its name (its inputName, else the parameter's
+/// name, or a Constant's constantName); `XTCE_DYN_TEXT_PARAMETER` and
+/// `_PATH`, the parameter it reads; `XTCE_DYN_TEXT_VALUE`, a Constant's
+/// value.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct xtce_dyn_algorithm_input_info {
+    /// What it is: an `XTCE_DYN_ALGORITHM_INPUT_` code.
+    pub kind: xtce_dyn_algorithm_input_kind,
+    /// The numbers of the parameter it reads; zero for a Constant.
+    pub parameter: xtce_dyn_param_ref,
 }
 
 /// One transmission constraint of a meta-command: its numbers. Its texts
@@ -866,6 +914,14 @@ fn verifier_info(
             (XTCE_DYN_WINDOW_ALGORITHMS, false, XTCE_DYN_RELATIVE_NONE)
         }
     };
+    let (start_inputs, stop_inputs) = match &v.window {
+        Window::Algorithms {
+            start_inputs,
+            stop_inputs,
+            ..
+        } => (start_inputs.len(), stop_inputs.len()),
+        Window::Times { .. } => (0, 0),
+    };
     let mut out = xtce_dyn_verifier_info {
         stage: code(&STAGES, &v.stage, XTCE_DYN_STAGE_TRANSFERRED_TO_RANGE)?,
         conditions: nodes(&v.condition),
@@ -880,6 +936,8 @@ fn verifier_info(
         percent_parameter: NO_PARAM,
         slope: 0.0,
         intercept: 0.0,
+        start_inputs,
+        stop_inputs,
     };
     match &v.percent {
         None => {}
@@ -923,7 +981,9 @@ fn verifier_text(
         Window::Times { start, stop, .. } => {
             (start.as_deref().unwrap_or(""), stop.as_str())
         }
-        Window::Algorithms { start, stop } => (start.as_str(), stop.as_str()),
+        Window::Algorithms { start, stop, .. } => {
+            (start.as_str(), stop.as_str())
+        }
     };
     let percent = match &v.percent {
         Some(Percent::Parameter { parameter, .. }) => Some(parameter),
@@ -994,6 +1054,7 @@ fn condition_info(
         operand: XTCE_DYN_OPERAND_NONE,
         right: NO_PARAM,
         delta: 0.0,
+        inputs: condition_inputs(c).len(),
     };
     match c {
         Condition::Compare { left, op, right } => {
@@ -1015,7 +1076,7 @@ fn condition_info(
             out.left = c_param(parameter);
             out.delta = *delta;
         }
-        Condition::Algorithm(_) => out.kind = XTCE_DYN_CONDITION_ALGORITHM,
+        Condition::Algorithm { .. } => out.kind = XTCE_DYN_CONDITION_ALGORITHM,
     }
     Ok(out)
 }
@@ -1044,7 +1105,7 @@ fn condition_text(
             Operand::Parameter(p) => (Some(left), "", Some(p), ""),
         },
         Condition::Change { parameter, .. } => (Some(parameter), "", None, ""),
-        Condition::Container(n) | Condition::Algorithm(n) => {
+        Condition::Container(n) | Condition::Algorithm { name: n, .. } => {
             (None, "", None, n.as_str())
         }
         Condition::All(_) | Condition::Any(_) => (None, "", None, ""),
@@ -1058,6 +1119,138 @@ fn condition_text(
         XTCE_DYN_TEXT_RIGHT_PATH => param_text(right, true),
         _ => return Err(NO_TEXT),
     })
+}
+
+/// Gives the inputs a node of a condition gives its algorithm.
+///
+/// # Arguments
+///
+/// * `c` - The node.
+///
+/// # Returns
+///
+/// The inputs, in order; none for a node that isn't an algorithm.
+fn condition_inputs(c: &Condition) -> &[AlgorithmInput] {
+    match c {
+        Condition::Algorithm { inputs, .. } => inputs,
+        _ => &[],
+    }
+}
+
+/// Gives the inputs of one of a verifier's CheckWindowAlgorithms.
+///
+/// # Arguments
+///
+/// * `v`     - The verifier.
+/// * `check` - Which algorithm: an `XTCE_DYN_CHECK_` code.
+///
+/// # Returns
+///
+/// The inputs, in order.
+///
+/// # Errors
+///
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT` for a window of times or a
+/// `check` that isn't known.
+fn window_inputs(
+    v: &Verifier,
+    check: xtce_dyn_check,
+) -> Result<&[AlgorithmInput], xtce_dyn_result> {
+    match (&v.window, check) {
+        (Window::Algorithms { start_inputs, .. }, XTCE_DYN_CHECK_START) => {
+            Ok(start_inputs)
+        }
+        (Window::Algorithms { stop_inputs, .. }, XTCE_DYN_CHECK_STOP) => {
+            Ok(stop_inputs)
+        }
+        _ => Err(NO_INPUT),
+    }
+}
+
+/// An input of a custom algorithm that isn't there.
+const NO_INPUT: xtce_dyn_result =
+    fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_ALGORITHM_INPUT);
+
+/// Gives the numbers of one of an algorithm's inputs where a caller asked
+/// for them.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs, or why they weren't found.
+/// * `j`      - The input's place.
+/// * `out`    - Where its numbers go, or `None` for C's NULL.
+///
+/// # Returns
+///
+/// Success; why they weren't found; or `NO_INPUT` past the last input.
+fn give_input(
+    inputs: Result<&[AlgorithmInput], xtce_dyn_result>,
+    j: usize,
+    out: Option<&mut xtce_dyn_algorithm_input_info>,
+) -> xtce_dyn_result {
+    let found = inputs.and_then(|a| a.get(j).ok_or(NO_INPUT));
+    answer(found.map(|a| {
+        give(
+            out,
+            match a {
+                AlgorithmInput::Parameter { parameter, .. } => {
+                    xtce_dyn_algorithm_input_info {
+                        kind: XTCE_DYN_ALGORITHM_INPUT_PARAMETER,
+                        parameter: c_param(parameter),
+                    }
+                }
+                AlgorithmInput::Constant { .. } => {
+                    xtce_dyn_algorithm_input_info {
+                        kind: XTCE_DYN_ALGORITHM_INPUT_CONSTANT,
+                        parameter: NO_PARAM,
+                    }
+                }
+            },
+        )
+    }))
+}
+
+/// Writes one of the texts of one of an algorithm's inputs where a
+/// caller asked for it.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs, or why they weren't found.
+/// * `j`      - The input's place.
+/// * `which`  - Which text: `XTCE_DYN_TEXT_NAME`, `_PARAMETER`, `_PATH` or
+///              `_VALUE`.
+/// * `buf`    - Where the text goes, empty if the input lacks it.
+/// * `len`    - Where the bytes the text takes go, or `None`.
+///
+/// # Returns
+///
+/// Success; why they weren't found; `NO_INPUT` past the last input; or
+/// `NO_TEXT` for a `which` that isn't an input's.
+fn write_input_text(
+    inputs: Result<&[AlgorithmInput], xtce_dyn_result>,
+    j: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let text = inputs.and_then(|a| a.get(j).ok_or(NO_INPUT)).and_then(|a| {
+        let (name, p, value) = match a {
+            AlgorithmInput::Parameter { name, parameter } => {
+                (name, Some(parameter), "")
+            }
+            AlgorithmInput::Constant { name, value } => {
+                (name, None, value.as_str())
+            }
+        };
+        Ok(match which {
+            XTCE_DYN_TEXT_NAME => name.as_str(),
+            XTCE_DYN_TEXT_PARAMETER => param_text(p, false),
+            XTCE_DYN_TEXT_PATH => param_text(p, true),
+            XTCE_DYN_TEXT_VALUE => value,
+            _ => return Err(NO_TEXT),
+        })
+    });
+    write_text(text, buf, len)
 }
 
 /// Gives how many verifiers a meta-command has: its bases' combined with
@@ -1259,6 +1452,161 @@ pub fn xtce_dyn_verifier_condition_text(
     )
 }
 
+/// Gives the numbers of one of the inputs of an algorithm's node of a
+/// verifier's condition.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The verifier's place.
+/// * `k`   - The node's place in pre-order.
+/// * `j`   - The input's place, below the node's `inputs`.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_VERIFIER`, `XTCE_DYN_ERROR_NO_CONDITION`, or
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT` past the node's last input.
+#[ffi_export]
+pub fn xtce_dyn_verifier_condition_input(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    out: Option<&mut xtce_dyn_algorithm_input_info>,
+) -> xtce_dyn_result {
+    give_input(
+        verifier_at(m, h, i)
+            .and_then(|v| condition_at(Some(&v.condition), k))
+            .map(condition_inputs),
+        j,
+        out,
+    )
+}
+
+/// Writes one of the texts of one of the inputs of an algorithm's node
+/// of a verifier's condition.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The verifier's place.
+/// * `k`     - The node's place in pre-order.
+/// * `j`     - The input's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_NAME`, `_PARAMETER`, `_PATH` or
+///             `_VALUE`.
+/// * `buf`   - Where the text goes, empty if the input lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_VERIFIER`, `XTCE_DYN_ERROR_NO_CONDITION`,
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT`, or `XTCE_DYN_ERROR_NO_TEXT` for a
+/// `which` that isn't an input's.
+#[ffi_export]
+pub fn xtce_dyn_verifier_condition_input_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_input_text(
+        verifier_at(m, h, i)
+            .and_then(|v| condition_at(Some(&v.condition), k))
+            .map(condition_inputs),
+        j,
+        which,
+        buf,
+        len,
+    )
+}
+
+/// Gives the numbers of one of the inputs of one of a verifier's
+/// CheckWindowAlgorithms.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The verifier's place.
+/// * `check` - Which algorithm: an `XTCE_DYN_CHECK_` code.
+/// * `j`     - The input's place, below the verifier's `start_inputs` or
+///             `stop_inputs`.
+/// * `out`   - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_VERIFIER`, or `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT`
+/// past the last input, for a CheckWindow, or for a `check` that isn't
+/// known.
+#[ffi_export]
+pub fn xtce_dyn_verifier_window_input(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    check: xtce_dyn_check,
+    j: usize,
+    out: Option<&mut xtce_dyn_algorithm_input_info>,
+) -> xtce_dyn_result {
+    give_input(
+        verifier_at(m, h, i).and_then(|v| window_inputs(v, check)),
+        j,
+        out,
+    )
+}
+
+/// Writes one of the texts of one of the inputs of one of a verifier's
+/// CheckWindowAlgorithms.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The verifier's place.
+/// * `check` - Which algorithm: an `XTCE_DYN_CHECK_` code.
+/// * `j`     - The input's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_NAME`, `_PARAMETER`, `_PATH` or
+///             `_VALUE`.
+/// * `buf`   - Where the text goes, empty if the input lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_VERIFIER`, `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT`, or
+/// `XTCE_DYN_ERROR_NO_TEXT` for a `which` that isn't an input's.
+#[ffi_export]
+pub fn xtce_dyn_verifier_window_input_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    check: xtce_dyn_check,
+    j: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_input_text(
+        verifier_at(m, h, i).and_then(|v| window_inputs(v, check)),
+        j,
+        which,
+        buf,
+        len,
+    )
+}
+
 /// Gives how many significances a meta-command has: its own
 /// DefaultSignificance and ContextSignificances, then each base's in
 /// turn.
@@ -1416,6 +1764,85 @@ pub fn xtce_dyn_significance_condition_text(
         significance_at(m, h, i)
             .and_then(|s| condition_at(s.context.as_ref(), k))
             .and_then(|c| condition_text(c, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives the numbers of one of the inputs of an algorithm's node of a
+/// significance's condition's context.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The significance's place.
+/// * `k`   - The node's place in pre-order.
+/// * `j`   - The input's place, below the node's `inputs`.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_SIGNIFICANCE`, `XTCE_DYN_ERROR_NO_CONDITION`, or
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT` past the node's last input.
+#[ffi_export]
+pub fn xtce_dyn_significance_condition_input(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    out: Option<&mut xtce_dyn_algorithm_input_info>,
+) -> xtce_dyn_result {
+    give_input(
+        significance_at(m, h, i)
+            .and_then(|v| condition_at(v.context.as_ref(), k))
+            .map(condition_inputs),
+        j,
+        out,
+    )
+}
+
+/// Writes one of the texts of one of the inputs of an algorithm's node
+/// of a significance's condition's context.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The significance's place.
+/// * `k`     - The node's place in pre-order.
+/// * `j`     - The input's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_NAME`, `_PARAMETER`, `_PATH` or
+///             `_VALUE`.
+/// * `buf`   - Where the text goes, empty if the input lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_SIGNIFICANCE`, `XTCE_DYN_ERROR_NO_CONDITION`,
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT`, or `XTCE_DYN_ERROR_NO_TEXT` for a
+/// `which` that isn't an input's.
+#[ffi_export]
+pub fn xtce_dyn_significance_condition_input_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_input_text(
+        significance_at(m, h, i)
+            .and_then(|v| condition_at(v.context.as_ref(), k))
+            .map(condition_inputs),
+        j,
+        which,
         buf,
         len,
     )
@@ -1968,6 +2395,85 @@ pub fn xtce_dyn_constraint_condition_text(
         constraint_at(m, h, i)
             .and_then(|c| condition_at(Some(&c.condition), k))
             .and_then(|c| condition_text(c, which)),
+        buf,
+        len,
+    )
+}
+
+/// Gives the numbers of one of the inputs of an algorithm's node of a
+/// transmission constraint's condition.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `h`   - The meta-command.
+/// * `i`   - The constraint's place.
+/// * `k`   - The node's place in pre-order.
+/// * `j`   - The input's place, below the node's `inputs`.
+/// * `out` - Where its numbers go, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, `XTCE_DYN_ERROR_NO_CONDITION`, or
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT` past the node's last input.
+#[ffi_export]
+pub fn xtce_dyn_constraint_condition_input(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    out: Option<&mut xtce_dyn_algorithm_input_info>,
+) -> xtce_dyn_result {
+    give_input(
+        constraint_at(m, h, i)
+            .and_then(|v| condition_at(Some(&v.condition), k))
+            .map(condition_inputs),
+        j,
+        out,
+    )
+}
+
+/// Writes one of the texts of one of the inputs of an algorithm's node
+/// of a transmission constraint's condition.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `h`     - The meta-command.
+/// * `i`     - The constraint's place.
+/// * `k`     - The node's place in pre-order.
+/// * `j`     - The input's place.
+/// * `which` - Which text: `XTCE_DYN_TEXT_NAME`, `_PARAMETER`, `_PATH` or
+///             `_VALUE`.
+/// * `buf`   - Where the text goes, empty if the input lacks it.
+/// * `len`   - Where the bytes the text takes go, without its NUL, or
+///             NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
+/// `XTCE_DYN_ERROR_NO_CONSTRAINT`, `XTCE_DYN_ERROR_NO_CONDITION`,
+/// `XTCE_DYN_ERROR_NO_ALGORITHM_INPUT`, or `XTCE_DYN_ERROR_NO_TEXT` for a
+/// `which` that isn't an input's.
+#[ffi_export]
+pub fn xtce_dyn_constraint_condition_input_text(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    i: usize,
+    k: usize,
+    j: usize,
+    which: xtce_dyn_text,
+    buf: c_slice::Mut<'_, u8>,
+    len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    write_input_text(
+        constraint_at(m, h, i)
+            .and_then(|v| condition_at(Some(&v.condition), k))
+            .map(condition_inputs),
+        j,
+        which,
         buf,
         len,
     )

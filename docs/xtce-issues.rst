@@ -421,6 +421,10 @@ number leads to the issue itself.
      - The ``initialValue`` of an entry that holds part of an array
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-66>`__
+   * - `67 <undefined 67_>`__
+     - Withdrawn; see `contradictory 54`_
+     - Types and encodings
+     - None
    * - `68 <undefined 68_>`__
      - What ``lastEntryForThisArrayInstance`` means
      - Commands
@@ -429,6 +433,10 @@ number leads to the issue itself.
      - What a ``ParameterSet``'s ``ParameterRef`` includes
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-69>`__
+   * - `70 <undefined 70_>`__
+     - A SpaceSystem's alias as a step of a reference path
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-70>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -1923,6 +1931,10 @@ Locations:
 tcs-xtce's reading: `undefined 62 in the manual
 <tcs-xtce.html#reading-undefined-62>`__.
 
+.. _undefined 67:
+
+Undefined 67: withdrawn; see `contradictory 54`_.
+
 Containers and streams
 ----------------------
 
@@ -3328,6 +3340,44 @@ Locations:
 
 tcs-xtce's reading: `undefined 69 in the manual
 <tcs-xtce.html#reading-undefined-69>`__.
+
+.. _undefined 70:
+
+Undefined 70: A SpaceSystem's alias as a step of a reference path
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A SpaceSystem may have an ``AliasSet``, as other named items may, of
+alternate names, each in a ``nameSpace``. A reference path's steps name
+SpaceSystems, but nothing says whether a step may be a SpaceSystem's
+alias instead of its name, nor, if it may, how its ``nameSpace`` is
+written. `contradictory 70`_ is about naming the item at the end of a
+reference by an alias; a step of a path is a SpaceSystem's name in the
+schemas' annotations, and not addressed.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1, "The Root Object - The
+  SpaceSystem", p. 5, says only that "The '/' is used as the SpaceSystem
+  separator".
+* XTCE 1.3 schema: ``DescriptionType`` (line 4759), the base of a
+  SpaceSystem's type, its ``AliasSet`` (line 4769), its annotation (line
+  4771): "Used to contain an alias (alternate) name or ID for this
+  item"; ``AliasSetType`` (line 4460); ``NameReferenceWithPathType``
+  (line 5358), its annotation (line 5360).
+* XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.
+* XTCE 1.2 schema: the same, ``DescriptionType`` (line 4485), its
+  ``AliasSet`` (lines 4495 and 4497); ``AliasSetType`` (line 4191);
+  ``NameReferenceType`` (lines 5011 and 5013).
+* XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.
+* XTCE 1.1 schema: the same, ``DescriptionType`` (line 2458), its
+  ``AliasSet`` (line 2468), without an annotation; ``AliasSetType``
+  (line 2320); ``NameReferenceType`` (line 2759).
+* 660.1-G-2: 3.4.2.5, "AliasSet Element", p. 3-5, its note, as
+  `contradictory 70`_ quotes it.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 70 in the manual
+<tcs-xtce.html#reading-undefined-70>`__.
 
 Incomplete
 ==========

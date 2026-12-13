@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::generated as x;
 use crate::pyfmt::repr;
+use crate::xml::XmlElement;
 
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
@@ -493,7 +494,10 @@ impl<'a> Compiler<'a> {
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
         let where_ = format!("container {}", qname(stack.last().unwrap()));
-        super::refuse_own_ancillary(sc.ancillary_data_set.as_ref(), &where_)?;
+        super::refuse_own_ancillary(
+            &|w| sc.write_xml(w, "SequenceContainer"),
+            &where_,
+        )?;
         let be = sc.binary_encoding.as_ref();
         let pending = self.tail_fills.len();
         for ch in &sc.entry_list.items {
@@ -2219,6 +2223,17 @@ impl<'a> Compiler<'a> {
         ];
         for (n, (kind, a)) in names.iter_mut().zip(algs) {
             if let Some(a) = a {
+                let element = if kind == "binary_from" {
+                    "FromBinaryTransformAlgorithm"
+                } else {
+                    "ToBinaryTransformAlgorithm"
+                };
+                super::refuse_hook_inputs(
+                    super::has_inputs(a.input_set.as_ref()),
+                    element,
+                    &a.name,
+                    where_,
+                )?;
                 *n = Some(self.algorithm(AlgorithmDef {
                     kind,
                     name: &a.name,

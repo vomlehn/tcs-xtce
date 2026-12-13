@@ -9,8 +9,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
 use tcsxtce_parse::dynxtce::{
-    AlarmSuspension, Condition, Constraint, Interlock, Operand, ParamRef,
-    ParameterToSet, Percent, Postfix, SetValue, Significance, Verifier, Window,
+    AlarmSuspension, AlgorithmInput, Condition, Constraint, Interlock, Operand,
+    ParamRef, ParameterToSet, Percent, Postfix, SetValue, Significance,
+    Verifier, Window,
 };
 
 /// Gives a reference to a parameter as a `dict`.
@@ -57,6 +58,46 @@ fn maybe_param<'py>(
     p.map(|p| param(py, p)).transpose()
 }
 
+/// Gives the inputs of a custom algorithm as a `list` of `dict`s.
+///
+/// # Arguments
+///
+/// * `py`     - The Python interpreter.
+/// * `inputs` - The inputs, as its InputSet gives them.
+///
+/// # Returns
+///
+/// One `dict` per input, in order, with its `kind` and `name`:
+/// `parameter`, with `parameter` as `param` gives it; or `constant`, with
+/// `value`, as written.
+///
+/// # Errors
+///
+/// Fails if Python can't make a `dict` or the `list`.
+fn algorithm_inputs<'py>(
+    py: Python<'py>,
+    inputs: &[AlgorithmInput],
+) -> PyResult<Bound<'py, PyList>> {
+    let list = PyList::empty(py);
+    for i in inputs {
+        let d = PyDict::new(py);
+        match i {
+            AlgorithmInput::Parameter { name, parameter } => {
+                d.set_item("kind", "parameter")?;
+                d.set_item("name", name)?;
+                d.set_item("parameter", param(py, parameter)?)?;
+            }
+            AlgorithmInput::Constant { name, value } => {
+                d.set_item("kind", "constant")?;
+                d.set_item("name", name)?;
+                d.set_item("value", value)?;
+            }
+        }
+        list.append(d)?;
+    }
+    Ok(list)
+}
+
 /// Gives a condition as a `dict`, with its children.
 ///
 /// # Arguments
@@ -68,8 +109,10 @@ fn maybe_param<'py>(
 ///
 /// Its `kind`: `compare`, with `left`, `op` and `right`, which is
 /// `{"kind": "value", "value": ...}` or `{"kind": "parameter",
-/// "parameter": ...}`; `all` or `any`, with `conditions`; `container` or
-/// `algorithm`, with `name`; or `change`, with `parameter` and `delta`.
+/// "parameter": ...}`; `all` or `any`, with `conditions`; `container`,
+/// with `name`; `algorithm`, with `name` and `inputs`, as
+/// `algorithm_inputs` gives them; or `change`, with `parameter` and
+/// `delta`.
 ///
 /// # Errors
 ///
@@ -119,9 +162,10 @@ fn condition<'py>(
             d.set_item("parameter", param(py, parameter)?)?;
             d.set_item("delta", delta)?;
         }
-        Condition::Algorithm(n) => {
+        Condition::Algorithm { name, inputs } => {
             d.set_item("kind", "algorithm")?;
-            d.set_item("name", n)?;
+            d.set_item("name", name)?;
+            d.set_item("inputs", algorithm_inputs(py, inputs)?)?;
         }
     }
     Ok(d)
@@ -138,7 +182,8 @@ fn condition<'py>(
 ///
 /// Its `kind`: `times`, with `start` (`None` if not given), `stop` and
 /// `relative_to`; or `algorithms`, with `start` and `stop`, the
-/// algorithms' names.
+/// algorithms' names, and `start_inputs` and `stop_inputs`, their inputs
+/// as `algorithm_inputs` gives them.
 ///
 /// # Errors
 ///
@@ -156,10 +201,17 @@ fn window<'py>(py: Python<'py>, w: &Window) -> PyResult<Bound<'py, PyDict>> {
             d.set_item("stop", stop)?;
             d.set_item("relative_to", relative_to)?;
         }
-        Window::Algorithms { start, stop } => {
+        Window::Algorithms {
+            start,
+            stop,
+            start_inputs,
+            stop_inputs,
+        } => {
             d.set_item("kind", "algorithms")?;
             d.set_item("start", start)?;
             d.set_item("stop", stop)?;
+            d.set_item("start_inputs", algorithm_inputs(py, start_inputs)?)?;
+            d.set_item("stop_inputs", algorithm_inputs(py, stop_inputs)?)?;
         }
     }
     Ok(d)

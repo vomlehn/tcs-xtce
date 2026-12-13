@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::generated as x;
 use crate::pyfmt::repr;
+use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
@@ -684,7 +685,7 @@ impl<'a> Compiler<'a> {
         let lvt = local.get(&self.recs).vt().clone();
         let key = local.get(&self.recs).key.clone();
         super::refuse_own_ancillary(
-            a.ancillary_data_set.as_ref(),
+            &|w| a.write_xml(w, "Argument"),
             &format!("argument {key}"),
         )?;
         // The argument's initialValue takes precedence over its type's.
@@ -738,6 +739,10 @@ impl<'a> Compiler<'a> {
         self.set_node_place(&node, key, m.at);
         let where_ = format!("message {}", node.get(&self.recs).key);
         let built: Result<()> = (|| {
+            super::refuse_own_ancillary(
+                &|w| m.write_xml(w, "Message"),
+                &where_,
+            )?;
             let ckey =
                 self.container_key(&m.container_ref.container_ref, &path)?;
             let base = self.tm_node(&ckey)?;
@@ -858,7 +863,10 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         let nkey = node.get(&self.recs).key.clone();
         let where_ = format!("meta-command {nkey}");
-        super::refuse_own_ancillary(mc.ancillary_data_set.as_ref(), &where_)?;
+        super::refuse_own_ancillary(
+            &|w| mc.write_xml(w, "MetaCommand"),
+            &where_,
+        )?;
         let mut base: Option<Shared<Node>> = None;
         let mut assigned = Vec::new();
         let scope = self.arg_scope(key, &[])?;
@@ -971,7 +979,7 @@ impl<'a> Compiler<'a> {
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             super::refuse_own_ancillary(
-                cc.ancillary_data_set.as_ref(),
+                &|w| cc.write_xml(w, "CommandContainer"),
                 &format!("command container {}", cc.name),
             )?;
             let entries = tc_entries(cc);
@@ -1765,7 +1773,7 @@ impl<'a> Compiler<'a> {
             inner.extend(asserted(terms, qname(key), &self.recs));
         }
         super::refuse_own_ancillary(
-            cc.ancillary_data_set.as_ref(),
+            &|w| cc.write_xml(w, "CommandContainer"),
             &format!("{where_}: command container {}", cc.name),
         )?;
         let entries = tc_entries(cc);

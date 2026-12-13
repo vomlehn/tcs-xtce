@@ -29,6 +29,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::xml::XmlElement;
 
 use crate::dump::Shared;
 use crate::model::{
@@ -52,36 +53,228 @@ pub const YAMCS_EXTENSION: &str = "is not supported (a Yamcs extension \
 /// size, a name for no parameter.
 pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
 
-/// Refuses the AncillaryData kept for tcs-xtce's own use: any whose name
-/// starts with `tcs-xtce.`. Other AncillaryData is ignored, as XTCE
-/// says.
+/// The elements whose content the SpaceSystems' walk for AncillaryData
+/// kept for tcs-xtce leaves to the compiling of each item within them,
+/// where `--skip-unsupported` skips only that item: types, parameters,
+/// meta-commands (with BlockMetaCommands), containers, streams and
+/// messages.
+const ITEM_SETS: [&str; 8] = [
+    "ArgumentTypeSet",
+    "CommandContainerSet",
+    "ContainerSet",
+    "Message",
+    "MetaCommandSet",
+    "ParameterSet",
+    "ParameterTypeSet",
+    "StreamSet",
+];
+
+/// AncillaryData kept for tcs-xtce's own use, found by [`own_ancillary`].
+struct OwnAncillary {
+    /// Its name.
+    name: String,
+    /// The local names of the elements between the element walked and
+    /// its AncillaryDataSet, outermost first; empty for the element's own
+    /// AncillaryDataSet.
+    within: Vec<String>,
+    /// The names of the SpaceSystems that hold it, from the document's
+    /// root down, where the element walked is a SpaceSystem; empty
+    /// otherwise.
+    space_system: Vec<String>,
+}
+
+/// Finds the first AncillaryData whose name starts with
+/// [`OWN_ANCILLARY`] in an element and everything within it, written out
+/// as XML by the binding, so that every kind of element that may hold an
+/// AncillaryDataSet is looked in without naming each.
 ///
 /// # Arguments
 ///
-/// * `ads`    - The item's AncillaryDataSet, if it has one.
-/// * `where_` - What the item is, for error messages.
+/// * `write`  - Writes the element as XML.
+/// * `skip`   - The local names of elements not to look within.
+/// * `where_` - What the element is, for error messages.
+///
+/// # Returns
+///
+/// The AncillaryData, if there is one.
 ///
 /// # Errors
 ///
-/// Unsupported, naming the first such AncillaryData.
-pub fn refuse_own_ancillary(
-    ads: Option<&x::AncillaryDataSetType>,
+/// Invalid, if the element can't be written as XML, as one the binding
+/// read always can.
+fn own_ancillary(
+    write: &dyn Fn(&mut crate::xml::Writer<'_>) -> crate::xml::Result<()>,
+    skip: &[&str],
+    where_: &str,
+) -> Result<Option<OwnAncillary>> {
+    use crate::xml::{unescape, Event, Reader, Writer};
+    let internal = |e: crate::xml::Error| {
+        Error::Invalid(
+            format!("{where_}: it can't be written as XML: {}", e.message)
+                .into(),
+        )
+    };
+    let mut buf = crate::Buffer::new();
+    let mut w = Writer::new(&mut buf, false);
+    write(&mut w).map_err(internal)?;
+    w.finish();
+    let mut r = Reader::new(buf.as_bytes()).map_err(internal)?;
+    // The open elements, each with whether it is skipped, from the root.
+    let mut open: Vec<(String, bool)> = Vec::new();
+    let mut space_system: Vec<String> = Vec::new();
+    let mut tag = r.root().map_err(internal)?;
+    loop {
+        let name = tag.local_name().to_string();
+        let attr = |want: &str| -> Option<String> {
+            tag.attrs()
+                .filter_map(|a| a.ok())
+                .find(|(k, _)| *k == want)
+                .and_then(|(_, v)| unescape(v, true).ok())
+                .map(|v| v.into_owned())
+        };
+        let skipped = open.last().is_some_and(|o| o.1)
+            || (!open.is_empty() && skip.contains(&name.as_str()));
+        if name == "SpaceSystem" && !skipped {
+            space_system.push(attr("name").unwrap_or_default());
+        }
+        if name == "AncillaryData" && !skipped {
+            let found = attr("name").unwrap_or_default();
+            if found.starts_with(OWN_ANCILLARY) {
+                // Between the element walked, or the innermost
+                // SpaceSystem, and the AncillaryDataSet.
+                let from = open
+                    .iter()
+                    .rposition(|o| o.0 == "SpaceSystem")
+                    .unwrap_or(0);
+                let to = open.len().saturating_sub(1);
+                return Ok(Some(OwnAncillary {
+                    name: found,
+                    within: open[(from + 1).min(to)..to]
+                        .iter()
+                        .map(|o| o.0.clone())
+                        .collect(),
+                    space_system,
+                }));
+            }
+        }
+        open.push((name, skipped));
+        // The next start tag, closing the elements that end first.
+        loop {
+            match r.next_event().map_err(internal)? {
+                Event::Start(t) => {
+                    tag = t;
+                    break;
+                }
+                Event::End => {
+                    if let Some((n, skipped)) = open.pop() {
+                        if n == "SpaceSystem" && !skipped {
+                            space_system.pop();
+                        }
+                    }
+                    if open.is_empty() {
+                        return Ok(None);
+                    }
+                }
+                Event::Text(_) => {}
+            }
+        }
+    }
+}
+
+/// Refuses an InputSet with inputs on an algorithm whose hook tcs-xtce
+/// calls without inputs: a Checksum's InputAlgorithm, a
+/// From/ToBinaryTransformAlgorithm, an AutoInvert's InvertAlgorithm and a
+/// CustomStream's DecodingAlgorithm.  The hook would run without the
+/// inputs the document gives it.
+///
+/// # Arguments
+///
+/// * `given`   - Whether the algorithm's InputSet has any inputs.
+/// * `element` - The algorithm's element, such as `InvertAlgorithm`.
+/// * `name`    - The algorithm's name.
+/// * `where_`  - What holds it, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, if `given`.
+pub fn refuse_hook_inputs(
+    given: bool,
+    element: &str,
+    name: &str,
     where_: &str,
 ) -> Result<()> {
-    let own = ads.and_then(|a| {
-        a.ancillary_data
-            .iter()
-            .find(|d| d.name.starts_with(OWN_ANCILLARY))
-    });
-    match own {
+    if !given {
+        return Ok(());
+    }
+    unsupported(format!(
+        "{where_}: its {element} {name} has an InputSet, and tcs-xtce \
+         doesn't yet pass an InputSet to that kind of algorithm, so the \
+         algorithm would run without the inputs the document gives it \
+         (see Not implemented in the tcs-xtce manual): remove the \
+         InputSet, or use --skip-unsupported to skip the item"
+    ))
+}
+
+/// Says whether a telemetry algorithm's InputSet has any inputs.
+///
+/// # Arguments
+///
+/// * `set` - The InputSet, if it has one.
+///
+/// # Returns
+///
+/// Whether it has one with an input.
+pub fn has_inputs(set: Option<&x::InputSetType>) -> bool {
+    set.is_some_and(|s| !s.items.is_empty())
+}
+
+/// Refuses the AncillaryData kept for tcs-xtce's own use, any whose name
+/// starts with `tcs-xtce.`, in an element or anywhere within it. Other
+/// AncillaryData is ignored, as XTCE says.
+///
+/// # Arguments
+///
+/// * `write`  - Writes the element as XML, as the binding does.
+/// * `where_` - What the element is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, naming the first such AncillaryData and the elements
+/// within the element that hold it.
+pub fn refuse_own_ancillary(
+    write: &dyn Fn(&mut crate::xml::Writer<'_>) -> crate::xml::Result<()>,
+    where_: &str,
+) -> Result<()> {
+    match own_ancillary(write, &[], where_)? {
         Some(d) => unsupported(format!(
-            "{where_}: AncillaryData {} is not supported (names \
-                 starting {OWN_ANCILLARY} are kept for tcs-xtce, which \
-                 defines none)",
-            d.name
+            "{where_}: {}",
+            own_ancillary_text(&d.name, &d.within)
         )),
         None => Ok(()),
     }
+}
+
+/// Says that AncillaryData kept for tcs-xtce isn't supported.
+///
+/// # Arguments
+///
+/// * `name`   - The AncillaryData's name.
+/// * `within` - The local names of the elements that hold it within the
+///              item, outermost first; empty for the item's own.
+///
+/// # Returns
+///
+/// The words, without the item, the elements that hold it first.
+fn own_ancillary_text(name: &str, within: &[String]) -> String {
+    let inside = if within.is_empty() {
+        String::new()
+    } else {
+        format!("in its {}: ", within.join("/"))
+    };
+    format!(
+        "{inside}AncillaryData {name} is not supported (names starting \
+         {OWN_ANCILLARY} are kept for tcs-xtce, which defines none)"
+    )
 }
 
 /// Lists the keys a reference may name, in the order they are tried, as
@@ -489,6 +682,11 @@ pub struct Compiler<'a> {
     /// Each external algorithm, as [`external_names`] writes it, with
     /// the algorithm it is given for and where.
     pub by_external: HashMap<String, (String, String)>,
+    /// The first definition of each algorithm whose ExternalAlgorithmSet
+    /// was checked, by the name [`Compiler::algorithm`] gives it: those
+    /// written in place and those a verifier, a significance's context or
+    /// a transmission constraint names, which are only reported.
+    pub first_external: HashMap<String, Defined>,
     /// The meta-commands.
     pub mcs: Table<(Key, &'a x::MetaCommandType)>,
     /// The BlockMetaCommands, each with its SpaceSystem's key.
@@ -523,6 +721,11 @@ pub struct Compiler<'a> {
     /// The key of every SpaceSystem, for a Significance's
     /// spaceSystemAtRisk to name one.
     pub space_systems: HashSet<Key>,
+    /// Each alias a SpaceSystem's AliasSet gives it: the SpaceSystem's
+    /// key, the alias's nameSpace and the alias. They name nothing; they
+    /// are kept only so that a reference path using one as a step is
+    /// refused as such (undefined 70).
+    pub system_aliases: Vec<(Key, String, String)>,
     /// The containers a CommandContainer may include or extend: those of
     /// CommandContainerSets, then telemetry's.
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
@@ -693,6 +896,7 @@ impl<'a> Compiler<'a> {
             in_place: HashMap::new(),
             by_name: HashMap::new(),
             by_external: HashMap::new(),
+            first_external: HashMap::new(),
             mcs: Table::default(),
             blocks: Table::default(),
             mc_refs: Table::default(),
@@ -704,6 +908,7 @@ impl<'a> Compiler<'a> {
             invalid: Vec::new(),
             mc_containers: HashMap::new(),
             space_systems: HashSet::new(),
+            system_aliases: Vec::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),
             ids: 0,
@@ -752,35 +957,45 @@ impl<'a> Compiler<'a> {
         Ok(c)
     }
 
-    /// Refuses AncillaryData kept for tcs-xtce on any SpaceSystem, saying
-    /// where the SpaceSystem is. It would change every packet, so
+    /// Refuses AncillaryData kept for tcs-xtce in any SpaceSystem, on it
+    /// or on what it holds that isn't an item compiled on its own (types,
+    /// parameters, meta-commands, containers, streams and messages, which
+    /// refuse their own as they are compiled), such as an algorithm, a
+    /// service or a MessageSet, saying where the SpaceSystem is. It would
+    /// change every packet, or packets that can't be told, so
     /// `skip_unsupported` doesn't skip it.
     ///
     /// # Errors
     ///
-    /// Unsupported, if a SpaceSystem has such AncillaryData.
+    /// Unsupported, if a SpaceSystem holds such AncillaryData.
     pub fn refuse_space_systems(&self) -> Result<()> {
-        let mut todo: Vec<(Key, &x::SpaceSystemType)> = self
-            .roots
-            .iter()
-            .map(|r| (vec![r.name.clone()], *r))
-            .collect();
-        while let Some((path, ss)) = todo.pop() {
-            let found = refuse_own_ancillary(
-                ss.ancillary_data_set.as_ref(),
-                &format!("SpaceSystem {}", qname(&path)),
-            );
-            if let Err(Error::Unsupported(m)) = found {
-                // Listed as compile lists what it can't compile.
-                let m: String = m.into();
-                return unsupported(format!(
-                    "unsupported XTCE constructs:\n  {}{m}",
-                    self.place(&path, ss.at)
-                ));
+        for root in &self.roots {
+            let found = own_ancillary(
+                &|w| root.write_xml(w, "SpaceSystem"),
+                &ITEM_SETS,
+                &format!(
+                    "SpaceSystem {}",
+                    qname(std::slice::from_ref(&root.name))
+                ),
+            )?;
+            let Some(d) = found else {
+                continue;
+            };
+            // Where the SpaceSystem that holds it starts.
+            let mut ss = *root;
+            for n in &d.space_system[1..] {
+                if let Some(sub) = ss.space_system.iter().find(|s| s.name == *n)
+                {
+                    ss = sub;
+                }
             }
-            for sub in &ss.space_system {
-                todo.push((child(&path, &sub.name), sub));
-            }
+            // Listed as compile lists what it can't compile.
+            return unsupported(format!(
+                "unsupported XTCE constructs:\n  {}SpaceSystem {}: {}",
+                self.place(&d.space_system, ss.at),
+                qname(&d.space_system),
+                own_ancillary_text(&d.name, &d.within)
+            ));
         }
         Ok(())
     }
@@ -1033,6 +1248,13 @@ impl<'a> Compiler<'a> {
         check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))
             .map_err(|e| self.locate(e, &path, ss.at))?;
         self.space_systems.insert(path.clone());
+        for a in ss.alias_set.iter().flat_map(|s| s.alias.iter()) {
+            self.system_aliases.push((
+                path.clone(),
+                a.name_space.clone(),
+                a.alias.clone(),
+            ));
+        }
         // The names each of XTCE's keys has seen in this SpaceSystem.
         let mut names = Names::default();
         if let Some(sset) = &ss.service_set {
@@ -1652,6 +1874,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
             "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
              through an alias's namespace: give --resolve-open \
@@ -1664,6 +1887,78 @@ impl<'a> Compiler<'a> {
             repr(r),
             qname(cur)
         ))
+    }
+
+    /// Refuses a reference that names nothing, if a step of its path
+    /// that should be a SpaceSystem names none but is the alias of one:
+    /// XTCE gives SpaceSystems aliases without saying whether a path may
+    /// use one as a step (undefined 70), so such a reference is refused as
+    /// that issue rather than as naming nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`            - The reference, trimmed.
+    /// * `cur`          - The key of the SpaceSystem it is written in.
+    /// * `upward_names` - Whether an unqualified name is looked for in each
+    ///                    enclosing SpaceSystem too, as in `resolve`.
+    /// * `what`         - What it names, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Rejected, under `--resolve-open system-alias-path:reject`, the one
+    /// resolution, for a step that is a SpaceSystem's alias.
+    fn refuse_system_alias_step(
+        &self,
+        r: &str,
+        cur: &[String],
+        upward_names: bool,
+        what: &str,
+    ) -> Result<()> {
+        if self.system_aliases.is_empty() {
+            return Ok(());
+        }
+        let upward_paths = self.resolve.departs("name-path").is_some();
+        for key in candidates_with(r, cur, upward_names, upward_paths) {
+            // The steps that should be SpaceSystems: all but the last,
+            // and the last too where a SpaceSystem is what is named.
+            let n = if what == "SpaceSystem" {
+                key.len()
+            } else {
+                key.len().saturating_sub(1)
+            };
+            for j in 0..n {
+                if self.space_systems.contains(&key[..=j]) {
+                    continue;
+                }
+                let step = key[j].as_str();
+                let Some((ss, ns, alias)) =
+                    self.system_aliases.iter().find(|(ss, ns, alias)| {
+                        ss[..ss.len() - 1] == key[..j]
+                            && (alias == step
+                                || format!("{ns}:{alias}") == step)
+                    })
+                else {
+                    break;
+                };
+                return crate::resolve::rejected(
+                    "system-alias-path",
+                    &format!("{what} reference {} in {}", repr(r), qname(cur)),
+                    &format!(
+                        "its step {} names no SpaceSystem, but is the alias \
+                         {} (nameSpace {}) of SpaceSystem {}, and XTCE \
+                         doesn't say whether a reference path may use a \
+                         SpaceSystem's alias as a step (undefined 70): name \
+                         the SpaceSystem by its name, {}",
+                        repr(step),
+                        repr(alias),
+                        repr(ns),
+                        qname(ss),
+                        repr(ss.last().expect("a SpaceSystem's name"))
+                    ),
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Resolves a reference to a type.
@@ -1882,20 +2177,7 @@ impl<'a> Compiler<'a> {
     /// and 17) finds the readings differ; Unsupported, if one algorithm
     /// would be used as two kinds, such as a transform and a criterion.
     pub fn algorithm(&mut self, d: AlgorithmDef<'_>) -> Result<String> {
-        let external = external_names(d.external);
-        let qualified = qname(&child(d.path, d.name));
-        let key = if self.resolve.is("algorithm-scope", "space-system") {
-            qualified.clone()
-        } else {
-            d.name.to_string()
-        };
-        let here = Defined {
-            kind: d.kind.to_string(),
-            def: d.def.clone(),
-            path: d.path.clone(),
-            external: external.clone(),
-            where_: d.where_.to_string(),
-        };
+        let (key, here) = self.defined(&d);
         if self.resolve.is("algorithm-scope", "reject") {
             if let Some(f) = self.by_name.get(d.name) {
                 if f.path != *d.path {
@@ -1958,6 +2240,54 @@ impl<'a> Compiler<'a> {
         Ok(key)
     }
 
+    /// Gives the name an algorithm is known by, and what is kept of its
+    /// definition.
+    ///
+    /// # Arguments
+    ///
+    /// * `d` - The definition.
+    ///
+    /// # Returns
+    ///
+    /// The name: as written, or under `algorithm-scope:space-system` its
+    /// qualified name; and the definition.
+    fn defined(&self, d: &AlgorithmDef<'_>) -> (String, Defined) {
+        let key = if self.resolve.is("algorithm-scope", "space-system") {
+            qname(&child(d.path, d.name))
+        } else {
+            d.name.to_string()
+        };
+        let here = Defined {
+            kind: d.kind.to_string(),
+            def: d.def.clone(),
+            path: d.path.clone(),
+            external: external_names(d.external),
+            where_: d.where_.to_string(),
+        };
+        (key, here)
+    }
+
+    /// Checks the ExternalAlgorithmSet of an algorithm that is only
+    /// reported, not run, as a verifier's are, against those of the
+    /// other definitions of its name, as [`Compiler::algorithm`] does
+    /// for one written in place (ambiguous 17).
+    ///
+    /// # Arguments
+    ///
+    /// * `d` - The definition.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, under `--resolve-open external-algorithms:reject`, the
+    /// default, where the readings would differ.
+    pub fn check_external(&mut self, d: &AlgorithmDef<'_>) -> Result<()> {
+        if !self.resolve.is("external-algorithms", "reject") {
+            return Ok(());
+        }
+        let (key, here) = self.defined(d);
+        self.external_agrees(&key, &here)
+    }
+
     /// Checks, under `--resolve-open external-algorithms:reject`, that
     /// reading an algorithm by its name and by its ExternalAlgorithmSet
     /// agree: every definition of a name has the same external
@@ -1974,18 +2304,20 @@ impl<'a> Compiler<'a> {
     fn external_agrees(&mut self, key: &str, here: &Defined) -> Result<()> {
         let why = "whether an ExternalAlgorithmSet or the name says which \
                    code an algorithm is is read both ways (ambiguous 17)";
-        if let Some(f) = self.in_place.get(key) {
-            if f.external != here.external {
-                return crate::resolve::rejected(
-                    "external-algorithms",
-                    &here.where_,
-                    &format!(
-                        "algorithm {key} has external algorithms that \
-                         differ from those it has at {}; {why}",
-                        f.where_
-                    ),
-                );
-            }
+        let first = self
+            .first_external
+            .entry(key.to_string())
+            .or_insert_with(|| here.clone());
+        if first.external != here.external {
+            return crate::resolve::rejected(
+                "external-algorithms",
+                &here.where_,
+                &format!(
+                    "algorithm {key} has external algorithms that differ \
+                     from those it has at {}; {why}",
+                    first.where_
+                ),
+            );
         }
         for e in &here.external {
             match self.by_external.get(e) {

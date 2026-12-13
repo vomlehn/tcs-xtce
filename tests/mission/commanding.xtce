@@ -5,7 +5,9 @@
      Sat/Sub/Cmd extends Sat/Base, which gives a transmission constraint
      and a DefaultSignificance; Cmd gives a constraint of its own, its own
      DefaultSignificance, a ContextSignificance, an Interlock, a verifier
-     of each kind of condition, a parameter to set by value and one by
+     of each kind of condition (a CustomAlgorithm and a StartCheck with
+     InputSets, a failed verifier with a ReturnParmRef), a parameter to
+     set by value and one by
      derivation, and two alarm suspensions.  Sat gives a meta-command
      Ping, with no arguments, which Sat/Sub imports with a MetaCommandRef;
      Sat/Sub's BlockMetaCommand Seq sends Cmd, Ping by that name, and Cmd
@@ -109,7 +111,11 @@
               </PercentComplete>
             </ExecutionVerifier>
             <ExecutionVerifier name="Half">
-              <CustomAlgorithm name="Halfway"/>
+              <CustomAlgorithm name="Halfway"><InputSet>
+                <InputParameterInstanceRef parameterRef="/Sat/T"
+                    instance="-1" inputName="t"/>
+                <Constant constantName="k" value="2"/>
+              </InputSet></CustomAlgorithm>
               <CheckWindow timeToStopChecking="PT1M"/>
               <PercentComplete><FixedValue>50</FixedValue>
               </PercentComplete>
@@ -132,7 +138,11 @@
                 </ANDedConditions>
               </ORedConditions></BooleanExpression>
               <CheckWindowAlgorithms>
-                <StartCheck name="StartAt"/><StopTime name="StopAt"/>
+                <StartCheck name="StartAt"><InputSet>
+                  <InputParameterInstanceRef parameterRef="/Sat/F"
+                      useCalibratedValue="false"/>
+                </InputSet></StartCheck>
+                <StopTime name="StopAt"/>
               </CheckWindowAlgorithms>
               <ArgumentRestrictionList>
                 <ArgumentAssignment argumentName="Op" argumentValue="3"/>
@@ -145,6 +155,7 @@
                     comparisonOperator="&gt;="/>
               </ComparisonList>
               <CheckWindow timeToStopChecking="PT2S"/>
+              <ReturnParmRef parameterRef="/Sat/F"/>
             </FailedVerifier>
           </VerifierSet>
           <ParameterToSetList>

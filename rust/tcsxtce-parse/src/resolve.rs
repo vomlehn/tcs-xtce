@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 60] = [
+pub const ISSUES: [Issue; 61] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -219,6 +219,10 @@ pub const ISSUES: [Issue; 60] = [
     // in another SpaceSystem (undefined 69): refused, or the parameter
     // found under its own name in the ParameterRef's SpaceSystem too.
     issue("parameter-set-ref", &["reject", "alias"], &[]),
+    // A reference path with a step that is a SpaceSystem's alias rather
+    // than its name (undefined 70), which XTCE doesn't say a path may
+    // use: refused.
+    issue("system-alias-path", &["reject"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

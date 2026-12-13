@@ -1075,7 +1075,7 @@ impl Compiler<'_> {
         let where_ = format!("type {}", qname(key));
         let t = self.inherited(key, table, &[])?;
         let xnames = self.transform_definitions(key, table, &where_)?;
-        super::refuse_own_ancillary(t.ancillary_data_set(), &where_)?;
+        super::refuse_own_ancillary(&|w| t.write_xml(w), &where_)?;
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
         if pattern {
@@ -2161,7 +2161,13 @@ impl Compiler<'_> {
                 let Some((path, t)) = self.types(table).get(&k) else {
                     break None;
                 };
-                if let Some((name, ext)) = own_transform(t, to) {
+                if let Some((name, ext, given)) = own_transform(t, to) {
+                    let element = if to {
+                        "ToBinaryTransformAlgorithm"
+                    } else {
+                        "FromBinaryTransformAlgorithm"
+                    };
+                    super::refuse_hook_inputs(given, element, &name, where_)?;
                     break Some((name, ext, k, path.clone()));
                 }
                 let Some(bt) = t.base_type().filter(|b| !b.is_empty()) else {
@@ -3326,22 +3332,26 @@ fn name_transforms(
 ///
 /// # Returns
 ///
-/// The algorithm's name and its ExternalAlgorithmSet, if the type has it.
+/// The algorithm's name, its ExternalAlgorithmSet and whether its
+/// InputSet has any inputs, if the type has it.
 fn own_transform(
     t: &XType,
     to: bool,
-) -> Option<(String, Option<x::ExternalAlgorithmSetType>)> {
+) -> Option<(String, Option<x::ExternalAlgorithmSetType>, bool)> {
     macro_rules! pick {
         ($b:expr) => {
             if to {
-                $b.to_binary_transform_algorithm
-                    .as_ref()
-                    .map(|a| (a.name.clone(), a.external_algorithm_set.clone()))
+                $b.to_binary_transform_algorithm.as_ref()
             } else {
-                $b.from_binary_transform_algorithm
-                    .as_ref()
-                    .map(|a| (a.name.clone(), a.external_algorithm_set.clone()))
+                $b.from_binary_transform_algorithm.as_ref()
             }
+            .map(|a| {
+                (
+                    a.name.clone(),
+                    a.external_algorithm_set.clone(),
+                    a.input_set.as_ref().is_some_and(|s| !s.items.is_empty()),
+                )
+            })
         };
     }
     match t.data_encoding() {

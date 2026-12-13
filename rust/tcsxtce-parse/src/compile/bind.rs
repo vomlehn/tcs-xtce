@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::generated as x;
+use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::criteria::{
@@ -1498,7 +1499,7 @@ impl Compiler<'_> {
         )?;
         let vt = self.vtype(&tkey, TypeTable::Param)?;
         super::refuse_own_ancillary(
-            p.ancillary_data_set.as_ref(),
+            &|w| p.write_xml(w, "Parameter"),
             &format!("parameter {}", qname(pkey)),
         )?;
         // The parameter's initialValue takes precedence over its type's.

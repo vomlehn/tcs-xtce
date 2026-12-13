@@ -223,6 +223,14 @@ impl<'a> Compiler<'a> {
                         .input_algorithm
                         .as_ref()
                         .and_then(|a| a.external_algorithm_set.as_ref());
+                    if let Some(a) = &c.input_algorithm {
+                        super::refuse_hook_inputs(
+                            super::has_inputs(a.input_set.as_ref()),
+                            "InputAlgorithm",
+                            &a.name,
+                            where_,
+                        )?;
+                    }
                     let q = self.algorithm(AlgorithmDef {
                         kind: "checksum",
                         name: &n,

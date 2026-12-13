@@ -36,6 +36,26 @@ impl XType {
             XType::A(a) => XRef::A(a),
         }
     }
+
+    /// Writes the type as XML, as its element in a ParameterTypeSet or
+    /// ArgumentTypeSet.
+    ///
+    /// # Arguments
+    ///
+    /// * `w` - Where the XML goes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the type breaks a constraint of the schema.
+    pub fn write_xml(
+        &self,
+        w: &mut crate::xml::Writer<'_>,
+    ) -> crate::xml::Result<()> {
+        match self {
+            XType::P(p) => p.write_xml(w),
+            XType::A(a) => a.write_xml(w),
+        }
+    }
 }
 
 /// Runs an expression on the struct inside whichever kind a type is.

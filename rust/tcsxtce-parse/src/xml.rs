@@ -13,6 +13,16 @@ use crate::buffer::Buffer;
 use crate::value::Value;
 pub use tcsxtce::error::{Error, Result};
 
+/// The XML Schema instance namespace, whose hints for finding a schema
+/// may be given on any element.
+const XSI_NAMESPACE: &str = "http://www.w3.org/2001/XMLSchema-instance";
+
+/// The local names of the attributes in [`XSI_NAMESPACE`] that are
+/// accepted and ignored on any element, whatever prefix is bound to it:
+/// XML Schema's hints for finding a schema.
+const XSI_ATTRIBUTES: [&str; 2] =
+    ["schemaLocation", "noNamespaceSchemaLocation"];
+
 /// A type that maps to an XML element.
 pub trait XmlElement: Sized {
     /// Writes `self` as an element named `tag`.
@@ -616,6 +626,10 @@ pub struct Reader<'a> {
     pending_end: bool,
     /// A buffer for text content, reused.
     text: String,
+    /// The namespace prefixes the open elements bind, as the depth of the
+    /// stack their element is at, the prefix and the namespace's raw
+    /// value, in document order: an element's go when it ends.
+    bindings: Vec<(usize, &'a str, &'a str)>,
 }
 
 impl<'a> Reader<'a> {
@@ -666,6 +680,7 @@ impl<'a> Reader<'a> {
             last_opened: "",
             pending_end: false,
             text: String::with_capacity(256),
+            bindings: Vec::with_capacity(8),
         }
     }
 
@@ -953,6 +968,12 @@ impl<'a> Reader<'a> {
             self.pending_end = true;
         } else {
             self.stack.push(tag.name);
+            let depth = self.stack.len();
+            for (name, raw) in tag.attrs().flatten() {
+                if let Some(prefix) = name.strip_prefix("xmlns:") {
+                    self.bindings.push((depth, prefix, raw));
+                }
+            }
         }
     }
 
@@ -1080,6 +1101,9 @@ impl<'a> Reader<'a> {
                     while self.children.last().is_some_and(|c| c.0 >= depth) {
                         self.children.pop();
                     }
+                    while self.bindings.last().is_some_and(|b| b.0 >= depth) {
+                        self.bindings.pop();
+                    }
                     Ok(())
                 }
                 Some(open) => Err(self.error_at(
@@ -1198,24 +1222,109 @@ impl<'a> Reader<'a> {
         V::parse_xml(&s).map_err(|m| self.error_at(tag.offset, m))
     }
 
-    /// Handles an attribute the schema does not declare.  Namespace
-    /// declarations and `xsi:`/`xml:` attributes are accepted and ignored.
+    /// Gives the namespace a prefix is bound to on a start tag: by the
+    /// tag itself, else by the nearest open element that binds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`    - The start tag.
+    /// * `prefix` - The prefix, without its `:`.
+    ///
+    /// # Returns
+    ///
+    /// The namespace, its references replaced, or `None` if the prefix
+    /// isn't bound.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the namespace's value has a reference that isn't valid.
+    fn namespace_of(
+        &self,
+        tag: &Tag<'a>,
+        prefix: &str,
+    ) -> Result<Option<Cow<'a, str>>> {
+        let own = tag.attrs().flatten().find_map(|(name, raw)| {
+            (name.strip_prefix("xmlns:") == Some(prefix)).then_some(raw)
+        });
+        let raw = own.or_else(|| {
+            self.bindings
+                .iter()
+                .rev()
+                .find(|b| b.1 == prefix)
+                .map(|b| b.2)
+        });
+        raw.map(|raw| unescape(raw, true))
+            .transpose()
+            .map_err(|m| self.error_at(tag.offset, m))
+    }
+
+    /// Handles an attribute the schema does not declare.  Those XML and
+    /// XML Schema allow on any element are accepted and ignored:
+    /// namespace declarations (`xmlns` and `xmlns:` with a prefix), and
+    /// `schemaLocation` and `noNamespaceSchemaLocation` in the XML Schema
+    /// instance namespace, whatever prefix is bound to it.  The schema's
+    /// one attribute with a prefix, `xml:base` on a SpaceSystem, is read
+    /// where it is declared and never comes here; `xml:` always means
+    /// the XML namespace.
     ///
     /// # Arguments
     ///
     /// * `tag`  - The start tag the attribute is on.
-    /// * `name` - The attribute's name.
+    /// * `name` - The attribute's name, prefix and all, as written.
     ///
     /// # Errors
     ///
-    /// Fails for any attribute without a prefix other than `xmlns`.
+    /// Fails for any other attribute, with or without a prefix, and for
+    /// one whose prefix is bound to no namespace.
     pub fn unknown_attr(&self, tag: &Tag<'a>, name: &str) -> Result<()> {
-        if name == "xmlns" || name.contains(':') {
+        if name == "xmlns" || name.starts_with("xmlns:") {
             return Ok(());
         }
+        let Some((prefix, local)) = name.split_once(':') else {
+            return Err(self.error_at(
+                tag.offset,
+                format!("unexpected attribute {name:?} on <{}>", tag.name),
+            ));
+        };
+        let bound = if prefix == "xml" {
+            None
+        } else {
+            self.namespace_of(tag, prefix)?
+        };
+        let found = match &bound {
+            Some(ns)
+                if ns == XSI_NAMESPACE && XSI_ATTRIBUTES.contains(&local) =>
+            {
+                return Ok(());
+            }
+            Some(ns) => format!(", whose prefix {prefix} is bound to {ns:?}"),
+            None if prefix == "xml" => String::new(),
+            None => {
+                return Err(self.error_at(
+                    tag.offset,
+                    format!(
+                        "attribute {name:?} on <{}> has the prefix \
+                         {prefix}, which no xmlns:{prefix} attribute on it \
+                         or an element around it binds to a namespace: \
+                         declare the namespace, or remove the attribute",
+                        tag.name
+                    ),
+                ));
+            }
+        };
         Err(self.error_at(
             tag.offset,
-            format!("unexpected attribute {name:?} on <{}>", tag.name),
+            format!(
+                "attribute {name:?} on <{}>{found}, which the XTCE schema \
+                 doesn't allow: of the attributes with a namespace prefix, \
+                 it allows only xml:base, on a SpaceSystem, and XML and XML \
+                 Schema allow namespace declarations (xmlns, \
+                 xmlns:prefix), and schemaLocation and \
+                 noNamespaceSchemaLocation in the XML Schema instance \
+                 namespace, {XSI_NAMESPACE}, with any prefix bound to it, \
+                 on any element; remove the attribute",
+                tag.name
+            ),
         ))
     }
 
@@ -1570,6 +1679,68 @@ mod tests {
         // A prefix makes another name, as XML compares them.
         let mut r = Reader::new(b"<A x:a='1' a='2'/>").unwrap();
         assert!(r.root().is_ok());
+    }
+
+    /// Only the attributes with a prefix that XML and XML Schema allow on
+    /// any element pass, an XML Schema instance one whatever prefix is
+    /// bound to its namespace; any other one with a prefix is refused,
+    /// naming it, as are one whose prefix is bound to another namespace
+    /// or to none, and one without a prefix the schema doesn't declare.
+    #[test]
+    fn unknown_attributes_with_a_prefix_are_refused() {
+        let src = b"<A xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' \
+            xmlns:i='http://www.w3.org/2001/XMLSchema&#x2D;instance' \
+            xmlns:o='urn:other'/>";
+        let mut r = Reader::new(src).unwrap();
+        let tag = r.root().unwrap();
+        for ok in [
+            "xmlns",
+            "xmlns:xtce",
+            "xsi:schemaLocation",
+            "xsi:noNamespaceSchemaLocation",
+            "i:schemaLocation",
+            "i:noNamespaceSchemaLocation",
+        ] {
+            assert!(r.unknown_attr(&tag, ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "xml:lang",
+            "xml:base",
+            "xsi:type",
+            "xsi:nil",
+            "o:schemaLocation",
+            "o:bar",
+        ] {
+            let e = r.unknown_attr(&tag, bad).unwrap_err();
+            assert!(
+                e.message.starts_with(&format!("attribute {bad:?} on <A>")),
+                "{}",
+                e.message
+            );
+            assert!(
+                e.message.contains("which the XTCE schema doesn't allow"),
+                "{}",
+                e.message
+            );
+        }
+        let e = r.unknown_attr(&tag, "foo:bar").unwrap_err();
+        assert!(
+            e.message.contains("no xmlns:foo attribute"),
+            "{}",
+            e.message
+        );
+        let e = r.unknown_attr(&tag, "colour").unwrap_err();
+        assert_eq!(e.message, "unexpected attribute \"colour\" on <A>");
+        // xsi bound to another namespace is not XML Schema's.
+        let src = b"<A xmlns:xsi='urn:other'/>";
+        let mut r = Reader::new(src).unwrap();
+        let tag = r.root().unwrap();
+        let e = r.unknown_attr(&tag, "xsi:schemaLocation").unwrap_err();
+        assert!(
+            e.message.contains(r#"bound to "urn:other""#),
+            "{}",
+            e.message
+        );
     }
 
     #[test]

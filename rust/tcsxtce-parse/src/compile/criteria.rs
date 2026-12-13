@@ -192,6 +192,28 @@ pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
     unsupported(format!("{where_}: {what}, which the packet computes"))
 }
 
+/// Names an input of a custom algorithm: its `inputName`, else the name
+/// of the parameter or argument it reads, else, for a Constant, its
+/// `constantName`.
+///
+/// # Arguments
+///
+/// * `ch` - The input.
+///
+/// # Returns
+///
+/// The name.
+pub fn input_name(ch: &InputRef<'_>) -> String {
+    match ch {
+        InputRef::Param(v) => v
+            .input_name
+            .clone()
+            .unwrap_or_else(|| last(&v.parameter_ref).to_string()),
+        InputRef::Arg(a) => last(&a.argument_ref).to_string(),
+        InputRef::Const(c) => c.constant_name.clone(),
+    }
+}
+
 /// Lists the inputs of a custom algorithm of telemetry.
 ///
 /// # Arguments
@@ -3109,16 +3131,8 @@ impl Compiler<'_> {
             };
             let optional = side.local.get(&self.recs).optional
                 && !own.is_some_and(|o| o.same(&side.local));
-            let name = match ch {
-                InputRef::Param(v) => v
-                    .input_name
-                    .clone()
-                    .unwrap_or_else(|| last(&v.parameter_ref).to_string()),
-                InputRef::Arg(a) => last(&a.argument_ref).to_string(),
-                InputRef::Const(_) => unreachable!("a constant"),
-            };
             shape.push(HookInput {
-                name,
+                name: input_name(ch),
                 ident: String::new(),
                 vtype: Some(vt.clone()),
                 raw,

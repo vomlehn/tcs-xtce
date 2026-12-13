@@ -85,12 +85,13 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if its flag or sync pattern isn't supported,
-    /// a variable stream has an InvertAlgorithm, or a reference doesn't
-    /// resolve.
+    /// a variable stream has an InvertAlgorithm, a reference doesn't
+    /// resolve, or it holds AncillaryData kept for tcs-xtce.
     pub fn stream(&mut self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
         use x::StreamSetChoice as S;
         let (path, st) = self.streams.get(key).unwrap().clone();
         let where_ = format!("stream {}", qname(key));
+        super::refuse_own_ancillary(&|w| st.write_xml(w), &where_)?;
         let (pcm, inverted) = match st {
             S::FixedFrameStream(s) => (s.pcm_type, s.inverted),
             S::VariableFrameStream(s) => (s.pcm_type, s.inverted),
@@ -115,6 +116,12 @@ impl Compiler<'_> {
                     alg.name
                 ));
             }
+            super::refuse_hook_inputs(
+                super::has_inputs(alg.input_set.as_ref()),
+                "DecodingAlgorithm",
+                &alg.name,
+                &where_,
+            )?;
             let decoder = self.algorithm(AlgorithmDef {
                 kind: "stream_decode",
                 name: &alg.name,
@@ -236,6 +243,12 @@ impl Compiler<'_> {
                      doesn't invert"
                 ));
             }
+            super::refuse_hook_inputs(
+                super::has_inputs(alg.input_set.as_ref()),
+                "InvertAlgorithm",
+                &alg.name,
+                &where_,
+            )?;
             out.inverter = self.algorithm(AlgorithmDef {
                 kind: "bit_invert",
                 name: &alg.name,
