@@ -130,6 +130,12 @@ pub enum Val {
     /// The raw value of an integer encoding, to be written as it is: not
     /// calibrated, and checked against its encoding only.
     RawInt(i128),
+    /// The raw value of an integer encoding, to be written as it is, held
+    /// in the room for an integer of more than 64 bits that setup made
+    /// for the engineering value, so that setting a raw value and then an
+    /// engineering value again allocates nothing: putting an engineering
+    /// value into it makes it `Big` again, with the same room.
+    RawBig(Box<crate::dynxtce::wide::WideInt>),
     /// The raw value of a float encoding, to be written as it is.
     RawFloat(f64),
     /// A float.
@@ -1883,6 +1889,7 @@ fn read_members(
 /// * `dst` - The storage.
 /// * `x`   - The integer.
 pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
+    unraw(dst);
     // Storage for a wide integer is made with its room when the mission
     // is set up, so that this never allocates.
     debug_assert!(
@@ -1892,6 +1899,48 @@ pub(crate) fn put_big(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
     match dst {
         Val::Big(b) => **b = x,
         _ => *dst = Val::Big(Box::new(x)),
+    }
+}
+
+/// Makes storage that holds a raw value in the room for a wide integer
+/// hold an engineering value again, `Big`, in the same room, so that
+/// nothing is allocated. Other storage is left as it is.
+///
+/// # Arguments
+///
+/// * `dst` - The storage.
+fn unraw(dst: &mut Val) {
+    if let Val::RawBig(_) = dst {
+        if let Val::RawBig(b) = std::mem::replace(dst, Val::Bool(false)) {
+            *dst = Val::Big(b);
+        }
+    }
+}
+
+/// Puts the raw value of an integer encoding, which is written as it is,
+/// into a value's storage: into the room for a wide integer that setup
+/// made for the engineering value, if it has one, so that nothing is
+/// allocated, and otherwise as an ordinary integer.
+///
+/// # Arguments
+///
+/// * `dst` - The storage.
+/// * `x`   - The raw value.
+pub(crate) fn put_raw_int(dst: &mut Val, x: crate::dynxtce::wide::WideInt) {
+    match std::mem::replace(dst, Val::Bool(false)) {
+        Val::Big(mut b) | Val::RawBig(mut b) => {
+            *b = x;
+            *dst = Val::RawBig(b);
+        }
+        _ => {
+            *dst = match crate::dynxtce::wide::to_i128(&x) {
+                Some(i) => Val::RawInt(i),
+                // Only an unsigned 128-bit raw value of 2^127 or more,
+                // for a value whose engineering value has no room for a
+                // wide integer: the one case that allocates.
+                None => Val::RawBig(Box::new(x)),
+            }
+        }
     }
 }
 
@@ -2358,6 +2407,7 @@ fn scatter(src: &Val, fields: &[CopyField], vals: &mut Values, recs: &Records) {
 /// * `dst` - The storage.
 /// * `src` - The value.
 pub fn assign(dst: &mut Val, src: &Val) {
+    unraw(dst);
     match (dst, src) {
         (Val::Big(d), Val::Big(s)) => **d = **s,
         (Val::Str(d), Val::Str(s)) => {
@@ -5031,7 +5081,7 @@ fn write_val(
     vals: &dyn Look,
     inner: Inner<'_>,
 ) -> pk::Result<()> {
-    if let Val::RawInt(_) | Val::RawFloat(_) = v {
+    if let Val::RawInt(_) | Val::RawBig(_) | Val::RawFloat(_) = v {
         // Written as it is, checked against its encoding only.
         return write_raw(w, vt, v);
     }
@@ -5071,16 +5121,21 @@ pub(crate) fn write_value(
 ///
 /// * `w`  - The writer.
 /// * `vt` - The value's type.
-/// * `v`  - The raw value: `RawInt` for an integer encoding, `RawFloat` for a
-///          float encoding.
+/// * `v`  - The raw value: `RawInt` or `RawBig` for an integer encoding,
+///          `RawFloat` for a float encoding.
 ///
 /// # Errors
 ///
 /// OutOfRange, if the encoding can't hold it.
 fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
     let bad = PacketError::OutOfRange { field: F };
-    match (&vt.enc, v) {
-        (Encoding::Int(e), Val::RawInt(x)) if e.bits > 64 => {
+    let int = match v {
+        Val::RawInt(x) => Some(crate::dynxtce::wide::from_i128(*x)),
+        Val::RawBig(x) => Some(**x),
+        _ => None,
+    };
+    match (&vt.enc, int, v) {
+        (Encoding::Int(e), Some(x), _) if e.bits > 64 => {
             let enc = int_enc(vt);
             let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
             let w_ = crate::dynxtce::wide::Wide {
@@ -5092,20 +5147,18 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
                 bcd: bcd(&e.encoding),
                 signed: enc != IntEncoding::Unsigned,
             };
-            crate::dynxtce::wide::write(
-                w,
-                w_,
-                &crate::dynxtce::wide::from_i128(*x),
-            )
+            crate::dynxtce::wide::write(w, w_, &x)
         }
-        (Encoding::Int(e), Val::RawInt(x)) => {
+        (Encoding::Int(e), Some(x), _) => {
+            let x = crate::dynxtce::wide::to_i128(&x)
+                .ok_or(PacketError::OutOfRange { field: F })?;
             let bits = e.bits as u32;
             let enc = int_enc(vt);
             let mut raw = if enc == IntEncoding::Unsigned {
-                pk::from_unsigned(u64::try_from(*x).map_err(|_| bad)?, bits, F)?
+                pk::from_unsigned(u64::try_from(x).map_err(|_| bad)?, bits, F)?
             } else {
                 pk::from_signed(
-                    i64::try_from(*x).map_err(|_| bad)?,
+                    i64::try_from(x).map_err(|_| bad)?,
                     bits,
                     enc,
                     F,
@@ -5117,7 +5170,7 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
             raw_write(w, e.bits, &e.order, e.lsb, raw as u128)?;
             Ok(())
         }
-        (Encoding::Float(e), Val::RawFloat(x)) => {
+        (Encoding::Float(e), _, Val::RawFloat(x)) => {
             let raw = if e.fmt == "IEEE754" && (e.bits == 32 || e.bits == 64) {
                 pk::float_to_raw(*x, e.bits as u32) as u128
             } else {
@@ -5442,7 +5495,19 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         Ok(KeptRaw::Wide(x))
     };
     match (&vt.enc, v) {
+        // A raw integer of more than 64 bits is kept unboxed, as the room
+        // made for it holds it.
+        (Encoding::Int(e), Val::RawInt(x)) if e.bits > 64 => {
+            Ok(KeptRaw::Wide(crate::dynxtce::wide::from_i128(*x)))
+        }
+        (Encoding::Int(e), Val::RawBig(x)) if e.bits > 64 => {
+            Ok(KeptRaw::Wide(**x))
+        }
         (_, Val::RawInt(x)) => Ok(KeptRaw::Val(Val::Int(*x))),
+        (_, Val::RawBig(x)) => Ok(KeptRaw::Val(Val::Int(
+            crate::dynxtce::wide::to_i128(x)
+                .ok_or(PacketError::OutOfRange { field: F })?,
+        ))),
         (_, Val::RawFloat(x)) => Ok(KeptRaw::Val(Val::Float(*x))),
         (Encoding::Int(e), Val::Big(x))
             if e.bits > 64 && vt.calibrator.is_some() =>
@@ -6534,6 +6599,9 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         }
         (_, Val::RawInt(x)) => {
             let _ = write!(out, "{x}");
+        }
+        (_, Val::RawBig(x)) => {
+            let _ = write!(out, "{}", crate::dynxtce::wide::to_big(x));
         }
         (_, Val::RawFloat(x)) => {
             let _ = pk::describe_f64(*x, out);

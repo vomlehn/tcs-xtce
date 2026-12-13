@@ -1511,7 +1511,13 @@ fn gather(
             if store.raw_set[i] {
                 // A raw value set for a slot is packed as it is.
                 match store.raws.val(i as i64) {
-                    Some(Val::Int(x)) => *dst = Val::RawInt(*x),
+                    // Into the room setup made for a wide engineering
+                    // value, if there is one.
+                    Some(Val::Int(x)) => interp::put_raw_int(
+                        dst,
+                        crate::dynxtce::wide::from_i128(*x),
+                    ),
+                    Some(Val::Big(x)) => interp::put_raw_int(dst, **x),
                     Some(Val::Float(x)) => *dst = Val::RawFloat(*x),
                     Some(x) => assign(dst, x),
                     None => return Gathered::Missing,
@@ -1544,10 +1550,12 @@ fn gather(
 pub(crate) fn to_datum(v: &Val) -> Datum<'_> {
     match v {
         Val::Int(i) | Val::RawInt(i) => Datum::Int(*i),
-        Val::Big(b) => match crate::dynxtce::wide::to_i128(b) {
-            Some(i) => Datum::Int(i),
-            None => Datum::Big(b),
-        },
+        Val::Big(b) | Val::RawBig(b) => {
+            match crate::dynxtce::wide::to_i128(b) {
+                Some(i) => Datum::Int(i),
+                None => Datum::Big(b),
+            }
+        }
         Val::Float(x) | Val::RawFloat(x) => Datum::Float(*x),
         Val::Enum(i) => Datum::Enum(*i as i128),
         Val::Bool(b) => Datum::Bool(*b),
