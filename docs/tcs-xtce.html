@@ -8582,8 +8582,10 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=fixed-value-short:reject,base-type:yamcs
---resolve-open=alarm-bounds:yamcs,command-base:yamcs,rounding:yamcs
+--resolve-open=alarm-bounds:yamcs,base-type:yamcs
+--resolve-open=byte-order-mark:big-endian,command-base:yamcs
+--resolve-open=fixed-value-short:reject,negative-size:yamcs
+--resolve-open=rounding:yamcs
 </pre>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">little-endian:spp,charset-byte-order:byte-order</span></tt>. Where either
@@ -8735,7 +8737,8 @@ space_packet_parser gave for every packet of <tt class="docutils literal">tests/
 </table>
 <p><tt class="docutils literal">make <span class="pre">samples-check</span></tt> reads the public documents that page lists, and
 <tt class="docutils literal">tests/external/expected.txt</tt> records what tcs-xtce makes of each, with
-the default resolutions.</p>
+Yamcs's readings above, <tt class="docutils literal"><span class="pre">verifier-inheritance:green-book</span></tt>, which Yamcs
+documents, and, for the other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
 <table border="1" class="docutils">
 <caption>What tcs-xtce makes of the public documents' departures</caption>
 <colgroup>

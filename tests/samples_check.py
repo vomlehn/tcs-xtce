@@ -382,6 +382,14 @@ def bases(name: str) -> list[str]:
     return []
 
 
+# Yamcs's readings of the points XTCE leaves open, as the manual lists
+# them under "Documents written for other implementations".
+YAMCS_READINGS = ["alarm-bounds:yamcs", "base-type:yamcs",
+                  "byte-order-mark:big-endian", "command-base:yamcs",
+                  "fixed-value-short:reject", "negative-size:yamcs",
+                  "rounding:yamcs"]
+
+
 def local(msg: str, paths: list[Path]) -> str:
     """Names documents in a message by their local names, as the summary
     does, leaving out the one document's name when there is one.
@@ -419,13 +427,15 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
     # The documents are Yamcs's: it reads elements by their names alone,
     # has system parameters under /yamcs/, and documents the Element
     # Description's rule for combining a base's verifiers. Where XTCE
-    # leaves a point open, they are read as tcs-xtce 0 read them by
-    # default, as the expected output was made with.
+    # leaves a point open, they are read as Yamcs reads it, as the manual
+    # lists its readings, and as tcs-xtce read it by default before 1.0
+    # where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs",
               "--resolve-open",
-              "all:tcsxtce-0,verifier-inheritance:green-book"])
+              ",".join(["all:tcsxtce-0", *YAMCS_READINGS,
+                        "verifier-inheritance:green-book"])])
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:

@@ -8428,8 +8428,10 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=fixed-value-short:reject,base-type:yamcs
-   --resolve-open=alarm-bounds:yamcs,command-base:yamcs,rounding:yamcs
+   --resolve-open=alarm-bounds:yamcs,base-type:yamcs
+   --resolve-open=byte-order-mark:big-endian,command-base:yamcs
+   --resolve-open=fixed-value-short:reject,negative-size:yamcs
+   --resolve-open=rounding:yamcs
 
 and space_packet_parser's with
 ``little-endian:spp,charset-byte-order:byte-order``. Where either
@@ -8549,7 +8551,8 @@ page names it.
 
 ``make samples-check`` reads the public documents that page lists, and
 ``tests/external/expected.txt`` records what tcs-xtce makes of each, with
-the default resolutions.
+Yamcs's readings above, ``verifier-inheritance:green-book``, which Yamcs
+documents, and, for the other issues, ``all:tcsxtce-0``.
 
 .. list-table:: What tcs-xtce makes of the public documents' departures
    :header-rows: 1

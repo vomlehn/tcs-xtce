@@ -3,8 +3,7 @@ yamcs/BogusSAT-1.xml: schema invalid; rejected by the binding
 yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
   digest da4c0fa02dac76749bb8f5abc316751a
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
-  2 packets, 1 not supported
-    unsupported: 89:4: /VariableBinaryTest/Command1: type /VariableBinaryTest/BinaryType1: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
+  not compiled: 89:4: meta-command /VariableBinaryTest/Command1: data is binary data of size -1, which --resolve-open negative-size:yamcs reads as the rest of the packet, but an entry follows it: make it the packet's last entry, or give it a size
   digest 5202e1a10e6c6019564ec93ef3453cf8
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
@@ -36,10 +35,9 @@ yamcs/ccsds-green-book.xml: schema invalid; rejected by the binding
 yamcs/container-entry.xml: schema invalid (facets only); rejected by the binding
   digest b1ef9b15ff10fb93de6c899532d7378a
 yamcs/embedded-tc.xml: schema valid; loaded by the binding
-  1 packet, 3 not supported
-    unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: 89:4: /EmbeddedTcTest/plain: type /EmbeddedTcTest/PlainBinaryType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
+  2 packets, 2 not supported
+    unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest 54fa721a8c5b8f84f8a1f1fba2e83703
 yamcs/empty-match-criteria.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -103,111 +101,38 @@ yamcs-examples/pus-xtce-verif.xml: schema valid; loaded by the binding
   digest 39b703e4178618851e55548f68a51fa0
 yamcs-examples/pus.xml: schema valid; loaded by the binding
   with pus-dt.xml
-  2 packets, 7 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+  9 packets, 0 not supported
   digest 8d9e89731c42b37a9b7bda42df99298b
 yamcs-examples/pus5.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
-  4 packets, 10 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
+  13 packets, 1 not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
   digest 120787fc48c0885faaa90cdb5027fbae
 yamcs-examples/pus11.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
-  20 packets, 19 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 684:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 740:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 317:4: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 361:4: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 405:4: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 447:4: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus11.xml: 78:4: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 88:4: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 100:4: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 706:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 750:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
+  38 packets, 1 not supported
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest f2ebc28f0b05eeba9d791d0f1a77d8d1
 yamcs-examples/pus17.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
-  3 packets, 9 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus17.xml: 7:4: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus17.xml: 15:4: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
+  12 packets, 0 not supported
   digest 3ff642d0627b85f986f1724b4a4fb453
 yamcs-examples/pus19.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml, pus5.xml
-  11 packets, 13 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
-    unsupported: yamcs-examples/pus19.xml: 41:4: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus19.xml: 49:4: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
+  22 packets, 2 not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest 8719ead36d09565f8a7b3f19557c205a
 yamcs-examples/pus20.xml: schema valid; loaded by the binding
   not compiled: 32:4: unresolved meta-command reference '/PUS/pus-tc' in /PUS20
   digest a07f5d808a077fd76a0c310321eb65fc
 yamcs-examples/pus22.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
-  27 packets, 12 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus22.xml: 94:4: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 104:4: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 116:4: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 704:5: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 748:5: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
+  39 packets, 0 not supported
   digest c9783457b8dd03d0238806505664f50e
 yamcs-examples/pus23.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
-  2 packets, 7 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
+  9 packets, 0 not supported
   digest 8b7c387bf1994ea1f6629fb457b0269c
 yamcs-examples/downstream-direct.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -249,39 +174,10 @@ yamcs-cfs/tutorial.xml: schema invalid; rejected by the binding
   digest 51d78ba9ef5ab2f366459606f42a5ff5
 yamcs-cfs/ocpoc.xml: schema invalid; rejected by the binding
   digest 2c8841271cb1758d2684ad621de8c618
-mission pus (8 documents): 55 packets, 32 not supported
-    unsupported: yamcs-examples/pus.xml: 93:4: /PUS/pus-tm: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 684:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 740:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT_ELEMENT: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 317:4: /PUS11/DELETE_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 361:4: /PUS11/TIME_SHIFT_ACTIVITIES_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 405:4: /PUS11/GET_DETAIL_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus11.xml: 447:4: /PUS11/GET_SUMMARY_REPORT_BY_FILTER: type /PUS/PusTimeType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: a binary SizeInBits of -1, which XTCE gives no meaning (undefined 52): give it a size, or give --resolve-open negative-size:yamcs to read it as Yamcs does, as the rest of the packet, or what a decoding algorithm takes of it
-    unsupported: yamcs-examples/pus.xml: 120:4: /PUS/pus-tc-ack: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 141:4: /PUS/pus-tc-ack-acceptance-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 153:4: /PUS/pus-tc-ack-start-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 165:4: /PUS/pus-tc-ack-completion-failure: base container /PUS/pus-tc-ack is not supported
-    unsupported: yamcs-examples/pus.xml: 177:4: /PUS/hk: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus.xml: 186:4: /PUS/hk25: base container /PUS/hk is not supported
-    unsupported: yamcs-examples/pus5.xml: 22:4: /PUS5/pus5-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 32:4: /PUS5/event1: base container /PUS5/pus5-tm is not supported
-    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: base container /PUS5/pus5-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 78:4: /PUS11/pus11-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 88:4: /PUS11/SUBSCHEDULE_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 100:4: /PUS11/GROUP_STATUS_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 706:5: /PUS11/DETAIL_REPORT/DETAIL_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus11.xml: 750:5: /PUS11/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS11/pus11-tm is not supported
-    unsupported: yamcs-examples/pus17.xml: 7:4: /PUS17/pus17-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus17.xml: 15:4: /PUS17/are-you-alive-report: base container /PUS17/pus17-tm is not supported
-    unsupported: yamcs-examples/pus19.xml: 41:4: /PUS19/pus19-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus19.xml: 49:4: /PUS19/EVENT_ACTION_STATUS_REPORT: base container /PUS19/pus19-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 94:4: /PUS22/pus22-tm: base container /PUS/pus-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 104:4: /PUS22/SUBSCHEDULE_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 116:4: /PUS22/GROUP_STATUS_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 704:5: /PUS22/DETAIL_REPORT/DETAIL_REPORT: base container /PUS22/pus22-tm is not supported
-    unsupported: yamcs-examples/pus22.xml: 748:5: /PUS22/SUMMARY_REPORT/SUMMARY_REPORT: base container /PUS22/pus22-tm is not supported
+mission pus (8 documents): 84 packets, 3 not supported
+    unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest b14361bd5ad38569f5a2030542fb3e1e
 mission pus-verifiers (2 documents): 9 packets, 0 not supported
   digest 6aada7e9d6a206b424f7360fa678e71e
