@@ -6994,16 +6994,19 @@ that could make them differ. The table below gives what each issue's
 the document is read is <tt class="docutils literal">reject</tt>, and a failure while decoding or
 encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
-that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default, so that a
-mission can keep the readings it was built with as later versions change
-their defaults while XTCE is clarified. <tt class="docutils literal"><span class="pre">all:tcsxtce-&lt;major&gt;</span></tt> does so
-for every issue that version had; issues added later keep their
-defaults, and a later item for an issue overrides it, as in
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> is the defaults that
-tcs-xtce took before <tt class="docutils literal">reject</tt> became every issue's default; the table
-below notes each that differs. Only a major version may be named: a
-minor number, a version newer than the one running, and, for one issue,
-a version older than the issue are errors that say so.</p>
+that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
+change only with a major version, so a mission that names one keeps the
+readings it was built with as later versions change their defaults while
+XTCE is clarified. <tt class="docutils literal"><span class="pre">all:tcsxtce-&lt;major&gt;</span></tt> does so for every issue that
+version had; issues added later keep their defaults, and a later item
+for an issue overrides it, as in <tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>.
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives the defaults of every version before 1.0, which
+read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> every
+issue's default, and the table below notes each issue whose default
+differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</span></tt> gives 1.0's defaults. Only a major
+version may be named: a minor number, a version newer than the one
+running, and, for one issue, a version older than the issue are errors
+that say so.</p>
 <p>A resolution that a published version named otherwise is an error that
 gives its new name: <tt class="docutils literal"><span class="pre">little-endian:xtce</span></tt> is now
 <tt class="docutils literal"><span class="pre">little-endian:reject</span></tt>; <tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> and
@@ -7076,7 +7079,7 @@ range's bounds are read alike.</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>Outside, an alarm range's inclusive bound is in alarm, its exclusive one
 normal, as the Element Description's example has it (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). It
-was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -7092,7 +7095,7 @@ with a <tt class="docutils literal">DefaultAlarm</tt>, is rejected.</td>
 <td><tt class="docutils literal">chosen</tt></td>
 <td>A disabled context alarm disables the parameter's alarm when its match is
 the one that holds, as an empty definition (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). It was the
-default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">reached</tt></td>
@@ -7110,7 +7113,7 @@ Ranges that don't are refused as unsupported.</td>
 <td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
 <td>Static alarm ranges aren't checked, and a value is at the most severe
 level whose range it violates, as XTCE 1.1 says (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>). It was
-the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-own-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7138,7 +7141,7 @@ issue: give each a name of its own.</td>
 <td><tt class="docutils literal">share</tt></td>
 <td>Every definition of an algorithm's name is one algorithm, whose one
 function serves them all (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7183,7 +7186,7 @@ rejected.</td>
 <td>A comparison reads an argument's raw value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
 a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
-before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
@@ -7201,7 +7204,7 @@ under the two readings: both are worked out and compared.</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>A type inherits from its <tt class="docutils literal">baseType</tt> as the Element Description's Tables
 4-1 and 4-2 say (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). It was the
-default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -7246,7 +7249,7 @@ means the meta-command.</td>
 <td><tt class="docutils literal">schema</tt></td>
 <td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt> is <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, as every version of the
-schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). It was the default before <tt class="docutils literal">reject</tt>;
+schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -7262,7 +7265,7 @@ schema says (<a class="reference external" href="xtce-issues.html#contradictory-
 <td><tt class="docutils literal">xtce</tt></td>
 <td><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written in <tt class="docutils literal">byteOrder</tt>'s order, after a
 byte order mark that says so (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was the default
-before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">big-endian</span></tt></td>
@@ -7281,7 +7284,7 @@ trigonometric function -- is refused as unsupported, naming the element
 <td>An elementary function -- a power, a logarithm, a trigonometric or
 hyperbolic function -- is computed by the <tt class="docutils literal">libm</tt> crate, alike on every
 target and in every language (<a class="reference external" href="xtce-issues.html#undefined-22">undefined 22</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">correctly-rounded</span></tt></td>
@@ -7307,7 +7310,7 @@ would cost too much (see <a class="reference internal" href="#reading-undefined-
 <td><tt class="docutils literal">charset</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
 <tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was
-the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">byte-order</span></tt></td>
@@ -7360,7 +7363,7 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-26">
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
 <td>A CRC's or checksum's value smaller than its field is held in the field's
 low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). It was the default
-before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7372,7 +7375,7 @@ with a <tt class="docutils literal">BaseMetaCommand</tt> is rejected.</td>
 <td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend its
 <tt class="docutils literal">BaseMetaCommand</tt>'s container, as the Element Description says
 (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -7449,7 +7452,7 @@ with only one of them, the readings agree.</td>
 <td><tt class="docutils literal">cancel</tt></td>
 <td>A CRC's <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too,
 so with <tt class="docutils literal">reflectData</tt> the two cancel (<a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>). It was the
-default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">same</tt></td>
@@ -7544,7 +7547,7 @@ is a label whose own value is that number.</td>
 <td>A value of an enumerated type, written in a comparison, an assignment or
 an <tt class="docutils literal">initialValue</tt>, is one of its labels, or else an integer, one of its
 values (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>). A label that is itself a number wins over a
-value. It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+value. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">label</tt></td>
@@ -7602,7 +7605,7 @@ is ignored.</td>
 <tt class="docutils literal">LeadingSize</tt> is its whole field, zeros too, as the Element Description
 (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser read it; a shorter
 string is written followed by zeros, as Yamcs writes it (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory
-73</a>). It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+73</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">zero</tt></td>
@@ -7620,7 +7623,7 @@ is written followed by a zero.</td>
 <td><tt class="docutils literal">pad</tt></td>
 <td>A <tt class="docutils literal">FixedValueEntry</tt> whose <tt class="docutils literal">binaryValue</tt> has fewer bits than its
 <tt class="docutils literal">sizeInBits</tt> gets leading zeros (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). It was the default
-before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-compare</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7631,7 +7634,7 @@ encoding doesn't hold exactly, is rejected.</td>
 <td><tt class="docutils literal">double</tt></td>
 <td>A float is compared with the value written as doubles, so a 32-bit float
 never equals <tt class="docutils literal">0.1</tt> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">encoded</tt></td>
@@ -7692,7 +7695,7 @@ an included container is rejected.</td>
 fixes in a container another meta-command includes is written by the
 codec in a plain copy, and is a field, which decoding and encoding check,
 in a conditional or repeated one (<a class="reference external" href="xtce-issues.html#undefined-39">undefined 39</a>). It was the default
-before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">fixed</tt></td>
@@ -7773,7 +7776,7 @@ than once before it is rejected.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">last</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
-(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). It was the default before <tt class="docutils literal">reject</tt>;
+(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -7866,7 +7869,7 @@ than 1 is rejected.</td>
 <td><tt class="docutils literal">one</tt></td>
 <td>An alarm without a <tt class="docutils literal">minConformance</tt> leaves its alarm state after 1
 sample out of alarm, the XTCE 1.3 schema's default (<a class="reference external" href="xtce-issues.html#contradictory-26">contradictory 26</a>).
-It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">min-violations</span></tt></td>
@@ -7884,7 +7887,7 @@ any value.</td>
 <td><tt class="docutils literal">watch</tt></td>
 <td>A value in no range of an <tt class="docutils literal">AlarmMultiRanges</tt>, which the schema says is
 &quot;non-normal&quot;, is at watch (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
@@ -7899,7 +7902,7 @@ such a value isn't normal.</td>
 <td><tt class="docutils literal">upward</tt></td>
 <td>An unqualified name is looked up in its SpaceSystem, then in each
 enclosing one, as the Element Description says (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>). It
-was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">local</tt></td>
@@ -7985,7 +7988,7 @@ data, and assumed where they do.</td>
 <td><tt class="docutils literal">overwrite</tt></td>
 <td>An entry placed back over bits already placed overwrites them when
 encoding, and reads them again when decoding (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). It was the
-default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
@@ -8028,7 +8031,7 @@ same parameter, as the Element Description's Table 4-20 says.</td>
 <td><tt class="docutils literal">outside</tt></td>
 <td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is of the outside form, as the
 schema has it (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). It was the default before
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">inside</tt></td>
@@ -8048,7 +8051,7 @@ count.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">xtce</tt></td>
 <td>A <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> is the number of entries (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory
-15</a>). It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+15</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
@@ -8115,7 +8118,7 @@ calibrator.</td>
 <td>A value through a calibrator is rounded half up, with negatives 0 for an
 unsigned integer, and a float without one truncated, as Yamcs does
 (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
-It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">half-away</span></tt></td>
@@ -8129,7 +8132,7 @@ It was the default before <tt class="docutils literal">reject</tt>; <tt class="d
 <td><tt class="docutils literal"><span class="pre">msb-first</span></tt></td>
 <td>A value's segment of lowest <tt class="docutils literal">order</tt>, or without <tt class="docutils literal">order</tt> its first in
 the document, holds its most significant bits (<a class="reference external" href="xtce-issues.html#contradictory-20">contradictory 20</a>). It
-was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
@@ -8247,7 +8250,7 @@ unsupported, as the Element Description says (<a class="reference external" href
 sized by its tag, and a <tt class="docutils literal">Variable</tt> string with a <tt class="docutils literal">DynamicValue</tt> or
 <tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator is sized by the tag
 or terminator, within that bound, as the schema allows (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory
-7</a>). It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">subset-initial</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8341,7 +8344,7 @@ includes, is refused as unsupported (<a class="reference external" href="xtce-is
 <td><tt class="docutils literal">before</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check of a transformed container, or of one it
 includes, covers its bytes before the transform, its entries (<a class="reference external" href="xtce-issues.html#undefined-27">undefined
-27</a>). It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+27</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">transform-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8364,7 +8367,7 @@ rejected.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding and encoding refuse an enumerated value that no label lists with
-<tt class="docutils literal">InvalidValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). It was the default before <tt class="docutils literal">reject</tt>;
+<tt class="docutils literal">InvalidValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -8382,7 +8385,7 @@ byte. Where that depends on the data, it is assumed.</td>
 <td><tt class="docutils literal">ignore</tt></td>
 <td>Decoding doesn't look at bits that no entry occupies (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>),
 the bits that end a container on an octet boundary too (<a class="reference external" href="xtce-issues.html#undefined-7">undefined
-7</a>). It was the default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">check</tt></td>
@@ -8402,7 +8405,7 @@ float always are.</td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding refuses a value outside its type's <tt class="docutils literal">ValidRange</tt> (an argument's
 <tt class="docutils literal">ValidRangeSet</tt>) with <tt class="docutils literal">OutOfRange</tt> (<a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>). It was the
-default before <tt class="docutils literal">reject</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>

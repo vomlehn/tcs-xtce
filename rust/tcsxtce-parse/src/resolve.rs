@@ -21,10 +21,10 @@ pub struct Issue {
     /// The first tcs-xtce major version that has the issue.
     pub since: u32,
     /// The resolution each tcs-xtce major version took by default, from
-    /// `since` on, the one `tcsxtce-<major>` gives; a later major
-    /// version takes the last. This version's default, the first of
-    /// `resolutions`, differs from the last where `reject` became the
-    /// default after major version 0 was published.
+    /// `since` on, the one `tcsxtce-<major>` gives; a major version after
+    /// the last listed takes the default, the first of `resolutions`.
+    /// Where `reject` became the default in 1.0, the list holds major
+    /// version 0's other default alone.
     pub versions: &'static [&'static str],
     /// Resolution names a published tcs-xtce took that were renamed,
     /// each with its new name.
@@ -65,8 +65,8 @@ const fn issue(
 ///
 /// * `tag`         - The issue's tag.
 /// * `resolutions` - Its resolutions, the default, `reject`, first.
-/// * `versions`    - The resolution tcs-xtce 0 took by default, the one
-///                   `tcsxtce-0` gives.
+/// * `versions`    - The resolution every tcs-xtce before 1.0 took by
+///                   default, the one `tcsxtce-0` gives.
 /// * `renamed`     - Published resolution names since renamed, each
 ///                   with its new name.
 ///
@@ -881,7 +881,8 @@ impl Resolutions {
             )));
         }
         let at = (major - is.since) as usize;
-        self.chosen[i] = is.versions[at.min(is.versions.len() - 1)];
+        self.chosen[i] =
+            is.versions.get(at).copied().unwrap_or(is.resolutions[0]);
         self.pinned[i] = Some(major);
         Ok(())
     }
@@ -1391,6 +1392,17 @@ mod tests {
                 Resolutions::parse([format!("{}:tcsxtce-0", is.tag).as_str()])
                     .unwrap();
             assert_eq!(one.get(is.tag), old, "{}", is.tag);
+        }
+    }
+
+    #[test]
+    fn version_1_pins_give_the_defaults() {
+        // 1.0 made reject every issue's default, so tcsxtce-1 gives it,
+        // not major version 0's other default.
+        for (i, is) in ISSUES.iter().enumerate() {
+            let mut r = Resolutions::default();
+            r.pin(i, 1, "all:tcsxtce-1").unwrap();
+            assert_eq!(r.get(is.tag), "reject", "{}", is.tag);
         }
     }
 

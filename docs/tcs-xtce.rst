@@ -7088,16 +7088,19 @@ the document is read is ``reject``, and a failure while decoding or
 encoding is ``runtime-error``.
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
-that tcs-xtce's major version ``<major>`` took by default, so that a
-mission can keep the readings it was built with as later versions change
-their defaults while XTCE is clarified. ``all:tcsxtce-<major>`` does so
-for every issue that version had; issues added later keep their
-defaults, and a later item for an issue overrides it, as in
-``all:tcsxtce-0,overlap:reject``. ``tcsxtce-0`` is the defaults that
-tcs-xtce took before ``reject`` became every issue's default; the table
-below notes each that differs. Only a major version may be named: a
-minor number, a version newer than the one running, and, for one issue,
-a version older than the issue are errors that say so.
+that tcs-xtce's major version ``<major>`` took by default. Defaults
+change only with a major version, so a mission that names one keeps the
+readings it was built with as later versions change their defaults while
+XTCE is clarified. ``all:tcsxtce-<major>`` does so for every issue that
+version had; issues added later keep their defaults, and a later item
+for an issue overrides it, as in ``all:tcsxtce-0,overlap:reject``.
+``tcsxtce-0`` gives the defaults of every version before 1.0, which
+read some issues another way by default; 1.0 made ``reject`` every
+issue's default, and the table below notes each issue whose default
+differed before it. ``tcsxtce-1`` gives 1.0's defaults. Only a major
+version may be named: a minor number, a version newer than the one
+running, and, for one issue, a version older than the issue are errors
+that say so.
 
 A resolution that a published version named otherwise is an error that
 gives its new name: ``little-endian:xtce`` is now
@@ -7164,7 +7167,7 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - Outside, an alarm range's inclusive bound is in alarm, its exclusive one
        normal, as the Element Description's example has it (`ambiguous 13`_). It
-       was the default before ``reject``; ``tcsxtce-0`` takes it.
+       was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
@@ -7177,7 +7180,7 @@ The issues, each with its resolutions, the default first:
      - ``chosen``
      - A disabled context alarm disables the parameter's alarm when its match is
        the one that holds, as an empty definition (`ambiguous 14`_). It was the
-       default before ``reject``; ``tcsxtce-0`` takes it.
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
@@ -7192,7 +7195,7 @@ The issues, each with its resolutions, the default first:
      - ``most-severe``
      - Static alarm ranges aren't checked, and a value is at the most severe
        level whose range it violates, as XTCE 1.1 says (`undefined 45`_). It was
-       the default before ``reject``; ``tcsxtce-0`` takes it.
+       the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``alarm-own-array``
      - ``reject``
      - An alarm of a value in an array that reads an element of that
@@ -7216,7 +7219,7 @@ The issues, each with its resolutions, the default first:
      - ``share``
      - Every definition of an algorithm's name is one algorithm, whose one
        function serves them all (`ambiguous 15`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * - ``algorithm-scope``
      - ``reject``
      - Algorithms of one name in two SpaceSystems are refused as unsupported
@@ -7254,7 +7257,7 @@ The issues, each with its resolutions, the default first:
      - A comparison reads an argument's raw value with
        ``useCalibratedValue="false"`` and its calibrated value otherwise, as for
        a parameter, as the schema says (`contradictory 38`_). It was the default
-       before ``reject``; ``tcsxtce-0`` takes it.
+       before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``green-book``
      - A comparison reads an argument's calibrated value with
@@ -7269,7 +7272,7 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - A type inherits from its ``baseType`` as the Element Description's Tables
        4-1 and 4-2 say (`contradictory 9`_; see `Supported XTCE`_). It was the
-       default before ``reject``; ``tcsxtce-0`` takes it.
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``yamcs``
      - As Yamcs reads it, and as the schema's "any of which may be
@@ -7307,7 +7310,7 @@ The issues, each with its resolutions, the default first:
      - ``schema``
      - A boolean held as a string without ``oneStringValue`` or
        ``zeroStringValue`` is ``True`` or ``False``, as every version of the
-       schema says (`contradictory 39`_). It was the default before ``reject``;
+       schema says (`contradictory 39`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``green-book``
@@ -7320,7 +7323,7 @@ The issues, each with its resolutions, the default first:
      - ``xtce``
      - ``UTF-16`` and ``UTF-32`` are written in ``byteOrder``'s order, after a
        byte order mark that says so (`contradictory 1`_). It was the default
-       before ``reject``; ``tcsxtce-0`` takes it.
+       before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``big-endian``
      - They are written big endian after the mark, whatever ``byteOrder``
@@ -7336,7 +7339,7 @@ The issues, each with its resolutions, the default first:
      - An elementary function -- a power, a logarithm, a trigonometric or
        hyperbolic function -- is computed by the ``libm`` crate, alike on every
        target and in every language (`undefined 22`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``correctly-rounded``
      - It is computed correctly rounded, by CORE-MATH, whose C the
@@ -7358,7 +7361,7 @@ The issues, each with its resolutions, the default first:
      - ``charset``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
        ``byteOrder`` keeps its own, with a warning (`contradictory 1`_). It was
-       the default before ``reject``; ``tcsxtce-0`` takes it.
+       the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``byte-order``
      - ``byteOrder`` wins, with a warning.
@@ -7402,7 +7405,7 @@ The issues, each with its resolutions, the default first:
      - ``low-bits``
      - A CRC's or checksum's value smaller than its field is held in the field's
        low bits, with zeros above them (`undefined 26`_). It was the default
-       before ``reject``; ``tcsxtce-0`` takes it.
+       before 1.0; ``tcsxtce-0`` takes it.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command
@@ -7412,7 +7415,7 @@ The issues, each with its resolutions, the default first:
      - A ``CommandContainer`` without a ``BaseContainer`` doesn't extend its
        ``BaseMetaCommand``'s container, as the Element Description says
        (`contradictory 25`_; see `Supported XTCE`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``yamcs``
      - It does, as Yamcs reads it.
@@ -7477,7 +7480,7 @@ The issues, each with its resolutions, the default first:
      - ``cancel``
      - A CRC's ``direction="leastSignificantBitFirst"`` reflects the data too,
        so with ``reflectData`` the two cancel (`undefined 51`_). It was the
-       default before ``reject``; ``tcsxtce-0`` takes it.
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``same``
      - The two are two ways to say the same thing: either reflects the
@@ -7557,7 +7560,7 @@ The issues, each with its resolutions, the default first:
      - A value of an enumerated type, written in a comparison, an assignment or
        an ``initialValue``, is one of its labels, or else an integer, one of its
        values (`contradictory 10`_). A label that is itself a number wins over a
-       value. It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       value. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``label``
      - It must be a label, as the schema and the Element Description's
@@ -7605,7 +7608,7 @@ The issues, each with its resolutions, the default first:
        ``LeadingSize`` is its whole field, zeros too, as the Element Description
        (4.3.2.2.5.5.4) says, as Yamcs and space_packet_parser read it; a shorter
        string is written followed by zeros, as Yamcs writes it (`contradictory
-       73`_). It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       73`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``zero``
      - It ends at its first zero byte, as the schema's default
@@ -7620,7 +7623,7 @@ The issues, each with its resolutions, the default first:
      - ``pad``
      - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its
        ``sizeInBits`` gets leading zeros (`ambiguous 3`_). It was the default
-       before ``reject``; ``tcsxtce-0`` takes it.
+       before 1.0; ``tcsxtce-0`` takes it.
    * - ``float-compare``
      - ``reject``
      - A float compared as its field holds it, with a value that field's float
@@ -7629,7 +7632,7 @@ The issues, each with its resolutions, the default first:
      - ``double``
      - A float is compared with the value written as doubles, so a 32-bit float
        never equals ``0.1`` (`undefined 49`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``encoded``
      - The value written is first rounded to what the field's float
@@ -7681,7 +7684,7 @@ The issues, each with its resolutions, the default first:
        fixes in a container another meta-command includes is written by the
        codec in a plain copy, and is a field, which decoding and encoding check,
        in a conditional or repeated one (`undefined 39`_). It was the default
-       before ``reject``; ``tcsxtce-0`` takes it.
+       before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``fixed``
      - It is written by the codec, and checked when decoding, in every
@@ -7748,7 +7751,7 @@ The issues, each with its resolutions, the default first:
    * -
      - ``last``
      - A ``ParameterInstanceRef``'s instance 0 is the value decoded last
-       (`contradictory 28`_). It was the default before ``reject``;
+       (`contradictory 28`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``first``
@@ -7826,7 +7829,7 @@ The issues, each with its resolutions, the default first:
      - ``one``
      - An alarm without a ``minConformance`` leaves its alarm state after 1
        sample out of alarm, the XTCE 1.3 schema's default (`contradictory 26`_).
-       It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``min-violations``
      - It leaves it after as many as its ``minViolations``, as the
@@ -7841,7 +7844,7 @@ The issues, each with its resolutions, the default first:
      - ``watch``
      - A value in no range of an ``AlarmMultiRanges``, which the schema says is
        "non-normal", is at watch (`undefined 43`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
@@ -7853,7 +7856,7 @@ The issues, each with its resolutions, the default first:
      - ``upward``
      - An unqualified name is looked up in its SpaceSystem, then in each
        enclosing one, as the Element Description says (`contradictory 29`_). It
-       was the default before ``reject``; ``tcsxtce-0`` takes it.
+       was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``local``
      - It is looked up in its SpaceSystem alone, as the schema says.
@@ -7925,7 +7928,7 @@ The issues, each with its resolutions, the default first:
      - ``overwrite``
      - An entry placed back over bits already placed overwrites them when
        encoding, and reads them again when decoding (`undefined 8`_). It was the
-       default before ``reject``; ``tcsxtce-0`` takes it.
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``runtime-error``
      - Placing an entry before the end of the one before it fails with
@@ -7960,7 +7963,7 @@ The issues, each with its resolutions, the default first:
      - ``outside``
      - An alarm range without a ``rangeForm`` is of the outside form, as the
        schema has it (`contradictory 33`_). It was the default before
-       ``reject``; ``tcsxtce-0`` takes it.
+       1.0; ``tcsxtce-0`` takes it.
    * -
      - ``inside``
      - It is of the inside form, as the Element Description has it.
@@ -7976,7 +7979,7 @@ The issues, each with its resolutions, the default first:
    * -
      - ``xtce``
      - A ``RepeatEntry`` ``Count`` is the number of entries (`contradictory
-       15`_). It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       15`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``green-book``
      - It is the number of repeats after the first, so 0 is one entry.
@@ -8032,7 +8035,7 @@ The issues, each with its resolutions, the default first:
      - A value through a calibrator is rounded half up, with negatives 0 for an
        unsigned integer, and a float without one truncated, as Yamcs does
        (`undefined 14`_; see "Rounding to an integer" under `Supported XTCE`_).
-       It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``half-away``
      - Every one is rounded half away from zero, as tcs-xtce did before.
@@ -8043,7 +8046,7 @@ The issues, each with its resolutions, the default first:
      - ``msb-first``
      - A value's segment of lowest ``order``, or without ``order`` its first in
        the document, holds its most significant bits (`contradictory 20`_). It
-       was the default before ``reject``; ``tcsxtce-0`` takes it.
+       was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``lsb-first``
      - It holds its least significant bits.
@@ -8141,7 +8144,7 @@ The issues, each with its resolutions, the default first:
        sized by its tag, and a ``Variable`` string with a ``DynamicValue`` or
        ``DiscreteLookupList`` as well as a tag or terminator is sized by the tag
        or terminator, within that bound, as the schema allows (`contradictory
-       7`_). It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       7`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``subset-initial``
      - ``reject``
      - An entry whose ``DimensionList`` gives part of an array, where the
@@ -8220,7 +8223,7 @@ The issues, each with its resolutions, the default first:
      - ``before``
      - An ``ErrorDetectCorrect`` check of a transformed container, or of one it
        includes, covers its bytes before the transform, its entries (`undefined
-       27`_). It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       27`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``transform-size``
      - ``reject``
      - A transformed container whose ``SizeInBits`` isn't whole bytes,
@@ -8239,7 +8242,7 @@ The issues, each with its resolutions, the default first:
    * -
      - ``runtime-error``
      - Decoding and encoding refuse an enumerated value that no label lists with
-       ``InvalidValue`` (`undefined 13`_). It was the default before ``reject``;
+       ``InvalidValue`` (`undefined 13`_). It was the default before 1.0;
        ``tcsxtce-0`` takes it.
    * -
      - ``accept``
@@ -8254,7 +8257,7 @@ The issues, each with its resolutions, the default first:
      - ``ignore``
      - Decoding doesn't look at bits that no entry occupies (`undefined 6`_),
        the bits that end a container on an octet boundary too (`undefined
-       7`_). It was the default before ``reject``; ``tcsxtce-0`` takes it.
+       7`_). It was the default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``check``
      - Decoding fails with ``Unused`` unless padding, gaps that locations
@@ -8271,7 +8274,7 @@ The issues, each with its resolutions, the default first:
      - ``runtime-error``
      - Decoding refuses a value outside its type's ``ValidRange`` (an argument's
        ``ValidRangeSet``) with ``OutOfRange`` (`contradictory 34`_). It was the
-       default before ``reject``; ``tcsxtce-0`` takes it.
+       default before 1.0; ``tcsxtce-0`` takes it.
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
