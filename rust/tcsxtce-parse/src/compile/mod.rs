@@ -718,6 +718,12 @@ pub struct Compiler<'a> {
     /// The ids of the Locals of parameters split into segments, which may
     /// not hold a checksum.
     pub segmented: HashSet<i64>,
+    /// Each ContainerSegmentRefEntry compiled, once: where it is, as
+    /// [`Compiler::place`] gives it, the key of the container it is a
+    /// segment of, its sizeInBits, and what it is in, for `compile` to
+    /// check against the container's size once every container is
+    /// compiled.
+    pub container_segments: Vec<(String, Key, i64, String)>,
     /// The aggregate of each repeated container compiled so far.
     pub ctypes: HashMap<Key, Arc<VType>>,
     /// The first copy type compiled for each repeated container whose
@@ -912,6 +918,7 @@ impl<'a> Compiler<'a> {
             nodes: Table::default(),
             order: Vec::new(),
             segmented: HashSet::new(),
+            container_segments: Vec::new(),
             ctypes: HashMap::new(),
             copy_origins: HashMap::new(),
             included_checks: Vec::new(),

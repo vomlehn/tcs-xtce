@@ -2210,8 +2210,8 @@ and 2133), the same annotation; <tt class="docutils literal">StringAlarmType</tt
 <li>660.1-G-2: 4.3.2.4.2.4, &quot;RestrictionPattern Attribute&quot;, p. 4-69: &quot;used
 to restrict the string with this regular expression&quot;; its examples use
 anchored patterns, <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^PSU-B:&quot;</span></tt> (4.3.2.2.3.3.2,
-p. 4-20) and <tt class="docutils literal">&quot;^REDALERT&quot;</tt> (4.3.2.4.2.9.1, p. 4-74), without saying
-how they match.</li>
+p. 4-20) and <tt class="docutils literal">&quot;^REDALERT&quot;</tt> (4.3.2.4.2.9.4, &quot;defaultAlarmLevel
+Attribute&quot;, p. 4-74), without saying how they match.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-18">undefined 18 in the manual</a>.</p>
@@ -2568,9 +2568,33 @@ choice of encodings, without annotations.</li>
 <li>XTCE 1.1 schema: <tt class="docutils literal">BaseDataType</tt> (line 1919), its choice (line 1933),
 the same four encodings, without annotations.</li>
 <li>660.1-G-2: 4.3.2.4.4.5, &quot;IntegerDataEncoding Element&quot;, p. 4-86:
-&quot;StringDataEncoding and FloatDataEncoding are undefined for
-IntegerParameterType, and their use would be user dependent&quot;; nothing
-on the other types' pairs.</li>
+&quot;BinaryDataEncoding is also an option. StringDataEncoding and
+FloatDataEncoding are undefined for IntegerParameterType, and their use
+would be user dependent&quot;; 4.3.2.4.2.7.1, &quot;General&quot; (of
+&quot;StringDataEncoding Element&quot;), p. 4-69: &quot;If the StringDataEncoding
+element cannot describe the string encoding properly,
+BinaryDataEncoding can be used. FloatDataEncoding and
+IntegerDataEncoding are not explicitly defined for
+StringParameterType&quot;. It gives a <tt class="docutils literal">BinaryDataEncoding</tt> to a type of
+another kind whose format the other encodings can't describe:
+4.3.2.2.5.8.1, &quot;General&quot; (of &quot;BinaryDataEncoding Element&quot;), pp. 4-36
+and 4-37: it is for data that &quot;is one of the other data types but
+cannot be described using the other data encodings (for example, a
+float format that is unavaible in FloatDataEncoding)&quot;; 4.3.2.2.5.7.2,
+&quot;encoding Attribute&quot;, p. 4-36, and 4.3.2.4.6.4, &quot;BinaryDataEncoding
+and FloatDataEncoding Elements&quot;, p. 4-95: another float format uses a
+<tt class="docutils literal">BinaryDataEncoding</tt>, with the rest of its format in
+<tt class="docutils literal">AncillaryData</tt>; Table 4-13, &quot;Settings for Alternative Uncalibrated
+ParameterTypes&quot;, p. 4-115: an integer, float or string type with a
+<tt class="docutils literal">BinaryDataEncoding</tt> whose <tt class="docutils literal">AncillaryData</tt> named
+<tt class="docutils literal">INTEGER_FORMAT</tt>, <tt class="docutils literal">FLOAT_FORMAT</tt> or <tt class="docutils literal">STRING_FORMAT</tt> &quot;holds format
+name convention&quot;, without naming any convention; 4.3.2.4.5.3.3,
+&quot;BinaryDataEncoding—FromBinaryTransformAlgorithm or
+ToBinaryTransformAlgorithm Elements&quot;, p. 4-90: the transform algorithms
+are &quot;for transforming encoded binary data to the destination's data
+type&quot;. Nothing on the other pairs: an enumeration or a boolean held as
+a float, a string or binary data, a float held as a string, and binary
+data held as an integer, a float or a string.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-65">undefined 65 in the manual</a>.</p>
@@ -2912,14 +2936,15 @@ with nothing on repeats, criteria or assignments.</li>
 <li>660.1-G-2: not addressed; 9.3.2.2, &quot;The Parameters&quot;, p. 9-6: &quot;The
 CheckSum is calculated by the system and inserted into the EntryList&quot;;
 5.3.4, &quot;IncludeCondition&quot;, p. 5-8, includes a <tt class="docutils literal">CheckSum</tt> parameter only
-when a flag is set; 4.3.4.8.10.3.1, &quot;RepeatEntry&quot;, p. 4-148: repeats
-are &quot;samples of the same memory location over time&quot;, which a computed
-check is not; 4.3.4.8.5.1, &quot;ContainerRefEntry&quot;, p. 4-143: a
-<tt class="docutils literal">RepeatEntry</tt> on a <tt class="docutils literal">ContainerRefEntry</tt> is &quot;treated against the
-entire container being inserted&quot;, without saying whether its check is
-then of each copy or of all of them; 4.3.2.2.5.3, &quot;ErrorDetectCorrect
-Element&quot;, p. 4-24: a parity bit's range runs &quot;to the last bit of the
-item&quot;, without saying what the item is for a copy.</li>
+when a flag is set; 4.3.4.8.10.3.1, &quot;General&quot; (of &quot;RepeatEntry&quot;),
+p. 4-148: repeats are &quot;samples of the same memory location over time&quot;,
+which a computed check is not; 4.3.4.8.5.1, &quot;General&quot; (of
+&quot;ContainerRefEntry&quot;), p. 4-143: a <tt class="docutils literal">RepeatEntry</tt> on a
+<tt class="docutils literal">ContainerRefEntry</tt> is &quot;treated against the entire container being
+inserted&quot;, without saying whether its check is then of each copy or of
+all of them; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;, p. 4-25: a
+parity bit's range runs &quot;to the last bit of the item&quot;, without saying
+what the item is for a copy.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-31">undefined 31 in the manual</a>.</p>
@@ -2942,7 +2967,7 @@ check (line 3897) and the transforms (lines 3907 and 3912) together.</li>
 <li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695).</li>
 <li>XTCE 1.1 specification and schema: not addressed.</li>
 <li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
-p. 4-24, gives <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> as &quot;the last bit in the stream of the
+p. 4-25, gives <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> as &quot;the last bit in the stream of the
 item&quot;, without saying which stream that is when the item is
 transformed.</li>
 <li>660.0-B-2: not addressed.</li>
@@ -3332,12 +3357,12 @@ containers.</li>
 transforms (lines 3707 and 3712).</li>
 <li>XTCE 1.1 specification and schema: not addressed.</li>
 <li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
-p. 4-24: &quot;The parity calculates from the location (reference,
+p. 4-25: &quot;The parity calculates from the location (reference,
 bitsFromReference) to the last bit of the item, not including the
 parity bit itself&quot;, with nothing on items transformed in between;
-4.3.4.8.5.1, &quot;ContainerRefEntry&quot;, p. 4-143: &quot;The container being
-referred to should be treated as a single unit with its addresses
-resolved first.&quot;</li>
+4.3.4.8.5.1, &quot;General&quot; (of &quot;ContainerRefEntry&quot;), p. 4-143: &quot;The
+container being referred to should be treated as a single unit with its
+addresses resolved first.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-74">undefined 74 in the manual</a>.</p>
@@ -3712,8 +3737,15 @@ text.</li>
 a regular expression&quot;.</li>
 <li>XTCE 1.1 schema: <tt class="docutils literal">StringAlarmType</tt> (line 3146), its <tt class="docutils literal">StringAlarm</tt>
 (lines 3156 and 3158): &quot;Pattern may be a regular expression&quot;; no syntax.</li>
-<li>660.1-G-2: not addressed; 4.3.2.4.2.9, &quot;StringAlarm Element&quot;, p. 4-74:
-&quot;used to set an alarm against an associated string pattern&quot;.</li>
+<li>660.1-G-2: the syntax is not addressed; 4.3.2.4.2.9, &quot;StringAlarm
+Element&quot;, p. 4-74: &quot;used to set an alarm against an associated string
+pattern&quot;. On matching part of the string, its example in
+4.3.2.4.2.9.4, &quot;defaultAlarmLevel Attribute&quot;, p. 4-74, restricts a
+<tt class="docutils literal">StringParameterType</tt> to &quot;strings that start with 'REDALERT'&quot;
+(<tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt>) and gives it a critical
+<tt class="docutils literal">StringAlarm</tt> with <tt class="docutils literal"><span class="pre">matchPattern=&quot;SHIELDS</span> DOWN TO&quot;</tt>, &quot;the critical
+alarm regarding 'SHIELDS DOWN TO'&quot;; that alarm can be raised only if a
+pattern may match part of the string.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-40">undefined 40 in the manual</a>.</p>
@@ -4493,8 +4525,9 @@ reprints the 1.1 schema's two annotations.</li>
 4.3.2.4.11.2, &quot;MemberList/Member Elements&quot;, p. 4-110, and 4.3.2.5.4.2,
 &quot;AggregateParameterType&quot;, p. 4-121: nothing on padding. Its packing is of
 container entries: 4.3.4.8.2, &quot;EntryList Entry Pattern&quot;, p. 4-141:
-&quot;'packed' together based on their bit widths&quot;; 4.3.4.8.10.2.1, &quot;General&quot;,
-p. 4-148: &quot;placed 'back to back' without gap&quot;.</li>
+&quot;'packed' together based on their bit widths&quot;; 4.3.4.8.10.2.2,
+&quot;referenceLocation Attribute&quot;, p. 4-148: &quot;placed 'back to back' without
+gap&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-4">ambiguous 4 in the manual</a>.</p>
@@ -6308,7 +6341,7 @@ p. 73, reprints <tt class="docutils literal">RepeatType</tt>.</li>
 <li>660.1-G-2: 4.3.4.8.10.3.2, &quot;Count Element&quot;, p. 4-148: &quot;If the count is
 one, the entry repeats one time, resulting in two entries&quot;; 5.3.3,
 &quot;RepeatEntry&quot;, p. 5-8: &quot;A RepeatEntry is defined as the original entry
-+ (the original entry x repeat count). A RepeatEntry of '0' is the same
++ (the original entry × repeat count). A RepeatEntry of '0' is the same
 as an entry without RepeatEntry&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>

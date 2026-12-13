@@ -1687,8 +1687,8 @@ Locations:
 * 660.1-G-2: 4.3.2.4.2.4, "RestrictionPattern Attribute", p. 4-69: "used
   to restrict the string with this regular expression"; its examples use
   anchored patterns, ``restrictionPattern="^PSU-B:"`` (4.3.2.2.3.3.2,
-  p. 4-20) and ``"^REDALERT"`` (4.3.2.4.2.9.1, p. 4-74), without saying
-  how they match.
+  p. 4-20) and ``"^REDALERT"`` (4.3.2.4.2.9.4, "defaultAlarmLevel
+  Attribute", p. 4-74), without saying how they match.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 18 in the manual
@@ -2096,9 +2096,33 @@ Locations:
 * XTCE 1.1 schema: ``BaseDataType`` (line 1919), its choice (line 1933),
   the same four encodings, without annotations.
 * 660.1-G-2: 4.3.2.4.4.5, "IntegerDataEncoding Element", p. 4-86:
-  "StringDataEncoding and FloatDataEncoding are undefined for
-  IntegerParameterType, and their use would be user dependent"; nothing
-  on the other types' pairs.
+  "BinaryDataEncoding is also an option. StringDataEncoding and
+  FloatDataEncoding are undefined for IntegerParameterType, and their use
+  would be user dependent"; 4.3.2.4.2.7.1, "General" (of
+  "StringDataEncoding Element"), p. 4-69: "If the StringDataEncoding
+  element cannot describe the string encoding properly,
+  BinaryDataEncoding can be used. FloatDataEncoding and
+  IntegerDataEncoding are not explicitly defined for
+  StringParameterType". It gives a ``BinaryDataEncoding`` to a type of
+  another kind whose format the other encodings can't describe:
+  4.3.2.2.5.8.1, "General" (of "BinaryDataEncoding Element"), pp. 4-36
+  and 4-37: it is for data that "is one of the other data types but
+  cannot be described using the other data encodings (for example, a
+  float format that is unavaible in FloatDataEncoding)"; 4.3.2.2.5.7.2,
+  "encoding Attribute", p. 4-36, and 4.3.2.4.6.4, "BinaryDataEncoding
+  and FloatDataEncoding Elements", p. 4-95: another float format uses a
+  ``BinaryDataEncoding``, with the rest of its format in
+  ``AncillaryData``; Table 4-13, "Settings for Alternative Uncalibrated
+  ParameterTypes", p. 4-115: an integer, float or string type with a
+  ``BinaryDataEncoding`` whose ``AncillaryData`` named
+  ``INTEGER_FORMAT``, ``FLOAT_FORMAT`` or ``STRING_FORMAT`` "holds format
+  name convention", without naming any convention; 4.3.2.4.5.3.3,
+  "BinaryDataEncoding—FromBinaryTransformAlgorithm or
+  ToBinaryTransformAlgorithm Elements", p. 4-90: the transform algorithms
+  are "for transforming encoded binary data to the destination's data
+  type". Nothing on the other pairs: an enumeration or a boolean held as
+  a float, a string or binary data, a float held as a string, and binary
+  data held as an integer, a float or a string.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 65 in the manual
@@ -2493,14 +2517,15 @@ Locations:
 * 660.1-G-2: not addressed; 9.3.2.2, "The Parameters", p. 9-6: "The
   CheckSum is calculated by the system and inserted into the EntryList";
   5.3.4, "IncludeCondition", p. 5-8, includes a ``CheckSum`` parameter only
-  when a flag is set; 4.3.4.8.10.3.1, "RepeatEntry", p. 4-148: repeats
-  are "samples of the same memory location over time", which a computed
-  check is not; 4.3.4.8.5.1, "ContainerRefEntry", p. 4-143: a
-  ``RepeatEntry`` on a ``ContainerRefEntry`` is "treated against the
-  entire container being inserted", without saying whether its check is
-  then of each copy or of all of them; 4.3.2.2.5.3, "ErrorDetectCorrect
-  Element", p. 4-24: a parity bit's range runs "to the last bit of the
-  item", without saying what the item is for a copy.
+  when a flag is set; 4.3.4.8.10.3.1, "General" (of "RepeatEntry"),
+  p. 4-148: repeats are "samples of the same memory location over time",
+  which a computed check is not; 4.3.4.8.5.1, "General" (of
+  "ContainerRefEntry"), p. 4-143: a ``RepeatEntry`` on a
+  ``ContainerRefEntry`` is "treated against the entire container being
+  inserted", without saying whether its check is then of each copy or of
+  all of them; 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25: a
+  parity bit's range runs "to the last bit of the item", without saying
+  what the item is for a copy.
 * 660.0-B-2: not addressed.
 
 tcs-xtce's reading: `undefined 31 in the manual
@@ -2528,7 +2553,7 @@ Locations:
 * XTCE 1.2 schema: not addressed; ``BinaryDataEncodingType`` (line 3695).
 * XTCE 1.1 specification and schema: not addressed.
 * 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
-  p. 4-24, gives ``reference="end"`` as "the last bit in the stream of the
+  p. 4-25, gives ``reference="end"`` as "the last bit in the stream of the
   item", without saying which stream that is when the item is
   transformed.
 * 660.0-B-2: not addressed.
@@ -2976,12 +3001,12 @@ Locations:
   transforms (lines 3707 and 3712).
 * XTCE 1.1 specification and schema: not addressed.
 * 660.1-G-2: not addressed; 4.3.2.2.5.3, "ErrorDetectCorrect Element",
-  p. 4-24: "The parity calculates from the location (reference,
+  p. 4-25: "The parity calculates from the location (reference,
   bitsFromReference) to the last bit of the item, not including the
   parity bit itself", with nothing on items transformed in between;
-  4.3.4.8.5.1, "ContainerRefEntry", p. 4-143: "The container being
-  referred to should be treated as a single unit with its addresses
-  resolved first."
+  4.3.4.8.5.1, "General" (of "ContainerRefEntry"), p. 4-143: "The
+  container being referred to should be treated as a single unit with its
+  addresses resolved first."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 74 in the manual
@@ -3417,8 +3442,15 @@ Locations:
   a regular expression".
 * XTCE 1.1 schema: ``StringAlarmType`` (line 3146), its ``StringAlarm``
   (lines 3156 and 3158): "Pattern may be a regular expression"; no syntax.
-* 660.1-G-2: not addressed; 4.3.2.4.2.9, "StringAlarm Element", p. 4-74:
-  "used to set an alarm against an associated string pattern".
+* 660.1-G-2: the syntax is not addressed; 4.3.2.4.2.9, "StringAlarm
+  Element", p. 4-74: "used to set an alarm against an associated string
+  pattern". On matching part of the string, its example in
+  4.3.2.4.2.9.4, "defaultAlarmLevel Attribute", p. 4-74, restricts a
+  ``StringParameterType`` to "strings that start with 'REDALERT'"
+  (``restrictionPattern="^REDALERT"``) and gives it a critical
+  ``StringAlarm`` with ``matchPattern="SHIELDS DOWN TO"``, "the critical
+  alarm regarding 'SHIELDS DOWN TO'"; that alarm can be raised only if a
+  pattern may match part of the string.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 40 in the manual
@@ -4323,8 +4355,9 @@ Locations:
   4.3.2.4.11.2, "MemberList/Member Elements", p. 4-110, and 4.3.2.5.4.2,
   "AggregateParameterType", p. 4-121: nothing on padding. Its packing is of
   container entries: 4.3.4.8.2, "EntryList Entry Pattern", p. 4-141:
-  "'packed' together based on their bit widths"; 4.3.4.8.10.2.1, "General",
-  p. 4-148: "placed 'back to back' without gap".
+  "'packed' together based on their bit widths"; 4.3.4.8.10.2.2,
+  "referenceLocation Attribute", p. 4-148: "placed 'back to back' without
+  gap".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `ambiguous 4 in the manual
@@ -6377,7 +6410,7 @@ Locations:
 * 660.1-G-2: 4.3.4.8.10.3.2, "Count Element", p. 4-148: "If the count is
   one, the entry repeats one time, resulting in two entries"; 5.3.3,
   "RepeatEntry", p. 5-8: "A RepeatEntry is defined as the original entry
-  + (the original entry x repeat count). A RepeatEntry of '0' is the same
+  + (the original entry × repeat count). A RepeatEntry of '0' is the same
   as an entry without RepeatEntry".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 

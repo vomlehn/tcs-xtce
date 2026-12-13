@@ -465,7 +465,7 @@ impl Compiler<'_> {
         let mut count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
         if self.resolve.is("repeat-count", "green-book") {
-            // "the original entry + (the original entry x repeat count)"
+            // "the original entry + (the original entry × repeat count)"
             // (Element Description, 5.3.3).
             count = match count {
                 IntValue::Int(c) if c < 0 => {

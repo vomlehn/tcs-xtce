@@ -3684,6 +3684,16 @@ Segments
    after its last segment, and later entries may use it. Encoding encodes
    the value and writes each segment's share of its bits.
 
+   Segments of a parameter in one entry list with more bits than its
+   encoding are refused as an issue, as is a ``ContainerSegmentRefEntry``
+   with more bits than its container, as the Green Book asks
+   (4.3.4.8.4, p. 4-142; 4.3.4.8.6, pp. 4-143 and 4-144: "If the
+   referenced container's size underflows the specified segment, an
+   error or warning should be produced"). Neither is checked when the
+   size of the parameter's encoding or of the container is known only
+   when it is decoded, nor for a parameter's encoding of more than 64
+   bits or its segments with an ``IncludeCondition``.
+
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
    entry list doesn't complete (or that varies in size, or has more than
@@ -4283,9 +4293,8 @@ Custom algorithms
    Inputs of checksums and transforms, under `Limitations`_, lists: XTCE
    (6.1.2.6.3, XTCE 1.3 p. 11) says only that an ``InputAlgorithm``'s
    inputs are "named Parameter Instances or constants", and neither it
-   nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, pp.
-   4-36 and 4-37; 4.3.2.4.5.3.3,
-   p. 4-90) says when they are read. In the assigned demo
+   nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, p. 4-37;
+   4.3.2.4.5.3.3, p. 4-90) says when they are read. In the assigned demo
    (``tests/mission/demo-assigned.xtce``), ``Keyed``'s ``Unkey`` and
    ``Key`` XOR ``KeyB`` and the container ``KeyBox`` with the key
    ``KeyK``, ``Unclock`` and ``Clock`` are a time's, given ``KeyK`` and
@@ -4674,7 +4683,9 @@ Ignored, without a warning
    ``TimeAssociation``; its ``ValidityCondition`` is supported, see
    Validity conditions),
    ``DefaultRateInStream``, ``NumberFormat`` and ``ToString``,
-   ``LongDescription`` and ``shortDescription``, a ``Header``, and
+   ``LongDescription`` and ``shortDescription``, a ``Header``, an
+   integer or float encoding's ``changeThreshold`` (see
+   `reading-contradictory-53`_), and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
    container's ``idlePattern`` is ignored too, as unallocated bits are
    zero (see `contradictory 21`_); so are an ``OutputParameterRef``'s
@@ -4956,6 +4967,7 @@ Bit layout
 
    **Containers that don't end on an octet boundary** (`undefined 7`_).
    tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.
+   Decoding checks them as ``--resolve-open unused-bits`` says.
 8. .. _reading-undefined-8:
 
    **Overlapping entries** (`undefined 8`_). tcs-xtce writes entries in
@@ -6433,13 +6445,17 @@ Commands
 64. .. _reading-contradictory-64:
 
     **Which way a transmission constraint works** (`contradictory 64`_). No
-    reading needed: tcs-xtce ignores ``TransmissionConstraintList``, with a
-    warning (see `Not implemented`_).
+    reading needed: tcs-xtce reports a transmission constraint's condition
+    as data and never acts on it (see Sending a command under `Supported
+    XTCE`_), so the application decides whether a true condition allows
+    sending or blocks it.
 65. .. _reading-contradictory-65:
 
     **A transmission constraint's** ``timeOut`` (`contradictory 65`_). No
-    reading needed: tcs-xtce ignores ``TransmissionConstraintList``, with a
-    warning (see `Not implemented`_).
+    reading needed: tcs-xtce reports a transmission constraint's
+    ``timeOut`` as data and never acts on it (see Sending a command under
+    `Supported XTCE`_), so the application decides whether the command
+    fails or may be sent when the time runs out.
 66. .. _reading-contradictory-66:
 
     **Inheriting constraints, verifiers and parameters to set** (`contradictory
@@ -6451,15 +6467,19 @@ Commands
     Description says (see `Resolving open issues: --resolve-open`_).
     Yamcs keeps the base's verifier of a stage and
     drops the derived command's, against all three, and isn't copied.
-    tcs-xtce ignores ``TransmissionConstraintList`` and
-    ``ParameterToSetList``, with a warning (see `Not implemented`_), so
-    for them no reading is needed.
+    tcs-xtce reports transmission constraints and parameters to set as
+    data (see Sending a command under `Supported XTCE`_): a meta-command's
+    transmission constraints come first, then each base's in turn, as
+    `reading-undefined-57`_ says, and its parameters to set combine with
+    its bases' as `reading-contradictory-75`_ says.
 67. .. _reading-contradictory-67:
 
     ``verificationProgressPercentage`` **at other stages** (`contradictory
-    67`_). No reading needed: the attribute is an ``Interlock``'s, and
-    tcs-xtce ignores ``Interlock``, with a warning (see `Not
-    implemented`_).
+    67`_). No reading needed: the attribute is an ``Interlock``'s, which
+    tcs-xtce reports as data and never acts on (see Sending a command
+    under `Supported XTCE`_). A ``verificationProgressPercentage`` with a
+    stage other than ``queued`` or ``executing`` is reported as given,
+    with a warning.
 68. .. _reading-contradictory-68:
 
     **What a verifier's** ``ContainerRef`` **means** (`contradictory 68`_). No
@@ -6927,7 +6947,8 @@ The issues, each with its resolutions, the default first:
    * - ``unused-bits``
      - ``ignore``
      - Decoding doesn't look at bits that no entry occupies (`undefined
-       6`_).
+       6`_), the bits that end a container on an octet boundary too
+       (`undefined 7`_).
    * -
      - ``check``
      - Decoding fails with ``Unused`` unless padding, gaps that locations
@@ -7411,7 +7432,7 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A string ``initialValue`` may have C's simple escapes and ``\0``;
        octal, hexadecimal and universal-character escapes are refused as
-       unsupported (`undefined 23`_).
+       unsupported (`undefined 23`_, `contradictory 41`_).
    * -
      - ``c``
      - It may have all of C's escapes, read as C reads them: ``\ooo`` (one

@@ -714,6 +714,7 @@ impl<'a> Compiler<'a> {
         for key in self.mcs.keys().to_vec() {
             self.tc_node(&key)?;
         }
+        self.check_container_segments();
         // Compiling a derived command may move its bases' assignments.
         for n in self.order.clone() {
             if n.get(&self.recs).kind == "tc"
