@@ -396,7 +396,7 @@ ul.auto-toc {
 <li><a class="reference internal" href="#batches" id="toc-entry-21">Batches</a></li>
 <li><a class="reference internal" href="#errors" id="toc-entry-22">Errors</a></li>
 <li><a class="reference internal" href="#canonical-text" id="toc-entry-23">Canonical text</a></li>
-<li><a class="reference internal" href="#integers-of-any-size" id="toc-entry-24">Integers of any size</a></li>
+<li><a class="reference internal" href="#integers-of-more-than-64-bits" id="toc-entry-24">Integers of more than 64 bits</a></li>
 <li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-25">CCSDS time codes (tcsccsds)</a></li>
 <li><a class="reference internal" href="#xtce-digest" id="toc-entry-26">xtce-digest</a></li>
 <li><a class="reference internal" href="#runtime-reference" id="toc-entry-27">Runtime reference</a></li>
@@ -1263,11 +1263,10 @@ written automatically and ignored when decoding.</p>
 <tbody valign="top">
 <tr><td>integer (by encoded size and sign; with a calibrator, by the
 type's <tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>)</td>
-<td><tt class="docutils literal">u8</tt> … <tt class="docutils literal">u128</tt>, <tt class="docutils literal">i8</tt> … <tt class="docutils literal">i128</tt>; over 128 bits
-<tt class="docutils literal"><span class="pre">pk::Uint&lt;N&gt;</span></tt> or <tt class="docutils literal"><span class="pre">pk::Int&lt;N&gt;</span></tt> (bnum's, of <tt class="docutils literal">N</tt> bytes)</td>
-<td><tt class="docutils literal">uint8_t</tt> … <tt class="docutils literal">int64_t</tt>; over 64 bits <tt class="docutils literal">demo_uintB</tt> or
-<tt class="docutils literal">demo_intB</tt>, <tt class="docutils literal">B</tt> bits in <tt class="docutils literal">uint8_t bytes[B / 8]</tt> (see <a class="reference internal" href="#integers-of-any-size">Integers
-of any size</a>)</td>
+<td><tt class="docutils literal">u8</tt> … <tt class="docutils literal">u128</tt>, <tt class="docutils literal">i8</tt> … <tt class="docutils literal">i128</tt></td>
+<td><tt class="docutils literal">uint8_t</tt> … <tt class="docutils literal">int64_t</tt>; over 64 bits <tt class="docutils literal">demo_uint128</tt> or
+<tt class="docutils literal">demo_int128</tt>, in <tt class="docutils literal">uint8_t bytes[16]</tt> (see <a class="reference internal" href="#integers-of-more-than-64-bits">Integers of more
+than 64 bits</a>)</td>
 <td><tt class="docutils literal">int</tt></td>
 </tr>
 <tr><td>float (with any encoding), time</td>
@@ -1520,11 +1519,11 @@ on a label covers all of them. Ordering such a label (<tt class="docutils litera
 of one value orders by it.</p>
 <p>On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit
-one: the demo's 136-bit <tt class="docutils literal">WideHugeType</tt> is
-<tt class="docutils literal">pub struct WideHugeType(pub <span class="pre">pk::Uint&lt;17&gt;)</span></tt> in Rust and a
-<tt class="docutils literal">typedef demo_uint136 demo_WideHugeType</tt> in C, whose label macros are
+one: the demo's 128-bit <tt class="docutils literal">WideHugeType</tt> is
+<tt class="docutils literal">pub struct WideHugeType(pub u128)</tt> in Rust and a
+<tt class="docutils literal">typedef demo_uint128 demo_WideHugeType</tt> in C, whose label macros are
 <tt class="docutils literal">XTCE_BN_LIT</tt> constants; a 72-bit one holds a <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in
-Rust. Python's <tt class="docutils literal">IntEnum</tt> already holds any integer.</p>
+Rust too. Python's <tt class="docutils literal">IntEnum</tt> already holds any integer.</p>
 <p><strong>Kinds.</strong> An inheritance tree whose root has descendants gets a dispatch
 type named <tt class="docutils literal">&lt;Root&gt;Kind</tt>. Its members are every concrete container (or
 command) in the tree, in document order:</p>
@@ -1923,15 +1922,17 @@ names.</li>
 <li>Absent optional fields are written as <tt class="docutils literal">none</tt>.</li>
 </ul>
 </div>
-<div class="section" id="integers-of-any-size">
-<h2><a class="toc-backref" href="#toc-entry-24">Integers of any size</a></h2>
-<p>Rust has integers of up to 128 bits, and C and C++ of up to 64. For
-wider ones, the Rust runtime uses the <a class="reference external" href="https://docs.rs/bnum">bnum</a>
-crate, and the C and C++ runtime the <tt class="docutils literal">xtce_bn_</tt> functions of
-<tt class="docutils literal">tcsxtce.h</tt>, which <tt class="docutils literal">libtcsxtce</tt> defines in Rust (<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>) to
-mirror bnum, so that all of them hold and compute such integers alike.
-Python's <tt class="docutils literal">int</tt> has no size limit; the Python runtime, which is the
-Rust one, takes integer fields of up to 8192 bits.</p>
+<div class="section" id="integers-of-more-than-64-bits">
+<h2><a class="toc-backref" href="#toc-entry-24">Integers of more than 64 bits</a></h2>
+<p>Integers are at most 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>). Rust has integers of
+up to 128 bits, and C and C++ of up to 64. The Rust runtime reads and
+converts wider ones through the <a class="reference external" href="https://docs.rs/bnum">bnum</a> crate's
+fixed-size integers, and the C and C++ runtime uses the <tt class="docutils literal">xtce_bn_</tt>
+functions of <tt class="docutils literal">tcsxtce.h</tt>, which <tt class="docutils literal">libtcsxtce</tt> defines in Rust
+(<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>) to mirror bnum, so that all of them hold and compute
+such integers alike. Python's <tt class="docutils literal">int</tt> has no size limit; the Python
+runtime, which is the Rust one, takes integer fields of up to 128 bits,
+and raises <tt class="docutils literal">OverflowError</tt> for a wider one.</p>
 <p>The functions compile as C11 and as C++, allocate nothing, and work on
 integers of <tt class="docutils literal">n</tt> bytes held least significant first, two's complement
 when signed. Each is named after the bnum method it mirrors
@@ -1961,10 +1962,11 @@ macro over the library's function, which takes each integer as one
 <tt class="docutils literal">xtce_bytes_ref</tt> or <tt class="docutils literal">xtce_bytes_mut</tt>; the macro passes an operand that
 is the result itself as no bytes, so that the library never reads and
 writes the same integer through two arguments.</p>
-<p>Generated packets hold integers of more than 64 bits in these types (see
-&quot;Integer encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): bnum's, past 128 bits, in
-Rust, and in C structs declared with <tt class="docutils literal">XTCE_BN_TYPEDEF</tt>, <tt class="docutils literal">demo_uint200</tt>
-for a 200-bit unsigned integer, whose <tt class="docutils literal">bytes</tt> the functions take.</p>
+<p>Generated C and C++ packets hold integers of more than 64 bits in these
+types (see &quot;Integer encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): structs declared
+with <tt class="docutils literal">XTCE_BN_TYPEDEF</tt>, <tt class="docutils literal">demo_uint128</tt> for an unsigned integer,
+whose <tt class="docutils literal">bytes</tt> the functions take. Generated Rust holds them in <tt class="docutils literal">u128</tt>
+and <tt class="docutils literal">i128</tt>.</p>
 <p>Sizes are whole bytes; bnum's third parameter, a width in bits that
 isn't, has no counterpart. <tt class="docutils literal">make <span class="pre">bnum-check</span></tt> checks the library
 against bnum (see <a class="reference internal" href="#testing">Testing</a>). It also found one difference, kept
@@ -2738,12 +2740,33 @@ size or count past its bound fails with <tt class="docutils literal">BadSize</tt
 targets, but its generated C and Rust refuse to compile on 32-bit
 ones.</dd>
 <dt>Integers</dt>
-<dd>Integers of any width are decoded, encoded and compared, but sizes,
-counts, locations, calibrators, algorithms and alarms compute with at
-most 64 bits. Enumeration values are <tt class="docutils literal">xs:long</tt>, as XTCE gives them,
-but an enumeration on a wider encoding holds any raw value.
-Rust holds integers of up to 128 bits natively, and C and C++ of up
-to 64; wider ones use the libraries under <a class="reference internal" href="#integers-of-any-size">Integers of any size</a>.</dd>
+<dd><p class="first">An integer encoding, and an integer type's <tt class="docutils literal">sizeInBits</tt>, are at most
+128 bits, signed or unsigned, BCD and packed BCD included; a wider one
+is refused as unsupported. XTCE sets no such limit: this is tcs-xtce's
+own. No format known to need more (the widest in use are timestamps
+such as IEEE 1588's 80 bits and extended CCSDS time codes), and at 128
+bits every integer fits two 64-bit words, so it is read, written and
+computed on with fixed-width code: Rust's <tt class="docutils literal">u128</tt> and <tt class="docutils literal">i128</tt>, and
+in C and C++ the types under <a class="reference internal" href="#integers-of-more-than-64-bits">Integers of more than 64 bits</a>. The
+limit can be raised if a mission needs it.</p>
+<p class="last">Integers of up to 128 bits are decoded, encoded and compared, but
+sizes, counts, locations, calibrators, algorithms and alarms compute
+with at most 64 bits. Enumeration values are <tt class="docutils literal">xs:long</tt>, as XTCE
+gives them, but an enumeration on a wider encoding holds any raw
+value.</p>
+</dd>
+<dt>CRCs</dt>
+<dd>A <tt class="docutils literal">CRC</tt> is 1 to 64 bits wide; a wider one is refused as unsupported.
+XTCE sets no such limit. The CRCs in use are at most 64 bits wide
+(CRC-64 is the widest of the common ones), and a 64-bit register keeps
+the computation simple and fast. The limit can be raised if a mission
+needs it.</dd>
+<dt>Patterns</dt>
+<dd>A <tt class="docutils literal">StringAlarmList</tt>'s <tt class="docutils literal">matchPattern</tt> is compiled into an automaton
+of at most 20000 states, with a counted repeat (<tt class="docutils literal">{m,n}</tt>) spanning at
+most 1000; a pattern that needs more is refused as unsupported, &quot;too
+large to compile&quot;. The bounds keep reading a mission, and matching a
+string against it, quick and bounded in memory.</dd>
 <dt>Floats</dt>
 <dd>Engineering values are 64-bit doubles. Decoding a format with more
 precision than a double (the 80-bit and 128-bit IEEE formats, IBM's
@@ -2888,19 +2911,19 @@ the same places except aggregate members, with comparisons on values
 decoded earlier. See <a class="reference internal" href="#generated-packet-types">Generated packet types</a> for the checks and
 bounds.</dd>
 <dt>Integer encoding</dt>
-<dd><p class="first">Any number of bits; <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
+<dd><p class="first">1 to 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>); <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">twosComplement</tt>,
 <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt>, in any
 bit and byte order (see &quot;Bit and byte order&quot; below). Packed BCD has a
 decimal digit in every 4 bits; BCD has one in the low 4 bits of every
 byte, whose high 4 bits are zero. Both are unsigned, their size must be
 whole bytes, and decoding fails with <tt class="docutils literal">InvalidValue</tt> for any other
 bits.</p>
-<p>An integer of more than 64 bits is a field of the type the field types
-table gives: a <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in Rust up to 128 bits, and past
-that integers of <a class="reference internal" href="#integers-of-any-size">Integers of any size</a>, whose methods compute with
-it. It is decoded, encoded (checking its <tt class="docutils literal">ValidRange</tt>), described and
-compared, with a value or with another integer of any size, in every
-criterion.</p>
+<p>An integer of more than 64 bits, and at most 128 (see
+<a class="reference internal" href="#limitations">Limitations</a>), is a field of the type the field types table gives: a
+<tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in Rust, and in C and C++ an integer of <a class="reference internal" href="#integers-of-more-than-64-bits">Integers
+of more than 64 bits</a>. It is decoded, encoded (checking its
+<tt class="docutils literal">ValidRange</tt>), described and compared, with a value or with another
+integer of up to 128 bits, in every criterion.</p>
 <p>A float, a time or a calibrated integer may also have an integer
 encoding of more than 64 bits: its raw value is converted to a double,
 rounded to the nearest (ties to even) as bnum converts, and encoding
@@ -2930,15 +2953,15 @@ raw values that no label lists survive decoding and re-encoding even
 past 64 bits; on an unsigned encoding, a negative label is an error.
 The boolean is true for any raw value but 0, and encodes true as 1.
 The demo's <tt class="docutils literal">WideChoice</tt> has both, and its <tt class="docutils literal">WideLabels</tt> has
-enumerations of 72 and 136 bits with labels at the ends of
+enumerations of 72 and 128 bits with labels at the ends of
 <tt class="docutils literal">xs:long</tt>, an alarm, and a comparison that includes a field.</p>
 <p class="last">A checksum field may have more than 64 bits: it holds its value with
 zeros above it. Decoding fails with <tt class="docutils literal">BadChecksum</tt> if any of those
 bits is set. The demo's <tt class="docutils literal">WideFramed</tt> includes <tt class="docutils literal">WideBox</tt>, whose
 72-bit <tt class="docutils literal">WideBoxSum</tt> is its <tt class="docutils literal">sum8</tt>, and whose 72-bit
 <tt class="docutils literal">WideBoxLen</tt> is an ordinary field. The demo's <tt class="docutils literal">Wide</tt> packet has
-integers of 65 to 200 bits in every encoding and order, and
-<tt class="docutils literal">SetWide</tt> command arguments of 96 and 136 bits.</p>
+integers of 65 to 128 bits in every encoding and order, and
+<tt class="docutils literal">SetWide</tt> command arguments of 96 and 128 bits.</p>
 </dd>
 <dt>Float encoding</dt>
 <dd><tt class="docutils literal">IEEE754_1985</tt> and <tt class="docutils literal">IEEE754</tt> (16, 32, 64, 80 or 128 bits: binary16,
@@ -3358,8 +3381,8 @@ same string, and so on; <tt class="docutils literal">RawChosen</tt> extends it w
 64 bits is kept as a wide integer, as such a value is held: the
 demo's <tt class="docutils literal">WideRaw</tt> includes <tt class="docutils literal">WideRawHigh</tt> when the 96-bit raw value
 of <tt class="docutils literal">WideRawCal</tt> is at least 2<sup>64</sup>, and <tt class="docutils literal">WideRawLow</tt> when
-the signed 136-bit raw value of <tt class="docutils literal">WideRawSigned</tt> is at most
--2<sup>128</sup>. A raw value of an aggregate's member or an array's
+the signed 128-bit raw value of <tt class="docutils literal">WideRawSigned</tt> is at most
+-2<sup>100</sup>. A raw value of an aggregate's member or an array's
 element is kept in the same way, each one a comparison reads in a
 local of its own (at most 64 for one value): the demo's <tt class="docutils literal">RawParts</tt>
 compares the raw values of <tt class="docutils literal">RawPair.First</tt>, <tt class="docutils literal">RawPair.Second</tt>,
@@ -4452,22 +4475,20 @@ codec's work is listed last, not ranked.</p>
 <dt>Medium priority</dt>
 <dd>None left.</dd>
 <dt>Low priority</dt>
-<dd><ul class="first last simple">
+<dd><ul class="first simple">
 <li>An <tt class="docutils literal">initialValue</tt> of binary data, or of an array, whose size
 varies.</li>
 <li>Locations from the next entry: where other values give the
 distance, for an included container or segment whose size varies,
 and for one that is located from another.</li>
 <li>A checksum field with an <tt class="docutils literal">IncludeCondition</tt> in transformed data,
-or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments, and a CRC
-wider than 64 bits.</li>
+or split into <tt class="docutils literal">ParameterSegmentRefEntry</tt> segments.</li>
 <li>A criterion or <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 computes.</li>
-<li>A <tt class="docutils literal">StringAlarmList</tt> pattern too large to compile.</li>
-<li>In the run-time codec, an integer of more than 8192 bits: decoding
-or encoding one fails with <tt class="docutils literal">Unsupported</tt>, and the mission's
-<tt class="docutils literal">unsupported()</tt> lists each such packet in advance.</li>
 </ul>
+<p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too
+large to compile are refused too; they are limits tcs-xtce sets, not
+parts of XTCE it lacks, and are under <a class="reference internal" href="#limitations">Limitations</a>.</p>
 </dd>
 </dl>
 </div>

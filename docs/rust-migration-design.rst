@@ -175,9 +175,9 @@ the two compared. A Python piece is removed only at the end.
    What the Rust runtime lacked it gained: readers and writers that
    resume where they were, transforms, synchronizers and alarm states
    whose functions and storage are the caller's, and the names of its
-   encodings. Two things differ: a buffer's ``view()`` is of a copy,
-   since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
-   integer fields are of at most 8192 bits.
+   encodings. One thing differs: a buffer's ``view()`` is of a copy,
+   since PyO3's stable ABI from Python 3.10 has no buffer protocol.
+   Integer fields are of at most 128 bits, tcs-xtce's limit everywhere.
 6. **The Python XML binding** (done). The extension module
    ``tcs_xtce._native``, from the crate ``tcs-xtce-python``, reads and
    writes XML through the Rust binding, and generated conversions turn

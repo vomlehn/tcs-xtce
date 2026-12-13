@@ -1417,9 +1417,9 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
-      <!-- Half its raw value, from a signed 136-bit integer encoding. -->
+      <!-- Half its raw value, from a signed 128-bit integer encoding. -->
       <FloatParameterType name="WideRawSignedType" sizeInBits="64">
-        <IntegerDataEncoding sizeInBits="136" encoding="twosComplement">
+        <IntegerDataEncoding sizeInBits="128" encoding="twosComplement">
           <DefaultCalibrator>
             <PolynomialCalibrator>
               <Term coefficient="0.5" exponent="1"/>
@@ -1521,7 +1521,7 @@
       <!-- Enumerations on wide encodings with labels at the ends of the
            xs:long that XTCE gives their values in, so that values past
            those decode as unlisted: a signed 72-bit one with -2^63 and a
-           range to 2^63 - 1, and an unsigned 136-bit one with alarms. -->
+           range to 2^63 - 1, and an unsigned 128-bit one with alarms. -->
       <EnumeratedParameterType name="WideLabelType">
         <IntegerDataEncoding sizeInBits="72" encoding="twosComplement"/>
         <EnumerationList>
@@ -1532,7 +1532,7 @@
         </EnumerationList>
       </EnumeratedParameterType>
       <EnumeratedParameterType name="WideHugeType">
-        <IntegerDataEncoding sizeInBits="136"/>
+        <IntegerDataEncoding sizeInBits="128"/>
         <EnumerationList>
           <Enumeration value="0" label="NONE"/>
           <Enumeration value="4611686018427387904" label="HUGE"/>
@@ -1571,15 +1571,15 @@
       <IntegerParameterType name="WidePacked96" signed="false">
         <IntegerDataEncoding sizeInBits="96" encoding="packedBCD"/>
       </IntegerParameterType>
-      <IntegerParameterType name="WideBcd136" signed="false">
-        <IntegerDataEncoding sizeInBits="136" encoding="BCD"/>
+      <IntegerParameterType name="WideBcd128" signed="false">
+        <IntegerDataEncoding sizeInBits="128" encoding="BCD"/>
       </IntegerParameterType>
       <IntegerParameterType name="WideList128" signed="false">
         <IntegerDataEncoding sizeInBits="128"
           byteOrder="1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14"/>
       </IntegerParameterType>
-      <IntegerParameterType name="WideI200">
-        <IntegerDataEncoding sizeInBits="200" encoding="twosComplement"/>
+      <IntegerParameterType name="WideI128">
+        <IntegerDataEncoding sizeInBits="128" encoding="twosComplement"/>
       </IntegerParameterType>
       <IntegerParameterType name="WideI72">
         <IntegerDataEncoding sizeInBits="72" encoding="twosComplement"/>
@@ -2145,9 +2145,9 @@
       <Parameter name="WideSpare" parameterTypeRef="WideSpareType"/>
       <Parameter name="WideE" parameterTypeRef="WideU128"/>
       <Parameter name="WideF" parameterTypeRef="WidePacked96"/>
-      <Parameter name="WideG" parameterTypeRef="WideBcd136"/>
+      <Parameter name="WideG" parameterTypeRef="WideBcd128"/>
       <Parameter name="WideH" parameterTypeRef="WideList128"/>
-      <Parameter name="WideI" parameterTypeRef="WideI200"/>
+      <Parameter name="WideI" parameterTypeRef="WideI128"/>
       <Parameter name="WidePair" parameterTypeRef="WidePairType"/>
       <Parameter name="WideBig" parameterTypeRef="U8"/>
       <Parameter name="WideLess" parameterTypeRef="U8"/>
@@ -4161,9 +4161,9 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- WideRawHigh is there when the 96-bit raw value of WideRawCal is
-           at least 2^64, and WideRawLow when the signed 136-bit raw value
-           of WideRawSigned is at most -2^128: raw comparisons of more
-           than 64 and 128 bits. -->
+           at least 2^64, and WideRawLow when the signed 128-bit raw value
+           of WideRawSigned is at most -2^100: raw comparisons of more
+           than 64 bits, unsigned and signed. -->
       <SequenceContainer name="WideRaw">
         <EntryList>
           <ParameterRefEntry parameterRef="WideRawCal"/>
@@ -4180,7 +4180,7 @@
             <IncludeCondition>
               <Comparison parameterRef="WideRawSigned"
                           comparisonOperator="&lt;="
-                          value="-340282366920938463463374607431768211456"
+                          value="-1267650600228229401496703205376"
                           useCalibratedValue="false"/>
             </IncludeCondition>
           </ParameterRefEntry>
@@ -5133,7 +5133,7 @@
         </ValidRangeSet>
       </IntegerArgumentType>
       <IntegerArgumentType name="WideKeyType" signed="false">
-        <IntegerDataEncoding sizeInBits="136"
+        <IntegerDataEncoding sizeInBits="128"
           byteOrder="leastSignificantByteFirst"/>
       </IntegerArgumentType>
       <!-- Preset's arguments start with their initialValues: the

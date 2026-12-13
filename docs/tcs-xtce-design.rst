@@ -1206,7 +1206,7 @@ Runtime
 
 ``BitReader`` and ``BitWriter`` handle fields of 1–64 bits, most
 significant bit first, at any bit position (wider integers are read and
-written a bit at a time; see `Integers of any size`_):
+written a bit at a time; see `Integers of more than 64 bits`_):
 
 * Little-endian fields are read big-endian and then byte-swapped, so
   they must be a whole number of bytes.
@@ -1223,12 +1223,14 @@ written a bit at a time; see `Integers of any size`_):
   hooks are ``OnceLock`` statics of function pointers, which Rust makes
   ``Sync``.
 
-Integers of any size
-====================
+Integers of more than 64 bits
+=============================
 
-XTCE gives an integer any number of bits. Python's ``int`` holds them,
-and Rust's ``u128`` and ``i128`` up to 128 bits; past that, Rust uses the
-bnum crate, the established crate for fixed-size integers of any width,
+XTCE gives an integer any number of bits; tcs-xtce holds them to 128,
+a limitation of its own (see Limitations in the manual), so that each
+fits two 64-bit words. Python's ``int`` holds them, and Rust's ``u128``
+and ``i128``; the runtime reads and converts them through the bnum
+crate, the established crate for fixed-size integers of any width,
 signed and unsigned. Its default ``alloc`` feature is off for the
 library, which promises codecs that allocate nothing, and bnum's
 formatting needs it, so the runtime formats bnum integers itself, with

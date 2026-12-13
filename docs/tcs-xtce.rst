@@ -853,11 +853,10 @@ Field types:
      - Python
    * - integer (by encoded size and sign; with a calibrator, by the
        type's ``sizeInBits`` and ``signed``)
-     - ``u8`` … ``u128``, ``i8`` … ``i128``; over 128 bits
-       ``pk::Uint<N>`` or ``pk::Int<N>`` (bnum's, of ``N`` bytes)
-     - ``uint8_t`` … ``int64_t``; over 64 bits ``demo_uintB`` or
-       ``demo_intB``, ``B`` bits in ``uint8_t bytes[B / 8]`` (see `Integers
-       of any size`_)
+     - ``u8`` … ``u128``, ``i8`` … ``i128``
+     - ``uint8_t`` … ``int64_t``; over 64 bits ``demo_uint128`` or
+       ``demo_int128``, in ``uint8_t bytes[16]`` (see `Integers of more
+       than 64 bits`_)
      - ``int``
    * - float (with any encoding), time
      - ``f64``
@@ -1116,11 +1115,11 @@ of one value orders by it.
 
 On an integer encoding of more than 64 bits, an enumeration holds the
 type a wide integer of that encoding would have instead of the 64-bit
-one: the demo's 136-bit ``WideHugeType`` is
-``pub struct WideHugeType(pub pk::Uint<17>)`` in Rust and a
-``typedef demo_uint136 demo_WideHugeType`` in C, whose label macros are
+one: the demo's 128-bit ``WideHugeType`` is
+``pub struct WideHugeType(pub u128)`` in Rust and a
+``typedef demo_uint128 demo_WideHugeType`` in C, whose label macros are
 ``XTCE_BN_LIT`` constants; a 72-bit one holds a ``u128`` or ``i128`` in
-Rust. Python's ``IntEnum`` already holds any integer.
+Rust too. Python's ``IntEnum`` already holds any integer.
 
 **Kinds.** An inheritance tree whose root has descendants gets a dispatch
 type named ``<Root>Kind``. Its members are every concrete container (or
@@ -1491,16 +1490,18 @@ language. The cross-language tests compare it directly.
 * Absent optional fields are written as ``none``.
 
 
-Integers of any size
---------------------
+Integers of more than 64 bits
+-----------------------------
 
-Rust has integers of up to 128 bits, and C and C++ of up to 64. For
-wider ones, the Rust runtime uses the `bnum <https://docs.rs/bnum>`_
-crate, and the C and C++ runtime the ``xtce_bn_`` functions of
-``tcsxtce.h``, which ``libtcsxtce`` defines in Rust (``tcsxtce::bn``) to
-mirror bnum, so that all of them hold and compute such integers alike.
-Python's ``int`` has no size limit; the Python runtime, which is the
-Rust one, takes integer fields of up to 8192 bits.
+Integers are at most 128 bits (see `Limitations`_). Rust has integers of
+up to 128 bits, and C and C++ of up to 64. The Rust runtime reads and
+converts wider ones through the `bnum <https://docs.rs/bnum>`_ crate's
+fixed-size integers, and the C and C++ runtime uses the ``xtce_bn_``
+functions of ``tcsxtce.h``, which ``libtcsxtce`` defines in Rust
+(``tcsxtce::bn``) to mirror bnum, so that all of them hold and compute
+such integers alike. Python's ``int`` has no size limit; the Python
+runtime, which is the Rust one, takes integer fields of up to 128 bits,
+and raises ``OverflowError`` for a wider one.
 
 The functions compile as C11 and as C++, allocate nothing, and work on
 integers of ``n`` bytes held least significant first, two's complement
@@ -1534,10 +1535,11 @@ macro over the library's function, which takes each integer as one
 is the result itself as no bytes, so that the library never reads and
 writes the same integer through two arguments.
 
-Generated packets hold integers of more than 64 bits in these types (see
-"Integer encoding" under `Supported XTCE`_): bnum's, past 128 bits, in
-Rust, and in C structs declared with ``XTCE_BN_TYPEDEF``, ``demo_uint200``
-for a 200-bit unsigned integer, whose ``bytes`` the functions take.
+Generated C and C++ packets hold integers of more than 64 bits in these
+types (see "Integer encoding" under `Supported XTCE`_): structs declared
+with ``XTCE_BN_TYPEDEF``, ``demo_uint128`` for an unsigned integer,
+whose ``bytes`` the functions take. Generated Rust holds them in ``u128``
+and ``i128``.
 
 Sizes are whole bytes; bnum's third parameter, a width in bits that
 isn't, has no counterpart. ``make bnum-check`` checks the library
@@ -2378,12 +2380,35 @@ Maximum field size
    ones.
 
 Integers
-   Integers of any width are decoded, encoded and compared, but sizes,
-   counts, locations, calibrators, algorithms and alarms compute with at
-   most 64 bits. Enumeration values are ``xs:long``, as XTCE gives them,
-   but an enumeration on a wider encoding holds any raw value.
-   Rust holds integers of up to 128 bits natively, and C and C++ of up
-   to 64; wider ones use the libraries under `Integers of any size`_.
+   An integer encoding, and an integer type's ``sizeInBits``, are at most
+   128 bits, signed or unsigned, BCD and packed BCD included; a wider one
+   is refused as unsupported. XTCE sets no such limit: this is tcs-xtce's
+   own. No format known to need more (the widest in use are timestamps
+   such as IEEE 1588's 80 bits and extended CCSDS time codes), and at 128
+   bits every integer fits two 64-bit words, so it is read, written and
+   computed on with fixed-width code: Rust's ``u128`` and ``i128``, and
+   in C and C++ the types under `Integers of more than 64 bits`_. The
+   limit can be raised if a mission needs it.
+
+   Integers of up to 128 bits are decoded, encoded and compared, but
+   sizes, counts, locations, calibrators, algorithms and alarms compute
+   with at most 64 bits. Enumeration values are ``xs:long``, as XTCE
+   gives them, but an enumeration on a wider encoding holds any raw
+   value.
+
+CRCs
+   A ``CRC`` is 1 to 64 bits wide; a wider one is refused as unsupported.
+   XTCE sets no such limit. The CRCs in use are at most 64 bits wide
+   (CRC-64 is the widest of the common ones), and a 64-bit register keeps
+   the computation simple and fast. The limit can be raised if a mission
+   needs it.
+
+Patterns
+   A ``StringAlarmList``'s ``matchPattern`` is compiled into an automaton
+   of at most 20000 states, with a counted repeat (``{m,n}``) spanning at
+   most 1000; a pattern that needs more is refused as unsupported, "too
+   large to compile". The bounds keep reading a mission, and matching a
+   string against it, quick and bounded in memory.
 
 Floats
    Engineering values are 64-bit doubles. Decoding a format with more
@@ -2539,7 +2564,7 @@ Sizes and counts from other fields
    bounds.
 
 Integer encoding
-   Any number of bits; ``unsigned``, ``twosComplement``,
+   1 to 128 bits (see `Limitations`_); ``unsigned``, ``twosComplement``,
    ``signMagnitude``, ``onesComplement``, ``BCD`` and ``packedBCD``, in any
    bit and byte order (see "Bit and byte order" below). Packed BCD has a
    decimal digit in every 4 bits; BCD has one in the low 4 bits of every
@@ -2547,12 +2572,12 @@ Integer encoding
    whole bytes, and decoding fails with ``InvalidValue`` for any other
    bits.
 
-   An integer of more than 64 bits is a field of the type the field types
-   table gives: a ``u128`` or ``i128`` in Rust up to 128 bits, and past
-   that integers of `Integers of any size`_, whose methods compute with
-   it. It is decoded, encoded (checking its ``ValidRange``), described and
-   compared, with a value or with another integer of any size, in every
-   criterion.
+   An integer of more than 64 bits, and at most 128 (see
+   `Limitations`_), is a field of the type the field types table gives: a
+   ``u128`` or ``i128`` in Rust, and in C and C++ an integer of `Integers
+   of more than 64 bits`_. It is decoded, encoded (checking its
+   ``ValidRange``), described and compared, with a value or with another
+   integer of up to 128 bits, in every criterion.
 
    A float, a time or a calibrated integer may also have an integer
    encoding of more than 64 bits: its raw value is converted to a double,
@@ -2585,7 +2610,7 @@ Integer encoding
    past 64 bits; on an unsigned encoding, a negative label is an error.
    The boolean is true for any raw value but 0, and encodes true as 1.
    The demo's ``WideChoice`` has both, and its ``WideLabels`` has
-   enumerations of 72 and 136 bits with labels at the ends of
+   enumerations of 72 and 128 bits with labels at the ends of
    ``xs:long``, an alarm, and a comparison that includes a field.
 
    A checksum field may have more than 64 bits: it holds its value with
@@ -2593,8 +2618,8 @@ Integer encoding
    bits is set. The demo's ``WideFramed`` includes ``WideBox``, whose
    72-bit ``WideBoxSum`` is its ``sum8``, and whose 72-bit
    ``WideBoxLen`` is an ordinary field. The demo's ``Wide`` packet has
-   integers of 65 to 200 bits in every encoding and order, and
-   ``SetWide`` command arguments of 96 and 136 bits.
+   integers of 65 to 128 bits in every encoding and order, and
+   ``SetWide`` command arguments of 96 and 128 bits.
 
 Float encoding
    ``IEEE754_1985`` and ``IEEE754`` (16, 32, 64, 80 or 128 bits: binary16,
@@ -3035,8 +3060,8 @@ Criteria
    64 bits is kept as a wide integer, as such a value is held: the
    demo's ``WideRaw`` includes ``WideRawHigh`` when the 96-bit raw value
    of ``WideRawCal`` is at least 2\ :sup:`64`, and ``WideRawLow`` when
-   the signed 136-bit raw value of ``WideRawSigned`` is at most
-   -2\ :sup:`128`. A raw value of an aggregate's member or an array's
+   the signed 128-bit raw value of ``WideRawSigned`` is at most
+   -2\ :sup:`100`. A raw value of an aggregate's member or an array's
    element is kept in the same way, each one a comparison reads in a
    local of its own (at most 64 for one value): the demo's ``RawParts``
    compares the raw values of ``RawPair.First``, ``RawPair.Second``,
@@ -4159,14 +4184,13 @@ Low priority
      distance, for an included container or segment whose size varies,
      and for one that is located from another.
    * A checksum field with an ``IncludeCondition`` in transformed data,
-     or split into ``ParameterSegmentRefEntry`` segments, and a CRC
-     wider than 64 bits.
+     or split into ``ParameterSegmentRefEntry`` segments.
    * A criterion or ``IncludeCondition`` on a value the packet
      computes.
-   * A ``StringAlarmList`` pattern too large to compile.
-   * In the run-time codec, an integer of more than 8192 bits: decoding
-     or encoding one fails with ``Unsupported``, and the mission's
-     ``unsupported()`` lists each such packet in advance.
+
+   Integers of more than 128 bits, CRCs of more than 64 and patterns too
+   large to compile are refused too; they are limits tcs-xtce sets, not
+   parts of XTCE it lacks, and are under `Limitations`_.
 
 Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

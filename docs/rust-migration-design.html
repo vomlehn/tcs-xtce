@@ -591,9 +591,9 @@ on 30,000 random packets, where the pure Python had differed on one.
 What the Rust runtime lacked it gained: readers and writers that
 resume where they were, transforms, synchronizers and alarm states
 whose functions and storage are the caller's, and the names of its
-encodings. Two things differ: a buffer's <tt class="docutils literal">view()</tt> is of a copy,
-since PyO3's stable ABI from Python 3.10 has no buffer protocol, and
-integer fields are of at most 8192 bits.</p>
+encodings. One thing differs: a buffer's <tt class="docutils literal">view()</tt> is of a copy,
+since PyO3's stable ABI from Python 3.10 has no buffer protocol.
+Integer fields are of at most 128 bits, tcs-xtce's limit everywhere.</p>
 </li>
 <li><p class="first"><strong>The Python XML binding</strong> (done). The extension module
 <tt class="docutils literal">tcs_xtce._native</tt>, from the crate <tt class="docutils literal"><span class="pre">tcs-xtce-python</span></tt>, reads and

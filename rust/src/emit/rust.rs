@@ -114,7 +114,6 @@ pub fn field_type(vt: &VType, alloc: bool, optional: bool) -> String {
             }
         }
         "aggregate" => ident(vt).into(),
-        "int" if vt.width() > 128 => wide_type(vt),
         "int" => {
             format!("{}{}", if vt.signed() { 'i' } else { 'u' }, vt.width())
         }
@@ -311,8 +310,8 @@ fn input_borrow(vt: &VType, x: &str) -> String {
     }
 }
 
-/// Names the bnum type an integer of more than 64 bits is computed in:
-/// its own type, for more than 128 bits.
+/// Names the bnum type an integer of more than 64 bits is computed in
+/// as the runtime's helpers take it.
 ///
 /// # Arguments
 ///
@@ -320,7 +319,8 @@ fn input_borrow(vt: &VType, x: &str) -> String {
 ///
 /// # Returns
 ///
-/// `pk::Int<N>` or `pk::Uint<N>`, `N` its bytes.
+/// `pk::Int<N>` or `pk::Uint<N>`, `N` its bytes: 16, as integers are at
+/// most 128 bits.
 fn wide_type(vt: &VType) -> String {
     let s = if vt.signed() { "Int" } else { "Uint" };
     format!("pk::{s}<{}>", vt.width() / 8)
@@ -334,16 +334,13 @@ fn wide_type(vt: &VType) -> String {
 ///
 /// # Returns
 ///
-/// `i64`, or for an integer encoding of more than 64 bits, the type a wide
-/// integer of that encoding has.
+/// `i64`, or for an integer encoding of more than 64 bits, the `i128`
+/// or `u128` a wide integer of that encoding has.
 fn enum_repr(vt: &VType) -> String {
     if !vt.wide() {
         return "i64".into();
     }
-    if vt.width() == 128 {
-        return format!("{}128", if vt.signed() { 'i' } else { 'u' });
-    }
-    wide_type(vt)
+    format!("{}128", if vt.signed() { 'i' } else { 'u' })
 }
 
 /// Writes a Rust literal of an integer of more than 64 bits.
@@ -355,18 +352,9 @@ fn enum_repr(vt: &VType) -> String {
 ///
 /// # Returns
 ///
-/// A `u128` or `i128` literal for 128 bits, else a bnum value built from
-/// its little-endian bytes.
+/// A `u128` or `i128` literal.
 fn wide_literal(vt: &VType, v: &BigInt) -> String {
-    if vt.width() == 128 {
-        return format!("{v}{}128", if vt.signed() { 'i' } else { 'u' });
-    }
-    let b = int_bytes(v, (vt.width() / 8) as usize, true, vt.signed());
-    format!(
-        "{}::from_le_bytes([{}])",
-        wide_type(vt).replace('<', "::<"),
-        hex_items(&b)
-    )
+    format!("{v}{}128", if vt.signed() { 'i' } else { 'u' })
 }
 
 /// Writes the value a field or member is fixed at, as the place it is
@@ -793,23 +781,9 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     )
 }
 
-/// Gives the bytes of the bnum integer that holds a raw field.
-///
-/// # Arguments
-///
-/// * `bits` - The bits of the field, more than 64.
-///
-/// # Returns
-///
-/// 16 up to 128 bits, as a u128 has, and otherwise the whole bytes the bits
-/// fill.
-fn wide_bytes(bits: i64) -> i64 {
-    if bits <= 128 {
-        16
-    } else {
-        (bits + 7) / 8
-    }
-}
+/// The bytes of the bnum integer that holds a raw field of more than 64
+/// bits: 16, as a u128 has, since integers are at most 128 bits.
+const WIDE_BYTES: i64 = 16;
 
 /// Writes the expression reading a boolean whose integer encoding has more
 /// than 64 bits.
@@ -958,11 +932,11 @@ fn keep_bytes(k: &str, src: &str, f: &str, alloc: bool) -> String {
 ///
 /// # Returns
 ///
-/// The type and the zero: a bnum integer, of more than 128 bits, and
-/// bytes have no `as` cast, so their zero is their Default.
+/// The type and the zero: bytes have no `as` cast, so their zero is
+/// their Default.
 fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
     let ty = field_type(rt, alloc, false);
-    let zero = if rt.width() > 128 || rt.kind == "binary" {
+    let zero = if rt.kind == "binary" {
         "Default::default()".to_string()
     } else {
         format!("0 as {ty}")
@@ -979,7 +953,7 @@ fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
 ///
 /// # Returns
 ///
-/// The expression: a `u128` or `i128` for 128 bits, else the bnum integer.
+/// The expression: a `u128` or `i128`.
 fn read_wide(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
     let n = vt.width() / 8;
@@ -1010,7 +984,7 @@ fn read_wide(vt: &VType, f: &str) -> String {
 ///
 /// # Returns
 ///
-/// The expression: a `u128` or `i128` for 128 bits, else the bnum integer.
+/// The expression: a `u128` or `i128`.
 fn wide_value(vt: &VType, x: &str) -> String {
     let e = int_encoding(vt);
     let mut x = x.to_string();
@@ -1021,11 +995,8 @@ fn wide_value(vt: &VType, x: &str) -> String {
             int_enc(vt)
         );
     }
-    if vt.width() == 128 {
-        let s = if vt.signed() { 'i' } else { 'u' };
-        x = format!("{s}128::from_le_bytes({x}.to_le_bytes())");
-    }
-    x
+    let s = if vt.signed() { 'i' } else { 'u' };
+    format!("{s}128::from_le_bytes({x}.to_le_bytes())")
 }
 
 /// Writes the statement writing an integer of more than 64 bits.
@@ -1143,10 +1114,6 @@ fn describe(vt: &VType, x: &str) -> String {
         "float" => format!("pk::describe_f64({x}, f)?"),
         "string" => format!("pk::describe_str(&{x}, f)?"),
         "binary" => format!("pk::describe_bytes(&{x}, f)?"),
-        "int" if vt.width() > 128 => {
-            let s = if vt.signed() { "int" } else { "uint" };
-            format!("pk::write_{s}({x}, f)?")
-        }
         _ => format!("write!(f, \"{{}}\", {x})?"),
     }
 }
@@ -1889,7 +1856,7 @@ impl<'m> Cx<'m> {
         }
         let mut raw = format!(
             "r.wide::<{}>({}, {}, {}, {f})?",
-            wide_bytes(e.bits),
+            WIDE_BYTES,
             e.bits,
             tf(e.lsb),
             byte_order(e)
@@ -1956,8 +1923,7 @@ impl<'m> Cx<'m> {
         }
         let mut raw = self.keep_wide(format!(
             "pk::f64_to_wide::<{}>({y}, {}, {enc}, {f}, {mode})?",
-            wide_bytes(e.bits),
-            e.bits
+            WIDE_BYTES, e.bits
         ));
         if e.bcd() {
             raw = format!(
@@ -3446,37 +3412,18 @@ impl<'m> RustEmitter<'m> {
             },
         );
         self.line("pub fn label(self) -> Option<&'static str> {", 1);
-        if wide && vt.width() > 128 {
-            // bnum's integers can't be matched against.
-            for lab in &vt.labels {
-                let lo = lit(lab.value);
-                let test = if lab.value == lab.max_value {
-                    format!("self.0 == {lo}")
-                } else {
-                    format!(
-                        "self.0 >= {lo} && self.0 <= {}",
-                        lit(lab.max_value)
-                    )
-                };
-                self.line(&format!("if {test} {{"), 2);
-                self.line(&format!("return Some({});", rstr(&lab.label)), 3);
-                self.line("}", 2);
-            }
-            self.line("None", 2);
-        } else {
-            self.line("match self.0 {", 2);
-            for lab in &vt.labels {
-                let lo = lit(lab.value);
-                let pat = if lab.value == lab.max_value {
-                    lo
-                } else {
-                    format!("{lo}..={}", lit(lab.max_value))
-                };
-                self.line(&format!("{pat} => Some({}),", rstr(&lab.label)), 3);
-            }
-            self.line("_ => None,", 3);
-            self.line("}", 2);
+        self.line("match self.0 {", 2);
+        for lab in &vt.labels {
+            let lo = lit(lab.value);
+            let pat = if lab.value == lab.max_value {
+                lo
+            } else {
+                format!("{lo}..={}", lit(lab.max_value))
+            };
+            self.line(&format!("{pat} => Some({}),", rstr(&lab.label)), 3);
         }
+        self.line("_ => None,", 3);
+        self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
         self.blank();
@@ -3487,12 +3434,7 @@ impl<'m> RustEmitter<'m> {
         );
         self.line("match self.label() {", 2);
         self.line("Some(l) => f.write_str(l),", 3);
-        if wide && vt.width() > 128 {
-            let s = if vt.signed() { "int" } else { "uint" };
-            self.line(&format!("None => pk::write_{s}(self.0, f),"), 3);
-        } else {
-            self.line("None => write!(f, \"{}\", self.0),", 3);
-        }
+        self.line("None => write!(f, \"{}\", self.0),", 3);
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);

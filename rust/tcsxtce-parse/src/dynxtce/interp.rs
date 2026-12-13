@@ -365,18 +365,12 @@ fn type_unsupported(vt: &VType, recs: &Records) -> Option<String> {
     }
     match &vt.enc {
         Encoding::Int(e) => {
-            if e.bits > 64 {
-                let bytes = if vt.kind == "bool" {
-                    (e.bits + 8) / 8
-                } else {
-                    vt.width() / 8
-                };
-                if vt.kind == "int" && vt.calibrator.is_some() && vt.wide() {
-                    return what("a calibrated integer of more than 64 bits");
-                }
-                if bytes as usize > crate::dynxtce::wide::MAX_BYTES {
-                    return what("an integer of more than 8192 bits");
-                }
+            if e.bits > 64
+                && vt.kind == "int"
+                && vt.calibrator.is_some()
+                && vt.wide()
+            {
+                return what("a calibrated integer of more than 64 bits");
             }
         }
         Encoding::Float(_) => {}
@@ -1541,17 +1535,11 @@ fn read_plain(
                     calibrate(vt, crate::dynxtce::wide::read_f64(r, w)?, vals)?;
                 Val::Int(round_int(vt, y, vals)?)
             } else if vt.kind == "bool" {
-                // A bit more than the field, so that it stays positive.
-                let n = ((e.bits + 8) / 8) as usize;
                 let w = crate::dynxtce::wide::Wide { signed: false, ..w };
-                let x = crate::dynxtce::wide::read(r, w, n)?;
+                let x = crate::dynxtce::wide::read(r, w)?;
                 Val::Bool(x != crate::dynxtce::wide::from_i128(0))
             } else {
-                let x = crate::dynxtce::wide::read(
-                    r,
-                    w,
-                    (vt.width() / 8) as usize,
-                )?;
+                let x = crate::dynxtce::wide::read(r, w)?;
                 put_big(dst, x);
                 return Ok(());
             };
@@ -4844,11 +4832,9 @@ fn write_raw(w: &mut BitWriter<'_>, vt: &VType, v: &Val) -> pk::Result<()> {
                 bcd: bcd(&e.encoding),
                 signed: enc != IntEncoding::Unsigned,
             };
-            let bytes = crate::dynxtce::wide::raw_bytes(e.bits as u32);
             crate::dynxtce::wide::write(
                 w,
                 w_,
-                bytes,
                 &crate::dynxtce::wide::from_i128(*x),
             )
         }
@@ -5313,21 +5299,15 @@ fn write_plain(
                     )
                 }
                 Val::Bool(b) => {
-                    let n = ((e.bits + 8) / 8) as usize;
                     let w_ = crate::dynxtce::wide::Wide {
                         signed: false,
                         bcd: None,
                         ..w_
                     };
                     let x = crate::dynxtce::wide::from_i128(*b as i128);
-                    crate::dynxtce::wide::write(w, w_, n, &x)
+                    crate::dynxtce::wide::write(w, w_, &x)
                 }
-                Val::Big(x) => crate::dynxtce::wide::write(
-                    w,
-                    w_,
-                    (vt.width() / 8) as usize,
-                    x,
-                ),
+                Val::Big(x) => crate::dynxtce::wide::write(w, w_, x),
                 _ => Err(PacketError::OutOfRange { field: F }),
             }
         }
