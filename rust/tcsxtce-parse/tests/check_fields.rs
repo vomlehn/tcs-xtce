@@ -57,7 +57,11 @@ fn run_time(text: &str, resolve: &[&str]) -> Mission {
 ///
 /// # Returns
 ///
-/// What encoding gave, or the error decoding gave.
+/// The bytes encoding gave.
+///
+/// # Errors
+///
+/// The error decoding gave.
 fn round_trip(m: &Mission, bytes: &[u8]) -> Result<Vec<u8>, RunError> {
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
