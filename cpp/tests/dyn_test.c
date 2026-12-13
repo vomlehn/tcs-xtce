@@ -644,6 +644,24 @@ static bool var_to(void *ctx, double s, uint8_t *out, size_t cap,
 	return true;
 }
 
+/** XORs each byte with a key, giving the codec what it decodes in
+ * pieces: what each XOR stream decoder of the demo does.
+ *
+ * @param key  The key.
+ * @param b    The bytes.
+ * @param n    How many. */
+static void xor_pieces(uint8_t key, const uint8_t *b, size_t n)
+{
+	uint8_t buf[64];
+	size_t i, k;
+
+	for (i = 0; i < n; i += k) {
+		for (k = 0; k < sizeof buf && i + k < n; k++)
+			buf[k] = b[i + k] ^ key;
+		check(xtce_dyn_emit(buf, k), "a decoder is running");
+	}
+}
+
 /** XORs each byte with 0x55, giving the codec what it decodes in
  * pieces.
  *
@@ -652,15 +670,8 @@ static bool var_to(void *ctx, double s, uint8_t *out, size_t cap,
  * @param n    How many. */
 static void descramble(void *ctx, const uint8_t *b, size_t n)
 {
-	uint8_t buf[64];
-	size_t i, k;
-
 	(void)ctx;
-	for (i = 0; i < n; i += k) {
-		for (k = 0; k < sizeof buf && i + k < n; k++)
-			buf[k] = b[i + k] ^ 0x55;
-		check(xtce_dyn_emit(buf, k), "a decoder is running");
-	}
+	xor_pieces(0x55, b, n);
 }
 
 /** Flips a bit.
@@ -684,15 +695,8 @@ static uint8_t invert(void *ctx, uint8_t bit)
 static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
 		   size_t n)
 {
-	uint8_t buf[64], mask = (uint8_t)number(in, 0);
-	size_t i, k;
-
 	(void)ctx;
-	for (i = 0; i < n; i += k) {
-		for (k = 0; k < sizeof buf && i + k < n; k++)
-			buf[k] = b[i + k] ^ mask;
-		check(xtce_dyn_emit(buf, k), "a decoder is running");
-	}
+	xor_pieces((uint8_t)number(in, 0), b, n);
 }
 
 /** XORs a bit with the Constant ones it is given, 1: the demo's Turn.

@@ -18,6 +18,20 @@ import demo_assigned as asg  # noqa: E402
 from tcsxtce.packet import AlarmLevel, PacketError  # noqa: E402
 
 
+def xor(b, k):
+    """XORs every byte with a key, what each XOR transform of the tests
+    does.
+
+    Args:
+        b: The bytes.
+        k: The key.
+
+    Returns:
+        The bytes it made.
+    """
+    return bytes(x ^ k for x in b)
+
+
 def unflip(b):
     """XORs every byte with 0x5A, as Unflip does.
 
@@ -27,7 +41,7 @@ def unflip(b):
     Returns:
         How many bytes it took, and the bytes it made.
     """
-    return len(b), bytes(x ^ 0x5A for x in b)
+    return len(b), xor(b, 0x5A)
 
 
 def flip(b):
@@ -39,8 +53,7 @@ def flip(b):
     Returns:
         The bytes on the wire.
     """
-    return bytes(x ^ 0x5A for x in b)
-
+    return xor(b, 0x5A)
 
 
 def unkey(b, key):
@@ -53,7 +66,7 @@ def unkey(b, key):
     Returns:
         How many bytes it took, and the bytes it made.
     """
-    return len(b), bytes(x ^ key for x in b)
+    return len(b), xor(b, key)
 
 
 def key(b, key):
@@ -66,7 +79,7 @@ def key(b, key):
     Returns:
         The bytes on the wire.
     """
-    return bytes(x ^ key for x in b)
+    return xor(b, key)
 
 
 def unclock(b, key, step):
@@ -747,9 +760,8 @@ class AssignedTest(unittest.TestCase):
 
     def test_an_argument_transform_is_given_an_argument(self):
         # SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
-        asg.HOOKS.update(
-            unseal=lambda b, seal_key: (len(b), bytes(x ^ seal_key for x in b)),
-            seal=lambda b, seal_key: bytes(x ^ seal_key for x in b))
+        asg.HOOKS.update(unseal=lambda b, seal_key: (len(b), xor(b, seal_key)),
+                         seal=lambda b, seal_key: xor(b, seal_key))
         p = asg.SetSealed(seal_key=0x0F, seal_data=bytes([0xA0, 0x0B]))
         self.assertEqual(p.to_bytes(), bytes([0x0F, 0xAF, 0x04]))
         self.assertEqual(asg.SetSealed.decode(bytes([0x0F, 0xAF, 0x04])), p)

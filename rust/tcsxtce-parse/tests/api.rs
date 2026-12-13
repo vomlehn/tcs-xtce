@@ -1962,37 +1962,31 @@ fn constant_of(i: &Inputs<'_>, name: &str) -> u64 {
 ///
 /// * `m` - The assigned demo mission.
 fn set_keyed(m: &mut Mission) {
-    let xor = |k: u8, b: &[u8], out: &mut [u8]| {
-        for (o, &x) in out.iter_mut().zip(b) {
-            *o = x ^ k;
-        }
-        b.len()
-    };
     let all = [
         (
             "Unkey",
             Algorithm::binary_from_in(move |i, b, out| {
-                let n = xor(key_of(i, "key"), b, out);
+                let n = common::xor(key_of(i, "key"), b, out);
                 Some((n, n))
             }),
         ),
         (
             "Key",
             Algorithm::binary_to_in(move |i, b, out| {
-                Some(xor(key_of(i, "key"), b, out))
+                Some(common::xor(key_of(i, "key"), b, out))
             }),
         ),
         (
             "Unseal",
             Algorithm::binary_from_in(move |i, b, out| {
-                let n = xor(key_of(i, "SealKey"), b, out);
+                let n = common::xor(key_of(i, "SealKey"), b, out);
                 Some((n, n))
             }),
         ),
         (
             "Seal",
             Algorithm::binary_to_in(move |i, b, out| {
-                Some(xor(key_of(i, "SealKey"), b, out))
+                Some(common::xor(key_of(i, "SealKey"), b, out))
             }),
         ),
         (

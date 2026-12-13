@@ -915,6 +915,24 @@ fn an_included_containers_base_check_is_made() {
     ));
 }
 
+/// XORs every byte with a key, what each XOR transform of the tests does.
+///
+/// # Arguments
+///
+/// * `k`   - The key.
+/// * `b`   - The bytes.
+/// * `out` - Where the result goes, as much of it as fits.
+///
+/// # Returns
+///
+/// How many bytes it takes and makes: all of `b`.
+fn xor(k: u8, b: &[u8], out: &mut [u8]) -> usize {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ k;
+    }
+    b.len()
+}
+
 /// XORs every byte with 0x5A, as `Unflip` does.
 ///
 /// # Arguments
@@ -926,10 +944,8 @@ fn an_included_containers_base_check_is_made() {
 ///
 /// How many bytes it took and how many it made.
 fn unflip(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ 0x5A;
-    }
-    Some((b.len(), b.len()))
+    let n = xor(0x5A, b, out);
+    Some((n, n))
 }
 
 /// XORs every byte with 0x5A, as `Flip` does.
@@ -943,10 +959,7 @@ fn unflip(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
 ///
 /// How many bytes it made.
 fn flip(b: &[u8], out: &mut [u8]) -> Option<usize> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ 0x5A;
-    }
-    Some(b.len())
+    Some(xor(0x5A, b, out))
 }
 
 #[test]
@@ -1126,10 +1139,8 @@ fn unkey(
     b: &[u8],
     out: &mut [u8],
 ) -> Option<(usize, usize)> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ i.key;
-    }
-    Some((b.len(), b.len()))
+    let n = xor(i.key, b, out);
+    Some((n, n))
 }
 
 /// XORs every byte with the key, its input, as `Key` does.
@@ -1144,10 +1155,7 @@ fn unkey(
 ///
 /// How many bytes it made.
 fn key(i: &hooks::KeyInputs, b: &[u8], out: &mut [u8]) -> Option<usize> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ i.key;
-    }
-    Some(b.len())
+    Some(xor(i.key, b, out))
 }
 
 /// Takes a byte as the key plus the seconds over the step, as `Unclock`
@@ -1248,19 +1256,12 @@ fn an_argument_transform_is_given_an_argument() {
     // SealData A0 0B is XORed with SealKey 0F on the wire: AF 04.
     hooks::UNSEAL
         .set(|i, b, out| {
-            for (o, &x) in out.iter_mut().zip(b) {
-                *o = x ^ i.seal_key;
-            }
-            Some((b.len(), b.len()))
+            let n = xor(i.seal_key, b, out);
+            Some((n, n))
         })
         .ok();
     hooks::SEAL
-        .set(|i, b, out| {
-            for (o, &x) in out.iter_mut().zip(b) {
-                *o = x ^ i.seal_key;
-            }
-            Some(b.len())
-        })
+        .set(|i, b, out| Some(xor(i.seal_key, b, out)))
         .ok();
     let p = SetSealed {
         seal_key: 0x0F,

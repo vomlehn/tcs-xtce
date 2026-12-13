@@ -2537,6 +2537,28 @@ impl Context {
     fn ptr(&self) -> *mut c_void {
         self.ctx as *mut c_void
     }
+
+    /// Calls an application's C function of a custom algorithm, given
+    /// the context and the algorithm's inputs, held here so that they
+    /// live through the call.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`    - The inputs.
+    /// * `call` - Calls the function, given the context's pointer and
+    ///            the inputs' pointer.
+    ///
+    /// # Returns
+    ///
+    /// What the call gives.
+    fn call_in<R>(
+        &self,
+        x: &Inputs<'_>,
+        call: impl FnOnce(*mut c_void, *const xtce_dyn_inputs<'static>) -> R,
+    ) -> R {
+        let held = xtce_dyn_inputs { i: *x };
+        call(self.ptr(), inputs_ptr(&held))
+    }
 }
 
 impl Drop for Context {
@@ -2851,9 +2873,7 @@ pub fn xtce_dyn_set_criterion(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::criterion(move |x| {
-        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }))
-    });
+    let a = Algorithm::criterion(move |x| c.call_in(x, |c, i| f(c, i)));
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -2887,12 +2907,7 @@ pub fn xtce_dyn_set_outputs(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::outputs(move |x, o| {
-        f(
-            c.ptr(),
-            inputs_ptr(&xtce_dyn_inputs { i: *x }),
-            o.as_mut_ptr(),
-            o.len(),
-        )
+        c.call_in(x, |c, i| f(c, i, o.as_mut_ptr(), o.len()))
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -2926,9 +2941,7 @@ pub fn xtce_dyn_set_alarm(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::alarm(move |x| {
-        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }))
-    });
+    let a = Algorithm::alarm(move |x| c.call_in(x, |c, i| f(c, i)));
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -3559,14 +3572,7 @@ pub fn xtce_dyn_set_checksum_in(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum_in(move |x, d, s, e| {
-        f(
-            c.ptr(),
-            inputs_ptr(&xtce_dyn_inputs { i: *x }),
-            d.as_ptr(),
-            d.len(),
-            s,
-            e,
-        )
+        c.call_in(x, |c, i| f(c, i, d.as_ptr(), d.len(), s, e))
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -3604,19 +3610,9 @@ pub fn xtce_dyn_set_binary_from_in(
     let a = Algorithm::binary_from_in(move |x, b, o| {
         let (mut took, mut made) = (0, 0);
         let (op, ol) = (o.as_mut_ptr(), o.len());
-        // Held here, so that it lives through the call.
-        let held = xtce_dyn_inputs { i: *x };
-        let i = inputs_ptr(&held);
-        f(
-            c.ptr(),
-            i,
-            b.as_ptr(),
-            b.len(),
-            op,
-            ol,
-            &mut took,
-            &mut made,
-        )
+        c.call_in(x, |c, i| {
+            f(c, i, b.as_ptr(), b.len(), op, ol, &mut took, &mut made)
+        })
         .then_some((took, made))
     });
     set(m, name, a, Told::new(why, why_len))
@@ -3655,10 +3651,8 @@ pub fn xtce_dyn_set_binary_to_in(
     let a = Algorithm::binary_to_in(move |x, b, o| {
         let mut made = 0;
         let (op, ol) = (o.as_mut_ptr(), o.len());
-        // Held here, so that it lives through the call.
-        let held = xtce_dyn_inputs { i: *x };
-        let i = inputs_ptr(&held);
-        f(c.ptr(), i, b.as_ptr(), b.len(), op, ol, &mut made).then_some(made)
+        c.call_in(x, |c, i| f(c, i, b.as_ptr(), b.len(), op, ol, &mut made))
+            .then_some(made)
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -3695,10 +3689,7 @@ pub fn xtce_dyn_set_time_from_in(
     let c = context(ctx, free);
     let a = Algorithm::time_from_in(move |x, b| {
         let (mut took, mut s) = (0, 0.0);
-        // Held here, so that it lives through the call.
-        let held = xtce_dyn_inputs { i: *x };
-        let i = inputs_ptr(&held);
-        f(c.ptr(), i, b.as_ptr(), b.len(), &mut took, &mut s)
+        c.call_in(x, |c, i| f(c, i, b.as_ptr(), b.len(), &mut took, &mut s))
             .then_some((took, s))
     });
     set(m, name, a, Told::new(why, why_len))
@@ -3736,10 +3727,8 @@ pub fn xtce_dyn_set_time_to_in(
     let c = context(ctx, free);
     let a = Algorithm::time_to_in(move |x, s, o| {
         let mut made = 0;
-        // Held here, so that it lives through the call.
-        let held = xtce_dyn_inputs { i: *x };
-        let i = inputs_ptr(&held);
-        f(c.ptr(), i, s, o.as_mut_ptr(), o.len(), &mut made).then_some(made)
+        c.call_in(x, |c, i| f(c, i, s, o.as_mut_ptr(), o.len(), &mut made))
+            .then_some(made)
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -3775,10 +3764,9 @@ pub fn xtce_dyn_set_stream_decode_in(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::stream_decode_in(move |x, b, out| {
-        // Held here, so that it lives through the call.
-        let held = xtce_dyn_inputs { i: *x };
-        let i = inputs_ptr(&held);
-        decode_stream(|| f(c.ptr(), i, b.as_ptr(), b.len()), out)
+        c.call_in(x, |c, i| {
+            decode_stream(|| f(c, i, b.as_ptr(), b.len()), out)
+        })
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -3813,9 +3801,8 @@ pub fn xtce_dyn_set_bit_invert_in(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::bit_invert_in(move |x, b| {
-        f(c.ptr(), inputs_ptr(&xtce_dyn_inputs { i: *x }), b)
-    });
+    let a =
+        Algorithm::bit_invert_in(move |x, b| c.call_in(x, |c, i| f(c, i, b)));
     set(m, name, a, Told::new(why, why_len))
 }
 

@@ -194,6 +194,42 @@ fn shrink(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
     Some((b.len(), b.len() / 2))
 }
 
+/// XORs every byte with a key, what each XOR transform of the tests does.
+///
+/// # Arguments
+///
+/// * `k`   - The key.
+/// * `b`   - The bytes.
+/// * `out` - Where the result goes, as much of it as fits.
+///
+/// # Returns
+///
+/// How many bytes it takes and makes: all of `b`.
+pub fn xor(k: u8, b: &[u8], out: &mut [u8]) -> usize {
+    for (o, &x) in out.iter_mut().zip(b) {
+        *o = x ^ k;
+    }
+    b.len()
+}
+
+/// XORs each byte with a key, giving what it decodes in pieces, what
+/// each XOR stream of the demo does.
+///
+/// # Arguments
+///
+/// * `k`    - The key.
+/// * `data` - The bytes.
+/// * `out`  - Called with the bytes it decodes, in pieces.
+fn xor_pieces(k: u8, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+    let mut buf = [0u8; 64];
+    for chunk in data.chunks(buf.len()) {
+        for (b, &x) in buf.iter_mut().zip(chunk) {
+            *b = x ^ k;
+        }
+        out(&buf[..chunk.len()]);
+    }
+}
+
 /// XORs every byte with 0x5A, Mask's transform.
 ///
 /// # Arguments
@@ -205,10 +241,7 @@ fn shrink(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
 ///
 /// The bytes it makes.
 fn mask(b: &[u8], out: &mut [u8]) -> Option<usize> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ 0x5A;
-    }
-    Some(b.len())
+    Some(xor(0x5A, b, out))
 }
 
 /// XORs every byte with 0x5A, Unmask's transform.
@@ -222,10 +255,8 @@ fn mask(b: &[u8], out: &mut [u8]) -> Option<usize> {
 ///
 /// The bytes it took and those it made.
 fn unmask(b: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
-    for (o, &x) in out.iter_mut().zip(b) {
-        *o = x ^ 0x5A;
-    }
-    Some((b.len(), b.len()))
+    let n = xor(0x5A, b, out);
+    Some((n, n))
 }
 
 /// Frames bytes with their length, Stuff's transform.
@@ -360,13 +391,7 @@ fn var_to(s: f64, out: &mut [u8]) -> Option<usize> {
 /// * `data` - The bytes.
 /// * `out`  - Called with the bytes it decodes, in pieces.
 fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
-    let mut buf = [0u8; 64];
-    for chunk in data.chunks(buf.len()) {
-        for (b, &x) in buf.iter_mut().zip(chunk) {
-            *b = x ^ 0x55;
-        }
-        out(&buf[..chunk.len()]);
-    }
+    xor_pieces(0x55, data, out);
 }
 
 /// Flips a bit, the demo's Invert.
@@ -390,14 +415,7 @@ fn invert(bit: u8) -> u8 {
 /// * `data` - The bytes.
 /// * `out`  - Called with the bytes it decodes, in pieces.
 fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) {
-    let mask = number(x, 0) as u8;
-    let mut buf = [0u8; 64];
-    for chunk in data.chunks(buf.len()) {
-        for (b, &v) in buf.iter_mut().zip(chunk) {
-            *b = v ^ mask;
-        }
-        out(&buf[..chunk.len()]);
-    }
+    xor_pieces(number(x, 0) as u8, data, out);
 }
 
 /// XORs a bit with its Constant ones, 1, the demo's Turn.

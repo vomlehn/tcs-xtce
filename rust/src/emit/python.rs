@@ -23,18 +23,19 @@ use super::codec_plan::{
     WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    self, alarms_summary, algorithms_summary, bytes_inputs, check_fields,
-    check_unused, checks_hooks, checksum_mask, copy_struct, doc_header,
-    eng_bounds, field_range, fixed_array, flt, header_lines, hook_doc, ident,
-    inputs, int_role, invertible, items_hooks, late_requires, le, lit_f64,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
-    monitor_summary, notes, num_str, outward, patched_at, pattern_name, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, region, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, unscaled_time, validity_inputs, validity_of, Doc, IntRole,
-    Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax,
-    Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    self, alarms_summary, algorithms_summary, bound_call, bound_check,
+    check_fields, check_unused, checks_hooks, checksum_mask, copy_struct,
+    doc_header, eng_bounds, field_range, fixed_array, flt, header_lines,
+    hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
+    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    member_sources, monitor_summary, notes, num_str, outward, patched_at,
+    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, region, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
+    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
+    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -1433,10 +1434,10 @@ impl<'m> Cx<'m> {
         place: Place<'_>,
     ) -> String {
         let x = transform_hook(h, self.recs);
-        match h.map(|h| h.get(self.recs)).filter(|h| bytes_inputs(h)) {
-            Some(hk) => format!(
+        match bound_call(h, inputs, self.recs) {
+            Some(b) => format!(
                 "pk.bound_hook({x}, {})",
-                self.hook_inputs(hk, inputs, place)
+                self.hook_inputs(b.hook, b.inputs, place)
             ),
             None => x,
         }
@@ -1454,16 +1455,13 @@ impl<'m> Cx<'m> {
     ///
     /// The tuple.
     fn check_spec(&self, c: &Check, place: Place<'_>) -> String {
-        match &c.spec {
-            Spec::Custom(h) if bytes_inputs(h.get(self.recs)) => {
-                let hk = h.get(self.recs);
-                format!(
-                    "(\"custom\", pk.bound_hook(HOOKS.get({}), {}))",
-                    pstr(&hk.ident),
-                    self.hook_inputs(hk, &c.inputs, place)
-                )
-            }
-            s => pspec(s, self.recs),
+        match bound_check(c, self.recs) {
+            Some(b) => format!(
+                "(\"custom\", pk.bound_hook(HOOKS.get({}), {}))",
+                pstr(&b.hook.ident),
+                self.hook_inputs(b.hook, b.inputs, place)
+            ),
+            None => pspec(&c.spec, self.recs),
         }
     }
 
