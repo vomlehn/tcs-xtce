@@ -2435,8 +2435,10 @@ Initial values
    * A type's or a ``Member``'s own ``initialValue`` whose size or count
      comes from a value outside the aggregate it is in, which only a
      packet holds: give the ``initialValue`` to the parameter or
-     argument instead, which each packet fits, or take the size from an
-     earlier member of the aggregate.
+     argument instead, which each packet fits, or, for an array member
+     of a command's aggregate, take the count from an earlier member of
+     the aggregate under ``--match-implementation
+     member-reference:yamcs``.
    * A size or count from an element of an array whose size varies in a
      dimension after the first, such as ``M[1][0]`` where ``M``'s second
      dimension varies: take the size from a value outside such an array,
@@ -4869,11 +4871,12 @@ Types and encodings
     back as the same double, or ``INF``, ``-INF`` or ``NaN``. The text is
     sized and ended as any string of its encoding is; the text written is
     never longer than 48 bytes, and the text read may be as long as the
-    encoding allows (leading zeros included). An integer type held as text is 1 to 64 bits (see
-    `Limitations`_); a float type held as text keeps a double, whatever
-    its ``sizeInBits``. Nothing says whether the raw value of a number
-    held as text is its text or its number, so a comparison of its raw
-    value (``useCalibratedValue="false"``) is refused as unsupported.
+    encoding allows (leading zeros included). An integer type held as
+    text is 1 to 64 bits (see `Limitations`_); a float type held as text
+    keeps a double, whatever its ``sizeInBits``. Nothing says whether the
+    raw value of a number held as text is its text or its number, so a
+    comparison of its raw value (``useCalibratedValue="false"``) is
+    refused as unsupported.
 20. .. _reading-undefined-20:
 
     **Enumeration ranges that overlap** (`undefined 20`_). tcs-xtce
@@ -4973,7 +4976,9 @@ Types and encodings
     one whose count comes from a value that the packet's restriction
     criteria or argument assignments fix at a value other than its
     ``initialValue``, or that two packets sharing the array would fit
-    differently.
+    differently. Under ``--match-implementation member-reference:yamcs``,
+    an array member of a command's aggregate counted by an earlier member
+    of it is fitted to that member's value in the same aggregate.
 
 63. .. _reading-undefined-63:
 
@@ -5409,9 +5414,12 @@ Types and encodings
    the value is first made: every initial value is set then, so the
    other value has its own ``initialValue`` (a parameter's or
    argument's, else its type's), through the ``DynamicValue``'s
-   ``LinearAdjustment``; or, for a member whose size an earlier member
-   gives, that member's value in the same aggregate. The value keeps its
-   last bytes, its "extra bits ... truncated from the MSB (leftmost)";
+   ``LinearAdjustment``. A member's size never comes from another member
+   of its aggregate, as XTCE's reference names a parameter or argument;
+   only an array's count may, under ``--match-implementation
+   member-reference:yamcs``, as `reading-undefined-62`_ says. The value
+   keeps its last bytes, its "extra bits ... truncated from the MSB
+   (leftmost)";
    one shorter is refused or padded as `reading-incomplete-2`_ says.
    Where encoding computes the other value from the data's length (see
    "Sizes and counts from other fields" under `Supported XTCE`_), the
