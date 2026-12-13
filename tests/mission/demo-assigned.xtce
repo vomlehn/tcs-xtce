@@ -96,7 +96,18 @@
      received. HoldSum includes SumKid once, whose base SumBase's sum8 of
      KidA is KidS, as it would be in a packet extending SumBase; HoldFlip
      includes FlipKid once, whose base FlipBase's FlipA is XORed with 0x5A
-     on the wire by the application's Unflip and Flip. -->
+     on the wire by the application's Unflip and Flip.
+
+     GatedSum's sum8 of GaC is GaS, in GateBox, whose 16 bits Unflip and
+     Flip transform, and which holds GaS only when GaC is 1, GaG
+     otherwise; LateSum's sum8 of the GaD after LateBox is LaS, held the
+     same way in LateBox. SplitSum's sum8 of SpX is SpS, split into two
+     ParameterSegmentRefEntry segments, and SplitLe's sum16 of SpX is
+     SlS, little-endian, split the same way: the resolution
+     segmented-check:first-segment (also in the Makefile) computes each
+     where its first segment is. SumWatch's SwA has a watch range when
+     SwS, its packet's checksum field, is 7, and SwB the level the
+     application's SumLevel gives SwS; SwX is valid only when SwS is 7. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -161,6 +172,36 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </FloatParameterType>
+      <IntegerParameterType name="LeU16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"
+            byteOrder="leastSignificantByteFirst"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Watched" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ContextAlarmList>
+          <ContextAlarm>
+            <StaticAlarmRanges>
+              <WatchRange maxInclusive="5"/>
+            </StaticAlarmRanges>
+            <ContextMatch>
+              <Comparison parameterRef="SwS" value="7"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </IntegerParameterType>
+      <IntegerParameterType name="SumLeveled" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <CustomAlarm>
+            <InputAlgorithm name="SumLevel">
+              <InputSet>
+                <InputParameterInstanceRef parameterRef="SwS"
+                    inputName="s"/>
+              </InputSet>
+            </InputAlgorithm>
+          </CustomAlarm>
+        </DefaultAlarm>
+      </IntegerParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
@@ -208,6 +249,26 @@
       <Parameter name="KidS" parameterTypeRef="U8"/>
       <Parameter name="FlipA" parameterTypeRef="U8"/>
       <Parameter name="FlipB" parameterTypeRef="U8"/>
+      <Parameter name="GaC" parameterTypeRef="U8"/>
+      <Parameter name="GaS" parameterTypeRef="U8"/>
+      <Parameter name="GaG" parameterTypeRef="U8"/>
+      <Parameter name="GaF" parameterTypeRef="U8"/>
+      <Parameter name="GaD" parameterTypeRef="U8"/>
+      <Parameter name="LaS" parameterTypeRef="U8"/>
+      <Parameter name="SpX" parameterTypeRef="U16"/>
+      <Parameter name="SpS" parameterTypeRef="U8"/>
+      <Parameter name="SpY" parameterTypeRef="U8"/>
+      <Parameter name="SlS" parameterTypeRef="LeU16"/>
+      <Parameter name="SwX" parameterTypeRef="U8">
+        <ParameterProperties>
+          <ValidityCondition>
+            <Comparison parameterRef="SwS" value="7"/>
+          </ValidityCondition>
+        </ParameterProperties>
+      </Parameter>
+      <Parameter name="SwS" parameterTypeRef="U8"/>
+      <Parameter name="SwA" parameterTypeRef="Watched"/>
+      <Parameter name="SwB" parameterTypeRef="SumLeveled"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -503,6 +564,119 @@
         <EntryList>
           <ParameterRefEntry parameterRef="HoldN"/>
           <ContainerRefEntry containerRef="FlipKid"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="GateBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unflip"/>
+          <ToBinaryTransformAlgorithm name="Flip"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GaS">
+            <IncludeCondition>
+              <Comparison parameterRef="GaC" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="GaG">
+            <IncludeCondition>
+              <Comparison parameterRef="GaC" value="1"
+                  comparisonOperator="!="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="GaF"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="GatedSum">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="GaS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GaC"/>
+          <ContainerRefEntry containerRef="GateBox"/>
+          <ParameterRefEntry parameterRef="GaD"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="LateBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Unflip"/>
+          <ToBinaryTransformAlgorithm name="Flip"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="LaS">
+            <IncludeCondition>
+              <Comparison parameterRef="GaC" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="GaG">
+            <IncludeCondition>
+              <Comparison parameterRef="GaC" value="1"
+                  comparisonOperator="!="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="GaF"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="LateSum">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="LaS" bitsFromReference="24"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="GaC"/>
+          <ContainerRefEntry containerRef="LateBox"/>
+          <ParameterRefEntry parameterRef="GaD"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SplitSum">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="SpS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SpX"/>
+          <ParameterSegmentRefEntry parameterRef="SpS"
+              sizeInBits="4"/>
+          <ParameterRefEntry parameterRef="SpY"/>
+          <ParameterSegmentRefEntry parameterRef="SpS"
+              sizeInBits="4"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SplitLe">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="SlS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SpX"/>
+          <ParameterSegmentRefEntry parameterRef="SlS"
+              sizeInBits="8"/>
+          <ParameterRefEntry parameterRef="SpY"/>
+          <ParameterSegmentRefEntry parameterRef="SlS"
+              sizeInBits="8"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SumWatch">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum8" parameterRef="SwS"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="SwX"/>
+          <ParameterRefEntry parameterRef="SwS"/>
+          <ParameterRefEntry parameterRef="SwA"/>
+          <ParameterRefEntry parameterRef="SwB"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

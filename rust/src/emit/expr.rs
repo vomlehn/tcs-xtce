@@ -108,14 +108,12 @@ impl<'a> Amount<'a> {
             }
             Count::Dyn(d) => Amount::Dyn(d),
         };
-        let x = match &s.span {
-            Some(sp) => Amount::Minus(Box::new(x), Box::new(Amount::span(sp))),
-            None => x,
-        };
-        match &s.dist {
-            Some(d) => Amount::Minus(Box::new(x), Box::new(Amount::Dyn(d))),
-            None => x,
-        }
+        let x = s.spans.iter().fold(x, |x, sp| {
+            Amount::Minus(Box::new(x), Box::new(Amount::span(sp)))
+        });
+        s.dists.iter().fold(x, |x, d| {
+            Amount::Minus(Box::new(x), Box::new(Amount::Dyn(d)))
+        })
     }
 
     /// Gives the bits a TailSeek goes back from the end.
@@ -128,14 +126,17 @@ impl<'a> Amount<'a> {
     ///
     /// The amount.
     pub fn tail(t: &'a TailSeek) -> Self {
-        let x = match &t.span {
+        let mut spans = t.spans.iter();
+        let x = match spans.next() {
             Some(sp) => Amount::Plus(t.back, Box::new(Amount::span(sp))),
             None => Amount::Const(t.back),
         };
-        match &t.dist {
-            Some(d) => Amount::Sum(Box::new(x), Box::new(Amount::Dyn(d))),
-            None => x,
-        }
+        let x = spans.fold(x, |x, sp| {
+            Amount::Sum(Box::new(x), Box::new(Amount::span(sp)))
+        });
+        t.dists
+            .iter()
+            .fold(x, |x, d| Amount::Sum(Box::new(x), Box::new(Amount::Dyn(d))))
     }
 }
 

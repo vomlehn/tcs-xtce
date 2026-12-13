@@ -1,7 +1,9 @@
 //! Checks, through the run-time codec, the `--resolve-open` choices for
 //! entries located from the end of their container where XTCE leaves
 //! that undefined (undefined 28), and for entries located from the next
-//! entry whose size varies (undefined 55).
+//! entry whose size varies (undefined 55), and entries located from the
+//! next entry where values give the distance or the next entry is
+//! located some other way.
 
 mod xtce;
 
@@ -10,10 +12,11 @@ use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
 use xtce::mission;
 
-/// Gives a mission whose packet P holds `entries`, with parameters N, A
-/// and B of 8 bits, Text, a string ended by a zero byte, and Blob, binary
-/// data of as many bits as N gives, and an abstract container Rec of Text
-/// then B, B located from Rec's end.
+/// Gives a mission whose packet P holds `entries`, with parameters N, A,
+/// B and D of 8 bits, Text, a string ended by a zero byte, and Blob,
+/// binary data of as many bits as N gives, and abstract containers: Rec
+/// of Text then B, B located from Rec's end; Sized of A, as many bits as
+/// N gives; and Pair of A then Blob.
 ///
 /// # Arguments
 ///
@@ -43,6 +46,7 @@ fn doc(entries: &str) -> String {
           <Parameter name="N" parameterTypeRef="U8"/>
           <Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="D" parameterTypeRef="U8"/>
           <Parameter name="Text" parameterTypeRef="S"/>
           <Parameter name="Blob" parameterTypeRef="Bits"/>
         </ParameterSet>
@@ -55,6 +59,16 @@ fn doc(entries: &str) -> String {
               <LocationInContainerInBits referenceLocation="containerEnd">
               <FixedValue>0</FixedValue></LocationInContainerInBits>
             </ParameterRefEntry>
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="Sized" abstract="true"><BinaryEncoding>
+            <SizeInBits><DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue></SizeInBits></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="A"/>
+          </EntryList></SequenceContainer>
+          <SequenceContainer name="Pair" abstract="true"><EntryList>
+            <ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="Blob"/>
           </EntryList></SequenceContainer>
         </ContainerSet>"#
         ),
@@ -98,6 +112,43 @@ fn located(name: &str, reference: &str, bits: i64) -> String {
         )
         + &format!("<FixedValue>{bits}</FixedValue>")
         + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Gives a ParameterRefEntry located as many bits from somewhere as N
+/// gives.
+///
+/// # Arguments
+///
+/// * `name`      - The parameter.
+/// * `reference` - Where from: `previousEntry`, `nextEntry` and so on.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn by_n(name: &str, reference: &str) -> String {
+    format!(r#"<ParameterRefEntry parameterRef="{name}">"#)
+        + &format!(
+            r#"<LocationInContainerInBits referenceLocation="{reference}">"#
+        )
+        + &xtce::dynamic("N")
+        + "</LocationInContainerInBits></ParameterRefEntry>"
+}
+
+/// Gives a ContainerRefEntry located from the next entry, no bits before
+/// it.
+///
+/// # Arguments
+///
+/// * `name` - The container.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn container_before_next(name: &str) -> String {
+    format!(r#"<ContainerRefEntry containerRef="{name}">"#)
+        + r#"<LocationInContainerInBits referenceLocation="nextEntry">"#
+        + "<FixedValue>0</FixedValue>"
+        + "</LocationInContainerInBits></ContainerRefEntry>"
 }
 
 /// Reads a mission with `--resolve-open` choices.
@@ -283,4 +334,110 @@ fn a_next_entry_location_is_warned_of() {
         .collect();
     // Once for the container, however many of its entries.
     assert_eq!(w.len(), 1, "{:?}", m.warnings());
+}
+
+/// N, the first entry of each packet below.
+const N: &str = r#"<ParameterRefEntry parameterRef="N"/>"#;
+
+/// B, an entry located after the entry before it.
+const B: &str = r#"<ParameterRefEntry parameterRef="B"/>"#;
+
+#[test]
+fn a_distance_a_value_gives_is_left_before_the_next_entry() {
+    // Before, a distance from the next entry that a value gives was
+    // refused.
+    let m = read(&(doc(&(N.to_string() + &by_n("A", "nextEntry") + B))), "")
+        .unwrap();
+    // A ends N bits before B.
+    for data in [&[8, 0x11, 0, 0x22][..], &[0, 0x11, 0x22]] {
+        let (got, packed) = round_trip(&m, data, "B").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(34)"));
+        assert_eq!(packed, data);
+    }
+}
+
+#[test]
+fn an_entry_goes_back_by_a_distance_a_value_gives() {
+    let text = doc(&(N.to_string()
+        + &by_n("A", "nextEntry")
+        + &located("B", "containerStart", 40)));
+    let m = read(&text, "").unwrap();
+    // B is at bit 40; A ends N bits before it: at bit 32 or 24.
+    for data in [&[8, 0, 0, 0x11, 0, 0x22][..], &[16, 0, 0x11, 0, 0, 0x22]] {
+        let (got, packed) = round_trip(&m, data, "A").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"));
+        assert_eq!(packed, data);
+    }
+}
+
+#[test]
+fn an_included_container_a_value_sizes_goes_back_from_the_next_entry() {
+    let text = doc(&(N.to_string()
+        + &container_before_next("Sized")
+        + &located("B", "containerStart", 40)));
+    let m = read(&text, "").unwrap();
+    // Sized takes N bits, A and padding, and ends at bit 40, where B is.
+    for data in [&[16, 0, 0, 0x11, 0, 0x22][..], &[24, 0, 0x11, 0, 0, 0x22]] {
+        let (got, packed) = round_trip(&m, data, "A").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"));
+        assert_eq!(packed, data);
+    }
+}
+
+#[test]
+fn included_entries_values_size_go_back_from_the_next_entry() {
+    // Before, only a single value was placed back from the next entry.
+    let text = doc(&(N.to_string()
+        + &container_before_next("Pair")
+        + &located("B", "containerStart", 48)));
+    let m = read(&text, "").unwrap();
+    // Pair is A, then Blob of N bits, and ends at bit 48, where B is.
+    for data in [
+        &[16, 0, 0, 0x11, 0xbb, 0xcc, 0x22][..],
+        &[8, 0, 0, 0, 0x11, 0xbb, 0x22],
+    ] {
+        let (got, packed) = round_trip(&m, data, "A").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"));
+        assert_eq!(packed, data);
+    }
+}
+
+#[test]
+fn an_entry_goes_back_from_one_at_the_packets_end() {
+    // Before, the next entry's location from the end was refused.
+    let text = doc(&(N.to_string()
+        + r#"<ParameterRefEntry parameterRef="Text"/>"#
+        + &located("A", "nextEntry", 8)
+        + &from_end("B", 0)));
+    let m = read(&text, "").unwrap();
+    // B is the last byte, and A ends 8 bits before it.
+    let data = [1, b'h', b'i', 0, 0x11, 0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+}
+
+#[test]
+fn a_chain_of_entries_goes_back_from_the_first_placed_otherwise() {
+    // Before, an entry located from a next entry located from the one
+    // after it was refused.
+    let text = doc(&(N.to_string()
+        + &located("A", "nextEntry", 0)
+        + &located("D", "nextEntry", 8)
+        + &located("B", "containerStart", 40)));
+    let m = read(&text, "").unwrap();
+    // B is at bit 40, D ends 8 bits before it, and A where D starts.
+    let data = [1, 0, 0x11, 0x44, 0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "D").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(68)"));
+    assert_eq!(packed, data);
+}
+
+#[test]
+fn two_distances_where_a_value_gives_one_are_refused() {
+    let text = doc(&(N.to_string()
+        + &located("A", "nextEntry", 8)
+        + &by_n("B", "previousEntry")));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("give the distance in one entry only"), "{why}");
 }

@@ -23,7 +23,7 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
     DynSize, Encoding, EndSeek, Expr, IntEnc, Item, Key, Lit, Local,
-    LookupList, MathOp, NextSeek, Order, Result, Seek, VType, ValueRef,
+    LookupList, MathOp, NextSeek, Order, Result, Seek, Span, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -253,9 +253,7 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the location is of an unsupported form, or one
-    /// from the container's end or the next entry comes from other
-    /// values.
+    /// Unsupported, if the location is of an unsupported form.
     pub fn location(
         &mut self,
         loc: Option<LocRef<'_>>,
@@ -369,15 +367,7 @@ impl Compiler<'_> {
             "containerEnd" => {
                 Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
             }
-            _ => match off {
-                Count::Int(o) => {
-                    Ok(vec![Item::NextSeek(NextSeek { offset: o })])
-                }
-                Count::Dyn(_) => unsupported(format!(
-                    "{where_}: a location from the next entry that other \
-                     values give"
-                )),
-            },
+            _ => Ok(vec![Item::NextSeek(NextSeek { offset: off })]),
         }
     }
 
@@ -1659,183 +1649,238 @@ impl Compiler<'_> {
         Ok((vt, initial))
     }
 
-    /// Places an entry with a nextEntry location, now that the entry after
-    /// it has been located: the earlier entry ends where the later one
-    /// starts, less the offset.
+    /// Places the entries with nextEntry locations before an entry, now
+    /// that the entry is compiled: each ends its location's distance
+    /// before the start of the entry after it. A chain of them is placed
+    /// back from the first entry after it that is placed otherwise.
     ///
     /// # Arguments
     ///
-    /// * `items`  - The items so far; the last NextSeek in them, if any, is
-    ///              replaced by a Seek or removed.
-    /// * `loc`    - The location items of the entry after it.
+    /// * `items`  - The items so far; the NextSeeks at their end, if any,
+    ///              are replaced, removed or left for an entry after.
+    /// * `out`    - The entry's items, its place first; adjusted.
     /// * `where_` - What they belong to, for error messages.
     /// * `ahead`  - Whether a place before the current one fails, as with
     ///              `--resolve-open overlap:runtime-error`.
     /// * `after`  - Whether an entry whose size only decoding it tells is
     ///              read after the entry before it, as with
     ///              `--resolve-open next-self-sized:after-previous`.
+    /// * `cond`   - Whether the entry has an IncludeCondition.
     /// * `recs`   - The records of the model.
-    ///
-    /// # Returns
-    ///
-    /// `loc`, adjusted.
     ///
     /// # Errors
     ///
-    /// Unsupported, if the earlier entry's size varies other than by a
-    /// value decoded before it (unless `after`, when only decoding it tells
-    /// it), or the later entry is located from another; Invalid, if its
-    /// location says something else.
+    /// As [`Compiler::place_before`].
     pub fn next_seek(
         items: &mut Vec<Item>,
-        loc: Vec<Item>,
+        out: &mut Vec<Item>,
         where_: &str,
         ahead: bool,
         after: bool,
+        cond: bool,
         recs: &Records,
-    ) -> Result<Vec<Item>> {
-        let Some(at) =
-            items.iter().rposition(|i| matches!(i, Item::NextSeek(_)))
-        else {
-            return Ok(loc);
-        };
-        let Item::NextSeek(ns) = &items[at] else {
-            unreachable!("a NextSeek");
-        };
-        let k = ns.offset;
-        if let [Item::Seek(s)] = &loc[..] {
-            if let (Some(from), Count::Int(off)) = (s.from_start, &s.offset) {
-                // The next entry is placed from its container's start, so
-                // this one goes back from there, by all the bits its
-                // items take: an included container's pads and conditional
-                // entries too. No Mark has id -1, so a Seek in them from a
-                // Mark outside them makes the size one that varies.
-                let Some((bits, _)) = static_end(&items[at + 1..], -1, recs)
-                else {
-                    let start = (from, *off);
-                    return Self::next_varies(
-                        items, at, loc, k, start, after, where_, recs,
-                    );
-                };
-                let mut back =
-                    Seek::new(Some(from), Count::Int(off - k - bits));
-                back.ahead = s.ahead;
-                items[at] = Item::Seek(Box::new(back));
-                return Ok(loc);
+    ) -> Result<()> {
+        let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
+        if out.first().is_some_and(is_next) {
+            // Located from the entry after it too: placed with it.
+            return Ok(());
+        }
+        // The entries placed so far after the one being placed, before
+        // `out`.
+        let mut tail: Vec<Item> = Vec::new();
+        let mut cond = cond;
+        while let Some(at) = items.iter().rposition(is_next) {
+            let next = if tail.is_empty() {
+                &mut *out
+            } else {
+                &mut tail
+            };
+            Self::place_before(
+                items, at, next, where_, ahead, after, cond, recs,
+            )?;
+            cond = false;
+            if !items.iter().any(is_next) {
+                break;
             }
+            let mut t = items.split_off(at);
+            t.append(&mut tail);
+            tail = t;
         }
-        if loc
-            .iter()
-            .any(|i| matches!(i, Item::EndSeek(_) | Item::NextSeek(_)))
-        {
-            return unsupported(format!(
-                "{where_}: an entry located from the next entry, which is \
-                 located from another"
-            ));
-        }
-        // The next entry follows this one, k bits after its end.
-        let given: i64 = loc
-            .iter()
-            .filter_map(|i| match i {
-                Item::Seek(s) => match s.offset {
-                    Count::Int(o) => Some(o),
-                    Count::Dyn(_) => None,
-                },
-                _ => None,
-            })
-            .sum();
-        if !loc.is_empty() && (given != k || loc.len() > 1) {
-            return invalid(format!(
-                "{where_}: an entry located {k} bits before the next one, \
-                 which says otherwise"
-            ));
-        }
-        items.remove(at);
-        Ok(if k != 0 {
-            let mut s = Seek::new(None, Count::Int(k));
-            s.ahead = ahead;
-            vec![Item::Seek(Box::new(s))]
-        } else {
-            Vec::new()
-        })
+        items.append(&mut tail);
+        Ok(())
     }
 
-    /// Places an entry with a nextEntry location whose size varies, now
-    /// that the entry after it has been placed from its container's start
-    /// (undefined 55): an entry whose size a value decoded before it gives
-    /// goes back from there by that size, as the Green Book allows "a known
-    /// fixed size or range"; one whose size only decoding it tells is read
-    /// after the entry before it, if `after`, and must end by then.
+    /// Places an entry with a nextEntry location, at `at`, before the
+    /// entry after it, `next`: when that is placed from its container's
+    /// start or end, this one goes back from there by its size, a fixed
+    /// one or one that values decoded before it give (undefined 55, as
+    /// the Green Book allows "a known fixed size or range"), and the
+    /// distance; otherwise the distance is the gap between them. One
+    /// whose size only decoding it tells is read after the entry before
+    /// it, if `after`, and must end by then.
     ///
     /// # Arguments
     ///
-    /// * `items`  - The items so far; the NextSeek at `at` is replaced.
+    /// * `items`  - The items so far; the NextSeek at `at` is replaced or
+    ///              removed, and the entry's items follow it.
     /// * `at`     - Where the NextSeek is.
-    /// * `loc`    - The location items of the entry after it.
-    /// * `k`      - The bits between the two entries.
-    /// * `start`  - The Mark the entry after it is placed from, and how far.
+    /// * `next`   - The items of the entry after it, its place first;
+    ///              adjusted.
+    /// * `where_` - What they belong to, for error messages.
+    /// * `ahead`  - Whether a place before the current one fails.
     /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
     ///              is given.
-    /// * `where_` - What they belong to, for error messages.
+    /// * `cond`   - Whether the entry after it has an IncludeCondition.
     /// * `recs`   - The records of the model.
-    ///
-    /// # Returns
-    ///
-    /// The location items of the entry after it, adjusted.
     ///
     /// # Errors
     ///
-    /// Unsupported, if the entry isn't a single value, or only decoding it
-    /// tells its size and `after` isn't given.
+    /// Invalid, if the entry after it gives another distance from it;
+    /// Unsupported, if the entry's size depends on IncludeConditions or
+    /// transformed data, only decoding it tells its size and `after`
+    /// isn't given, the entry after it gives its own distance from it as
+    /// well where values give one of them, it is located from the end of
+    /// a packet whose size varies and has an IncludeCondition, or it is
+    /// an IndirectParameterRefEntry located from its container's end.
     #[allow(clippy::too_many_arguments)] // a step of next_seek's
-    fn next_varies(
-        items: &mut [Item],
+    fn place_before(
+        items: &mut Vec<Item>,
         at: usize,
-        mut loc: Vec<Item>,
-        k: i64,
-        start: (i64, i64),
-        after: bool,
+        next: &mut Vec<Item>,
         where_: &str,
+        ahead: bool,
+        after: bool,
+        cond: bool,
         recs: &Records,
-    ) -> Result<Vec<Item>> {
-        let (from, off) = start;
-        let [Item::Value(v)] = &items[at + 1..] else {
+    ) -> Result<()> {
+        let Item::NextSeek(ns) = &items[at] else {
+            unreachable!("a NextSeek");
+        };
+        let k = ns.offset.clone();
+        let (k_bits, k_dyn) = match &k {
+            Count::Int(n) => (*n, None),
+            Count::Dyn(d) => (0, Some((**d).clone())),
+        };
+        // The gap before the entry after it, when this one is read where
+        // it is.
+        let gap = |ahead: bool| match &k {
+            Count::Int(0) => None,
+            k => {
+                let mut s = Seek::new(None, k.clone());
+                s.ahead = ahead;
+                Some(Item::Seek(Box::new(s)))
+            }
+        };
+        let placed = |i: &Item| match i {
+            Item::Seek(s) => s.from_start.is_some(),
+            Item::TailSeek(_) => true,
+            _ => false,
+        };
+        if matches!(next.first(),
+            Some(Item::Cond(c)) if c.items.first().is_some_and(placed))
+        {
             return unsupported(format!(
                 "{where_}: an entry located from the next entry, an \
-                 included container or segment whose size varies"
+                 IndirectParameterRefEntry located from its container's \
+                 end, which is placed in a different place for each \
+                 parameter it may name"
             ));
-        };
-        let l = v.local.get(recs);
-        let vt = l.vt().clone();
-        if let Some(sp) = span_of(&vt) {
-            let mut back = Seek::new(Some(from), Count::Int(off - k));
-            back.ahead = true;
-            back.span = Some(sp);
-            items[at] = Item::Seek(Box::new(back));
-            return Ok(loc);
         }
-        if !after {
+        if !next.first().is_some_and(placed) {
+            // The distance is the gap between them, which the entry after
+            // it may give too, from its end.
+            if let Some(Item::Seek(s)) = next.first() {
+                let fixed =
+                    matches!((&s.offset, &k), (Count::Int(_), Count::Int(_)));
+                if !fixed || s.back != 0 || s.varies() {
+                    return unsupported(format!(
+                        "{where_}: an entry located from the next entry, \
+                         which gives its own distance from it, where values \
+                         give one of them, so that tcs-xtce can't tell they \
+                         are the same: give the distance in one entry only"
+                    ));
+                }
+                if !matches!(s.offset, Count::Int(o) if o == k_bits) {
+                    return invalid(format!(
+                        "{where_}: an entry located {k_bits} bits before \
+                         the next one, which says otherwise"
+                    ));
+                }
+                items.remove(at);
+                return Ok(());
+            }
+            items.remove(at);
+            next.splice(0..0, gap(ahead));
+            return Ok(());
+        }
+        let tail = matches!(next.first(), Some(Item::TailSeek(_)));
+        if tail && cond {
             return unsupported(format!(
-                "{where_}: an entry located from the next entry for {}, \
-                 whose size only decoding it tells, so that its start can't \
-                 be found from its end (--resolve-open \
-                 next-self-sized:after-previous reads it after the entry \
-                 before it)",
-                l.name
+                "{where_}: an entry located from the next entry, which is \
+                 located from the end of a packet whose size varies and has \
+                 an IncludeCondition, so that where the entry ends when the \
+                 next is absent isn't known"
             ));
         }
-        // Read where it is, k bits of space after it, and the entry after
-        // it no earlier than that.
-        items[at] = Item::Seek(Box::new(Seek::new(None, Count::Int(0))));
-        if let Some(Item::Seek(s)) = loc.first_mut() {
-            s.ahead = true;
+        let (bits, spans, dists) = match back_size(&items[at + 1..], recs) {
+            BackSize::Known(b, s, d) => (b, s, d),
+            BackSize::Varies => {
+                return unsupported(format!(
+                    "{where_}: an entry located from the next entry, an \
+                     included container or segment whose size varies with \
+                     IncludeConditions or transformed data, which tcs-xtce \
+                     can't work out before reading it (see Limitations)"
+                ))
+            }
+            BackSize::SelfSized(name) if !after => {
+                return unsupported(format!(
+                    "{where_}: an entry located from the next entry for \
+                     {name}, whose size only decoding it tells, so that its \
+                     start can't be found from its end (--resolve-open \
+                     next-self-sized:after-previous reads it after the entry \
+                     before it)"
+                ));
+            }
+            BackSize::SelfSized(_) => {
+                // Read where it is, the distance's bits of space after it,
+                // and the entry after it no earlier than that.
+                items.remove(at);
+                if let Some(Item::Seek(s)) = next.first_mut() {
+                    s.ahead = true;
+                }
+                next.splice(0..0, gap(true));
+                return Ok(());
+            }
+        };
+        let varies = !spans.is_empty() || !dists.is_empty() || k_dyn.is_some();
+        items[at] = match &mut next[0] {
+            Item::Seek(s) => {
+                let mut back = (**s).clone();
+                match &mut back.offset {
+                    Count::Int(o) => *o -= k_bits + bits,
+                    Count::Dyn(_) => back.back += k_bits + bits,
+                }
+                back.spans.extend(spans);
+                back.dists.extend(dists);
+                back.dists.extend(k_dyn);
+                back.ahead = s.ahead || varies;
+                Item::Seek(Box::new(back))
+            }
+            Item::TailSeek(t) => {
+                let mut back = (**t).clone();
+                back.back += k_bits + bits;
+                back.spans.extend(spans);
+                back.dists.extend(dists);
+                back.dists.extend(k_dyn);
+                Item::TailSeek(Box::new(back))
+            }
+            _ => unreachable!("a place"),
+        };
+        if tail {
+            // The entry after it follows it, the distance on.
+            next.splice(0..1, gap(ahead));
         }
-        if k != 0 {
-            let mut gap = Seek::new(None, Count::Int(k));
-            gap.ahead = true;
-            loc.insert(0, Item::Seek(Box::new(gap)));
-        }
-        Ok(loc)
+        Ok(())
     }
 
     /// Rejects a nextEntry location with no entry after it in its entry
@@ -1865,6 +1910,130 @@ impl Compiler<'_> {
         }
         Ok(())
     }
+}
+
+/// What an entry located from the next entry takes, worked out before it
+/// is read, so that it can be placed back from the entry after it.
+#[derive(Debug)]
+enum BackSize {
+    /// Fixed bits, the bits of spans and sizes that values decoded before
+    /// it give.
+    Known(i64, Vec<Span>, Vec<DynSize>),
+    /// Only decoding it tells its size: the value whose size that is.
+    SelfSized(String),
+    /// IncludeConditions or transformed data vary it.
+    Varies,
+}
+
+/// Works out what an entry takes before it is read: the bits all its
+/// items take, an included container's SizeInBits padding too, from the
+/// values decoded before it (undefined 55).
+///
+/// # Arguments
+///
+/// * `items` - The entry's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// What it takes. No Mark has id -1, so a Seek in the items from a Mark
+/// outside them makes the size one that varies.
+fn back_size(items: &[Item], recs: &Records) -> BackSize {
+    if let Some((bits, _)) = static_end(items, -1, recs) {
+        return BackSize::Known(bits, Vec::new(), Vec::new());
+    }
+    let own: Vec<Shared<Local>> = crate::model::walk(items, true, recs)
+        .iter()
+        .filter_map(|i| match i {
+            Item::Value(v) => Some(v.local),
+            _ => None,
+        })
+        .collect();
+    // A size that a value of the entry itself gives only decoding it
+    // tells.
+    let is_own = |l: &Shared<Local>| own.iter().any(|x| x.same(l));
+    let given_inside = |d: &DynSize| {
+        d.parts().iter().any(|p| {
+            p.local.is_some_and(|l| is_own(&l))
+                || p.lookup.iter().flatten().any(|(ts, _)| {
+                    ts.iter().any(|t| t.locals(recs).iter().any(is_own))
+                })
+        })
+    };
+    let checks = |its: &[Item]| {
+        its.iter().all(|i| {
+            matches!(i, Item::Require(_) | Item::Verify(_) | Item::Mark(_))
+        })
+    };
+    // An included container whose SizeInBits a value gives takes that
+    // many bits, whatever its entries take.
+    if let Some(Item::Mark(m)) = items.first() {
+        let fill = items
+            .iter()
+            .rposition(|i| matches!(i, Item::Fill(f) if f.start == m.id));
+        if let Some(f) = fill.filter(|f| checks(&items[f + 1..])) {
+            let Item::Fill(f) = &items[f] else {
+                unreachable!("a Fill");
+            };
+            return match &f.size {
+                Count::Int(n) => BackSize::Known(*n, Vec::new(), Vec::new()),
+                Count::Dyn(d) if given_inside(d) => {
+                    BackSize::SelfSized(f.container.clone())
+                }
+                Count::Dyn(d) => {
+                    BackSize::Known(0, Vec::new(), vec![(**d).clone()])
+                }
+            };
+        }
+    }
+    let (mut bits, mut spans, mut dists) = (0, Vec::new(), Vec::new());
+    for it in items {
+        match it {
+            Item::Mark(_) | Item::Require(_) | Item::Verify(_) => {}
+            Item::Pad(p) => bits += p.bits,
+            Item::Fixed(f) if !f.varies() => bits += f.bits,
+            Item::Segment(g) => bits += g.get(recs).bits,
+            // Its bits are its segments'.
+            Item::Value(v) if v.assembled != 0 => {}
+            Item::Value(v) => {
+                let l = v.local.get(recs);
+                let vt = l.vt();
+                if let Some(b) = super::layout::fixed_bits(vt) {
+                    bits += b;
+                    continue;
+                }
+                match span_of(vt) {
+                    Some(sp) if !sp.dyns().into_iter().any(given_inside) => {
+                        spans.push(sp)
+                    }
+                    _ => return BackSize::SelfSized(l.name.clone()),
+                }
+            }
+            Item::Seek(s)
+                if s.from_start.is_none() && s.back == 0 && !s.varies() =>
+            {
+                if let Count::Int(o) = s.offset {
+                    bits += o;
+                }
+            }
+            Item::Seek(s)
+                if s.from_start.is_none()
+                    && s.back == 0
+                    && s.spans.is_empty()
+                    && s.dists.is_empty() =>
+            {
+                let Count::Dyn(d) = &s.offset else {
+                    unreachable!("an offset that varies");
+                };
+                if given_inside(d) {
+                    return BackSize::SelfSized(d.name.clone());
+                }
+                dists.push((**d).clone());
+            }
+            _ => return BackSize::Varies,
+        }
+    }
+    BackSize::Known(bits, spans, dists)
 }
 
 /// A RepeatEntry: its Count and Offset.

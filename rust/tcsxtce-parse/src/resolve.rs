@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 96] = [
+pub const ISSUES: [Issue; 97] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -352,6 +352,9 @@ pub const ISSUES: [Issue; 96] = [
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"], &[]),
+    // A checksum field split into ParameterSegmentRefEntry segments
+    // (undefined 83): refused, or its bits end at the first segment.
+    issue("segmented-check", &["reject", "first-segment"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

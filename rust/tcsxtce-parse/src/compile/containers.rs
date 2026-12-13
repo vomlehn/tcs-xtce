@@ -555,11 +555,7 @@ impl<'a> Compiler<'a> {
                 &where_,
                 None,
             )?;
-            let refuse = self.resolve.is("overlap", "runtime-error");
-            let after = self.resolve.is("next-self-sized", "after-previous");
-            let mut out = Self::next_seek(
-                &mut items, loc, &where_, refuse, after, &self.recs,
-            )?;
+            let mut out = loc;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -677,6 +673,17 @@ impl<'a> Compiler<'a> {
                     )?;
                 }
             }
+            let refuse = self.resolve.is("overlap", "runtime-error");
+            let after = self.resolve.is("next-self-sized", "after-previous");
+            Self::next_seek(
+                &mut items,
+                &mut out,
+                &where_,
+                refuse,
+                after,
+                cond.is_some(),
+                &self.recs,
+            )?;
             match cond {
                 None => items.extend(out),
                 Some(cond) => {
@@ -1799,8 +1806,8 @@ impl<'a> Compiler<'a> {
                     offset: Count::Int(size - fixed - bits),
                     back: 0,
                     ahead,
-                    span,
-                    dist,
+                    spans: span.into_iter().collect(),
+                    dists: dist.into_iter().collect(),
                 })),
                 Vec::new(),
             ),
@@ -1814,8 +1821,8 @@ impl<'a> Compiler<'a> {
                         offset: Count::Dyn(Box::new(off)),
                         back: fixed + bits,
                         ahead: true,
-                        span,
-                        dist,
+                        spans: span.into_iter().collect(),
+                        dists: dist.into_iter().collect(),
                     })),
                     Vec::new(),
                 )
@@ -1841,8 +1848,8 @@ impl<'a> Compiler<'a> {
                 }
                 let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
-                    span,
-                    dist,
+                    spans: span.into_iter().collect(),
+                    dists: dist.into_iter().collect(),
                 }));
                 (place, self.tail_after(es, where_))
             }

@@ -1328,10 +1328,10 @@ fn span(sp: &crate::model::Span, vals: &dyn Look) -> pk::Result<usize> {
 /// As [`size_of`]'s.
 fn seek_offset(s: &crate::model::Seek, vals: &dyn Look) -> pk::Result<i64> {
     let mut off = count_of(&s.offset, vals, OUTER)? - s.back;
-    if let Some(sp) = &s.span {
+    for sp in &s.spans {
         off -= span(sp, vals)? as i64;
     }
-    if let Some(d) = &s.dist {
+    for d in &s.dists {
         off -= size_of(d, vals, OUTER)? as i64;
     }
     Ok(off)
@@ -1353,10 +1353,10 @@ fn seek_offset(s: &crate::model::Seek, vals: &dyn Look) -> pk::Result<i64> {
 /// As [`size_of`]'s.
 fn tail_back(t: &crate::model::TailSeek, vals: &dyn Look) -> pk::Result<usize> {
     let mut back = t.back as usize;
-    if let Some(sp) = &t.span {
+    for sp in &t.spans {
         back += span(sp, vals)?;
     }
-    if let Some(d) = &t.dist {
+    for d in &t.dists {
         back += size_of(d, vals, OUTER)?;
     }
     Ok(back)
@@ -3076,7 +3076,8 @@ type CustomSum = fn(&[u8], usize, usize) -> u64;
 ///
 /// * `c`     - The check.
 /// * `marks` - The position of each Mark.
-/// * `pos`   - The position of the check's field.
+/// * `pos`   - The position of the check's field, unless it is split
+///             into segments.
 /// * `end`   - The end of the packet.
 ///
 /// # Returns
@@ -3088,6 +3089,8 @@ fn region(
     pos: usize,
     end: usize,
 ) -> (usize, usize) {
+    // A field split into segments is where its first segment is.
+    let pos = c.parts.first().map_or(pos, |p| marks[p.mark as usize]);
     let base = if c.start == 0 {
         0
     } else {
@@ -5737,6 +5740,30 @@ impl Enc<'_, '_> {
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };
+        if !c.parts.is_empty() {
+            // Split into segments: each gets its bits of the value.
+            let (start, end) =
+                region(c, &self.ws.marks, 0, self.w.packet_end());
+            let spec = checksum_spec(&c.spec, &self.ws.vals)
+                .map_err(at(self.plan, &l.name))?
+                .0;
+            for p in &c.parts {
+                self.w
+                    .patch_checksum_part(
+                        &spec,
+                        start,
+                        end,
+                        self.ws.marks[p.mark as usize],
+                        p.bits as u32,
+                        p.shift as u32,
+                        p.total as u32,
+                        matches!(e.order, Order::Le),
+                        F,
+                    )
+                    .map_err(at(self.plan, &l.name))?;
+            }
+            return Ok(());
+        }
         let at_ = self.ws.computed[l.id as usize];
         if at_ == ABSENT {
             // Its field isn't there, and so nothing is computed.
@@ -5776,6 +5803,10 @@ impl Enc<'_, '_> {
         };
         let late = c.late.as_ref().expect("a late check").get(self.plan.recs());
         let at_ = self.ws.computed[l.id as usize];
+        if at_ == ABSENT {
+            // Its field isn't there, and so nothing is computed.
+            return Ok(());
+        }
         let (start, end) = region(c, &self.ws.marks, at_, self.w.packet_end());
         let t = late.start as usize;
         let ts = self.ws.tstart[t];
@@ -5961,6 +5992,14 @@ impl Enc<'_, '_> {
                     let g = g.get(self.plan.recs());
                     let l = g.local.get(self.plan.recs());
                     let i = l.id as usize;
+                    if l.computed() {
+                        // A checksum field's: zeros, which the check fills
+                        // in at the Mark before it.
+                        self.w
+                            .zeros(g.bits as usize)
+                            .map_err(at(self.plan, where_))?;
+                        continue;
+                    }
                     if g.first {
                         // Encode the whole value, then write each
                         // segment's bits.

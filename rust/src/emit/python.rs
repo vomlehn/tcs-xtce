@@ -1559,8 +1559,8 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// The expression: a field, a computed size or count, or a fixed
-    /// constant.
+    /// The expression: a field, a computed size or count, a checksum
+    /// field's kept raw value, or a fixed constant.
     fn place(
         &self,
         n: &Node,
@@ -1572,6 +1572,11 @@ impl<'m> Cx<'m> {
         }
         if n.derived.contains_key(lc) {
             return format!("d{}", self.local(lc).id);
+        }
+        if self.local(lc).computed() {
+            // A checksum field holds no field of the packet: what reads it
+            // reads the value received, which the record keeps.
+            return format!("raw{}", self.local(lc).id);
         }
         literal(self.local(lc).vt(), n.fixed.get(lc).expect("a fixed value"))
     }
@@ -2830,6 +2835,26 @@ impl<'m> PythonEmitter<'m> {
         }
         let lc = self.cx.local(&c.local);
         let (start, end) = self.cx.region(c, "w");
+        // A field split into segments: each gets its bits of the value.
+        for p in &c.parts {
+            self.line(
+                &format!(
+                    "w.patch_checksum_part({}, {start}, {end}, m{}, {}, {}, \
+                     {}, {}, {})",
+                    pspec(&c.spec, self.cx.recs),
+                    p.mark,
+                    p.bits,
+                    p.shift,
+                    p.total,
+                    pb(le(lc.vt())),
+                    pstr(&lc.name)
+                ),
+                depth,
+            );
+        }
+        if !c.parts.is_empty() {
+            return;
+        }
         // Only if the field is there, when it may be absent: `l<id>` is
         // then None until it is written.
         let depth = if guarded(c, self.cx.recs) {
@@ -2864,6 +2889,14 @@ impl<'m> PythonEmitter<'m> {
         let (start, end) = self.cx.region(c, "w");
         let t = c.late.expect("a late check").get(recs);
         let s = t.start;
+        // Only if the field is there, when it may be absent: `l<id>` is
+        // then None until it is written.
+        let depth = if guarded(c, recs) {
+            self.line(&format!("if l{} is not None:", lc.id), depth);
+            depth + 1
+        } else {
+            depth
+        };
         self.line(
             &format!(
                 "w.patch_transformed_checksum({}, {start}, {end}, _p{s}, l{} \

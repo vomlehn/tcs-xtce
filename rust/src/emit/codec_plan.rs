@@ -122,9 +122,8 @@ pub struct ReadValue<'m> {
     /// The value.
     pub local: &'m Local,
     /// Whether to note the packet reader's position first, where a
-    /// checksum's field is. A checksum is never assembled from segments
-    /// (the compiler refuses one), but were it, the position would still
-    /// be the packet reader's, taken before reading from the segments.
+    /// checksum's field is. A checksum field assembled from segments is
+    /// where its first segment is, which a Mark before it notes.
     pub record_pos: bool,
     /// The bits of its encoding if it is assembled from the segments
     /// read before it, which it is then read from.
@@ -152,7 +151,9 @@ pub fn read_value<'m>(
     let local = v.local.get(recs);
     ReadValue {
         local,
-        record_pos: local.checksum,
+        // One assembled from segments is where its first is, which a Mark
+        // notes.
+        record_pos: local.checksum && v.assembled == 0,
         assembled: (v.assembled != 0).then_some(v.assembled),
         store: store(nested),
     }
@@ -991,6 +992,11 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
                 w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());
                 w.close_write_cond(at);
+            }
+            // A checksum field's segment: zeros, which its check fills in
+            // at the Mark before it.
+            Item::Segment(s) if s.get(recs).local.get(recs).computed() => {
+                w.write_zeros(at, s.get(recs).bits)
             }
             Item::Segment(s) => {
                 let s = s.get(recs);

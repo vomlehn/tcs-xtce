@@ -1199,6 +1199,74 @@ impl<S: Sink> Writer<S> {
         self.patch(at, bits, le, v & mask(bits))
     }
 
+    /// Fills in one segment of a checksum field split into segments with
+    /// its bits of the field's encoding: the low `total` bits of the
+    /// checksum of the bits written from `start` to `end`, in the field's
+    /// byte order.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec`  - The checksum algorithm.
+    /// * `start` - Where the checked data starts, in bits.
+    /// * `end`   - Where it ends, in bits.
+    /// * `at`    - The segment's position in bits.
+    /// * `bits`  - The segment's size in bits.
+    /// * `shift` - How far above the end of the encoding its bits lie.
+    /// * `total` - The field's size in bits, 1 to 64.
+    /// * `le`    - Whether the field is little endian.
+    /// * `field` - The checksum field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// The errors of computing the checksum (see [`checksum`]), and
+    /// `NoSpace` if the buffer can't hold the segment.
+    #[allow(clippy::too_many_arguments)]
+    pub fn patch_checksum_part(
+        &mut self,
+        spec: &Checksum,
+        start: usize,
+        end: usize,
+        at: usize,
+        bits: u32,
+        shift: u32,
+        total: u32,
+        le: bool,
+        field: &'static str,
+    ) -> Result<()> {
+        let v = checksum(spec, &self.buf[..self.len], start, end, field)?;
+        self.patch_part(at, bits, shift, total, le, v)
+    }
+
+    /// Writes one segment's bits of the encoding of a field split into
+    /// segments: the low `total` bits of `v`, in the field's byte order.
+    /// The position is kept.
+    ///
+    /// # Arguments
+    ///
+    /// * `at`    - The segment's position in bits.
+    /// * `bits`  - The segment's size in bits.
+    /// * `shift` - How far above the end of the encoding its bits lie.
+    /// * `total` - The field's size in bits, 1 to 64.
+    /// * `le`    - Whether the field is little endian.
+    /// * `v`     - The field's value.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace` if the buffer can't hold the segment.
+    pub fn patch_part(
+        &mut self,
+        at: usize,
+        bits: u32,
+        shift: u32,
+        total: u32,
+        le: bool,
+        v: u64,
+    ) -> Result<()> {
+        let v = v & mask(total);
+        let enc = if le { swap_bytes(v, total) } else { v };
+        self.patch(at, bits, false, (enc >> shift) & mask(bits))
+    }
+
     /// Reads back a field of at most 64 bits already written, such as a
     /// checksum field once [`Writer::patch_checksum`] has filled it in, for
     /// criteria that read it (`--resolve-open check-criteria:computed`).

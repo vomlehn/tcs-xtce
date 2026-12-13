@@ -963,3 +963,115 @@ fn an_included_containers_base_transform_is_made() {
     assert_eq!(bytes, [9, 0x5B, 7]);
     assert_eq!(HoldFlip::decode(&bytes).unwrap(), p);
 }
+
+#[test]
+fn a_conditional_checksum_field_in_transformed_data_is_checked() {
+    // GaS, the sum8 of GaC, is in GateBox when GaC is 1, and Flip XORs
+    // GateBox with 0x5A: GaS 1 is 0x5B on the wire, GaF 7 is 0x5D. Before,
+    // GaS's IncludeCondition was refused.
+    hooks::UNFLIP.set(unflip).ok();
+    hooks::FLIP.set(flip).ok();
+    let p = GatedSum {
+        ga_c: 1,
+        ga_g: None,
+        ga_f: 7,
+        ga_d: 9,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 0x5B, 0x5D, 9]);
+    assert_eq!(GatedSum::decode(&[1, 0x5B, 0x5D, 9]).unwrap(), p);
+    assert!(matches!(
+        GatedSum::decode(&[1, 0x5C, 0x5D, 9]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // Without GaS, GaG 3 is 0x59.
+    let q = GatedSum {
+        ga_c: 2,
+        ga_g: Some(3),
+        ..p
+    };
+    assert_eq!(q.to_bytes().unwrap(), [2, 0x59, 0x5D, 9]);
+    assert_eq!(GatedSum::decode(&[2, 0x59, 0x5D, 9]).unwrap(), q);
+}
+
+#[test]
+fn a_conditional_checksum_field_covering_later_bits_is_checked() {
+    // LaS, in LateBox when GaC is 1, is the sum8 of GaD, 9, after it: 9
+    // is 0x53 on the wire.
+    hooks::UNFLIP.set(unflip).ok();
+    hooks::FLIP.set(flip).ok();
+    let p = LateSum {
+        ga_c: 1,
+        ga_g: None,
+        ga_f: 7,
+        ga_d: 9,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 0x53, 0x5D, 9]);
+    assert_eq!(LateSum::decode(&[1, 0x53, 0x5D, 9]).unwrap(), p);
+    assert!(matches!(
+        LateSum::decode(&[1, 0x52, 0x5D, 9]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    let q = LateSum {
+        ga_c: 2,
+        ga_g: Some(3),
+        ..p
+    };
+    assert_eq!(q.to_bytes().unwrap(), [2, 0x59, 0x5D, 9]);
+    assert_eq!(LateSum::decode(&[2, 0x59, 0x5D, 9]).unwrap(), q);
+}
+
+#[test]
+fn a_segmented_checksum_field_is_computed_where_it_starts() {
+    // segmented-check:first-segment: SpS, the sum8 of SpX's bytes 5A and
+    // 01, is 5B: 5 in its first segment, B in its second, after SpY.
+    let p = SplitSum {
+        sp_x: 0x5A01,
+        sp_y: 0x33,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0x5A, 0x01, 0x53, 0x3B]);
+    assert_eq!(SplitSum::decode(&[0x5A, 0x01, 0x53, 0x3B]).unwrap(), p);
+    assert!(matches!(
+        SplitSum::decode(&[0x5A, 0x01, 0x53, 0x3C]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // SlS, the sum16 of F0 and 20, is 0110, little-endian 10 01.
+    let q = SplitLe {
+        sp_x: 0xF020,
+        sp_y: 0x33,
+    };
+    assert_eq!(q.to_bytes().unwrap(), [0xF0, 0x20, 0x10, 0x33, 0x01]);
+    assert_eq!(SplitLe::decode(&[0xF0, 0x20, 0x10, 0x33, 0x01]).unwrap(), q);
+    assert!(matches!(
+        SplitLe::decode(&[0xF0, 0x20, 0x10, 0x33, 0x02]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn an_alarm_reads_a_checksum_field_as_received() {
+    // SwA has a watch range to 5 when SwS, the sum8 of SwX, is 7; SwB's
+    // level is SumLevel's of SwS: 2, a warning, when it is 7.
+    hooks::SUM_LEVEL.set(|x| if x.s == 7 { 2 } else { 0 }).ok();
+    let level = |bytes: &[u8], field: &str| {
+        let p = SumWatch::decode(bytes).unwrap();
+        let mut out = tcsxtce::packet::Alarms::<{ SumWatch::ALARMS }>::new();
+        p.alarms(&mut out);
+        out.as_slice()
+            .iter()
+            .find(|a| a.pattern == field)
+            .and_then(|a| a.level)
+    };
+    use tcsxtce::packet::AlarmLevel;
+    assert_eq!(level(&[7, 7, 5, 0], "sw_a"), Some(AlarmLevel::Watch));
+    assert_eq!(level(&[7, 7, 4, 0], "sw_a"), Some(AlarmLevel::Normal));
+    assert_eq!(level(&[8, 8, 5, 0], "sw_a"), Some(AlarmLevel::Normal));
+    assert_eq!(level(&[7, 7, 4, 0], "sw_b"), Some(AlarmLevel::Warning));
+    assert_eq!(level(&[8, 8, 4, 0], "sw_b"), Some(AlarmLevel::Normal));
+    // SwX is valid only when SwS is 7.
+    let valid = |bytes: &[u8]| {
+        let p = SumWatch::decode(bytes).unwrap();
+        p.validity().as_slice()[0].valid
+    };
+    assert_eq!(valid(&[7, 7, 4, 0]), Some(true));
+    assert_eq!(valid(&[8, 8, 4, 0]), Some(false));
+}

@@ -706,19 +706,30 @@ fn outside_check_rejected() {
 }
 
 #[test]
-fn outside_check_of_a_conditional_field_rejected() {
-    // A, in Q, is there only when C is 1: its check would be computed
-    // before Q's transform whether or not it is there.
+fn outside_check_of_a_conditional_field() {
+    // A, in Q, is there only when C is 1: its check is still computed
+    // before Q's transform, and patched in only when A is there; what it
+    // covers doesn't depend on A.
     let gated = concat!(
         r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>"#,
         r#"<Comparison parameterRef="C" value="1"/>"#,
         "</IncludeCondition></ParameterRefEntry>"
     );
-    assert_unsupported(
-        &outside_check(SUM, C, "").replace(A, gated),
-        "checksum field A is in transformed data, but its check covers \
-         bytes outside it, and it has an IncludeCondition",
+    let m = compile(
+        &outside_check(SUM, C, "")
+            .replace(A, gated)
+            .replace(r#"name="Q">"#, r#"name="Q" abstract="true">"#),
     );
+    let p = node(&m, "P");
+    assert_eq!(p.checks.len(), 1);
+    let c = p.checks[0];
+    let [.., Item::Mark(mark), t] = p.items.as_slice() else {
+        panic!("P doesn't end with a Mark and an item")
+    };
+    let t = transform(&m, t);
+    assert_eq!(Some(mark.id), c.get(&m.recs).stop);
+    assert_eq!(t.patches.len(), 1);
+    assert!(t.patches[0].same(&c));
 }
 
 #[test]

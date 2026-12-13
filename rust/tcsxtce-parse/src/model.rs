@@ -2495,13 +2495,18 @@ pub struct Seek {
     pub back: i64,
     /// Whether a position before the current one fails.
     pub ahead: bool,
-    /// The bits of an entry whose size values give, which it goes back.
-    pub span: Option<Span>,
-    /// The bits it goes back that a value gives: an entry's distance
-    /// from the end of its container.
-    pub dist: Option<DynSize>,
+    /// The bits of entries whose sizes values give, which it goes back.
+    pub spans: Vec<Span>,
+    /// The bits it goes back that values give: an entry's distance from
+    /// the end of its container or from the entry after it, or the size
+    /// of a container or a gap that it goes back over.
+    pub dists: Vec<DynSize>,
 }
-value_record!(Seek, "Seek", [from_start, offset, back, ahead, span, dist]);
+value_record!(
+    Seek,
+    "Seek",
+    [from_start, offset, back, ahead, spans, dists]
+);
 
 impl Seek {
     /// Makes a Seek of a number of bits from a Mark or the last entry.
@@ -2520,8 +2525,8 @@ impl Seek {
             offset,
             back: 0,
             ahead: false,
-            span: None,
-            dist: None,
+            spans: Vec::new(),
+            dists: Vec::new(),
         }
     }
 
@@ -2532,8 +2537,8 @@ impl Seek {
     /// True if its offset, span or distance is given by other values.
     pub fn varies(&self) -> bool {
         matches!(self.offset, Count::Dyn(_))
-            || self.span.is_some()
-            || self.dist.is_some()
+            || !self.spans.is_empty()
+            || !self.dists.is_empty()
     }
 
     /// Gives the most bits it moves.
@@ -2563,12 +2568,12 @@ value_record!(EndSeek, "EndSeek", [start, offset]);
 pub struct TailSeek {
     /// The bits before the end.
     pub back: i64,
-    /// The bits of the entry, when values give them.
-    pub span: Option<Span>,
-    /// The bits before the end that a value gives, if one does.
-    pub dist: Option<DynSize>,
+    /// The bits of entries before the end, when values give them.
+    pub spans: Vec<Span>,
+    /// The bits before the end that values give.
+    pub dists: Vec<DynSize>,
 }
-value_record!(TailSeek, "TailSeek", [back, span, dist]);
+value_record!(TailSeek, "TailSeek", [back, spans, dists]);
 
 /// The zero bits encoding writes after an entry placed by a TailSeek.
 #[derive(Debug, Clone)]
@@ -2638,8 +2643,8 @@ impl Transform {
 /// of the entry after it.
 #[derive(Debug, Clone)]
 pub struct NextSeek {
-    /// The bits.
-    pub offset: i64,
+    /// The bits: a number, or what a value gives.
+    pub offset: Count,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
 
@@ -2863,15 +2868,35 @@ pub struct Check {
     pub late: Option<Mut<Transform>>,
     /// Whether it is a Verify's.
     pub verified: bool,
+    /// The segments its field is split into, in the order of the packet,
+    /// under `--resolve-open segmented-check:first-segment`: the bits end
+    /// at the first, and encoding writes the value's bits into each.
+    /// Empty for a field that is whole.
+    pub parts: Vec<CheckPart>,
 }
 shared_record!(
     Check,
     "Check",
     [
         spec, local, start, end, skip, from_end, container, stop, stop_back,
-        late, verified
+        late, verified, parts
     ]
 );
+
+/// One segment of a checksum field split into segments: where it is, and
+/// which bits of the field's encoding it holds.
+#[derive(Debug, Clone)]
+pub struct CheckPart {
+    /// The Mark just before the segment.
+    pub mark: i64,
+    /// The segment's bits.
+    pub bits: i64,
+    /// How far above the end of the field's encoding its bits lie.
+    pub shift: i64,
+    /// The bits of the field's whole encoding.
+    pub total: i64,
+}
+value_record!(CheckPart, "CheckPart", [mark, bits, shift, total]);
 
 /// A Check of a container included only when its condition holds.
 #[derive(Debug, Clone)]

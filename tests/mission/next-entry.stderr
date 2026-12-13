@@ -1,0 +1,2 @@
+tcs-xtce: warning: container /Next/NextBack: entries located from the next entry (referenceLocation="nextEntry"), which XTCE 1.2 and 1.3 propose for deprecation and say should be avoided: locate each from the container's start or the previous entry instead
+tcs-xtce: warning: container /Next/NextPair: entries located from the next entry (referenceLocation="nextEntry"), which XTCE 1.2 and 1.3 propose for deprecation and say should be avoided: locate each from the container's start or the previous entry instead

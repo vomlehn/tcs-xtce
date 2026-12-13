@@ -442,7 +442,7 @@ fn end_of_a_container_by_a_count() {
     let seek = first_seek(&m);
     assert!(matches!(seek.offset, Count::Int(64)), "{:?}", seek.offset);
     assert_eq!((seek.back, seek.ahead), (0, true));
-    let span = seek.span.as_ref().expect("a span");
+    let span = seek.spans.first().expect("a span");
     match &span.count {
         Count::Dyn(d) => {
             assert_eq!(d.local.unwrap().get(&m.recs).name, "N")
@@ -725,7 +725,7 @@ fn end_of_a_fixed_size_container_by_a_value() {
     let seek = first_seek(&m);
     assert!(matches!(seek.offset, Count::Int(56)), "{:?}", seek.offset);
     assert_eq!((seek.back, seek.ahead), (0, true));
-    let d = seek.dist.as_ref().expect("a distance");
+    let d = seek.dists.first().expect("a distance");
     assert_eq!(dyn_name(d, &m), "N");
 }
 
@@ -739,7 +739,7 @@ fn end_of_a_packet_of_varying_size_by_a_value() {
     match (&items[items.len() - 3], &items[items.len() - 1]) {
         (Item::TailSeek(s), Item::TailPad(p)) => {
             assert_eq!(s.back, 8);
-            assert_eq!(dyn_name(s.dist.as_ref().expect("a distance"), &m), "N");
+            assert_eq!(dyn_name(s.dists.first().expect("a distance"), &m), "N");
             match &p.bits {
                 Count::Dyn(d) => assert_eq!(dyn_name(d, &m), "N"),
                 c => panic!("{c:?} is not given by a value"),

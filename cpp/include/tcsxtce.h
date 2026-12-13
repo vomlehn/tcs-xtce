@@ -1523,6 +1523,29 @@ int xtce_pk_patch_checksum(xtce_pk_writer* w,
 			   size_t end, size_t at, unsigned bits, bool le,
 			   const char* f);
 
+/** Fills in one segment of a checksum field split into segments: its
+ * bits of the field's encoding, the low `total` bits of the checksum of
+ * the bits from `start` to `end`.  The position is kept.
+ *
+ * @param w      The writer.
+ * @param spec   The algorithm and its parameters.
+ * @param start  The first bit the checksum covers.
+ * @param end    The bit past the last it covers.
+ * @param at     The bit the segment starts at.
+ * @param bits   The segment's size in bits.
+ * @param shift  How far above the end of the field's encoding its bits
+ *               lie.
+ * @param total  The checksum field's size in bits, 1 to 64.
+ * @param le     Whether the checksum field is little endian.
+ * @param f      The checksum field, for the error.
+ * @return       0, or an error from xtce_pk_checksum or
+ *               xtce_pk_write_be. */
+int xtce_pk_patch_checksum_part(xtce_pk_writer* w,
+				const xtce_pk_checksum_spec* spec,
+				size_t start, size_t end, size_t at,
+				unsigned bits, unsigned shift, unsigned total,
+				bool le, const char* f);
+
 /** Fills in a checksum field in transformed data with the checksum of bits
  * after that data: puts it in the data's bytes before the transform,
  * transforms them again and writes what that makes in their place, which
