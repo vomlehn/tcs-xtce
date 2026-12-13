@@ -15,8 +15,8 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Check, Encoding, IntEnc, Item, Key, Local,
-    Mark, Node, Result, Spec, Transform, VType,
+    invalid, unsupported, walk, walk_copies, Check, Encoding, IntEnc, Item,
+    Key, Local, Mark, Node, Require, Result, Spec, Term, Transform, VType,
 };
 use std::sync::Arc;
 
@@ -154,7 +154,11 @@ impl<'a> Compiler<'a> {
                 "{where_}: checksum field {lname} is split into segments"
             ));
         }
-        if local.get(&self.recs).computed() {
+        // The same check, made again for each packet derived from its
+        // container, claims its field again; another may not.
+        let me = std::ptr::from_ref(v) as usize;
+        let id = local.index();
+        if self.claims.get(&id).is_some_and(|c| *c != me) {
             return invalid(format!(
                 "{where_}: checksum field {lname} is already a packet length \
                  or checksum field"
@@ -288,6 +292,7 @@ impl<'a> Compiler<'a> {
             }
         }
         local.get_mut(&mut self.recs).checksum = true;
+        self.claims.insert(id, me);
         Ok(Shared::new(
             &mut self.recs,
             Check {
@@ -483,10 +488,6 @@ impl<'a> Compiler<'a> {
             }
         }
         let items = node.all_items(&self.recs);
-        let mut criteria = node.all_criteria(&self.recs);
-        for it in &items {
-            criteria.extend(conds(it));
-        }
         let verified: Vec<Shared<Check>> = walk(&items, true, &self.recs)
             .into_iter()
             .filter_map(|i| match i {
@@ -500,19 +501,9 @@ impl<'a> Compiler<'a> {
         let all: Vec<Shared<Check>> =
             out.iter().chain(&verified).cloned().collect();
         stale_checks(node, &all, where_, &self.recs)?;
-        for c in &all {
-            let cl = c.get(&self.recs).local;
-            if criteria
-                .iter()
-                .flat_map(|t| t.locals(&self.recs))
-                .any(|x| x.same(&cl))
-            {
-                return unsupported(format!(
-                    "{where_}: a criterion or assignment on checksum field {}",
-                    cl.get(&self.recs).name
-                ));
-            }
-        }
+        let fields: Vec<Shared<Local>> =
+            all.iter().map(|c| c.get(&self.recs).local).collect();
+        self.checksum_criteria(node, &fields, where_)?;
         let order: Vec<Shared<Local>> =
             walk(&node.all_items(&self.recs), true, &self.recs)
                 .into_iter()
@@ -531,6 +522,146 @@ impl<'a> Compiler<'a> {
         };
         out.sort_by_key(|c| pos(c));
         Ok(out)
+    }
+
+    /// Checks the criteria reading a packet's checksum fields, which XTCE
+    /// doesn't say how to read (undefined 31): with `--resolve-open
+    /// check-criteria:computed`, they read the value the check computes,
+    /// and so are checked once the checks are, which marks each
+    /// RestrictionCriteria of an included container that does `late`.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `fields` - Its checks' fields.
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, with `check-criteria:reject`, for any criterion on a
+    /// checksum field; and with either reading for one that decides which
+    /// entries the packet holds, or that is inside a conditional or
+    /// repeated container or transformed data.
+    fn checksum_criteria(
+        &mut self,
+        node: &Shared<Node>,
+        fields: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<()> {
+        let recs = &self.recs;
+        let reads = |t: &Term| {
+            t.locals(recs)
+                .into_iter()
+                .find(|x| fields.iter().any(|f| f.same(x)))
+                .map(|l| l.get(recs).name.clone())
+        };
+        let chain = node.chain(recs);
+        // A criterion that decides which entries follow it: the check
+        // would need the entries, and they the check (see Limitations).
+        let cycle = |name: &str, what: &str| {
+            unsupported(format!(
+                "{where_}: {what} on checksum field {name} decides which \
+                 entries the packet holds, and a check computed over them \
+                 would need them first; tcs-xtce computes and verifies a \
+                 check once the whole packet is read or written (see \
+                 Limitations): decide the entries by another value"
+            ))
+        };
+        let follows = |k: usize| {
+            chain[k..].iter().any(|n| {
+                walk(&n.get(recs).items, true, recs)
+                    .iter()
+                    .any(|i| matches!(i, Item::Value(_)))
+            })
+        };
+        let mut derived = None;
+        for (k, n) in chain.iter().enumerate() {
+            if let Some(name) = n.get(recs).criteria.iter().find_map(reads) {
+                // A derived container's criteria decide nothing when no
+                // entry follows them.
+                if follows(k) {
+                    return cycle(&name, "a RestrictionCriteria");
+                }
+                derived.get_or_insert(name);
+            }
+        }
+        for n in &chain {
+            for it in &n.get(recs).items {
+                if let Some(name) = conds(it).iter().find_map(reads) {
+                    return cycle(&name, "an IncludeCondition");
+                }
+            }
+        }
+        let own = &node.get(recs).own_criteria;
+        if let Some(name) = own.iter().find_map(reads) {
+            return unsupported(format!(
+                "{where_}: an assignment on checksum field {name}"
+            ));
+        }
+        // The RestrictionCriteria of included containers: those at the top
+        // of a container's entries are checked last.
+        let mut top: Vec<(Shared<Node>, usize)> = Vec::new();
+        let mut first: Option<String> = None;
+        for n in &chain {
+            for (i, it) in n.get(recs).items.iter().enumerate() {
+                if let Item::Require(r) = it {
+                    if let Some(name) = r.criteria.iter().find_map(reads) {
+                        first.get_or_insert(name);
+                        top.push((*n, i));
+                    }
+                }
+            }
+        }
+        for it in walk(&node.all_items(recs), true, recs) {
+            if let Item::Require(r) = &it {
+                let inner = r.criteria.iter().find_map(reads);
+                if let Some(name) = inner {
+                    first.get_or_insert(name);
+                }
+            }
+        }
+        let nested = chain.iter().any(|n| {
+            nested_requires(&n.get(recs).items, recs)
+                .iter()
+                .any(|r| r.criteria.iter().any(|t| reads(t).is_some()))
+        });
+        let Some(name) = derived.or(first) else {
+            return Ok(());
+        };
+        if !self.resolve.is("check-criteria", "computed") {
+            return crate::resolve::rejected_unsupported(
+                "check-criteria",
+                where_,
+                &format!(
+                    "a criterion on checksum field {name}, and XTCE doesn't \
+                     say whether it reads the value received or the one the \
+                     check computes (undefined 31)"
+                ),
+            );
+        }
+        let read = fields.iter().find(|f| {
+            let l = f.get(recs);
+            l.name == name && (l.optional || l.vt().enc.bits() > 64)
+        });
+        if read.is_some() {
+            return unsupported(format!(
+                "{where_}: a criterion on checksum field {name}, which may be \
+                 absent or is wider than 64 bits (see Limitations)"
+            ));
+        }
+        if nested {
+            return unsupported(format!(
+                "{where_}: a RestrictionCriteria on checksum field {name} in a \
+                 container included under a condition, repeated or \
+                 transformed (see Limitations)"
+            ));
+        }
+        for (n, i) in top {
+            if let Item::Require(r) = &mut n.get_mut(&mut self.recs).items[i] {
+                r.late = true;
+            }
+        }
+        Ok(())
     }
 
     /// Lets a check of a packet cover bytes outside the transformed data
@@ -848,4 +979,47 @@ fn check_bits(spec: &Spec) -> Option<i64> {
         Spec::Parity(_) => Some(1),
         Spec::Xor(_) | Spec::Custom(_) => None,
     }
+}
+
+/// Finds the Requires that aren't at the top of a container's entries:
+/// those in a container included under a condition, in transformed data,
+/// or in the copies of a repeated container.
+///
+/// # Arguments
+///
+/// * `items` - A container's entries.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The Requires.
+fn nested_requires(items: &[Item], recs: &Records) -> Vec<Require> {
+    /// Collects the Requires among items.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `out`   - Where they go.
+    /// * `recs`  - The records of the model.
+    fn all(items: &[Item], out: &mut Vec<Require>, recs: &Records) {
+        for it in walk_copies(items, recs) {
+            if let Item::Require(r) = it {
+                out.push(r);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for it in items {
+        match it {
+            Item::Cond(c) => all(&c.items, &mut out, recs),
+            Item::Transform(t) => all(&t.get(recs).items, &mut out, recs),
+            Item::Value(_) => {
+                let mut inner = Vec::new();
+                all(std::slice::from_ref(it), &mut inner, recs);
+                out.extend(inner);
+            }
+            _ => {}
+        }
+    }
+    out
 }

@@ -204,6 +204,7 @@ fn the_generated_test_missions_hold_every_kind_of_item() {
             "absent-compare:false",
             "compare-whole:json-equal",
             "order-kinds:natural",
+            "check-criteria:computed",
         ],
         matching: vec!["aggregate-array:yamcs", "member-reference:yamcs"],
         ..Options::default()

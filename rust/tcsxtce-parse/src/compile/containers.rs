@@ -758,6 +758,7 @@ impl<'a> Compiler<'a> {
                     container: qname(&kkey),
                     text: text.join(" and "),
                     fixes: false,
+                    late: false,
                 }));
             }
         }
@@ -1340,6 +1341,7 @@ impl<'a> Compiler<'a> {
                             container: where_.into(),
                             text: format!("{text} ({xmsg})"),
                             fixes: false,
+                            late: false,
                         })],
                         group,
                     }));
@@ -1413,6 +1415,7 @@ impl<'a> Compiler<'a> {
                 container: where_.into(),
                 text: format!("{pkey} {why}"),
                 fixes: false,
+                late: false,
             }),
         );
         Ok(out)
@@ -2200,6 +2203,7 @@ impl<'a> Compiler<'a> {
                     container: qname(kkey),
                     text,
                     fixes: false,
+                    late: false,
                 }));
             }
         }
@@ -2512,6 +2516,7 @@ impl<'a> Compiler<'a> {
                         container: r.container.clone(),
                         text,
                         fixes: false,
+                        late: false,
                     });
                 }
                 // Placed by the entries: sizes of the copy or of included
@@ -2776,6 +2781,7 @@ impl<'a> Compiler<'a> {
                 container: r.container.clone(),
                 text,
                 fixes: true,
+                late: false,
             },
         }
     }

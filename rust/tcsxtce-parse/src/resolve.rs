@@ -62,7 +62,7 @@ const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
 const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, in the order the manual lists them.
-pub const ISSUES: [Issue; 81] = [
+pub const ISSUES: [Issue; 82] = [
     issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
     issue("byte-order-mark", &["xtce", "big-endian", "reject"], &[]),
     issue(
@@ -294,6 +294,10 @@ pub const ISSUES: [Issue; 81] = [
     // A comparison of two values of different kinds (undefined 79):
     // refused, the only reading so far.
     issue("compare-kinds", &["reject"], &[]),
+    // A criterion on a checksum field (undefined 31): refused, or read on
+    // the value the check computes, once the checks are verified or
+    // written.
+    issue("check-criteria", &["reject", "computed"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.

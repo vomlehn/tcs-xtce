@@ -24,20 +24,20 @@ use super::codec_plan::{
     WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, check_unused, checks_hooks,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hex_items, hook_doc, ident, inputs,
-    inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
-    invertible, items_hooks, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, math_op, math_value, member_sources, monitor_summary,
-    notes, num_lit, num_str, ordering, outward, patched_at, pattern_name,
-    py_opt, raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    region, resolved, rounding, scaled_time, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_doc, stream_fn,
-    string_spec, takes_inputs, terms_hooks, tf, unscaled_time, validity_inputs,
-    validity_of, wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    alarms_summary, algorithms_summary, binary_cap, check_fields, check_unused,
+    checks_hooks, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
+    field_range, fixed_array, flt, header_lines, hex_items, hook_doc, ident,
+    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
+    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
+    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
+    stream_doc, stream_fn, string_spec, takes_inputs, terms_hooks, tf,
+    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
+    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -3871,6 +3871,58 @@ impl<'m> RustEmitter<'m> {
         self.line("}", depth);
     }
 
+    /// Writes the statements checking, once encoding has written the
+    /// checks, the criteria that read their fields: each field read back
+    /// into `k<id>`, then the criteria (`--resolve-open
+    /// check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`      - The packet.
+    /// * `checked` - Its containers' criteria on checksum fields, each
+    ///               with its container.
+    /// * `place`   - Gives the expression for any other Local.
+    fn after_checks(
+        &mut self,
+        ns: &Shared<Node>,
+        checked: &[(Vec<Term>, &str)],
+        place: Place<'_>,
+    ) {
+        let recs = self.cx.recs;
+        let late = late_requires(ns, recs);
+        let terms = checked
+            .iter()
+            .flat_map(|(t, _)| t)
+            .chain(late.iter().flat_map(|r| &r.criteria));
+        for f in check_fields(terms, recs) {
+            let l = self.cx.local(&f);
+            self.line(
+                &format!(
+                    "let k{0} = w.read_back(l{0}, {1}, {2}) as {3};",
+                    l.id,
+                    l.vt().enc.bits(),
+                    tf(crate::emit::common::le(l.vt())),
+                    field_type(l.vt(), self.cx.alloc, false)
+                ),
+                2,
+            );
+        }
+        let cx = self.cx;
+        let read = |lc: &Shared<Local>| {
+            if cx.local(lc).computed() {
+                format!("k{}", cx.local(lc).id)
+            } else {
+                place(lc)
+            }
+        };
+        for (terms, key) in checked {
+            self.mismatch(terms, key, &read, 2);
+        }
+        for r in &late {
+            self.require(r, &read, 2);
+        }
+    }
+
     /// Writes the checks of the checksums when decoding ends.
     ///
     /// # Arguments
@@ -4291,13 +4343,27 @@ impl<'m> RustEmitter<'m> {
             }
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
+        // Criteria on checksum fields once the checks are verified.
+        let mut checked = Vec::new();
         for node in &chain {
             let node = node.get(recs);
-            self.mismatch(&node.criteria, &node.key, &v_place, 2);
+            let (late, now): (Vec<Term>, Vec<Term>) = node
+                .criteria
+                .iter()
+                .cloned()
+                .partition(|t| t.reads_check(recs));
+            self.mismatch(&now, &node.key, &v_place, 2);
             self.read_items(&node.items, 2, &node.key, false);
+            checked.push((late, &node.key));
         }
         self.mismatch(&n.own_criteria, &n.key, &v_place, 2);
         self.finish(ns, 2);
+        for (late, key) in checked {
+            self.mismatch(&late, key, &v_place, 2);
+        }
+        for r in late_requires(ns, recs) {
+            self.require(&r, &v_place, 2);
+        }
         let used = if empty { "0".to_string() } else { self.used(n) };
         self.line(
             &format!("Ok(({}, {used}))", self.construct(n, &raws, &raws_name)),
@@ -4379,18 +4445,30 @@ impl<'m> RustEmitter<'m> {
             self.declare_raw(l, 2);
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        // Criteria on raw values once the values are written.
+        // Criteria on raw values once the values are written, and on
+        // checksum fields once the checks are.
         let mut after = Vec::new();
+        let mut checked: Vec<(Vec<Term>, &str)> = Vec::new();
         for node in &chain {
             let node = node.get(recs);
             let mine: Vec<Term> = node
                 .criteria
                 .iter()
                 .filter(|c| {
-                    c.locals(recs).iter().any(|lc| names.contains_key(lc))
+                    !c.reads_check(recs)
+                        && c.locals(recs)
+                            .iter()
+                            .any(|lc| names.contains_key(lc))
                 })
                 .cloned()
                 .collect();
+            let reads: Vec<Term> = node
+                .criteria
+                .iter()
+                .filter(|c| c.reads_check(recs))
+                .cloned()
+                .collect();
+            checked.push((reads, &node.key));
             let (late, now): (Vec<Term>, Vec<Term>) =
                 mine.into_iter().partition(|c| c.checked_after(recs));
             self.mismatch(&now, &node.key, &place, 2);
@@ -4414,6 +4492,7 @@ impl<'m> RustEmitter<'m> {
         for c in &n.checks {
             self.patch(c.get(recs), 2, false);
         }
+        self.after_checks(ns, &checked, &place);
         if empty {
             self.line("let _ = w;", 2);
         }
@@ -5481,6 +5560,11 @@ impl<'m> RustEmitter<'m> {
             let t: Vec<String> =
                 c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
             self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
+            if c.criteria.iter().any(|t| t.reads_check(recs)) {
+                // Criteria on a checksum field once the checks hold.
+                self.need_hooks(&checks_hooks(&c.checks, recs), depth);
+                self.finish(cs, depth);
+            }
             self.line(&format!("if {} {{", conjunction(&t)), depth);
             self.need_hooks(&items_hooks(&c.items, recs), depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
@@ -5509,6 +5593,9 @@ impl<'m> RustEmitter<'m> {
         }
         self.need_hooks(&checks_hooks(&n.checks, recs), depth);
         self.finish(ns, depth);
+        for r in late_requires(ns, recs) {
+            self.require(&r, &v_place, depth);
+        }
         self.line(
             &format!(
                 "return Ok((Self::{}({}), {}));",
@@ -5593,6 +5680,10 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
+        if r.late {
+            // Checked once the checks are.
+            return;
+        }
         let cx = self.cx;
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         self.require(r, &v_place, at.depth);
@@ -5936,6 +6027,10 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     }
 
     fn write_require(&mut self, at: &At<'_>, r: &'m Require) {
+        if r.late {
+            // Checked once the checks are written.
+            return;
+        }
         let (cx, n, names) = (self.e.cx, self.n, self.names);
         let copied = &self.copied;
         let place =

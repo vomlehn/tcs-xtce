@@ -426,6 +426,37 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual((none.ord_text, none.ord_bits, none.ord_on,
                           none.ord_pair), (None, None, None, None))
 
+    def test_a_criterion_on_a_checksum_field_reads_the_value_computed(self):
+        # check-criteria:computed: ChkFive's ChkSum, the XOR of ChkData, is
+        # 5, checked once the check is verified or written.
+        five = asg.ChkFive(chk_data=5)
+        self.assertEqual(five.to_bytes(), bytes([5, 5]))
+        self.assertEqual(asg.ChkFive.decode(bytes([5, 5])), five)
+        for f, kind in [
+                (lambda: asg.ChkFive(chk_data=4).to_bytes(), "Mismatch"),
+                (lambda: asg.ChkFive.decode(bytes([4, 4])), "Mismatch"),
+                (lambda: asg.ChkFive.decode(bytes([5, 6])), "BadChecksum"),
+                (lambda: asg.ChkBaseKind.decode(bytes([4, 4])), "NoMatch"),
+                (lambda: asg.ChkBaseKind.decode(bytes([5, 6])), "BadChecksum")]:
+            with self.assertRaises(PacketError) as e:
+                f()
+            self.assertEqual(e.exception.kind, kind)
+        # Classified: the check first, then the criteria.
+        self.assertEqual(asg.ChkBaseKind.decode(bytes([5, 5])), five)
+        self.assertEqual(asg.ChkBaseKind.decode(bytes([9, 9])), asg.ChkNine())
+        # ChkTail, which ChkQ includes, requires ChkSum2 to be 5.
+        q = asg.ChkQ(chk_data2=5, chk_b=1, chk_c=2)
+        self.assertEqual(q.to_bytes(), bytes([5, 5, 1, 2]))
+        self.assertEqual(asg.ChkQ.decode(bytes([5, 5, 1, 2])), q)
+        for f, kind in [
+                (lambda: asg.ChkQ(chk_data2=4, chk_b=1, chk_c=2).to_bytes(),
+                 "Mismatch"),
+                (lambda: asg.ChkQ.decode(bytes([4, 4, 1, 2])), "Mismatch"),
+                (lambda: asg.ChkQ.decode(bytes([5, 6, 1, 2])), "BadChecksum")]:
+            with self.assertRaises(PacketError) as e:
+                f()
+            self.assertEqual(e.exception.kind, kind)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,10 @@
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;
+/// The same codecs, generated with `absent-compare:optional` in place of
+/// `absent-compare:false`.
+#[path = "mission/demo_assigned_optional.rs"]
+mod demo_assigned_optional;
 
 use demo_assigned::*;
 use tcsxtce::packet::{Packet, PacketError};
@@ -701,4 +705,85 @@ fn strings_binary_data_and_booleans_are_ordered() {
         (none.ord_text, none.ord_bits, none.ord_on, none.ord_pair),
         (None, None, None, None)
     );
+}
+
+#[test]
+fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
+    // check-criteria:computed: ChkFive's ChkSum, the XOR of ChkData, is
+    // 5, checked once the check is verified or written.
+    let five = ChkFive { chk_data: 5 };
+    assert_eq!(five.to_bytes().unwrap(), [5, 5]);
+    assert_eq!(ChkFive::decode(&[5, 5]).unwrap(), five);
+    let four = ChkFive { chk_data: 4 };
+    assert!(matches!(four.to_bytes(), Err(PacketError::Mismatch { .. })));
+    assert!(matches!(
+        ChkFive::decode(&[4, 4]),
+        Err(PacketError::Mismatch { .. })
+    ));
+    assert!(matches!(
+        ChkFive::decode(&[5, 6]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // Classified: the check first, then the criteria.
+    assert_eq!(
+        ChkBaseKind::decode(&[5, 5]).unwrap(),
+        ChkBaseKind::ChkFive(five)
+    );
+    assert_eq!(
+        ChkBaseKind::decode(&[9, 9]).unwrap(),
+        ChkBaseKind::ChkNine(ChkNine {})
+    );
+    assert!(matches!(
+        ChkBaseKind::decode(&[4, 4]),
+        Err(PacketError::NoMatch { .. })
+    ));
+    assert!(matches!(
+        ChkBaseKind::decode(&[5, 6]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+    // ChkTail, which ChkQ includes, requires ChkSum2 to be 5.
+    let q = ChkQ {
+        chk_data2: 5,
+        chk_b: 1,
+        chk_c: 2,
+    };
+    assert_eq!(q.to_bytes().unwrap(), [5, 5, 1, 2]);
+    assert_eq!(ChkQ::decode(&[5, 5, 1, 2]).unwrap(), q);
+    let wrong = ChkQ {
+        chk_data2: 4,
+        ..q.clone()
+    };
+    assert!(matches!(
+        wrong.to_bytes(),
+        Err(PacketError::Mismatch { .. })
+    ));
+    assert!(matches!(
+        ChkQ::decode(&[4, 4, 1, 2]),
+        Err(PacketError::Mismatch { .. })
+    ));
+    assert!(matches!(
+        ChkQ::decode(&[5, 6, 1, 2]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn an_absent_value_is_below_any_other() {
+    // absent-compare:optional: AbsOpt absent is below AbsRef, and differs
+    // from it.
+    use demo_assigned_optional::Absent;
+    let none = Absent {
+        abs_flag: 0,
+        abs_opt: None,
+        abs_ref: 5,
+        abs_low: Some(7),
+        abs_diff: Some(8),
+    };
+    assert_eq!(none.to_bytes().unwrap(), [0, 5, 7, 8]);
+    assert_eq!(Absent::decode(&[0, 5, 7, 8]).unwrap(), none);
+    // Present, AbsOpt compares as any value does: 5 is neither.
+    let same = Absent::decode(&[1, 5, 5]).unwrap();
+    assert_eq!((same.abs_low, same.abs_diff), (None, None));
+    let both = Absent::decode(&[1, 3, 5, 7, 8]).unwrap();
+    assert_eq!((both.abs_low, both.abs_diff), (Some(7), Some(8)));
 }

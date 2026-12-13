@@ -2470,6 +2470,18 @@ Sizes from checksum fields
    It is refused as unsupported, naming the field and the cycle; size the
    data from another value.
 
+Criteria on checksum fields
+   Under ``--resolve-open check-criteria:computed``, a criterion on a
+   checksum field is refused as unsupported where it decides which
+   entries the packet holds: an ``IncludeCondition``, or a derived
+   container's ``RestrictionCriteria`` with entries after it. Where the
+   check covers those entries, they and the check would each need the
+   other first, a cycle; where it doesn't, tcs-xtce still computes and
+   verifies a check only once the whole packet is read or written. Also
+   refused: a criterion on a checksum field that may be absent or is
+   wider than 64 bits, and one in a container included under a
+   condition, repeated or transformed. XTCE sets no such limit.
+
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw``, a checksum field whose bits
    are sent least significant bit first, or that is little-endian in part
@@ -3074,8 +3086,9 @@ Error detection
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw``, any value on an
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
-   the check (`undefined 75`_); nothing may compare it or take a size from
-   it. A value wider than its field (a 16-bit CRC in an 8-bit
+   the check (`undefined 75`_); nothing may take a size from it, and
+   only ``--resolve-open check-criteria:computed`` lets a criterion read it
+   (`undefined 31`_). A value wider than its field (a 16-bit CRC in an 8-bit
    field, say) is unsupported, since XTCE doesn't say how it would fit;
    a wider field holds the value with zeros above it. A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
@@ -4403,9 +4416,7 @@ Low priority
      container's bytes; and a check inside a transformed container whose
      size varies that covers bytes after the container (`undefined
      32`_).
-   * A check value wider than its field (`undefined 26`_), and criteria,
-     ``IncludeCondition`` and assignments on a checksum field
-     (`undefined 31`_).
+   * A check value wider than its field (`undefined 26`_).
    * A ``CommandContainer`` that extends a container other than its
      ``BaseMetaCommand``'s, and ``NextContainer`` on one.
    * Transform algorithms in a base container of a command, and
@@ -5101,8 +5112,22 @@ Containers and streams
 31. .. _reading-undefined-31:
 
     **Checksums repeated, compared or assigned** (`undefined 31`_).
-    tcs-xtce refuses a ``RepeatEntry`` on a checksum field, a checksum in a
-    repeated container, and criteria and assignments on a checksum field.
+    tcs-xtce refuses a ``RepeatEntry`` on a checksum field and a checksum
+    in a repeated container. It refuses a criterion on a checksum field by
+    default (``--resolve-open check-criteria:reject``), naming the issue.
+    ``check-criteria:computed`` reads it on the value the check computes:
+    decoding checks it once the check is verified, so a packet whose
+    check fails gives ``BadChecksum``, not ``Mismatch`` or ``NoMatch``;
+    encoding computes the check, writes it, and then checks the criterion,
+    failing with ``Mismatch`` if it doesn't hold. That covers a derived
+    container's ``RestrictionCriteria`` when no entry follows it, as the
+    demo's ``ChkFive`` is a ``ChkBase`` whose checksum is 5, and the
+    ``RestrictionCriteria`` of an included container, as ``ChkQ``'s
+    ``ChkTail`` requires its ``ChkSum2`` to be 5. A criterion that
+    decides which entries the packet holds, an ``IncludeCondition`` or a
+    derived container's ``RestrictionCriteria`` with entries after it, is
+    refused under both readings (see Limitations). An argument assignment
+    can't name a checksum field, which is always a parameter.
 32. .. _reading-undefined-32:
 
     **A check in a transformed container that covers bytes after it**
@@ -7372,6 +7397,15 @@ The issues, each with its resolutions, the default first:
        from is refused as unsupported, as XTCE's documents disagree on
        what it includes (`contradictory 22`_). It is the only resolution
        for now.
+   * - ``check-criteria``
+     - ``reject``
+     - A criterion on a checksum field is refused as unsupported, as XTCE
+       doesn't say whether it reads the value received or the one the check
+       computes (`undefined 31`_).
+   * -
+     - ``computed``
+     - It reads the value the check computes, once the check is verified on
+       decoding and written on encoding.
    * - ``check-field``
      - ``reject``
      - A checksum field that isn't an uncalibrated unsigned binary integer,

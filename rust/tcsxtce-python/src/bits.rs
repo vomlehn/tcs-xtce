@@ -1526,6 +1526,34 @@ impl Writer {
             .or_raise(field)
     }
 
+    /// Reads back a field of at most 64 bits already written, such as a
+    /// checksum field `patch_checksum` has filled in, for criteria that
+    /// read it (`--resolve-open check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `at`   - The field's position in bits.
+    /// * `bits` - Its size in bits, 1 to 64.
+    /// * `le`   - Whether it is little endian, in whole bytes.
+    ///
+    /// # Returns
+    ///
+    /// Its value; bits past what is written read as zero.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn read_back(
+        &mut self,
+        py: Python<'_>,
+        at: usize,
+        bits: u32,
+        le: bool,
+    ) -> PyResult<u64> {
+        self.with(py, |w| w.read_back(at, bits, le))
+    }
+
     /// Copies the bytes written from a bit, on a byte boundary, to the
     /// position.
     ///

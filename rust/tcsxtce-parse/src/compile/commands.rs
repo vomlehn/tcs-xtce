@@ -524,6 +524,7 @@ fn assignment_require(
         container: qname(key),
         text,
         fixes: true,
+        late: false,
     })])
 }
 
@@ -2109,6 +2110,7 @@ pub fn asserted(
                 container: container.clone(),
                 text,
                 fixes,
+                late: false,
             })
         })
         .collect()

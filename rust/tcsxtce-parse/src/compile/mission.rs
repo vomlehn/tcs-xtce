@@ -1075,10 +1075,13 @@ impl<'a> Compiler<'a> {
             if let Term::Criterion(c) = c {
                 let c = c.get(&self.recs);
                 // A raw value fixes nothing the packet holds.
+                // Nor does one on a checksum field, which encoding
+                // computes.
                 let fixes = c.op == "=="
                     && c.path.is_empty()
                     && c.other.is_none()
-                    && !c.raw;
+                    && !c.raw
+                    && !c.local.get(&self.recs).computed();
                 if fixes && !has(&fixed, &c.local) {
                     fixed.0.push((c.local, c.value.clone().unwrap()));
                 }
@@ -1121,8 +1124,10 @@ impl<'a> Compiler<'a> {
                     for c in &r.criteria {
                         if let Term::Criterion(c) = c {
                             let c = c.get(&self.recs);
+                            let l = c.local.get(&self.recs);
                             if !has(&fixed, &c.local)
-                                && (conds || !c.local.get(&self.recs).optional)
+                                && (conds || !l.optional)
+                                && !l.computed()
                             {
                                 fixed
                                     .0

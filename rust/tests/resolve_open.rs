@@ -2677,9 +2677,8 @@ fn absent_compare_optional() {
             ]
         );
     }
+    // The generated Rust is run in tests/assigned.rs.
     let m = generated(&doc, flags);
-    let code = rust::emit(&m, "test.xtce", false);
-    assert!(code.contains(".is_some() < "), "{code}");
     if have_cc() {
         let code = c::emit(&m, "test.xtce", None).unwrap();
         assert_compiles(&code, &["c", "c++"]);

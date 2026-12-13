@@ -73,7 +73,11 @@
      element by element. Ordered includes OrdText when OrdName is before
      "M", OrdBits when OrdBlob is after 0102, OrdOn when OrdFlag is after
      false, and OrdPair when OrdName is before OrdOther, in the order the
-     resolution order-kinds:natural gives them.
+     resolution order-kinds:natural gives them. ChkFive, derived from
+     ChkBase, is a packet whose ChkSum, the XOR of ChkData, is 5, and
+     ChkNine one whose ChkData is 9; ChkQ includes ChkTail, which requires
+     ChkQ's ChkSum2 to be 5: the resolution check-criteria:computed reads
+     them on the value the check computes, once it is verified or written.
      -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asg">
   <TelemetryMetaData>
@@ -152,6 +156,12 @@
       <Parameter name="OrdBits" parameterTypeRef="U8"/>
       <Parameter name="OrdOn" parameterTypeRef="U8"/>
       <Parameter name="OrdPair" parameterTypeRef="U8"/>
+      <Parameter name="ChkData" parameterTypeRef="U8"/>
+      <Parameter name="ChkSum" parameterTypeRef="U8"/>
+      <Parameter name="ChkData2" parameterTypeRef="U8"/>
+      <Parameter name="ChkSum2" parameterTypeRef="U8"/>
+      <Parameter name="ChkB" parameterTypeRef="U8"/>
+      <Parameter name="ChkC" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -258,6 +268,60 @@
               </BooleanExpression>
             </IncludeCondition>
           </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ChkBase" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <XOR parameterRef="ChkSum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="ChkData"/>
+          <ParameterRefEntry parameterRef="ChkSum"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ChkFive">
+        <EntryList/>
+        <BaseContainer containerRef="ChkBase">
+          <RestrictionCriteria>
+            <Comparison parameterRef="ChkSum" value="5"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="ChkNine">
+        <EntryList/>
+        <BaseContainer containerRef="ChkBase">
+          <RestrictionCriteria>
+            <Comparison parameterRef="ChkData" value="9"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="ChkTailBase" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ChkB"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ChkTail" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ChkC"/>
+        </EntryList>
+        <BaseContainer containerRef="ChkTailBase">
+          <RestrictionCriteria>
+            <Comparison parameterRef="ChkSum2" value="5"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="ChkQ">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <XOR parameterRef="ChkSum2"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="ChkData2"/>
+          <ParameterRefEntry parameterRef="ChkSum2"/>
+          <ContainerRefEntry containerRef="ChkTail"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

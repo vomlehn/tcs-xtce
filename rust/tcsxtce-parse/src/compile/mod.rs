@@ -792,6 +792,10 @@ pub struct Compiler<'a> {
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
+    /// The check that claims each checksum field, by the field's local's
+    /// place: the address of its ErrorDetectCorrect element, which each
+    /// packet derived from its container makes again.
+    pub claims: HashMap<usize, usize>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
@@ -937,6 +941,7 @@ impl<'a> Compiler<'a> {
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
             chosen: HashSet::new(),
+            claims: HashMap::new(),
             derived: None,
             node_included: HashMap::new(),
             node_assign: HashMap::new(),

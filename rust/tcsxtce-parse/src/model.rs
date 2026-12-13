@@ -2892,8 +2892,12 @@ pub struct Require {
     pub text: String,
     /// Whether the values they assign are fixed.
     pub fixes: bool,
+    /// Whether they are checked once the packet's checks are: after they
+    /// are verified on decoding, and computed on encoding, as the criteria
+    /// read a checksum field (`--resolve-open check-criteria:computed`).
+    pub late: bool,
 }
-value_record!(Require, "Require", [criteria, container, text, fixes]);
+value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
 /// Padding up to a size after a Mark, where a container with a size
 /// ends.
@@ -3558,6 +3562,39 @@ impl Term {
     /// The first such comparison as written, or `None` if there is none.
     pub fn raw_read(&self, recs: &Records) -> Option<String> {
         self.raw_term(recs).map(str::to_string)
+    }
+
+    /// Says whether the term reads a checksum field, and so is checked
+    /// once the packet's checks are: after they are verified on decoding,
+    /// and written on encoding (`--resolve-open check-criteria:computed`).
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// True if it reads one.
+    pub fn reads_check(&self, recs: &Records) -> bool {
+        // Without allocating: decoding and encoding ask.
+        let computed = |l: &Shared<Local>| l.get(recs).computed();
+        match self {
+            Term::Criterion(t) => {
+                let c = t.get(recs);
+                computed(&c.local) || c.other.as_ref().is_some_and(computed)
+            }
+            Term::Custom(t) => t
+                .get(recs)
+                .inputs
+                .iter()
+                .any(|i| matches!(i, Input::Value(l, ..) if computed(l))),
+            Term::AllOf(t) => {
+                t.get(recs).terms.iter().any(|x| x.reads_check(recs))
+            }
+            Term::AnyOf(t) => {
+                t.get(recs).terms.iter().any(|x| x.reads_check(recs))
+            }
+        }
     }
 
     /// Says whether encoding checks the term, a packet's criterion, only

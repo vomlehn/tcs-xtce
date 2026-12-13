@@ -825,6 +825,57 @@ static void natural_order(void) {
 	      && !back.has_ord_pair);
 }
 
+/** Checks criteria on checksum fields, which check-criteria:computed reads
+ * on the value the check computes, once it is verified or written. */
+static void computed_check(void) {
+	static uint8_t buf[asg_ChkQ_MAX_BYTES];
+	const uint8_t five[] = {5, 5}, four[] = {4, 4}, bad[] = {5, 6};
+	const uint8_t nine[] = {9, 9};
+	const uint8_t q_ok[] = {5, 5, 1, 2}, q_four[] = {4, 4, 1, 2};
+	const uint8_t q_bad[] = {5, 6, 1, 2};
+	asg_ChkFive f = {.chk_data = 5}, fb;
+	asg_ChkBaseKind k;
+	asg_ChkQ q = {.chk_data2 = 5, .chk_b = 1, .chk_c = 2}, qb;
+	size_t len = 0;
+	xtce_pk_error err;
+	/* ChkFive's ChkSum, the XOR of ChkData, is 5. */
+	CHECK(asg_ChkFive_encode(&f, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof five && memcmp(buf, five, len) == 0);
+	CHECK(asg_ChkFive_decode(&fb, five, sizeof five, &err) == XTCE_PK_OK);
+	CHECK(fb.chk_data == 5);
+	f.chk_data = 4;
+	CHECK(asg_ChkFive_encode(&f, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_MISMATCH);
+	CHECK(asg_ChkFive_decode(&fb, four, sizeof four, &err)
+	      == XTCE_PK_MISMATCH);
+	CHECK(asg_ChkFive_decode(&fb, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	/* Classified: the check first, then the criteria. */
+	CHECK(asg_ChkBaseKind_decode(&k, five, sizeof five, &err)
+	      == XTCE_PK_OK);
+	CHECK(k.tag == asg_ChkBaseKind_ChkFive_tag);
+	CHECK(asg_ChkBaseKind_decode(&k, nine, sizeof nine, &err)
+	      == XTCE_PK_OK);
+	CHECK(k.tag == asg_ChkBaseKind_ChkNine_tag);
+	CHECK(asg_ChkBaseKind_decode(&k, four, sizeof four, &err)
+	      == XTCE_PK_NO_MATCH);
+	CHECK(asg_ChkBaseKind_decode(&k, bad, sizeof bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	/* ChkTail, which ChkQ includes, requires ChkSum2 to be 5. */
+	CHECK(asg_ChkQ_encode(&q, buf, sizeof buf, &len, &err) == XTCE_PK_OK);
+	CHECK(len == sizeof q_ok && memcmp(buf, q_ok, len) == 0);
+	CHECK(asg_ChkQ_decode(&qb, q_ok, sizeof q_ok, &err) == XTCE_PK_OK);
+	CHECK(qb.chk_b == 1 && qb.chk_c == 2);
+	q.chk_data2 = 4;
+	CHECK(asg_ChkQ_encode(&q, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_MISMATCH);
+	CHECK(asg_ChkQ_decode(&qb, q_four, sizeof q_four, &err)
+	      == XTCE_PK_MISMATCH);
+	CHECK(asg_ChkQ_decode(&qb, q_bad, sizeof q_bad, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+}
+
 /** Runs the tests.
  *
  * @return  0 if every check held, else 1. */
@@ -855,6 +906,7 @@ int main(void) {
 	absent_compare();
 	whole_compare();
 	natural_order();
+	computed_check();
 	if (failures != 0)
 		return 1;
 	printf("assigned_test: all checks hold\n");

@@ -2825,6 +2825,17 @@ field: encoding needs the size to lay out the data the check covers,
 and the data to compute the check the size would come from, a cycle.
 It is refused as unsupported, naming the field and the cycle; size the
 data from another value.</dd>
+<dt>Criteria on checksum fields</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:computed</span></tt>, a criterion on a
+checksum field is refused as unsupported where it decides which
+entries the packet holds: an <tt class="docutils literal">IncludeCondition</tt>, or a derived
+container's <tt class="docutils literal">RestrictionCriteria</tt> with entries after it. Where the
+check covers those entries, they and the check would each need the
+other first, a cycle; where it doesn't, tcs-xtce still computes and
+verifies a check only once the whole packet is read or written. Also
+refused: a criterion on a checksum field that may be absent or is
+wider than 64 bits, and one in a container included under a
+condition, repeated or transformed. XTCE sets no such limit.</dd>
 <dt>Checks in raw bits least significant bit first</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, a checksum field whose bits
 are sent least significant bit first, or that is little-endian in part
@@ -3396,8 +3407,9 @@ computes it and fails with
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw</span></tt>, any value on an
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
-the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may compare it or take a size from
-it. A value wider than its field (a 16-bit CRC in an 8-bit
+the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may take a size from it, and
+only <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:computed</span></tt> lets a criterion read it
+(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider than its field (a 16-bit CRC in an 8-bit
 field, say) is unsupported, since XTCE doesn't say how it would fit;
 a wider field holds the value with zeros above it. A check digit
 (<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
@@ -4700,9 +4712,7 @@ transformed container on a field inside it that covers the
 container's bytes; and a check inside a transformed container whose
 size varies that covers bytes after the container (<a class="reference external" href="xtce-issues.html#undefined-32">undefined
 32</a>).</li>
-<li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>), and criteria,
-<tt class="docutils literal">IncludeCondition</tt> and assignments on a checksum field
-(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</li>
+<li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</li>
 <li>A <tt class="docutils literal">CommandContainer</tt> that extends a container other than its
 <tt class="docutils literal">BaseMetaCommand</tt>'s, and <tt class="docutils literal">NextContainer</tt> on one.</li>
 <li>Transform algorithms in a base container of a command, and
@@ -5357,8 +5367,22 @@ takes each byte as sent or with its bits reversed. None of these has
 a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading.</p>
 </li>
 <li><p id="reading-undefined-31"><strong>Checksums repeated, compared or assigned</strong> (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).
-tcs-xtce refuses a <tt class="docutils literal">RepeatEntry</tt> on a checksum field, a checksum in a
-repeated container, and criteria and assignments on a checksum field.</p>
+tcs-xtce refuses a <tt class="docutils literal">RepeatEntry</tt> on a checksum field and a checksum
+in a repeated container. It refuses a criterion on a checksum field by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:reject</span></tt>), naming the issue.
+<tt class="docutils literal"><span class="pre">check-criteria:computed</span></tt> reads it on the value the check computes:
+decoding checks it once the check is verified, so a packet whose
+check fails gives <tt class="docutils literal">BadChecksum</tt>, not <tt class="docutils literal">Mismatch</tt> or <tt class="docutils literal">NoMatch</tt>;
+encoding computes the check, writes it, and then checks the criterion,
+failing with <tt class="docutils literal">Mismatch</tt> if it doesn't hold. That covers a derived
+container's <tt class="docutils literal">RestrictionCriteria</tt> when no entry follows it, as the
+demo's <tt class="docutils literal">ChkFive</tt> is a <tt class="docutils literal">ChkBase</tt> whose checksum is 5, and the
+<tt class="docutils literal">RestrictionCriteria</tt> of an included container, as <tt class="docutils literal">ChkQ</tt>'s
+<tt class="docutils literal">ChkTail</tt> requires its <tt class="docutils literal">ChkSum2</tt> to be 5. A criterion that
+decides which entries the packet holds, an <tt class="docutils literal">IncludeCondition</tt> or a
+derived container's <tt class="docutils literal">RestrictionCriteria</tt> with entries after it, is
+refused under both readings (see Limitations). An argument assignment
+can't name a checksum field, which is always a parameter.</p>
 </li>
 <li><p id="reading-undefined-32"><strong>A check in a transformed container that covers bytes after it</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-32">undefined 32</a>). tcs-xtce refuses it.</p>
@@ -7524,6 +7548,17 @@ absent.</td>
 from is refused as unsupported, as XTCE's documents disagree on
 what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). It is the only resolution
 for now.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-criteria</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A criterion on a checksum field is refused as unsupported, as XTCE
+doesn't say whether it reads the value received or the one the check
+computes (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">computed</tt></td>
+<td>It reads the value the check computes, once the check is verified on
+decoding and written on encoding.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-field</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

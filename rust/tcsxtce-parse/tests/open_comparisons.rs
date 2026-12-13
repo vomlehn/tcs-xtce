@@ -6,13 +6,14 @@
 //! (`forward-condition`), comparisons with a value that may be absent
 //! (`absent-compare`), of a whole array or aggregate (`compare-whole`),
 //! ordering booleans, strings and binary data (`order-kinds`), and of
-//! values of different kinds (`compare-kinds`): each default refusal, and
-//! each other reading's effect on the run-time codec.
+//! values of different kinds (`compare-kinds`), and criteria on checksum
+//! fields (`check-criteria`): each default refusal, and each other
+//! reading's effect on the run-time codec.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId, Resolutions};
 use tcsxtce_parse::model::Error;
 use xtce::{
     assert_invalid, assert_rejected, mission, resolved, try_compile_with,
@@ -59,9 +60,36 @@ fn decoded(
     data: &[u8],
     names: &[&str],
 ) -> Result<Vec<String>, &'static str> {
-    let p = m.container(m.top(), "/Sat/P").unwrap();
+    decoded_as(m, "/Sat/P", data, names).map(|(_, v)| v)
+}
+
+/// Decodes a packet of a container with the run-time codec and gives
+/// the container it is and some of its parameters' values.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `container` - The container's path; an abstract one is classified.
+/// * `data`      - The packet.
+/// * `names`     - The parameters' names, in /Sat.
+///
+/// # Returns
+///
+/// The container the packet is, and each value as Debug text, or
+/// `absent`.
+///
+/// # Errors
+///
+/// The kind of error decoding gives.
+fn decoded_as(
+    m: &Mission,
+    container: &str,
+    data: &[u8],
+    names: &[&str],
+) -> Result<(NodeId, Vec<String>), &'static str> {
+    let p = m.container(m.top(), container).unwrap();
     let mut scratch = m.scratch();
-    m.unpack(p, data, &mut scratch).map_err(|e| match e {
+    let got = m.unpack(p, data, &mut scratch).map_err(|e| match e {
         tcsxtce_parse::dynxtce::RunError::Packet(p) => p.error.kind(),
         e => panic!("{e}"),
     })?;
@@ -75,7 +103,8 @@ fn decoded(
                 .get(x)
                 .map_or_else(|| "absent".to_string(), |d| format!("{d:?}"))
         })
-        .collect())
+        .collect::<Vec<String>>())
+    .map(|v| (got, v))
 }
 
 /// Encodes container P with the run-time codec, some parameters set.
@@ -87,9 +116,37 @@ fn decoded(
 ///
 /// # Returns
 ///
-/// The packet's bytes, or why encoding failed, as text.
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// Why encoding failed, as text, with the error's kind.
 fn encoded(m: &Mission, vals: &[(&str, Datum<'_>)]) -> Result<Vec<u8>, String> {
-    let p = m.container(m.top(), "/Sat/P").unwrap();
+    encoded_as(m, "/Sat/P", vals)
+}
+
+/// Encodes a packet of a container with the run-time codec, some
+/// parameters set.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `container` - The container's path.
+/// * `vals`      - Each parameter's name, in /Sat, and value.
+///
+/// # Returns
+///
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// Why encoding failed, as text, with the error's kind.
+fn encoded_as(
+    m: &Mission,
+    container: &str,
+    vals: &[(&str, Datum<'_>)],
+) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), container).unwrap();
     let mut store = m.store();
     for (n, v) in vals {
         let x = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
@@ -98,7 +155,12 @@ fn encoded(m: &Mission, vals: &[(&str, Datum<'_>)]) -> Result<Vec<u8>, String> {
     let mut out = Buffer::with_capacity(64);
     m.pack(p, &store, &mut out)
         .map(|b| b.to_vec())
-        .map_err(|e| format!("pack: {e}"))
+        .map_err(|e| match e {
+            tcsxtce_parse::dynxtce::RunError::Packet(ref p) => {
+                format!("pack: {}: {e}", p.error.kind())
+            }
+            e => format!("pack: {e}"),
+        })
 }
 
 /// The types the documents here share: unsigned integers of 8 and 16
@@ -694,4 +756,151 @@ fn values_of_different_kinds_are_not_compared() {
     assert!(got.contains("(undefined 79)"), "{got}");
     assert!(got.contains("compare-kinds:reject rejects it"), "{got}");
     assert!(got.contains("change the document"), "{got}");
+}
+
+/// A document whose abstract container P holds A, then K, the XOR of A;
+/// D, derived from P, is a packet whose K is 5, and E, also derived from
+/// P, one whose A is 9. Inc, included by Q after Q's own A and K, holds
+/// B, then C, and requires Q's K to be 5.
+///
+/// # Arguments
+///
+/// * `d_entries` - D's entries.
+///
+/// # Returns
+///
+/// The document.
+fn identified(d_entries: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{TYPES}</ParameterTypeSet><ParameterSet>
+             <Parameter name="A" parameterTypeRef="U8"/>
+             <Parameter name="K" parameterTypeRef="U8"/>
+             <Parameter name="B" parameterTypeRef="U8"/>
+             <Parameter name="C" parameterTypeRef="U8"/></ParameterSet>
+             <ContainerSet><SequenceContainer name="P" abstract="true">
+             <BinaryEncoding><ErrorDetectCorrect><XOR parameterRef="K"/>
+             </ErrorDetectCorrect></BinaryEncoding><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="K"/></EntryList>
+             </SequenceContainer>
+             <SequenceContainer name="D"><EntryList>{d_entries}</EntryList>
+             <BaseContainer containerRef="P"><RestrictionCriteria>
+             <Comparison parameterRef="K" value="5"/></RestrictionCriteria>
+             </BaseContainer></SequenceContainer>
+             <SequenceContainer name="E"><EntryList/>
+             <BaseContainer containerRef="P"><RestrictionCriteria>
+             <Comparison parameterRef="A" value="9"/></RestrictionCriteria>
+             </BaseContainer></SequenceContainer>
+             <SequenceContainer name="Ib" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="B"/></EntryList>
+             </SequenceContainer>
+             <SequenceContainer name="Inc" abstract="true"><EntryList>
+             <ParameterRefEntry parameterRef="C"/></EntryList>
+             <BaseContainer containerRef="Ib"><RestrictionCriteria>
+             <Comparison parameterRef="K" value="5"/></RestrictionCriteria>
+             </BaseContainer></SequenceContainer>
+             <SequenceContainer name="Q"><BinaryEncoding>
+             <ErrorDetectCorrect><XOR parameterRef="K"/>
+             </ErrorDetectCorrect></BinaryEncoding><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="K"/>
+             <ContainerRefEntry containerRef="Inc"/></EntryList>
+             </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_criterion_on_a_checksum_field_is_rejected_by_default() {
+    let got = resolved(&identified(""), "").unwrap_err();
+    assert!(got.contains("(undefined 31)"), "{got}");
+    assert!(got.contains("check-criteria:reject rejects it"), "{got}");
+    assert!(got.contains("its other resolution, computed"), "{got}");
+}
+
+#[test]
+fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
+    let m = runtime(&identified(""), "check-criteria:computed");
+    let d = m.container(m.top(), "/Sat/D").unwrap();
+    let e = m.container(m.top(), "/Sat/E").unwrap();
+    // A is 5, so K, its XOR, is 5: a D.
+    assert_eq!(
+        decoded_as(&m, "/Sat/P", &[5, 5], &["A"]),
+        Ok((d, vec!["Int(5)".into()]))
+    );
+    assert_eq!(
+        decoded_as(&m, "/Sat/P", &[9, 9], &["A"]).map(|g| g.0),
+        Ok(e)
+    );
+    // K is 4, and matches no packet; K isn't A's XOR, which the check
+    // finds first.
+    assert_eq!(decoded_as(&m, "/Sat/P", &[4, 4], &[]), Err("NoMatch"));
+    assert_eq!(decoded_as(&m, "/Sat/P", &[5, 6], &[]), Err("BadChecksum"));
+    assert_eq!(decoded_as(&m, "/Sat/D", &[4, 4], &[]), Err("Mismatch"));
+    assert_eq!(decoded_as(&m, "/Sat/D", &[5, 6], &[]), Err("BadChecksum"));
+    // Encoding computes K, then checks it.
+    assert_eq!(
+        encoded_as(&m, "/Sat/D", &[("A", Datum::Int(5))]),
+        Ok(vec![5, 5])
+    );
+    let got = encoded_as(&m, "/Sat/D", &[("A", Datum::Int(4))]).unwrap_err();
+    assert!(got.contains("Mismatch"), "{got}");
+    // An included container's RestrictionCriteria likewise.
+    let q = |a: i128| {
+        encoded_as(
+            &m,
+            "/Sat/Q",
+            &[
+                ("A", Datum::Int(a)),
+                ("B", Datum::Int(1)),
+                ("C", Datum::Int(2)),
+            ],
+        )
+    };
+    assert_eq!(q(5), Ok(vec![5, 5, 1, 2]));
+    assert!(q(4).unwrap_err().contains("Mismatch"));
+    let names = ["B", "C"];
+    assert_eq!(
+        decoded_as(&m, "/Sat/Q", &[5, 5, 1, 2], &names).map(|g| g.1),
+        Ok(vec!["Int(1)".into(), "Int(2)".into()])
+    );
+    assert_eq!(
+        decoded_as(&m, "/Sat/Q", &[4, 4, 1, 2], &[]),
+        Err("Mismatch")
+    );
+    assert_eq!(
+        decoded_as(&m, "/Sat/Q", &[5, 6, 1, 2], &[]),
+        Err("BadChecksum")
+    );
+}
+
+#[test]
+fn a_criterion_on_a_checksum_field_may_not_decide_the_layout() {
+    // D's criterion on K decides whether D's B follows: a cycle, under
+    // both readings.
+    let text = identified(r#"<ParameterRefEntry parameterRef="B"/>"#);
+    for flag in ["", "check-criteria:computed"] {
+        let got = resolved(&text, flag).unwrap_err();
+        assert!(got.contains("decides which entries"), "{flag}: {got}");
+    }
+    // As does an IncludeCondition on it.
+    let text = packet(
+        "",
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+           <Parameter name="K" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<BinaryEncoding><ErrorDetectCorrect><XOR parameterRef="K"/>
+           </ErrorDetectCorrect></BinaryEncoding>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+           <ParameterRefEntry parameterRef="K"/>
+           <ParameterRefEntry parameterRef="B"><IncludeCondition>
+             <Comparison parameterRef="K" value="5"/></IncludeCondition>
+           </ParameterRefEntry>"#,
+    );
+    for flag in ["", "check-criteria:computed"] {
+        let got = resolved(&text, flag).unwrap_err();
+        assert!(got.contains("an IncludeCondition on checksum"), "{got}");
+    }
 }
