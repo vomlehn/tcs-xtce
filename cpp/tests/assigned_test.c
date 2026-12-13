@@ -1095,6 +1095,38 @@ static void included_base_transform(void) {
 	CHECK(back.hold_n == 9 && back.flip_a == 1 && back.flip_b == 7);
 }
 
+/** Checks repeated-check:each-copy with a size from FlLen, read before
+ * the copies: each copy's sum8 covers its FlA before Flip XORs its two
+ * bytes with 0x5A, a bad one fails decoding, and an FlLen other than the
+ * bytes Flip makes fails encoding. */
+static void sized_copy_checked(void) {
+	static const uint8_t want[] = {2, 2, 0x5B, 0x5B, 0x48, 0x48};
+	uint8_t buf[asg_FlipSummed_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_error err;
+	asg_FlipSummed p;
+	asg_hook_unflip = unflip;
+	asg_hook_flip = flip;
+	memset(&p, 0, sizeof p);
+	p.fl_len = 2;
+	p.flip_rec.len = 2;
+	p.flip_rec.data[0].fl_a = 1;
+	p.flip_rec.data[1].fl_a = 0x12;
+	CHECK(asg_FlipSummed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
+	asg_FlipSummed back;
+	CHECK(asg_FlipSummed_decode(&back, buf, len, &err) == XTCE_PK_OK);
+	CHECK(back.flip_rec.len == 2 && back.flip_rec.data[0].fl_s == 1
+	      && back.flip_rec.data[1].fl_s == 0x12);
+	buf[5] = 0x49;
+	CHECK(asg_FlipSummed_decode(&back, buf, len, &err)
+	      == XTCE_PK_BAD_CHECKSUM);
+	p.fl_len = 3;
+	CHECK(asg_FlipSummed_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_BAD_SIZE);
+}
+
 /** Checks that GatedSum's sum8 of GaC goes in GaS, in GateBox when GaC
  * is 1, which Flip XORs with 0x5A: GaS 1 is 0x5B on the wire, GaF 7 is
  * 0x5D; without GaS, GaG 3 is 0x59. */
@@ -1498,6 +1530,7 @@ int main(void) {
 	checksum_operand();
 	included_base_check();
 	included_base_transform();
+	sized_copy_checked();
 	gated_check();
 	gated_late_check();
 	segmented_check();

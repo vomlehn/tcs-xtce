@@ -899,10 +899,10 @@ def main() -> None:
                  567, 567, 568, 569, 570, 570, 573, 574, 575, 580, 581, 581,
                  582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593,
                  594, 594, 595, 595, 596, 596, 597, 597, 598, 598, 600, 600,
-                 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 655, 655,
-                 661, 661, 663, 662, 662, 664, 664, 665, 665, 666, 666, 667,
-                 667, 668, 668, 669, 669, 670, 670, 671, 671, 690, 690,
-                 rng.randrange(1 << 11)])
+                 610, 610, 620, 620, 630, 630, 640, 640, 650, 650, 651, 651,
+                 655, 655, 661, 661, 663, 662, 662, 664, 664, 665, 665, 666,
+                 666, 667, 667, 668, 668, 669, 669, 670, 670, 671, 671, 690,
+                 690, rng.randrange(1 << 11)])
             data = header(rng, 0, apid)
             if apid == 100 and rng.random() < 0.5:
                 data += bytes([2, rng.randrange(128)])  # science mode, cool
@@ -1012,6 +1012,20 @@ def main() -> None:
                     body = rng.randbytes(2)
                     data += (bytes(x for x in body for _ in range(2))
                              if rng.random() < 0.9 else rng.randbytes(4))
+                data += rng.randbytes(rng.choice([1, 1, 0, 2]))
+            elif apid == 651 and rng.random() < 0.9:
+                # ZipBitRepeat: ZipCount mostly up to 3, ZipBits mostly the
+                # bits of every copy on the wire, then that many copies of
+                # ZipN and its bytes, each doubled, mostly, and OptEnd.
+                n = rng.choice([0, 1, 2, 3, rng.randrange(256)])
+                size = rng.randrange(4)
+                wire = rng.choice([16 * (1 + size)] * 4 + [rng.randrange(256)])
+                data += bytes([n, wire])
+                for _ in range(min(n, 3)):
+                    box = bytes([size]) + rng.randbytes(size)
+                    data += (bytes(b for x in box for b in (x, x))
+                             if rng.random() < 0.9
+                             else rng.randbytes(2 * len(box)))
                 data += rng.randbytes(rng.choice([1, 1, 0, 2]))
             elif apid == 600 and rng.random() < 0.9:
                 # ZipBlock: its bytes doubled on the wire, mostly.

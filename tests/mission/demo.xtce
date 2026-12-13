@@ -2029,6 +2029,7 @@
       <Parameter name="ZipWire" parameterTypeRef="U8"/>
       <Parameter name="ZipN" parameterTypeRef="U8"/>
       <Parameter name="ZipBytes" parameterTypeRef="ZipBytesType"/>
+      <Parameter name="ZipBits" parameterTypeRef="U8"/>
       <Parameter name="XorVar" parameterTypeRef="XorVarType"/>
       <Parameter name="XorVarEnd" parameterTypeRef="U8"/>
       <Parameter name="XorTail" parameterTypeRef="U8"/>
@@ -3603,6 +3604,46 @@
           <ParameterRefEntry parameterRef="ZipN"/>
           <ParameterRefEntry parameterRef="ZipBytes"/>
         </EntryList>
+      </SequenceContainer>
+      <!-- A repeated transformed container each of whose copies is
+           ZipBits bits on the wire, doubled, as ZipBitRepeat gives:
+           ZipN, then ZipN bytes. ZipBits not whole bytes fails with
+           BadSize. Abstract, as it is only ever included. -->
+      <SequenceContainer name="ZipBitBox" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="ZipBits"/>
+            </DynamicValue>
+          </SizeInBits>
+          <FromBinaryTransformAlgorithm name="Shrink"/>
+          <ToBinaryTransformAlgorithm name="Expand"/>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipN"/>
+          <ParameterRefEntry parameterRef="ZipBytes"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="ZipBitRepeat">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ZipCount"/>
+          <ParameterRefEntry parameterRef="ZipBits"/>
+          <ContainerRefEntry containerRef="ZipBitBox">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="ZipCount"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+          <ParameterRefEntry parameterRef="OptEnd"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDSPacket">
+          <RestrictionCriteria>
+            <Comparison parameterRef="APID" value="651"/>
+          </RestrictionCriteria>
+        </BaseContainer>
       </SequenceContainer>
       <SequenceContainer name="ZipVary">
         <EntryList>

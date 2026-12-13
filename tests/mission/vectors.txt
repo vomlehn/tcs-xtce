@@ -309,6 +309,12 @@ tm 0a4ac02a00070602025a5a6b6b77  # zip vary: ZipWire 6, ZipN 2, ZipBytes 5a6b, d
 tm 0a4ac02a000302000077  # zip vary: ZipWire 2, ZipN 0, no ZipBytes
 tm 0a4ac02a00050402025a5a77  # zip vary: ZipWire 4 gives ZipN 2, but one byte
 tm 0a4ac02a00040301010577  # zip vary: ZipWire 3, an odd number of bytes to halve
+tm 0a8bc02a000e023002025a5a6b6b02020101020277  # zip bit repeat: ZipBits 48, two copies of ZipN 2 and its bytes, doubled
+tm 0a8bc02a0006021000000000aa  # zip bit repeat: ZipBits 16, two copies of ZipN 0 and no bytes
+tm 0a8bc02a0002000077  # zip bit repeat: ZipCount 0, which XTCE says must be positive
+tm 0a8bc02a0004010c020277  # zip bit repeat: ZipBits 12, not whole bytes
+tm 0a8bc02a000801300303aaaabbbb77  # zip bit repeat: ZipBits 48 gives ZipN 3, but two bytes
+tm 0a8bc02a0005013002025a5a  # zip bit repeat: ZipBits 48, but the packet ends first
 tm 0a4bc02a000841d5a01ee480000007  # gps: 2026-01-01T00:00:00Z exactly, so GpsLate
 tm 0a4bc02a000741d5a01ee4400000  # gps: a second before 2026, so no GpsLate
 tm 0a4cc02a00070211220000330000  # end gap: GapLen 2, GapMid 2 bytes before GapTray's end, GapLast 2 before the packet's

@@ -2093,6 +2093,50 @@ fn transforms_and_a_checksum_are_given_their_inputs() {
 }
 
 #[test]
+fn each_sized_transformed_copy_is_checked_on_its_own() {
+    // repeated-check:each-copy with a size from FlLen, read before the
+    // copies: each copy's sum8 covers its FlA before Flip XORs its two
+    // bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/mission/demo-assigned.xtce");
+    let mut m = assigned(path);
+    let xor = |b: &[u8], out: &mut [u8]| {
+        for (o, &x) in out.iter_mut().zip(b) {
+            *o = x ^ 0x5A;
+        }
+        b.len()
+    };
+    let unflip = Algorithm::binary_from(move |b, out| {
+        let n = xor(b, out);
+        Some((n, n))
+    });
+    m.set_algorithm("Unflip", unflip).unwrap();
+    m.set_algorithm(
+        "Flip",
+        Algorithm::binary_to(move |b, out| Some(xor(b, out))),
+    )
+    .unwrap();
+    let top = m.top();
+    let node = m.container(top, "/Asg/FlipSummed").unwrap();
+    let want = [2, 2, 0x5B, 0x5B, 0x48, 0x48];
+    let mut scratch = m.scratch();
+    assert_eq!(m.unpack(node, &want, &mut scratch).unwrap(), node);
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    assert_eq!(pack(&m, node, &store).unwrap(), want);
+    let e = m
+        .unpack(node, &[2, 2, 0x5B, 0x5B, 0x48, 0x49], &mut scratch)
+        .unwrap_err();
+    assert!(format!("{e:?}").contains("BadChecksum"), "{e:?}");
+    // FlLen is a value the application sets: 3 bytes on the wire, where
+    // Flip makes 2, fails.
+    let slot = m.parameter(top, "/Asg/FlLen").unwrap();
+    store.set(slot, Datum::Int(3)).unwrap();
+    let e = pack(&m, node, &store).unwrap_err();
+    assert!(format!("{e:?}").contains("BadSize"), "{e:?}");
+}
+
+#[test]
 fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo-assigned.xtce");

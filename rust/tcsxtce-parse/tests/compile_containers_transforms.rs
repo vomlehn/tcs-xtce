@@ -500,6 +500,84 @@ fn transformed_packet_sized_by_another_value() {
     );
 }
 
+/// Repeats sized_q's Q in P L times, rather than including it once.
+///
+/// # Arguments
+///
+/// * `size` - The XML of Q's SizeInBits.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn repeated_sized_q(size: &str) -> String {
+    sized_q(size).replace(
+        r#"<ContainerRefEntry containerRef="Q"/>"#,
+        concat!(
+            r#"<ContainerRefEntry containerRef="Q"><RepeatEntry><Count>"#,
+            r#"<DynamicValue><ParameterInstanceRef parameterRef="L"/>"#,
+            "</DynamicValue></Count></RepeatEntry></ContainerRefEntry>"
+        ),
+    )
+}
+
+#[test]
+fn repeated_transformed_container_sized_by_a_value_before_it() {
+    // Each copy's bytes on the wire are L's, read before the copies.
+    let m = compile(&repeated_sized_q(L_BITS));
+    let copy = last_copy(&m);
+    let body = agg(copy).body.as_deref().expect("a copy's entries");
+    let [it] = &body.items[..] else {
+        panic!("{} items, not one Transform", body.items.len())
+    };
+    let t = transform(&m, it);
+    let d = t.dyn_.as_ref().expect("a size from L");
+    let from = d.local.as_ref().expect("bound").get(&m.recs);
+    assert_eq!(
+        (t.raw, t.out_cap, d.unit, d.max, from.name.as_str()),
+        (None, 255, 8, 255, "L")
+    );
+    // L stays a field: the transformed bytes' length is only known on
+    // the wire.
+    assert!(!from.computed());
+    assert_eq!(
+        (hook_name(&m, &t.decode), hook_name(&m, &t.encode)),
+        (Some("Unzip"), Some("Zip"))
+    );
+}
+
+#[test]
+fn repeated_transformed_container_sized_from_inside_a_copy() {
+    // A, inside each copy's transformed bytes, can't give their size.
+    let text = repeated_sized_q(&L_BITS.replace("\"L\"", "\"A\""));
+    assert_unsupported(&text, "a SizeInBits that A gives, a value of each");
+    // Nor can K, a base's entry before them in each copy: XTCE doesn't
+    // say which copy's K applies, or how a container's own value sizes
+    // it.
+    let text = repeated_sized_q(&L_BITS.replace("\"L\"", "\"K\""))
+        .replace(
+            r#"<Parameter name="A""#,
+            r#"<Parameter name="K" parameterTypeRef="U8"/>
+          <Parameter name="A""#,
+        )
+        .replace(
+            r#"<SequenceContainer name="Q" abstract="true">"#,
+            concat!(
+                r#"<SequenceContainer name="KB" abstract="true"><EntryList>"#,
+                r#"<ParameterRefEntry parameterRef="K"/></EntryList>"#,
+                r#"</SequenceContainer>"#,
+                r#"<SequenceContainer name="Q" abstract="true">"#
+            ),
+        )
+        .replace(
+            &format!("<EntryList>{A}</EntryList></SequenceContainer>"),
+            &format!(
+                "<EntryList>{A}</EntryList>\
+                 <BaseContainer containerRef=\"KB\"/></SequenceContainer>"
+            ),
+        );
+    assert_unsupported(&text, "a SizeInBits that K gives, a value of each");
+}
+
 #[test]
 fn one_way() {
     // Decoding works, and encoding fails with NotInvertible.

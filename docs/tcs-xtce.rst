@@ -973,7 +973,9 @@ up to its size at run time, and decoding and encoding fail with
 come only from an earlier entry of the same copy, and each copy is
 padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
 is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
-its ``PrData``.
+its ``PrData``. A repeated container with transform algorithms is the
+other way about: its size, on the wire, may come only from a value
+read before the copies (see Transform algorithms).
 
 **Arrays and repeated entries.** An ``ArrayParameterType`` or
 ``ArrayArgumentType``, and a parameter or argument entry with a
@@ -4082,8 +4084,17 @@ Transform algorithms
    transformed container may have an
    ``IncludeCondition``, as the demo's ``OptZip`` does, and may be
    repeated, as in its ``ZipRepeat``: each copy is then transformed on
-   its own, and is its ``SizeInBits`` on the wire, which must be fixed.
-   Its ``ErrorDetectCorrect`` checks then cover each copy's entries
+   its own, and is its ``SizeInBits`` on the wire. That size may come
+   from a value read before the copies, which gives every copy the same
+   size, as the demo's ``ZipBits`` gives the bits of each ``ZipBitBox``
+   in ``ZipBitRepeat``; as for a container included once, that value
+   is a field the application sets, and a size that isn't whole bytes
+   fails with ``BadSize``. A size from a value of the copy itself, such
+   as a base container's entry before its transformed entries, is
+   refused as unsupported: XTCE doesn't say which copy's value sizes
+   which copy's bytes on the wire, nor how a value inside a container
+   gives that container's own size. Its ``ErrorDetectCorrect`` checks
+   then cover each copy's entries
    before the transform, under ``--resolve-open repeated-check:each-copy``
    (see Error detection). A base container of a repeated one may have
    transform algorithms too: as in a packet, they transform the base's
