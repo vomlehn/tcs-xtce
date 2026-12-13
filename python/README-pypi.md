@@ -81,7 +81,7 @@ MIT or Apache-2.0, at your option.
     Python runtimes bridge to. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `bnum` and `libm`: crates.io; Cargo fetches them. With the
+    - `libm`: crates.io; Cargo fetches it. With the
       `coremath-c` feature, `core-math` too, which compiles C, and so
       needs a C compiler and a C library.
 - **rpm:**

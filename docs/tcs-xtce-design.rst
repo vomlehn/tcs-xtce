@@ -1229,41 +1229,30 @@ Integers of more than 64 bits
 XTCE gives an integer any number of bits; tcs-xtce holds them to 128,
 a limitation of its own (see Limitations in the manual), so that each
 fits two 64-bit words. Python's ``int`` holds them, and Rust's ``u128``
-and ``i128``; the runtime reads and converts them through the bnum
-crate, the established crate for fixed-size integers of any width,
-signed and unsigned. Its default ``alloc`` feature is off for the
-library, which promises codecs that allocate nothing, and bnum's
-formatting needs it, so the runtime formats bnum integers itself, with
-bnum's division.
+and ``i128``, which the runtime and generated Rust use directly.
 
-C and C++ have no such library that fits: GMP and mini-gmp allocate. The
-``xtce_bn_`` functions of ``tcsxtce.h`` are one, defined by
-``libtcsxtce`` in Rust (``tcsxtce::bn``), mirroring bnum so that the
-languages agree by construction: the same bytes (least significant
-first, two's complement), the same operation names, and the same
-results, including bnum's choices where Rust leaves room, such as which
-parse error wins.
+C and C++ have no standard 128-bit integer (GCC and Clang's
+``__int128`` is an extension, which MSVC lacks), and the libraries for
+bigger ones, GMP and mini-gmp, allocate. ``tcsxtce.h`` declares
+``xtce_u128`` and ``xtce_i128``, each two 64-bit words, and a small set of
+functions on them, defined by ``libtcsxtce`` in Rust on ``u128`` and
+``i128``, so that the languages agree by construction: the C functions
+are Rust's own arithmetic, comparisons, conversions and decimal text.
+Fixed at 128 bits, they take and return integers by value, so generated
+C needs no buffers, sizes or scratch room for them. Earlier versions
+held integers of any width in C as byte arrays, with a library of 268
+functions mirroring the bnum crate; the 128-bit limit made that
+unnecessary.
 
-The C functions work on byte pointers with a size and a signedness, so
-one function serves every width without macros or generated code; that
-costs nothing that matters for the widths XTCE uses. Signed
-multiplication and division read the magnitudes of their operands a byte
-at a time without storing them (the bytes of ``-a`` are 0 below its
-lowest non-zero byte, its negation there, and its complement above), so
-they need no temporary of a size known only at run time; C++ has no
-variable-length arrays, so the header uses none.
-
-``tests/bnum_check.sh`` holds the claim to account: the Rust tool runs
-the cases on bnum itself, and every C and C++ result must match it
-exactly. That includes bnum's conversions to and from doubles
-(``xtce_bn_to_f64``, ``xtce_bn_from_f64``): to the nearest, ties to even,
-and back toward zero, saturating.
+``cpp/tests/int128_test.c``, built as C and as C++, checks the header's
+structs, literals and macros against the library, at the carries and
+limits.
 
 What computes with a wide integer does it through those conversions or
 exactly. A float, a time or a calibrated integer with a wide integer
 encoding, and a wide operand of a calibrator or input of an algorithm,
-go through a double (``wide_int_to_f64``, ``f64_to_wide``,
-``wide_f64``); so do a size, count or location, whose bound is far below
+go through a double (``wide_int_to_f64``, ``f64_to_wide``, and Rust's
+``as`` or ``xtce_u128_to_f64``); so do a size, count or location, whose bound is far below
 where a double loses precision, so a value past it fails exactly as an
 exact one would. An alarm's ranges become whole bounds (``int_band``)
 compared with literals of the field's type. An enumeration holds the
@@ -1271,19 +1260,19 @@ same wide integer, so every raw value survives, and its labels, alarms
 and comparisons use literals of that type; a packet length or
 checksum field holds its value with zeros above it, written by the
 writers' ``be`` and ``le`` past 64 bits and read back through
-``fits_u64``. A size field of more than 64 bits is never computed when
+``u64::try_from`` (``xtce_u128_to_u64`` in C). A size field of more than 64 bits is never computed when
 encoding, which keeps ``size_source`` and its kin to 64 bits.
 
 As values, packets read and write these integers a bit at a time into
-bytes (``BitReader::wide``, ``xtce_pk_read_wide``), in the same bit and
-byte orders as narrower ones, convert them between raw fields and values
-with bnum's operations, compare and describe them; the uses that compute
+a ``u128`` (``BitReader::wide``, ``xtce_pk_read_wide``), in the same bit
+and byte orders as narrower ones, convert them between raw fields and
+values, compare and describe them; the uses that compute
 with them go through the conversions above, so sizes, offsets,
 calibrators and algorithms stay in 64-bit integers and doubles.
 Fields of 65 to 128 bits are ``u128`` and ``i128`` in Rust, which hold
-them natively, and 16-byte integers in C; comparisons between integers of
-different sizes widen both to one more byte than the larger, so that
-either sign fits.
+them natively, and ``xtce_u128`` and ``xtce_i128`` in C; a comparison
+between a signed and an unsigned integer compares their values across
+the sign (``pk::CmpInt`` in Rust, ``xtce_u128_cmp_i128`` in C).
 
 
 CCSDS standards (tcsccsds)

@@ -19,8 +19,9 @@ these differences:
   starts.
 - ``Datum`` holds an integer that an ``i128`` can't, an unsigned
   128-bit one of 2\ :sup:`127` or more, as ``Big``, a ``WideInt``
-  (two's complement in 24 bytes, which hold any integer of up to 128
-  bits, tcs-xtce's limit; ``to_big`` and ``from_big`` convert it).
+  (a two's complement integer of 192 bits, ``WIDE_BYTES`` bytes in
+  ``to_le_bytes``, which hold any integer of up to 128 bits, tcs-xtce's
+  limit; ``to_big`` and ``from_big`` convert it).
 - ``Datum::Time`` is a time in seconds, which ``Type::time`` says is
   absolute or relative. The model keeps times as floats, saying what
   they are only in the type's description, which the codec reads in one

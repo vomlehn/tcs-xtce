@@ -12,8 +12,6 @@
 #   make test            run every language's tests, the cross-language
 #                        checks (packets and digests), the line-width
 #                        check and the naming check
-#   make bnum-check      check tcsxtce.h's xtce_bn_ functions against the bnum
-#                        crate
 #   make ccsds-check     check tcsccsds's time codes in every language
 #   make line-width      check that no line of code is wider than 80 columns
 #   make html            remake the HTML pages of docs/ and the examples
@@ -263,7 +261,7 @@ EXAMPLES := $(patsubst %/Makefile,%,$(wildcard examples/*/Makefile))
 .PHONY: test
 test: test-rust test-cpp tcsxtce-h-check test-python \
       cross-check packet-check \
-      stream-check digest-check float-check bnum-check ccsds-check examples \
+      stream-check digest-check float-check ccsds-check examples \
       test-editor line-width doc-headers html-check clippy \
       operational-names release-set rust-current
 
@@ -475,11 +473,6 @@ digest-check: rust cpp $(RT_NATIVE) $(NATIVE)
 float-check: rust cpp $(RT_NATIVE)
 	sh tests/float_check.sh $(call release_dir,rust)/examples/float_tool \
 		cpp/build/float_tool cpp/build/float_tool_cxx
-
-.PHONY: bnum-check
-bnum-check: rust cpp
-	sh tests/bnum_check.sh $(call release_dir,rust)/examples/bnum_tool \
-		cpp/build/bnum_tool cpp/build/bnum_tool_cxx
 
 # The Python distributions, each as a wheel and an sdist in dist/, all
 # libraries that install no commands: tcsxtce-parse, which reads XTCE

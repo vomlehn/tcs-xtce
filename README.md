@@ -259,9 +259,9 @@ let wire = codec.encode(&demo::SetMode { mode: demo::ModeArgType::SCIENCE, ..Def
 
 Supported features:
 
-* every XTCE data type: integers (any size, every signed encoding and
-  BCD; past 64 bits they are held with the bnum crate in Rust and with
-  the `xtce_bn_` functions of `tcsxtce.h` in C and C++, which mirror it),
+* every XTCE data type: integers (up to 128 bits, every signed encoding
+  and BCD; past 64 bits they are Rust's `u128` and `i128`, and
+  `tcsxtce.h`'s `xtce_u128` and `xtce_i128` in C and C++),
   floats (IEEE 754
   16 to 128 bits, MIL-STD-1750A, DEC, IBM, TI), strings in every
   character set, binary, enumerations, booleans, times, arrays and
@@ -514,7 +514,7 @@ dual licensed as above, without any additional terms or conditions.
     Python runtimes bridge to. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
-    - `bnum` and `libm`: crates.io; Cargo fetches them. With the
+    - `libm`: crates.io; Cargo fetches it. With the
       `coremath-c` feature, `core-math` too, which compiles C, and so
       needs a C compiler and a C library.
   - [`tcsxtce-parse`](https://crates.io/crates/tcsxtce-parse), which reads

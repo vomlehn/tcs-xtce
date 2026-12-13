@@ -767,11 +767,11 @@ pub fn xtce_pk_patch_transformed_checksum<'a>(
 /// * `lsb`   - Whether each group's first bit is its least significant.
 /// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
 /// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
-/// * `v`     - The integer, least significant byte first.
+/// * `v`     - The integer.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_NO_SPACE`.
+/// 0, `XTCE_PK_NO_SPACE`, or `XTCE_PK_BAD_SIZE` for more than 128 bits.
 #[ffi_export]
 pub fn xtce_pk_write_wide<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -779,8 +779,14 @@ pub fn xtce_pk_write_wide<'a>(
     lsb: bool,
     order: c_int,
     list: c_slice::Ref<'_, u8>,
-    v: c_slice::Ref<'_, u8>,
+    v: crate::int128::xtce_u128,
 ) -> c_int {
     let order = flat::byte_order(order, list.as_slice());
-    w.run(None, |x| x.wide(bits, lsb, order, v.as_slice()))
+    let v = u128::from(v).to_le_bytes();
+    w.run(None, |x| {
+        if bits > tcsxtce::packet::MAX_INT_BITS {
+            return Err(tcsxtce::packet::PacketError::BadSize { field: FIELD });
+        }
+        x.wide(bits, lsb, order, &v)
+    })
 }

@@ -44,10 +44,10 @@ mod panic;
 
 pub mod algorithm;
 pub mod batch;
-pub mod bnum;
 pub mod calibrate;
 pub mod checksum;
 pub mod error;
+pub mod int128;
 pub mod number;
 pub mod reader;
 pub mod stream;

@@ -997,21 +997,22 @@ pub fn xtce_pk_read_checksum<'a>(
     checksum::answer(spec, got, f, r.err.as_deref_mut(), out)
 }
 
-/// Reads an unsigned field of more than 64 bits.
+/// Reads an unsigned field of more than 64 bits, up to 128.
 ///
 /// # Arguments
 ///
 /// * `r`     - The reader.
-/// * `bits`  - The field's size in bits, at most 8 times `out`'s size.
+/// * `bits`  - The field's size in bits, at most 128.
 /// * `lsb`   - Whether each group's first bit is its least significant.
 /// * `order` - `XTCE_PK_BIG`, `XTCE_PK_LITTLE` or `XTCE_PK_LIST`.
 /// * `list`  - For `XTCE_PK_LIST`, each group's significance in bytes.
 /// * `f`     - The field, for the error.
-/// * `out`   - Filled in with the field, least significant byte first.
+/// * `out`   - Filled in with the field.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
+/// 0, `XTCE_PK_TRUNCATED` if the packet ends first, or `XTCE_PK_BAD_SIZE`
+/// for more than 128 bits; `out` is left alone on an error.
 #[ffi_export]
 pub fn xtce_pk_read_wide<'a>(
     r: &'a mut xtce_pk_reader<'a>,
@@ -1020,9 +1021,11 @@ pub fn xtce_pk_read_wide<'a>(
     order: c_int,
     list: c_slice::Ref<'_, u8>,
     f: Name,
-    out: c_slice::Mut<'_, u8>,
+    out: &mut crate::int128::xtce_u128,
 ) -> c_int {
     let order: ByteOrder<'_> = flat::byte_order(order, list.as_slice());
-    let out = out.as_slice();
-    r.run(f, |b| b.wide_into(bits, lsb, order, out, FIELD))
+    r.run(f, |b| {
+        *out = b.wide(bits, lsb, order, FIELD)?.into();
+        Ok(())
+    })
 }

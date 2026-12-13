@@ -310,22 +310,6 @@ fn input_borrow(vt: &VType, x: &str) -> String {
     }
 }
 
-/// Names the bnum type an integer of more than 64 bits is computed in
-/// as the runtime's helpers take it.
-///
-/// # Arguments
-///
-/// * `vt` - The integer's type.
-///
-/// # Returns
-///
-/// `pk::Int<N>` or `pk::Uint<N>`, `N` its bytes: 16, as integers are at
-/// most 128 bits.
-fn wide_type(vt: &VType) -> String {
-    let s = if vt.signed() { "Int" } else { "Uint" };
-    format!("pk::{s}<{}>", vt.width() / 8)
-}
-
 /// Names the Rust type an enumeration holds its value in.
 ///
 /// # Arguments
@@ -781,10 +765,6 @@ fn raw_write(e: &impl RawEnc, raw: &str, f: &str) -> String {
     )
 }
 
-/// The bytes of the bnum integer that holds a raw field of more than 64
-/// bits: 16, as a u128 has, since integers are at most 128 bits.
-const WIDE_BYTES: i64 = 16;
-
 /// Writes the expression reading a boolean whose integer encoding has more
 /// than 64 bits.
 ///
@@ -798,14 +778,8 @@ const WIDE_BYTES: i64 = 16;
 /// The expression: true for any raw value but 0.
 fn read_wide_flag(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    // A bit more than the field, so that an unsigned value stays positive.
-    let n = (e.bits + 8) / 8;
-    let mut raw = format!(
-        "r.wide::<{n}>({}, {}, {}, {f})?",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    );
+    let mut raw =
+        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
     if e.bcd() {
         raw = format!(
             "pk::wide_bcd_decode({raw}, {}, {}, {f})?",
@@ -813,7 +787,7 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
             tf(e.packed())
         );
     }
-    format!("!{raw}.is_zero()")
+    format!("{raw} != 0")
 }
 
 /// Writes the statement writing a boolean whose integer encoding has more
@@ -830,12 +804,8 @@ fn read_wide_flag(vt: &VType, f: &str) -> String {
 /// The statement.
 fn write_wide_flag(vt: &VType, x: &str, f: &str) -> String {
     let e = int_encoding(vt);
-    let n = (e.bits + 8) / 8;
-    let raw = format!(
-        "pk::wide_from_unsigned(pk::widen::<{n}, _>({x} as \
-         u8).cast_unsigned(), {}, {f})?",
-        e.bits
-    );
+    let raw =
+        format!("pk::wide_from_unsigned(u128::from({x}), {}, {f})?", e.bits);
     format!(
         "w.wide({}, {}, {}, &{raw}.to_le_bytes())?;",
         e.bits,
@@ -956,13 +926,8 @@ fn raw_zero(rt: &VType, alloc: bool) -> (String, String) {
 /// The expression: a `u128` or `i128`.
 fn read_wide(vt: &VType, f: &str) -> String {
     let e = int_encoding(vt);
-    let n = vt.width() / 8;
-    let mut x = format!(
-        "r.wide::<{n}>({}, {}, {}, {f})?",
-        e.bits,
-        tf(e.lsb),
-        byte_order(e)
-    );
+    let mut x =
+        format!("r.wide({}, {}, {}, {f})?", e.bits, tf(e.lsb), byte_order(e));
     if e.bcd() {
         x = format!(
             "pk::wide_bcd_decode({x}, {}, {}, {f})?",
@@ -973,30 +938,28 @@ fn read_wide(vt: &VType, f: &str) -> String {
     wide_value(vt, &x)
 }
 
-/// Converts the bnum integer that an integer of more than 64 bits is read
-/// into to the value its generated field holds.
+/// Converts the `u128` that an integer of more than 64 bits is read into
+/// to the value its generated field holds.
 ///
 /// # Arguments
 ///
 /// * `vt` - The integer's type, whose encoding is an IntEnc.
-/// * `x`  - The expression for the bnum integer of the bits it holds,
-///          after any BCD decoding.
+/// * `x`  - The expression for the `u128` of the bits it holds, after any
+///          BCD decoding.
 ///
 /// # Returns
 ///
 /// The expression: a `u128` or `i128`.
 fn wide_value(vt: &VType, x: &str) -> String {
     let e = int_encoding(vt);
-    let mut x = x.to_string();
-    if vt.signed() {
-        x = format!(
-            "pk::wide_to_signed({x}, {}, IntEncoding::{})",
-            e.bits,
-            int_enc(vt)
-        );
+    if !vt.signed() {
+        return x.to_string();
     }
-    let s = if vt.signed() { 'i' } else { 'u' };
-    format!("{s}128::from_le_bytes({x}.to_le_bytes())")
+    format!(
+        "pk::wide_to_signed({x}, {}, IntEncoding::{})",
+        e.bits,
+        int_enc(vt)
+    )
 }
 
 /// Writes the statement writing an integer of more than 64 bits.
@@ -1013,8 +976,15 @@ fn wide_value(vt: &VType, x: &str) -> String {
 /// the value.
 fn write_wide(vt: &VType, x: &str, f: &str) -> String {
     let e = int_encoding(vt);
-    let t = wide_type(vt).replace('<', "::<");
-    let v = format!("{t}::from_le_bytes(({x}).to_le_bytes())");
+    let v = if e.bcd() && vt.signed() {
+        // BCD holds no sign: a negative value fails as out of range.
+        format!(
+            "u128::try_from({x}).map_err(|_| PacketError::OutOfRange \
+             {{ field: {f} }})?"
+        )
+    } else {
+        format!("({x})")
+    };
     let raw = if e.bcd() {
         format!(
             "pk::wide_bcd_encode({v}, {}, {}, {f})?",
@@ -1335,7 +1305,7 @@ impl<'m> Cx<'m> {
         format!("{{ let b = {bits}; {k} = {x} as {ty}; b }}")
     }
 
-    /// Wraps the expression for the bnum integer of the bits an integer
+    /// Wraps the expression for the `u128` of the bits an integer
     /// encoding of more than 64 bits holds, before any BCD encoding, so
     /// that it also puts the raw value they hold where the value being read
     /// or written keeps it.
@@ -1845,7 +1815,7 @@ impl<'m> Cx<'m> {
     /// # Returns
     ///
     /// The expression: pk::int_to_f64 of the raw value, or for more than 64
-    /// bits pk::wide_int_to_f64 of the bnum integer it is read into.
+    /// bits pk::wide_int_to_f64 of the `u128` it is read into.
     fn int_f64(&self, vt: &VType, f: &str) -> String {
         let e = int_encoding(vt);
         let enc = format!("IntEncoding::{}", int_enc(vt));
@@ -1855,8 +1825,7 @@ impl<'m> Cx<'m> {
             return format!("pk::int_to_f64({raw}, {}, {enc})", e.bits);
         }
         let mut raw = format!(
-            "r.wide::<{}>({}, {}, {}, {f})?",
-            WIDE_BYTES,
+            "r.wide({}, {}, {}, {f})?",
             e.bits,
             tf(e.lsb),
             byte_order(e)
@@ -1922,8 +1891,8 @@ impl<'m> Cx<'m> {
             return raw_write(e, &raw, f);
         }
         let mut raw = self.keep_wide(format!(
-            "pk::f64_to_wide::<{}>({y}, {}, {enc}, {f}, {mode})?",
-            WIDE_BYTES, e.bits
+            "pk::f64_to_wide({y}, {}, {enc}, {f}, {mode})?",
+            e.bits
         ));
         if e.bcd() {
             raw = format!(
@@ -2451,19 +2420,16 @@ impl<'m> Cx<'m> {
                 c.other_target.as_deref().unwrap_or_else(|| self.vt(&other));
             if vt.kind == "int" && (vt.wide() || ovt.wide()) {
                 // In a type that holds both, signed or not.
-                let m = vt.width().max(ovt.width()) / 8 + 1;
                 return format!(
-                    "pk::widen::<{m}, _>({x}) {op} pk::widen::<{m}, _>({y})"
+                    "pk::CmpInt::from({x}) {op} pk::CmpInt::from({y})"
                 );
             }
             if vt.kind == "int" {
                 return format!("({x} as i128) {op} ({y} as i128)");
             }
             if vt.kind == "enum" && (vt.wide() || ovt.wide()) {
-                let w = |t: &VType| if t.wide() { t.width() } else { 64 };
-                let m = w(vt).max(w(ovt)) / 8 + 1;
                 return format!(
-                    "pk::widen::<{m}, _>({x}.0) {op} pk::widen::<{m}, _>({y}.0)"
+                    "pk::CmpInt::from({x}.0) {op} pk::CmpInt::from({y}.0)"
                 );
             }
             if vt.kind == "enum" {
@@ -2668,7 +2634,7 @@ impl ValueExprs for Cx<'_> {
 
     fn to_f64(&self, x: &str, wide: bool) -> String {
         if wide {
-            format!("pk::wide_f64({x})")
+            format!("({x}) as f64")
         } else {
             format!("{x} as f64")
         }
@@ -3712,7 +3678,7 @@ impl<'m> RustEmitter<'m> {
         );
         let test = if lc.vt().wide() {
             // A wider field holds the value with zeros above it.
-            format!("Some({x}) != pk::fits_u64({value})")
+            format!("Some({x}) != u64::try_from({value}).ok()")
         } else {
             let mask = checksum_mask(lc.vt());
             format!("{x} & 0x{mask} != {value} as u64")
@@ -5907,7 +5873,7 @@ mod tests {
     fn the_hooks_module_imports_the_outer_names_its_inputs_use() {
         let types = [
             "&'a [ProbeType]".to_string(),
-            "Option<pk::Uint<16>>".to_string(),
+            "Option<pk::CmpInt>".to_string(),
             "&'a [pk::FixedVec<Mode, 3>]".to_string(),
             "Option<&'a str>".to_string(),
             "Vec<u8>".to_string(),

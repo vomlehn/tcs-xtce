@@ -3,12 +3,6 @@
 version = 4
 
 [[package]]
-name = "bnum"
-version = "0.14.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1b08cb4ecbb540b940016b0a0f35b7e48ab0cc372ab88150c351de4cc469959"
-
-[[package]]
 name = "enum-labels"
 version = "0.1.0"
 dependencies = [
@@ -25,6 +19,5 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 name = "tcsxtce"
 version = "0.8.1"
 dependencies = [
- "bnum",
  "libm",
 ]

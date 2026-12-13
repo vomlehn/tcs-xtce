@@ -1248,12 +1248,12 @@ impl<'a> BitReader<'a> {
         Ok(combine(&groups[..k], order))
     }
 
-    /// Reads an unsigned field as wide as `N` bytes hold, in the bit and
-    /// byte order that [`BitReader::ordered`] reads.
+    /// Reads an unsigned field of up to 128 bits, tcs-xtce's limit, in the
+    /// bit and byte order that [`BitReader::ordered`] reads.
     ///
     /// # Arguments
     ///
-    /// * `bits`  - The field's size in bits, at most `8 * N`.
+    /// * `bits`  - The field's size in bits, at most 128.
     /// * `lsb`   - Whether each group's first bit is its least
     ///             significant.
     /// * `order` - The order in which the 8-bit groups combine.
@@ -1265,17 +1265,21 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `Truncated` if the packet ends first.
-    pub fn wide<const N: usize>(
+    /// `Truncated` if the packet ends first, and `BadSize` for more than
+    /// 128 bits.
+    pub fn wide(
         &mut self,
         bits: u32,
         lsb: bool,
         order: ByteOrder,
         field: &'static str,
-    ) -> Result<Uint<N>> {
-        let mut out = [0u8; N];
+    ) -> Result<u128> {
+        if bits > MAX_INT_BITS {
+            return Err(PacketError::BadSize { field });
+        }
+        let mut out = [0u8; 16];
         self.wide_into(bits, lsb, order, &mut out, field)?;
-        Ok(Uint::<N>::from_le_bytes(out))
+        Ok(u128::from_le_bytes(out))
     }
 
     /// Reads an unsigned field of any size into little-endian bytes, as
@@ -2705,18 +2709,30 @@ pub fn bcd_encode(
 }
 
 // --- integers of more than 64 bits -------------------------------------------
+//
+// Integers are at most 128 bits, tcs-xtce's limit, so that each fits two
+// 64-bit words: a raw field of more than 64 bits is a u128, and its value a
+// u128 or an i128.
 
-/// The bnum crate, whose integers hold values of more than 128 bits.
-pub use bnum;
-/// An unsigned integer of `N` bytes, least significant first.
-pub type Uint<const N: usize> = bnum::Uint<N>;
-/// A signed integer of `N` bytes, two's complement.
-pub type Int<const N: usize> = bnum::Int<N>;
+/// The most bits an integer field may have: tcs-xtce's limit.
+pub const MAX_INT_BITS: u32 = 128;
 
-/// A small number as an unsigned integer of `N` bytes (bnum's From is
-/// only for sizes it knows can hold the number).
-fn small<const N: usize>(x: u64) -> Uint<N> {
-    bnum::cast::CastFrom::cast_from(x)
+/// Keeps the low bits of a value.
+///
+/// # Arguments
+///
+/// * `v`    - The value.
+/// * `bits` - How many of its bits to keep, 0 to 128.
+///
+/// # Returns
+///
+/// The value with every bit from `bits` up cleared.
+fn low_bits(v: u128, bits: u32) -> u128 {
+    if bits >= 128 {
+        v
+    } else {
+        v & ((1u128 << bits) - 1)
+    }
 }
 
 /// Converts a raw field of more than 64 bits to its signed value, as
@@ -2725,20 +2741,51 @@ fn small<const N: usize>(x: u64) -> Uint<N> {
 /// # Arguments
 ///
 /// * `raw`  - The raw field.
-/// * `bits` - The field's size in bits, 1 to `8 * N`.
+/// * `bits` - The field's size in bits, 1 to 128.
 /// * `enc`  - Its integer encoding.
 ///
 /// # Returns
 ///
-/// The signed value.
-pub fn wide_to_signed<const N: usize>(
-    raw: Uint<N>,
+/// The signed value; for [`IntEncoding::Unsigned`], the raw field's bits.
+pub fn wide_to_signed(raw: u128, bits: u32, enc: IntEncoding) -> i128 {
+    let negative = bits >= 1 && (raw >> (bits - 1)) & 1 != 0;
+    if enc == IntEncoding::Unsigned || !negative {
+        return raw as i128;
+    }
+    match enc {
+        IntEncoding::TwosComplement => {
+            let k = 128 - bits;
+            ((raw << k) as i128) >> k
+        }
+        IntEncoding::OnesComplement => -(low_bits(!raw, bits - 1) as i128),
+        _ => -(low_bits(raw, bits - 1) as i128),
+    }
+}
+
+/// Checks that an unsigned value of more than 64 bits fits in a field.
+///
+/// # Arguments
+///
+/// * `v`     - The value.
+/// * `bits`  - The field's size in bits, 1 to 128.
+/// * `field` - The field's name, for errors.
+///
+/// # Returns
+///
+/// The value, unchanged.
+///
+/// # Errors
+///
+/// `OutOfRange` if it does not fit in `bits` bits.
+pub fn wide_from_unsigned(
+    v: u128,
     bits: u32,
-    enc: IntEncoding,
-) -> Int<N> {
-    let mut v = raw.to_le_bytes();
-    crate::flat::wide::to_signed(&mut v, bits, enc);
-    Int::<N>::from_le_bytes(v)
+    field: &'static str,
+) -> Result<u128> {
+    if low_bits(v, bits) != v {
+        return Err(PacketError::OutOfRange { field });
+    }
+    Ok(v)
 }
 
 /// Converts a signed value to its raw field of more than 64 bits,
@@ -2747,7 +2794,7 @@ pub fn wide_to_signed<const N: usize>(
 /// # Arguments
 ///
 /// * `v`     - The value.
-/// * `bits`  - The field's size in bits, 1 to `8 * N`.
+/// * `bits`  - The field's size in bits, 1 to 128.
 /// * `enc`   - Its integer encoding.
 /// * `field` - The field's name, for errors.
 ///
@@ -2757,81 +2804,59 @@ pub fn wide_to_signed<const N: usize>(
 ///
 /// # Errors
 ///
-/// `OutOfRange` if the field cannot hold the value.
-pub fn wide_from_signed<const N: usize>(
-    v: Int<N>,
+/// `OutOfRange` if the encoding can't hold the value in `bits` bits.
+pub fn wide_from_signed(
+    v: i128,
     bits: u32,
     enc: IntEncoding,
     field: &'static str,
-) -> Result<Uint<N>> {
-    let mut b = v.to_le_bytes();
-    crate::flat::wide::from_signed(&mut b, bits, enc, field)?;
-    Ok(Uint::<N>::from_le_bytes(b))
-}
-
-/// An integer of more than 64 bits as a double, for a calibrator, an
-/// algorithm or an alarm: rounded to the nearest, ties to even, and
-/// infinite past the largest double.
-///
-/// # Arguments
-///
-/// * `x` - The integer: a u128, an i128 or one of bnum's.
-///
-/// # Returns
-///
-/// The double, as bnum converts it.
-pub fn wide_f64<T>(x: T) -> f64
-where
-    f64: bnum::cast::CastFrom<T>,
-{
-    <f64 as bnum::cast::CastFrom<T>>::cast_from(x)
-}
-
-/// An integer of more than 64 bits as a u64, for a packet length or
-/// checksum field.
-///
-/// # Arguments
-///
-/// * `x` - The field's value: a u128 or one of bnum's integers.
-///
-/// # Returns
-///
-/// The value, if a u64 holds it, or None.
-pub fn fits_u64<T>(x: T) -> Option<u64>
-where
-    T: Copy + PartialEq + bnum::cast::CastFrom<u64>,
-    u64: bnum::cast::CastFrom<T>,
-{
-    use bnum::cast::CastFrom;
-    let small = u64::cast_from(x);
-    if T::cast_from(small) == x {
-        Some(small)
-    } else {
-        None
+) -> Result<u128> {
+    let out = Err(PacketError::OutOfRange { field });
+    match enc {
+        IntEncoding::Unsigned if v < 0 => out,
+        IntEncoding::Unsigned => wide_from_unsigned(v as u128, bits, field),
+        IntEncoding::TwosComplement => {
+            // It fits if the bits from its sign bit up are all the same.
+            let k = 128 - bits;
+            if (v << k) >> k != v {
+                return out;
+            }
+            Ok(low_bits(v as u128, bits))
+        }
+        _ => {
+            let magnitude = v.unsigned_abs();
+            if low_bits(magnitude, bits - 1) != magnitude {
+                return out;
+            }
+            if v >= 0 {
+                Ok(magnitude)
+            } else if enc == IntEncoding::SignMagnitude {
+                Ok(magnitude | 1u128 << (bits - 1))
+            } else {
+                Ok(low_bits(!magnitude, bits))
+            }
+        }
     }
 }
 
 /// [`int_to_f64`] for fields of more than 64 bits: rounded to the nearest
-/// double, ties to even, as bnum converts.
+/// double, ties to even.
 ///
 /// # Arguments
 ///
 /// * `raw`  - The raw field.
-/// * `bits` - The bits of the field.
+/// * `bits` - The bits of the field, 1 to 128.
 /// * `enc`  - Its integer encoding.
 ///
 /// # Returns
 ///
 /// The field's value as a double.
-pub fn wide_int_to_f64<const N: usize>(
-    raw: Uint<N>,
-    bits: u32,
-    enc: IntEncoding,
-) -> f64 {
-    let mut scratch = [0u8; N];
-    let raw = raw.to_le_bytes();
-    let raw = crate::bn::In::Bytes(&raw);
-    crate::flat::wide::to_double(raw, bits, enc, &mut scratch)
+pub fn wide_int_to_f64(raw: u128, bits: u32, enc: IntEncoding) -> f64 {
+    if enc == IntEncoding::Unsigned {
+        raw as f64
+    } else {
+        wide_to_signed(raw, bits, enc) as f64
+    }
 }
 
 /// How a value is rounded to an integer.
@@ -2882,7 +2907,7 @@ pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
 /// # Arguments
 ///
 /// * `x`     - The engineering value, after any inverse calibrator.
-/// * `bits`  - The bits of the field.
+/// * `bits`  - The bits of the field, 1 to 128.
 /// * `enc`   - Its integer encoding.
 /// * `field` - The field's name, for errors.
 /// * `mode`  - How it is rounded.
@@ -2894,40 +2919,31 @@ pub fn rounded(x: f64, mode: Rounding, unsigned: bool) -> f64 {
 /// # Errors
 ///
 /// `OutOfRange` unless the field holds the rounded value.
-pub fn f64_to_wide<const N: usize>(
+pub fn f64_to_wide(
     x: f64,
     bits: u32,
     enc: IntEncoding,
     field: &'static str,
     mode: Rounding,
-) -> Result<Uint<N>> {
-    let mut out = [0u8; N];
-    crate::flat::wide::double_to_wide(x, bits, enc, mode, field, &mut out)?;
-    Ok(Uint::<N>::from_le_bytes(out))
-}
-
-/// Checks that an unsigned value of more than 64 bits fits in a field.
-///
-/// # Arguments
-///
-/// * `v`     - The value.
-/// * `bits`  - The field's size in bits.
-/// * `field` - The field's name, for errors.
-///
-/// # Returns
-///
-/// The value, unchanged.
-///
-/// # Errors
-///
-/// `OutOfRange` if it does not fit in `bits` bits.
-pub fn wide_from_unsigned<const N: usize>(
-    v: Uint<N>,
-    bits: u32,
-    field: &'static str,
-) -> Result<Uint<N>> {
-    crate::flat::wide::from_unsigned(&v.to_le_bytes(), bits, field)?;
-    Ok(v)
+) -> Result<u128> {
+    let unsigned = enc == IntEncoding::Unsigned;
+    let r = rounded(x, mode, unsigned);
+    // 2^128 and 2^127, which no u128 and i128 reach.
+    let two_128 = f64::from_bits(u64::from(1023 + 128u32) << 52);
+    let fail = Err(PacketError::OutOfRange { field });
+    if !r.is_finite() {
+        return fail;
+    }
+    if unsigned {
+        if r < 0.0 || r >= two_128 {
+            return fail;
+        }
+        return wide_from_unsigned(r as u128, bits, field);
+    }
+    if r < -two_128 / 2.0 || r >= two_128 / 2.0 {
+        return fail;
+    }
+    wide_from_signed(r as i128, bits, enc, field)
 }
 
 /// Decodes a BCD field of more than 64 bits, as [`bcd_decode`] does.
@@ -2935,7 +2951,7 @@ pub fn wide_from_unsigned<const N: usize>(
 /// # Arguments
 ///
 /// * `raw`    - The raw field.
-/// * `bits`   - The field's size in bits.
+/// * `bits`   - The field's size in bits, at most 128.
 /// * `packed` - Whether it is packed BCD.
 /// * `field`  - The field's name, for errors.
 ///
@@ -2947,15 +2963,24 @@ pub fn wide_from_unsigned<const N: usize>(
 ///
 /// `InvalidValue` if a digit is above 9 or an unpacked byte's high bits
 /// are not zero.
-pub fn wide_bcd_decode<const N: usize>(
-    raw: Uint<N>,
+pub fn wide_bcd_decode(
+    raw: u128,
     bits: u32,
     packed: bool,
     field: &'static str,
-) -> Result<Uint<N>> {
-    let (mut v, mut scratch) = (raw.to_le_bytes(), [0u8; N]);
-    crate::flat::wide::bcd_decode(&mut v, bits, packed, field, &mut scratch)?;
-    Ok(Uint::<N>::from_le_bytes(v))
+) -> Result<u128> {
+    let width = if packed { 4 } else { 8 };
+    let (mut v, mut shift) = (0u128, bits);
+    while shift >= width {
+        shift -= width;
+        let d = low_bits(raw >> shift, width);
+        if d > 9 {
+            return Err(PacketError::InvalidValue { field });
+        }
+        // At most 32 digits, which a u128 holds.
+        v = v * 10 + d;
+    }
+    Ok(v)
 }
 
 /// Encodes a value as a BCD field of more than 64 bits, as
@@ -2964,7 +2989,7 @@ pub fn wide_bcd_decode<const N: usize>(
 /// # Arguments
 ///
 /// * `v`      - The value.
-/// * `bits`   - The field's size in bits.
+/// * `bits`   - The field's size in bits, at most 128.
 /// * `packed` - Whether it is packed BCD.
 /// * `field`  - The field's name, for errors.
 ///
@@ -2975,81 +3000,100 @@ pub fn wide_bcd_decode<const N: usize>(
 /// # Errors
 ///
 /// `OutOfRange` unless the field's digits hold the value.
-pub fn wide_bcd_encode<const N: usize>(
-    v: Uint<N>,
+pub fn wide_bcd_encode(
+    v: u128,
     bits: u32,
     packed: bool,
     field: &'static str,
-) -> Result<Uint<N>> {
-    let (mut raw, mut scratch) = (v.to_le_bytes(), [0u8; N]);
-    crate::flat::wide::bcd_encode(&mut raw, bits, packed, field, &mut scratch)?;
-    Ok(Uint::<N>::from_le_bytes(raw))
+) -> Result<u128> {
+    let width = if packed { 4 } else { 8 };
+    let (mut raw, mut rest) = (0u128, v);
+    for i in 0..bits / width {
+        raw |= (rest % 10) << (i * width);
+        rest /= 10;
+    }
+    // Whatever is left is more than the digits hold.
+    if rest != 0 {
+        return Err(PacketError::OutOfRange { field });
+    }
+    Ok(raw)
 }
 
-/// An integer as one of `M` bytes, so that integers of different types
-/// compare.
-pub fn widen<const M: usize, T>(x: T) -> Int<M>
-where
-    Int<M>: bnum::cast::CastFrom<T>,
-{
-    <Int<M> as bnum::cast::CastFrom<T>>::cast_from(x)
+/// Any integer of up to 128 bits, signed or not, as one type, so that
+/// integers of different types compare as their values do: a 129-bit two's
+/// complement integer of a high part and a low one. Its derived order
+/// compares the high part, signed, then the low one, unsigned, which is
+/// how two's complement integers order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CmpInt {
+    /// -1 for a negative value, else 0: the sign, extended.
+    hi: i8,
+    /// The low 128 bits.
+    lo: u128,
 }
 
-/// Writes an unsigned integer of more than 128 bits (so `N` is at least 8)
-/// in decimal, without allocating, as bnum formats only with its `alloc`
-/// feature.
+/// Makes [`CmpInt`]s of signed integer types.
+macro_rules! cmp_int_signed {
+    ($($t:ty)*) => {$(
+        impl From<$t> for CmpInt {
+            /// Gives an integer as a comparable one.
+            ///
+            /// # Arguments
+            ///
+            /// * `x` - The integer.
+            ///
+            /// # Returns
+            ///
+            /// It.
+            fn from(x: $t) -> Self {
+                CmpInt {
+                    hi: if x < 0 { -1 } else { 0 },
+                    lo: i128::from(x) as u128,
+                }
+            }
+        }
+    )*};
+}
+
+/// Makes [`CmpInt`]s of unsigned integer types.
+macro_rules! cmp_int_unsigned {
+    ($($t:ty)*) => {$(
+        impl From<$t> for CmpInt {
+            /// Gives an integer as a comparable one.
+            ///
+            /// # Arguments
+            ///
+            /// * `x` - The integer.
+            ///
+            /// # Returns
+            ///
+            /// It.
+            fn from(x: $t) -> Self {
+                CmpInt {
+                    hi: 0,
+                    lo: u128::from(x),
+                }
+            }
+        }
+    )*};
+}
+
+cmp_int_signed!(i8 i16 i32 i64 i128);
+cmp_int_unsigned!(u8 u16 u32 u64 u128);
+
+/// Compares an unsigned and a signed integer of up to 128 bits, as their
+/// values compare.
 ///
 /// # Arguments
 ///
-/// * `v` - The integer.
-/// * `f` - Where to write it.
+/// * `a` - The unsigned integer.
+/// * `b` - The signed integer.
 ///
 /// # Returns
 ///
-/// `Ok(())` once the text is written.
-///
-/// # Errors
-///
-/// Any error from `f`.
-pub fn write_uint<W: fmt::Write + ?Sized, const N: usize>(
-    v: Uint<N>,
-    f: &mut W,
-) -> fmt::Result {
-    // 19 digits at a time, the most significant first.
-    let chunk = small::<N>(10_000_000_000_000_000_000);
-    let low = |x: Uint<N>| {
-        u64::from_le_bytes(x.to_le_bytes()[..8].try_into().unwrap())
-    };
-    if v < chunk {
-        return write!(f, "{}", low(v));
-    }
-    write_uint(v / chunk, f)?;
-    write!(f, "{:019}", low(v % chunk))
-}
-
-/// Writes a signed integer of more than 128 bits in decimal, as
-/// [`write_uint`] does.
-///
-/// # Arguments
-///
-/// * `v` - The integer.
-/// * `f` - Where to write it.
-///
-/// # Returns
-///
-/// `Ok(())` once the text is written.
-///
-/// # Errors
-///
-/// Any error from `f`.
-pub fn write_int<W: fmt::Write + ?Sized, const N: usize>(
-    v: Int<N>,
-    f: &mut W,
-) -> fmt::Result {
-    if v.is_negative() {
-        f.write_char('-')?;
-    }
-    write_uint(v.unsigned_abs(), f)
+/// How `a` compares with `b`.
+pub fn cmp_u128_i128(a: u128, b: i128) -> core::cmp::Ordering {
+    CmpInt::from(a).cmp(&CmpInt::from(b))
 }
 
 /// Rounds an engineering value (half away from zero) to a raw integer

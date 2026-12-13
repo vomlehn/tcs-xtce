@@ -26,7 +26,6 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
-pub mod bn;
 #[cfg(feature = "alloc")]
 pub mod buffer;
 #[cfg(feature = "alloc")]
@@ -80,9 +79,8 @@ const _: () = {
     assert_send_sync::<ByteOrder<'static>>();
     assert_send_sync::<Checksum>();
     assert_send_sync::<IntEncoding>();
-    assert_send_sync::<Uint<2>>();
-    assert_send_sync::<Int<2>>();
     assert_send_sync::<Rounding>();
+    assert_send_sync::<CmpInt>();
     assert_send_sync::<FloatFormat>();
     assert_send_sync::<MathOperator>();
     assert_send_sync::<Charset>();

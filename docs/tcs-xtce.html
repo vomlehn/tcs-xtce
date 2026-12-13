@@ -1521,9 +1521,9 @@ of one value orders by it.</p>
 type a wide integer of that encoding would have instead of the 64-bit
 one: the demo's 128-bit <tt class="docutils literal">WideHugeType</tt> is
 <tt class="docutils literal">pub struct WideHugeType(pub u128)</tt> in Rust and a
-<tt class="docutils literal">typedef demo_uint128 demo_WideHugeType</tt> in C, whose label macros are
-<tt class="docutils literal">XTCE_BN_LIT</tt> constants; a 72-bit one holds a <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt> in
-Rust too. Python's <tt class="docutils literal">IntEnum</tt> already holds any integer.</p>
+<tt class="docutils literal">typedef xtce_u128 demo_WideHugeType</tt> in C, whose label macros are
+<tt class="docutils literal">XTCE_U128_LIT</tt> constants; a 72-bit one holds a <tt class="docutils literal">u128</tt> or <tt class="docutils literal">i128</tt>
+in Rust and an <tt class="docutils literal">xtce_u128</tt> or <tt class="docutils literal">xtce_i128</tt> in C too. Python's <tt class="docutils literal">IntEnum</tt> already holds any integer.</p>
 <p><strong>Kinds.</strong> An inheritance tree whose root has descendants gets a dispatch
 type named <tt class="docutils literal">&lt;Root&gt;Kind</tt>. Its members are every concrete container (or
 command) in the tree, in document order:</p>
@@ -1925,55 +1925,51 @@ names.</li>
 <div class="section" id="integers-of-more-than-64-bits">
 <h2><a class="toc-backref" href="#toc-entry-24">Integers of more than 64 bits</a></h2>
 <p>Integers are at most 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>). Rust has integers of
-up to 128 bits, and C and C++ of up to 64. The Rust runtime reads and
-converts wider ones through the <a class="reference external" href="https://docs.rs/bnum">bnum</a> crate's
-fixed-size integers, and the C and C++ runtime uses the <tt class="docutils literal">xtce_bn_</tt>
-functions of <tt class="docutils literal">tcsxtce.h</tt>, which <tt class="docutils literal">libtcsxtce</tt> defines in Rust
-(<tt class="docutils literal"><span class="pre">tcsxtce::bn</span></tt>) to mirror bnum, so that all of them hold and compute
-such integers alike. Python's <tt class="docutils literal">int</tt> has no size limit; the Python
-runtime, which is the Rust one, takes integer fields of up to 128 bits,
-and raises <tt class="docutils literal">OverflowError</tt> for a wider one.</p>
-<p>The functions compile as C11 and as C++, allocate nothing, and work on
-integers of <tt class="docutils literal">n</tt> bytes held least significant first, two's complement
-when signed. Each is named after the bnum method it mirrors
-(<tt class="docutils literal">xtce_bn_wrapping_add</tt> is bnum's <tt class="docutils literal">wrapping_add</tt>) and takes its
-integers as byte pointers with their size and signedness:</p>
+up to 128 bits, <tt class="docutils literal">u128</tt> and <tt class="docutils literal">i128</tt>, which generated Rust and the Rust
+runtime use. C and C++ have standard integers of up to 64 bits, so
+<tt class="docutils literal">tcsxtce.h</tt> declares two of 128: <tt class="docutils literal">xtce_u128</tt> and <tt class="docutils literal">xtce_i128</tt>, each a
+struct of two 64-bit words, <tt class="docutils literal">lo</tt> and <tt class="docutils literal">hi</tt> (<tt class="docutils literal">hi</tt> signed in
+<tt class="docutils literal">xtce_i128</tt>, two's complement). Generated C and C++ packets hold
+integers of more than 64 bits in them. Python's <tt class="docutils literal">int</tt> has no size
+limit; the Python runtime, which is the Rust one, takes integer fields
+of up to 128 bits, and raises <tt class="docutils literal">OverflowError</tt> for a wider one.</p>
+<p>The functions on them, defined by <tt class="docutils literal">libtcsxtce</tt> in Rust on <tt class="docutils literal">u128</tt> and
+<tt class="docutils literal">i128</tt>, compile as C11 and as C++, allocate nothing, and take and
+return the integers by value:</p>
 <pre class="code c literal-block">
 <span class="comment preproc">#include</span><span class="whitespace"> </span><span class="comment preprocfile">&lt;tcsxtce.h&gt;</span><span class="comment preproc">
 </span><span class="whitespace">
-</span><span class="name">XTCE_BN_TYPEDEF</span><span class="punctuation">(</span><span class="name">u256</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">);</span><span class="whitespace">  </span><span class="comment multiline">/* typedef struct { uint8_t bytes[32]; } */</span><span class="whitespace">
-
-</span><span class="name">u256</span><span class="whitespace"> </span><span class="name">a</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">b</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">sum</span><span class="punctuation">;</span><span class="whitespace">
-</span><span class="name">xtce_bn_from_str_radix</span><span class="punctuation">(</span><span class="name">a</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name builtin">false</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal string">&quot;1e40&quot;</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">4</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">16</span><span class="punctuation">);</span><span class="whitespace">
-</span><span class="name">xtce_bn_from_u64</span><span class="punctuation">(</span><span class="name">b</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">1</span><span class="punctuation">);</span><span class="whitespace">
-</span><span class="keyword">if</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="name">xtce_bn_overflowing_add</span><span class="punctuation">(</span><span class="name">sum</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">a</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">b</span><span class="punctuation">.</span><span class="name">bytes</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">32</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name builtin">false</span><span class="punctuation">))</span><span class="whitespace">
-        </span><span class="comment multiline">/* it overflowed */</span><span class="punctuation">;</span>
+</span><span class="name">xtce_u128</span><span class="whitespace"> </span><span class="name">a</span><span class="whitespace"> </span><span class="operator">=</span><span class="whitespace"> </span><span class="name">XTCE_U128_LIT</span><span class="punctuation">(</span><span class="literal number integer">1</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="literal number integer">0</span><span class="punctuation">);</span><span class="whitespace"> </span><span class="comment multiline">/* hi, lo: 2^64 */</span><span class="whitespace">
+</span><span class="name">xtce_u128</span><span class="whitespace"> </span><span class="name">sum</span><span class="punctuation">;</span><span class="whitespace">
+</span><span class="keyword type">char</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">[</span><span class="name">XTCE_INT128_STR_MAX</span><span class="punctuation">];</span><span class="whitespace">
+</span><span class="keyword">if</span><span class="whitespace"> </span><span class="punctuation">(</span><span class="operator">!</span><span class="name">xtce_u128_checked_add</span><span class="punctuation">(</span><span class="name">a</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">xtce_u128_from_u64</span><span class="punctuation">(</span><span class="literal number integer">1</span><span class="punctuation">),</span><span class="whitespace"> </span><span class="operator">&amp;</span><span class="name">sum</span><span class="punctuation">))</span><span class="whitespace">
+        </span><span class="comment multiline">/* it overflowed */</span><span class="punctuation">;</span><span class="whitespace">
+</span><span class="name">xtce_u128_to_str</span><span class="punctuation">(</span><span class="name">sum</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">,</span><span class="whitespace"> </span><span class="keyword">sizeof</span><span class="whitespace"> </span><span class="name">text</span><span class="punctuation">);</span><span class="whitespace"> </span><span class="comment multiline">/* &quot;18446744073709551617&quot; */</span>
 </pre>
-<p>They cover construction, casts between sizes, byte order, comparison,
-bit operations, shifts and rotations, counting bits, and addition,
-subtraction, multiplication, division (truncating and Euclidean),
-remainders, negation and absolute values, each in bnum's wrapping,
-overflowing, checked and saturating forms, and parsing and formatting in
-any radix from 2 to 36. <tt class="docutils literal">overflowing_</tt> functions return whether the
-result overflowed, and <tt class="docutils literal">checked_</tt> ones whether it succeeded. Functions
-that need room to work take a <tt class="docutils literal">scratch</tt> buffer of <tt class="docutils literal">n</tt> bytes; the
-header says which may not be given the same integer twice. Each is a
-macro over the library's function, which takes each integer as one
-<tt class="docutils literal">xtce_bytes_ref</tt> or <tt class="docutils literal">xtce_bytes_mut</tt>; the macro passes an operand that
-is the result itself as no bytes, so that the library never reads and
-writes the same integer through two arguments.</p>
-<p>Generated C and C++ packets hold integers of more than 64 bits in these
-types (see &quot;Integer encoding&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): structs declared
-with <tt class="docutils literal">XTCE_BN_TYPEDEF</tt>, <tt class="docutils literal">demo_uint128</tt> for an unsigned integer,
-whose <tt class="docutils literal">bytes</tt> the functions take. Generated Rust holds them in <tt class="docutils literal">u128</tt>
-and <tt class="docutils literal">i128</tt>.</p>
-<p>Sizes are whole bytes; bnum's third parameter, a width in bits that
-isn't, has no counterpart. <tt class="docutils literal">make <span class="pre">bnum-check</span></tt> checks the library
-against bnum (see <a class="reference internal" href="#testing">Testing</a>). It also found one difference, kept
-deliberately: bnum 0.14's <tt class="docutils literal">from_le_slice</tt> and <tt class="docutils literal">from_be_slice</tt> give a
-signed integer the truncated bytes of a longer negative slice whose
-value doesn't fit (<tt class="docutils literal"><span class="pre">I8::from_le_slice(&amp;[0x05,</span> 0xff])</tt> is <tt class="docutils literal">Some(5)</tt>,
-though the bytes are -251), where the library gives none.</p>
+<p>They cover:</p>
+<ul class="simple">
+<li>conversions to and from 64-bit integers (<tt class="docutils literal">xtce_u128_from_u64</tt>,
+<tt class="docutils literal">xtce_i128_to_i64</tt>, ...), between the two (<tt class="docutils literal">xtce_u128_to_i128</tt>),
+and to and from doubles (<tt class="docutils literal">xtce_u128_to_f64</tt>, nearest, ties to even;
+<tt class="docutils literal">xtce_i128_from_f64</tt>, toward zero and saturating, as Rust's <tt class="docutils literal">as</tt>);</li>
+<li>comparison (<tt class="docutils literal">xtce_u128_cmp</tt>, <tt class="docutils literal">xtce_i128_cmp</tt> and
+<tt class="docutils literal">xtce_u128_cmp_i128</tt>, which compares across the sign), each giving
+-1, 0 or 1;</li>
+<li>addition, subtraction, multiplication, division (toward zero) and
+remainder in checked forms, which return whether the result fits and
+leave the output alone when not, negation checked, and addition,
+subtraction and multiplication modulo 2<sup>128</sup> (<tt class="docutils literal">_wrapping_</tt>);</li>
+<li>decimal text: <tt class="docutils literal">xtce_u128_to_str</tt> and <tt class="docutils literal">xtce_i128_to_str</tt> write it
+NUL-terminated and return its length as <tt class="docutils literal">snprintf</tt> does, and
+<tt class="docutils literal">XTCE_INT128_STR_MAX</tt> chars always hold it; <tt class="docutils literal">xtce_u128_from_str</tt> and
+<tt class="docutils literal">xtce_i128_from_str</tt> parse it exactly (digits, after a <tt class="docutils literal">-</tt> for a
+negative signed value, with no <tt class="docutils literal">+</tt>, space or anything else) and
+return an <tt class="docutils literal">xtce_int_parse</tt>: <tt class="docutils literal">XTCE_INT_OK</tt>, or why it failed
+(<tt class="docutils literal">XTCE_INT_EMPTY</tt>, <tt class="docutils literal">XTCE_INT_INVALID_DIGIT</tt>, <tt class="docutils literal">XTCE_INT_POS_OVERFLOW</tt>
+or <tt class="docutils literal">XTCE_INT_NEG_OVERFLOW</tt>) and, for a bad character, where.</li>
+</ul>
+<p><tt class="docutils literal">cpp/tests/int128_test.c</tt>, built as C and as C++, checks them through
+the header.</p>
 </div>
 <div class="section" id="ccsds-time-codes-tcsccsds">
 <h2><a class="toc-backref" href="#toc-entry-25">CCSDS time codes (tcsccsds)</a></h2>
@@ -2926,7 +2922,7 @@ of more than 64 bits</a>. It is decoded, encoded (checking its
 integer of up to 128 bits, in every criterion.</p>
 <p>A float, a time or a calibrated integer may also have an integer
 encoding of more than 64 bits: its raw value is converted to a double,
-rounded to the nearest (ties to even) as bnum converts, and encoding
+rounded to the nearest (ties to even), and encoding
 rounds the double back to an integer (see &quot;Rounding to an integer&quot;
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), failing with
 <tt class="docutils literal">OutOfRange</tt> if the encoding can't hold it. A double holds 53 bits
@@ -7754,10 +7750,6 @@ and the same results as each other for random values from
 <li><tt class="docutils literal">tests/ccsds_check.sh</tt>: tcsccsds's time codes give the known results
 and the same results in Rust, C, C++ and Python (see <a class="reference internal" href="#ccsds-time-codes-tcsccsds">CCSDS time codes
 (tcsccsds)</a>).</li>
-<li><tt class="docutils literal">tests/bnum_check.sh</tt>: the <tt class="docutils literal">xtce_bn_</tt> functions of <tt class="docutils literal">tcsxtce.h</tt>
-(built as C and as C++) give the same results as the bnum crate for random cases from
-<tt class="docutils literal">tests/bnum_cases.py</tt>: every operation they have, on signed and
-unsigned integers of 1 to 32 bytes, with each type's edge values.</li>
 </ul>
 <p>The <tt class="docutils literal">packet_tool</tt> programs (<tt class="docutils literal">rust/examples</tt>, <tt class="docutils literal">cpp/tests</tt>, built as
 <tt class="docutils literal">cpp/build/packet_tool</tt> and <tt class="docutils literal">cpp/build/packet_tool_cxx</tt>, and

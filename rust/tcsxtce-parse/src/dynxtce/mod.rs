@@ -25,7 +25,7 @@ pub use crate::model::{
     ParamRef, ParameterToSet, Percent, Postfix, SetValue, Significance,
     Verifier, Window,
 };
-pub use wide::{from_big, from_le_bytes, to_big, WideInt};
+pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
 
 pub use crate::packet::AlarmLevel;
 pub use alarms::Monitor;
