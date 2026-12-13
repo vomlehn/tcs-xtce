@@ -5417,11 +5417,11 @@ text is 1 to 64 bits (see <a class="reference internal" href="#limitations">Limi
 keeps a double, whatever its <tt class="docutils literal">sizeInBits</tt>. Nothing says whether the
 raw value of a number held as text is its text or its number, so a
 comparison of its raw value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) is
-refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-text:reject</span></tt>, its only
-resolution). No reading is worth its cost: as the number, the raw
-value is the calibrated value, which a comparison can name instead,
-and as the text, it would be compared with a value XTCE gives no text
-form for. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
+refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-text:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">raw-text:number</span></tt> takes the raw value as the number the text
+spells, read as the calibrated value is, which no calibrator changes,
+as a string encoding has none; the comparison's value is then read as
+the calibrated value's is. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
 refused as unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-text:reject</span></tt>,
 its only resolution): a reading would cost too much, as it would take
 reading a text time format into seconds, and XTCE names none.</p>
@@ -8041,8 +8041,13 @@ schema has it (<a class="reference external" href="xtce-issues.html#contradictor
 <tr><td><tt class="docutils literal"><span class="pre">raw-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A comparison of the raw value of a number held as text is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). It is the only resolution, as a reading
-would cost too much (see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>).</td>
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">number</tt></td>
+<td>The raw value is the number the text spells, read as the calibrated
+value is, and the comparison's value is read as the calibrated
+value's is.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

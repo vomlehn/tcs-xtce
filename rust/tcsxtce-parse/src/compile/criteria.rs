@@ -766,7 +766,7 @@ pub fn literal(
             vt.key
         ))
     };
-    if raw {
+    if raw && !raw_is_value(vt, vx.resolve) {
         return raw_literal(vt, &raw_form(vt, &vt.key, where_)?, text, where_);
     }
     if vt.kind == "int" {
@@ -978,6 +978,24 @@ pub enum RawForm {
 fn is_time(vt: &VType) -> bool {
     vt.doc.starts_with("relative time, seconds ")
         || vt.doc.starts_with("absolute time, seconds ")
+}
+
+/// Says whether a value's raw value is the value itself, read as its
+/// calibrated value is: a number held as text under `raw-text:number`
+/// (undefined 19), which no calibrator changes.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `resolve` - How each issue XTCE leaves open is resolved.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
+    matches!(vt.enc, Encoding::String(_))
+        && matches!(vt.kind.as_str(), "int" | "float")
+        && resolve.is("raw-text", "number")
 }
 
 /// Says how a comparison with `useCalibratedValue` false reads a value.
@@ -3220,10 +3238,10 @@ impl Compiler<'_> {
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
-            let same =
-                matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held))
-                    && vt.kind != "enum"
-                    && !is_time(&vt);
+            let same = (raw_is_value(&vt, &self.resolve)
+                || matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held)))
+                && vt.kind != "enum"
+                && !is_time(&vt);
             if !same {
                 return crate::resolve::rejected(
                     "argument-calibrated",
@@ -3242,7 +3260,9 @@ impl Compiler<'_> {
             // reads the value received, kept beside them. It is a plain
             // unsigned integer, whose raw value is the value.
             Some(RawForm::Kept(vt.clone()))
-        } else if (r.calibrated == Some(false)) != reversed {
+        } else if (r.calibrated == Some(false)) != reversed
+            && !raw_is_value(&vt, &self.resolve)
+        {
             Some(raw_form(&vt, &name, where_)?)
         } else {
             None

@@ -5176,11 +5176,11 @@ Types and encodings
     keeps a double, whatever its ``sizeInBits``. Nothing says whether the
     raw value of a number held as text is its text or its number, so a
     comparison of its raw value (``useCalibratedValue="false"``) is
-    refused as unsupported (``--resolve-open raw-text:reject``, its only
-    resolution). No reading is worth its cost: as the number, the raw
-    value is the calibrated value, which a comparison can name instead,
-    and as the text, it would be compared with a value XTCE gives no text
-    form for. ``ChangePerSecondAlarmRanges`` on a time held as text is
+    refused as unsupported (``--resolve-open raw-text:reject``).
+    ``raw-text:number`` takes the raw value as the number the text
+    spells, read as the calibrated value is, which no calibrator changes,
+    as a string encoding has none; the comparison's value is then read as
+    the calibrated value's is. ``ChangePerSecondAlarmRanges`` on a time held as text is
     refused as unsupported too (``--resolve-open change-rate-text:reject``,
     its only resolution): a reading would cost too much, as it would take
     reading a text time format into seconds, and XTCE names none.
@@ -7971,8 +7971,12 @@ The issues, each with its resolutions, the default first:
    * - ``raw-text``
      - ``reject``
      - A comparison of the raw value of a number held as text is refused as
-       unsupported (`undefined 19`_). It is the only resolution, as a reading
-       would cost too much (see `reading-undefined-19`_).
+       unsupported (`undefined 19`_).
+   * -
+     - ``number``
+     - The raw value is the number the text spells, read as the calibrated
+       value is, and the comparison's value is read as the calibrated
+       value's is.
    * - ``repeat-count``
      - ``reject``
      - Every ``RepeatEntry`` is rejected, as the readings differ by one on every

@@ -1937,7 +1937,29 @@ fn the_raw_value_of_a_number_held_as_text_is_refused() {
     let got = refused(&text_sized_doc("false"), "number-text:xsd");
     assert!(got.contains("a number held as text"), "{got}");
     assert!(got.contains("(undefined 19)"), "{got}");
-    xtce::assert_reject_only(&got, "raw-text");
+    assert!(got.contains("--resolve-open raw-text:reject"), "{got}");
+    assert!(got.contains("its other resolution, number"), "{got}");
+}
+
+#[test]
+fn the_raw_value_of_a_number_held_as_text_is_the_number_on_request() {
+    // Undefined 19: raw-text:number reads A's raw value as the number its
+    // text spells, so A > 3 holds for the text 40, as with its calibrated
+    // value, in the run-time codec and the generated code.
+    let doc = text_sized_doc("false");
+    let flags = "number-text:xsd,raw-text:number";
+    let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/A".to_string(), "/Sat/C".to_string()];
+    let got = unpacked(&rm, "/Sat/P", data, &names, debug);
+    assert_eq!(got, Ok(vec!["Int(40)".into(), "Float(6.25)".into()]));
+    let script = format!(
+        "p = sat.P.decode(bytes.fromhex(\"{}\"))\nprint(vals(p))\n",
+        hex(data)
+    );
+    if let Some(got) = in_python(&doc, flags, &script) {
+        assert_eq!(got, ["[6.25, b'\\x00\\x01\\x02\\x03\\x04']"]);
+    }
 }
 
 /// Writes bytes as hexadecimal.

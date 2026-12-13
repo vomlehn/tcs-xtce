@@ -8,8 +8,8 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::criteria::{
-    input_name, inputs_of, literal, raw_form, raw_literal, walk_members,
-    xs_duration, CritRef, InputRef, ValueRules,
+    input_name, inputs_of, literal, raw_form, raw_is_value, raw_literal,
+    walk_members, xs_duration, CritRef, InputRef, ValueRules,
 };
 use super::types::member_path;
 use super::{prefixed, qname, AlgorithmDef, Compiler, TypeTable};
@@ -1038,7 +1038,7 @@ pub(super) fn check_value(
     here: &str,
     c: &Compiler<'_>,
 ) -> Result<()> {
-    if calibrated {
+    if calibrated || raw_is_value(vt, &c.resolve) {
         literal(
             vt,
             v,

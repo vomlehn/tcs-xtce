@@ -402,8 +402,8 @@ pub const ISSUES: [Issue; 113] = [
         &[],
     ),
     // A comparison of the raw value of a number held as text
-    // (undefined 19): refused, the only reading.
-    issue("raw-text", &["reject"], &[]),
+    // (undefined 19): refused, or the raw value read as the number.
+    issue("raw-text", &["reject", "number"], &[]),
     was(
         "repeat-count",
         &["reject", "xtce", "green-book"],
