@@ -63,6 +63,7 @@ pub mod regex;
 pub mod resolve;
 pub mod stages;
 pub mod text;
+pub mod xinclude;
 pub mod xml;
 
 pub use tcsxtce::{buffer, fixed, packet, value};

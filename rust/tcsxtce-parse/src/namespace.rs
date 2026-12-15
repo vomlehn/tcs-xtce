@@ -104,6 +104,32 @@ fn enter(
     tag: &Tag<'_>,
     scopes: &mut Vec<HashMap<String, String>>,
 ) -> Option<Foreign> {
+    let namespace = push_scope(tag, scopes);
+    (namespace != NAMESPACE).then(|| Foreign {
+        offset: tag.offset(),
+        element: tag.name.to_string(),
+        namespace,
+    })
+}
+
+/// Opens an element: records its namespace declarations, and finds the
+/// namespace its name is in.
+///
+/// # Arguments
+///
+/// * `tag`    - Its start tag.
+/// * `scopes` - The declarations of the open elements, innermost last:
+///              prefix ("" for the default namespace) to namespace; the
+///              element's own are pushed, for the caller to pop at its
+///              end.
+///
+/// # Returns
+///
+/// The namespace; empty for none, or for a prefix nothing binds.
+pub(crate) fn push_scope(
+    tag: &Tag<'_>,
+    scopes: &mut Vec<HashMap<String, String>>,
+) -> String {
     let mut decls = HashMap::new();
     for (name, value) in tag.attrs().flatten() {
         let prefix = if name == "xmlns" {
@@ -119,15 +145,22 @@ fn enter(
     }
     scopes.push(decls);
     let prefix = tag.name.split_once(':').map_or("", |(p, _)| p);
-    let namespace = scopes
-        .iter()
-        .rev()
-        .find_map(|m| m.get(prefix))
-        .cloned()
-        .unwrap_or_default();
-    (namespace != NAMESPACE).then(|| Foreign {
-        offset: tag.offset(),
-        element: tag.name.to_string(),
-        namespace,
-    })
+    lookup(scopes, prefix).unwrap_or_default()
+}
+
+/// Finds the namespace a prefix is bound to in the open elements.
+///
+/// # Arguments
+///
+/// * `scopes` - The open elements' declarations, innermost last.
+/// * `prefix` - The prefix, "" for the default namespace.
+///
+/// # Returns
+///
+/// The namespace, or `None` if nothing binds the prefix.
+pub(crate) fn lookup(
+    scopes: &[HashMap<String, String>],
+    prefix: &str,
+) -> Option<String> {
+    scopes.iter().rev().find_map(|m| m.get(prefix)).cloned()
 }

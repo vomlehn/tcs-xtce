@@ -17,9 +17,13 @@
 //! The document is read as XML 1.0 in UTF-8 or UTF-16, as
 //! [`decode`](crate::xml::decode) reads it, and gives the same digest in
 //! either.  It is an error for it to be malformed, to declare another
-//! encoding, to have a DOCTYPE, or to have a root element other than
-//! `SpaceSystem`.  Computing the digest allocates memory, so do it at
-//! start-up, not in code that must not allocate.  It is the MD5 digest
+//! encoding, to have a DOCTYPE, to have a root element other than
+//! `SpaceSystem`, or to have an element of XInclude's namespace, as the
+//! digest of a document as written wouldn't cover what it includes; a
+//! document whose includes are put in place first (by
+//! [`Document::read_at`](crate::Document::read_at)) has none.
+//! Computing the digest allocates memory, so do it at start-up, not in
+//! code that must not allocate.  It is the MD5 digest
 //! of this encoding of the root element ([`encoding`]):
 //!
 //! * an element is `E` followed by three fields: its name, its attributes
@@ -231,6 +235,14 @@ pub fn digest_files<P: AsRef<Path>>(paths: &[P]) -> Result<String> {
 /// Fails if the document isn't valid XTCE, as
 /// [`Document::from_bytes`](crate::Document::from_bytes) reads it.
 pub fn checked_digest(data: &[u8]) -> Result<String> {
+    // An include is refused as the digest refuses one, saying why, before
+    // reading the document would refuse it as --resolve-open does.
+    if let Ok(text) = crate::xml::decode(data) {
+        let resolve = crate::resolve::Resolutions::default();
+        if crate::xinclude::refuse(&text, &resolve).is_err() {
+            digest(data)?;
+        }
+    }
     crate::Document::from_bytes(data)?;
     digest(data)
 }
@@ -379,6 +391,21 @@ fn element<'a>(
     let name =
         expand(scopes, tag.name, false).ok_or_else(|| unbound(r, tag.name))?;
     let local = name.rsplit('}').next().unwrap_or("");
+    if name.starts_with(&format!("{{{}}}", crate::xinclude::NAMESPACE)) {
+        return Err(r.error_at(
+            at,
+            format!(
+                "<{}> is XInclude's, and the digest is of a document as \
+                 written, which doesn't follow includes, so it wouldn't \
+                 cover what this one includes: read the mission with \
+                 its includes in place, as tcsxtce-parse's \
+                 Document::read_at and Mission::from_documents do, and \
+                 take the mission's digest, or put the SpaceSystem in \
+                 its place",
+                tag.name
+            ),
+        ));
+    }
     if root && local != "SpaceSystem" {
         return Err(r.error_at(at, "the root element is not SpaceSystem"));
     }

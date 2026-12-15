@@ -1127,8 +1127,7 @@ impl<'a> Compiler<'a> {
             .iter()
             .filter_map(|s| {
                 let f = s.foreign.as_ref()?;
-                let (line, column) = s.lines.at(f.offset);
-                Some(format!("{}: {line}:{column}: {}", s.name, f.message()))
+                Some(format!("{}: {}", s.spot(f.offset), f.message()))
             })
             .collect();
         if found.is_empty() {
@@ -1151,8 +1150,7 @@ impl<'a> Compiler<'a> {
     /// The text, or nothing when it isn't known.
     pub fn spot(&self, doc: Option<usize>, at: Pos) -> Option<String> {
         let src = self.sources.get(doc?)?;
-        let (line, column) = src.lines.at(at.offset()?);
-        Some(format!("{}: {line}:{column}", src.name))
+        Some(src.spot(at.offset()?))
     }
 
     /// Says where a definition is, as `file: LINE:COLUMN: `, to put
@@ -2576,6 +2574,9 @@ pub struct SourceDocument {
     pub lines: Lines,
     /// Its first element outside XTCE 1.3's namespace, if any.
     pub foreign: Option<crate::namespace::Foreign>,
+    /// Where each place in it came from, for a document whose includes
+    /// were put in place; `None` when it is one file as read.
+    pub origins: Option<std::sync::Arc<crate::xinclude::Origins>>,
 }
 
 impl SourceDocument {
@@ -2598,6 +2599,51 @@ impl SourceDocument {
             name: name.to_string(),
             lines,
             foreign: crate::namespace::first_foreign(text),
+            origins: None,
+        }
+    }
+
+    /// Describes a document read into a [`crate::Document`] for messages,
+    /// naming each file it was read from where includes were put in
+    /// place.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - Its name, such as its file's.
+    /// * `doc`  - The document.
+    ///
+    /// # Returns
+    ///
+    /// The description.
+    pub fn of(name: &str, doc: &crate::Document) -> SourceDocument {
+        match doc.origins() {
+            None => Self::new(name, doc.input().as_ref()),
+            Some(o) => SourceDocument {
+                name: name.to_string(),
+                lines: Lines::default(),
+                foreign: o.foreign().cloned(),
+                origins: Some(o.clone()),
+            },
+        }
+    }
+
+    /// Says where a place in the document is, as `file: LINE:COLUMN`, the
+    /// file it came from where includes were put in place.
+    ///
+    /// # Arguments
+    ///
+    /// * `offset` - The place, a byte offset into the document as read.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    pub fn spot(&self, offset: usize) -> String {
+        match &self.origins {
+            Some(o) => o.spot(offset),
+            None => {
+                let (line, column) = self.lines.at(offset);
+                format!("{}: {line}:{column}", self.name)
+            }
         }
     }
 }

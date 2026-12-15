@@ -1,7 +1,12 @@
 //! XTCE documents bound to managed input and output buffers.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use crate::buffer::{Buffer, DEFAULT_CAPACITY};
 use crate::generated::{SpaceSystemType, NAMESPACE, ROOT_ELEMENT};
+use crate::resolve::Resolutions;
+use crate::xinclude::Origins;
 use crate::xml::{decode, Error, Reader, Result, Writer, XmlElement};
 
 /// Serializes `value` as the element `tag` into `buf`, replacing its contents.
@@ -46,9 +51,13 @@ pub fn to_xml<T: XmlElement>(
 /// # Errors
 ///
 /// Fails if the XML is malformed, the root element is not `tag`, the
-/// element is not a valid `T`, or anything follows it.
+/// element is not a valid `T`, or anything follows it; and refuses an
+/// `xi:include`, as `--resolve-open xinclude:reject` does, since a
+/// document given as bytes has no file to find what it includes from
+/// ([`Document::read_at`] reads one that has).
 pub fn from_xml<T: XmlElement>(bytes: &[u8], tag: &str) -> Result<T> {
     let text = decode(bytes)?;
+    crate::xinclude::refuse(&text, &Resolutions::default())?;
     let mut r = Reader::new(&text)?;
     let root = r.root()?;
     if root.local_name() != tag {
@@ -75,6 +84,9 @@ pub struct Document {
     output: Buffer,
     /// Pretty-print serialized output (the default).
     pub indent: bool,
+    /// Where each place in the input came from, when includes were put
+    /// in place in it; `None` when the input is the document as read.
+    origins: Option<Arc<Origins>>,
 }
 
 impl Default for Document {
@@ -110,6 +122,7 @@ impl Document {
             input: Buffer::with_capacity(input),
             output: Buffer::with_capacity(output),
             indent: true,
+            origins: None,
         }
     }
 
@@ -136,10 +149,90 @@ impl Document {
         Ok(doc)
     }
 
+    /// Deserializes a document read from a file, or given as bytes, with
+    /// its includes read as `--resolve-open xinclude` says.
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes`   - The XML text of an XTCE `SpaceSystem`.
+    /// * `path`    - The file it was read from, which what it includes is
+    ///               found from, and messages name it and those by; `None`
+    ///               for bytes from no file, whose includes are refused.
+    /// * `resolve` - How to resolve what XTCE leaves open; `xinclude`
+    ///               says how an `xi:include` is read.
+    ///
+    /// # Returns
+    ///
+    /// The document; its input is the text read, with what it includes in
+    /// place, and [`Document::origins`] says where each part came from.
+    ///
+    /// # Errors
+    ///
+    /// Fails if `bytes`, or a file included, is not a valid `SpaceSystem`,
+    /// naming the file and its line; if an include is refused or can't be
+    /// read; or if includes form a loop, naming each.
+    pub fn read_at(
+        bytes: &[u8],
+        path: Option<&Path>,
+        resolve: &Resolutions,
+    ) -> Result<Self> {
+        let mut doc = Self::with_capacity(
+            SpaceSystemType::default(),
+            bytes.len().max(DEFAULT_CAPACITY),
+            bytes.len().max(DEFAULT_CAPACITY),
+        );
+        doc.load_at(bytes, path, resolve)?;
+        Ok(doc)
+    }
+
     /// Replaces the root by deserializing `bytes`, reusing the input buffer.
     pub fn load(&mut self, bytes: &[u8]) -> Result<()> {
-        self.input.load(bytes);
-        self.parse_input()
+        self.load_at(bytes, None, &Resolutions::default())
+    }
+
+    /// Replaces the root by deserializing `bytes`, as [`Document::read_at`]
+    /// reads them, reusing the input buffer.
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes`   - The XML text of an XTCE `SpaceSystem`.
+    /// * `path`    - The file it was read from, or `None`.
+    /// * `resolve` - How to resolve what XTCE leaves open.
+    ///
+    /// # Errors
+    ///
+    /// As [`Document::read_at`]'s.
+    pub fn load_at(
+        &mut self,
+        bytes: &[u8],
+        path: Option<&Path>,
+        resolve: &Resolutions,
+    ) -> Result<()> {
+        self.origins = None;
+        let text = decode(bytes)?;
+        match crate::xinclude::expand(&text, path, resolve)? {
+            None => {
+                self.input.load(bytes);
+                self.parse_input()
+            }
+            Some(x) => {
+                self.input.load(x.text.as_bytes());
+                self.root = from_xml(x.text.as_bytes(), ROOT_ELEMENT)
+                    .map_err(|e| x.origins.relocate(&x.text, e))?;
+                self.origins = Some(Arc::new(x.origins));
+                Ok(())
+            }
+        }
+    }
+
+    /// Says where each place in the input came from, for a document whose
+    /// includes were put in place.
+    ///
+    /// # Returns
+    ///
+    /// The origins, or `None` when the input is the document as read.
+    pub fn origins(&self) -> Option<&Arc<Origins>> {
+        self.origins.as_ref()
     }
 
     /// Replaces the root by deserializing everything `reader` yields.
@@ -152,6 +245,7 @@ impl Document {
     ///
     /// Fails if reading fails or the text is not a valid `SpaceSystem`.
     pub fn read_from<R: std::io::Read>(&mut self, reader: R) -> Result<()> {
+        self.origins = None;
         self.input
             .load_from(reader)
             .map_err(|e| Error::new(format!("read failed: {e}")))?;

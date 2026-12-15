@@ -1585,10 +1585,17 @@ impl Mission {
         let mut docs = Vec::new();
         for (i, r) in readers.into_iter().enumerate() {
             let mut d = Document::new(SpaceSystemType::default());
-            d.read_from(r).map_err(|e| Error::Read {
-                document: i,
-                message: e.to_string(),
-            })?;
+            let mut bytes = crate::Buffer::new();
+            // A document given so has no file, so includes are refused
+            // under every reading.
+            bytes
+                .load_from(r)
+                .map_err(|e| crate::Error::new(format!("read failed: {e}")))
+                .and_then(|_| d.load_at(bytes.as_bytes(), None, &opts.resolve))
+                .map_err(|e| Error::Read {
+                    document: i,
+                    message: e.to_string(),
+                })?;
             docs.push(d);
         }
         Self::from_documents_opts(&docs, opts)
@@ -1671,12 +1678,7 @@ impl Mission {
         let sources = docs
             .iter()
             .enumerate()
-            .map(|(i, d)| {
-                SourceDocument::new(
-                    &format!("document {}", i + 1),
-                    d.input().as_ref(),
-                )
-            })
+            .map(|(i, d)| SourceDocument::of(&format!("document {}", i + 1), d))
             .collect();
         let mut c = Compiler::with_sources(roots, false, sources)?;
         c.resolve = resolve.clone();

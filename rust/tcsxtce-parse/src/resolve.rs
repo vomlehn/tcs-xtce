@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 159] = [
+pub const ISSUES: [Issue; 160] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -884,6 +884,13 @@ pub const ISSUES: [Issue; 159] = [
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"], &[]),
+    // An xi:include in a SpaceSystem, which the Green Book (4.2.4-4.2.5)
+    // and the 1.3 schema (line 172) make available without saying which
+    // of XInclude's features apply (incomplete 5): refused, or XInclude
+    // 1.0's parse="xml" of a local file. tcs-xtce 0 refused it as an
+    // element the schema doesn't allow, which the pin tcsxtce-0 still
+    // gives.
+    issue("xinclude", &["reject", "xml"], &[]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
