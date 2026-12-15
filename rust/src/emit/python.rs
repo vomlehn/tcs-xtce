@@ -21,22 +21,22 @@ use super::alarm_plan::{
 };
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, Alternative,
-    At, Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source, WriteCond,
-    WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
+    At, Copies, Dispatch, KeepAt, ReadCond, ReadItems, ReadValue, Source,
+    WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, counted, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
-    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
-    notes, num_str, outward, patched_at, pattern_name, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, region, resolved, rounding,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
+    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
+    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
+    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, region, resolved, rounding,
     scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
     size_args, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    tried, unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang,
-    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
     ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
@@ -3314,8 +3314,14 @@ impl<'m> PythonEmitter<'m> {
                 .iter()
                 .cloned()
                 .partition(|t| t.reads_check(recs));
-            self.mismatch(&now, &node.key, &v_place, 2);
+            // Criteria on its own entries once they are read.
+            if !node.criteria_after {
+                self.mismatch(&now, &node.key, &v_place, 2);
+            }
             self.read_items(&node.items, 2, &node.key, false);
+            if node.criteria_after {
+                self.mismatch(&now, &node.key, &v_place, 2);
+            }
             checked.push((late, &node.key));
         }
         self.read_items(&n.own_items, 2, &n.key, false);
@@ -4182,9 +4188,9 @@ impl<'m> PythonEmitter<'m> {
                 summary: &format!(
                     "Decodes a packet derived from ``{}`` that starts at the \
                      first byte of ``data``: reads the root's entries, then \
-                     picks the first child (in document order) whose criteria \
-                     match, recursively.",
-                    root.key
+                     {}.",
+                    root.key,
+                    pick_words(cx.m)
                 ),
                 params: &[("data", "The packet's bytes, and any after it.")],
                 returns: Some(
@@ -4224,18 +4230,13 @@ impl<'m> PythonEmitter<'m> {
         }
         "r.used()".into()
     }
+}
 
-    /// Writes what a derived node's criteria need before they are
-    /// tested, and gives the test.
-    ///
-    /// # Arguments
-    ///
-    /// * `cs`    - The derived node.
-    /// * `depth` - The statements' indentation level.
-    ///
-    /// # Returns
-    ///
-    /// The expression that its criteria hold.
+impl<'m> Dispatch<'m> for PythonEmitter<'m> {
+    fn mission(&self) -> &'m Mission {
+        self.cx.m
+    }
+
     fn criteria_test(&mut self, cs: &Shared<Node>, depth: usize) -> String {
         let cx = self.cx;
         let recs = cx.recs;
@@ -4252,56 +4253,91 @@ impl<'m> PythonEmitter<'m> {
         and(&t)
     }
 
-    /// Writes the statements that pick the packet a kind decodes: each
-    /// child whose criteria hold has its entries read, recursively; a
-    /// concrete container's packet is returned, and an abstract one raises
-    /// NoMatch. Under `--resolve-open derived-match:runtime-error`, it
-    /// raises Ambiguous first where the criteria of more than one hold.
-    ///
-    /// # Arguments
-    ///
-    /// * `ns`    - The container whose children are tried.
-    /// * `depth` - The statements' indentation level.
-    fn dispatch(&mut self, ns: &Shared<Node>, depth: usize) {
+    fn read_derived(&mut self, cs: &Shared<Node>, depth: usize) {
+        let recs = self.cx.recs;
+        let c = cs.get(recs);
+        self.need_hooks(&items_hooks(&c.items, recs), depth);
+        self.read_items(&c.items, depth, &c.key, false);
+    }
+
+    fn own_test(&mut self, cs: &Shared<Node>, _depth: usize) -> Option<String> {
+        let cx = self.cx;
+        let n = cs.get(cx.recs);
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> = n
+            .own_criteria
+            .iter()
+            .map(|x| cx.term(x, &v_place))
+            .collect();
+        (!t.is_empty()).then(|| and(&t))
+    }
+
+    fn open_if(&mut self, test: &str, depth: usize) {
+        self.line(&format!("if {test}:"), depth);
+    }
+
+    fn open_scope(&mut self, depth: usize) -> usize {
+        // Python's blocks don't end declarations.
+        depth
+    }
+
+    fn close(&mut self, _depth: usize) {}
+
+    fn save(&mut self, name: &str, depth: usize) {
+        self.line(&format!("{name} = r.save()"), depth);
+    }
+
+    fn restore(&mut self, name: &str, depth: usize) {
+        self.line(&format!("r.restore({name})"), depth);
+    }
+
+    fn declare_flag(&mut self, _name: &str, _depth: usize) {}
+
+    fn set_flag(&mut self, name: &str, test: &str, _: bool, depth: usize) {
+        self.line(&format!("{name} = bool({test})"), depth);
+    }
+
+    fn ambiguous_if_many(&mut self, n: &Node, flags: &[String], depth: usize) {
+        self.line(&format!("if {} > 1:", flags.join(" + ")), depth);
+        self.line(
+            &format!("raise pk.PacketError(\"Ambiguous\", {})", pstr(&n.key)),
+            depth + 1,
+        );
+    }
+
+    fn declare_best(&mut self, n: usize, depth: usize) {
+        self.line(&format!("best{n} = level{n} = 0"), depth);
+        self.line(&format!("tie{n} = False"), depth);
+    }
+
+    fn note_best(&mut self, n: usize, level: usize, id: usize, depth: usize) {
+        self.line(&format!("if level{n} < {level}:"), depth);
+        self.line(
+            &format!("best{n}, level{n}, tie{n} = {id}, {level}, False"),
+            depth + 1,
+        );
+        self.line(&format!("elif level{n} == {level}:"), depth);
+        self.line(&format!("tie{n} = True"), depth + 1);
+    }
+
+    fn ambiguous_if_tie(&mut self, n: &Node, index: usize, depth: usize) {
+        self.line(&format!("if tie{index}:"), depth);
+        self.line(
+            &format!("raise pk.PacketError(\"Ambiguous\", {})", pstr(&n.key)),
+            depth + 1,
+        );
+    }
+
+    fn best_in(&self, n: usize, ids: &[usize]) -> String {
+        let ids: Vec<String> = ids.iter().map(|i| format!("{i},")).collect();
+        format!("best{n} in ({})", ids.join(" "))
+    }
+
+    fn own(&mut self, ns: &Shared<Node>, depth: usize) {
         let cx = self.cx;
         let recs = cx.recs;
         let n = ns.get(recs);
         let v_place = |lc: &Shared<Local>| cx.v(lc);
-        // The tests of those whose criteria are tested together first.
-        let counted = counted(cx.m, n);
-        let mut tests: HashMap<usize, String> = HashMap::new();
-        if !counted.is_empty() {
-            let mut names = Vec::new();
-            for cs in &counted {
-                let t = self.criteria_test(cs, depth);
-                let name = format!("matched{}", cs.index());
-                self.line(&format!("{name} = bool({t})"), depth);
-                tests.insert(cs.index(), name.clone());
-                names.push(name);
-            }
-            self.line(&format!("if {} > 1:", names.join(" + ")), depth);
-            self.line(
-                &format!(
-                    "raise pk.PacketError(\"Ambiguous\", {})",
-                    pstr(&n.key)
-                ),
-                depth + 1,
-            );
-        }
-        for cs in &n.children {
-            let c = cs.get(recs);
-            if !tried(c) {
-                continue;
-            }
-            let cond = match tests.get(&cs.index()) {
-                Some(t) => t.clone(),
-                None => self.criteria_test(cs, depth),
-            };
-            self.line(&format!("if {cond}:"), depth);
-            self.need_hooks(&items_hooks(&c.items, recs), depth + 1);
-            self.read_items(&c.items, depth + 1, &c.key, false);
-            self.dispatch(cs, depth + 1);
-        }
         let no_match =
             format!("raise pk.PacketError(\"NoMatch\", {})", pstr(&n.key));
         if n.abstract_ {

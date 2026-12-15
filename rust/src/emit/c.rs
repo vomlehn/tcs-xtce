@@ -32,25 +32,24 @@ use super::alarm_plan::{
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
-    Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
-    WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
+    Copies, Dispatch, KeepAt, ReadCond, ReadItems, ReadValue, Source, Store,
+    WriteCond, WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, counted, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
-    inputs, int_bytes, int_enc, int_encoding, int_role, int_width,
-    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
-    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    math_value, notes, num_lit, outward, patched_at, pattern_name, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
-    resolved, rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, tried, unscaled_time,
-    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_RETURN,
+    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
+    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
+    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
+    outward, patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refusal, region, resolved, rounding,
+    scaled_time, seek_call, site_level_summary, site_state, size_args,
+    size_span, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
+    BoundCall, Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -1913,6 +1912,9 @@ pub(super) struct CEmitter<'m> {
     /// How many aggregates have been written, which numbers the locals
     /// holding the members encoding fills in.
     aggs: usize,
+    /// The C type of the kind whose decoder is being written, which names
+    /// the tag of each packet it decodes.
+    kind: String,
 }
 
 /// What [`CEmitter::cases`] calls to write the statements for a
@@ -4832,10 +4834,9 @@ impl<'m> CEmitter<'m> {
             self.line("}", 0);
         }
         let pick = if kind {
-            " Reads the root's entries, then picks the first child (in \
-             document order) whose criteria match, recursively."
+            format!(" Reads the root's entries, then {}.", pick_words(cx.m))
         } else {
-            ""
+            String::new()
         };
         self.doc(
             &format!(
@@ -6414,6 +6415,10 @@ impl<'m> CEmitter<'m> {
         let mut checked = Vec::new();
         for node in &chain {
             let node = node.get(recs);
+            // Criteria on its own entries once they are read.
+            if node.criteria_after {
+                self.read_items(&node.items, 1, &node.key, false);
+            }
             for c in &node.criteria {
                 if c.reads_check(recs) {
                     checked.push((c, &node.key));
@@ -6422,7 +6427,9 @@ impl<'m> CEmitter<'m> {
                 self.element_guards(&c.paths(recs), &read_acc, "r->err", 1);
                 self.mismatch(c, &node.key, &read_acc, "err");
             }
-            self.read_items(&node.items, 1, &node.key, false);
+            if !node.criteria_after {
+                self.read_items(&node.items, 1, &node.key, false);
+            }
         }
         self.read_items(&n.own_items, 1, &n.key, false);
         for c in &n.own_criteria {
@@ -8622,7 +8629,8 @@ impl<'m> CEmitter<'m> {
         self.reader();
         self.need_hooks(&items_hooks(&root.items, recs), "err", 1);
         self.read_items(&root.items, 1, &root.key, false);
-        self.dispatch(k, &k.root, 1);
+        self.kind = t.clone();
+        self.dispatch(&k.root, 1);
         self.line("}", 0);
         self.blank();
         self.line(
@@ -8754,18 +8762,13 @@ impl<'m> CEmitter<'m> {
             self.line("*used = xtce_pk_read_used(r);", depth);
         }
     }
+}
 
-    /// Writes what a derived node's criteria need before they are
-    /// tested, and gives the test.
-    ///
-    /// # Arguments
-    ///
-    /// * `cs_`   - The derived node.
-    /// * `depth` - The indentation level.
-    ///
-    /// # Returns
-    ///
-    /// The expression that its criteria hold.
+impl<'m> Dispatch<'m> for CEmitter<'m> {
+    fn mission(&self) -> &'m Mission {
+        self.cx.m
+    }
+
     fn criteria_test(&mut self, cs_: &Shared<Node>, depth: usize) -> String {
         let cx = self.cx;
         let recs = cx.recs;
@@ -8790,61 +8793,116 @@ impl<'m> CEmitter<'m> {
         cond
     }
 
-    /// Writes the statements that, after a container's entries are read,
-    /// read those of the first child whose criteria hold, recursively; at
-    /// a concrete container they check it and store the packet in `out`,
-    /// and at an abstract one with no child matching they fail with
-    /// XTCE_PK_NO_MATCH. Under `--resolve-open
-    /// derived-match:runtime-error`, they fail with XTCE_PK_AMBIGUOUS
-    /// first where the criteria of more than one hold.
-    ///
-    /// # Arguments
-    ///
-    /// * `k`     - The kind being decoded.
-    /// * `ns`    - The container whose entries were just read.
-    /// * `depth` - The indentation level.
-    fn dispatch(&mut self, k: &Kind, ns: &Shared<Node>, depth: usize) {
+    fn read_derived(&mut self, cs_: &Shared<Node>, depth: usize) {
+        let recs = self.cx.recs;
+        let c = cs_.get(recs);
+        self.need_hooks(&items_hooks(&c.items, recs), "err", depth);
+        self.read_items(&c.items, depth, &c.key, false);
+    }
+
+    fn own_test(&mut self, cs_: &Shared<Node>, depth: usize) -> Option<String> {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let n = cs_.get(recs);
+        if n.own_criteria.is_empty() {
+            return None;
+        }
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+            n.own_criteria.iter().flat_map(|x| x.paths(recs)).collect();
+        self.element_guards(&refs, &read_acc, "r->err", depth);
+        Some(format!("({})", cx.terms(&n.own_criteria, &read_acc)))
+    }
+
+    fn open_if(&mut self, test: &str, depth: usize) {
+        self.line(&format!("if {} {{", wrapped(test)), depth);
+    }
+
+    fn open_scope(&mut self, depth: usize) -> usize {
+        self.line("{", depth);
+        depth + 1
+    }
+
+    fn close(&mut self, depth: usize) {
+        self.line("}", depth);
+    }
+
+    fn save(&mut self, name: &str, depth: usize) {
+        self.line(&format!("xtce_pk_reader {name} = *r;"), depth);
+    }
+
+    fn restore(&mut self, name: &str, depth: usize) {
+        self.line(&format!("*r = {name};"), depth);
+    }
+
+    fn declare_flag(&mut self, name: &str, depth: usize) {
+        self.line(&format!("int {name};"), depth);
+    }
+
+    fn set_flag(
+        &mut self,
+        name: &str,
+        test: &str,
+        declare: bool,
+        depth: usize,
+    ) {
+        let t = if declare { "int " } else { "" };
+        self.line(&format!("{t}{name} = {};", wrapped(test)), depth);
+    }
+
+    fn ambiguous_if_many(&mut self, n: &Node, flags: &[String], depth: usize) {
+        let sum: Vec<String> =
+            flags.iter().map(|f| format!("({f} != 0)")).collect();
+        self.line(&format!("if ({} > 1) {{", sum.join(" + ")), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail(err, XTCE_PK_AMBIGUOUS, {}, NULL);",
+                cs(&n.key)
+            ),
+            depth + 1,
+        );
+        self.line("}", depth);
+    }
+
+    fn declare_best(&mut self, n: usize, depth: usize) {
+        self.line(&format!("size_t best{n} = 0;"), depth);
+        self.line(&format!("size_t level{n} = 0;"), depth);
+        self.line(&format!("int tie{n} = 0;"), depth);
+    }
+
+    fn note_best(&mut self, n: usize, level: usize, id: usize, depth: usize) {
+        self.line(&format!("if (level{n} < {level}) {{"), depth);
+        self.line(&format!("level{n} = {level};"), depth + 1);
+        self.line(&format!("best{n} = {id};"), depth + 1);
+        self.line(&format!("tie{n} = 0;"), depth + 1);
+        self.line(&format!("}} else if (level{n} == {level}) {{"), depth);
+        self.line(&format!("tie{n} = 1;"), depth + 1);
+        self.line("}", depth);
+    }
+
+    fn ambiguous_if_tie(&mut self, n: &Node, index: usize, depth: usize) {
+        self.line(&format!("if (tie{index}) {{"), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail(err, XTCE_PK_AMBIGUOUS, {}, NULL);",
+                cs(&n.key)
+            ),
+            depth + 1,
+        );
+        self.line("}", depth);
+    }
+
+    fn best_in(&self, n: usize, ids: &[usize]) -> String {
+        let ids: Vec<String> =
+            ids.iter().map(|i| format!("best{n} == {i}")).collect();
+        format!("({})", ids.join(" || "))
+    }
+
+    fn own(&mut self, ns: &Shared<Node>, depth: usize) {
         let cx = self.cx;
         let recs = cx.recs;
         let n = ns.get(recs);
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
-        // The tests of those whose criteria are tested together first.
-        let counted = counted(cx.m, n);
-        let mut tests: HashMap<usize, String> = HashMap::new();
-        if !counted.is_empty() {
-            let mut names = Vec::new();
-            for cs_ in &counted {
-                let t = self.criteria_test(cs_, depth);
-                let name = format!("matched{}", cs_.index());
-                self.line(&format!("int {name} = {};", wrapped(&t)), depth);
-                tests.insert(cs_.index(), name.clone());
-                names.push(format!("({name} != 0)"));
-            }
-            self.line(&format!("if ({} > 1) {{", names.join(" + ")), depth);
-            self.line(
-                &format!(
-                    "return xtce_pk_fail(err, XTCE_PK_AMBIGUOUS, {}, NULL);",
-                    cs(&n.key)
-                ),
-                depth + 1,
-            );
-            self.line("}", depth);
-        }
-        for cs_ in &n.children {
-            let c = cs_.get(recs);
-            if !tried(c) {
-                continue;
-            }
-            let cond = match tests.get(&cs_.index()) {
-                Some(t) => t.clone(),
-                None => self.criteria_test(cs_, depth),
-            };
-            self.line(&format!("if {} {{", wrapped(&cond)), depth);
-            self.need_hooks(&items_hooks(&c.items, recs), "err", depth + 1);
-            self.read_items(&c.items, depth + 1, &c.key, false);
-            self.dispatch(k, cs_, depth + 1);
-            self.line("}", depth);
-        }
         if n.abstract_ {
             self.line(
                 &format!(
@@ -8855,7 +8913,7 @@ impl<'m> CEmitter<'m> {
             );
             return;
         }
-        let t = format!("{}{}", cx.p, k.ident);
+        let t = self.kind.clone();
         // What it has only as the packet.
         self.read_items(&n.own_items, depth, &n.key, false);
         if !n.own_criteria.is_empty() {
@@ -8975,6 +9033,7 @@ pub fn emit(
         keep_local: None,
         keep_at: None,
         aggs: 0,
+        kind: String::new(),
     };
     e.vtypes = e.list_vtypes();
     Ok(e.emit())

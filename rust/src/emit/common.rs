@@ -11,10 +11,10 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use tcsxtce_parse::dump::{self, Shared};
 use tcsxtce_parse::model::{
-    AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField, DynSize,
-    Encoding, Expr, FloatEnc, Hook, HookInput, Input, IntEnc, Item, Lit, Local,
-    Mission, Node, Num, Order, PathStep, Records, Require, Seek, Spec, Stream,
-    Term, VType, Watched, XformEnc,
+    AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField,
+    DerivedPick, DynSize, Encoding, Expr, FloatEnc, Hook, HookInput, Input,
+    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
+    Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -584,10 +584,9 @@ pub fn check_unused(mission: &Mission) -> bool {
     resolved(mission, "unused-bits:check")
 }
 
-/// Says whether the generated decoders fail with Ambiguous when the
-/// criteria of more than one of the containers or meta-commands derived
-/// from one hold, as `--resolve-open derived-match:runtime-error` asks,
-/// rather than taking the first.
+/// Says how the generated decoders pick the packet among the containers
+/// or meta-commands derived from one whose criteria hold, as
+/// `--resolve-open derived-match` reads it.
 ///
 /// # Arguments
 ///
@@ -595,9 +594,15 @@ pub fn check_unused(mission: &Mission) -> bool {
 ///
 /// # Returns
 ///
-/// Whether they do.
-pub fn ambiguous_error(mission: &Mission) -> bool {
-    resolved(mission, "derived-match:runtime-error")
+/// The pick.
+pub fn derived_pick(mission: &Mission) -> DerivedPick {
+    DerivedPick::of(
+        mission
+            .resolve_open
+            .iter()
+            .find_map(|r| r.strip_prefix("derived-match:"))
+            .unwrap_or("reject"),
+    )
 }
 
 /// Says whether a node derived from one is tried in decoding: one that
@@ -617,7 +622,8 @@ pub fn tried(n: &Node) -> bool {
 /// Lists, under `--resolve-open derived-match:runtime-error`, the nodes
 /// derived from one whose criteria the generated decoder tests together
 /// before taking any, to fail with Ambiguous where more than one hold:
-/// those tried that aren't Messages, which are tried after them.
+/// those tried that aren't Messages, which are tried after them, where
+/// there are two or more.
 ///
 /// # Arguments
 ///
@@ -628,17 +634,99 @@ pub fn tried(n: &Node) -> bool {
 ///
 /// The nodes, empty unless that reading is chosen.
 pub fn counted(mission: &Mission, n: &Node) -> Vec<Shared<Node>> {
-    if !ambiguous_error(mission) {
+    if derived_pick(mission) != DerivedPick::RuntimeError {
         return Vec::new();
     }
-    n.children
+    let out: Vec<Shared<Node>> = n
+        .children
         .iter()
         .filter(|c| {
             let c = c.get(&mission.recs);
             tried(c) && !c.message
         })
         .copied()
+        .collect();
+    // One alone can't be ambiguous.
+    if out.len() < 2 {
+        return Vec::new();
+    }
+    out
+}
+
+/// Says how a kind's decoder picks the packet, for its documentation, as
+/// `--resolve-open derived-match` reads it.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// The words, which follow "reads the root's entries, then".
+pub fn pick_words(mission: &Mission) -> &'static str {
+    match derived_pick(mission) {
+        DerivedPick::First => {
+            "picks the first child (in document order) whose criteria \
+             match, recursively"
+        }
+        DerivedPick::RuntimeError => {
+            "picks the first child (in document order) whose criteria \
+             match, recursively, failing where those of more than one match"
+        }
+        DerivedPick::MostDerived => {
+            "picks the one reached through the most derivations whose \
+             criteria match, failing where two are as deep"
+        }
+    }
+}
+
+/// Lists the nodes derived from one that `--resolve-open
+/// derived-match:most-derived` searches for the packet: those tried that
+/// aren't Messages, which are tried after, and below which, or which
+/// themselves, are candidates (see [`candidates`]).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `n`       - The node decoded.
+///
+/// # Returns
+///
+/// The nodes, in document order.
+pub fn contenders(mission: &Mission, n: &Shared<Node>) -> Vec<Shared<Node>> {
+    n.get(&mission.recs)
+        .children
+        .iter()
+        .filter(|c| {
+            let cn = c.get(&mission.recs);
+            tried(cn) && !cn.message && !candidates(mission, c).is_empty()
+        })
+        .copied()
         .collect()
+}
+
+/// Lists the numbers of the candidates that a node derived from one
+/// stands for under `--resolve-open derived-match:most-derived`: itself
+/// if it is concrete, and those of its [`contenders`]. A number is the
+/// node's index plus one, so that 0 stands for none.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `n`       - The node.
+///
+/// # Returns
+///
+/// The numbers.
+pub fn candidates(mission: &Mission, n: &Shared<Node>) -> Vec<usize> {
+    let mut out = Vec::new();
+    if !n.get(&mission.recs).abstract_ {
+        out.push(n.index() + 1);
+    }
+    for c in contenders(mission, n) {
+        out.extend(candidates(mission, &c));
+    }
+    out
 }
 
 /// Says whether the generated decoders check that a FixedValueEntry's

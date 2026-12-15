@@ -268,6 +268,53 @@ impl Reader {
         PyBytes::new(py, &self.data)
     }
 
+    /// Gives where the reader is and how it reads, for
+    /// [`Reader::restore`] to go back to once a container tried as the
+    /// packet is dropped.
+    ///
+    /// # Returns
+    ///
+    /// The packet's length in bytes, the position, the furthest bit read,
+    /// whether strings and binary data are least significant bit first,
+    /// whether unused bits are checked, and the bits a read that ran past
+    /// the end wanted.
+    fn save(&self) -> (usize, usize, usize, bool, bool, usize) {
+        let st = self.st;
+        (self.len, st.pos, st.end, st.lsb, st.check_unused, st.wanted)
+    }
+
+    /// Goes back to where [`Reader::save`] said the reader was.
+    ///
+    /// # Arguments
+    ///
+    /// * `saved` - What it gave.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` if the length is more than the packet's bytes.
+    fn restore(
+        &mut self,
+        saved: (usize, usize, usize, bool, bool, usize),
+    ) -> PyResult<()> {
+        let (len, pos, end, lsb, check_unused, wanted) = saved;
+        if len > self.data.len() {
+            return Err(PyValueError::new_err(format!(
+                "BitReader.restore: a length of {len} bytes, which is more \
+                 than the packet's {}: give what save() gave",
+                self.data.len()
+            )));
+        }
+        self.len = len;
+        self.st = ReaderState {
+            pos,
+            end,
+            lsb,
+            check_unused,
+            wanted,
+        };
+        Ok(())
+    }
+
     /// The position, in bits from the packet's start.
     #[getter]
     fn get_pos(&self) -> usize {
