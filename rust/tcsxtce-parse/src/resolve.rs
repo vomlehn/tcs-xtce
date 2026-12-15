@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 135] = [
+pub const ISSUES: [Issue; 136] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -456,6 +456,11 @@ pub const ISSUES: [Issue; 135] = [
     // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
     // reading.
     issue("lsb-partial-binary", &["reject"], &[]),
+    // What a MetaCommandRef imports (undefined 61): refused where the
+    // meta-command's references would name something else from the
+    // referring SpaceSystem, or a second name for the meta-command,
+    // compiled once where it is defined, as tcs-xtce 0 read it.
+    was("meta-command-ref", &["reject", "alias"], &["alias"], &[]),
     was(
         "min-conformance",
         &["reject", "one", "min-violations"],
@@ -1581,7 +1586,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 49] = [
+    const OLD_DEFAULTS: [(&str, &str); 50] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1613,6 +1618,7 @@ mod tests {
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
+        ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("mixed-bit-order", "shared"),
         ("multi-range-outside", "watch"),

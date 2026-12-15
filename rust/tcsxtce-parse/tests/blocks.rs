@@ -533,3 +533,55 @@ fn step_only_needs_every_value_in_the_step() {
     let b = m.block(m.top(), "/Sat/B").unwrap();
     assert_eq!(m.block_steps(b)[0].arguments, [("L".into(), "4".into())]);
 }
+
+/// Makes a document of [`doc`]'s whose SpaceSystem `Sat/Sub` defines an
+/// argument type A8 of its own, 16 bits wide, so that Valve's
+/// `argumentTypeRef="A8"` names it from there.
+///
+/// # Returns
+///
+/// The document's XML.
+fn sub_with_a8() -> String {
+    doc("", "").replace(
+        "<MetaCommandSet>\n        <MetaCommandRef>/Sat/Valve",
+        r#"<ArgumentTypeSet>
+        <IntegerArgumentType name="A8" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerArgumentType>
+      </ArgumentTypeSet>
+      <MetaCommandSet>
+        <MetaCommandRef>/Sat/Valve"#,
+    )
+}
+
+#[test]
+fn an_import_whose_references_move_is_rejected_by_default() {
+    // Undefined 61: copied into Sat/Sub, Valve's State would be Sub's A8;
+    // with Sub's name for Valve alone, it stays Sat's.
+    let bad = sub_with_a8();
+    assert!(bad.contains("sizeInBits=\"16\""));
+    assert_rejects(&bad, &doc("", ""), "meta-command-ref:reject");
+    let e = resolved(&bad, "meta-command-ref:reject").unwrap_err();
+    assert!(
+        e.contains(
+            "the MetaCommandRef '/Sat/Valve' in SpaceSystem /Sat/Sub: it \
+             imports the meta-command /Sat/Valve, whose Argument \
+             argumentTypeRef 'A8' names /Sat/A8 from SpaceSystem /Sat, \
+             where it is defined, but from SpaceSystem /Sat/Sub it names \
+             /Sat/Sub/A8"
+        ),
+        "{e}"
+    );
+    assert!(e.contains("(undefined 61)"), "{e}");
+    // A reference that names nothing from Sat/Sub differs too: under
+    // name-scope:local, A8 isn't looked for in Sat.
+    let local = "meta-command-ref:reject,name-scope:local";
+    let e = resolved(&doc("", ""), local).unwrap_err();
+    assert!(e.contains("it names nothing, or is refused,"), "{e}");
+}
+
+#[test]
+fn alias_names_the_meta_command_where_it_is_defined() {
+    let m = read(&sub_with_a8(), &["meta-command-ref:alias"]).unwrap();
+    let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
+    assert_eq!(m.meta_command(m.top(), "/Sat/Sub/Valve").unwrap(), valve);
+}

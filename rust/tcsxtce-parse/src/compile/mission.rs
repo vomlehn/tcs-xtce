@@ -776,6 +776,7 @@ impl<'a> Compiler<'a> {
         self.refuse_block_clashes()?;
         self.import_commands()?;
         self.import_parameters()?;
+        self.refuse_moved_imports()?;
         self.check_namespaces()?;
         self.refuse_space_systems()?;
         self.check_all()?;
