@@ -20,6 +20,7 @@ calibrator-this:raw
 change-rate-span:samples
 change-sign:signed
 check-size:low-bits
+check-span:to-field
 command-calibrator:invert
 context-alarms:first-active
 fixed-string:field

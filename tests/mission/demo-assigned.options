@@ -18,6 +18,7 @@
 --resolve-open size-absent:runtime-error
 --resolve-open check-field:raw
 --resolve-open check-size:low-bits
+--resolve-open check-span:to-field
 --resolve-open indirect-boolean:string
 --resolve-open absent-compare:false
 --resolve-open compare-whole:json-equal

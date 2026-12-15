@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 153] = [
+pub const ISSUES: [Issue; 154] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -328,6 +328,11 @@ pub const ISSUES: [Issue; 153] = [
     // reading so far.
     issue("check-into-transform", &["reject"], &[]),
     was("check-size", &["reject", "low-bits"], &["low-bits"], &[]),
+    // Where an error check's bits stop (undefined 25): refused where
+    // bits may follow its field in what it covers, or, from the end,
+    // where the field isn't its last bitsFromReference bits; or up to
+    // the field, as tcs-xtce 0 read it.
+    was("check-span", &["reject", "to-field"], &["to-field"], &[]),
     was("command-base", &["reject", "xtce", "yamcs"], &["xtce"], &[]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
@@ -1725,7 +1730,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 65] = [
+    const OLD_DEFAULTS: [(&str, &str); 66] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1752,6 +1757,7 @@ mod tests {
         ("change-sign", "signed"),
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
+        ("check-span", "to-field"),
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
         ("command-criteria", "checked"),

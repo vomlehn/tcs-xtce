@@ -3267,7 +3267,9 @@ Error detection
    For a check in a base container, the field may be in that container
    or a derived one.
 
-   The bits a value covers: with ``reference="start"`` (the default),
+   The bits a value covers, as ``--resolve-open check-span:to-field``
+   reads them (by default refused where the readings differ; see
+   `reading-undefined-25`_): with ``reference="start"`` (the default),
    from ``bitsFromReference`` bits after the start of the container to its
    field, or to the end of the container if the field comes before them;
    with ``reference="end"``, from the start of the container to
@@ -5550,11 +5552,35 @@ Containers and streams
     from it.
 25. .. _reading-undefined-25:
 
-    **What an error check covers** (`undefined 25`_). tcs-xtce: with
+    **What an error check covers** (`undefined 25`_). Under
+    ``--resolve-open check-span:to-field``, tcs-xtce 0's reading: with
     ``reference="start"``, from ``bitsFromReference`` bits after the
-    container's start to the field; with ``reference="end"``, from the
+    container's start to the field, or to the container's end if the
+    field comes before them; with ``reference="end"``, from the
     container's start to ``bitsFromReference`` bits before its end (see
-    Error detection under `Supported XTCE`_).
+    Error detection under `Supported XTCE`_). The field is never among the
+    bits.
+
+    By default tcs-xtce refuses as unsupported a check the readings may
+    give different bits (``--resolve-open check-span:reject``): with
+    ``reference="start"``, one whose field may have bits after it in the
+    container the check covers, which ``to-field`` leaves out and the
+    Element Description's rule for a parity in an encoding (660.1-G-2,
+    4.3.2.2.5.3, p. 4-25), "to the last bit of the item, not including
+    the parity bit itself", takes in; with
+    ``reference="end"``, one whose field isn't surely the container's
+    last ``bitsFromReference`` bits, where the bits up to the field and
+    those up to ``bitsFromReference`` bits before the end part. A field
+    last in its container, with ``reference="end"`` a
+    ``bitsFromReference`` of its size, is taken. The reading of tcs-xtce
+    0 is ``check-span:to-field``, which ``check-span:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
+
+    The parity rule isn't offered as a reading: the Element Description
+    gives it only for a parity in an encoding, whose item is a single
+    value, and leaves a container's checks "similar". Taking the field
+    into the bits isn't offered either, as a CRC or checksum can't cover
+    its own value.
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
@@ -8459,6 +8485,19 @@ The issues, each with its resolutions, the default first:
        above it, a larger one cut to the field's size, as CRC tools hold
        a truncated CRC. It was the default before 1.0, for a smaller
        value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * - ``check-span``
+     - ``reject``
+     - An error check with ``reference="start"`` whose field may have bits
+       after it in what the check covers, or with ``reference="end"``
+       whose field isn't surely the last ``bitsFromReference`` bits, is
+       refused as unsupported (`undefined 25`_).
+   * -
+     - ``to-field``
+     - With ``reference="start"``, the bits from ``bitsFromReference``
+       after the start up to the field; with ``reference="end"``, from the
+       start to ``bitsFromReference`` bits before the end. Source:
+       tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command

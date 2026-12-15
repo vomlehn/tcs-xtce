@@ -3576,7 +3576,9 @@ bits in the field (<a class="reference external" href="xtce-issues.html#undefine
 <tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
 or a derived one.</p>
-<p>The bits a value covers: with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> (the default),
+<p>The bits a value covers, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>
+reads them (by default refused where the readings differ; see
+<a class="reference internal" href="#reading-undefined-25">reading-undefined-25</a>): with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> (the default),
 from <tt class="docutils literal">bitsFromReference</tt> bits after the start of the container to its
 field, or to the end of the container if the field comes before them;
 with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the start of the container to
@@ -5777,11 +5779,33 @@ matches, decoding fails with <tt class="docutils literal">NoMatch</tt> rather th
 The <tt class="docutils literal">Message</tt>s on a container are tried after the containers derived
 from it.</p>
 </li>
-<li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). tcs-xtce: with
+<li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>, tcs-xtce 0's reading: with
 <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, from <tt class="docutils literal">bitsFromReference</tt> bits after the
-container's start to the field; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
+container's start to the field, or to the container's end if the
+field comes before them; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
-Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). The field is never among the
+bits.</p>
+<p>By default tcs-xtce refuses as unsupported a check the readings may
+give different bits (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:reject</span></tt>): with
+<tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, one whose field may have bits after it in the
+container the check covers, which <tt class="docutils literal"><span class="pre">to-field</span></tt> leaves out and the
+Element Description's rule for a parity in an encoding (660.1-G-2,
+4.3.2.2.5.3, p. 4-25), &quot;to the last bit of the item, not including
+the parity bit itself&quot;, takes in; with
+<tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, one whose field isn't surely the container's
+last <tt class="docutils literal">bitsFromReference</tt> bits, where the bits up to the field and
+those up to <tt class="docutils literal">bitsFromReference</tt> bits before the end part. A field
+last in its container, with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> a
+<tt class="docutils literal">bitsFromReference</tt> of its size, is taken. The reading of tcs-xtce
+0 is <tt class="docutils literal"><span class="pre">check-span:to-field</span></tt>, which <tt class="docutils literal"><span class="pre">check-span:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The parity rule isn't offered as a reading: the Element Description
+gives it only for a parity in an encoding, whose item is a single
+value, and leaves a container's checks &quot;similar&quot;. Taking the field
+into the bits isn't offered either, as a CRC or checksum can't cover
+its own value.</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
 By default tcs-xtce refuses a CRC's or checksum's field that is larger
@@ -8401,6 +8425,21 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 above it, a larger one cut to the field's size, as CRC tools hold
 a truncated CRC. It was the default before 1.0, for a smaller
 value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An error check with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> whose field may have bits
+after it in what the check covers, or with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>
+whose field isn't surely the last <tt class="docutils literal">bitsFromReference</tt> bits, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">to-field</span></tt></td>
+<td>With <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, the bits from <tt class="docutils literal">bitsFromReference</tt>
+after the start up to the field; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
+start to <tt class="docutils literal">bitsFromReference</tt> bits before the end. Source:
+tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
