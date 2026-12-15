@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Green Book's pattern with dynamic secondary header matching
+     (660.1-G-2, 6.2.5, p. 6-3), for the dynamic-match:overlay reading of
+     resolve-open (contradictory 22). The Makefile generates its Rust with
+     dynamic-match:overlay and derived-match:first, skipping the time
+     stamps as packets of their own, as their criteria compare Header's
+     Id; rust/tests/dynamic_overlay.rs tests it, and generates its C and
+     Python itself.
+
+     Header, the generic packet, is abstract and holds Version, SecHdrFlag
+     and Id, then, where SecHdrFlag is 1, SecondaryHeader, abstract and
+     empty, which holds a time stamp in one of the formats derived from
+     it, as the Element Description's example does (5.5, p. 5-18): Time1,
+     Seconds and Millis, where Id is below 100; Time2, those and Micros,
+     where Id is 100 or more; and Coarse, CoarseSeconds alone, where Id is
+     50 or more, which is laid over Time1 or Time2 where its criteria hold
+     with theirs. Telemetry is abstract and derives from Header where
+     Version is 0: every telemetry packet does. Housekeeping derives from
+     it where Id is 5 and holds Temp; Middle where Id is 60, holding
+     Level; Science where Id is 150, holding Counts. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Overlay">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U32" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Version" parameterTypeRef="U8"/>
+      <Parameter name="SecHdrFlag" parameterTypeRef="U8"/>
+      <Parameter name="Id" parameterTypeRef="U8"/>
+      <Parameter name="Seconds" parameterTypeRef="U32"/>
+      <Parameter name="Millis" parameterTypeRef="U16"/>
+      <Parameter name="Micros" parameterTypeRef="U16"/>
+      <Parameter name="CoarseSeconds" parameterTypeRef="U32"/>
+      <Parameter name="Temp" parameterTypeRef="U8"/>
+      <Parameter name="Level" parameterTypeRef="U8"/>
+      <Parameter name="Counts" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Header" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Version"/>
+          <ParameterRefEntry parameterRef="SecHdrFlag"/>
+          <ParameterRefEntry parameterRef="Id"/>
+          <ContainerRefEntry containerRef="SecondaryHeader">
+            <IncludeCondition>
+              <Comparison parameterRef="SecHdrFlag" value="1"/>
+            </IncludeCondition>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="SecondaryHeader" abstract="true">
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="Time1">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Seconds"/>
+          <ParameterRefEntry parameterRef="Millis"/>
+        </EntryList>
+        <BaseContainer containerRef="SecondaryHeader">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" comparisonOperator="&lt;"
+                        value="100"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Time2">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Seconds"/>
+          <ParameterRefEntry parameterRef="Millis"/>
+          <ParameterRefEntry parameterRef="Micros"/>
+        </EntryList>
+        <BaseContainer containerRef="SecondaryHeader">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" comparisonOperator="&gt;="
+                        value="100"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Coarse">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CoarseSeconds"/>
+        </EntryList>
+        <BaseContainer containerRef="SecondaryHeader">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" comparisonOperator="&gt;="
+                        value="50"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Telemetry" abstract="true">
+        <EntryList/>
+        <BaseContainer containerRef="Header">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Version" value="0"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Housekeeping">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Temp"/>
+        </EntryList>
+        <BaseContainer containerRef="Telemetry">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" value="5"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Middle">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Level"/>
+        </EntryList>
+        <BaseContainer containerRef="Telemetry">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" value="60"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Science">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Counts"/>
+        </EntryList>
+        <BaseContainer containerRef="Telemetry">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Id" value="150"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

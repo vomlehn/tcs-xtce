@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, Count, DynSize, Encoding, Item, Result, Span, Term,
-    VType,
+    copy_parts, invalid, unsupported, Choice, Count, DynSize, Encoding, Item,
+    Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -291,7 +291,9 @@ pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
     measure(items, 0, recs).1
 }
 
-/// Bounds where a list of items ends and the bits it occupies.
+/// Bounds where a list of items ends and the bits it occupies. A Mark
+/// that isn't among them nor `start` is taken as where they start, which
+/// bounds where a location from a Mark before them places an entry.
 ///
 /// # Arguments
 ///
@@ -343,12 +345,13 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
             match it {
                 Item::Seek(s) => {
                     st.pos = match s.from_start {
-                        Some(m) => st.marks[&m],
+                        Some(m) => st.marks.get(&m).copied().unwrap_or(0),
                         None => st.pos,
                     } + s.offset.max_total();
                 }
                 Item::Fill(f) => {
-                    st.pos = st.pos.max(st.marks[&f.start] + f.max_size());
+                    let m = st.marks.get(&f.start).copied().unwrap_or(0);
+                    st.pos = st.pos.max(m + f.max_size());
                 }
                 Item::Mark(m) => {
                     st.marks.insert(m.id, st.pos);
@@ -370,6 +373,74 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
     };
     run(&mut st, &alternatives(items), recs);
     (st.pos, st.extent)
+}
+
+/// Bounds the bytes that encoding saves while it lays an alternative over
+/// the others of its group taken before it (`--resolve-open
+/// dynamic-match:overlay`): those that hold the bits from where the group
+/// starts to where the furthest of them ends.
+///
+/// # Arguments
+///
+/// * `items` - The items the group is among.
+/// * `group` - The group.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The bytes: those of the alternative that may take the most bits, and
+/// one more, for a start in the middle of a byte.
+pub fn overlay_bytes(items: &[Item], group: i64, recs: &Records) -> i64 {
+    let most = items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) if c.group == group => {
+                Some(measure(&c.items, -1, recs).1)
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    (most.max(0) + 7) / 8 + 1
+}
+
+/// Bounds the bytes that encoding saves while it lays an alternative over
+/// others, for every group of alternatives laid over one another among
+/// items, in conditions, transformed data and the copies of repeated
+/// containers too.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The most bytes any group needs; 0 if there is none.
+pub fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
+    items
+        .iter()
+        .map(|it| match it {
+            Item::Cond(c) => {
+                let own = if c.choice == Choice::Overlay {
+                    overlay_bytes(items, c.group, recs)
+                } else {
+                    0
+                };
+                own.max(most_overlay_bytes(&c.items, recs))
+            }
+            Item::Transform(t) => most_overlay_bytes(&t.get(recs).items, recs),
+            Item::Value(v) => v
+                .local
+                .get(recs)
+                .vtype
+                .as_deref()
+                .and_then(copy_parts)
+                .map_or(0, |(_, _, b)| most_overlay_bytes(&b.items, recs)),
+            _ => 0,
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 /// Works out how a repeated container's copy keeps transformed data in
@@ -710,8 +781,28 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
     ///
     /// Whether they may overlap.
     fn walk(st: &mut State, items: &[Item], recs: &Records) -> bool {
+        // The group of alternatives laid over one another being walked,
+        // and the position, furthest bit and whether they are one where
+        // they start.
+        let mut over: Option<(i64, Option<i64>, Option<i64>, bool)> = None;
         for it in items {
             match it {
+                // Each starts where the group does, as though the others
+                // weren't there, and the group ends where the furthest
+                // taken does.
+                Item::Cond(c) if c.choice == Choice::Overlay => {
+                    let o = match over {
+                        Some(o) if o.0 == c.group => o,
+                        _ => (c.group, st.pos, st.end, st.at_end),
+                    };
+                    over = Some(o);
+                    (st.pos, st.end, st.at_end) = (o.1, o.2, o.3);
+                    if walk(st, &c.items, recs) {
+                        return true;
+                    }
+                    st.at_end = true;
+                    go(st, None);
+                }
                 Item::Seek(s) => {
                     let base = match s.from_start {
                         None => st.pos,

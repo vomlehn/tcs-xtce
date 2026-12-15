@@ -9342,15 +9342,48 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         {
             self.line(&d, depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            self.line(&format!("size_t {} = r->pos;", o.start), depth);
+            self.line(&format!("size_t {} = {};", o.far, o.start), depth);
+        }
         let cond = alternative_cond(a, cx.terms(c.criteria, &read_acc));
         self.line(&format!("if {} {{", wrapped(&cond)), depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, depth + 1);
         }
+        if let Some(o) = o {
+            let w = cs(at.where_);
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_seek(r, {}, 0, {w}));",
+                    o.start
+                ),
+                depth + 1,
+            );
+        }
     }
 
-    fn close_cond(&mut self, at: &At<'_>) {
+    fn close_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let o = Alternative::overlaid(c.alternative);
+        if let Some(o) = &o {
+            let f = &o.far;
+            self.line(
+                &format!("{f} = r->pos > {f} ? r->pos : {f};"),
+                at.depth + 1,
+            );
+        }
         self.line("}", at.depth);
+        if let Some(o) = o.filter(|o| o.last) {
+            let w = cs(at.where_);
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_read_seek(r, {}, 0, {w}));",
+                    o.far
+                ),
+                at.depth,
+            );
+        }
     }
 
     fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
@@ -9655,15 +9688,55 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         {
             self.e.line(&d, at.depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            let (s, f) = (&o.start, &o.far);
+            self.e.line(&format!("size_t {s} = w->pos;"), at.depth);
+            self.e.line(&format!("size_t {f} = {s};"), at.depth);
+            self.e
+                .line(&format!("uint8_t {}[{}];", o.saved, o.bytes), at.depth);
+        }
         let cond = alternative_cond(a, cx.terms(c.criteria, &place));
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
         }
+        if let Some(o) = o {
+            let w = cs(at.where_);
+            self.e.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_overlay_open(w, {}, {}, {}, \
+                     {}, {w}));",
+                    o.start, o.far, o.saved, o.bytes
+                ),
+                at.depth + 1,
+            );
+        }
     }
 
-    fn close_write_cond(&mut self, at: &At<'_>) {
+    fn close_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
+        let o = Alternative::overlaid(c.alternative);
+        let w = cs(at.where_);
+        if let Some(o) = &o {
+            self.e.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_overlay_close(w, {}, &{}, \
+                     {}, {}, {w}));",
+                    o.start, o.far, o.saved, o.bytes
+                ),
+                at.depth + 1,
+            );
+        }
         self.e.line("}", at.depth);
+        if let Some(o) = o.filter(|o| o.last) {
+            self.e.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_write_seek(w, {}, 0, {w}));",
+                    o.far
+                ),
+                at.depth,
+            );
+        }
     }
 
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {

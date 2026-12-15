@@ -1623,7 +1623,10 @@ fn dynamic_container_matching_takes_the_first_on_request() {
     // 5.5).
     let doc = dynamic_doc("");
     let got = refused(&doc, "");
-    assert!(got.contains("its other resolution, first"), "{got}");
+    assert!(
+        got.contains("its other resolutions, first, overlay"),
+        "{got}"
+    );
     let m = runtime(&doc, "dynamic-match:first");
     for (data, want) in [
         // X is 1: CA, though CB matches too.
@@ -1943,6 +1946,165 @@ fn the_most_derived_command_is_taken() {
             assert_compiles(&code, &["c", "c++"]);
         }
     }
+}
+
+/// A mission whose container Main includes abstract Abs, which holds X,
+/// then T. CB, holding B then C, derives from Abs where X is at least 1;
+/// CA, holding A, where X is 1, so that a packet whose X is 1 has both,
+/// A laid over B (contradictory 22).
+///
+/// # Returns
+///
+/// The document.
+fn overlay_doc() -> String {
+    let derived = |name: &str, ps: &[&str], crit: &str| {
+        let entries: String = ps
+            .iter()
+            .map(|p| format!(r#"<ParameterRefEntry parameterRef="{p}"/>"#))
+            .collect();
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>{entries}
+            </EntryList><BaseContainer containerRef="Abs">
+            <RestrictionCriteria>{crit}</RestrictionCriteria>
+            </BaseContainer></SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B", "C", "T"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Main"><EntryList>
+            <ContainerRefEntry containerRef="Abs"/>
+            <ParameterRefEntry parameterRef="T"/></EntryList>
+            </SequenceContainer><SequenceContainer name="Abs"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}</ContainerSet>"#,
+            u(8),
+            derived(
+                "CB",
+                &["B", "C"],
+                r#"<Comparison parameterRef="X" value="1"
+                comparisonOperator="&gt;="/>"#
+            ),
+            derived(
+                "CA",
+                &["A"],
+                r#"<Comparison parameterRef="X" value="1"/>"#
+            ),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn dynamic_container_matching_lays_every_match_over_the_others_on_request() {
+    // Every derived container whose criteria hold, each from where the
+    // first starts, laid over one another, the packet going on after the
+    // furthest; none, and Abs alone (contradictory 22; Green Book
+    // 4.3.4.8.5.2 and 5.5).
+    let doc = overlay_doc();
+    let got = refused(&doc, "");
+    assert!(
+        got.contains("its other resolutions, first, overlay"),
+        "{got}"
+    );
+    let m = runtime(&doc, "dynamic-match:overlay");
+    let node = m.container(m.top(), "/Sat/Main").unwrap();
+    let slot = |p: &str| m.parameter(m.top(), &format!("/Sat/{p}")).unwrap();
+    for (data, want) in [
+        // X is 1: CB and CA, A laid over B, then C, then T.
+        ("010709ee", "1 7 7 9 238"),
+        // X is 2: CB alone.
+        ("02080911", "2 - 8 9 17"),
+        // X is 0: Abs alone.
+        ("0011", "0 - - - 17"),
+    ] {
+        let bytes = unhex(data);
+        let mut scratch = m.scratch();
+        m.unpack(node, &bytes, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["X", "A", "B", "C", "T"]
+            .iter()
+            .map(|p| match store.get(slot(p)) {
+                Some(Datum::Int(v)) => v.to_string(),
+                _ => "-".into(),
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
+    }
+    // A and B laid over one another must agree.
+    let mut scratch = m.scratch();
+    m.unpack(node, &unhex("010709ee"), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    store.set(slot("A"), Datum::Int(8)).unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+    let e = m.pack(node, &store, &mut out).unwrap_err().to_string();
+    assert!(e.contains("lays them over one another"), "{e}");
+    // The generated Python decodes and encodes the same.
+    let script = r#"
+for h in ["010709ee", "02080911", "0011"]:
+    p = sat.Main.decode(bytes.fromhex(h))
+    print(p.x, p.a, p.b, p.c, p.t, p.to_bytes().hex())
+try:
+    sat.Main(x=1, a=8, b=7, c=9, t=1).to_bytes()
+except pk.PacketError as e:
+    print(e.kind)
+"#;
+    if let Some(got) = in_python(&doc, "dynamic-match:overlay", script) {
+        assert_eq!(
+            got,
+            [
+                "1 7 7 9 238 010709ee",
+                "2 None 8 9 17 02080911",
+                "0 None None None 17 0011",
+                "BadOverlay",
+            ]
+        );
+    }
+    // The generated C compiles without warnings.
+    if have_cc() {
+        let m = generated(&doc, "dynamic-match:overlay");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(code.contains("xtce_pk_write_overlay_close"), "{code}");
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    // A located from CA's start, after X, where B is: the arms start
+    // where the group does, so that it lies over no bit placed before
+    // the group.
+    let located = doc.replace(
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"><LocationInContainerInBits
+        referenceLocation="containerStart"><FixedValue>8</FixedValue>
+        </LocationInContainerInBits></ParameterRefEntry>"#,
+    );
+    assert_ne!(located, doc);
+    generated(&located, "dynamic-match:overlay,overlap:reject");
+    // A container derived from one derived from Abs, and an abstract one
+    // derived from Abs, which the Element Description doesn't speak of.
+    let deeper = |base: &str, abs: &str| {
+        overlay_doc().replace(
+            "</ContainerSet>",
+            &format!(
+                r#"<SequenceContainer name="CC" abstract="{abs}">
+                <EntryList/><BaseContainer containerRef="{base}"/>
+                </SequenceContainer></ContainerSet>"#
+            ),
+        )
+    };
+    let got = refused(&deeper("CB", "false"), "dynamic-match:overlay");
+    assert!(got.contains("CB, derived from abstract"), "{got}");
+    assert!(got.contains("dynamic-match:overlay includes"), "{got}");
+    let got = refused(&deeper("Abs", "true"), "dynamic-match:overlay");
+    assert!(got.contains("CC, derived from abstract"), "{got}");
 }
 
 /// P holds C, an 8-bit integer calibrated as half its raw value, then F,

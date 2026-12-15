@@ -1,0 +1,179 @@
+//! Tests of `--resolve-open dynamic-match:overlay` (contradictory 22),
+//! which includes every container derived from an included abstract one
+//! whose criteria hold, laid over one another, on
+//! `tests/mission/dynamic-overlay.xtce`, the Green Book's pattern with
+//! dynamic secondary header matching (660.1-G-2, 6.2.5): in the
+//! generated Rust, C and Python. The Makefile generates its Rust; its C
+//! and Python are generated here. The run-time codec's overlay is tested
+//! in `resolve_open.rs`, as it can't read this mission (see
+//! [`the_run_time_codec_refuses_the_time_stamps_as_packets`]).
+
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
+mod support;
+
+/// The mission's Rust, generated with `dynamic-match:overlay` and
+/// `derived-match:first`.
+#[path = "mission/dynamic_overlay.rs"]
+mod over;
+
+use over::{HeaderKind, Housekeeping, Middle, Science};
+use support::{assert_compiles, have_cc, top, unhex};
+use tcs_xtce::emit::{c, python};
+use tcsxtce::packet::Packet;
+use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::model::Mission;
+use xtce::{compile_with, try_compile_with, Options};
+
+/// The readings the mission is read with, as the Makefile's OVER_RES
+/// gives them.
+const FLAGS: &str = "dynamic-match:overlay,derived-match:first";
+
+/// A Middle packet, Id 60: Time1 (Seconds 16, Millis 2) and Coarse
+/// (CoarseSeconds 16) both hold, laid over one another, then Level 7.
+const MIDDLE: &str = "00013c00000010000207";
+
+/// Reads the mission.
+///
+/// # Returns
+///
+/// The document's text.
+fn doc() -> String {
+    std::fs::read_to_string(top().join("tests/mission/dynamic-overlay.xtce"))
+        .unwrap()
+}
+
+/// Compiles the mission with this version's defaults and some readings,
+/// leaving out what can't be compiled, as the Makefile does.
+///
+/// # Arguments
+///
+/// * `flags` - The readings, as `issue:resolution` separated by commas.
+///
+/// # Returns
+///
+/// The mission.
+fn generated(flags: &'static str) -> Mission {
+    let o = Options {
+        skip: true,
+        ..Options::current(flags)
+    };
+    compile_with(&[&doc()], &o)
+}
+
+/// Gives [`MIDDLE`]'s bytes.
+///
+/// # Returns
+///
+/// The bytes.
+fn middle() -> Vec<u8> {
+    unhex(MIDDLE)
+}
+
+#[test]
+fn the_defaults_refuse_the_mission() {
+    let got = match try_compile_with(&[&doc()], &Options::current("")) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("compiled with the defaults"),
+    };
+    assert!(got.contains("(contradictory 22)"), "{got}");
+    assert!(got.contains("other resolutions, first, overlay"), "{got}");
+}
+
+#[test]
+fn the_generated_rust_lays_the_matches_over_one_another() {
+    // Id 60: Time1 and Coarse, Seconds and CoarseSeconds in one place.
+    let data = middle();
+    let (p, used) = Middle::decode_prefix(&data).unwrap();
+    assert_eq!(used, 10);
+    assert_eq!(
+        (p.seconds, p.millis, p.coarse_seconds, p.level),
+        (Some(16), Some(2), Some(16), 7)
+    );
+    assert_eq!((p.seconds2, p.micros), (None, None));
+    assert_eq!(p.to_bytes().unwrap(), data);
+    // Coarse disagreeing with Time1 where they overlap.
+    let bad = Middle {
+        coarse_seconds: Some(17),
+        ..p.clone()
+    };
+    assert_eq!(bad.to_bytes().unwrap_err().kind(), "BadOverlay");
+    // Id 150: Time2, the larger, and Coarse; the packet goes on after
+    // Time2's Micros.
+    let data = unhex("000196000000100002000300ff");
+    let (s, used) = Science::decode_prefix(&data).unwrap();
+    assert_eq!(used, 13);
+    assert_eq!(
+        (s.seconds2, s.millis2, s.micros, s.coarse_seconds, s.counts),
+        (Some(16), Some(2), Some(3), Some(16), 255)
+    );
+    assert_eq!(s.seconds, None);
+    assert_eq!(s.to_bytes().unwrap(), data);
+    // Id 5: Time1 alone; and no secondary header.
+    let data = unhex("00010500000010000209");
+    let (h, _) = Housekeeping::decode_prefix(&data).unwrap();
+    assert_eq!((h.seconds, h.coarse_seconds, h.temp), (Some(16), None, 9));
+    assert_eq!(h.to_bytes().unwrap(), data);
+    let data = unhex("00000509");
+    let (h, used) = Housekeeping::decode_prefix(&data).unwrap();
+    assert_eq!((h.seconds, used), (None, 4));
+    assert_eq!(h.to_bytes().unwrap(), data);
+    // Picking the packet from the header.
+    let (k, _) = HeaderKind::decode_prefix(&middle()).unwrap();
+    assert!(matches!(k, HeaderKind::Middle(_)), "{k:?}");
+}
+
+#[test]
+fn the_run_time_codec_refuses_the_time_stamps_as_packets() {
+    // Time1, Time2 and Coarse are concrete, and so packets of their own
+    // too, but their criteria compare Id, which only Header holds; the
+    // run-time codec, which has no --skip-unsupported, refuses the
+    // mission for them. Its overlay is tested in resolve_open.rs.
+    let r = Resolutions::parse(FLAGS.split(',')).unwrap();
+    let e = match dynxtce::Mission::read_from_with([doc().as_bytes()], &r) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("read"),
+    };
+    assert!(
+        e.contains("/Overlay/Time1: criterion on /Overlay/Id, which is not"),
+        "{e}"
+    );
+}
+
+#[test]
+fn the_generated_python_lays_the_matches_over_one_another() {
+    let script = format!(
+        r#"import sat
+pk = sat.pk
+p, used = sat.HeaderKind.decode_prefix(bytes.fromhex("{MIDDLE}"))
+print(type(p).__name__, used, p.seconds, p.millis, p.coarse_seconds,
+      p.level, p.seconds2)
+print(p.to_bytes().hex())
+p.coarse_seconds = 17
+try:
+    p.to_bytes()
+except pk.PacketError as e:
+    print("error", e.kind)
+"#
+    );
+    let code = python::emit(&generated(FLAGS), "dynamic-overlay.xtce");
+    let Some(out) = support::run_python(&code.unwrap(), &script) else {
+        return;
+    };
+    let got: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        got,
+        ["Middle 10 16 2 16 7 None", MIDDLE, "error BadOverlay"]
+    );
+}
+
+#[test]
+fn the_generated_c_compiles() {
+    let code = c::emit(&generated(FLAGS), "dynamic-overlay.xtce", None);
+    let code = code.unwrap();
+    assert!(code.contains("xtce_pk_write_overlay_open"));
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+}

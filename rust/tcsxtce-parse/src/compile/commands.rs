@@ -21,6 +21,7 @@ use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
+use crate::model::Choice;
 use crate::model::Records;
 use crate::model::{
     invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
@@ -1648,7 +1649,7 @@ impl<'a> Compiler<'a> {
                         criteria: cond,
                         items: out,
                         group: 0,
-                        ordered: false,
+                        choice: Choice::Exclusive,
                     }));
                 }
             }

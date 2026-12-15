@@ -2940,14 +2940,44 @@ pub struct Cond {
     pub criteria: Vec<Term>,
     /// The entries.
     pub items: Vec<Item>,
-    /// A nonzero group for alternatives, of which at most one holds.
+    /// A nonzero group for alternatives, the Conds of one run with the
+    /// same group.
     pub group: i64,
-    /// Whether its group's criteria may hold together, so that the
-    /// alternatives are tried in order and the first whose criteria hold
-    /// is taken; otherwise they exclude one another.
-    pub ordered: bool,
+    /// How its group's alternatives are taken.
+    pub choice: Choice,
 }
-value_record!(Cond, "Cond", [criteria, items, group, ordered]);
+value_record!(Cond, "Cond", [criteria, items, group, choice]);
+
+/// How the alternatives of a group of Conds are taken.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Choice {
+    /// Their criteria exclude one another, so that at most one holds;
+    /// also a Cond in no group.
+    #[default]
+    Exclusive,
+    /// Their criteria may hold together: they are tried in order, and the
+    /// first whose criteria hold is taken (`--resolve-open
+    /// dynamic-match:first`).
+    First,
+    /// Their criteria may hold together: each whose criteria hold is
+    /// taken, from where the group starts, laid over the others taken, and
+    /// the group ends where the furthest of them does (`--resolve-open
+    /// dynamic-match:overlay`).
+    Overlay,
+}
+
+impl ToTree for Choice {
+    fn tree(&self, _cx: &mut Cx<'_>) -> Tree {
+        Tree::Str(
+            match self {
+                Choice::Exclusive => "exclusive",
+                Choice::First => "first",
+                Choice::Overlay => "overlay",
+            }
+            .into(),
+        )
+    }
+}
 
 /// An ErrorDetectCorrect algorithm, as the runtimes take it.
 #[derive(Debug, Clone)]

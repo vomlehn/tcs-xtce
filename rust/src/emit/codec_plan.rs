@@ -5,12 +5,13 @@
 
 use std::sync::Arc;
 
+use tcsxtce_parse::compile::layout::overlay_bytes;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
-    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, CopyField,
-    Count, DerivedPick, Encoding, Fill, Fixed, Index, Item, Lit, Local, Member,
-    Mission, Node, PathStep, Records, Require, Seek, Segment, TailSeek, Term,
-    Transform, TrialError, VType, Value, TRIAL_ERROR,
+    copy_parts, walk, AggregateEnc, ArrayEnc, Check, Choice, Cond, CopyBody,
+    CopyField, Count, DerivedPick, Encoding, Fill, Fixed, Index, Item, Lit,
+    Local, Member, Mission, Node, PathStep, Records, Require, Seek, Segment,
+    TailSeek, Term, Transform, TrialError, VType, Value, TRIAL_ERROR,
 };
 
 use super::common::{
@@ -260,25 +261,88 @@ pub fn copies<'m>(
     })
 }
 
-/// Where an include condition stands among ordered alternatives, which
-/// are tried in order, the first whose criteria hold taken: a flag that
-/// one was taken is declared before the first, set in each but the last,
-/// and tested by each but the first.
+/// Where an include condition stands among alternatives whose criteria
+/// may hold together. Those tried in order take the first whose criteria
+/// hold: a flag that one was taken is declared before the first, set in
+/// each but the last, and tested by each but the first. Those laid over
+/// one another take each whose criteria hold, from where the first
+/// starts, the group ending where the furthest taken ends (see
+/// [`Overlaid`]).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub struct Alternative {
-    /// The group's id, which names its flag.
+    /// The group's id, which names its flag or its positions.
     pub group: i64,
-    /// Whether it is the group's first, before which the flag is
+    /// Whether it is the group's first, before which the flag or the
+    /// positions are declared.
+    pub first: bool,
+    /// Whether it is the group's last, which needn't set the flag, and
+    /// after which a group laid over one another ends.
+    pub last: bool,
+    /// For alternatives laid over one another, the bytes encoding saves
+    /// while it lays one over those taken before it (see
+    /// [`overlay_bytes`]); `None` for those tried in order.
+    pub overlay: Option<i64>,
+}
+
+/// The names an alternative laid over others uses (`--resolve-open
+/// dynamic-match:overlay`), and where it stands in its group.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct Overlaid {
+    /// Where the group starts, in bits.
+    pub start: String,
+    /// Where the furthest alternative taken so far ends, in bits.
+    pub far: String,
+    /// The bytes encoding saves while it lays one.
+    pub saved: String,
+    /// How many bytes those are.
+    pub bytes: i64,
+    /// Whether it is the group's first, before which the names are
     /// declared.
     pub first: bool,
-    /// Whether it is the group's last, which needn't set the flag.
+    /// Whether it is the group's last, after which the group ends.
     pub last: bool,
 }
 
 impl Alternative {
-    /// Gives the statement, if any, that comes before the alternative:
-    /// the flag's declaration, before the first.
+    /// Gives what an alternative laid over others uses, if it is one.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - Where the condition stands, if it is an alternative.
+    ///
+    /// # Returns
+    ///
+    /// Its names, or `None` if it isn't laid over others.
+    pub fn overlaid(a: Option<Alternative>) -> Option<Overlaid> {
+        let a = a?;
+        let g = a.group;
+        a.overlay.map(|bytes| Overlaid {
+            start: format!("ov{g}"),
+            far: format!("ovf{g}"),
+            saved: format!("ovs{g}"),
+            bytes,
+            first: a.first,
+            last: a.last,
+        })
+    }
+
+    /// Gives an alternative tried in order, dropping one laid over others.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - Where the condition stands, if it is an alternative.
+    ///
+    /// # Returns
+    ///
+    /// It, if it is one tried in order.
+    fn ordered(a: Option<Alternative>) -> Option<Alternative> {
+        a.filter(|a| a.overlay.is_none())
+    }
+
+    /// Gives the statement, if any, that comes before an alternative tried
+    /// in order: the flag's declaration, before the first.
     ///
     /// # Arguments
     ///
@@ -292,7 +356,9 @@ impl Alternative {
         a: Option<Alternative>,
         declare: impl Fn(&str) -> String,
     ) -> Option<String> {
-        a.filter(|a| a.first).map(|a| declare(&a.flag()))
+        Self::ordered(a)
+            .filter(|a| a.first)
+            .map(|a| declare(&a.flag()))
     }
 
     /// Gives the flag's name.
@@ -319,7 +385,9 @@ impl Alternative {
         a: Option<Alternative>,
         not: impl Fn(&str) -> String,
     ) -> Option<String> {
-        a.filter(|a| !a.first).map(|a| not(&a.flag()))
+        Self::ordered(a)
+            .filter(|a| !a.first)
+            .map(|a| not(&a.flag()))
     }
 
     /// Gives the statement, if any, that starts the alternative's
@@ -337,24 +405,31 @@ impl Alternative {
         a: Option<Alternative>,
         set: impl Fn(&str) -> String,
     ) -> Option<String> {
-        a.filter(|a| !a.last).map(|a| set(&a.flag()))
+        Self::ordered(a).filter(|a| !a.last).map(|a| set(&a.flag()))
     }
 }
 
-/// Says where an item stands among ordered alternatives.
+/// Says where an item stands among alternatives whose criteria may hold
+/// together.
 ///
 /// # Arguments
 ///
 /// * `items` - The items it is among.
 /// * `i`     - Its place in them.
+/// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
-/// Where it stands, or `None` if it isn't one of a group of ordered
-/// alternatives of more than one, which needs no flag.
-fn alternative(items: &[Item], i: usize) -> Option<Alternative> {
+/// Where it stands, or `None` if it isn't one of a group of such
+/// alternatives of more than one, which needs no flag and is laid over
+/// no other.
+fn alternative(
+    items: &[Item],
+    i: usize,
+    recs: &Records,
+) -> Option<Alternative> {
     let group = |j: Option<usize>| match j.and_then(|j| items.get(j)) {
-        Some(Item::Cond(c)) if c.ordered => c.group,
+        Some(Item::Cond(c)) if c.choice != Choice::Exclusive => c.group,
         _ => 0,
     };
     let g = group(Some(i));
@@ -363,10 +438,17 @@ fn alternative(items: &[Item], i: usize) -> Option<Alternative> {
     }
     let first = group(i.checked_sub(1)) != g;
     let last = group(Some(i + 1)) != g;
+    let overlay = match &items[i] {
+        Item::Cond(c) if c.choice == Choice::Overlay => {
+            Some(overlay_bytes(items, g, recs))
+        }
+        _ => None,
+    };
     (!(first && last)).then_some(Alternative {
         group: g,
         first,
         last,
+        overlay,
     })
 }
 
@@ -613,7 +695,8 @@ pub trait ReadItems<'m>: sealed::Sealed {
     /// # Arguments
     ///
     /// * `at` - Where the walk stands, outside the condition.
-    fn close_cond(&mut self, at: &At<'_>);
+    /// * `c`  - How it was read.
+    fn close_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>);
 
     /// Reads items from what a transform makes of their bytes.
     ///
@@ -697,10 +780,10 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
             },
             Item::Cond(c) => {
                 let mut c = read_cond(recs, c, at.nested);
-                c.alternative = alternative(items, i);
+                c.alternative = alternative(items, i, recs);
                 r.open_cond(at, &c);
                 walk_read(r, recs, c.items, &at.inside());
-                r.close_cond(at);
+                r.close_cond(at, &c);
             }
             Item::Fixed(f) => r.read_fixed(at, f),
             Item::EndSeek(_) | Item::NextSeek(_) => {
@@ -924,7 +1007,8 @@ pub trait WriteItems<'m>: sealed::Sealed {
     /// # Arguments
     ///
     /// * `at` - Where the walk stands, outside the condition.
-    fn close_write_cond(&mut self, at: &At<'_>);
+    /// * `c`  - How it was written.
+    fn close_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>);
 
     /// Notes where the bytes a transform is given start.
     ///
@@ -1106,11 +1190,11 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
                 let wc = WriteCond {
                     positions: checksums(&cond_values(recs, c, at.nested)),
                     criteria: &c.criteria,
-                    alternative: alternative(items, i),
+                    alternative: alternative(items, i, recs),
                 };
                 w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());
-                w.close_write_cond(at);
+                w.close_write_cond(at, &wc);
             }
             // A checksum field's segment: zeros, which its check fills in
             // at the Mark before it.
