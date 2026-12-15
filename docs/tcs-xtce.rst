@@ -3454,14 +3454,17 @@ Criteria
    ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
    fails on invalid data.
 
-   A comparison with a constant may read a value that may be absent.
-   As with C++'s ``std::optional``, an absent value is below every
-   value: it is ``!=``, ``<`` and ``<=`` any constant, and not ``==``,
-   ``>`` or ``>=`` it. ``Compared``'s ``CmpFive`` is included when
-   ``CmpOpt`` is present and 5, and ``CmpNotFive`` otherwise. Values that
-   may be absent can't be used by a calibrator, nor compared with another
-   value of the packet unless ``--resolve-open absent-compare`` says how
-   (`undefined 34`_). Only a plain ``==``
+   A comparison of a value that may be absent, with a constant or with
+   another value of the packet, is refused unless ``--resolve-open
+   absent-compare`` says how (`undefined 34`_). Under
+   ``absent-compare:optional``, as with C++'s ``std::optional``, an
+   absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
+   constant, and not ``==``, ``>`` or ``>=`` it; under
+   ``absent-compare:false`` every comparison with it is false.
+   ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
+   5, and ``CmpNotFive`` otherwise, as the demo reads it with
+   ``absent-compare:optional``. Values that may be absent can't be used
+   by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 
@@ -5560,16 +5563,19 @@ Containers and streams
     parameter's name or alias.
 34. .. _reading-undefined-34:
 
-    **Comparing a value that may be absent** (`undefined 34`_). tcs-xtce:
-    as with C++'s ``std::optional``, an absent value is below every
-    constant (see Comparisons under `Supported XTCE`_). Comparing one with
-    another value of the packet is refused by default (``--resolve-open
-    absent-compare:reject``), naming the issue; ``absent-compare:optional``
-    compares as with a constant, an absent value below any value and equal
-    to another absent one, and ``absent-compare:false`` makes any such
-    comparison false, as SQL's ``NULL`` does, ``!=`` too. Under either, the
-    raw text of a boolean that may be absent isn't compared with another
-    value.
+    **Comparing a value that may be absent** (`undefined 34`_). By
+    default tcs-xtce refuses a comparison of a value that may be absent,
+    with a constant or with another value of the packet, as unsupported
+    (``--resolve-open absent-compare:reject``), naming the issue.
+    ``absent-compare:optional`` compares as C++'s ``std::optional`` does,
+    an absent value below any value and equal to another absent one, and
+    ``absent-compare:false`` makes any such comparison false, as SQL's
+    ``NULL`` does, ``!=`` too. Under either, the raw text of a boolean
+    that may be absent isn't compared with another value. Both are
+    tcs-xtce's own readings, after those languages.
+    ``absent-compare:tcsxtce-0`` and ``all:tcsxtce-0`` read a comparison
+    with a constant as ``optional`` does, and refuse one with another
+    value, as tcs-xtce 0 did.
 35. .. _reading-undefined-35:
 
     **Moved to contradictory 79** (`undefined 35`_). See
@@ -7250,17 +7256,20 @@ The issues, each with its resolutions, the default first:
      - Meaning
    * - ``absent-compare``
      - ``reject``
-     - A comparison of a value that may be absent with another value of the
-       packet is refused as unsupported, as XTCE doesn't say what it gives
-       (`undefined 34`_).
+     - A comparison of a value that may be absent with a constant or
+       with another value of the packet is refused as unsupported, as
+       XTCE doesn't say what it gives (`undefined 34`_).
    * -
      - ``optional``
      - An absent value is below any value and equal to another absent one,
-       as with a constant and C++'s ``std::optional``.
+       as C++'s ``std::optional`` compares. It was the default before 1.0
+       for a comparison with a constant; ``tcsxtce-0`` takes it there,
+       and refuses a comparison with another value, as tcs-xtce 0 did.
+       Source: tcs-xtce's own.
    * -
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
-       ``NULL`` compares.
+       ``NULL`` compares. Source: tcs-xtce's own.
    * - ``alarm-bounds``
      - ``reject``
      - An alarm range of the outside form with a bound is rejected; an inside

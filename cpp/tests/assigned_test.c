@@ -769,12 +769,13 @@ static void boolean_pick(void) {
 }
 
 /** Checks comparisons with a value that may be absent, which
- * absent-compare:false makes false when it is. */
+ * absent-compare:false makes false when it is: with AbsRef, and with the
+ * constant 9. */
 static void absent_compare(void) {
 	static uint8_t buf[asg_Absent_MAX_BYTES];
 	const uint8_t none[] = {0, 5};
-	const uint8_t both[] = {1, 3, 5, 7, 8};
-	const uint8_t same[] = {1, 5, 5};
+	const uint8_t both[] = {1, 3, 5, 7, 8, 6};
+	const uint8_t same[] = {1, 5, 5, 6};
 	asg_Absent p, back;
 	size_t len = 0;
 	xtce_pk_error err;
@@ -785,19 +786,20 @@ static void absent_compare(void) {
 	CHECK(len == sizeof none && memcmp(buf, none, len) == 0);
 	CHECK(asg_Absent_decode(&back, none, sizeof none, &err)
 	      == XTCE_PK_OK);
-	CHECK(!back.has_abs_low && !back.has_abs_diff);
-	/* AbsOpt 3 is below AbsRef 5, and differs from it. */
+	CHECK(!back.has_abs_low && !back.has_abs_diff && !back.has_abs_not);
+	/* AbsOpt 3 is below AbsRef 5, and differs from it and from 9. */
 	CHECK(asg_Absent_decode(&back, both, sizeof both, &err)
 	      == XTCE_PK_OK);
 	CHECK(back.has_abs_low && back.abs_low == 7 && back.has_abs_diff
-	      && back.abs_diff == 8);
+	      && back.abs_diff == 8 && back.has_abs_not && back.abs_not == 6);
 	CHECK(asg_Absent_encode(&back, buf, sizeof buf, &len, &err)
 	      == XTCE_PK_OK);
 	CHECK(len == sizeof both && memcmp(buf, both, len) == 0);
-	/* AbsOpt 5 is neither. */
+	/* AbsOpt 5 is neither below nor other than AbsRef, but isn't 9. */
 	CHECK(asg_Absent_decode(&back, same, sizeof same, &err)
 	      == XTCE_PK_OK);
-	CHECK(!back.has_abs_low && !back.has_abs_diff);
+	CHECK(!back.has_abs_low && !back.has_abs_diff && back.has_abs_not
+	      && back.abs_not == 6);
 }
 
 /** Checks criteria on a whole array and aggregate, which

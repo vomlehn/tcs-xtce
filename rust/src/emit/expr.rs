@@ -233,8 +233,9 @@ pub trait Exprs {
     ///
     /// # Returns
     ///
-    /// The boolean expression. An absent value compares as C++'s
-    /// `std::optional` does: less than any value.
+    /// The boolean expression. An absent value compares as
+    /// `--resolve-open absent-compare` says: false, or as C++'s
+    /// `std::optional` does, less than any value.
     fn criterion(&self, c: &Criterion, place: PlaceOf<'_, Self::Acc>)
         -> String;
 

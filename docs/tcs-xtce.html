@@ -3752,14 +3752,17 @@ type&quot;, though the same schema also says a comparison's value &quot;is
 truncated to use the least significant bits&quot;, which would make
 <tt class="docutils literal">300</tt> on an 8-bit value 44; tcs-xtce takes the first reading, which
 fails on invalid data.</p>
-<p class="last">A comparison with a constant may read a value that may be absent.
-As with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
-value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any constant, and not <tt class="docutils literal">==</tt>,
-<tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it. <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when
-<tt class="docutils literal">CmpOpt</tt> is present and 5, and <tt class="docutils literal">CmpNotFive</tt> otherwise. Values that
-may be absent can't be used by a calibrator, nor compared with another
-value of the packet unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare</span></tt> says how
-(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Only a plain <tt class="docutils literal">==</tt>
+<p class="last">A comparison of a value that may be absent, with a constant or with
+another value of the packet, is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">absent-compare</span></tt> says how (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Under
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>, as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an
+absent value is below every value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any
+constant, and not <tt class="docutils literal">==</tt>, <tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it; under
+<tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> every comparison with it is false.
+<tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when <tt class="docutils literal">CmpOpt</tt> is present and
+5, and <tt class="docutils literal">CmpNotFive</tt> otherwise, as the demo reads it with
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>. Values that may be absent can't be used
+by a calibrator. Only a plain <tt class="docutils literal">==</tt>
 comparison with a constant fixes a field's value, so derived packets
 chosen by other criteria keep those fields, and encoding checks them.</p>
 </dd>
@@ -5778,16 +5781,19 @@ and one that names no parameter is an issue. A float, binary data, a
 time, an array or an aggregate is an issue, as none of them can be a
 parameter's name or alias.</p>
 </li>
-<li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). tcs-xtce:
-as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
-constant (see Comparisons under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Comparing one with
-another value of the packet is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">absent-compare:reject</span></tt>), naming the issue; <tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>
-compares as with a constant, an absent value below any value and equal
-to another absent one, and <tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such
-comparison false, as SQL's <tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the
-raw text of a boolean that may be absent isn't compared with another
-value.</p>
+<li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). By
+default tcs-xtce refuses a comparison of a value that may be absent,
+with a constant or with another value of the packet, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare:reject</span></tt>), naming the issue.
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt> compares as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> does,
+an absent value below any value and equal to another absent one, and
+<tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such comparison false, as SQL's
+<tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the raw text of a boolean
+that may be absent isn't compared with another value. Both are
+tcs-xtce's own readings, after those languages.
+<tt class="docutils literal"><span class="pre">absent-compare:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read a comparison
+with a constant as <tt class="docutils literal">optional</tt> does, and refuse one with another
+value, as tcs-xtce 0 did.</p>
 </li>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
@@ -7155,19 +7161,22 @@ so now: <tt class="docutils literal"><span class="pre">bit-order:ignore</span></
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">absent-compare</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A comparison of a value that may be absent with another value of the
-packet is refused as unsupported, as XTCE doesn't say what it gives
-(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
+<td>A comparison of a value that may be absent with a constant or
+with another value of the packet is refused as unsupported, as
+XTCE doesn't say what it gives (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">optional</tt></td>
 <td>An absent value is below any value and equal to another absent one,
-as with a constant and C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>.</td>
+as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> compares. It was the default before 1.0
+for a comparison with a constant; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it there,
+and refuses a comparison with another value, as tcs-xtce 0 did.
+Source: tcs-xtce's own.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
-<tt class="docutils literal">NULL</tt> compares.</td>
+<tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

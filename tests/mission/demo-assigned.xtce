@@ -69,8 +69,8 @@
      zeroStringValue name PickTemp and PickVolt, as the resolution
      indirect-boolean:string reads them. Absent includes AbsLow when
      AbsOpt, which may be absent, is below AbsRef, and AbsDiff when they
-     differ: the resolution absent-compare:false makes both false when
-     AbsOpt is absent. Whole includes WholeHit when the array WholeArr is
+     differ, and AbsNot when AbsOpt isn't 9: the resolution
+     absent-compare:false makes all three false when AbsOpt is absent. Whole includes WholeHit when the array WholeArr is
      [1, 2] and WholeAggHit when the aggregate WholeAgg is {"Lo": 3,
      "Hi": 4}, which the resolution compare-whole:json-equal compares
      element by element. Ordered includes OrdText when OrdName is before
@@ -272,6 +272,7 @@
       <Parameter name="AbsRef" parameterTypeRef="U8"/>
       <Parameter name="AbsLow" parameterTypeRef="U8"/>
       <Parameter name="AbsDiff" parameterTypeRef="U8"/>
+      <Parameter name="AbsNot" parameterTypeRef="U8"/>
       <Parameter name="WholeArr" parameterTypeRef="Pair"/>
       <Parameter name="WholeAgg" parameterTypeRef="LoHi"/>
       <Parameter name="WholeHit" parameterTypeRef="U8"/>
@@ -398,6 +399,12 @@
                   <ParameterInstanceRef parameterRef="AbsRef"/>
                 </Condition>
               </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="AbsNot">
+            <IncludeCondition>
+              <Comparison parameterRef="AbsOpt" value="9"
+                  comparisonOperator="!="/>
             </IncludeCondition>
           </ParameterRefEntry>
         </EntryList>

@@ -681,18 +681,20 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.Picked.decode(bytes([0, 0x12, 0x34])), volt)
 
     def test_a_comparison_with_an_absent_value_is_false(self):
-        # absent-compare:false: AbsOpt absent, so neither < nor != holds.
+        # absent-compare:false: AbsOpt absent, so neither < nor != holds,
+        # with AbsRef or with the constant 9.
         none = asg.Absent(abs_flag=0, abs_ref=5)
         self.assertEqual(none.to_bytes(), bytes([0, 5]))
         self.assertEqual(asg.Absent.decode(bytes([0, 5])), none)
-        # AbsOpt 3 is below AbsRef 5, and differs from it.
+        # AbsOpt 3 is below AbsRef 5, and differs from it and from 9.
         both = asg.Absent(abs_flag=1, abs_opt=3, abs_ref=5, abs_low=7,
-                          abs_diff=8)
-        self.assertEqual(both.to_bytes(), bytes([1, 3, 5, 7, 8]))
-        self.assertEqual(asg.Absent.decode(bytes([1, 3, 5, 7, 8])), both)
-        # AbsOpt 5 is neither.
-        same = asg.Absent.decode(bytes([1, 5, 5]))
-        self.assertEqual((same.abs_low, same.abs_diff), (None, None))
+                          abs_diff=8, abs_not=6)
+        self.assertEqual(both.to_bytes(), bytes([1, 3, 5, 7, 8, 6]))
+        self.assertEqual(asg.Absent.decode(bytes([1, 3, 5, 7, 8, 6])), both)
+        # AbsOpt 5 is neither below nor other than AbsRef, but isn't 9.
+        same = asg.Absent.decode(bytes([1, 5, 5, 6]))
+        self.assertEqual((same.abs_low, same.abs_diff, same.abs_not),
+                         (None, None, 6))
 
     def test_a_whole_array_or_aggregate_equals_a_json_value(self):
         # compare-whole:json-equal: [1, 2] and {"Lo": 3, "Hi": 4}.

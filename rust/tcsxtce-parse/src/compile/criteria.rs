@@ -2875,6 +2875,26 @@ impl Compiler<'_> {
             let b = self.side(o, path, scope, where_, arg_key, false)?;
             return self.two_values(a, b, op, where_);
         }
+        // Nothing says what a comparison of an absent value with a
+        // constant gives (undefined 34): refused, absent below every
+        // value, as tcs-xtce 0 read it, or false.
+        if a.local.get(&self.recs).optional
+            && self.resolve.is("absent-compare", "reject")
+        {
+            return crate::resolve::rejected(
+                "absent-compare",
+                where_,
+                &format!(
+                    "comparison {} {op} {}, where {} has an \
+                     IncludeCondition, so may be absent, and XTCE doesn't \
+                     say what a comparison of an absent value with a \
+                     constant gives (undefined 34)",
+                    a.name,
+                    text.unwrap_or(""),
+                    a.name
+                ),
+            );
+        }
         if matches!(a.vt.kind.as_str(), "array" | "aggregate") {
             let lit = text.expect("a value to compare with");
             return self.whole_compare(&a, op, lit, where_);
@@ -3369,16 +3389,20 @@ impl Compiler<'_> {
         if let Some(name) = absent {
             // Nothing says what a comparison with an absent value gives
             // (undefined 34): refused, absent below every value, or false.
-            if self.resolve.is("absent-compare", "reject") {
-                return crate::resolve::rejected(
+            // tcs-xtce 0 refused it, though it read a comparison with a
+            // constant as optional does, and so its pin refuses it.
+            let pinned = self.resolve.pinned("absent-compare") == Some(0);
+            if pinned || self.resolve.is("absent-compare", "reject") {
+                return crate::resolve::rejected_as(
                     "absent-compare",
                     where_,
                     &format!(
                         "comparison {text}, where {name} has an \
-                     IncludeCondition, so may be absent, and XTCE \
-                     doesn't say what a comparison with an absent value \
-                     gives (undefined 34)"
+                         IncludeCondition, so may be absent, and XTCE \
+                         doesn't say what a comparison with an absent \
+                         value gives (undefined 34)"
                     ),
+                    pinned,
                 );
             }
             if a.is_text() || b.is_text() {

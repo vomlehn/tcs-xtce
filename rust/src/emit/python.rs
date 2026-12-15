@@ -25,7 +25,7 @@ use super::codec_plan::{
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
     check_fields, check_unused, checks_hooks, checksum_mask, copy_struct,
-    doc_header, eng_bounds, field_range, fixed_array, flt, header_lines,
+    doc_header, empty, eng_bounds, field_range, fixed_array, flt, header_lines,
     hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
     le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
     member_sources, monitor_summary, notes, num_str, outward, patched_at,
@@ -426,27 +426,6 @@ fn reach(x: &str, path: &[PathStep], f: &str) -> String {
         }
     }
     x
-}
-
-/// What `<absent value> op <value>` gives, as with `std::optional` in C++.
-///
-/// # Arguments
-///
-/// * `op` - The comparison operator.
-///
-/// # Returns
-///
-/// `True` or `False`.
-///
-/// # Panics
-///
-/// For an operator criteria don't have.
-fn empty(op: &str) -> &'static str {
-    match op {
-        "==" | ">" | ">=" => "False",
-        "!=" | "<" | "<=" => "True",
-        o => panic!("unknown comparison {o}"),
-    }
 }
 
 /// Gives the test that a value lies in a band.
@@ -1796,11 +1775,15 @@ impl Exprs for Cx<'_> {
             );
         }
         if self.local(&c.local).optional && !is_literal(&x) {
-            // An absent value compares as std::optional's does: less than
-            // any.
+            // An absent value compares as --resolve-open absent-compare
+            // says: false, or as std::optional's does, less than any.
             return format!(
                 "({} if {x} is None else {})",
-                empty(&c.op),
+                if empty(self.m, &c.op) {
+                    "True"
+                } else {
+                    "False"
+                },
                 self.condition(c, &at(&c.local, c.raw, &c.path), None)
             );
         }

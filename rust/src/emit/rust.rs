@@ -2930,8 +2930,8 @@ impl Exprs for Cx<'_> {
             return self.absent_pair(c, &o, place);
         }
         if self.local(&c.local).optional {
-            // An absent value compares as std::optional's does: less than
-            // any.
+            // An absent value compares as --resolve-open absent-compare
+            // says: false, or as std::optional's does, less than any.
             let (o, x) = if c.raw {
                 ("o", raw_at(&c.local, &c.path, "(*o)"))
             } else {
@@ -2940,7 +2940,7 @@ impl Exprs for Cx<'_> {
             return format!(
                 "{}.as_ref().map_or({}, |{o}| {})",
                 place(&c.local),
-                tf(empty(&c.op)),
+                tf(empty(self.m, &c.op)),
                 self.condition(c, &x, None)
             );
         }

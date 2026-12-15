@@ -1591,9 +1591,10 @@ pub struct Rules {
     /// by CORE-MATH, as `calibration-precision:correctly-rounded` asks,
     /// rather than by libm; only with the coremath-c feature.
     pub correctly_rounded: bool,
-    /// Whether a comparison of two values is false when either is absent,
-    /// as `absent-compare:false` asks, rather than an absent value being
-    /// below any value and equal to another absent one.
+    /// Whether a comparison of a value with another or with a constant is
+    /// false when a value is absent, as `absent-compare:false` asks,
+    /// rather than an absent value being below any value and equal to
+    /// another absent one.
     pub absent_false: bool,
 }
 
@@ -3044,8 +3045,9 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
 ///
 /// # Returns
 ///
-/// Whether it holds. An absent value compares as C++'s `std::optional`
-/// does: less than any value.
+/// Whether it holds. An absent value compares as `--resolve-open
+/// absent-compare` says: false, or as C++'s `std::optional` does, less
+/// than any value.
 ///
 /// # Errors
 ///
@@ -3163,8 +3165,10 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         return Ok(holds(&c.op, cmp_vals(x, y)));
     }
     let Some(v) = v else {
-        // Absent: less than any value.
-        return Ok(matches!(c.op.as_str(), "!=" | "<" | "<="));
+        // Absent: false, as absent-compare:false asks, or less than any
+        // value, as absent-compare:optional and tcsxtce-0 ask.
+        return Ok(!vals.rules().absent_false
+            && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
     let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
     let lit = c.value.as_ref().expect("a literal");
