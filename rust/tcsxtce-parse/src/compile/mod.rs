@@ -118,7 +118,8 @@ fn own_ancillary(
     let mut w = Writer::new(&mut buf, false);
     write(&mut w).map_err(internal)?;
     w.finish();
-    let mut r = Reader::new(buf.as_bytes()).map_err(internal)?;
+    let text = crate::xml::decode(buf.as_bytes()).map_err(internal)?;
+    let mut r = Reader::new(&text).map_err(internal)?;
     // The open elements, each with whether it is skipped, from the root.
     let mut open: Vec<(String, bool)> = Vec::new();
     let mut space_system: Vec<String> = Vec::new();
@@ -2426,15 +2427,19 @@ impl SourceDocument {
     /// # Arguments
     ///
     /// * `name` - Its name, such as its file's.
-    /// * `text` - Its text, as it was read.
+    /// * `text` - Its bytes, as they were read.
     ///
     /// # Returns
     ///
-    /// The description.
+    /// The description; its lines are those of the text the bytes decode
+    /// to, as reading them found it, or none if they don't decode.
     pub fn new(name: &str, text: &[u8]) -> SourceDocument {
+        let lines = crate::xml::decode(text)
+            .map(|d| Lines::new(d.text()))
+            .unwrap_or_else(|_| Lines::new(""));
         SourceDocument {
             name: name.to_string(),
-            lines: Lines::new(&String::from_utf8_lossy(text)),
+            lines,
             foreign: crate::namespace::first_foreign(text),
         }
     }

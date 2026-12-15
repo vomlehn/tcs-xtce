@@ -1805,8 +1805,8 @@ hex digits (to print):
        ``digest_set_bytes(documents)``, ``digest_set(documents)``,
        ``digest_files_bytes(paths)`` and ``digest_files(paths)``;
        ``checked_digest(data)``, ``encoding(data)`` and ``UNORDERED``, as
-       in Rust. A document is ``str`` or bytes-like UTF-8, a path ``str``
-       or ``os.PathLike``, and a set any iterable
+       in Rust. A document is ``str``, or bytes-like UTF-8 or UTF-16, a
+       path ``str`` or ``os.PathLike``, and a set any iterable
      - ``XtceError``, and ``OSError`` for a file that can't be read
 
 .. code-block:: python
@@ -1816,9 +1816,18 @@ hex digits (to print):
    digest_file("tests/mission/demo.xtce")        # '6d2d1d775d75a68089fddade8e95c585'
    digest_file_bytes("tests/mission/demo.xtce")  # the same 16 bytes
 
-The document must be well-formed XML 1.0 in UTF-8 whose root element is
-``SpaceSystem``; a document that declares another encoding, or has a
-DOCTYPE, is rejected. The functions but ``checked_digest`` don't check
+The document must be well-formed XML 1.0 whose root element is
+``SpaceSystem``, in UTF-8 or UTF-16, the two encodings XML 1.0 requires
+every reader to accept, and it gives the same digest in either. UTF-16
+is found from a byte order mark (FE FF or FF FE), or, without one, from
+a document that starts ``<?xml`` and declares ``encoding="UTF-16BE"`` or
+``"UTF-16LE"``, as Appendix F of XML 1.0 finds it; any other document is
+read as UTF-8. A document that declares an encoding its bytes are not
+in, such as ``UTF-16`` without a byte order mark (section 4.3.3), or
+another encoding, such as ``ISO-8859-1``, is rejected, as is one that
+has a DOCTYPE. A Python ``str`` is text already decoded: its
+declaration may name UTF-8 or UTF-16, and it is read as that. Line and
+column numbers in errors count characters. The functions but ``checked_digest`` don't check
 the document against the XTCE schema: ``xtce-digest`` does, before it
 digests each file. Computing
 a digest allocates memory, so programs that must not allocate compute it
@@ -8744,7 +8753,8 @@ Python reads with an ``Observer``, through ``tcsxtce_parse.handler``:
    :widths: auto
 
    * - ``parse(data, handler)``, ``parse_file(path, handler)``
-     - Read a document, given as ``str`` or bytes-like UTF-8, or the one
+     - Read a document, given as ``str`` or bytes-like UTF-8 or UTF-16,
+       or the one
        in a file, calling the handler's methods, and give its root
        ``SpaceSystemType``, as ``Document`` reads it
    * - ``METHODS``

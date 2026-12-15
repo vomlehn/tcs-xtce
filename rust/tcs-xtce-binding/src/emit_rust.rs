@@ -324,11 +324,16 @@ impl RustEmitter<'_> {
         for (i, v) in idents.iter().zip(&e.values) {
             w!(o, "            {} => Self::{i},", lit(v.trim()));
         }
+        w!(o, "            other => {{");
+        w!(o, "                return Err(crate::xml::not_one_of(");
+        w!(o, "                    other,");
+        w!(o, "                    {},", lit(name));
         w!(
             o,
-            "            other => return Err(format!(\"invalid {name} \
-             {{other:?}}\")),"
+            "                    Self::ALL.iter().map(|v| v.as_str()),"
         );
+        w!(o, "                ))");
+        w!(o, "            }}");
         w!(o, "        }})");
         w!(o, "    }}");
         w!(o);
@@ -666,7 +671,8 @@ impl RustEmitter<'_> {
                     w!(o, "                {} => {{", lit(&a.xml));
                     w!(
                         o,
-                        "                    v.{f} = r.attr_value(tag, raw)?;"
+                        "                    v.{f} = \
+                         r.attr_value(tag, k, raw)?;"
                     );
                     w!(o, "                    seen_{} = true;", a.ident);
                     w!(o, "                }}");
@@ -674,7 +680,7 @@ impl RustEmitter<'_> {
                     w!(
                         o,
                         "                {} => v.{f} = \
-                         Some(r.attr_value(tag, raw)?),",
+                         Some(r.attr_value(tag, k, raw)?),",
                         lit(&a.xml)
                     );
                 }

@@ -167,7 +167,17 @@ fn every_pcm_type_xtce_allows_is_supported() {
         64,
     ));
     let e = tcsxtce_parse::Document::from_bytes(doc.as_bytes()).unwrap_err();
-    assert_eq!(e.message, r#"invalid PCMType "Manchester""#);
+    let want = concat!(
+        r#": "Manchester" is not one of the values the XTCE 1.3 schema "#,
+        r#"allows for PCMType, which are "NRZL", "NRZM", "NRZS", "#,
+        r#""BiPhaseL", "BiPhaseM" and "BiPhaseS"; use one of them"#
+    );
+    assert!(e.message.ends_with(want), "{}", e.message);
+    assert!(
+        e.message.starts_with("attribute pcmType on <"),
+        "{}",
+        e.message
+    );
 }
 
 #[test]

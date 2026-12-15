@@ -36,7 +36,8 @@ fn read(path: &PathBuf) -> PyResult<Vec<u8>> {
 /// # Arguments
 ///
 /// * `py`   - The Python interpreter.
-/// * `data` - The document's XML, as `str` or bytes-like UTF-8.
+/// * `data` - The document's XML, as `str` or bytes-like UTF-8
+///            or UTF-16.
 ///
 /// # Returns
 ///
@@ -50,7 +51,7 @@ fn digest_bytes<'py>(
     py: Python<'py>,
     data: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let d = d::digest_bytes(doc(data)?.bytes()?).map_err(error)?;
+    let d = d::digest_bytes(&doc(data)?.bytes()?).map_err(error)?;
     Ok(PyBytes::new(py, &d))
 }
 
@@ -58,7 +59,8 @@ fn digest_bytes<'py>(
 ///
 /// # Arguments
 ///
-/// * `data` - The document's XML, as `str` or bytes-like UTF-8.
+/// * `data` - The document's XML, as `str` or bytes-like UTF-8
+///            or UTF-16.
 ///
 /// # Returns
 ///
@@ -69,7 +71,7 @@ fn digest_bytes<'py>(
 /// `XtceError`, if the document can't be read.
 #[pyfunction]
 fn digest(data: &Bound<'_, PyAny>) -> PyResult<String> {
-    d::digest(doc(data)?.bytes()?).map_err(error)
+    d::digest(&doc(data)?.bytes()?).map_err(error)
 }
 
 /// Computes the digest of a document, in lowercase hex: the same as
@@ -77,7 +79,8 @@ fn digest(data: &Bound<'_, PyAny>) -> PyResult<String> {
 ///
 /// # Arguments
 ///
-/// * `text` - The document's XML, as `str` or bytes-like UTF-8.
+/// * `text` - The document's XML, as `str` or bytes-like UTF-8
+///            or UTF-16.
 ///
 /// # Returns
 ///
@@ -268,7 +271,8 @@ fn digest_files(paths: &Bound<'_, PyAny>) -> PyResult<String> {
 ///
 /// # Arguments
 ///
-/// * `data` - The document's XML, as `str` or bytes-like UTF-8.
+/// * `data` - The document's XML, as `str` or bytes-like UTF-8
+///            or UTF-16.
 ///
 /// # Returns
 ///
@@ -279,7 +283,7 @@ fn digest_files(paths: &Bound<'_, PyAny>) -> PyResult<String> {
 /// `XtceError`, if the document isn't valid XTCE.
 #[pyfunction]
 fn checked_digest(data: &Bound<'_, PyAny>) -> PyResult<String> {
-    d::checked_digest(doc(data)?.bytes()?).map_err(error)
+    d::checked_digest(&doc(data)?.bytes()?).map_err(error)
 }
 
 /// Computes the canonical encoding of a document, whose MD5 digest is its
@@ -288,7 +292,8 @@ fn checked_digest(data: &Bound<'_, PyAny>) -> PyResult<String> {
 /// # Arguments
 ///
 /// * `py`   - The Python interpreter.
-/// * `data` - The document's XML, as `str` or bytes-like UTF-8.
+/// * `data` - The document's XML, as `str` or bytes-like UTF-8
+///            or UTF-16.
 ///
 /// # Returns
 ///
@@ -302,7 +307,7 @@ fn encoding<'py>(
     py: Python<'py>,
     data: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let e = d::encoding(doc(data)?.bytes()?).map_err(error)?;
+    let e = d::encoding(&doc(data)?.bytes()?).map_err(error)?;
     Ok(PyBytes::new(py, &e))
 }
 

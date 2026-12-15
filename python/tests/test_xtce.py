@@ -117,6 +117,24 @@ class Errors(unittest.TestCase):
         with self.assertRaises(XtceError):
             Document.from_bytes(b"<SpaceSystem name='a'>")
 
+    def test_utf16_mismatch_has_line(self):
+        text = "<?xml version='1.0' encoding='UTF-8'?><SpaceSystem name='a'/>"
+        with self.assertRaisesRegex(XtceError, "UTF-16") as cm:
+            Document.from_bytes(text.encode("utf-16"))
+        self.assertEqual(cm.exception.line, 1)
+        self.assertIn('encoding="UTF-8"', cm.exception.message)
+
+
+class Encodings(unittest.TestCase):
+    def test_utf16_reads_as_utf8(self):
+        text = ("<SpaceSystem name='\u00e9'><LongDescription>\U0001d11e"
+                "</LongDescription></SpaceSystem>")
+        want = Document.from_bytes(text.encode()).root
+        bare = "<?xml version='1.0' encoding='UTF-16LE'?>" + text
+        for data in (text.encode("utf-16"), bare.encode("utf-16-le")):
+            with self.subTest(data=data[:8]):
+                self.assertEqual(Document.from_bytes(data).root, want)
+
 
 def load_tests(loader, tests, ignore):
     tests.addTests(doctest.DocTestSuite(tcsxtce_parse))

@@ -46,6 +46,34 @@ fn samples_read_into_the_c_tree_as_into_rusts() {
     }
 }
 
+/// Every sample document, in UTF-16 after a byte order mark of either
+/// byte order, reads into the C tree as it does in UTF-8.
+#[test]
+fn samples_in_utf16_read_into_the_c_tree_as_in_utf8() {
+    for path in samples() {
+        let utf8 = std::fs::read_to_string(&path).unwrap();
+        let want = Document::from_bytes(utf8.as_bytes()).unwrap().root;
+        // The declaration, if any, must name the encoding.
+        let (from, to) = ("encoding=\"UTF-8\"", "encoding=\"UTF-16\"");
+        let text = utf8.replacen(from, to, 1);
+        for big in [false, true] {
+            let mut xml = Vec::new();
+            for u in std::iter::once(0xFEFF).chain(text.encode_utf16()) {
+                xml.extend_from_slice(&if big {
+                    u.to_be_bytes()
+                } else {
+                    u.to_le_bytes()
+                });
+            }
+            let c = xtce_read(xml.as_slice().into(), None, null_mut(), None)
+                .unwrap_or_else(|| panic!("{}", path.display()));
+            let back = rs_root(&c).unwrap();
+            assert_eq!(back, want, "{}", path.display());
+            xtce_tree_free(Some(c));
+        }
+    }
+}
+
 /// Counts a Parameter, stopping at the second.
 ///
 /// # Arguments

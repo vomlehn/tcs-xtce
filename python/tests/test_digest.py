@@ -186,6 +186,22 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(digest_files(p for p in (pa, pb)),
                              digest_set([a, b]))
 
+    def test_utf16_bytes_and_declared_str_agree(self):
+        text = doc()
+        want = md5(text)
+        decl = '<?xml version="1.0" encoding="{}"?>'
+        for data in ((decl.format("UTF-16") + text).encode("utf-16"),
+                     (decl.format("UTF-16BE") + text).encode("utf-16-be"),
+                     decl.format("UTF-16") + text,
+                     decl.format("UTF-16LE") + text):
+            with self.subTest(data=data[:12]):
+                self.assertEqual(digest(data), want)
+                self.assertEqual(digest_set([data]), want)
+        with self.assertRaisesRegex(XtceError, "ISO-8859-1"):
+            digest(decl.format("ISO-8859-1") + text)
+        with self.assertRaisesRegex(XtceError, 'encoding="UTF-8"'):
+            digest((decl.format("UTF-8") + text).encode("utf-16"))
+
     def test_checked_digest_checks_the_document(self):
         self.assertEqual(checked_digest(doc()), md5(doc()))
         # Well-formed, so it has a digest, but no SpaceSystem may hold

@@ -235,6 +235,17 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
 
+    def test_utf16_reads_as_utf8(self):
+        # Bytes in UTF-16, and a str whose declaration names UTF-16, read
+        # as the same mission as the UTF-8 bytes.
+        text = (MISSION / "demo.xtce").read_text()
+        want = Mission([text.encode()], resolve_open=DEMO_READINGS).digest()
+        utf16 = text.replace('encoding="UTF-8"', 'encoding="UTF-16"', 1)
+        for doc in (utf16.encode("utf-16"), utf16):
+            with self.subTest(kind=type(doc).__name__):
+                self.assertEqual(
+                    Mission([doc], resolve_open=DEMO_READINGS).digest(), want)
+
     def test_a_leap_seconds_list(self):
         # The published list reads; one whose hash doesn't match its data
         # is refused, saying so.

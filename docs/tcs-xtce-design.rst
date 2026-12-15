@@ -1366,7 +1366,8 @@ with the constant table written out rather than computed with ``sin``.
 
 Byte-identical digests need every reader to agree on details XML leaves
 to the parser, so the encoding pins them down: the document must be
-UTF-8 and may not declare another encoding; DOCTYPEs are rejected, so no
+UTF-8 or UTF-16, which are decoded to the same text, and may not declare
+another encoding; DOCTYPEs are rejected, so no
 reader has to expand entities from a DTD; text is trimmed of the four XML
 whitespace characters only, not of everything a language calls
 whitespace; and line ends and attribute values are normalized as XML

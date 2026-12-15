@@ -65,7 +65,8 @@ impl Foreign {
 /// The element, or `None` if every one is in the namespace, or the text
 /// isn't XML the reader takes, which reading the document reports.
 pub fn first_foreign(text: &[u8]) -> Option<Foreign> {
-    let mut r = Reader::new(text).ok()?;
+    let text = crate::xml::decode(text).ok()?;
+    let mut r = Reader::new(&text).ok()?;
     let root = r.root().ok()?;
     let mut scopes: Vec<HashMap<String, String>> = Vec::new();
     if let Some(f) = enter(&root, &mut scopes) {

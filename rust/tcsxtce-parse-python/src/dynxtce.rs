@@ -1072,7 +1072,7 @@ impl Mission {
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {
-                texts.push(s.into_bytes());
+                texts.push(tcsxtce_parse::xml::declared_bytes(&s).into_owned());
             } else {
                 texts.push(d.extract::<Vec<u8>>()?);
             }
