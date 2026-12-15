@@ -2288,7 +2288,10 @@ impl<'m> CEmitter<'m> {
 
     // -- reading and writing one value --
 
-    /// Sets `dst` to `x` calibrated.
+    /// Sets `dst` to `x` calibrated. Where `--resolve-open
+    /// valid-range-domain:raw` applies the type's ValidRange to the raw
+    /// value, a raw value outside it fails with XTCE_PK_OUT_OF_RANGE
+    /// first, unless `valid-range:accept` takes it.
     ///
     /// # Arguments
     ///
@@ -2298,10 +2301,6 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     /// * `r`     - Gives the Acc of a Local the calibrator uses.
-    ///
-    /// Where `--resolve-open valid-range-domain:raw` applies the type's
-    /// ValidRange to the raw value, a raw value outside it fails with
-    /// XTCE_PK_OUT_OF_RANGE first, unless `valid-range:accept` takes it.
     #[allow(clippy::too_many_arguments)]
     fn calibrate(
         &mut self,

@@ -344,6 +344,14 @@ fn a_calibrated_valid_range_follows_valid_range_domain() {
     assert_default_rejects(&text, "valid-range-domain");
     /// Gives what encoding or decoding gave as text, "outside" for a
     /// value outside the range.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - What it gave.
+    ///
+    /// # Returns
+    ///
+    /// The text.
     fn out<T: std::fmt::Debug>(r: Result<T, String>) -> String {
         match r {
             Ok(v) => format!("{v:?}"),
