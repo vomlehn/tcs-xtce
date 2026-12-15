@@ -4254,7 +4254,12 @@ it was.</p>
 <ul class="simple">
 <li><tt class="docutils literal">minViolations</tt>: an alarm is raised only once that many samples in
 a row are in alarm; <tt class="docutils literal">minConformance</tt>: it is cleared only once that
-many in a row are not. In between, the last level raised stands.</li>
+many in a row are not. In between, the last level raised stands.
+Once raised, each sample in alarm sets its level at once, higher or
+lower; an alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more
+than one level is refused by default, as XTCE doesn't say whether
+the count applies again at each change of level (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>),
+and read so under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt>: the ranges apply to how much the value
 changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it,
 per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) per second between
@@ -6108,8 +6113,16 @@ above is <tt class="docutils literal"><span class="pre">multi-range-outside:watc
 </li>
 <li><p id="reading-undefined-44"><tt class="docutils literal">minViolations</tt> <strong>and</strong> <tt class="docutils literal">minConformance</tt> <strong>with several levels</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>). tcs-xtce: once an alarm is raised, every sample in
-alarm sets its level at once, higher or lower; each parameter has one
-state, which all its contexts share, each with its own counts.</p>
+alarm sets its level at once, higher or lower, a reading of
+tcs-xtce's own; each parameter has one state, which all its contexts
+share, each with its own counts. The readings differ on an alarm with
+<tt class="docutils literal">minViolations</tt> above 1 that can raise more than one level, where
+the count may apply again at each change of level; a <tt class="docutils literal">CustomAlarm</tt>
+may give any level.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:reject</span></tt>); the
+reading above is <tt class="docutils literal"><span class="pre">alarm-level-change:immediate</span></tt>, which
+<tt class="docutils literal"><span class="pre">alarm-level-change:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-45"><strong>Static alarm ranges that don't nest</strong> (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>). tcs-xtce
 doesn't check, and takes the most severe range the value violates;
@@ -7281,6 +7294,18 @@ or not its own does: no later context, nor the default, applies.</td>
 It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
 tcs-xtce's own, as XTCE gives that rule within
 <tt class="docutils literal">AlarmConditions</tt> and within <tt class="docutils literal">AlarmMultiRanges</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-level-change</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more than one
+level is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">immediate</tt></td>
+<td>Once the alarm is raised, each sample in alarm sets its level at
+once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

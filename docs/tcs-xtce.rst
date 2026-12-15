@@ -3964,6 +3964,11 @@ Alarms
    * ``minViolations``: an alarm is raised only once that many samples in
      a row are in alarm; ``minConformance``: it is cleared only once that
      many in a row are not. In between, the last level raised stands.
+     Once raised, each sample in alarm sets its level at once, higher or
+     lower; an alarm with ``minViolations`` above 1 that can raise more
+     than one level is refused by default, as XTCE doesn't say whether
+     the count applies again at each change of level (`undefined 44`_),
+     and read so under ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
      changed since the sample ``spanOfInterestInSamples`` before it,
      per sample or (``changePerSecond``, the default) per second between
@@ -5914,8 +5919,17 @@ Alarms, algorithms and names
 
     ``minViolations`` **and** ``minConformance`` **with several levels**
     (`undefined 44`_). tcs-xtce: once an alarm is raised, every sample in
-    alarm sets its level at once, higher or lower; each parameter has one
-    state, which all its contexts share, each with its own counts.
+    alarm sets its level at once, higher or lower, a reading of
+    tcs-xtce's own; each parameter has one state, which all its contexts
+    share, each with its own counts. The readings differ on an alarm with
+    ``minViolations`` above 1 that can raise more than one level, where
+    the count may apply again at each change of level; a ``CustomAlarm``
+    may give any level.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open alarm-level-change:reject``); the
+    reading above is ``alarm-level-change:immediate``, which
+    ``alarm-level-change:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 45. .. _reading-undefined-45:
 
     **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
@@ -7373,6 +7387,16 @@ The issues, each with its resolutions, the default first:
        It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
        tcs-xtce's own, as XTCE gives that rule within
        ``AlarmConditions`` and within ``AlarmMultiRanges``.
+   * - ``alarm-level-change``
+     - ``reject``
+     - An alarm with ``minViolations`` above 1 that can raise more than one
+       level is refused as unsupported (`undefined 44`_).
+   * -
+     - ``immediate``
+     - Once the alarm is raised, each sample in alarm sets its level at
+       once, higher or lower, without counting ``minViolations`` again. It
+       was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own.
    * - ``alarm-nesting``
      - ``reject``
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say: with

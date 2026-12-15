@@ -934,6 +934,9 @@ impl Compiler<'_> {
         if self.resolve.is("alarm-kinds", "reject") {
             reject_alarm_kinds(&d, where_)?;
         }
+        if self.resolve.is("alarm-level-change", "reject") {
+            reject_level_change(&d, where_)?;
+        }
         Ok(d)
     }
 }
@@ -975,6 +978,53 @@ fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
             "an alarm has ranges, labels or patterns and also {other}, and \
              XTCE doesn't say how kinds of alarm combine: the most severe \
              level of either, or {other} alone (undefined 41)"
+        ),
+    )
+}
+
+/// Rejects, as `alarm-level-change:reject` asks, an alarm whose level
+/// the readings of undefined 44 change differently: one with
+/// minViolations above 1 that can raise more than one level, as the
+/// count may apply again at each change of level, or not.
+///
+/// # Arguments
+///
+/// * `d`      - The compiled alarm.
+/// * `where_` - What it is of, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
+    if d.min_violations <= 1 {
+        return Ok(());
+    }
+    let mut levels: Vec<i64> = d
+        .bands
+        .iter()
+        .chain(d.change.iter().flat_map(|c| c.bands.iter()))
+        .map(|b| b.level)
+        .chain(d.labels.iter().map(|l| l.2))
+        .chain(d.patterns.iter().map(|p| p.1))
+        .chain(d.conditions.iter().map(|c| c.0))
+        .chain([d.default])
+        .filter(|l| *l != 0)
+        .collect();
+    levels.sort_unstable();
+    levels.dedup();
+    // A CustomAlarm's hook may give any level.
+    if levels.len() < 2 && d.custom.is_none() {
+        return Ok(());
+    }
+    rejected(
+        "alarm-level-change",
+        where_,
+        &format!(
+            "an alarm with minViolations {} can raise more than one level, \
+             and XTCE doesn't say whether that many samples in a row are \
+             needed again to change from one level to another (undefined \
+             44)",
+            d.min_violations
         ),
     )
 }
