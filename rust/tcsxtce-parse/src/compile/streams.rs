@@ -592,7 +592,9 @@ pub fn stream_defaults() -> Stream {
 ///
 /// # Errors
 ///
-/// Unsupported, for an InputParameterInstanceRef.
+/// Unsupported, for an InputParameterInstanceRef, which has no value
+/// yet when the algorithm runs (undefined 85, `--resolve-open
+/// hook-input-order:reject`).
 fn stream_inputs(
     set: Option<&x::InputSetType>,
     element: &str,
@@ -610,14 +612,21 @@ fn stream_inputs(
                 values.push(c.value.clone());
             }
             x::InputSetChoice::InputParameterInstanceRef(p) => {
-                return unsupported(format!(
-                    "{where_}: its {element} {name} has input {}, a \
-                     parameter's value, but a stream is decoded outside \
-                     any packet, where tcs-xtce has no value of a parameter \
-                     to give it (see Limitations in the manual): give the \
-                     algorithm Constants only",
-                    p.parameter_ref
-                ));
+                // A parameter is decoded from a packet after the stream's
+                // hook runs, so it has no value yet (undefined 85):
+                // refused, the only reading.
+                return crate::resolve::rejected(
+                    "hook-input-order",
+                    where_,
+                    &format!(
+                        "its {element} {name} has input {}, a parameter's \
+                         value, but a stream is decoded outside any packet, \
+                         before the packets in it are, so the parameter has \
+                         no value yet when the algorithm runs (undefined \
+                         85); give the algorithm Constants only",
+                        p.parameter_ref
+                    ),
+                );
             }
         }
     }

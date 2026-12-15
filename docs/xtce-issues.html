@@ -992,6 +992,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-84">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-85">85</a></td>
+<td>An algorithm's input decoded after the algorithm runs</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-85">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4292,6 +4297,49 @@ with a <tt class="docutils literal">ServiceRef</tt>, nothing on streams that con
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-84">undefined 84 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-85-an-algorithm-s-input-decoded-after-the-algorithm-runs">
+<span id="undefined-85"></span><h3>Undefined 85: An algorithm's input decoded after the algorithm runs</h3>
+<p>The <tt class="docutils literal">InputSet</tt> of an algorithm that works on the bytes of a packet or a
+stream may name a parameter: a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, a
+type's or a container's <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> and
+<tt class="docutils literal">ToBinaryTransformAlgorithm</tt>, an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt>
+and a <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>. Such an algorithm runs
+at a set point: a transform as the bytes it transforms are decoded, and
+a stream's algorithms before the packets the stream carries are. A
+parameter decoded after that point, later in the packet or in a packet
+the stream carries, has no value yet when the algorithm runs, and
+nothing says what the input is then: an earlier packet's value, none, or
+a refusal.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.6.3, &quot;InputAlgorithm&quot;,
+p. 11: &quot;These inputs may be named Parameter Instances or constants&quot;,
+nothing on when they are read.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InputAlgorithmType</tt> (line 2586), its <tt class="docutils literal">InputSet</tt>
+(line 2593): &quot;the list of parameters that should be made available as
+input arguments to the algorithm&quot;; used by <tt class="docutils literal">ChecksumType</tt>'s
+<tt class="docutils literal">InputAlgorithm</tt> (line 2493), the <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>
+and <tt class="docutils literal">ToBinaryTransformAlgorithm</tt> of a parameter type's encoding
+(lines 3868 and 3873) and of a container (lines 3907 and 3912), an
+<tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> (line 2937), and a
+<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> (line 2950), with nothing on
+an input decoded after the algorithm runs.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.3, &quot;InputAlgorithm&quot;, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 2451), its
+<tt class="docutils literal">InputSet</tt> (line 2458); <tt class="docutils literal">InputAlgorithm</tt> (line 2383), transforms
+(lines 3707 and 3712), <tt class="docutils literal">InvertAlgorithm</tt> (line 2794),
+<tt class="docutils literal">DecodingAlgorithm</tt> (line 2807).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.3, &quot;InputAlgorithm&quot;, p. 13.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 1484), its
+<tt class="docutils literal">InputSet</tt> (line 1491); transforms (lines 2290 and 2295),
+<tt class="docutils literal">DecodingAlgorithm</tt> (line 1785), <tt class="docutils literal">InvertAlgorithm</tt> (line 1850).</li>
+<li>660.1-G-2: not addressed; 3.4.3.5, pp. 3-13 to 3-15, 4.3.2.2.5.8.2,
+p. 4-37, and 4.3.2.4.5.3.3, p. 4-90, describe the inputs, not when
+they are read.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-85">undefined 85 in the manual</a>.</p>
 </div>
 </div>
 </div>

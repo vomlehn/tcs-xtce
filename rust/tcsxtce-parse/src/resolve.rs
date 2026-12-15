@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 119] = [
+pub const ISSUES: [Issue; 120] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -312,6 +312,10 @@ pub const ISSUES: [Issue; 119] = [
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused, the only reading so far.
     issue("forward-condition", &["reject"], &[]),
+    // An input of a checksum's, transform's, inversion's or stream's
+    // algorithm decoded after the algorithm runs (undefined 85): refused,
+    // the only reading, as it has no value yet.
+    issue("hook-input-order", &["reject"], &[]),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],

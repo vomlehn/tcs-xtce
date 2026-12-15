@@ -3847,10 +3847,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an input isn't decoded before the function is
-    /// called, is a checksum field, which encoding computes only once the
-    /// packet is written, or is refused as [`Compiler::hook_inputs`]
-    /// refuses it.
+    /// Unsupported, if an input is decoded after the function is called
+    /// (undefined 85, `--resolve-open hook-input-order:reject`), isn't
+    /// in the packet before then, is a checksum field, which encoding
+    /// computes only once the packet is written, or is refused as
+    /// [`Compiler::hook_inputs`] refuses it.
     #[allow(clippy::too_many_arguments)]
     pub fn bytes_hook_inputs(
         &mut self,
@@ -3869,17 +3870,28 @@ impl Compiler<'_> {
             let (found, pkey, _) =
                 self.ref_local(&r, path, scope, where_, arg_key)?;
             let Some(local) = found else {
-                let when = if !r.arg && self.ahead.contains(&pkey) {
-                    "which the packet decodes after that"
-                } else {
-                    "which the packet doesn't hold before then"
-                };
+                if !r.arg && self.ahead.contains(&pkey) {
+                    // An input decoded after the hook runs has no value
+                    // yet (undefined 85): refused, the only reading.
+                    return crate::resolve::rejected(
+                        "hook-input-order",
+                        where_,
+                        &format!(
+                            "{runs}, and its input {pkey} is a value which \
+                             the packet decodes after that, so it has no \
+                             value yet when the algorithm runs (undefined \
+                             85); give an input decoded before the \
+                             algorithm runs, or a Constant"
+                        ),
+                    );
+                }
                 return unsupported(format!(
                     "{where_}: {runs}, and its input {pkey} is a value \
-                     {when}; XTCE doesn't say what value such an input has, \
-                     so tcs-xtce doesn't pass it (see Limitations in the \
-                     manual): give an input decoded before the algorithm \
-                     runs, or a Constant"
+                     which the packet doesn't hold before then; XTCE \
+                     doesn't say what value such an input has, so tcs-xtce \
+                     doesn't pass it (see Limitations in the manual): give \
+                     an input decoded before the algorithm runs, or a \
+                     Constant"
                 ));
             };
             if local.get(&self.recs).computed() {

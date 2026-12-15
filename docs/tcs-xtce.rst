@@ -2615,13 +2615,13 @@ Arrays whose layout several values give
 Inputs of checksums and transforms
    An input of a ``Checksum``'s ``InputAlgorithm``, or of a
    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
-   that there is no value of when its hook runs is refused as
-   unsupported: a value decoded after a type's or a container's transform
-   runs, or one the packet doesn't hold (a parameter in a command); and a
-   checksum field, which encoding computes only once the packet is
-   written. XTCE doesn't say what value such an input has (see Custom
-   algorithms, under `Supported XTCE`_); give an input decoded before the algorithm runs, or a
-   ``Constant``. Where tcs-xtce makes a check or a transform in a way
+   that the packet decodes after the algorithm runs is an issue
+   (`undefined 85`_). One there is otherwise no value of when its hook
+   runs is refused as unsupported: one the packet doesn't hold (a
+   parameter in a command), and a checksum field, which encoding computes
+   only once the packet is written. XTCE doesn't say what value such an
+   input has (see Custom algorithms, under `Supported XTCE`_); give an
+   input decoded before the algorithm runs, or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
    that doesn't yet pass inputs, their ``InputSet`` is refused as well:
    a checksum checked where its container ends (a container with an
    ``IncludeCondition``, a repeated one, or one with transform
@@ -2630,14 +2630,6 @@ Inputs of checksums and transforms
    transform algorithms of a repeated container, or of one in a repeated
    container. XTCE sets no such limit; remove the ``InputSet``, or move
    the check or transform where it is passed.
-
-Inputs of stream algorithms
-   A ``CustomStream``'s ``DecodingAlgorithm`` and an ``AutoInvert``'s
-   ``InvertAlgorithm`` may be given ``Constant`` inputs, but a
-   parameter's value (an ``InputParameterInstanceRef``) is refused as
-   unsupported: a stream is decoded outside any packet, where tcs-xtce
-   has no value of a parameter to give. XTCE's schema allows one; give
-   the algorithm ``Constant`` inputs only.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -4366,9 +4358,10 @@ Custom algorithms
      once it is written, so its inputs may be any of the packet's values,
      but not a checksum field, which encoding computes only after.
 
-   Each ``Constant`` is its text. An input there is no value of when the
-   hook runs is refused as unsupported, as are the other cases that
-   Inputs of checksums and transforms, under `Limitations`_, lists: XTCE
+   Each ``Constant`` is its text. An input decoded after the hook runs is
+   refused (`undefined 85`_), and so is one there is otherwise no value
+   of when the hook runs, as are the other cases that Inputs of
+   checksums and transforms, under `Limitations`_, lists: XTCE
    (6.1.2.6.3, XTCE 1.3 p. 11) says only that an ``InputAlgorithm``'s
    inputs are "named Parameter Instances or constants", and neither it
    nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, p. 4-37;
@@ -4488,7 +4481,8 @@ Streams
    void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``uint8_t f(const
    P_unveiled_invert_inputs*, uint8_t bit)``; in Python as keyword
    arguments after the others. A stream's algorithm given a parameter's
-   value is refused (see Inputs of stream algorithms, under `Limitations`_).
+   value is refused, as it has none yet when the algorithm runs
+   (`undefined 85`_).
 
    The demo's ``Scrambled`` stream XORs each byte with 0x55; its
    ``Descramble`` gives the ``Clear`` stream, whose frames carry the
@@ -6035,6 +6029,20 @@ Alarms, algorithms and names
     to the value. With ``--skip-unsupported`` a context is dropped, and
     the others drop the alarm.
 
+85. .. _reading-undefined-85:
+
+    **An algorithm's input decoded after the algorithm runs**
+    (`undefined 85`_). tcs-xtce refuses an input of a ``Checksum``'s
+    ``InputAlgorithm`` or of a transform algorithm that the packet
+    decodes after the algorithm runs, and a parameter's value as an
+    input of an ``AutoInvert``'s ``InvertAlgorithm`` or a
+    ``CustomStream``'s ``DecodingAlgorithm``, which run before the
+    packets the stream carries are decoded (``--resolve-open
+    hook-input-order:reject``, its only resolution). No reading is
+    reasonable, as such an input has no value yet when the algorithm
+    runs. Give an input decoded before the algorithm runs, or a
+    ``Constant``.
+
 Incomplete
 ----------
 
@@ -7065,6 +7073,7 @@ Alarms, algorithms and names
 .. _undefined 82: xtce-issues.html#undefined-82
 .. _undefined 83: xtce-issues.html#undefined-83
 .. _undefined 84: xtce-issues.html#undefined-84
+.. _undefined 85: xtce-issues.html#undefined-85
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -7845,6 +7854,14 @@ The issues, each with its resolutions, the default first:
        (`contradictory 79`_). It is the only resolution, as no reading is
        reasonable: the Green Book says such a reference can't be made, and
        the value isn't known when the condition is.
+   * - ``hook-input-order``
+     - ``reject``
+     - An input of a checksum's or transform's algorithm that the packet
+       decodes after the algorithm runs, or a parameter's value as an
+       input of a stream's ``InvertAlgorithm`` or ``DecodingAlgorithm``,
+       is refused as unsupported (`undefined 85`_). It is the only
+       resolution, as no reading is reasonable (see
+       `reading-undefined-85`_).
    * - ``included-assignment``
      - ``reject``
      - A value an argument assignment fixes in a conditional or repeated copy of
