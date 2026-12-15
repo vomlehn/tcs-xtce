@@ -206,9 +206,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names nothing or a meta-command that isn't
-    /// supported; Invalid, if it names a BlockMetaCommand or an abstract
-    /// meta-command.
+    /// Unsupported, if it names nothing, a meta-command that isn't
+    /// supported, or, under `--resolve-open block-step-abstract:reject`,
+    /// the one resolution, an abstract meta-command; Invalid, if it names
+    /// a BlockMetaCommand.
     fn step_command(
         &self,
         r: &str,
@@ -231,11 +232,17 @@ impl Compiler<'_> {
         let key = self.mc_imports.get(&found).cloned().unwrap_or(found);
         let (_, mc) = self.mcs.get(&key).unwrap();
         if mc.abstract_ == Some(true) {
-            return invalid(format!(
-                "{here} names the abstract meta-command {}, which can't be \
-                 sent: name a concrete one derived from it",
-                qname(&key)
-            ));
+            return rejected(
+                "block-step-abstract",
+                here,
+                &format!(
+                    "it names the abstract meta-command {}, which the \
+                     schema says is \"not instantiated\", while a step is \
+                     one to send (undefined 60); name a concrete one \
+                     derived from it",
+                    qname(&key)
+                ),
+            );
         }
         if let Some(n) = self.nodes.get(&key) {
             if let Some(e) = &n.get(&self.recs).error {

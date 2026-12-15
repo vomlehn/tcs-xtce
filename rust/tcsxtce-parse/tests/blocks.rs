@@ -5,7 +5,7 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::{Mission, Options};
 use tcsxtce_parse::resolve::Resolutions;
-use xtce::{assert_rejects, resolved, TCSXTCE_0};
+use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
 /// argument `State` with no value), `Noop` (no arguments), an abstract
@@ -367,11 +367,13 @@ fn a_steps_values_are_checked() {
 
 #[test]
 fn a_step_names_a_concrete_meta_command() {
+    // Undefined 60: an abstract meta-command "is not instantiated".
     let e = refused(&doc(&block("B", &step("Base", &[("Op", "1")])), ""));
     assert!(
         e.contains("names the abstract meta-command /Sat/Base"),
         "{e}"
     );
+    assert_reject_only(&e, "block-step-abstract");
     let sat = [
         block("Inner", &step("Noop", &[])),
         block("Outer", &step("Inner", &[])),

@@ -6083,9 +6083,15 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 <li><p id="reading-undefined-60"><strong>What a block's step may name, and the values it needs</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). A step names a concrete <tt class="docutils literal">MetaCommand</tt>, or a
 <tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports;
-one naming an abstract meta-command or a <tt class="docutils literal">BlockMetaCommand</tt> is an
-issue. The step's values are checked against the arguments' types,
-and two for one argument are an issue.</p>
+one naming a <tt class="docutils literal">BlockMetaCommand</tt> is an issue. The step's values are
+checked against the arguments' types, and two for one argument are an
+issue.</p>
+<p><em>A step naming an abstract meta-command.</em> A step is a meta-command to
+send, and the schema says abstract ones are &quot;not instantiated&quot; (XTCE
+1.3 schema, <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt> attribute). tcs-xtce
+refuses such a step as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-step-abstract:reject</span></tt>, its only resolution): no reading is
+reasonable, as an abstract meta-command can't be sent.</p>
 <p><em>Where a step's argument values come from.</em> The schema says a block
 &quot;contains argument values fully specified&quot; (XTCE 1.3 schema,
 <tt class="docutils literal">BlockMetaCommandType</tt>, line 1782), and the Element Description that
@@ -7680,6 +7686,14 @@ SpaceSystem is rejected, as XTCE may give them one set of names
 <td><tt class="docutils literal">separate</tt></td>
 <td>Their names are kept apart; a step or reference with the name
 means the meta-command.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-step-abstract</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that names an abstract meta-command is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). It is the only
+resolution, as no reading is reasonable: an abstract meta-command
+isn't instantiated, so it can't be sent (see
+<a class="reference internal" href="#reading-undefined-60">reading-undefined-60</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-step-override</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

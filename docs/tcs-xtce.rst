@@ -5883,9 +5883,16 @@ Commands
     **What a block's step may name, and the values it needs**
     (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
     ``MetaCommandRef``, which is followed to the meta-command it imports;
-    one naming an abstract meta-command or a ``BlockMetaCommand`` is an
-    issue. The step's values are checked against the arguments' types,
-    and two for one argument are an issue.
+    one naming a ``BlockMetaCommand`` is an issue. The step's values are
+    checked against the arguments' types, and two for one argument are an
+    issue.
+
+    *A step naming an abstract meta-command.* A step is a meta-command to
+    send, and the schema says abstract ones are "not instantiated" (XTCE
+    1.3 schema, ``MetaCommandType``'s ``abstract`` attribute). tcs-xtce
+    refuses such a step as unsupported (``--resolve-open
+    block-step-abstract:reject``, its only resolution): no reading is
+    reasonable, as an abstract meta-command can't be sent.
 
     *Where a step's argument values come from.* The schema says a block
     "contains argument values fully specified" (XTCE 1.3 schema,
@@ -7752,6 +7759,13 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``block-step-abstract``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that names an abstract meta-command is
+       refused as unsupported (`undefined 60`_). It is the only
+       resolution, as no reading is reasonable: an abstract meta-command
+       isn't instantiated, so it can't be sent (see
+       `reading-undefined-60`_).
    * - ``block-step-override``
      - ``reject``
      - A ``BlockMetaCommand``'s step that gives a value to an argument an
