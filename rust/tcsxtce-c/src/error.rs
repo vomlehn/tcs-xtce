@@ -162,6 +162,13 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Ambiguous { container } => {
             (XTCE_PK_AMBIGUOUS, container, None)
         }
+        // PacketError is non_exhaustive, for crates that may be built
+        // with a later tcsxtce, but this bridge is built only with the
+        // tcsxtce of its own workspace, whose every kind of error is
+        // matched above; the test
+        // every_kind_of_packet_error_has_a_c_code fails when a kind is
+        // added, so that it is given its code here.
+        _ => unreachable!("a PacketError kind this bridge doesn't know: {e}"),
     }
 }
 
@@ -366,4 +373,37 @@ pub fn xtce_pk_fail(
         e.detail = detail;
     }
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_of_packet_error_has_a_c_code() {
+        // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
+        // added to the runtime must be added to parts() and here.
+        const MAPPED: [&str; 19] = [
+            "Truncated",
+            "BadPosition",
+            "NoMatch",
+            "Mismatch",
+            "OutOfRange",
+            "InvalidString",
+            "TooLong",
+            "Calibration",
+            "NotInvertible",
+            "Missing",
+            "BadSize",
+            "BadLength",
+            "InvalidValue",
+            "BadChecksum",
+            "NoAlgorithm",
+            "Unused",
+            "Unset",
+            "NoSpace",
+            "Ambiguous",
+        ];
+        assert_eq!(PacketError::KINDS, MAPPED);
+    }
 }

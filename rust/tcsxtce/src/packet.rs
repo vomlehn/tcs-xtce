@@ -39,6 +39,7 @@ use std::io::{self, Read, Write};
 
 /// Why a packet could not be decoded or encoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PacketError {
     /// The packet ends before `field` does.
     Truncated { field: &'static str },
@@ -2218,6 +2219,7 @@ pub fn segment_bits(b: [u8; 8], total: u32) -> u64 {
 /// How the groups of 8 bits of a field combine (see
 /// [`BitReader::ordered`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ByteOrder<'a> {
     /// The first group is the most significant (big endian).
     Big,
@@ -2334,6 +2336,7 @@ pub fn group_shift(
 
 /// An XTCE ErrorDetectCorrect algorithm; the manual describes each.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum Checksum {
     /// A CRC of `width` (1 to 64) bits.
     Crc {
@@ -2631,6 +2634,7 @@ pub fn checksum(
 
 /// How a signed integer is laid out on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IntEncoding {
     Unsigned,
     TwosComplement,
@@ -3059,6 +3063,7 @@ pub fn wide_int_to_f64(raw: u128, bits: u32, enc: IntEncoding) -> f64 {
 
 /// How a value is rounded to an integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Rounding {
     /// Half away from zero, tcs-xtce's `rounding:half-away`.
     HalfAway,
@@ -3420,6 +3425,7 @@ pub fn float_to_raw(v: f64, bits: u32) -> u64 {
 
 /// A floating-point encoding of XTCE's `FloatDataEncoding`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FloatFormat {
     /// IEEE 754 binary formats: 16, 32, 64, 80 (x87 extended) or 128 bits.
     Ieee,
@@ -4410,6 +4416,7 @@ pub fn spline_orders_of<T>(
 
 /// An operator of a MathOperationCalibrator, for [`math`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MathOperator {
     Div,
     Mod,
@@ -5056,6 +5063,7 @@ pub fn size_source(
 /// gives; they are written big endian, or little endian for the `BomLe`
 /// ones (a `leastSignificantByteFirst` byte order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Charset {
     /// UTF-8.
     Utf8,
@@ -6327,6 +6335,7 @@ pub fn write_binary_bits<S: Sink>(
 
 /// XTCE's concern levels, least to most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum AlarmLevel {
     Normal,
     Watch,
@@ -6891,6 +6900,7 @@ impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
 
 /// How a PCM stream's levels become data bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Pcm {
     /// The level is the bit.
     Nrzl,
