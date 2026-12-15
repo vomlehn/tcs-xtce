@@ -766,7 +766,7 @@ pub fn literal(
             vt.key
         ))
     };
-    if raw {
+    if raw && !raw_is_value(vt, vx.resolve) {
         return raw_literal(vt, &raw_form(vt, &vt.key, where_)?, text, where_);
     }
     if vt.kind == "int" {
@@ -785,7 +785,7 @@ pub fn literal(
             // XTCE gives a time's value as an xs:duration or an
             // xs:dateTime, never as a number.
             let time = is_time(vt);
-            let v = match time_literal(vt, s, text, where_, vx.leap)? {
+            let v = match time_literal(vt, s, text, where_, vx)? {
                 Some(v) => v,
                 None if time => return bad(),
                 None => match crate::pyparse::float(s) {
@@ -980,6 +980,24 @@ fn is_time(vt: &VType) -> bool {
         || vt.doc.starts_with("absolute time, seconds ")
 }
 
+/// Says whether a value's raw value is the value itself, read as its
+/// calibrated value is: a number held as text under `raw-text:number`
+/// (undefined 19), which no calibrator changes.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `resolve` - How each issue XTCE leaves open is resolved.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
+    matches!(vt.enc, Encoding::String(_))
+        && matches!(vt.kind.as_str(), "int" | "float")
+        && resolve.is("raw-text", "number")
+}
+
 /// Says how a comparison with `useCalibratedValue` false reads a value.
 ///
 /// # Arguments
@@ -1010,12 +1028,16 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
         // XTCE doesn't say whether the raw value of a number held as text
         // (number-text:xsd) is its text or its number (undefined 19).
         Encoding::String(_) if matches!(kind, "int" | "float") => {
-            unsupported(format!(
-                "{where_}: the raw value of {pkey}, a number held as text, \
+            crate::resolve::rejected(
+                "raw-text",
+                where_,
+                &format!(
+                    "the raw value of {pkey}, a number held as text, \
                  which XTCE doesn't say is the text or the number it reads \
                  as (undefined 19); use its calibrated value, which is the \
                  number"
-            ))
+                ),
+            )
         }
         Encoding::String(_) if kind == "bool" => Ok(RawForm::Text),
         Encoding::Binary(_) if kind == "string" => Ok(RawForm::Bytes),
@@ -1754,7 +1776,8 @@ fn fraction(f: &str) -> f64 {
 /// * `s`      - The value, stripped.
 /// * `text`   - The value as written, for the message.
 /// * `where_` - Where it is written, for the message.
-/// * `leap`   - The leap seconds, for the TAI, GPS and J2000 epochs.
+/// * `vx`     - The leap seconds, for the TAI, GPS and J2000 epochs, and
+///              the resolutions, for a date and time without a zone.
 ///
 /// # Returns
 ///
@@ -1766,13 +1789,14 @@ fn fraction(f: &str) -> f64 {
 /// Unsupported, if the value is an xs:dateTime, but the time has no Epoch
 /// it can be counted from, its ReferenceTime is an OffsetFrom (the issue
 /// `offset-from-value`), or its epoch is TAI, GPS or J2000 and it has no
-/// time zone or is outside what the leap-second table covers.
+/// time zone (unless `time-zone:utc`) or is outside what the leap-second
+/// table covers.
 fn time_literal(
     vt: &VType,
     s: &str,
     text: &str,
     where_: &str,
-    leap: &LeapTable,
+    vx: ValueRules<'_>,
 ) -> Result<Option<f64>> {
     if let Some(_ref) = vt.doc.strip_prefix("relative time, seconds ") {
         let Some((neg, parts, secs)) = xs_duration(s) else {
@@ -1804,7 +1828,7 @@ fn time_literal(
         // Its seconds count from another time's value, which only run
         // time gives, and XTCE doesn't say how a date and time combines
         // with it (undefined 15).
-        return crate::resolve::rejected_unsupported(
+        return crate::resolve::rejected(
             "offset-from-value",
             where_,
             &format!(
@@ -1821,16 +1845,22 @@ fn time_literal(
     let start = match epoch {
         "UNIX" => (0, "", true),
         "TAI" | "J2000" | "GPS" => {
-            if !zoned {
-                return unsupported(format!(
-                    "{where_}: value {} is a date and time without a time \
-                     zone, which a time counted from epoch {epoch} needs: \
-                     its leap seconds depend on it; add Z for UTC, or an \
-                     offset such as +01:00 (undefined 17)",
-                    repr(text)
-                ));
+            // time-zone:utc takes one without a zone as UTC, as
+            // date_time_seconds does.
+            if !zoned && !vx.resolve.is("time-zone", "utc") {
+                return crate::resolve::rejected(
+                    "time-zone",
+                    where_,
+                    &format!(
+                        "value {} is a date and time without a time \
+                         zone, which a time counted from epoch {epoch} needs: \
+                         its leap seconds depend on it; add Z for UTC, or an \
+                         offset such as +01:00 (undefined 17)",
+                        repr(text)
+                    ),
+                );
             }
-            let tai = tai_seconds(at, text, where_, leap)?;
+            let tai = tai_seconds(at, text, where_, vx.leap)?;
             let (whole, frac) = epoch_tai(epoch);
             let v = (tai - whole) as f64 + fraction(at_frac) - frac;
             return Ok(Some(v));
@@ -3187,7 +3217,7 @@ impl Compiler<'_> {
             if matches!(found.2.kind.as_str(), "array" | "aggregate")
                 && self.resolve.is("compare-whole", "reject")
             {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "compare-whole",
                     where_,
                     &format!(
@@ -3208,19 +3238,19 @@ impl Compiler<'_> {
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
-            let same =
-                matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held))
-                    && vt.kind != "enum"
-                    && !is_time(&vt);
+            let same = (raw_is_value(&vt, &self.resolve)
+                || matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held)))
+                && vt.kind != "enum"
+                && !is_time(&vt);
             if !same {
                 return crate::resolve::rejected(
                     "argument-calibrated",
                     where_,
                     &format!(
                         "a comparison on argument {name}, whose raw value \
-                         differs from its calibrated one, reads one of them \
-                         by one reading of useCalibratedValue and the other \
-                         by another (contradictory 38)"
+                     differs from its calibrated one, reads one of them \
+                     by one reading of useCalibratedValue and the other \
+                     by another (contradictory 38)"
                     ),
                 );
             }
@@ -3230,7 +3260,9 @@ impl Compiler<'_> {
             // reads the value received, kept beside them. It is a plain
             // unsigned integer, whose raw value is the value.
             Some(RawForm::Kept(vt.clone()))
-        } else if (r.calibrated == Some(false)) != reversed {
+        } else if (r.calibrated == Some(false)) != reversed
+            && !raw_is_value(&vt, &self.resolve)
+        {
             Some(raw_form(&vt, &name, where_)?)
         } else {
             None
@@ -3278,7 +3310,7 @@ impl Compiler<'_> {
         if self.resolve.is("order-kinds", "natural") {
             return Ok(());
         }
-        crate::resolve::rejected_unsupported(
+        crate::resolve::rejected(
             "order-kinds",
             where_,
             &format!(
@@ -3338,14 +3370,14 @@ impl Compiler<'_> {
             // Nothing says what a comparison with an absent value gives
             // (undefined 34): refused, absent below every value, or false.
             if self.resolve.is("absent-compare", "reject") {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "absent-compare",
                     where_,
                     &format!(
                         "comparison {text}, where {name} has an \
-                         IncludeCondition, so may be absent, and XTCE \
-                         doesn't say what a comparison with an absent value \
-                         gives (undefined 34)"
+                     IncludeCondition, so may be absent, and XTCE \
+                     doesn't say what a comparison with an absent value \
+                     gives (undefined 34)"
                     ),
                 );
             }
@@ -3369,7 +3401,7 @@ impl Compiler<'_> {
             return Ok(self.text_terms(&b, &a, flipped(op), &text));
         }
         if a.is_text() != b.is_text() || a.kind() != b.kind() {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "compare-kinds",
                 where_,
                 &format!(

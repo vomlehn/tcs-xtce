@@ -69,6 +69,23 @@ std::string slurp(const std::string& path) {
 	return s.str();
 }
 
+/** Reads the --resolve-open readings the demo mission is read with, one a
+ * line in demo-resolve-open.txt, as the Makefile reads them: lines
+ * starting with # and empty lines left out, the rest joined with commas.
+ *
+ * @param dir  The directory of the demo mission's files.
+ * @return     The readings. */
+std::string demo_readings(const std::string& dir) {
+	std::istringstream in(slurp(dir + "/demo-resolve-open.txt"));
+	std::string line, out;
+	while (std::getline(in, line)) {
+		if (line.empty() || line[0] == '#') continue;
+		if (!out.empty()) out += ',';
+		out += line;
+	}
+	return out;
+}
+
 /** Reads hexadecimal.
  *
  * @param h  The digits.
@@ -1011,7 +1028,9 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 void run_commanding(const std::string& dir) {
 	std::string doc = slurp(dir + "/commanding.xtce");
 	std::array<std::string_view, 1> docs{doc};
-	auto m = tcsxtce::Mission::make(docs);
+	// Its enumerations can hold values no label lists, which decoding
+	// refuses, as tcs-xtce 0 read them by default.
+	auto m = tcsxtce::Mission::make(docs, "unlisted-enum:runtime-error");
 	if (!expect(m, "read commanding.xtce")) return;
 	auto cmd = m->meta_command(m->top(), "/Sat/Sub/Cmd");
 	if (!expect(cmd, "the meta-command", &*m)) return;
@@ -1136,6 +1155,7 @@ int main(int argc, char** argv) {
 	}
 	std::string dir = argv[1];
 	std::string doc = slurp(dir + "/demo.xtce");
+	std::string readings = demo_readings(dir);
 	int calls = 0;
 	std::optional<tcsxtce::Deframer> dl;
 	{
@@ -1152,9 +1172,10 @@ int main(int argc, char** argv) {
 		check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,
 		      "a document that isn't XTCE");
 		auto dynamic = tcsxtce::Mission::make(
-			docs, nullptr, tcsxtce::DynamicAllocations::On);
+			docs, readings.c_str(),
+			tcsxtce::DynamicAllocations::On);
 		check(dynamic.has_value(), "a dynamic mission");
-		auto m = tcsxtce::Mission::make(docs);
+		auto m = tcsxtce::Mission::make(docs, readings.c_str());
 		if (!expect(m, "read")) return 1;
 		// Moved, the mission is the new owner's; freed once.
 		tcsxtce::Mission mission = std::move(*m);

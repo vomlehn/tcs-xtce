@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::dynxtce::{Datum, Mission};
 
+mod demo;
+
 /// Counts the allocations the test makes.
 struct Counting;
 
@@ -39,7 +41,11 @@ static GLOBAL: Counting = Counting;
 fn values_encode_and_decode_without_allocating() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    let m = Mission::read_from([File::open(path).unwrap()]).unwrap();
+    let m = Mission::read_from_with(
+        [File::open(path).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     let probes = m.parameter_type(m.top(), "/Demo/ProbesType").unwrap();
     let mode = m.parameter_type(m.top(), "/Demo/ModeType").unwrap();
     let name = m.parameter_type(m.top(), "/Demo/Name8Type").unwrap();

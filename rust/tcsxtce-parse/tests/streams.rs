@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tcsxtce_parse::dynxtce::{Algorithm, Mission};
 
 mod common;
+mod demo;
 
 /// Gives a file of the demo mission.
 ///
@@ -73,9 +74,11 @@ fn stream_path(name: &str) -> String {
 ///
 /// The mission.
 fn mission() -> Mission {
-    let mut m =
-        Mission::read_from([File::open(mission_file("demo.xtce")).unwrap()])
-            .unwrap();
+    let mut m = Mission::read_from_with(
+        [File::open(mission_file("demo.xtce")).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     // Not set yet: the streams that need them can't be made.
     let e = m.stream("/Demo/Scrambled").unwrap_err();
     assert!(e.to_string().contains("Descramble"), "{e}");

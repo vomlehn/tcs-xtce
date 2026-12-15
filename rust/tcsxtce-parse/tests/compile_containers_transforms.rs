@@ -9,8 +9,9 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
-    agg, assert_rejected, assert_rejects, assert_unsupported, compile, field,
-    first, kind, local_names, mission, node, resolved, unsupported,
+    agg, assert_default_rejects, assert_reject_only, assert_rejected,
+    assert_rejects, assert_unsupported, compile, field, first, kind,
+    local_names, mission, node, resolved, unsupported,
 };
 
 // --- documents ----------------------------------------------------------
@@ -336,6 +337,23 @@ fn transformed_binary_in_whole_bytes() {
         &transform_mission("", B_A, 12),
         "transformed binary data of 12 bits, not whole bytes",
     );
+    assert_reject_only(
+        &unsupported(&transform_mission("", B_A, 12)),
+        "transform-bits",
+    );
+}
+
+#[test]
+fn transformed_binary_least_significant_bit_first() {
+    // Nothing says whether a transform algorithm takes each byte as sent
+    // or with its bits reversed (undefined 30).
+    let doc = transform_mission("", B_A, 16).replace(
+        "<BinaryDataEncoding>",
+        r#"<BinaryDataEncoding bitOrder="leastSignificantBitFirst">"#,
+    );
+    let got = unsupported(&doc);
+    assert!(got.contains("(undefined 30)"), "{got}");
+    assert_reject_only(&got, "transform-bit-order");
 }
 
 #[test]
@@ -819,8 +837,9 @@ fn transformed_repeated_container_needs_a_size() {
     );
     assert_unsupported(
         &with_q_sized(&plain_mission(REPEAT), ""),
-        "(undefined 30). XTCE leaves how to read this open, and \
-         --resolve-open transform-size:reject rejects it",
+        "(undefined 30). XTCE leaves how to read this open; tcs-xtce \
+         has no reading of it, and --resolve-open transform-size:reject \
+         rejects it",
     );
 }
 
@@ -956,6 +975,7 @@ fn a_check_of_a_transformed_container_under_transform_check() {
         resolved(&zipped_mission(SUM, A), "transform-check:before"),
         Ok(())
     );
+    assert_default_rejects(&zipped_mission(SUM, A), "transform-check");
 }
 
 #[test]

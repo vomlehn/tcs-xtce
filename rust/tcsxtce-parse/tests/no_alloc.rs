@@ -10,6 +10,7 @@
 //! largest size, are checked too.
 
 mod common;
+mod demo;
 mod xtce;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -65,9 +66,11 @@ fn mission_file(name: &str) -> PathBuf {
 
 #[test]
 fn packets_unpack_and_pack_without_allocating() {
-    let mut m =
-        Mission::read_from([File::open(mission_file("demo.xtce")).unwrap()])
-            .unwrap();
+    let mut m = Mission::read_from_with(
+        [File::open(mission_file("demo.xtce")).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     common::set_algorithms(&mut m);
     let top = m.top();
     let tm = m.container(top, "/Demo/CCSDSPacket").unwrap();

@@ -312,7 +312,7 @@ fn reject_open_range(
             where_,
             &format!(
                 "{what} has no rangeForm, which the schema makes outside \
-                 and the Element Description inside (contradictory 33)"
+             and the Element Description inside (contradictory 33)"
             ),
         );
     }
@@ -322,8 +322,8 @@ fn reject_open_range(
             where_,
             &format!(
                 "{what} is of the outside form and has a bound, and \
-                 whether a value at an inclusive or exclusive bound is in \
-                 alarm is read both ways (ambiguous 13)"
+             whether a value at an inclusive or exclusive bound is in \
+             alarm is read both ways (ambiguous 13)"
             ),
         );
     }
@@ -468,16 +468,19 @@ fn check_nesting(
             let fine = if inside { within(b, a) } else { within(a, b) };
             if !fine {
                 let (less, more) = (LEVELS[i], LEVELS[j]);
-                return invalid(format!(
-                    "{where_}: the {less} range and the {more} range don't \
-                     nest: with rangeForm {} the {} range must lie within \
-                     the {}, as the XTCE schema says; correct the ranges, \
-                     or leave out --resolve-open alarm-nesting:reject to \
-                     take the most severe range a value is in alarm by",
-                    if inside { "inside" } else { "outside" },
-                    if inside { more } else { less },
-                    if inside { less } else { more },
-                ));
+                return crate::resolve::rejected(
+                    "alarm-nesting",
+                    where_,
+                    &format!(
+                        "the {less} range and the {more} range don't nest: \
+                         with rangeForm {} the {} range must lie within the \
+                         {}, as the XTCE schema says, and XTCE doesn't say \
+                         what ranges that don't mean; correct the ranges",
+                        if inside { "inside" } else { "outside" },
+                        if inside { more } else { less },
+                        if inside { less } else { more },
+                    ),
+                );
             }
         }
     }
@@ -680,8 +683,8 @@ impl Compiler<'_> {
                 where_,
                 &format!(
                     "an alarm with minViolations {min_violations} has no \
-                     minConformance, which the XTCE 1.3 schema makes 1 and \
-                     its annotation minViolations (contradictory 26)"
+                 minConformance, which the XTCE 1.3 schema makes 1 and \
+                 its annotation minViolations (contradictory 26)"
                 ),
             );
         }
@@ -777,13 +780,15 @@ impl Compiler<'_> {
             // A time held as bytes with transform algorithms is seconds,
             // a float, as is one held as a number.
             if vt.kind == "string" {
-                return unsupported(format!(
-                    "{where_}: ChangePerSecondAlarmRanges on a time held as \
+                return crate::resolve::rejected(
+                    "change-rate-text",
+                    where_,
+                    "ChangePerSecondAlarmRanges on a time held as \
                      text, which tcs-xtce keeps as its text, as XTCE doesn't \
                      say how text reads as a time (undefined 19), so it has \
                      no seconds to take the change of; hold the time as a \
-                     number"
-                ));
+                     number",
+                );
             }
             if vt.kind != "float" {
                 return unsupported(format!(

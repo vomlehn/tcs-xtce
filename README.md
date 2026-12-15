@@ -283,7 +283,11 @@ Supported features:
   `MathAlgorithm`s;
 * fixed and variable frame streams, with frame synchronization, every
   PCM code including bi-phase, and custom streams that chain into them;
-* custom algorithms, which the application supplies as functions.
+* custom algorithms, which the application supplies as functions;
+* conformance to XTCE: where XTCE is undefined, incomplete, ambiguous or
+  contradictory, the most restrictive reading by default, with options
+  for others (see [Conformance to
+  XTCE](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#conformance-to-xtce)).
 
 tcsccsds, in `ccsds/`, is a separate library of CCSDS standards that XTCE
 doesn't define, in the same four languages: so far the CUC, CDS, CCS and

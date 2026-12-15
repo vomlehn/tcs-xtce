@@ -11,7 +11,7 @@ mod xtce;
 
 mod support;
 
-use support::{assert_compiles, demo, have_cc, run_python};
+use support::{assert_compiles, demo, demo_readings, have_cc, run_python};
 use tcs_xtce::cli::run;
 use tcs_xtce::emit::c;
 use tcs_xtce::emit::python;
@@ -20,7 +20,9 @@ use tcs_xtce::report::{report, rows, Row};
 use tcsxtce_parse::model::Mission;
 use xtce::{command, compile, space, NS};
 
-/// Runs the command line.
+/// Runs the command line. A run that reads the demo mission is given the
+/// demo's readings first, as the Makefile gives them, so that the test's
+/// own `--resolve-open` items, given later, win.
 ///
 /// # Arguments
 ///
@@ -30,7 +32,10 @@ use xtce::{command, compile, space, NS};
 ///
 /// The exit status, standard output and standard error.
 fn tcs_xtce(args: &[&str]) -> (i32, String, String) {
-    let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let mut argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    if args.contains(&demo().as_str()) {
+        argv.insert(0, format!("--resolve-open={}", demo_readings()));
+    }
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = run(&argv, &mut out, &mut err);
     (
@@ -274,9 +279,12 @@ fn resolve_open() {
             "unused-bits:check,overlap:overwrite",
         ]);
         assert_eq!(status, 0);
-        let head: String = out.chars().take(2000).collect();
-        assert!(head.contains("--resolve-open=unused-bits:check"), "{head}");
-        assert!(!head.contains("overlap"));
+        // The header's lines joined, as it wraps the list where it can.
+        let head: String = out.chars().take(4000).collect();
+        let head = head.replace("\n// ", "").replace("\n# ", "");
+        assert!(head.contains("unused-bits:check"), "{head}");
+        assert!(head.contains("overlap:overwrite"), "{head}");
+        assert!(!head.contains("overlap:runtime-error"), "{head}");
         let (status, _, err) = tcs_xtce(&[
             &demo,
             "-",
@@ -798,7 +806,8 @@ fn refused(dir: &Path, docs: &[(&str, &str)]) -> (Vec<String>, String) {
         paths.push(p.to_string_lossy().into_owned());
     }
     let mut args: Vec<&str> = paths.iter().map(String::as_str).collect();
-    args.extend(["-", "--lang", "rust"]);
+    // tcs-xtce 0's defaults, which these tests were written for.
+    args.extend(["-", "--lang", "rust", "--resolve-open=all:tcsxtce-0"]);
     let (status, _, err) = tcs_xtce(&args);
     assert_eq!(status, 1, "{err}");
     (paths, err)

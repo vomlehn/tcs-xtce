@@ -5,7 +5,7 @@
 
 mod xtce;
 
-use xtce::{compile, invalid, NS};
+use xtce::{compile, invalid, unsupported, NS};
 
 /// Builds a mission whose root Sat holds SpaceSystem Sub, which has the
 /// alias Payload in nameSpace ops and declares parameter X, and whose
@@ -49,7 +49,7 @@ fn a_space_systems_alias_set_is_otherwise_ignored() {
 #[test]
 fn an_alias_as_a_path_step_is_refused() {
     for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
-        let got = invalid(&doc(entry));
+        let got = unsupported(&doc(entry));
         assert!(got.contains("system-alias-path:reject rejects it"), "{got}");
         assert!(got.contains(r#"its step "#), "{got}");
         assert!(got.contains("SpaceSystem /Sat/Sub"), "{got}");

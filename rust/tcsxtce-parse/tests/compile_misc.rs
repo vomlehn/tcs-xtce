@@ -16,10 +16,10 @@ use tcsxtce_parse::model::{
     Mission, Order, Spec, Term, VType,
 };
 use xtce::{
-    assert_invalid, assert_refused_as, assert_rejected, command, command_with,
-    compile, compile_with, field_vt, invalid, last_vt, mission, node,
-    param_refs, resolved, try_compile_with, typed, unsupported, Options,
-    U8_ARG,
+    assert_default_rejects, assert_invalid, assert_refused_as,
+    assert_reject_only, assert_rejected, command, command_with, compile,
+    compile_with, field_vt, invalid, last_vt, mission, node, param_refs,
+    resolved, try_compile_with, typed, unsupported, Options, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -443,6 +443,7 @@ fn float_formats() {
                 && got.contains("(contradictory 6)"),
             "{got}"
         );
+        assert_reject_only(&got, "float-format-size");
     }
 }
 
@@ -1072,14 +1073,23 @@ fn deprecated_in_a_data_encoding() {
     // A parity, whose bits XTCE's documents number differently
     // (contradictory 14), and a CRC, checksum or XOR, for which XTCE gives
     // no place or coverage (undefined 63): each refused, naming its issue.
-    for (edc, why) in [
-        (r#"<Parity type="Odd"/>"#, "contradictory 14"),
+    for (edc, why, tag) in [
+        (
+            r#"<Parity type="Odd"/>"#,
+            "contradictory 14",
+            "encoding-parity",
+        ),
         (
             r#"<CRC width="8"><Polynomial>07</Polynomial></CRC>"#,
             "undefined 63",
+            "encoding-check",
         ),
-        (r#"<Checksum name="fletcher16"/>"#, "undefined 63"),
-        (r#"<XOR/>"#, "undefined 63"),
+        (
+            r#"<Checksum name="fletcher16"/>"#,
+            "undefined 63",
+            "encoding-check",
+        ),
+        (r#"<XOR/>"#, "undefined 63", "encoding-check"),
     ] {
         let text = typed(
             &format!(
@@ -1096,6 +1106,7 @@ fn deprecated_in_a_data_encoding() {
         );
         assert!(got.contains(why), "{edc}: {got}");
         assert!(got.contains("container's BinaryEncoding"), "{got}");
+        assert_reject_only(&got, tag);
     }
 }
 
@@ -1160,6 +1171,7 @@ fn time_text_and_bytes() {
             && got.contains("(undefined 15 and undefined 19)"),
         "{got}"
     );
+    assert_reject_only(&got, "time-text-scale");
 }
 
 // --- ContainerFeatureTests ----------------------------------------------
@@ -1437,6 +1449,7 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
         got.contains("the 8-bit value of its CRC is smaller than its 16-bit"),
         "{got}"
     );
+    assert_default_rejects(&text, "check-size");
     let same = checked_mission(
         r#"<CRC width="8" parameterRef="K">
         <Polynomial>07</Polynomial></CRC>"#,

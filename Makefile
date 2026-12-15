@@ -123,7 +123,12 @@ CPP_TOOL  := cpp/build/xtce_roundtrip
 # Packet codecs generated from a mission's XTCE document by tcs-xtce; the demo
 # mission exercises them in every language.
 MISSION  := tests/mission/demo.xtce
-PKT      := $(TCS_XTCE) $(MISSION) --source-name $(MISSION)
+# The readings of XTCE's open issues the demo mission is read with, one
+# per line in DEMO_RES_FILE, which the tests of every language read too.
+DEMO_RES_FILE := tests/mission/demo-resolve-open.txt
+DEMO_RES := $(shell sed '/^\#/d' $(DEMO_RES_FILE) | paste -sd, -)
+PKT      := $(TCS_XTCE) $(MISSION) --source-name $(MISSION) \
+	--resolve-open $(DEMO_RES)
 PKT_RUST := rust/tests/mission/demo.rs rust/tests/mission/demo_fixed.rs
 PKT_CPP  := cpp/tests/mission/demo.h
 PKT_PY   := python/tests/mission/demo.py
@@ -142,11 +147,13 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # a little-endian integer of 70 bits; time-scale-order:after-transform, for
 # a transformed time with a scale and offset; size-value:whole, for a size
 # from a float; and size-absent:runtime-error, for a size from an argument
-# with an IncludeCondition; and more, each described in the mission. It
-# copies Yamcs's departures aggregate-array:yamcs and
-# member-reference:yamcs, for an aggregate member that is an array counted
-# by the member before it. The options are in ASG_OPTS, one to a line,
-# which the tests read too.
+# with an IncludeCondition; and more, each described in the mission. The
+# readings tcs-xtce 0 took by default for the other issues it reaches,
+# which reject would refuse, are named too: alarm-bounds:green-book to
+# segment-order:msb-first. It copies Yamcs's departures
+# aggregate-array:yamcs and member-reference:yamcs, for an aggregate
+# member that is an array counted by the member before it. The options
+# are in ASG_OPTS, one to a line, which the tests read too.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_OPTS := tests/mission/demo-assigned.options
 ASG_RES  := $(strip $(file <$(ASG_OPTS)))
@@ -163,8 +170,10 @@ ASG_GEN  := rust/tests/mission/demo_assigned.rs \
 # warns of, as XTCE proposes nextEntry for deprecation. Its Rust is
 # generated with the warnings caught and compared with those expected,
 # NEXT_ERR, so that the build prints nothing and fails if they change; its
-# C and Python are generated in rust/tests/next_entry.rs.
+# C and Python are generated in rust/tests/next_entry.rs. NEXT_RES names
+# the readings tcs-xtce 0 took by default for the issues it reaches.
 NEXT     := tests/mission/next-entry.xtce
+NEXT_RES := overlap:overwrite,unused-bits:ignore
 NEXT_ERR := tests/mission/next-entry.stderr
 NEXT_GEN := rust/tests/mission/next_entry.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
@@ -254,7 +263,7 @@ samples: $(SAMPLES)
 $(TCS_XTCE): $(RUST_GEN)
 
 # tcs-xtce reads the mission and writes one language per run.
-$(PKT_GEN) &: $(MISSION) $(TCS_XTCE)
+$(PKT_GEN) &: $(MISSION) $(DEMO_RES_FILE) $(TCS_XTCE)
 	$(PKT) rust/tests/mission/demo.rs --lang rust
 	$(PKT) rust/tests/mission/demo_fixed.rs --lang rust \
 		--dynamic-allocations false
@@ -270,7 +279,8 @@ $(ASG_GEN) &: $(ASG) $(ASG_OPTS) $(TCS_XTCE)
 	@touch $(ASG_GEN)
 
 $(NEXT_GEN): $(NEXT) $(NEXT_ERR) $(TCS_XTCE)
-	$(TCS_XTCE) $(NEXT) --source-name $(NEXT) $@ --lang rust 2>$@.err
+	$(TCS_XTCE) $(NEXT) --source-name $(NEXT) $@ --lang rust \
+		--resolve-open $(NEXT_RES) 2>$@.err
 	diff -u $(NEXT_ERR) $@.err || { rm -f $@; exit 1; }
 	rm -f $@.err
 

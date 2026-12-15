@@ -470,12 +470,12 @@ fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
     // A field the codec checks, or written by it alone (undefined 39).
     // The demo missions have such copies; a packet without, none.
     let reject = "included-assignment:reject";
-    for doc in [
-        include_str!("../../../tests/mission/demo-assigned.xtce"),
-        include_str!("../../../tests/mission/demo.xtce"),
-    ] {
-        assert_rejected(doc, reject);
-    }
+    // demo-assigned needs readings of its own besides tcs-xtce 0's, so
+    // only the refusal is checked there.
+    let assigned = include_str!("../../../tests/mission/demo-assigned.xtce");
+    let got = resolved(assigned, reject).unwrap_err();
+    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+    assert_rejected(include_str!("../../../tests/mission/demo.xtce"), reject);
     let plain = packet(UINTS, PARAMS, &entry("A", "", 0), "");
     assert_eq!(resolved(&plain, reject), Ok(()));
 }

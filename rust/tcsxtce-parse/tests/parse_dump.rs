@@ -3,6 +3,8 @@
 //! compile, whole and by stages. Ported from the Python parser's
 //! `python/tests/compiler/test_dump.py`.
 
+mod demo;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 
@@ -329,19 +331,29 @@ fn document_elements_are_named() {
 
 /// Every mission the tests and examples compile, each a list of its
 /// documents, relative to the top of the repository, in the order they
-/// are given to the parser.
-const MISSIONS: &[&[&str]] = &[
-    &["tests/mission/demo.xtce"],
-    &["examples/enum-labels/modes.xtce"],
-    &["examples/housekeeping/housekeeping.xtce"],
-    &["examples/simple-string/simple_string.xtce"],
-    &[
-        "examples/split-mission/pus.xtce",
-        "examples/split-mission/dt.xtce",
-        "examples/split-mission/rover.xtce",
-    ],
-    &["examples/to-from/to_from.xtce"],
-    &["examples/variable-array/variable_array.xtce"],
+/// are given to the parser, with the `--resolve-open` readings it is
+/// read with; `None` for the demo mission's, from its file.
+const MISSIONS: &[(&[&str], Option<&str>)] = &[
+    (&["tests/mission/demo.xtce"], None),
+    (
+        &["examples/enum-labels/modes.xtce"],
+        Some("unlisted-enum:runtime-error"),
+    ),
+    (&["examples/housekeeping/housekeeping.xtce"], Some("")),
+    (&["examples/simple-string/simple_string.xtce"], Some("")),
+    (
+        &[
+            "examples/split-mission/pus.xtce",
+            "examples/split-mission/dt.xtce",
+            "examples/split-mission/rover.xtce",
+        ],
+        Some("unlisted-enum:runtime-error,valid-range:runtime-error"),
+    ),
+    (&["examples/to-from/to_from.xtce"], Some("")),
+    (
+        &["examples/variable-array/variable_array.xtce"],
+        Some("repeat-count:xtce,valid-range:runtime-error"),
+    ),
 ];
 
 /// Reads a mission's documents.
@@ -373,7 +385,9 @@ fn documents(names: &[&str]) -> Vec<Document> {
 ///
 /// # Arguments
 ///
-/// * `names` - Its documents, relative to the top of the repository.
+/// * `names`    - Its documents, relative to the top of the repository.
+/// * `readings` - Its `--resolve-open` readings; `None` for the demo
+///                mission's.
 ///
 /// # Returns
 ///
@@ -382,18 +396,20 @@ fn documents(names: &[&str]) -> Vec<Document> {
 /// # Panics
 ///
 /// If a document can't be read or the mission doesn't compile.
-fn model_text(names: &[&str]) -> String {
+fn model_text(names: &[&str], readings: Option<&str>) -> String {
     let docs = documents(names);
     let roots = docs.iter().map(|d| &d.root).collect();
-    let m = compile_documents(roots, false, Resolutions::default())
+    let r = readings
+        .map_or_else(demo::resolutions, |r| Resolutions::parse([r]).unwrap());
+    let m = compile_documents(roots, false, r)
         .unwrap_or_else(|e| panic!("{names:?}: {}: {e}", e.class()));
     dump(&m, &m.recs)
 }
 
 #[test]
 fn every_mission_dumps() {
-    for names in MISSIONS {
-        let out = model_text(names);
+    for &(names, readings) in MISSIONS {
+        let out = model_text(names, readings);
         assert!(out.starts_with("Mission {\n"), "{names:?}: {:.40}", out);
         assert!(out.ends_with("}\n"), "{names:?}");
     }
@@ -417,7 +433,7 @@ fn every_mission_dumps_its_stages() {
             &["Mission {\n", "Failed {\n"],
         ),
     ];
-    for names in MISSIONS {
+    for (names, _) in MISSIONS {
         let docs = documents(names);
         for (stage, f, starts) in stages {
             let roots = docs.iter().map(|d| &d.root).collect();
@@ -438,7 +454,7 @@ fn the_text_does_not_depend_on_hashing() {
     // Each hash map has its own random keys, so a map the parser walked
     // would show here as a different order from one compilation to the
     // next, as a Python set does from one process to the next.
-    for names in MISSIONS {
-        assert_eq!(model_text(names), model_text(names), "{names:?}");
+    for &(names, r) in MISSIONS {
+        assert_eq!(model_text(names, r), model_text(names, r), "{names:?}");
     }
 }

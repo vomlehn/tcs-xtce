@@ -115,11 +115,15 @@ Resolving a mission's model:
 
 ```rust
 use tcsxtce_parse::compile::Compiler;
+use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::{Document, SpaceSystemType};
 
 let mut doc = Document::new(SpaceSystemType::default());
 doc.read_from(std::fs::File::open("demo.xtce")?)?;
-let mut c = Compiler::new(vec![&doc.root], false, None)?;
+let mut c = Compiler::new(vec![&doc.root], false)?;
+// The demo mission reaches points XTCE leaves open, which tcs-xtce
+// rejects by default; it is read as tcs-xtce 0 read them by default.
+c.resolve = Resolutions::parse(["all:tcsxtce-0"])?;
 let mission = c.compile()?;
 println!("{} packets", mission.nodes.len());
 ```
@@ -128,9 +132,12 @@ Unpacking a packet with the run-time codec:
 
 ```rust
 use std::fs::File;
-use tcsxtce_parse::dynxtce::{Datum, Mission};
+use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 
-let m = Mission::read_from([File::open("demo.xtce")?])?;
+// The demo mission reaches points XTCE leaves open, which tcs-xtce
+// rejects by default; it is read as tcs-xtce 0 read them by default.
+let old = Resolutions::parse(["all:tcsxtce-0"])?;
+let m = Mission::read_from_with([File::open("demo.xtce")?], &old)?;
 let root = m.container(m.top(), "/Demo/CCSDSPacket")?;
 let (mut scratch, mut store) = (m.scratch(), m.store());
 // The demo mission's housekeeping packet, SeqCount 42.

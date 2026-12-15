@@ -17,7 +17,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
-use xtce::{assert_rejected, resolved, runtime, typed};
+use xtce::{assert_reject_only, assert_rejected, resolved, runtime, typed};
 
 /// Decodes container P with the run-time codec and gives X's value.
 ///
@@ -253,10 +253,12 @@ fn bcd_that_is_not_whole_bytes_is_rejected_by_default() {
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("bcd-size its other resolution, nibbles"));
         assert_eq!(resolved(&bcd(16, encoding), ""), Ok(()));
-        // A size that isn't 4-bit groups is refused under either reading.
+        // A size that isn't 4-bit groups is refused under either reading,
+        // as bcd-bits, which has none.
         for resolve in ["", "bcd-size:nibbles"] {
             let got = resolved(&bcd(10, encoding), resolve).unwrap_err();
             assert!(got.contains("aren't whole 4-bit groups"), "{got}");
+            assert_reject_only(&got, "bcd-bits");
         }
     }
 }
@@ -311,6 +313,8 @@ fn a_one_bit_signed_integer_follows_its_encodings_arithmetic() {
             let got = resolved(&text, resolve).unwrap_err();
             assert!(got.contains("signed-one-bit:arithmetic"), "{got}");
         }
+        // By default, as signed-one-bit's reject refusal.
+        assert_rejected(&text, "signed-one-bit:reject");
         // Both bits are 0 (+0 and -0); 0 is written as a 0 bit.
         let m = runtime(&text, "signed-one-bit:arithmetic");
         assert_eq!(decoded(&m, &[0x80]), Ok("Int(0)".into()));
@@ -539,6 +543,7 @@ fn types_with_another_kinds_encoding_are_refused() {
         );
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("(undefined 65)"), "{kind}: {got}");
+        assert_reject_only(&got, "encoding-kind");
     }
 }
 
@@ -564,6 +569,7 @@ fn a_calibrator_on_an_enumeration_or_boolean_is_refused() {
         );
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("(undefined 16)"), "{kind}: {got}");
+        assert_reject_only(&got, "enum-calibrator");
     }
 }
 

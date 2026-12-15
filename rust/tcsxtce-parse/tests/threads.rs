@@ -11,6 +11,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId};
 
 mod common;
+mod demo;
 
 /// Checks, when it compiles, that a type may be sent to another thread
 /// and shared between threads.
@@ -52,7 +53,11 @@ fn the_public_types_are_send_and_sync() {
 fn demo() -> Mission {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/demo.xtce");
-    let mut m = Mission::read_from([File::open(path).unwrap()]).unwrap();
+    let mut m = Mission::read_from_with(
+        [File::open(path).unwrap()],
+        &demo::resolutions(),
+    )
+    .unwrap();
     common::set_algorithms(&mut m);
     m
 }

@@ -1165,8 +1165,8 @@ fn location_needs_an_earlier_value() {
         "U16",
     );
     // The lookup's criterion refers forward (contradictory 79).
-    assert_invalid(&text, "/Sat/N, which the packet decodes after it");
-    assert_invalid(&text, "forward-condition:reject rejects it");
+    assert_unsupported(&text, "/Sat/N, which the packet decodes after it");
+    assert_unsupported(&text, "forward-condition:reject rejects it");
 }
 
 // --- MemberPathTests ----------------------------------------------------

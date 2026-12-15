@@ -36,9 +36,12 @@ const DEPRECATED: &str = ": entries located from the next entry \
 /// If tcs-xtce fails.
 fn generate(lang: &str) -> (String, String) {
     let mission = support::top().join("tests/mission/next-entry.xtce");
+    // The readings tcs-xtce 0 took by default for the issues the mission
+    // reaches, as the Makefile's NEXT_RES gives them.
     let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
         .arg(&mission)
         .args(["-", "--lang", lang])
+        .args(["--resolve-open", "overlap:overwrite,unused-bits:ignore"])
         .output()
         .unwrap();
     let err = String::from_utf8(out.stderr).unwrap();

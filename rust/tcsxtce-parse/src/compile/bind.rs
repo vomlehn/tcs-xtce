@@ -540,7 +540,7 @@ impl Compiler<'_> {
             return Ok(local);
         };
         if local.get(&self.recs).computed() {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "repeated-check-field",
                 where_,
                 &format!(
@@ -1384,12 +1384,16 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<()> {
         if !matches!(vt.kind.as_str(), "int" | "float" | "enum" | "bool") {
-            return invalid(format!(
-                "{where_}: operand {name} is a {} value, but XTCE defines \
-                 its math operators on numbers only (undefined 56): use a \
-                 number, an enumeration or a boolean",
-                vt.kind
-            ));
+            return crate::resolve::rejected(
+                "operand-kind",
+                where_,
+                &format!(
+                    "operand {name} is a {} value, but XTCE defines \
+                     its math operators on numbers only (undefined 56): use a \
+                     number, an enumeration or a boolean",
+                    vt.kind
+                ),
+            );
         }
         if vt.absolute_time
             && calibrated
@@ -1400,8 +1404,8 @@ impl Compiler<'_> {
                 where_,
                 &format!(
                     "operand {name} is an absolute time, which XTCE gives \
-                     no number for (undefined 56); type-epoch takes its \
-                     seconds since its own type's reference time"
+                 no number for (undefined 56); type-epoch takes its \
+                 seconds since its own type's reference time"
                 ),
             );
         }
@@ -1594,15 +1598,15 @@ impl Compiler<'_> {
         if r.get(&self.recs).optional
             && self.resolve.is("size-absent", "reject")
         {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "size-absent",
                 where_,
                 &format!(
                     "a size or count from {name}, which has an \
-                     IncludeCondition and so may be absent, but XTCE doesn't \
-                     say what size an absent value gives (undefined 72); \
-                     runtime-error makes decoding and encoding fail with \
-                     Missing when it is absent"
+                 IncludeCondition and so may be absent, but XTCE doesn't \
+                 say what size an absent value gives (undefined 72); \
+                 runtime-error makes decoding and encoding fail with \
+                 Missing when it is absent"
                 ),
             );
         }
@@ -1670,14 +1674,14 @@ impl Compiler<'_> {
             } else {
                 "a float"
             };
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "size-value",
                 where_,
                 &format!(
                     "a size or count from {name}, {kind} rather than an \
-                     integer, but XTCE doesn't say what a size that isn't a \
-                     whole number is (undefined 71); whole takes it when it \
-                     is a whole number, an enumeration by its integer value"
+                 integer, but XTCE doesn't say what a size that isn't a \
+                 whole number is (undefined 71); whole takes it when it \
+                 is a whole number, an enumeration by its integer value"
                 ),
             );
         }

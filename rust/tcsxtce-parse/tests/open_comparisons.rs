@@ -16,8 +16,8 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId};
 use tcsxtce_parse::model::Error;
 use xtce::{
-    assert_invalid, assert_rejected, mission, resolved, runtime,
-    try_compile_with, Options,
+    assert_invalid, assert_rejected, assert_unsupported, mission, resolved,
+    runtime, try_compile_with, Options,
 };
 
 /// Decodes container P with the run-time codec and gives some of its
@@ -408,8 +408,8 @@ fn a_condition_on_a_value_decoded_after_it_is_an_issue() {
            </ParameterRefEntry>
            <ParameterRefEntry parameterRef="B"/>"#,
     );
-    assert_invalid(&text, "(contradictory 79)");
-    assert_invalid(&text, "Green Book (5.8.4)");
+    assert_unsupported(&text, "(contradictory 79)");
+    assert_unsupported(&text, "Green Book (5.8.4)");
     assert_rejected(&text, "forward-condition:reject");
     // One on a value the packet doesn't hold is unsupported, as before.
     let other = text.replace(
@@ -438,7 +438,7 @@ fn restriction_criteria_on_the_derived_containers_own_entry_are_an_issue() {
         ),
         "",
     );
-    assert_invalid(&text, "(contradictory 79)");
+    assert_unsupported(&text, "(contradictory 79)");
 }
 
 /// A document whose P holds F, then B when F is 1, then A, then C when the

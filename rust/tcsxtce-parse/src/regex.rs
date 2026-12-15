@@ -22,7 +22,7 @@ use regex_syntax::ast::{self, Ast};
 
 use crate::model::{invalid, unsupported, Dfa, Result};
 use crate::pyfmt::repr;
-use crate::resolve::rejected_unsupported;
+use crate::resolve::rejected;
 
 /// The last code point.
 const MAX_CODE: u32 = 0x10FFFF;
@@ -88,7 +88,7 @@ impl Attr {
     fn refuse<T>(self, pattern: &str, what: &str) -> Result<T> {
         let where_ = format!("{} {}", self.name(), repr(pattern));
         match self {
-            Attr::Match => rejected_unsupported(
+            Attr::Match => rejected(
                 "alarm-pattern",
                 &where_,
                 &format!(

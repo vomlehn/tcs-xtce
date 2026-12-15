@@ -1085,13 +1085,13 @@ impl Compiler<'_> {
     /// reading that reads it.
     fn number_text(&self, kind: &str, where_: &str) -> Result<()> {
         if self.resolve.is("number-text", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "number-text",
                 where_,
                 &format!(
                     "an {kind} type held as text, in a StringDataEncoding, \
-                     but XTCE doesn't say what form the text takes \
-                     (undefined 19)"
+                 but XTCE doesn't say what form the text takes \
+                 (undefined 19)"
                 ),
             );
         }
@@ -1160,13 +1160,15 @@ impl Compiler<'_> {
             // telemetered in some form", without saying what a type
             // without one is when it is (incomplete 3). One no packet lays
             // out is never compiled but when every type is checked.
-            return unsupported(format!(
-                "{where_}: a type without a data encoding, laid out in a \
+            return crate::resolve::rejected(
+                "no-encoding",
+                &where_,
+                "a type without a data encoding, laid out in a \
                  packet; XTCE needs an encoding only for a value that is \
                  telemetered in some form, but doesn't say what bits one \
                  without it takes (incomplete 3): give the type a data \
-                 encoding"
-            ));
+                 encoding",
+            );
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
@@ -1239,19 +1241,23 @@ impl Compiler<'_> {
                     } else {
                         "a boolean"
                     };
-                    return unsupported(format!(
-                        "{where_}: a calibrator on {kind} type, which XTCE \
-                         allows but doesn't say what it does: whether the \
-                         calibrated value or the raw one picks the {}, and \
-                         what a value that isn't a whole number picks \
-                         (undefined 16); remove the calibrator, or use an \
-                         integer type",
-                        if base == "Enumerated" {
-                            "label"
-                        } else {
-                            "truth"
-                        }
-                    ));
+                    return crate::resolve::rejected(
+                        "enum-calibrator",
+                        &where_,
+                        &format!(
+                            "a calibrator on {kind} type, which XTCE \
+                             allows but doesn't say what it does: whether the \
+                             calibrated value or the raw one picks the {}, and \
+                             what a value that isn't a whole number picks \
+                             (undefined 16); remove the calibrator, or use an \
+                             integer type",
+                            if base == "Enumerated" {
+                                "label"
+                            } else {
+                                "truth"
+                            }
+                        ),
+                    );
                 }
                 vt.kind = match base.as_str() {
                     "Integer" => "int",
@@ -1303,16 +1309,16 @@ impl Compiler<'_> {
                         if bits > 64
                             && self.resolve.is("wide-calibration", "reject")
                         {
-                            return crate::resolve::rejected_unsupported(
+                            return crate::resolve::rejected(
                                 "wide-calibration",
                                 &where_,
                                 &format!(
                                     "a calibrated integer type of {bits} \
-                                     bits, wider than a double holds \
-                                     exactly, and XTCE doesn't say at what \
-                                     precision a value is calibrated \
-                                     (undefined 22); make the type 64 bits \
-                                     or fewer"
+                                 bits, wider than a double holds \
+                                 exactly, and XTCE doesn't say at what \
+                                 precision a value is calibrated \
+                                 (undefined 22); make the type 64 bits \
+                                 or fewer"
                                 ),
                             );
                         }
@@ -1575,18 +1581,16 @@ impl Compiler<'_> {
         let (enc, rt) = t.time();
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
-            // (contradictory 12): an issue where a packet lays it out, and
+            // (contradictory 12): refused where a packet lays it out, and
             // left for there while every type is checked.
-            let what = format!(
-                "{where_}: a time type without an Encoding, laid out in a \
-                 packet, but XTCE says a time type must have one \
-                 (contradictory 12): give the type an Encoding"
+            return crate::resolve::rejected(
+                "time-no-encoding",
+                where_,
+                "a time type without an Encoding, laid out in a packet, \
+                 which the schema says a time type must have and the \
+                 specification lets it leave out (contradictory 12): give \
+                 the type an Encoding",
             );
-            return if self.checking {
-                unsupported(what)
-            } else {
-                invalid(what)
-            };
         };
         let units = enc.units.map(|u| u.as_str()).unwrap_or("seconds");
         let scale = enc.scale.unwrap_or(1.0);
@@ -1614,15 +1618,19 @@ impl Compiler<'_> {
                     Encoding::Binary(b) if b.transform.is_some()
                 );
                 if adjusted && !transformed {
-                    return unsupported(format!(
-                        "{where_}: a time held as {} with units, a scale or \
-                         an offset, but XTCE doesn't say what number the \
-                         text or bytes are before they are scaled \
-                         (undefined 15 and undefined 19): remove the \
-                         units, scale and offset, or give the time a \
-                         numeric encoding",
-                        e.name()
-                    ));
+                    return crate::resolve::rejected(
+                        "time-text-scale",
+                        where_,
+                        &format!(
+                            "a time held as {} with units, a scale or \
+                             an offset, but XTCE doesn't say what number the \
+                             text or bytes are before they are scaled \
+                             (undefined 15 and undefined 19): remove the \
+                             units, scale and offset, or give the time a \
+                             numeric encoding",
+                            e.name()
+                        ),
+                    );
                 }
                 if adjusted && scale == 0.0 {
                     return unsupported(format!(
@@ -1633,7 +1641,7 @@ impl Compiler<'_> {
                     ));
                 }
                 if adjusted && self.resolve.is("time-scale-order", "reject") {
-                    return crate::resolve::rejected_unsupported(
+                    return crate::resolve::rejected(
                         "time-scale-order",
                         where_,
                         "a time held as transformed binary data with \
@@ -2459,15 +2467,15 @@ impl Compiler<'_> {
                             "whole-value" => s.tag_little = true,
                             "groups" => {}
                             _ => {
-                                return crate::resolve::rejected_unsupported(
+                                return crate::resolve::rejected(
                                     "lsb-partial",
                                     where_,
                                     &format!(
                                         "a {tag}-bit size tag with bitOrder \
-                                         leastSignificantBitFirst, more \
-                                         than a byte but not whole bytes, \
-                                         which XTCE gives no layout for \
-                                         (undefined 3)"
+                                     leastSignificantBitFirst, more \
+                                     than a byte but not whole bytes, \
+                                     which XTCE gives no layout for \
+                                     (undefined 3)"
                                     ),
                                 );
                             }
@@ -2489,15 +2497,19 @@ impl Compiler<'_> {
                     if b.partial() && b.bits > 8 {
                         // Not even lsb-partial's readings, which are of
                         // integers, say which of its bits come first.
-                        return unsupported(format!(
-                            "{where_}: binary data of {} bits, more than a \
-                             byte but not whole bytes, with bitOrder \
-                             leastSignificantBitFirst, which XTCE gives no \
-                             layout for (undefined 3), and no --resolve-open \
-                             reading reads: make it whole bytes, or \
-                             mostSignificantBitFirst",
-                            b.bits
-                        ));
+                        return crate::resolve::rejected(
+                            "lsb-partial-binary",
+                            where_,
+                            &format!(
+                                "binary data of {} bits, more than a \
+                                 byte but not whole bytes, with bitOrder \
+                                 leastSignificantBitFirst, which XTCE gives \
+                                 no layout for (undefined 3), whatever \
+                                 lsb-partial says: make it whole bytes, or \
+                                 mostSignificantBitFirst",
+                                b.bits
+                            ),
+                        );
                     }
                 }
                 _ => {}
@@ -2630,19 +2642,30 @@ impl Compiler<'_> {
                 .items
                 .iter()
                 .any(|i| matches!(i, x::ErrorDetectCorrectChoice::Parity(_)));
-            let why = if parity {
-                "a Parity, whose bits XTCE's documents number differently, \
-                 and which XTCE 1.3 deprecates here (contradictory 14)"
+            let (tag, why) = if parity {
+                (
+                    "encoding-parity",
+                    "a Parity, whose bits XTCE's documents number \
+                     differently, and which XTCE 1.3 deprecates here \
+                     (contradictory 14)",
+                )
             } else {
-                "a CRC, checksum or XOR, for which XTCE gives no place for \
-                 the value nor what it covers, and which XTCE 1.3 deprecates \
-                 here (undefined 63)"
+                (
+                    "encoding-check",
+                    "a CRC, checksum or XOR, for which XTCE gives no place \
+                     for the value nor what it covers, and which XTCE 1.3 \
+                     deprecates here (undefined 63)",
+                )
             };
-            return unsupported(format!(
-                "{where_}: ErrorDetectCorrect in a data encoding, with {why}; \
-                 give it in the container's BinaryEncoding instead, as XTCE \
+            return crate::resolve::rejected(
+                tag,
+                where_,
+                &format!(
+                    "ErrorDetectCorrect in a data encoding, with {why}; give \
+                 it in the container's BinaryEncoding instead, as XTCE \
                  1.3 says"
-            ));
+                ),
+            );
         }
         match e {
             EncRef::Int(ie) => {
@@ -2665,13 +2688,18 @@ impl Compiler<'_> {
                     // byte (tcs-xtce's reading of undefined 11), which
                     // says nothing of a size that isn't whole bytes.
                     if bits % 4 != 0 {
-                        return unsupported(format!(
-                            "{where_}: {kind} in {bits} bits, which aren't \
-                             whole 4-bit groups, so no digit has a place in \
-                             its last {} bits; make it a multiple of 8 bits, \
-                             or of 4 with --resolve-open bcd-size:nibbles",
-                            bits % 4
-                        ));
+                        return crate::resolve::rejected(
+                            "bcd-bits",
+                            where_,
+                            &format!(
+                                "{kind} in {bits} bits, which aren't whole \
+                                 4-bit groups, so XTCE gives no digit a \
+                                 place in {} of its bits (undefined 11); \
+                                 make it a multiple of 8 bits, or of 4 with \
+                                 --resolve-open bcd-size:nibbles",
+                                bits % 4
+                            ),
+                        );
                     }
                     if self.resolve.is("bcd-size", "reject") {
                         let layout = if kind == "BCD" {
@@ -2679,13 +2707,13 @@ impl Compiler<'_> {
                         } else {
                             "two 4-bit digits to a byte"
                         };
-                        return crate::resolve::rejected_unsupported(
+                        return crate::resolve::rejected(
                             "bcd-size",
                             where_,
                             &format!(
                                 "{kind} in {bits} bits, not whole bytes, \
-                                 which XTCE gives no layout for: tcs-xtce \
-                                 reads {kind} as {layout} (undefined 11)"
+                             which XTCE gives no layout for: tcs-xtce \
+                             reads {kind} as {layout} (undefined 11)"
                             ),
                         );
                     }
@@ -2712,11 +2740,18 @@ impl Compiler<'_> {
                         "give --resolve-open signed-one-bit:arithmetic to \
                          hold 0, as both of its bit patterns are (+0 and -0)"
                     };
-                    return unsupported(format!(
-                        "{where_}: a 1-bit {kind} integer, which XTCE doesn't \
-                         define (undefined 21); make it 2 bits or more, or \
-                         {how}"
-                    ));
+                    let what = format!(
+                        "a 1-bit {kind} integer, which XTCE doesn't define \
+                         (undefined 21): make it 2 bits or more, or {how}"
+                    );
+                    if self.resolve.is("signed-one-bit", "reject") {
+                        return crate::resolve::rejected(
+                            "signed-one-bit",
+                            where_,
+                            &what,
+                        );
+                    }
+                    return unsupported(format!("{where_}: {what}"));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(
@@ -2761,25 +2796,29 @@ impl Compiler<'_> {
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
-                    return unsupported(format!(
-                        "{where_}: {named} has no {bits}-bit format that \
-                         XTCE's documents lay out (contradictory 6), so \
-                         tcs-xtce can't read one: give one of its sizes \
-                         tcs-xtce lays out ({})",
-                        has.join(", ")
-                    ));
+                    return crate::resolve::rejected(
+                        "float-format-size",
+                        where_,
+                        &format!(
+                            "{named} has no {bits}-bit format that \
+                             XTCE's documents lay out (contradictory 6), so \
+                             tcs-xtce can't read one: give one of its sizes \
+                             tcs-xtce lays out ({})",
+                            has.join(", ")
+                        ),
+                    );
                 }
                 if !schema_float_size(named, bits)
                     && self.resolve.is("float-size", "reject")
                 {
-                    return crate::resolve::rejected_unsupported(
+                    return crate::resolve::rejected(
                         "float-size",
                         where_,
                         &format!(
                             "a {bits}-bit {named} float, a size the XTCE \
-                             1.3 schema says is only valid for other \
-                             formats, though the Green Book lists every \
-                             size for every format (contradictory 6)"
+                         1.3 schema says is only valid for other \
+                         formats, though the Green Book lists every \
+                         size for every format (contradictory 6)"
                         ),
                     );
                 }
@@ -2846,10 +2885,15 @@ impl Compiler<'_> {
             // elicit at least a warning".
             match self.resolve.get("charset-byte-order") {
                 "reject" => {
-                    return unsupported(format!(
-                        "{where_}: encoding {cs} with byteOrder {bo}, which \
-                         contradict each other"
-                    ));
+                    return crate::resolve::rejected(
+                        "charset-byte-order",
+                        where_,
+                        &format!(
+                            "encoding {cs} with byteOrder {bo}, which \
+                         contradict each other, and XTCE doesn't say \
+                         which wins (contradictory 1)"
+                        ),
+                    );
                 }
                 "byte-order" => {
                     self.warn(format!(
@@ -2894,8 +2938,8 @@ impl Compiler<'_> {
                 where_,
                 &format!(
                     "encoding {cs} with byteOrder {bo} is written in that \
-                     order by one reading and big endian by another, each \
-                     after a byte order mark that says so (contradictory 1)"
+                 order by one reading and big endian by another, each \
+                 after a byte order mark that says so (contradictory 1)"
                 ),
             );
         }
@@ -2975,13 +3019,14 @@ impl Compiler<'_> {
                 // The schema lets the size tag win; the Element
                 // Description calls the two together an error
                 // (contradictory 7).
-                return invalid(format!(
-                    "{where_}: a fixed string has both a LeadingSize and a \
+                return crate::resolve::rejected(
+                    "string-sizes",
+                    where_,
+                    "a fixed string has both a LeadingSize and a \
                      TerminationChar, which the XTCE Element Description \
-                     (4.3.2.2.5.5.6) calls an error; give only one, or \
-                     leave out --resolve-open string-sizes:reject to let \
-                     the size tag win, as the schema says"
-                ));
+                     (4.3.2.2.5.5.6) calls an error and the schema lets the \
+                     size tag win (contradictory 7); give only one",
+                );
             }
             if let Some(ls) = &f.leading_size {
                 let tag = ls
@@ -3080,14 +3125,17 @@ impl Compiler<'_> {
             } else {
                 "TerminationChar"
             };
-            return invalid(format!(
-                "{where_}: a Variable string has both a size from a \
-                 DynamicValue or DiscreteLookupList and a {other}, which \
-                 the XTCE Element Description (4.3.2.2.5.5.7) calls an \
-                 error; give only one, or leave out --resolve-open \
-                 string-sizes:reject to let the {other} give the size \
-                 within that bound, as the schema does"
-            ));
+            return crate::resolve::rejected(
+                "string-sizes",
+                where_,
+                &format!(
+                    "a Variable string has both a size from a DynamicValue \
+                 or DiscreteLookupList and a {other}, which the XTCE \
+                 Element Description (4.3.2.2.5.5.7) calls an error and \
+                 the schema lets the {other} give the size within that \
+                 bound (contradictory 7); give only one"
+                ),
+            );
         }
         let mut dyn_ = match dyn_choice {
             None => None,
@@ -3148,22 +3196,28 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<XformEnc> {
         if e.lsb {
-            return unsupported(format!(
-                "{where_}: transformed binary data with bitOrder \
+            return crate::resolve::rejected(
+                "transform-bit-order",
+                where_,
+                "transformed binary data with bitOrder \
                  leastSignificantBitFirst, but XTCE doesn't say whether a \
                  transform algorithm takes each byte as sent or with its \
                  bits reversed (undefined 30); make the data \
-                 mostSignificantBitFirst"
-            ));
+                 mostSignificantBitFirst",
+            );
         }
         if e.partial() {
-            return unsupported(format!(
-                "{where_}: transformed binary data of {} bits, not whole \
-                 bytes, but a transform algorithm works on bytes, and XTCE \
-                 doesn't say how it takes bits that don't fill them \
-                 (undefined 30); make the size whole bytes",
-                e.bits
-            ));
+            return crate::resolve::rejected(
+                "transform-bits",
+                where_,
+                &format!(
+                    "transformed binary data of {} bits, not whole \
+                     bytes, but a transform algorithm works on bytes, and XTCE \
+                     doesn't say how it takes bits that don't fill them \
+                     (undefined 30); make the size whole bytes",
+                    e.bits
+                ),
+            );
         }
         let (fa, ta) = e.transform.clone().expect("transform algorithms");
         let k = if time { "time" } else { "binary" };
@@ -3229,13 +3283,14 @@ impl Compiler<'_> {
                 b.rest = true;
                 Ok(b)
             }
-            IntValue::Int(-1) => unsupported(format!(
-                "{where_}: a binary SizeInBits of -1, which XTCE gives no \
-                 meaning (undefined 52): give it a size, or give \
-                 --resolve-open negative-size:yamcs to read it as Yamcs \
-                 does, as the rest of the packet, or what a decoding \
-                 algorithm takes of it"
-            )),
+            IntValue::Int(-1) => crate::resolve::rejected(
+                "negative-size",
+                where_,
+                "a binary SizeInBits of -1, which XTCE gives no meaning \
+                 (undefined 52): give it a size, or give --resolve-open \
+                 negative-size:yamcs to read it as Yamcs does, as the rest \
+                 of the packet, or what a decoding algorithm takes of it",
+            ),
             IntValue::Int(n) => {
                 // A size that isn't whole bytes is held right-aligned
                 // (tcs-xtce's reading of undefined 5).
@@ -3398,12 +3453,17 @@ impl Compiler<'_> {
     /// Unsupported, under calibration-precision:reject.
     fn reject_elementary(&self, where_: &str, what: &str) -> Result<()> {
         if self.resolve.is("calibration-precision", "reject") {
-            return unsupported(format!(
-                "{where_}: {what} is an elementary function, which \
-                 --resolve-open calibration-precision:reject rejects; use \
-                 calibration-precision:correctly-rounded, the default, and \
-                 build the runtime with its coremath-c feature"
-            ));
+            return crate::resolve::rejected(
+                "calibration-precision",
+                where_,
+                &format!(
+                    "{what} is an elementary function, which libraries may \
+                 round differently in the last bit, and XTCE doesn't \
+                 say how precisely it is computed (undefined 22); \
+                 correctly-rounded needs the runtime built with its \
+                 coremath-c feature"
+                ),
+            );
         }
         Ok(())
     }
@@ -3619,11 +3679,15 @@ fn unconverted<T>(kind: &str, enc_name: &str, where_: &str) -> Result<T> {
     } else {
         "a"
     };
-    unsupported(format!(
-        "{where_}: {article} {kind} type with a {enc_name}, which XTCE \
+    crate::resolve::rejected(
+        "encoding-kind",
+        where_,
+        &format!(
+            "{article} {kind} type with a {enc_name}, which XTCE \
          allows but doesn't say how the value converts to and from \
          (undefined 65); give the type an encoding of its own kind"
-    ))
+        ),
+    )
 }
 
 /// Says whether the XTCE 1.3 schema's notes on FloatEncodingSizeInBitsType
@@ -3729,14 +3793,14 @@ pub fn byte_order(
                 return Ok((true, if le { Order::Le } else { Order::Be }));
             }
             _ => {
-                return crate::resolve::rejected_unsupported(
+                return crate::resolve::rejected(
                     "lsb-partial",
                     where_,
                     &format!(
                         "a {bits}-bit value with bitOrder \
-                         leastSignificantBitFirst, more than a byte but not \
-                         whole bytes, which XTCE gives no layout for \
-                         (undefined 3)"
+                     leastSignificantBitFirst, more than a byte but not \
+                     whole bytes, which XTCE gives no layout for \
+                     (undefined 3)"
                     ),
                 );
             }
@@ -3746,13 +3810,13 @@ pub fn byte_order(
     if open && le {
         // XTCE says how byte order lays out whole bytes, but not where
         // the shorter group of such a value goes (undefined 3).
-        return crate::resolve::rejected_unsupported(
+        return crate::resolve::rejected(
             "little-endian",
             where_,
             &format!(
                 "a {bits}-bit value with byteOrder \
-                 leastSignificantByteFirst, more than a byte but not whole \
-                 bytes, which XTCE gives no layout for (undefined 3)"
+             leastSignificantByteFirst, more than a byte but not whole \
+             bytes, which XTCE gives no layout for (undefined 3)"
             ),
         );
     }
@@ -3868,7 +3932,7 @@ fn restriction_pattern(
     if resolve.is("restriction-pattern", "reject") {
         // Unsupported, as the restrictionPattern was before it had
         // readings, so that --skip-unsupported still skips its uses.
-        return crate::resolve::rejected_unsupported(
+        return crate::resolve::rejected(
             "restriction-pattern",
             where_,
             &format!(

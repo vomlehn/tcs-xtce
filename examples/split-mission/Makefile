@@ -35,8 +35,12 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # The documents that others build on come first: the mission, and so the
 # generated files and the C prefix, are named for the last, Rover.
+# Their enumerations can hold values no label lists, and their types
+# values outside their ValidRanges, which XTCE leaves open (undefined 13,
+# contradictory 34): decoding refuses both, as tcs-xtce 0 did by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
-           $(XML:%=examples/split-mission/%)
+           $(XML:%=examples/split-mission/%) \
+           --resolve-open unlisted-enum:runtime-error,valid-range:runtime-error
 
 .PHONY: all
 all: run lto

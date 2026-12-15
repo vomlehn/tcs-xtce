@@ -97,6 +97,8 @@ fn a_size_of_minus_one_is_refused_by_default() {
         .to_string();
     assert!(e.contains("unsupported"), "{e}");
     assert!(e.contains("--resolve-open negative-size:yamcs"), "{e}");
+    // It is negative-size's reject refusal.
+    assert!(e.contains("--resolve-open negative-size:reject rejects it"));
 }
 
 #[test]

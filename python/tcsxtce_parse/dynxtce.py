@@ -5,7 +5,10 @@ This is the Rust codec, ``tcsxtce_parse::dynxtce``, through the extension
 module ``tcsxtce_parse._native``; it does nothing the Rust codec
 doesn't.  See docs/runtime-codec-design.rst.
 
-    m = Mission([open("demo.xtce", "rb").read()])
+    # The demo mission reaches points XTCE leaves open, which tcs-xtce
+    # rejects by default; it is read as tcs-xtce 0 read them by default.
+    m = Mission([open("demo.xtce", "rb").read()],
+                resolve_open=["all:tcsxtce-0"])
     root = m.container(m.top, "/Demo/CCSDSPacket")
     scratch, store = m.scratch(), m.store()
     node = m.unpack(root, packet, scratch)

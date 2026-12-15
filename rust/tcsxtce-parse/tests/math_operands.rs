@@ -4,7 +4,10 @@
 mod xtce;
 
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
-use xtce::{assert_invalid, assert_rejects, compile, mission, resolved};
+use xtce::{
+    assert_invalid, assert_rejects, assert_unsupported, compile, mission,
+    resolved,
+};
 
 /// The parameter types the operands are of: an enumeration E, a boolean
 /// Bo, a string S, binary data Bin, an array Arr, an aggregate Agg, an
@@ -122,13 +125,15 @@ fn values_with_no_number_are_issues() {
             ("Arr", "array"),
             ("Agg", "aggregate"),
         ] {
-            assert_invalid(
-                &doc(ty, X, algo),
+            let text = doc(ty, X, algo);
+            assert_unsupported(
+                &text,
                 &format!(
                     "operand /Sat/X is a {kind} value, but XTCE defines its \
                      math operators on numbers only (undefined 56)"
                 ),
             );
+            assert_unsupported(&text, "operand-kind:reject rejects it");
         }
     }
 }

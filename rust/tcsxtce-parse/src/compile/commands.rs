@@ -244,13 +244,13 @@ pub(super) fn base_check_transform<T>(
     name: &str,
     what: &str,
 ) -> Result<T> {
-    crate::resolve::rejected_unsupported(
+    crate::resolve::rejected(
         "command-base-check-transform",
         where_,
         &format!(
             "{what} in {name}, a base container of a command's container, \
-             and XTCE doesn't say whether they cover the entries of the \
-             containers derived from it (undefined 81)"
+         and XTCE doesn't say whether they cover the entries of the \
+         containers derived from it (undefined 81)"
         ),
     )
 }
@@ -1885,13 +1885,15 @@ impl<'a> Compiler<'a> {
         what: &str,
     ) -> Result<CcBase> {
         if cc_criteria(cc).is_some_and(|r| r.next_container.is_some()) {
-            return unsupported(format!(
-                "{what}: a NextContainer in its RestrictionCriteria, which \
+            return crate::resolve::rejected(
+                "command-next-container",
+                what,
+                "a NextContainer in its RestrictionCriteria, which \
                  names the container that must follow it in a stream \
                  (contradictory 18): ordering the packets sent is a \
                  commanding system's work, which tcs-xtce doesn't do; \
-                 leave the NextContainer out"
-            ));
+                 leave the NextContainer out",
+            );
         }
         let Some(b) = &cc.base_container else {
             return Ok(CcBase::None);
@@ -1979,7 +1981,7 @@ impl<'a> Compiler<'a> {
             None => true,
         };
         if other && self.resolve.is("command-base-other", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "command-base-other",
                 what,
                 &format!(
@@ -2184,7 +2186,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Item>> {
         let owner = self.mc_containers.get(bc).unwrap().clone();
         if self.resolve.is("foreign-command-container", "reject") {
-            return crate::resolve::rejected_unsupported(
+            return crate::resolve::rejected(
                 "foreign-command-container",
                 what,
                 &format!(
@@ -2479,11 +2481,15 @@ impl<'a> Compiler<'a> {
         if 8 * (bytes.len() as i64) < bits
             && self.resolve.is("fixed-value-short", "reject")
         {
-            return unsupported(format!(
-                "{where_}: FixedValueEntry {} has fewer than its {bits} bits, \
-                 which --resolve-open fixed-value-short:reject refuses",
-                e.binary_value
-            ));
+            return crate::resolve::rejected(
+                "fixed-value-short",
+                where_,
+                &format!(
+                    "FixedValueEntry {} has fewer than its {bits} bits, and \
+                     XTCE doesn't say what fills the rest (ambiguous 3)",
+                    e.binary_value
+                ),
+            );
         }
         if bits < 1 {
             return invalid(format!(

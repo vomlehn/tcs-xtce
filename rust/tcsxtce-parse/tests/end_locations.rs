@@ -168,7 +168,8 @@ fn container_before_next(name: &str) -> String {
 /// mission can't be read.
 fn read(text: &str, resolve: &str) -> Result<Mission, String> {
     let opts = Options {
-        resolve: Resolutions::parse([resolve]).unwrap(),
+        // tcs-xtce 0's defaults, which these tests were written for.
+        resolve: Resolutions::parse(["all:tcsxtce-0", resolve]).unwrap(),
         ..Options::default()
     };
     let m = Mission::read_from_opts([text.as_bytes()], &opts)
