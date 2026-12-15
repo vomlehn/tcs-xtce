@@ -1018,6 +1018,70 @@ pub fn xtce_pk_write_copy_out<'a>(
     }
 }
 
+/// Starts laying a container over the containers laid from `start` so far,
+/// which reach `far`, under `--resolve-open dynamic-match:overlay`: saves
+/// their bits in `saved`, makes them zeros, and moves to `start`.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `start` - Where the containers start, in bits.
+/// * `far`   - Where the furthest laid so far ends, in bits; `start`
+///             when none is.
+/// * `saved` - Gets the bits: at least the packet's largest size.
+/// * `f`     - The container the others derive from, for the error.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_NO_SPACE` if `saved` or the buffer can't hold them.
+#[ffi_export]
+pub fn xtce_pk_write_overlay_open<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    far: usize,
+    saved: c_slice::Mut<'_, u8>,
+    f: Name,
+) -> c_int {
+    let saved = saved.as_slice();
+    w.run(f, |x| x.overlay_open(start, far, saved))
+}
+
+/// Ends laying a container that `xtce_pk_write_overlay_open` began: checks
+/// that its bits are those saved wherever the containers laid before it
+/// reached, and puts back the saved bits past its end.
+///
+/// # Arguments
+///
+/// * `w`     - The writer.
+/// * `start` - Where the containers start, in bits.
+/// * `far`   - Where the furthest laid before it ends, as given to
+///             `xtce_pk_write_overlay_open`; filled in with where the
+///             furthest laid so far ends.
+/// * `saved` - What `xtce_pk_write_overlay_open` saved.
+/// * `f`     - The container the others derive from, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_AMBIGUOUS` if the containers' bits disagree where they
+/// overlap, or `XTCE_PK_NO_SPACE`.
+#[ffi_export]
+pub fn xtce_pk_write_overlay_close<'a>(
+    w: &'a mut xtce_pk_writer<'a>,
+    start: usize,
+    far: &mut usize,
+    saved: c_slice::Ref<'_, u8>,
+    f: Name,
+) -> c_int {
+    let (was, saved) = (*far, saved.as_slice());
+    match w.with(f, |x| x.overlay_close(start, was, saved, FIELD)) {
+        Ok(got) => {
+            *far = got;
+            0
+        }
+        Err(code) => code,
+    }
+}
+
 /// Fills in a checksum field in transformed data with the checksum of
 /// bits after that data.  The position is kept.
 ///

@@ -1498,6 +1498,46 @@ int xtce_pk_write_copy_out(xtce_pk_writer* w, size_t start,
 #define xtce_pk_write_copy_out(w, start, out, cap, n, f) \
 	xtce_pk_write_copy_out((w), (start), XTCE_MUT0((out), (cap)), (n), (f))
 
+/** Starts laying a container over the containers laid from `start` so
+ * far, which reach `far`, under --resolve-open dynamic-match:overlay:
+ * saves their bits in `saved`, makes them zeros, and moves to `start`.
+ * Called as (w, start, far, saved, cap, f).
+ *
+ * @param w      The writer.
+ * @param start  Where the containers start, in bits.
+ * @param far    Where the furthest laid so far ends, in bits; `start`
+ *               when none is.
+ * @param saved  Gets the bits: at least the packet's largest size.
+ * @param f      The container the others derive from, for the error.
+ * @return       0, or XTCE_PK_NO_SPACE if `saved` or the buffer can't
+ *               hold them. */
+int xtce_pk_write_overlay_open(xtce_pk_writer* w, size_t start, size_t far,
+			       xtce_bytes_mut saved, const char* f);
+#define xtce_pk_write_overlay_open(w, start, far, saved, cap, f)       \
+	xtce_pk_write_overlay_open((w), (start), (far),                \
+				   XTCE_MUT0((saved), (cap)), (f))
+
+/** Ends laying a container that xtce_pk_write_overlay_open began: checks
+ * that its bits are those saved wherever the containers laid before it
+ * reached, and puts back the saved bits past its end.  Called as (w,
+ * start, far, saved, cap, f).
+ *
+ * @param w      The writer.
+ * @param start  Where the containers start, in bits.
+ * @param far    Where the furthest laid before it ends, as given to
+ *               xtce_pk_write_overlay_open; filled in with where the
+ *               furthest laid so far ends.
+ * @param saved  What xtce_pk_write_overlay_open saved.
+ * @param f      The container the others derive from, for the error.
+ * @return       0, XTCE_PK_AMBIGUOUS if the containers' bits disagree
+ *               where they overlap, or XTCE_PK_NO_SPACE. */
+int xtce_pk_write_overlay_close(xtce_pk_writer* w, size_t start,
+				size_t* far, xtce_bytes_ref saved,
+				const char* f);
+#define xtce_pk_write_overlay_close(w, start, far, saved, cap, f)      \
+	xtce_pk_write_overlay_close((w), (start), (far),               \
+				    XTCE_REF0((saved), (cap)), (f))
+
 /* --- error detection --------------------------------------------------- */
 
 /* XTCE ErrorDetectCorrect algorithms; the manual describes each. */

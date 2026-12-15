@@ -1670,6 +1670,70 @@ impl Writer {
         Ok(PyBytes::new(py, &out))
     }
 
+    /// Starts laying a container over the containers laid from a bit so
+    /// far, under `--resolve-open dynamic-match:overlay`: saves their bits,
+    /// makes them zeros, and moves to where they start.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the containers start, in bits.
+    /// * `far`   - Where the furthest laid so far ends, in bits; `start`
+    ///             when none is.
+    /// * `field` - The container the others derive from, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bits saved, for `overlay_close`.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere.
+    fn overlay_open<'py>(
+        &mut self,
+        start: usize,
+        far: usize,
+        field: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let py = field.py();
+        let n = far.div_ceil(8).saturating_sub(start / 8);
+        let mut saved = vec![0u8; n];
+        self.with(py, |w| w.overlay_open(start, far, &mut saved))?
+            .or_raise(field)?;
+        Ok(PyBytes::new(py, &saved))
+    }
+
+    /// Ends laying a container that `overlay_open` began: checks that its
+    /// bits are those saved wherever the containers laid before it
+    /// reached, and puts back the saved bits past its end.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the containers start, in bits.
+    /// * `far`   - Where the furthest laid before it ends, as given to
+    ///             `overlay_open`.
+    /// * `saved` - What `overlay_open` gave.
+    /// * `field` - The container the others derive from, for errors.
+    ///
+    /// # Returns
+    ///
+    /// Where the furthest container laid so far ends, in bits.
+    ///
+    /// # Errors
+    ///
+    /// `RuntimeError` if the buffer is in use elsewhere, and
+    /// `PacketError` `Ambiguous` if the containers' bits disagree where
+    /// they overlap.
+    fn overlay_close(
+        &mut self,
+        start: usize,
+        far: usize,
+        saved: &[u8],
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(field.py(), |w| w.overlay_close(start, far, saved, F))?
+            .or_raise(field)
+    }
+
     /// Fills in a checksum field in transformed data with the checksum of
     /// bits after that data, transforming the data again.
     ///
