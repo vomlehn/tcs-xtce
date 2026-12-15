@@ -3006,7 +3006,10 @@ of them is replaced by its base type's, with a warning, and a data
 encoding where its base type has none is refused. A time type's
 <tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type:yamcs</span></tt> inherits as Yamcs does instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>).</p>
+issues: --resolve-open</a>). An integer or float argument type's
+<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it or
+comes before it as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-inheritance</span></tt> says
+(see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
 &quot;values cannot be duplicated&quot;, so two entries of one value, or whose
 <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
@@ -7052,6 +7055,28 @@ another member of the same aggregate, or of one around it, only with
 <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
 </li>
 </ol>
+<ol class="arabic" start="81">
+<li><p id="reading-contradictory-81"><strong>How an argument type's</strong> <tt class="docutils literal">ValidRangeSet</tt> <strong>inherits</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-inheritance:override</span></tt>, tcs-xtce 0's reading, an integer
+or float argument type's <tt class="docutils literal">ValidRangeSet</tt> with ranges replaces its
+base type's, as the Green Book's Table 4-2 (p. 4-19) has a parameter
+type's <tt class="docutils literal">ValidRange</tt> do, and as its 4.4.4.2 (p. 4-161) has argument
+types inherit as parameter types do. Under
+<tt class="docutils literal"><span class="pre">valid-range-inheritance:prepend</span></tt> its ranges come before its base
+type's, and a value is valid in any of them, as the same 4.4.4.2 says
+of the <tt class="docutils literal">ValidRangeSet</tt>: &quot;Child items are to be prefixed to any
+parent content&quot;. The schema says nothing of it. Either way a type
+whose <tt class="docutils literal">ValidRangeSet</tt> has no ranges has its base type's, and its
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt> is its base type's.</p>
+<p>By default tcs-xtce refuses as unsupported an argument type that has
+a <tt class="docutils literal">ValidRangeSet</tt> where its base type has one with ranges, the case
+the readings differ on (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-inheritance:reject</span></tt>); the reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">valid-range-inheritance:override</span></tt>, which
+<tt class="docutils literal"><span class="pre">valid-range-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams-2">
 <h3>Containers and streams</h3>
@@ -9344,6 +9369,24 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
 <td>Decoding takes it; encoding still refuses it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">valid-range-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An integer or float argument type with a <tt class="docutils literal">ValidRangeSet</tt>, whose
+base type has one with ranges, is rejected, as its ranges replace
+its base type's by one reading and come before them by another
+(<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>Its ranges replace its base type's. Source: the Green Book, Table
+4-2 (p. 4-19), through 4.4.4.2 (p. 4-161). It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">prepend</tt></td>
+<td>Its ranges come before its base type's, and a value in any of them
+is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

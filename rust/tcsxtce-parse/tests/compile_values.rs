@@ -12,10 +12,10 @@ use tcsxtce_parse::model::{
     Count, DynSize, Encoding, Int, Local, Mission, Num, MAX_FIELD_BITS,
 };
 use xtce::{
-    aggregate, aggregate_mission, array, array_mission, assert_loop,
-    assert_refused_as, assert_rejected, assert_rejects, command, compile, dim,
-    dynamic_with, field_vt, first, fixed, invalid, last_vt, mission,
-    unsupported, COUNT_THEN_ARRAY,
+    aggregate, aggregate_mission, array, array_mission, assert_default_rejects,
+    assert_loop, assert_refused_as, assert_rejected, assert_rejects, command,
+    compile, compile_with, dim, dynamic_with, field_vt, first, fixed, invalid,
+    last_vt, mission, unsupported, Options, COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -448,6 +448,68 @@ fn a_raw_valid_range_set_is_not_applied_calibrated() {
         assert_eq!(vt.valid_range, want, "{applies}");
         assert_eq!(!vt.valid.is_empty(), want.is_some(), "{applies}");
     }
+}
+
+/// A command with an argument of type D, an integer argument type whose
+/// base type B has a ValidRangeSet of 1..3.
+///
+/// # Arguments
+///
+/// * `own` - D's own ValidRangeSet, or nothing for none.
+///
+/// # Returns
+///
+/// The document.
+fn inherited_ranges(own: &str) -> String {
+    mission(
+        "",
+        &(format!(
+            r#"<ArgumentTypeSet><IntegerArgumentType name="B"
+                 signed="false"><IntegerDataEncoding sizeInBits="8"/>
+                 <ValidRangeSet><ValidRange minInclusive="1"
+                 maxInclusive="3"/></ValidRangeSet></IntegerArgumentType>
+               <IntegerArgumentType name="D" baseType="B">{own}
+               </IntegerArgumentType></ArgumentTypeSet>"#
+        ) + "<MetaCommandSet>"
+            + &command(
+                "Go",
+                r#"<Argument name="X" argumentTypeRef="D"/>"#,
+                r#"<ArgumentRefEntry argumentRef="X"/>"#,
+            )
+            + "</MetaCommandSet>"),
+    )
+}
+
+#[test]
+fn valid_range_inheritance() {
+    // Contradictory 81: D's 10..20 replaces B's 1..3, or comes before it.
+    let both = inherited_ranges(
+        r#"<ValidRangeSet><ValidRange minInclusive="10"
+             maxInclusive="20"/></ValidRangeSet>"#,
+    );
+    let bounds = |flags: &'static str| {
+        let m = compile_with(&[&both], &Options::resolving(flags));
+        field_vt(&m, 0)
+            .valid
+            .iter()
+            .map(|b| format!("{:?}..{:?}", b.lo, b.hi))
+            .collect::<Vec<_>>()
+    };
+    let band = |lo: i64, hi: i64| {
+        let n = |v: i64| Some(Num::Int(v.into()));
+        format!("{:?}..{:?}", n(lo), n(hi))
+    };
+    let (ten, one) = (band(10, 20), band(1, 3));
+    assert_eq!(bounds("valid-range-inheritance:override"), [ten.clone()]);
+    assert_eq!(bounds("valid-range-inheritance:prepend"), [ten, one]);
+    // Only a type and base that both have ranges are refused: without
+    // its own, D has B's either way.
+    assert_rejects(
+        &both,
+        &inherited_ranges(""),
+        "valid-range-inheritance:reject",
+    );
+    assert_default_rejects(&both, "valid-range-inheritance");
 }
 
 #[test]

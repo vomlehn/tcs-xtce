@@ -1557,6 +1557,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-80">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-81">81</a></td>
+<td>How an argument type's <tt class="docutils literal">ValidRangeSet</tt> inherits</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-81">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6367,6 +6372,54 @@ ArrayParameterType in XTCE 1.2 now&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-77">contradictory 77 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-81-how-an-argument-type-s-validrangeset-inherits">
+<span id="contradictory-81"></span><h3>Contradictory 81: How an argument type's <tt class="docutils literal">ValidRangeSet</tt> inherits</h3>
+<p>An <tt class="docutils literal">IntegerArgumentType</tt> or <tt class="docutils literal">FloatArgumentType</tt> with a <tt class="docutils literal">baseType</tt>
+may give a <tt class="docutils literal">ValidRangeSet</tt> where its base type has one too. The Green
+Book says two things of it, in one paragraph:</p>
+<ul class="simple">
+<li>Its ranges replace the base type's: argument types inherit as
+parameter types do, and Table 4-2 has a parameter type's
+<tt class="docutils literal">ValidRange</tt> override its base type's, unless it is empty.</li>
+<li>Its ranges come before the base type's: the same paragraph names the
+<tt class="docutils literal">ValidRangeSet</tt> as a difference, &quot;Child items are to be prefixed to
+any parent content&quot;.</li>
+</ul>
+<p>The two differ wherever both types have ranges: replaced, a value in the
+base type's ranges and not in the derived type's is invalid; prefixed,
+it is valid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">IntegerArgumentType</tt> (line 1974)
+and <tt class="docutils literal">FloatArgumentType</tt> (line 1958) have a <tt class="docutils literal">ValidRangeSet</tt>, and
+<tt class="docutils literal">ArgumentBaseDataType</tt>'s <tt class="docutils literal">baseType</tt> (line 3282) says only, of every
+type, that it &quot;will inherit all the attributes from the baseType any of
+which may be redefined in this type definition&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: not addressed; the same, <tt class="docutils literal">FloatArgumentType</tt> (line
+1894) and <tt class="docutils literal">IntegerArgumentType</tt> (line 1910), and <tt class="docutils literal">baseType</tt> (line
+1940).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed for a <tt class="docutils literal">baseType</tt>;
+<tt class="docutils literal">IntegerArgumentType</tt> (line 896) and <tt class="docutils literal">FloatArgumentType</tt> (line
+918) have a <tt class="docutils literal">ValidRangeSet</tt> whose annotation (lines 903 and 925)
+says it is &quot;Used to further bound argument values inside the
+ValidRange for the overall Data Type&quot;.</li>
+<li>660.1-G-2: replaced: 4.4.4.2, &quot;ArgumentType Inheritance&quot;, p. 4-161:
+&quot;ArgumentType inheritance behaves in a similar way to ParameterType
+inheritance (see 4.3.2.2.3)&quot;, whose Table 4-2, &quot;Specific ParameterType
+Inheritance Rules&quot;, p. 4-19, for <tt class="docutils literal">IntegerParameterType/ValidRange</tt>
+and <tt class="docutils literal">FloatParameterType/ValidRange</tt>: &quot;The child overrides the
+parent's if supplied; otherwise, ... An empty ValidRange cannot
+override one with content&quot;. Prefixed: the same 4.4.4.2, its second
+difference: &quot;FloatArgumentType and IntegerArgument have a ValidRangeSet
+element. Child items are to be prefixed to any parent content, or the
+child gets the parent's content if it is not specified.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-81">contradictory 81 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">

@@ -2667,7 +2667,10 @@ Parameter and argument types
    encoding where its base type has none is refused. A time type's
    ``Encoding`` is likewise its base type's. ``--resolve-open
    base-type:yamcs`` inherits as Yamcs does instead (see `Resolving open
-   issues: --resolve-open`_).
+   issues: --resolve-open`_). An integer or float argument type's
+   ``ValidRangeSet``, where its base type has one too, replaces it or
+   comes before it as ``--resolve-open valid-range-inheritance`` says
+   (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated", so two entries of one value, or whose
@@ -6940,6 +6943,29 @@ Types and encodings
     another member of the same aggregate, or of one around it, only with
     ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
 
+81. .. _reading-contradictory-81:
+
+    **How an argument type's** ``ValidRangeSet`` **inherits**
+    (`contradictory 81`_). Under ``--resolve-open
+    valid-range-inheritance:override``, tcs-xtce 0's reading, an integer
+    or float argument type's ``ValidRangeSet`` with ranges replaces its
+    base type's, as the Green Book's Table 4-2 (p. 4-19) has a parameter
+    type's ``ValidRange`` do, and as its 4.4.4.2 (p. 4-161) has argument
+    types inherit as parameter types do. Under
+    ``valid-range-inheritance:prepend`` its ranges come before its base
+    type's, and a value is valid in any of them, as the same 4.4.4.2 says
+    of the ``ValidRangeSet``: "Child items are to be prefixed to any
+    parent content". The schema says nothing of it. Either way a type
+    whose ``ValidRangeSet`` has no ranges has its base type's, and its
+    ``validRangeAppliesToCalibrated`` is its base type's.
+
+    By default tcs-xtce refuses as unsupported an argument type that has
+    a ``ValidRangeSet`` where its base type has one with ranges, the case
+    the readings differ on (``--resolve-open
+    valid-range-inheritance:reject``); the reading of tcs-xtce 0 is
+    ``valid-range-inheritance:override``, which
+    ``valid-range-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -7597,6 +7623,7 @@ Alarms, algorithms and names
 .. _contradictory 77: xtce-issues.html#contradictory-77
 .. _contradictory 79: xtce-issues.html#contradictory-79
 .. _contradictory 80: xtce-issues.html#contradictory-80
+.. _contradictory 81: xtce-issues.html#contradictory-81
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -9181,6 +9208,21 @@ The issues, each with its resolutions, the default first:
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
+   * - ``valid-range-inheritance``
+     - ``reject``
+     - An integer or float argument type with a ``ValidRangeSet``, whose
+       base type has one with ranges, is rejected, as its ranges replace
+       its base type's by one reading and come before them by another
+       (`contradictory 81`_).
+   * -
+     - ``override``
+     - Its ranges replace its base type's. Source: the Green Book, Table
+       4-2 (p. 4-19), through 4.4.4.2 (p. 4-161). It was the default
+       before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``prepend``
+     - Its ranges come before its base type's, and a value in any of them
+       is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution

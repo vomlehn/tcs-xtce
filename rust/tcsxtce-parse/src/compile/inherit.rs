@@ -793,3 +793,57 @@ fn green_book(
     }
     out
 }
+
+/// Puts an argument type's ValidRanges before its base type's, as the
+/// Green Book's 4.4.4.2 (p. 4-161) has an argument type inherit them
+/// (`--resolve-open valid-range-inheritance:prepend`), in place of the
+/// override that Table 4-2 (p. 4-19) gives (`override`).
+///
+/// # Arguments
+///
+/// * `t`    - The type, as written.
+/// * `base` - Its base type, with what it inherits filled in.
+/// * `out`  - The type inherited by the base-type reading, whose
+///            ValidRangeSet becomes the type's ranges, then the base's,
+///            where both have a ValidRangeSet.
+///
+/// # Returns
+///
+/// Whether that changed `out`'s ranges.
+pub fn prepend_valid_ranges(t: &XType, base: &XType, out: &mut XType) -> bool {
+    use x::ArgumentTypeSetChoice as A;
+    /// Sets `$o`'s ranges to `$t`'s, then `$b`'s, saying whether that
+    /// changed them.
+    macro_rules! prepend {
+        ($o:ident, $t:ident, $b:ident) => {{
+            let (Some(o), Some(t), Some(b)) = (
+                &mut $o.valid_range_set,
+                &$t.valid_range_set,
+                &$b.valid_range_set,
+            ) else {
+                return false;
+            };
+            let mut ranges = t.valid_range.clone();
+            ranges.extend(b.valid_range.iter().cloned());
+            let changed = o.valid_range != ranges;
+            o.valid_range = ranges;
+            changed
+        }};
+    }
+    let (XType::A(o), XType::A(t), XType::A(b)) = (out, t, base) else {
+        return false;
+    };
+    match (&mut **o, &**t, &**b) {
+        (
+            A::IntegerArgumentType(o),
+            A::IntegerArgumentType(t),
+            A::IntegerArgumentType(b),
+        ) => prepend!(o, t, b),
+        (
+            A::FloatArgumentType(o),
+            A::FloatArgumentType(t),
+            A::FloatArgumentType(b),
+        ) => prepend!(o, t, b),
+        _ => false,
+    }
+}

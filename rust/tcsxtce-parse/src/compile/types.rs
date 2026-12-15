@@ -1710,7 +1710,29 @@ impl Compiler<'_> {
                 );
             }
         }
-        let out = out?;
+        let mut out = out?;
+        // Contradictory 81: an argument type's ValidRanges override its
+        // base type's, or come before them.
+        let ranges = self.resolve.get("valid-range-inheritance");
+        if ranges != "override" {
+            let mut prepended = out.clone();
+            if super::inherit::prepend_valid_ranges(&t, &base, &mut prepended) {
+                if ranges == "reject" {
+                    return rejected(
+                        "valid-range-inheritance",
+                        &where_,
+                        &format!(
+                            "both it and its baseType {} have a \
+                             ValidRangeSet, whose ranges replace the base \
+                             type's by one reading and come before them by \
+                             another (contradictory 81)",
+                            qname(&bkey)
+                        ),
+                    );
+                }
+                out = prepended;
+            }
+        }
         for w in notes.warnings {
             self.warn(w);
         }
