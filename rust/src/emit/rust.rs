@@ -5944,9 +5944,27 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("r.be({}, {w})?;", f.bits), at.depth);
             return;
         }
+        // Each repeat's bits are the entry's, not unused bits; the gaps
+        // between them are.
         let cx = self.cx;
-        let n = cx.with_read(|r| cx.amount(&Amount::fixed(f), r, &w, false));
-        self.line(&format!("r.pad({n}, {w})?;"), at.depth);
+        let (n, g) = cx.with_read(|r| {
+            (
+                cx.amount(&Amount::count(&f.count), r, &w, false),
+                cx.amount(&Amount::count(&f.gap), r, &w, false),
+            )
+        });
+        let d = at.depth;
+        self.line("{", d);
+        self.line(&format!("let gap = {g};"), d + 1);
+        self.line(&format!("for i in 0..{n} {{"), d + 1);
+        self.line("if i != 0 {", d + 2);
+        self.line(&format!("r.pad(gap, {w})?;"), d + 3);
+        self.line("}", d + 2);
+        for (b, _) in f.parts() {
+            self.line(&format!("r.be({b}, {w})?;"), d + 2);
+        }
+        self.line("}", d + 1);
+        self.line("}", d);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {

@@ -4639,16 +4639,23 @@ impl Dec<'_, '_, '_> {
                     .r
                     .pad(p.bits as usize, F)
                     .map_err(at(self.plan, where_))?,
-                Item::Fixed(f) if f.varies() => {
+                // Each repeat's bits are the entry's, not unused bits; the
+                // gaps between them are.
+                Item::Fixed(f) => {
                     let (n, gap) = fixed_run(f, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
-                    let bits = n * f.bits as usize + (n - 1) * gap;
-                    self.r.pad(bits, F).map_err(at(self.plan, where_))?;
-                }
-                Item::Fixed(f) => {
-                    self.r
-                        .be(f.bits as u32, F)
-                        .map_err(at(self.plan, where_))?;
+                    for i in 0..n {
+                        if i != 0 {
+                            self.r
+                                .pad(gap, F)
+                                .map_err(at(self.plan, where_))?;
+                        }
+                        for (b, _) in f.parts() {
+                            self.r
+                                .be(b as u32, F)
+                                .map_err(at(self.plan, where_))?;
+                        }
+                    }
                 }
                 // Checked once the checks are.
                 Item::Require(q) if q.late => {}

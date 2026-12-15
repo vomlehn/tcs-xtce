@@ -749,6 +749,73 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
     }
 }
 
+/// A command C: an 8-bit argument N, then an 8-bit FixedValueEntry A5
+/// repeated N times, 4 bits apart.
+///
+/// # Returns
+///
+/// The document.
+fn repeated_fixed() -> String {
+    mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+            </ArgumentList><CommandContainer name="CC"><EntryList>
+            <ArgumentRefEntry argumentRef="N"/><FixedValueEntry
+            binaryValue="A5" sizeInBits="8"><RepeatEntry><Count><DynamicValue>
+            <ArgumentInstanceRef argumentRef="N"/></DynamicValue></Count>
+            <Offset><FixedValue>4</FixedValue></Offset></RepeatEntry>
+            </FixedValueEntry></EntryList></CommandContainer></MetaCommand>
+            </MetaCommandSet>"#,
+    )
+}
+
+/// Decodes a packet of command C with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// Nothing.
+///
+/// # Errors
+///
+/// What decoding says, as text.
+fn unpacked_c(m: &dynxtce::Mission, data: &[u8]) -> Result<(), String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(c, data, &mut scratch)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn unused_bits_leaves_a_repeated_fixed_value_alone() {
+    // Twice A5, 4 zero bits apart: the A5s are the entry's bits, which
+    // unused-bits:check doesn't check, while the gap's are checked.
+    let doc = repeated_fixed();
+    let script = r#"print(sat.C.decode(bytes.fromhex("02a50a50")).n)
+print(attempt(lambda: sat.C.decode(bytes.fromhex("02a51a50")).n))
+"#;
+    if let Some(got) = in_python(&doc, "unused-bits:check", script) {
+        assert_eq!(got, ["2", "error Unused"]);
+    }
+    let m = runtime(&doc, "unused-bits:check");
+    unpacked_c(&m, &[0x02, 0xa5, 0x0a, 0x50]).unwrap();
+    let e = unpacked_c(&m, &[0x02, 0xa5, 0x1a, 0x50]).unwrap_err();
+    assert!(e.contains("aren't zero"), "{e}");
+    let m = generated(&doc, "unused-bits:check");
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+}
+
 #[test]
 fn unused_bits_at_the_end() {
     let doc = container(

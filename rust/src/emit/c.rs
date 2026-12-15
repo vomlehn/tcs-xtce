@@ -8853,36 +8853,59 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = cs(at.where_);
-        let bits = f.bits;
-        if f.varies() {
-            let d = at.depth;
-            self.line("{", d);
-            let cx = self.cx;
-            let n = cx.with_read(|r| {
-                self.amount(
-                    &Amount::fixed(f),
-                    "r->err",
-                    &w,
-                    r,
-                    d + 1,
-                    false,
-                    &mut 0,
-                )
-            });
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {n}, {w}));"),
-                d + 1,
-            );
-            self.line("}", d);
+        let be = |b: i64| {
+            format!("XTCE_PK_TRY(xtce_pk_read_be(r, {b}, {w}, &pad));")
+        };
+        if !f.varies() {
+            self.line("{", at.depth);
+            self.line("uint64_t pad;", at.depth + 1);
+            self.line(&be(f.bits), at.depth + 1);
+            self.line("}", at.depth);
             return;
         }
-        self.line("{", at.depth);
-        self.line("uint64_t pad;", at.depth + 1);
+        // Each repeat's bits are the entry's, not unused bits; the gaps
+        // between them are.
+        let d = at.depth;
+        self.line("{", d);
+        self.line("uint64_t pad;", d + 1);
+        let mut k = 0;
+        let cx = self.cx;
+        let (n, g) = cx.with_read(|r| {
+            let n = self.amount(
+                &Amount::count(&f.count),
+                "r->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            let g = self.amount(
+                &Amount::count(&f.gap),
+                "r->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            (n, g)
+        });
         self.line(
-            &format!("XTCE_PK_TRY(xtce_pk_read_be(r, {bits}, {w}, &pad));"),
-            at.depth + 1,
+            &format!("for (size_t fixed_i = 0; fixed_i < {n}; fixed_i++) {{"),
+            d + 1,
         );
-        self.line("}", at.depth);
+        self.line(
+            &format!(
+                "if (fixed_i) XTCE_PK_TRY(xtce_pk_read_pad(r, {g}, {w}));"
+            ),
+            d + 2,
+        );
+        for (b, _) in f.parts() {
+            self.line(&be(b), d + 2);
+        }
+        self.line("}", d + 1);
+        self.line("}", d);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {

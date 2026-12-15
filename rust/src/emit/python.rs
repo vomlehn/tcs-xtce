@@ -4298,9 +4298,23 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
             self.line(&format!("r.be({}, {w})", f.bits), at.depth);
             return;
         }
+        // Each repeat's bits are the entry's, not unused bits; the gaps
+        // between them are.
         let cx = self.cx;
-        let n = cx.with_read(|r| cx.amount(&Amount::fixed(f), r, &w, false));
-        self.line(&format!("r.pad({n}, {w})"), at.depth);
+        let (n, g) = cx.with_read(|r| {
+            (
+                cx.amount(&Amount::count(&f.count), r, &w, false),
+                cx.amount(&Amount::count(&f.gap), r, &w, false),
+            )
+        });
+        let d = at.depth;
+        self.line(&format!("fixed_gap = {g}"), d);
+        self.line(&format!("for fixed_i in range({n}):"), d);
+        self.line("if fixed_i:", d + 1);
+        self.line(&format!("r.pad(fixed_gap, {w})"), d + 2);
+        for (b, _) in f.parts() {
+            self.line(&format!("r.be({b}, {w})"), d + 1);
+        }
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
