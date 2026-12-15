@@ -5235,7 +5235,11 @@ fn trial(
 ///
 /// # Returns
 ///
-/// The error, or that it doesn't match.
+/// That it doesn't match.
+///
+/// # Errors
+///
+/// The error itself, where it fails the packet.
 fn untried(e: CodecError) -> CodecResult<bool> {
     match TRIAL_ERROR {
         TrialError::FailsPacket => Err(e),
