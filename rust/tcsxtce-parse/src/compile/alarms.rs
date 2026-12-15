@@ -763,6 +763,7 @@ impl Compiler<'_> {
                      spanOfInterestInSeconds"
                 ));
             }
+            let absolute = change_sign(cr, &self.resolve, where_)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second: cr
@@ -774,6 +775,7 @@ impl Compiler<'_> {
                     .span_of_interest_in_samples
                     .filter(|n| *n != 0)
                     .unwrap_or(1),
+                absolute,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -815,6 +817,7 @@ impl Compiler<'_> {
                 per_second: true,
                 percent: false,
                 samples: 1,
+                absolute: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -931,7 +934,198 @@ impl Compiler<'_> {
         if vt.kind == "int" {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();
         }
+        if self.resolve.is("alarm-kinds", "reject") {
+            reject_alarm_kinds(&d, where_)?;
+        }
+        if self.resolve.is("alarm-level-change", "reject") {
+            reject_level_change(&d, where_)?;
+        }
         Ok(d)
+    }
+}
+
+/// Rejects, as `alarm-kinds:reject` asks, an alarm whose kinds the
+/// readings of undefined 41 combine differently: one with ranges --
+/// static, change or multi-ranges, an enumeration's labels or default
+/// level, a string's patterns -- and also AlarmConditions or a
+/// CustomAlarm, which may give the most severe level of either or replace
+/// the ranges.
+///
+/// # Arguments
+///
+/// * `d`      - The compiled alarm.
+/// * `where_` - What it is of, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
+    let ranges = !d.bands.is_empty()
+        || d.change.is_some()
+        || !d.labels.is_empty()
+        || d.default != 0
+        || !d.patterns.is_empty();
+    let custom = d.custom.is_some();
+    if !ranges || (d.conditions.is_empty() && !custom) {
+        return Ok(());
+    }
+    let other = if custom {
+        "a CustomAlarm"
+    } else {
+        "AlarmConditions"
+    };
+    rejected(
+        "alarm-kinds",
+        where_,
+        &format!(
+            "an alarm has ranges, labels or patterns and also {other}, and \
+             XTCE doesn't say how kinds of alarm combine: the most severe \
+             level of either, or {other} alone (undefined 41)"
+        ),
+    )
+}
+
+/// Rejects, as `alarm-level-change:reject` asks, an alarm whose level
+/// the readings of undefined 44 change differently: one with
+/// minViolations above 1 that can raise more than one level, as the
+/// count may apply again at each change of level, or not.
+///
+/// # Arguments
+///
+/// * `d`      - The compiled alarm.
+/// * `where_` - What it is of, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
+    if d.min_violations <= 1 {
+        return Ok(());
+    }
+    let mut levels: Vec<i64> = d
+        .bands
+        .iter()
+        .chain(d.change.iter().flat_map(|c| c.bands.iter()))
+        .map(|b| b.level)
+        .chain(d.labels.iter().map(|l| l.2))
+        .chain(d.patterns.iter().map(|p| p.1))
+        .chain(d.conditions.iter().map(|c| c.0))
+        .chain([d.default])
+        .filter(|l| *l != 0)
+        .collect();
+    levels.sort_unstable();
+    levels.dedup();
+    // A CustomAlarm's hook may give any level.
+    if levels.len() < 2 && d.custom.is_none() {
+        return Ok(());
+    }
+    rejected(
+        "alarm-level-change",
+        where_,
+        &format!(
+            "an alarm with minViolations {} can raise more than one level, \
+             and XTCE doesn't say whether that many samples in a row are \
+             needed again to change from one level to another (undefined \
+             44)",
+            d.min_violations
+        ),
+    )
+}
+
+/// Says whether a range is symmetric about zero: its minimum the negative
+/// of its maximum, both inclusive or both exclusive, or no bound at all.
+/// Such a range holds a change exactly when it holds the change's absolute
+/// value.
+///
+/// # Arguments
+///
+/// * `r` - The range.
+///
+/// # Returns
+///
+/// Whether it is.
+fn symmetric(r: &x::FloatRangeType) -> bool {
+    let neg = |v: Option<f64>| v.map(|v| -v);
+    let none = r.min_inclusive.is_none()
+        && r.min_exclusive.is_none()
+        && r.max_inclusive.is_none()
+        && r.max_exclusive.is_none();
+    let inclusive = r.min_inclusive.is_some()
+        && r.min_inclusive == neg(r.max_inclusive)
+        && r.min_exclusive.is_none()
+        && r.max_exclusive.is_none();
+    let exclusive = r.min_exclusive.is_some()
+        && r.min_exclusive == neg(r.max_exclusive)
+        && r.min_inclusive.is_none()
+        && r.max_inclusive.is_none();
+    none || inclusive || exclusive
+}
+
+/// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
+/// change-sign` says (contradictory 27): the schema takes "the absolute
+/// value of each range and sampled value", the Element Description's
+/// examples compare the signed change.
+///
+/// # Arguments
+///
+/// * `cr`     - The ranges.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has them, for the message.
+///
+/// # Returns
+///
+/// Whether the change's absolute value is compared with the ranges.
+///
+/// # Errors
+///
+/// Unsupported, under `change-sign:reject`, for a range that isn't
+/// symmetric about zero, which the readings judge differently; and under
+/// `change-sign:absolute`, for one with a negative bound that isn't, whose
+/// absolute value can be read several ways.
+fn change_sign(
+    cr: &x::ChangeAlarmRangesType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<bool> {
+    let ranges = RangesRef::Change(cr).levels();
+    let odd = ranges.iter().flatten().find(|r| !symmetric(r));
+    match res.get("change-sign") {
+        "reject" => match odd {
+            Some(_) => rejected(
+                "change-sign",
+                where_,
+                "a ChangeAlarmRanges range isn't symmetric about zero, \
+                 and the schema compares the change's absolute value with \
+                 it, the Element Description's examples the signed change \
+                 (contradictory 27)",
+            ),
+            None => Ok(false),
+        },
+        "absolute" => {
+            let negative = |r: &x::FloatRangeType| {
+                [
+                    r.min_inclusive,
+                    r.min_exclusive,
+                    r.max_inclusive,
+                    r.max_exclusive,
+                ]
+                .iter()
+                .flatten()
+                .any(|v| *v < 0.0)
+            };
+            if odd.is_some_and(|r| negative(r)) {
+                return unsupported(format!(
+                    "{where_}: a ChangeAlarmRanges range has a negative bound \
+                     and isn't symmetric about zero, and under \
+                     --resolve-open change-sign:absolute nothing says what \
+                     the absolute value of such a range is (contradictory \
+                     27): give the range bounds of 0 or more, or make it \
+                     symmetric about zero, or give change-sign:signed"
+                ));
+            }
+            Ok(true)
+        }
+        _ => Ok(false),
     }
 }
 

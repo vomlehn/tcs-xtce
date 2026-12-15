@@ -3275,7 +3275,19 @@ non-zero slope, and for linear splines whose calibrated values strictly
 increase or decrease. Other calibrators are decode-only: encoding them
 fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
 integer as &quot;Rounding to an integer&quot; below says.</p>
-<p>A spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
+<p>An argument type's calibrator is refused by default, as XTCE's
+documents disagree on which way it runs (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless
+it is its own inverse. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-calibrator:invert</span></tt> it runs from the raw value to the
+engineering value, as above; under <tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> it
+runs from the engineering value to the raw value, so encoding
+evaluates it, whatever its kind, and decoding inverts it, which works
+for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
+The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
+<p>A spline of order above 1, or whose points' orders differ, is refused
+by default, as XTCE doesn't say how such a curve is drawn
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:local</span></tt>, a
+spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
 own <tt class="docutils literal">order</tt> to the segment that starts at it. A segment of order 0 is
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
 interpolates with the polynomial through <em>k</em> + 1 points, the segment's
@@ -4131,7 +4143,10 @@ after it (<tt class="docutils literal">dwell_end2</tt>). Only one of the choices
 <dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The first
 <tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds picks its definition,
 else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level is the most severe of
-what the definition says:</p>
+what the definition says (a definition with ranges, labels or
+patterns and also <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how
+kinds of alarm combine; see <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>):</p>
 <ul class="simple">
 <li><tt class="docutils literal">StaticAlarmRanges</tt> of integers, floats and relative times (with
 <tt class="docutils literal">timeUnits</tt>): with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> (the default) a value
@@ -4248,14 +4263,23 @@ it was.</p>
 <ul class="simple">
 <li><tt class="docutils literal">minViolations</tt>: an alarm is raised only once that many samples in
 a row are in alarm; <tt class="docutils literal">minConformance</tt>: it is cleared only once that
-many in a row are not. In between, the last level raised stands.</li>
+many in a row are not. In between, the last level raised stands.
+Once raised, each sample in alarm sets its level at once, higher or
+lower; an alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more
+than one level is refused by default, as XTCE doesn't say whether
+the count applies again at each change of level (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>),
+and read so under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt>: the ranges apply to how much the value
 changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it,
 per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) per second between
 the two samples' times, and with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>
 as a percentage of the earlier value. Until there is such a sample,
 or when the times are equal or the earlier value is 0, the change
-raises nothing.</li>
+raises nothing. A range that isn't symmetric about zero is refused
+by default, as the schema compares the change's absolute value with
+it and the Element Description's examples the signed change
+(<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>): <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:signed</span></tt> compares
+the signed change, <tt class="docutils literal"><span class="pre">change-sign:absolute</span></tt> its absolute value.</li>
 <li><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> of relative times: the same, per
 second, in <tt class="docutils literal">timeUnits</tt>.</li>
 </ul>
@@ -5125,6 +5149,11 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a time argument
+type with a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
+and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
+them with a calibrator read from the engineering value to the raw
+value. A calibrator that is its own inverse is read either way.</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
@@ -6075,7 +6104,17 @@ than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the star
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
 </li>
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
-most severe level any of them gives.</p>
+most severe level any of them gives, a reading of tcs-xtce's own,
+extending the rule XTCE gives within <tt class="docutils literal">AlarmConditions</tt> and within
+<tt class="docutils literal">AlarmMultiRanges</tt>. The readings differ on an alarm with ranges --
+static, change or multi-ranges, an enumeration's labels or
+<tt class="docutils literal">defaultAlarmLevel</tt>, a string's patterns -- and also
+<tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt>, which may instead replace
+the ranges.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:reject</span></tt>); the reading above
+is <tt class="docutils literal"><span class="pre">alarm-kinds:most-severe</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-kinds:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).
 tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
@@ -6092,8 +6131,16 @@ above is <tt class="docutils literal"><span class="pre">multi-range-outside:watc
 </li>
 <li><p id="reading-undefined-44"><tt class="docutils literal">minViolations</tt> <strong>and</strong> <tt class="docutils literal">minConformance</tt> <strong>with several levels</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>). tcs-xtce: once an alarm is raised, every sample in
-alarm sets its level at once, higher or lower; each parameter has one
-state, which all its contexts share, each with its own counts.</p>
+alarm sets its level at once, higher or lower, a reading of
+tcs-xtce's own; each parameter has one state, which all its contexts
+share, each with its own counts. The readings differ on an alarm with
+<tt class="docutils literal">minViolations</tt> above 1 that can raise more than one level, where
+the count may apply again at each change of level; a <tt class="docutils literal">CustomAlarm</tt>
+may give any level.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:reject</span></tt>); the
+reading above is <tt class="docutils literal"><span class="pre">alarm-level-change:immediate</span></tt>, which
+<tt class="docutils literal"><span class="pre">alarm-level-change:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-45"><strong>Static alarm ranges that don't nest</strong> (<a class="reference external" href="xtce-issues.html#undefined-45">undefined 45</a>). tcs-xtce
 doesn't check, and takes the most severe range the value violates;
@@ -6345,14 +6392,36 @@ implementation does.</p>
 </div>
 <div class="section" id="types-and-encodings-2">
 <h3>Types and encodings</h3>
-<ol class="arabic simple" start="5">
+<ol class="arabic" start="5">
 <li><p id="reading-ambiguous-5"><tt class="docutils literal">ThisParameterOperand</tt> <strong>in a calibrator</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>). tcs-xtce:
-the raw value, the calibrator's input.</p>
+the raw value, the calibrator's input, a reading of tcs-xtce's own. It
+is the only reasonable one: the calibrated value would be circular, as
+the calibrator computes it, though the schema calls the operand &quot;the
+calibrator's value only&quot; and says the raw value needs a
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> (XTCE 1.3 schema,
+<tt class="docutils literal">MathOperationCalibratorType</tt>, line 2866).</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-this:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>, which <tt class="docutils literal"><span class="pre">calibrator-this:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-6"><strong>Spline orders above 1</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>). tcs-xtce interpolates each
 segment with the polynomial through its first point and those after it,
 and a point's <tt class="docutils literal">order</tt> applies to the segment that starts at it (see
-Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own. The
+readings differ on a spline with a segment of order above 1, which may
+also be drawn as one spline with continuity, or by least squares, as
+the schema's &quot;quadratic fit&quot; (XTCE 1.3 schema, <tt class="docutils literal">SplinePointType</tt>,
+line 5597) and the Element Description's &quot;a quadratic spline&quot;
+(4.3.2.2.6.2.4, p. 4-41) suggest; and on one whose points' orders
+differ, where a point's own order may cover the segment after it or
+the one before. Splines of order 0 or 1 throughout are drawn alike by
+every reading. Other readings, such as a spline with continuity or a
+least-squares fit, can be added when a document needs one.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">spline-order:local</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). tcs-xtce takes a
 dimension to be <tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1 long, indexed
@@ -6675,7 +6744,7 @@ manual).</p>
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="51">
+<ol class="arabic" start="51">
 <li><p id="reading-contradictory-51"><strong>Which types may have a</strong> <tt class="docutils literal">baseType</tt> (<a class="reference external" href="xtce-issues.html#contradictory-51">contradictory 51</a>). tcs-xtce
 follows the schema: a time type may have a <tt class="docutils literal">baseType</tt> of its own kind.</p>
 </li>
@@ -6702,10 +6771,31 @@ needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a cl
 parameter in a packet must have an encoding, whatever its data source
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
 </li>
-<li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>). tcs-xtce
-follows the schema: a calibrator maps the raw value to the engineering
-value, for arguments too, and encoding inverts it (see Calibrators under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>).
+tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
+engineering value, for arguments too, and encoding inverts it (see
+Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); its <tt class="docutils literal">CalibratorType</tt> converts
+&quot;a source data type raw/uncalibrated value ... to an engineering
+unit/calibrated value&quot; (XTCE 1.3 schema, line 2815). This is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:invert</span></tt>.
+<tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> follows the Element Description, whose
+command calibrators &quot;take values that are already in their proper
+units and convert them to an encoding for uplink&quot; (660.1-G-2,
+4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
+value to give the raw value, and decoding inverts it.</p>
+<p>The two give the same bits only for a calibrator that is its own
+inverse, on an argument held as an integer: a polynomial <tt class="docutils literal">x</tt>, or,
+on an integer argument, <tt class="docutils literal">a - x</tt>, each exponent's term given at most
+once; and a context calibrator whose every calibrator is one. Any
+other calibrator, a linear one included, gives other bits: under
+<tt class="docutils literal">invert</tt>, <tt class="docutils literal">y = 1 + 2x</tt> sends 3 for 7, and under <tt class="docutils literal">direct</tt>, 15. On
+a float argument, <tt class="docutils literal">a - x</tt> gives a zero of either sign, and on an
+argument held as a float, <tt class="docutils literal">x</tt> may too. A time argument's calibrator
+is refused under <tt class="docutils literal">direct</tt> (see <a class="reference internal" href="#known-limitations">Known limitations</a>).</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:reject</span></tt>); the
+reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">command-calibrator:invert</span></tt>, which
+<tt class="docutils literal"><span class="pre">command-calibrator:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="77">
@@ -6978,7 +7068,26 @@ is <tt class="docutils literal"><span class="pre">min-conformance:one</span></tt
 </li>
 <li><p id="reading-contradictory-27"><strong>Change alarms: absolute or signed</strong> (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>). tcs-xtce
 compares the signed change with the ranges as given, as the Element
-Description's examples do.</p>
+Description's examples do: &quot;severe range: x &lt;= -10 and x &gt;= 10&quot;
+(660.1-G-2, 4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5, p. 4-62).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:absolute</span></tt> compares the change's absolute
+value with them, as the schema says: &quot;it is further assumed the
+absolute value of each range and sampled value it taken to evaluate
+the alarm&quot; (XTCE 1.3 schema, <tt class="docutils literal">ChangeAlarmRangesType</tt>, line 5920).
+The two agree on a range symmetric about zero, its minimum the
+negative of its maximum, both inclusive or both exclusive: such a
+range holds a change exactly when it holds the change's absolute
+value. On any other range they differ, for changes of one sign at
+least. Under <tt class="docutils literal">absolute</tt>, a range with a negative bound that isn't
+symmetric about zero is refused as unsupported, as nothing says what
+the absolute value of such a range is; ranges with bounds of 0 or
+more, as the schema's annotation sets them with <tt class="docutils literal">maxInclusive</tt>, are
+compared as given. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, whose type says
+nothing of absolute values, compares the signed change.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:reject</span></tt>); the reading above
+is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>, which <tt class="docutils literal"><span class="pre">change-sign:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-28"><strong>Instance 0</strong> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). tcs-xtce: the value decoded last
 before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first</span></tt> takes the
@@ -7231,6 +7340,31 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td>It disables it whenever no earlier context's match holds, whether
 or not its own does: no later context, nor the default, applies.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-kinds</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with ranges, labels or patterns and also
+<tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
+<td>The alarm's level is the most severe that any of its kinds gives.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+tcs-xtce's own, as XTCE gives that rule within
+<tt class="docutils literal">AlarmConditions</tt> and within <tt class="docutils literal">AlarmMultiRanges</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-level-change</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more than one
+level is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">immediate</tt></td>
+<td>Once the alarm is raised, each sample in alarm sets its level at
+once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say: with
@@ -7470,11 +7604,42 @@ with maturin's <tt class="docutils literal"><span class="pre">--features</span> 
 for the run-time codec. Code that needs it fails to build, link or
 import without it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">calibrator-this</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">MathOperationCalibrator</tt> that uses a <tt class="docutils literal">ThisParameterOperand</tt>
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>The operand is the raw value, the calibrator's input, the only
+reasonable reading: the calibrated value would be circular, as the
+calibrator computes it. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
+&quot;the calibrator's value only&quot; names neither value.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-rate-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). It is the only resolution, as a reading
 would cost too much (see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-sign</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> range that isn't symmetric about zero is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">signed</tt></td>
+<td>The signed change is compared with the ranges as given. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element
+Description's examples (4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5,
+p. 4-62).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absolute</tt></td>
+<td>The change's absolute value is compared with the ranges; a range
+with a negative bound that isn't symmetric about zero is refused
+as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7581,6 +7746,25 @@ whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is the
 <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>). Source: the schema's type of
 <tt class="docutils literal">BaseContainer</tt>, which takes any container, and tcs-xtce's own
 for what it includes.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-calibrator</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An argument type's calibrator is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless it is its own inverse on an argument
+held as an integer: a polynomial <tt class="docutils literal">x</tt>, or <tt class="docutils literal">a - x</tt> on an
+integer argument.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">invert</tt></td>
+<td>It maps the raw value to the engineering value, and encoding
+inverts it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">direct</tt></td>
+<td>It maps the engineering value to the raw value: encoding evaluates
+it, and decoding inverts it. A time argument's is refused as
+unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8430,6 +8614,19 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator with a segment of order above 1, or whose
+points' orders differ, is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">local</tt></td>
+<td>Each segment is the polynomial of its order through its first
+point and those after it (or as many before it as the end of the
+points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
+starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">stream-sources</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

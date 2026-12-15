@@ -2952,7 +2952,20 @@ Calibrators
    fails with ``NotInvertible``. Engineering values are rounded to a raw
    integer as "Rounding to an integer" below says.
 
-   A spline's ``order`` applies to every segment, and a ``SplinePoint``'s
+   An argument type's calibrator is refused by default, as XTCE's
+   documents disagree on which way it runs (`contradictory 57`_), unless
+   it is its own inverse. Under ``--resolve-open
+   command-calibrator:invert`` it runs from the raw value to the
+   engineering value, as above; under ``command-calibrator:direct`` it
+   runs from the engineering value to the raw value, so encoding
+   evaluates it, whatever its kind, and decoding inverts it, which works
+   for the calibrators above and fails with ``NotInvertible`` for others.
+   The assigned demo's ``SetScaled`` is read so.
+
+   A spline of order above 1, or whose points' orders differ, is refused
+   by default, as XTCE doesn't say how such a curve is drawn
+   (`ambiguous 6`_); under ``--resolve-open spline-order:local``, a
+   spline's ``order`` applies to every segment, and a ``SplinePoint``'s
    own ``order`` to the segment that starts at it. A segment of order 0 is
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
@@ -3850,7 +3863,10 @@ Alarms
    A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The first
    ``ContextAlarm`` whose ``ContextMatch`` holds picks its definition,
    else the ``DefaultAlarm`` applies; the level is the most severe of
-   what the definition says:
+   what the definition says (a definition with ranges, labels or
+   patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
+   ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
+   kinds of alarm combine; see `undefined 41`_):
 
    * ``StaticAlarmRanges`` of integers, floats and relative times (with
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
@@ -3958,13 +3974,22 @@ Alarms
    * ``minViolations``: an alarm is raised only once that many samples in
      a row are in alarm; ``minConformance``: it is cleared only once that
      many in a row are not. In between, the last level raised stands.
+     Once raised, each sample in alarm sets its level at once, higher or
+     lower; an alarm with ``minViolations`` above 1 that can raise more
+     than one level is refused by default, as XTCE doesn't say whether
+     the count applies again at each change of level (`undefined 44`_),
+     and read so under ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
      changed since the sample ``spanOfInterestInSamples`` before it,
      per sample or (``changePerSecond``, the default) per second between
      the two samples' times, and with ``changeBasis="percentageChange"``
      as a percentage of the earlier value. Until there is such a sample,
      or when the times are equal or the earlier value is 0, the change
-     raises nothing.
+     raises nothing. A range that isn't symmetric about zero is refused
+     by default, as the schema compares the change's absolute value with
+     it and the Element Description's examples the signed change
+     (`contradictory 27`_): ``--resolve-open change-sign:signed`` compares
+     the signed change, ``change-sign:absolute`` its absolute value.
    * ``ChangePerSecondAlarmRanges`` of relative times: the same, per
      second, in ``timeUnits``.
 
@@ -4850,6 +4875,11 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* Under ``--resolve-open command-calibrator:direct``, a time argument
+  type with a calibrator is refused as unsupported: its units, ``scale``
+  and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
+  them with a calibrator read from the engineering value to the raw
+  value. A calibrator that is its own inverse is read either way.
 
 
 XTCE extensions
@@ -5876,7 +5906,18 @@ Alarms, algorithms and names
 41. .. _reading-undefined-41:
 
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
-    most severe level any of them gives.
+    most severe level any of them gives, a reading of tcs-xtce's own,
+    extending the rule XTCE gives within ``AlarmConditions`` and within
+    ``AlarmMultiRanges``. The readings differ on an alarm with ranges --
+    static, change or multi-ranges, an enumeration's labels or
+    ``defaultAlarmLevel``, a string's patterns -- and also
+    ``AlarmConditions`` or a ``CustomAlarm``, which may instead replace
+    the ranges.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open alarm-kinds:reject``); the reading above
+    is ``alarm-kinds:most-severe``, which ``alarm-kinds:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 42. .. _reading-undefined-42:
 
     **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_).
@@ -5897,8 +5938,17 @@ Alarms, algorithms and names
 
     ``minViolations`` **and** ``minConformance`` **with several levels**
     (`undefined 44`_). tcs-xtce: once an alarm is raised, every sample in
-    alarm sets its level at once, higher or lower; each parameter has one
-    state, which all its contexts share, each with its own counts.
+    alarm sets its level at once, higher or lower, a reading of
+    tcs-xtce's own; each parameter has one state, which all its contexts
+    share, each with its own counts. The readings differ on an alarm with
+    ``minViolations`` above 1 that can raise more than one level, where
+    the count may apply again at each change of level; a ``CustomAlarm``
+    may give any level.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open alarm-level-change:reject``); the
+    reading above is ``alarm-level-change:immediate``, which
+    ``alarm-level-change:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 45. .. _reading-undefined-45:
 
     **Static alarm ranges that don't nest** (`undefined 45`_). tcs-xtce
@@ -6174,13 +6224,37 @@ Types and encodings
 5. .. _reading-ambiguous-5:
 
    ``ThisParameterOperand`` **in a calibrator** (`ambiguous 5`_). tcs-xtce:
-   the raw value, the calibrator's input.
+   the raw value, the calibrator's input, a reading of tcs-xtce's own. It
+   is the only reasonable one: the calibrated value would be circular, as
+   the calibrator computes it, though the schema calls the operand "the
+   calibrator's value only" and says the raw value needs a
+   ``ParameterInstanceRefOperand`` (XTCE 1.3 schema,
+   ``MathOperationCalibratorType``, line 2866).
+
+   By default tcs-xtce refuses a document that relies on this point as
+   unsupported (``--resolve-open calibrator-this:reject``); the reading
+   above is ``calibrator-this:raw``, which ``calibrator-this:tcsxtce-0``
+   and ``all:tcsxtce-0`` give too.
 6. .. _reading-ambiguous-6:
 
    **Spline orders above 1** (`ambiguous 6`_). tcs-xtce interpolates each
    segment with the polynomial through its first point and those after it,
    and a point's ``order`` applies to the segment that starts at it (see
-   Calibrators under `Supported XTCE`_).
+   Calibrators under `Supported XTCE`_), a reading of tcs-xtce's own. The
+   readings differ on a spline with a segment of order above 1, which may
+   also be drawn as one spline with continuity, or by least squares, as
+   the schema's "quadratic fit" (XTCE 1.3 schema, ``SplinePointType``,
+   line 5597) and the Element Description's "a quadratic spline"
+   (4.3.2.2.6.2.4, p. 4-41) suggest; and on one whose points' orders
+   differ, where a point's own order may cover the segment after it or
+   the one before. Splines of order 0 or 1 throughout are drawn alike by
+   every reading. Other readings, such as a spline with continuity or a
+   least-squares fit, can be added when a document needs one.
+
+   By default tcs-xtce refuses a document that relies on this point as
+   unsupported (``--resolve-open spline-order:reject``); the reading
+   above is ``spline-order:local``, which ``spline-order:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give too.
 7. .. _reading-ambiguous-7:
 
    **An array's** ``StartingIndex`` (`ambiguous 7`_). tcs-xtce takes a
@@ -6570,10 +6644,33 @@ Types and encodings
     (`incomplete 3`_).
 57. .. _reading-contradictory-57:
 
-    **Which way a command's calibrator runs** (`contradictory 57`_). tcs-xtce
-    follows the schema: a calibrator maps the raw value to the engineering
-    value, for arguments too, and encoding inverts it (see Calibrators under
-    `Supported XTCE`_).
+    **Which way a command's calibrator runs** (`contradictory 57`_).
+    tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
+    engineering value, for arguments too, and encoding inverts it (see
+    Calibrators under `Supported XTCE`_); its ``CalibratorType`` converts
+    "a source data type raw/uncalibrated value ... to an engineering
+    unit/calibrated value" (XTCE 1.3 schema, line 2815). This is
+    ``--resolve-open command-calibrator:invert``.
+    ``command-calibrator:direct`` follows the Element Description, whose
+    command calibrators "take values that are already in their proper
+    units and convert them to an encoding for uplink" (660.1-G-2,
+    4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
+    value to give the raw value, and decoding inverts it.
+
+    The two give the same bits only for a calibrator that is its own
+    inverse, on an argument held as an integer: a polynomial ``x``, or,
+    on an integer argument, ``a - x``, each exponent's term given at most
+    once; and a context calibrator whose every calibrator is one. Any
+    other calibrator, a linear one included, gives other bits: under
+    ``invert``, ``y = 1 + 2x`` sends 3 for 7, and under ``direct``, 15. On
+    a float argument, ``a - x`` gives a zero of either sign, and on an
+    argument held as a float, ``x`` may too. A time argument's calibrator
+    is refused under ``direct`` (see `Known limitations`_).
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open command-calibrator:reject``); the
+    reading of tcs-xtce 0 is ``command-calibrator:invert``, which
+    ``command-calibrator:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 77. .. _reading-contradictory-77:
 
@@ -6873,7 +6970,27 @@ Alarms, algorithms and names
 
     **Change alarms: absolute or signed** (`contradictory 27`_). tcs-xtce
     compares the signed change with the ranges as given, as the Element
-    Description's examples do.
+    Description's examples do: "severe range: x <= -10 and x >= 10"
+    (660.1-G-2, 4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5, p. 4-62).
+    ``--resolve-open change-sign:absolute`` compares the change's absolute
+    value with them, as the schema says: "it is further assumed the
+    absolute value of each range and sampled value it taken to evaluate
+    the alarm" (XTCE 1.3 schema, ``ChangeAlarmRangesType``, line 5920).
+    The two agree on a range symmetric about zero, its minimum the
+    negative of its maximum, both inclusive or both exclusive: such a
+    range holds a change exactly when it holds the change's absolute
+    value. On any other range they differ, for changes of one sign at
+    least. Under ``absolute``, a range with a negative bound that isn't
+    symmetric about zero is refused as unsupported, as nothing says what
+    the absolute value of such a range is; ranges with bounds of 0 or
+    more, as the schema's annotation sets them with ``maxInclusive``, are
+    compared as given. ``ChangePerSecondAlarmRanges``, whose type says
+    nothing of absolute values, compares the signed change.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open change-sign:reject``); the reading above
+    is ``change-sign:signed``, which ``change-sign:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 28. .. _reading-contradictory-28:
 
     **Instance 0** (`contradictory 28`_). tcs-xtce: the value decoded last
@@ -7321,6 +7438,27 @@ The issues, each with its resolutions, the default first:
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
        or not its own does: no later context, nor the default, applies.
+   * - ``alarm-kinds``
+     - ``reject``
+     - An alarm with ranges, labels or patterns and also
+       ``AlarmConditions`` or a ``CustomAlarm`` is refused as unsupported
+       (`undefined 41`_).
+   * -
+     - ``most-severe``
+     - The alarm's level is the most severe that any of its kinds gives.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own, as XTCE gives that rule within
+       ``AlarmConditions`` and within ``AlarmMultiRanges``.
+   * - ``alarm-level-change``
+     - ``reject``
+     - An alarm with ``minViolations`` above 1 that can raise more than one
+       level is refused as unsupported (`undefined 44`_).
+   * -
+     - ``immediate``
+     - Once the alarm is raised, each sample in alarm sets its level at
+       once, higher or lower, without counting ``minViolations`` again. It
+       was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own.
    * - ``alarm-nesting``
      - ``reject``
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say: with
@@ -7524,11 +7662,37 @@ The issues, each with its resolutions, the default first:
        with maturin's ``--features coremath-c``), and ``tcsxtce-parse``
        for the run-time codec. Code that needs it fails to build, link or
        import without it.
+   * - ``calibrator-this``
+     - ``reject``
+     - A ``MathOperationCalibrator`` that uses a ``ThisParameterOperand``
+       is refused as unsupported (`ambiguous 5`_).
+   * -
+     - ``raw``
+     - The operand is the raw value, the calibrator's input, the only
+       reasonable reading: the calibrated value would be circular, as the
+       calibrator computes it. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
+       "the calibrator's value only" names neither value.
    * - ``change-rate-text``
      - ``reject``
      - ``ChangePerSecondAlarmRanges`` on a time held as text is refused as
        unsupported (`undefined 19`_). It is the only resolution, as a reading
        would cost too much (see `reading-undefined-19`_).
+   * - ``change-sign``
+     - ``reject``
+     - A ``ChangeAlarmRanges`` range that isn't symmetric about zero is
+       refused as unsupported (`contradictory 27`_).
+   * -
+     - ``signed``
+     - The signed change is compared with the ranges as given. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the Element
+       Description's examples (4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5,
+       p. 4-62).
+   * -
+     - ``absolute``
+     - The change's absolute value is compared with the ranges; a range
+       with a negative bound that isn't symmetric about zero is refused
+       as unsupported. Source: the schema's ``ChangeAlarmRangesType``.
    * - ``charset-byte-order``
      - ``reject``
      - A character set such as ``UTF-16LE`` whose byte order contradicts
@@ -7618,6 +7782,22 @@ The issues, each with its resolutions, the default first:
        `reading-contradictory-80`_). Source: the schema's type of
        ``BaseContainer``, which takes any container, and tcs-xtce's own
        for what it includes.
+   * - ``command-calibrator``
+     - ``reject``
+     - An argument type's calibrator is refused as unsupported
+       (`contradictory 57`_), unless it is its own inverse on an argument
+       held as an integer: a polynomial ``x``, or ``a - x`` on an
+       integer argument.
+   * -
+     - ``invert``
+     - It maps the raw value to the engineering value, and encoding
+       inverts it. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``CalibratorType``.
+   * -
+     - ``direct``
+     - It maps the engineering value to the raw value: encoding evaluates
+       it, and decoding inverts it. A time argument's is refused as
+       unsupported. Source: the Element Description (4.4.2.1, p. 4-160).
    * - ``command-next-container``
      - ``reject``
      - A ``NextContainer`` in a ``CommandContainer``'s ``RestrictionCriteria``
@@ -8325,6 +8505,17 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``spline-order``
+     - ``reject``
+     - A spline calibrator with a segment of order above 1, or whose
+       points' orders differ, is refused as unsupported (`ambiguous 6`_).
+   * -
+     - ``local``
+     - Each segment is the polynomial of its order through its first
+       point and those after it (or as many before it as the end of the
+       points needs), and a point's own ``order`` covers the segment that
+       starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
+       it. Source: tcs-xtce's own.
    * - ``stream-sources``
      - ``reject``
      - A stream fed from two places, through a ``StreamRef`` or a

@@ -5374,9 +5374,12 @@ impl<'m> RustEmitter<'m> {
         for r in raises(ad, &vt.kind, live) {
             match r {
                 Raise::Change(c) => {
+                    // change-sign:absolute compares the change's size.
+                    let abs = if c.absolute { ".map(f64::abs)" } else { "" };
                     self.line(
                         &format!(
-                            "if let Some(d) = s.change({}, t, {}, {}, {}) {{",
+                            "if let Some(d) = s.change({}, t, {}, {}, {}){abs} \
+                             {{",
                             math_value(vt, "x", Lang::Rust),
                             c.samples,
                             tf(c.per_second),

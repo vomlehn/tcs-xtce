@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 120] = [
+pub const ISSUES: [Issue; 126] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -118,6 +118,24 @@ pub const ISSUES: [Issue; 120] = [
         "alarm-disabled",
         &["reject", "chosen", "reached"],
         &["chosen"],
+        &[],
+    ),
+    // An alarm with ranges, labels or patterns and also AlarmConditions or
+    // a CustomAlarm (undefined 41): refused, or the most severe level any
+    // of them gives, as tcs-xtce 0 read it.
+    was(
+        "alarm-kinds",
+        &["reject", "most-severe"],
+        &["most-severe"],
+        &[],
+    ),
+    // An alarm with minViolations above 1 that can raise more than one
+    // level (undefined 44): refused, or each sample in alarm setting the
+    // level at once once it is raised, as tcs-xtce 0 read it.
+    was(
+        "alarm-level-change",
+        &["reject", "immediate"],
+        &["immediate"],
         &[],
     ),
     was(
@@ -197,9 +215,23 @@ pub const ISSUES: [Issue; 120] = [
         &["libm"],
         &[],
     ),
+    // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
+    // refused, or the raw value, the calibrator's input, as tcs-xtce 0
+    // read it; the calibrated value would be circular.
+    was("calibrator-this", &["reject", "raw"], &["raw"], &[]),
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"], &[]),
+    // Whether a ChangeAlarmRanges compares the signed change or its
+    // absolute value (contradictory 27): refused unless every range is
+    // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
+    // the absolute value.
+    was(
+        "change-sign",
+        &["reject", "signed", "absolute"],
+        &["signed"],
+        &[],
+    ),
     was(
         "charset-byte-order",
         &["reject", "charset", "byte-order"],
@@ -232,6 +264,16 @@ pub const ISSUES: [Issue; 120] = [
     // extends a container other than its BaseMetaCommand's (contradictory
     // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
+    // Which way an argument type's calibrator runs (contradictory 57):
+    // refused unless it is its own inverse, from the raw value to the
+    // engineering value, inverted to encode, as tcs-xtce 0 read it, or
+    // from the engineering value to the raw value.
+    was(
+        "command-calibrator",
+        &["reject", "invert", "direct"],
+        &["invert"],
+        &[],
+    ),
     // A NextContainer in a CommandContainer's RestrictionCriteria
     // (contradictory 18): refused, the only reading.
     issue("command-next-container", &["reject"], &[]),
@@ -497,6 +539,10 @@ pub const ISSUES: [Issue; 120] = [
         &["reject", "defining", "issuing"],
         &[],
     ),
+    // A spline calibrator's order above 1, or points' orders that differ
+    // (ambiguous 6): refused, or each segment drawn through the point it
+    // starts at and those after it, as tcs-xtce 0 read it.
+    was("spline-order", &["reject", "local"], &["local"], &[]),
     // A stream fed from two places (undefined 84): refused, the only
     // reading, as nothing says how their bytes would combine.
     issue("stream-sources", &["reject"], &[]),
@@ -1478,10 +1524,12 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 37] = [
+    const OLD_DEFAULTS: [(&str, &str); 43] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
+        ("alarm-kinds", "most-severe"),
+        ("alarm-level-change", "immediate"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
@@ -1491,9 +1539,12 @@ mod tests {
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
+        ("calibrator-this", "raw"),
+        ("change-sign", "signed"),
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("command-base", "xtce"),
+        ("command-calibrator", "invert"),
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
@@ -1510,6 +1561,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("spline-order", "local"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
         ("transform-check", "before"),

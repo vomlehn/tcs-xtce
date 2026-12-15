@@ -2337,7 +2337,15 @@ impl<'m> CEmitter<'m> {
         r: CRef<'_>,
     ) {
         self.line("double y;", depth);
-        self.invert_cal(vt.calibrator.as_ref(), y, "y", f, depth, r.place);
+        self.invert_cal(
+            vt.calibrator.as_ref(),
+            y,
+            "y",
+            f,
+            depth,
+            r.place,
+            "w->err",
+        );
     }
 
     /// Writes an if-else chain over a context calibrator's cases.
@@ -2465,6 +2473,11 @@ impl<'m> CEmitter<'m> {
                     s.apply_cal(c, v, dst, f, d, place, err)
                 })
             }
+            // Its curve gives the raw value, so the engineering value is
+            // the curve's inverse.
+            Some(Calibrator::Direct(d)) => {
+                self.invert_cal(Some(&d.curve), x, dst, f, depth, place, err)
+            }
         }
     }
 
@@ -2480,6 +2493,8 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     /// * `place` - Gives the Acc of a Local that the calibrator uses.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    #[allow(clippy::too_many_arguments)]
     fn invert_cal(
         &mut self,
         cal: Option<&Calibrator>,
@@ -2488,6 +2503,7 @@ impl<'m> CEmitter<'m> {
         f: &str,
         depth: usize,
         place: Place<'_>,
+        err: &str,
     ) {
         let Some(cal) = cal else {
             self.line(&format!("{dst} = {y};"), depth);
@@ -2496,7 +2512,7 @@ impl<'m> CEmitter<'m> {
         if !cal.invertible() {
             self.line(
                 &format!(
-                    "return xtce_pk_fail(w->err, XTCE_PK_NOT_INVERTIBLE, {f}, \
+                    "return xtce_pk_fail({err}, XTCE_PK_NOT_INVERTIBLE, {f}, \
                      NULL);"
                 ),
                 depth,
@@ -2517,20 +2533,21 @@ impl<'m> CEmitter<'m> {
                 self.line(
                     &format!(
                         "XTCE_PK_TRY(xtce_pk_spline_inverse({y}, {t}, {}, {f}, \
-                         w->err, &{dst}));",
+                         {err}, &{dst}));",
                         tf(s.extrapolate)
                     ),
                     depth,
                 );
             }
-            Calibrator::Context(c) => self.cases(
-                c,
-                y,
-                depth,
-                place,
-                "w->err",
-                &|s: &mut Self, c, v, d| s.invert_cal(c, v, dst, f, d, place),
-            ),
+            Calibrator::Context(c) => {
+                self.cases(c, y, depth, place, err, &|s: &mut Self, c, v, d| {
+                    s.invert_cal(c, v, dst, f, d, place, err)
+                })
+            }
+            // Its curve gives the raw value of the engineering value.
+            Calibrator::Direct(d) => {
+                self.apply_cal(Some(&d.curve), y, dst, f, depth, place, err)
+            }
             Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
         }
     }
@@ -7036,6 +7053,10 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth + 1,
                     );
+                    if c.absolute {
+                        // change-sign:absolute compares the change's size.
+                        self.line("if (d < 0) d = -d;", depth + 2);
+                    }
                     for b in &c.bands {
                         self.band(b, "d", vt, depth + 2, true);
                     }

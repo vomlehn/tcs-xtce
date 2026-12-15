@@ -583,6 +583,11 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 );
                 self.bind("x", x, &body)
             }
+            // Its curve gives the raw value, so the engineering value is
+            // the curve's inverse.
+            Some(Calibrator::Direct(d)) => {
+                self.invert_cal(Some(&d.curve), x, f, place)
+            }
         }
     }
 
@@ -633,6 +638,10 @@ pub trait ValueExprs: Exprs<Acc = String> {
                     place,
                 );
                 self.bind("y", y, &body)
+            }
+            // Its curve gives the raw value of the engineering value.
+            Calibrator::Direct(d) => {
+                self.apply_cal(Some(&d.curve), y, f, place)
             }
             Calibrator::Math(_) => unreachable!("a MathOp isn't invertible"),
         }

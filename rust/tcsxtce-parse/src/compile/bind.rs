@@ -22,9 +22,9 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    DynSize, Encoding, EndSeek, Expr, InputSetDef, InputSetElem, IntEnc, Item,
-    Key, Lit, Local, LookupList, MathOp, NextSeek, Order, Result, Seek, Span,
-    VType, ValueRef,
+    Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef, InputSetElem,
+    IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek, Order, Result,
+    Seek, Span, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -76,6 +76,7 @@ pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
             expr_refs(&m.expr, &mut refs);
             refs.iter().any(|r| r.get(recs).local.is_none())
         }
+        Some(Calibrator::Direct(d)) => needs_binding(Some(&d.curve), recs),
         _ => false,
     }
 }
@@ -1271,6 +1272,11 @@ impl Compiler<'_> {
             }
             Calibrator::Math(m) => Ok(Calibrator::Math(MathOp {
                 expr: self.bind_expr(&m.expr, scope, where_, arg_key)?,
+            })),
+            Calibrator::Direct(d) => Ok(Calibrator::Direct(Direct {
+                curve: Box::new(
+                    self.bind_cal(&d.curve, scope, where_, arg_key)?,
+                ),
             })),
             other => Ok(other.clone()),
         }

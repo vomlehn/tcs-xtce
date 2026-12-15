@@ -1544,6 +1544,18 @@ pub struct ContextCal {
 }
 value_record!(ContextCal, "ContextCal", [cases, default, bound]);
 
+/// A command calibrator read as the Element Description reads it
+/// (`--resolve-open command-calibrator:direct`): its curve gives the raw
+/// value from the engineering value, so decoding inverts the curve and
+/// encoding evaluates it.
+#[derive(Debug, Clone)]
+pub struct Direct {
+    /// The curve as the document writes it: a polynomial, a spline or a
+    /// math operation.
+    pub curve: Box<Calibrator>,
+}
+value_record!(Direct, "Direct", [curve]);
+
 /// A calibrator.
 #[derive(Debug, Clone)]
 pub enum Calibrator {
@@ -1555,12 +1567,17 @@ pub enum Calibrator {
     Math(MathOp),
     /// Context calibrators.
     Context(ContextCal),
+    /// A command's polynomial, spline or math operation that gives the raw
+    /// value from the engineering value.
+    Direct(Direct),
 }
 
 impl Calibrator {
     /// Says whether the calibrator can be inverted for encoding: a math
     /// operation can't, and a context calibrator says so of the
-    /// calibrator its criteria pick only when encoding.
+    /// calibrator its criteria pick only when encoding. A direct one is
+    /// evaluated to encode, so it always can; decoding then inverts its
+    /// curve, which fails as encoding does here.
     ///
     /// # Returns
     ///
@@ -1571,6 +1588,7 @@ impl Calibrator {
             Calibrator::Spline(s) => s.invertible(),
             Calibrator::Math(_) => false,
             Calibrator::Context(_) => true,
+            Calibrator::Direct(_) => true,
         }
     }
 }
@@ -1582,6 +1600,7 @@ impl ToTree for Calibrator {
             Calibrator::Spline(c) => c.tree(cx),
             Calibrator::Math(c) => c.tree(cx),
             Calibrator::Context(c) => c.tree(cx),
+            Calibrator::Direct(c) => c.tree(cx),
         }
     }
 }
@@ -1881,8 +1900,16 @@ pub struct Change {
     pub percent: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
+    /// Whether the bands are compared with the change's absolute value,
+    /// as `--resolve-open change-sign:absolute` reads ChangeAlarmRanges,
+    /// rather than with the signed change.
+    pub absolute: bool,
 }
-value_record!(Change, "Change", [bands, per_second, percent, samples]);
+value_record!(
+    Change,
+    "Change",
+    [bands, per_second, percent, samples, absolute]
+);
 
 /// The criteria of an AlarmConditions level.
 #[derive(Debug, Clone)]

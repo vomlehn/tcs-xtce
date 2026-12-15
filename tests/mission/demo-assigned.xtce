@@ -27,7 +27,11 @@
      BCD, which the resolution bcd-size:nibbles (also in the Makefile)
      reads as a 4-bit digit then a byte, and three 4-bit digits. SetScaled
      sends a 128-bit integer calibrated from 96 bits, which the resolution
-     wide-calibration:double (also in the Makefile) calibrates in doubles.
+     wide-calibration:double (also in the Makefile) calibrates in doubles;
+     its calibrator gives the raw value, 2^-40 times the value, from the
+     value, as the resolution command-calibrator:direct (also in the
+     Makefile) reads an argument's, so that the value is 2^40 times the
+     raw value.
      SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
      schema gives only other formats, which the resolution
      float-size:green-book (also in the Makefile) takes as the Green Book
@@ -931,7 +935,7 @@
         <IntegerDataEncoding sizeInBits="96">
           <DefaultCalibrator>
             <PolynomialCalibrator>
-              <Term coefficient="1099511627776" exponent="1"/>
+              <Term coefficient="9.094947017729282e-13" exponent="1"/>
             </PolynomialCalibrator>
           </DefaultCalibrator>
         </IntegerDataEncoding>

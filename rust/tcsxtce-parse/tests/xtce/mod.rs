@@ -931,6 +931,66 @@ pub fn typed(types: &str, ref_: &str) -> String {
     )
 }
 
+/// Decodes container P of a mission [`typed`] builds with the run-time
+/// codec and gives X's value.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// X's value as Debug text.
+///
+/// # Errors
+///
+/// The kind of error decoding gives.
+pub fn decoded(
+    m: &dynxtce::Mission,
+    data: &[u8],
+) -> Result<String, &'static str> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).map_err(|e| match e {
+        dynxtce::RunError::Packet(p) => p.error.kind(),
+        e => panic!("{e}"),
+    })?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    Ok(format!("{:?}", store.get(x).unwrap()))
+}
+
+/// Encodes container P of a mission [`typed`] builds with the run-time
+/// codec, X set to a value.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `v` - X's value.
+///
+/// # Returns
+///
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// Why X or the packet was refused, as text.
+pub fn encoded(
+    m: &dynxtce::Mission,
+    v: dynxtce::Datum<'_>,
+) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let mut store = m.store();
+    store.set(x, v).map_err(|e| format!("set: {e:?}"))?;
+    let mut out = Buffer::with_capacity(64);
+    m.pack(p, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| format!("pack: {e}"))
+}
+
 /// A mission's data types, the first of three documents, as Yamcs's PUS
 /// example is split: a parameter type and an argument type U8.
 ///

@@ -26,7 +26,7 @@ use super::{
 use crate::dump::{Elem, Shared};
 use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
-    Calibrator, ContextCal, Count, DynSize, Encoding, EnumLabel, Expr,
+    Calibrator, ContextCal, Count, Direct, DynSize, Encoding, EnumLabel, Expr,
     FloatEnc, InputSetDef, InputSetElem, IntEnc, Key, Lit, LookupList, MathOp,
     Member, MemberFill, Num, Order, Polynomial, Result, Spline, Step,
     StringEnc, VType, ValueRef, XformEnc,
@@ -541,6 +541,34 @@ fn poly_min(p: &Polynomial, a: f64, b: f64) -> Option<f64> {
     at.into_iter().map(|x| poly_at(&c, x)).reduce(f64::min)
 }
 
+/// Gives the polynomial of the raw value that a calibrator is: a
+/// polynomial itself, or a polynomial of degree 1 read from the engineering
+/// value to the raw value (`command-calibrator:direct`), whose inverse is
+/// one.
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator.
+///
+/// # Returns
+///
+/// The polynomial, or `None` if the calibrator isn't one.
+fn poly_of_raw(cal: &Calibrator) -> Option<Polynomial> {
+    match cal {
+        Calibrator::Poly(p) => Some(p.clone()),
+        Calibrator::Direct(d) => match &*d.curve {
+            Calibrator::Poly(p) if p.invertible() => Some(Polynomial {
+                terms: vec![
+                    (-p.intercept() / p.slope(), 0),
+                    (1.0 / p.slope(), 1),
+                ],
+            }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Rejects, as `rounding:reject` asks, a type whose values the readings
 /// of undefined 14 round differently: a float held as an integer without
 /// a calibrator, rounded towards zero by one and half away from zero by
@@ -565,9 +593,12 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
             "a float held as an integer is rounded towards zero by one \
              reading and half away from zero by another",
         ),
-        ("int", Some(Calibrator::Poly(p))) => {
+        ("int", Some(c @ (Calibrator::Poly(_) | Calibrator::Direct(_))))
+            if poly_of_raw(c).is_some() =>
+        {
             let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
-            match poly_min(p, f(&lo), f(&hi)) {
+            let p = poly_of_raw(c).expect("a polynomial");
+            match poly_min(&p, f(&lo), f(&hi)) {
                 Some(m) if m >= 0.0 => None,
                 _ => Some(
                     "its calibrated value can be negative, which one \
@@ -577,9 +608,9 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
             }
         }
         ("int", Some(_)) => Some(
-            "it is calibrated by other than a polynomial, so its value \
-             may be negative, which one reading rounds half up and \
-             another half away from zero",
+            "it is calibrated by other than a polynomial of its raw value, \
+             so its value may be negative, which one reading rounds half \
+             up and another half away from zero",
         ),
         _ => None,
     };
@@ -728,6 +759,21 @@ pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
         Calibrator::Spline(s) if !s.extrapolate && s.orders.is_empty() => {
             s.points.iter().map(|p| p.1).collect()
         }
+        // A curve read from the engineering value to the raw value: its
+        // inverse gives the engineering value.
+        Calibrator::Direct(d) => match &*d.curve {
+            Calibrator::Poly(p) if p.invertible() => [&lo, &hi]
+                .iter()
+                .map(|x| {
+                    let x = x.to_f64().unwrap_or(f64::INFINITY);
+                    (x - p.intercept()) / p.slope()
+                })
+                .collect(),
+            Calibrator::Spline(s) if !s.extrapolate && s.invertible() => {
+                s.points.iter().map(|p| p.0).collect()
+            }
+            _ => return (elo, top),
+        },
         _ => return (elo, top),
     };
     if !ends.iter().all(|x| x.is_finite()) {
@@ -873,6 +919,41 @@ pub fn bounded(
     VType { enc, ..vt.clone() }
 }
 
+/// Rejects, as `spline-order:reject` asks, a spline whose curve the
+/// readings of ambiguous 6 draw differently: one with a segment of order
+/// above 1, which may be interpolated through neighbouring points, a
+/// spline with continuity or a least-squares fit; and one whose points'
+/// orders differ, as nothing says which segments a point's own order
+/// covers.
+///
+/// # Arguments
+///
+/// * `orders` - Each point's order, its own or the spline's, by
+///              increasing raw value.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
+    let what = if let Some(o) = orders.iter().find(|o| **o > 1) {
+        format!(
+            "a spline calibrator of order {o}, which XTCE describes both as \
+             a fit and as a spline, and which may be drawn through \
+             neighbouring points, as one spline or by least squares, \
+             giving different values between the points (ambiguous 6)"
+        )
+    } else if orders.iter().any(|o| *o != orders[0]) {
+        "a spline calibrator whose points' orders differ, and XTCE doesn't \
+         say whether a point's order covers the segment after it or the \
+         one before (ambiguous 6)"
+            .to_string()
+    } else {
+        return Ok(());
+    };
+    rejected("spline-order", where_, &what)
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -930,7 +1011,90 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
             default: affine(c.default.map(|d| *d), a, b).map(Box::new),
             bound: c.bound,
         }),
+        Some(Calibrator::Direct(_)) => unreachable!(
+            "a time's direct calibrator, which command_calibrator refuses"
+        ),
     })
+}
+
+/// Says whether a calibrator is its own inverse, so that encoding gives
+/// the same raw value whether it inverts the calibrator or evaluates it,
+/// and decoding the same value: a polynomial `x`, or `a - x` when the
+/// engineering value is an integer too, so that a zero's sign is lost in
+/// rounding; a context calibrator whose every calibrator is. The raw value
+/// must be an integer, for the same reason.
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator.
+/// * `int` - Whether the engineering value is an integer.
+///
+/// # Returns
+///
+/// Whether it is.
+fn own_inverse(cal: &Calibrator, int: bool) -> bool {
+    match cal {
+        Calibrator::Poly(p) => {
+            // A term of each exponent at most once, so that both ways sum
+            // the same numbers.
+            let mut seen = [false; 2];
+            for (_, e) in &p.terms {
+                let Some(k) = usize::try_from(*e).ok().filter(|k| *k < 2)
+                else {
+                    return false;
+                };
+                if seen[k] {
+                    return false;
+                }
+                seen[k] = true;
+            }
+            let (a, b) = (p.intercept(), p.slope());
+            (b == 1.0 && a == 0.0) || (b == -1.0 && int)
+        }
+        Calibrator::Context(c) => {
+            c.cases.iter().all(|case| match case {
+                CalCase::Unbound(_, _, k) | CalCase::Bound(_, k) => {
+                    own_inverse(k, int)
+                }
+            }) && c.default.as_deref().is_none_or(|d| own_inverse(d, int))
+        }
+        _ => false,
+    }
+}
+
+/// Makes a command calibrator one that gives the raw value from the
+/// engineering value, as `--resolve-open command-calibrator:direct` reads
+/// it: each polynomial, spline or math operation, a context calibrator's
+/// each, becomes [`Calibrator::Direct`].
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator, as the document writes it.
+///
+/// # Returns
+///
+/// The calibrator read directly.
+fn direct_curve(cal: Calibrator) -> Calibrator {
+    match cal {
+        Calibrator::Context(c) => Calibrator::Context(ContextCal {
+            cases: c
+                .cases
+                .into_iter()
+                .map(|case| match case {
+                    CalCase::Unbound(p, m, k) => {
+                        CalCase::Unbound(p, m, direct_curve(k))
+                    }
+                    CalCase::Bound(t, k) => CalCase::Bound(t, direct_curve(k)),
+                })
+                .collect(),
+            default: c.default.map(|d| Box::new(direct_curve(*d))),
+            bound: c.bound,
+        }),
+        d @ Calibrator::Direct(_) => d,
+        curve => Calibrator::Direct(Direct {
+            curve: Box::new(curve),
+        }),
+    }
 }
 
 /// The bytes of an `xs:hexBinary` value; an odd number of digits is read
@@ -1141,7 +1305,8 @@ impl Compiler<'_> {
             .replace("ArgumentType", "");
         match base.as_str() {
             "AbsoluteTime" | "RelativeTime" => {
-                return self.time_type(key, &base, &t, &path, xdefs, &where_)
+                return self
+                    .time_type(key, table, &base, &t, &path, xdefs, &where_)
             }
             "Array" => return self.array_type(key, table, &path, &t, &where_),
             "Aggregate" => {
@@ -1172,6 +1337,12 @@ impl Compiler<'_> {
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
+        let cal = if table == TypeTable::Arg {
+            let int = base == "Integer";
+            self.command_calibrator(cal, &enc, int, false, &where_)?
+        } else {
+            cal
+        };
         let (xnames, xsets) = xdefs;
         name_transforms(&mut enc, xnames);
         if let Encoding::Binary(b) = &enc {
@@ -1554,6 +1725,8 @@ impl Compiler<'_> {
     /// # Arguments
     ///
     /// * `key`    - The type's key.
+    /// * `table`  - The table it is in: an argument type's calibrator is
+    ///              read as `--resolve-open command-calibrator` says.
     /// * `base`   - `AbsoluteTime` or `RelativeTime`.
     /// * `t`      - The XTCE type, with what it inherits.
     /// * `path`   - The key of the SpaceSystem it is defined in.
@@ -1569,11 +1742,14 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it has no encoding, its reference time is invalid,
-    /// or a string or binary time has units, scale or offset.
+    /// a string or binary time has units, scale or offset, or an argument
+    /// type's calibrator is refused as `command-calibrator` says.
     #[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
+    #[allow(clippy::too_many_arguments)]
     fn time_type(
         &mut self,
         key: &Key,
+        table: TypeTable,
         base: &str,
         t: &XType,
         path: &Key,
@@ -1614,6 +1790,11 @@ impl Compiler<'_> {
             x::EncodingChoice::StringDataEncoding(e) => EncRef::Str(e),
         };
         let (mut enc_v, cal) = self.encoding(e, path, where_)?;
+        let cal = if table == TypeTable::Arg {
+            self.command_calibrator(cal, &enc_v, false, true, where_)?
+        } else {
+            cal
+        };
         name_transforms(&mut enc_v, xnames);
         let name = t.name();
         match &enc_v {
@@ -3409,6 +3590,72 @@ impl Compiler<'_> {
         })))
     }
 
+    /// Reads an argument type's calibrator as `--resolve-open
+    /// command-calibrator` says (contradictory 57): the schema maps the
+    /// raw value to the engineering value, so that encoding inverts the
+    /// curve (`invert`); the Element Description maps the engineering
+    /// value to the raw value, so that encoding evaluates it (`direct`).
+    /// A calibrator that is its own inverse is kept as it is, as the two
+    /// give it the same values.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`    - The calibrator, if any, as the document writes it.
+    /// * `enc`    - The type's encoding.
+    /// * `int`    - Whether its engineering value is an integer.
+    /// * `time`   - Whether it is a time, whose units, scale and offset
+    ///              follow the calibrator.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Returns
+    ///
+    /// The calibrator as read.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, if the readings give it different
+    /// values, and under `direct`, for a time's, which tcs-xtce can't
+    /// combine with the time's scale and offset.
+    fn command_calibrator(
+        &self,
+        cal: Option<Calibrator>,
+        enc: &Encoding,
+        int: bool,
+        time: bool,
+        where_: &str,
+    ) -> Result<Option<Calibrator>> {
+        let Some(cal) = cal else {
+            return Ok(None);
+        };
+        let how = self.resolve.get("command-calibrator");
+        let same = matches!(enc, Encoding::Int(_)) && own_inverse(&cal, int);
+        if how == "invert" || same {
+            return Ok(Some(cal));
+        }
+        if how == "reject" {
+            return rejected(
+                "command-calibrator",
+                where_,
+                "an argument type has a calibrator, which the schema reads \
+                 from the raw value to the engineering value, so that \
+                 encoding inverts it, and the Element Description from the \
+                 engineering value to the raw value, so that encoding \
+                 evaluates it, which gives other bits unless it is its own \
+                 inverse (contradictory 57)",
+            );
+        }
+        if time {
+            return unsupported(format!(
+                "{where_}: a time argument type with a calibrator, under \
+                 --resolve-open command-calibrator:direct: tcs-xtce can't \
+                 yet apply a time's units, scale and offset to a calibrator \
+                 read from the engineering value to the raw value; give \
+                 command-calibrator:invert, or remove the calibrator"
+            ));
+        }
+        Ok(Some(direct_curve(cal)))
+    }
+
     /// Compiles one polynomial, spline or math operation calibrator.
     ///
     /// # Arguments
@@ -3423,8 +3670,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a spline has fewer than two points or two at the
-    /// same raw value, or a math operation is invalid.
+    /// Invalid, if a spline has fewer than two points or two at the same
+    /// raw value, or a math operation is invalid; unsupported, under
+    /// `calibrator-this:reject`, if a math operation uses a
+    /// ThisParameterOperand, and under `spline-order:reject`, if a
+    /// spline's order is above 1 or its points' orders differ.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -3477,6 +3727,9 @@ impl Compiler<'_> {
                     ));
                 }
                 let orders: Vec<i64> = pts.iter().map(|p| p.2).collect();
+                if self.resolve.is("spline-order", "reject") {
+                    reject_spline_orders(&orders, where_)?;
+                }
                 let head = &orders[..orders.len() - 1];
                 let uniform = head.iter().all(|o| *o == head[0])
                     && (orders[0] == 0 || orders[0] == 1);
@@ -3488,11 +3741,23 @@ impl Compiler<'_> {
                 }))
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
-                Ok(Calibrator::Math(self.math_operation(
-                    &calibrator_items(m),
-                    path,
-                    where_,
-                )?))
+                let items = calibrator_items(m);
+                if items.iter().any(|i| matches!(i, MItem::This))
+                    && self.resolve.is("calibrator-this", "reject")
+                {
+                    return rejected(
+                        "calibrator-this",
+                        where_,
+                        "a MathOperationCalibrator uses a \
+                         ThisParameterOperand, which the schema calls \
+                         \"the calibrator's value only\" while saying the \
+                         raw value needs a ParameterInstanceRefOperand; \
+                         the calibrated value can't be meant, as the \
+                         calibrator computes it, so the only reading is the \
+                         raw value (ambiguous 5)",
+                    );
+                }
+                Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
         }
     }

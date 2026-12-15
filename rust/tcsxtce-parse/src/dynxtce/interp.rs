@@ -1016,6 +1016,9 @@ fn apply(cal: Option<&Calibrator>, x: f64, vals: &dyn Look) -> pk::Result<f64> {
         }
         Some(Calibrator::Math(m)) => math(&m.expr, x, vals)?,
         Some(Calibrator::Context(c)) => apply(choose(c, vals)?, x, vals)?,
+        // Its curve gives the raw value, so the engineering value is the
+        // curve's inverse.
+        Some(Calibrator::Direct(d)) => invert(Some(&d.curve), x, vals)?,
     })
 }
 
@@ -1065,6 +1068,8 @@ fn invert(
             Err(PacketError::NotInvertible { field: F })
         }
         Some(Calibrator::Context(c)) => invert(choose(c, vals)?, y, vals),
+        // Its curve gives the raw value of the engineering value.
+        Some(Calibrator::Direct(d)) => apply(Some(&d.curve), y, vals),
     }
 }
 

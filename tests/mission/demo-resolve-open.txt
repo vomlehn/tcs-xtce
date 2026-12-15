@@ -11,7 +11,10 @@ argument-calibrated:schema
 binary-partial:right-aligned
 boolean-strings:schema
 calibration-precision:libm
+calibrator-this:raw
+change-sign:signed
 check-size:low-bits
+command-calibrator:invert
 fixed-string:field
 included-assignment:checked
 min-conformance:one
@@ -22,6 +25,7 @@ range-form:outside
 repeat-count:xtce
 rounding:yamcs
 segment-order:msb-first
+spline-order:local
 string-bit-order:per-byte
 string-sizes:schema
 transform-check:before

@@ -3949,6 +3949,10 @@ impl<'m> PythonEmitter<'m> {
                         depth,
                     );
                     self.line("if d is not None:", depth);
+                    if c.absolute {
+                        // change-sign:absolute compares the change's size.
+                        self.line("d = abs(d)", depth + 1);
+                    }
                     for b in &c.bands {
                         self.band(b, "d", depth + 1);
                     }
