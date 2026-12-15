@@ -799,6 +799,11 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        if self.resolve.is("included-assignment", "reject") {
+            for n in self.order.clone() {
+                self.reject_included_assignment(&n);
+            }
+        }
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;
         }
@@ -1177,8 +1182,62 @@ impl<'a> Compiler<'a> {
         ) else {
             return;
         };
+        self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Refuses a packet whose value an argument assignment fixes in a
+    /// conditional or repeated copy of an included container, as
+    /// `--resolve-open included-assignment:reject` does (undefined 39):
+    /// the readings differ there.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet; one already refused, or abstract, is left.
+    fn reject_included_assignment(&mut self, n: &Shared<Node>) {
+        let nb = n.get(&self.recs);
+        if nb.error.is_some() || nb.abstract_ {
+            return;
+        }
+        let all = walk(&n.all_items(&self.recs), false, &self.recs);
+        let optional = all.iter().any(|it| match it {
+            Item::Require(r) if r.fixes => r.criteria.iter().any(|c| {
+                matches!(c, Term::Criterion(c)
+                    if c.get(&self.recs).local.get(&self.recs).optional)
+            }),
+            _ => false,
+        });
+        if !optional {
+            return;
+        }
+        let key = n.get(&self.recs).key.clone();
+        let what = if n.get(&self.recs).kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        let Err(e) = crate::resolve::rejected::<()>(
+            "included-assignment",
+            &format!("{what} {key}"),
+            INCLUDED_ASSIGNMENT,
+        ) else {
+            return;
+        };
+        self.refuse_node(n, &e, &format!("base {what} {key}"));
+    }
+
+    /// Marks a packet refused as unsupported, and every packet derived
+    /// from it, so that it is listed with what isn't supported, or left
+    /// out under `skip_unsupported`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`    - The packet.
+    /// * `e`    - Why it is refused.
+    /// * `base` - The packet as its derived packets' message names it,
+    ///            such as `base meta-command /Sat/Cmd`.
+    fn refuse_node(&mut self, n: &Shared<Node>, e: &Error, base: &str) {
         n.get_mut(&mut self.recs).error = Some(e.message().to_string());
-        let why = format!("base meta-command {key} is not supported");
+        let why = format!("{base} is not supported");
         for d in n.descendants(&self.recs) {
             let db = d.get_mut(&mut self.recs);
             if db.error.is_none() {
@@ -1261,27 +1320,6 @@ impl<'a> Compiler<'a> {
     ///
     /// * `n` - The packet.
     fn finish(&mut self, n: &Shared<Node>) {
-        if self.resolve.is("included-assignment", "reject") {
-            // The readings differ for a value fixed in a conditional copy.
-            let all = walk(&n.all_items(&self.recs), false, &self.recs);
-            let optional = all.iter().any(|it| match it {
-                Item::Require(r) if r.fixes => r.criteria.iter().any(|c| {
-                    matches!(c, Term::Criterion(c)
-                        if c.get(&self.recs).local.get(&self.recs).optional)
-                }),
-                _ => false,
-            });
-            if optional {
-                let key = n.get(&self.recs).key.clone();
-                if let Err(Error::Invalid(m)) = crate::resolve::rejected::<()>(
-                    "included-assignment",
-                    &key,
-                    INCLUDED_ASSIGNMENT,
-                ) {
-                    self.invalid.push(m.into());
-                }
-            }
-        }
         let fixed = self.fixed_of(n);
         n.get_mut(&mut self.recs).fixed = fixed;
         let derived = derived_sizes(n, &self.recs);

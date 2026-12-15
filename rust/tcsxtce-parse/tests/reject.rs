@@ -475,6 +475,12 @@ fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
     let assigned = include_str!("../../../tests/mission/demo-assigned.xtce");
     let got = resolved(assigned, reject).unwrap_err();
     assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+    // SetLimits fixes a value in a conditional copy, not a repeated one:
+    // its refusal once never took effect.
+    assert!(
+        got.contains("meta-command /Asg/SetLimits: a value"),
+        "{got}"
+    );
     assert_rejected(include_str!("../../../tests/mission/demo.xtce"), reject);
     let plain = packet(UINTS, PARAMS, &entry("A", "", 0), "");
     assert_eq!(resolved(&plain, reject), Ok(()));
