@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 164] = [
+pub const ISSUES: [Issue; 165] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -777,6 +777,16 @@ pub const ISSUES: [Issue; 164] = [
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"], &[]),
     issue("size-range", &["reject", "characters"], &[]),
+    // Whether a string's byteOrder lays out its size tag (undefined 4):
+    // refused for a tag of more than a byte with leastSignificantByteFirst,
+    // or most significant byte first whatever byteOrder says, as tcs-xtce
+    // 0 read it, or as byteOrder says.
+    was(
+        "size-tag-byte-order",
+        &["reject", "most-significant-first", "as-declared"],
+        &["most-significant-first"],
+        &[],
+    ),
     // What a string's size tag counts (undefined 12): refused where its
     // character set has characters of more than one byte, or bytes, as
     // tcs-xtce 0 read it.
@@ -1909,7 +1919,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 74] = [
+    const OLD_DEFAULTS: [(&str, &str); 75] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1971,6 +1981,7 @@ mod tests {
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
         ("significance-inheritance", "override"),
+        ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
         ("spline-order", "local"),
         ("starting-index", "offset"),

@@ -3107,9 +3107,20 @@ impl Compiler<'_> {
         where_: &str,
     ) -> Result<(Encoding, Option<Calibrator>)> {
         let (mut enc, cal) = self.encoding_inner(e, path, where_)?;
-        if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
-            && self.resolve.departs("bit-order").is_none()
-        {
+        let lsb = e.bit_order()
+            == Some(x::BitOrderType::LeastSignificantBitFirst)
+            && self.resolve.departs("bit-order").is_none();
+        // Whether a string's size tag of more than a byte has its bytes
+        // least significant first, as size-tag-byte-order reads its
+        // byteOrder (undefined 4).
+        let tag_le = match &enc {
+            Encoding::String(s) => self.size_tag_le(e, s, lsb, where_)?,
+            _ => false,
+        };
+        if let (Encoding::String(s), false, true) = (&mut enc, lsb, tag_le) {
+            s.tag_little = true;
+        }
+        if lsb {
             let bytes = match &enc {
                 Encoding::String(_) => Some("a string encoding"),
                 Encoding::Binary(_) => Some("a binary encoding"),
@@ -3143,10 +3154,12 @@ impl Compiler<'_> {
                         let partial = tag % 8 != 0;
                         if !partial {
                             let what = format!("{where_}'s size tag");
+                            let declared =
+                                if tag_le { Order::Le } else { Order::Be };
                             let (_, order) = bit_order_scope(
                                 true,
                                 tag,
-                                Order::Be,
+                                declared,
                                 &self.resolve,
                                 &what,
                             )?;
@@ -3154,7 +3167,7 @@ impl Compiler<'_> {
                         } else {
                             match self.resolve.get("lsb-partial") {
                                 "whole-value" => s.tag_little = true,
-                                "groups" => {}
+                                "groups" => s.tag_little = tag_le,
                                 _ => {
                                     return crate::resolve::rejected(
                                         "lsb-partial",
@@ -3211,6 +3224,77 @@ impl Compiler<'_> {
             }
         }
         Ok((enc, cal))
+    }
+
+    /// Says whether a string's size tag of more than a byte has its bytes
+    /// least significant first, as `--resolve-open size-tag-byte-order`
+    /// reads the string encoding's byteOrder, which XTCE doesn't say
+    /// applies to the tag (undefined 4): under `most-significant-first`
+    /// it never does, and under `as-declared`, where byteOrder is
+    /// leastSignificantByteFirst.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The XTCE string encoding.
+    /// * `s`      - The string encoding, compiled.
+    /// * `lsb`    - Whether its bits are least significant first.
+    /// * `where_` - What it belongs to, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject` for a tag with leastSignificantByteFirst,
+    /// and under `as-declared` for such a tag of more than 128 bits, or
+    /// most significant bit first and not whole bytes, which tcs-xtce
+    /// doesn't lay out (see Limitations in the manual).
+    fn size_tag_le(
+        &self,
+        e: EncRef<'_>,
+        s: &StringEnc,
+        lsb: bool,
+        where_: &str,
+    ) -> Result<bool> {
+        let Some(tag) = s.size_tag_bits.filter(|t| *t > 8) else {
+            return Ok(false);
+        };
+        if e.byte_order().map(str::trim) != Some("leastSignificantByteFirst") {
+            return Ok(false);
+        }
+        match self.resolve.get("size-tag-byte-order") {
+            "most-significant-first" => Ok(false),
+            "as-declared" if tag > 128 => unsupported(format!(
+                "{where_}: a {tag}-bit size tag laid out least significant \
+                 byte first, under --resolve-open \
+                 size-tag-byte-order:as-declared; tcs-xtce reads such a \
+                 tag in at most 128 bits, a limitation of its own (see \
+                 Limitations in the manual): make it 128 bits or fewer"
+            )),
+            "as-declared" if !lsb && tag % 8 != 0 => unsupported(format!(
+                "{where_}: a {tag}-bit size tag, more than a byte but not \
+                 whole bytes, laid out least significant byte first, under \
+                 --resolve-open size-tag-byte-order:as-declared; tcs-xtce \
+                 doesn't yet lay out such a tag, which XTCE gives no layout \
+                 for as an integer either (undefined 3), a limitation of its \
+                 own (see Limitations in the manual): make the tag whole \
+                 bytes"
+            )),
+            "as-declared" => Ok(true),
+            _ => rejected(
+                "size-tag-byte-order",
+                where_,
+                &format!(
+                    "a string with byteOrder leastSignificantByteFirst and a \
+                     {tag}-bit size tag, and XTCE doesn't say whether a \
+                     string's byteOrder lays out its size tag, which is \
+                     then least significant byte first, or only its \
+                     characters, the tag being most significant byte first \
+                     (undefined 4)"
+                ),
+            ),
+        }
     }
 
     /// Takes the transform algorithms a type has, its own or inherited,

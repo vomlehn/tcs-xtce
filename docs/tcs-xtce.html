@@ -2932,7 +2932,10 @@ are zero, and decoding fails with <tt class="docutils literal">TooLong</tt> othe
 is that long. A size tag of more than a byte, least significant bit
 first, that isn't whole bytes (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">lsb-partial</span></tt>), or
 that is read as one value (<tt class="docutils literal"><span class="pre">bit-order-scope:whole-value</span></tt>), is at
-most 128 bits. Binary data of a fixed size may be any number of bits
+most 128 bits, and so is one laid out least significant byte first
+(<tt class="docutils literal"><span class="pre">size-tag-byte-order:as-declared</span></tt>), which must also be whole bytes
+when it is most significant bit first, as XTCE gives no layout for
+such an integer either (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>). Binary data of a fixed size may be any number of bits
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
 value gives is in whole bytes. A string held as binary data must be
 whole bytes: one that isn't is refused as unsupported, as its text
@@ -5537,6 +5540,25 @@ must be an unsigned Integer&quot; to the tag (<tt class="docutils literal">Leadi
 document says a string's or binary data's bytes are numbers.
 <tt class="docutils literal">leastSignificantByteFirst</tt> makes <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> little
 endian after their byte order mark.</p>
+<p>Nor does XTCE say whether a string's <tt class="docutils literal">byteOrder</tt> lays out its size
+tag. By default tcs-xtce refuses a string with <tt class="docutils literal">byteOrder</tt>
+<tt class="docutils literal">leastSignificantByteFirst</tt> whose size tag is more than a byte as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-tag-byte-order:reject</span></tt>), the only
+case where the readings differ.
+<tt class="docutils literal"><span class="pre">size-tag-byte-order:most-significant-first</span></tt> lays the tag out most
+significant byte first whatever <tt class="docutils literal">byteOrder</tt> says, as tcs-xtce 0
+did; <tt class="docutils literal"><span class="pre">size-tag-byte-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it
+too. <tt class="docutils literal"><span class="pre">size-tag-byte-order:as-declared</span></tt> lays it out as <tt class="docutils literal">byteOrder</tt>
+says, as an unsigned integer of the encoding's <tt class="docutils literal">bitOrder</tt> and
+<tt class="docutils literal">byteOrder</tt>: a 16-bit tag of 1 before <tt class="docutils literal">A</tt> is sent <tt class="docutils literal">01 00 41</tt>,
+rather than <tt class="docutils literal">00 01 41</tt>. Least significant bit first too, the tag's
+bits are then one string, least significant first, whatever
+<tt class="docutils literal"><span class="pre">bit-order-scope</span></tt> says and whichever reading <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> gives,
+as each of their readings lays out such a value so. A tag that isn't whole bytes, most
+significant bit first, is refused as unsupported under
+<tt class="docutils literal"><span class="pre">as-declared</span></tt>, as XTCE gives no layout for such an integer either
+(<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>; see <a class="reference internal" href="#limitations">Limitations</a>). The generated code of every
+language and the run-time codec read the tag alike.</p>
 </li>
 <li><p id="reading-undefined-5"><strong>Binary values that aren't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>). By
 default tcs-xtce refuses binary data of a fixed size that isn't whole
@@ -10101,6 +10123,26 @@ a range of character codes (<a class="reference external" href="xtce-issues.html
 bytes) a value may have: decoding and encoding both refuse one
 with fewer or more with <tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt>
 outside it is refused.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-tag-byte-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string with <tt class="docutils literal">byteOrder</tt> <tt class="docutils literal">leastSignificantByteFirst</tt> whose
+size tag is more than a byte is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">most-significant-first</span></tt></td>
+<td>The size tag is laid out most significant byte first, whatever
+<tt class="docutils literal">byteOrder</tt> says. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">as-declared</span></tt></td>
+<td>The size tag is laid out as <tt class="docutils literal">byteOrder</tt> says, as an unsigned
+integer of the string encoding's <tt class="docutils literal">bitOrder</tt> and <tt class="docutils literal">byteOrder</tt>;
+one not whole bytes, most significant bit first, is refused as
+unsupported. Source: the schema's <tt class="docutils literal">DataEncodingType</tt>, whose
+<tt class="docutils literal">byteOrder</tt> &quot;Describes the endianness of the encoded value&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-tag-unit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

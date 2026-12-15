@@ -2775,6 +2775,96 @@ print(p.to_bytes().hex())
     }
 }
 
+/// A document whose container P holds parameter B, a string with a size
+/// tag.
+///
+/// # Arguments
+///
+/// * `attrs` - The StringDataEncoding's attributes.
+/// * `tag`   - The size tag's bits.
+///
+/// # Returns
+///
+/// The document.
+fn tagged(attrs: &str, tag: u32) -> String {
+    container(
+        &format!(
+            r#"<StringParameterType name="S"><StringDataEncoding {attrs}>
+            <Variable maxSizeInBits="64"><LeadingSize
+            sizeInBitsOfSizeTag="{tag}"/></Variable></StringDataEncoding>
+            </StringParameterType>"#
+        ),
+        r#"<Parameter name="B" parameterTypeRef="S"/>"#,
+        r#"<ParameterRefEntry parameterRef="B"/>"#,
+        "",
+    )
+}
+
+/// Decodes a packet with the generated Python and encodes it again, and
+/// decodes it with the run-time codec, checking that each gives "A".
+///
+/// # Arguments
+///
+/// * `doc`   - The document, as [`tagged`] makes it.
+/// * `flags` - A `--resolve-open` value.
+/// * `hex`   - The packet, as hex.
+fn reads_a(doc: &str, flags: &'static str, hex: &str) {
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{hex}"))
+print(vals(p))
+print(p.to_bytes().hex())
+"#
+    );
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, ["['A']", hex], "{flags}");
+    }
+    let m = runtime(doc, flags);
+    let names = ["/Sat/B".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex(hex), &names, debug);
+    assert_eq!(got, Ok(vec![r#"Str("A")"#.into()]), "{flags}");
+}
+
+#[test]
+fn size_tag_byte_order() {
+    // Undefined 4: whether a string's byteOrder lays out its size tag.
+    // "A" after a 16-bit tag of 1, its bytes least significant first.
+    let le = r#"byteOrder="leastSignificantByteFirst""#;
+    let doc = tagged(le, 16);
+    let m = refused(&doc, "size-tag-byte-order:reject");
+    assert!(m.contains("a 16-bit size tag"), "{m}");
+    assert!(m.contains("(undefined 4)"), "{m}");
+    assert!(m.contains("most-significant-first, as-declared"), "{m}");
+    // The readings agree on a tag of a byte, and without the byte order.
+    generated(&tagged(le, 8), "size-tag-byte-order:reject");
+    let msb = r#"byteOrder="mostSignificantByteFirst""#;
+    generated(&tagged(msb, 16), "size-tag-byte-order:reject");
+    // most-significant-first, tcs-xtce 0's reading, and as-declared.
+    reads_a(&doc, "size-tag-byte-order:most-significant-first", "000141");
+    reads_a(&doc, "size-tag-byte-order:as-declared", "010041");
+    // Least significant bit first too, the tag's bits are one string,
+    // least significant first, whatever bit-order-scope says, and "A",
+    // 0100 0001, is sent reversed, 1000 0010.
+    let lsb = format!(r#"{le} bitOrder="leastSignificantBitFirst""#);
+    let doc_lsb = tagged(&lsb, 16);
+    reads_a(
+        &doc_lsb,
+        "size-tag-byte-order:as-declared,bit-order-scope:reject",
+        "800082",
+    );
+    // The generated Rust and C read the tag through the runtimes that
+    // the Python and the run-time codec use.
+    let m = generated(&doc, "size-tag-byte-order:as-declared");
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(rs.contains("tag_little: true"), "{rs}");
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // A tag not whole bytes, most significant bit first, isn't laid out.
+    let m = refused(&tagged(le, 12), "size-tag-byte-order:as-declared");
+    assert!(m.contains("not whole bytes"), "{m}");
+}
+
 /// A container P of A, a 16-bit integer held as text after an 8-bit size
 /// tag, which gives the size in bits of the binary data D after it; and
 /// C, a float held as text, ended by a zero byte, present when A is more

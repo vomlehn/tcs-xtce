@@ -2586,7 +2586,10 @@ Strings and binary
    is that long. A size tag of more than a byte, least significant bit
    first, that isn't whole bytes (``--resolve-open lsb-partial``), or
    that is read as one value (``bit-order-scope:whole-value``), is at
-   most 128 bits. Binary data of a fixed size may be any number of bits
+   most 128 bits, and so is one laid out least significant byte first
+   (``size-tag-byte-order:as-declared``), which must also be whole bytes
+   when it is most significant bit first, as XTCE gives no layout for
+   such an integer either (`undefined 3`_). Binary data of a fixed size may be any number of bits
    (``--resolve-open binary-partial:right-aligned``); a size another
    value gives is in whole bytes. A string held as binary data must be
    whole bytes: one that isn't is refused as unsupported, as its text
@@ -5281,6 +5284,25 @@ Bit layout
    ``leastSignificantByteFirst`` makes ``UTF-16`` and ``UTF-32`` little
    endian after their byte order mark.
 
+   Nor does XTCE say whether a string's ``byteOrder`` lays out its size
+   tag. By default tcs-xtce refuses a string with ``byteOrder``
+   ``leastSignificantByteFirst`` whose size tag is more than a byte as
+   unsupported (``--resolve-open size-tag-byte-order:reject``), the only
+   case where the readings differ.
+   ``size-tag-byte-order:most-significant-first`` lays the tag out most
+   significant byte first whatever ``byteOrder`` says, as tcs-xtce 0
+   did; ``size-tag-byte-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+   too. ``size-tag-byte-order:as-declared`` lays it out as ``byteOrder``
+   says, as an unsigned integer of the encoding's ``bitOrder`` and
+   ``byteOrder``: a 16-bit tag of 1 before ``A`` is sent ``01 00 41``,
+   rather than ``00 01 41``. Least significant bit first too, the tag's
+   bits are then one string, least significant first, whatever
+   ``bit-order-scope`` says and whichever reading ``lsb-partial`` gives,
+   as each of their readings lays out such a value so. A tag that isn't whole bytes, most
+   significant bit first, is refused as unsupported under
+   ``as-declared``, as XTCE gives no layout for such an integer either
+   (`undefined 3`_; see `Limitations`_). The generated code of every
+   language and the run-time codec read the tag alike.
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). By
@@ -9982,6 +10004,23 @@ The issues, each with its resolutions, the default first:
        bytes) a value may have: decoding and encoding both refuse one
        with fewer or more with ``OutOfRange``, and an ``initialValue``
        outside it is refused.
+   * - ``size-tag-byte-order``
+     - ``reject``
+     - A string with ``byteOrder`` ``leastSignificantByteFirst`` whose
+       size tag is more than a byte is refused as unsupported
+       (`undefined 4`_).
+   * -
+     - ``most-significant-first``
+     - The size tag is laid out most significant byte first, whatever
+       ``byteOrder`` says. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
+   * -
+     - ``as-declared``
+     - The size tag is laid out as ``byteOrder`` says, as an unsigned
+       integer of the string encoding's ``bitOrder`` and ``byteOrder``;
+       one not whole bytes, most significant bit first, is refused as
+       unsupported. Source: the schema's ``DataEncodingType``, whose
+       ``byteOrder`` "Describes the endianness of the encoded value".
    * - ``size-tag-unit``
      - ``reject``
      - A string with a ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or
