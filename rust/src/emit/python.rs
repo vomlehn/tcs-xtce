@@ -27,17 +27,17 @@ use super::codec_plan::{
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
-    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
-    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
-    outward, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, region, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    checksum_mask, copy_struct, counted, doc_header, empty, eng_bounds,
+    field_range, fixed_array, flt, header_lines, hook_doc, ident, inputs,
+    int_role, invertible, items_hooks, late_requires, le, lit_f64, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, member_sources, monitor_summary,
+    notes, num_str, outward, patched_at, pattern_name, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, region, resolved, rounding,
+    scaled_time, seek_call, site_alarm_summary, site_level_summary, site_state,
+    size_args, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
+    tried, unscaled_time, validity_inputs, validity_of, Doc, IntRole, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -4225,10 +4225,38 @@ impl<'m> PythonEmitter<'m> {
         "r.used()".into()
     }
 
+    /// Writes what a derived node's criteria need before they are
+    /// tested, and gives the test.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs`    - The derived node.
+    /// * `depth` - The statements' indentation level.
+    ///
+    /// # Returns
+    ///
+    /// The expression that its criteria hold.
+    fn criteria_test(&mut self, cs: &Shared<Node>, depth: usize) -> String {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let c = cs.get(recs);
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> =
+            c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
+        self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
+        if c.criteria.iter().any(|t| t.reads_check(recs)) {
+            // Criteria on a checksum field once the checks hold.
+            self.need_hooks(&checks_hooks(&c.checks, recs), depth);
+            self.finish(cs, depth);
+        }
+        and(&t)
+    }
+
     /// Writes the statements that pick the packet a kind decodes: each
     /// child whose criteria hold has its entries read, recursively; a
     /// concrete container's packet is returned, and an abstract one raises
-    /// NoMatch.
+    /// NoMatch. Under `--resolve-open derived-match:runtime-error`, it
+    /// raises Ambiguous first where the criteria of more than one hold.
     ///
     /// # Arguments
     ///
@@ -4239,20 +4267,36 @@ impl<'m> PythonEmitter<'m> {
         let recs = cx.recs;
         let n = ns.get(recs);
         let v_place = |lc: &Shared<Local>| cx.v(lc);
+        // The tests of those whose criteria are tested together first.
+        let counted = counted(cx.m, n);
+        let mut tests: HashMap<usize, String> = HashMap::new();
+        if !counted.is_empty() {
+            let mut names = Vec::new();
+            for cs in &counted {
+                let t = self.criteria_test(cs, depth);
+                let name = format!("matched{}", cs.index());
+                self.line(&format!("{name} = bool({t})"), depth);
+                tests.insert(cs.index(), name.clone());
+                names.push(name);
+            }
+            self.line(&format!("if {} > 1:", names.join(" + ")), depth);
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Ambiguous\", {})",
+                    pstr(&n.key)
+                ),
+                depth + 1,
+            );
+        }
         for cs in &n.children {
             let c = cs.get(recs);
-            if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
+            if !tried(c) {
                 continue;
             }
-            let t: Vec<String> =
-                c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
-            let cond = and(&t);
-            self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
-            if c.criteria.iter().any(|t| t.reads_check(recs)) {
-                // Criteria on a checksum field once the checks hold.
-                self.need_hooks(&checks_hooks(&c.checks, recs), depth);
-                self.finish(cs, depth);
-            }
+            let cond = match tests.get(&cs.index()) {
+                Some(t) => t.clone(),
+                None => self.criteria_test(cs, depth),
+            };
             self.line(&format!("if {cond}:"), depth);
             self.need_hooks(&items_hooks(&c.items, recs), depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);

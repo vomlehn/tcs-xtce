@@ -794,6 +794,7 @@ impl<'a> Compiler<'a> {
                 key: qname(key),
                 name: m.name.clone(),
                 abstract_: false,
+                message: true,
                 ..Node::default()
             },
         );

@@ -1914,6 +1914,11 @@ last entry in its byte) aren't zero</td>
 <tr><td><tt class="docutils literal">NoSpace</tt></td>
 <td>C/C++ only: the output buffer is smaller than the packet</td>
 </tr>
+<tr><td><tt class="docutils literal">Ambiguous</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:runtime-error</span></tt>, the criteria
+of more than one of the containers or meta-commands derived from
+one hold (<tt class="docutils literal">XTCE_PK_AMBIGUOUS</tt>, 19, in C)</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -5053,6 +5058,15 @@ time stamp format is matched so, relies on it. Until then,
 <tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> refuses such an entry and
 <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> takes the first match. Evidence: none;
 core; cost: medium (about a week).</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:most-derived</span></tt>, decided and not built
+yet (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>): where the criteria of more
+than one container or meta-command derived from one hold, the packet
+is the one reached through the most derivations, each tried with
+its own entries decoded; where two are equally deep, decoding fails
+with <tt class="docutils literal">Ambiguous</tt>. Until then, <tt class="docutils literal"><span class="pre">derived-match</span></tt> reads <tt class="docutils literal">reject</tt>,
+<tt class="docutils literal">first</tt> or <tt class="docutils literal"><span class="pre">runtime-error</span></tt>. Evidence: none; core; cost: medium
+(each candidate decoded and its result kept or dropped, in the
+run-time codec and in each generated language).</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>, a repeated
 <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
 from, and a container derived from it with a <tt class="docutils literal">BinaryEncoding</tt>
@@ -5810,13 +5824,27 @@ under both (see <a class="reference internal" href="#limitations">Limitations</a
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="24">
-<li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). tcs-xtce
-tries the containers derived from one in document order (with several
-documents, in the order they are given) and takes the first whose
-criteria hold. If that one is abstract and none derived from it
-matches, decoding fails with <tt class="docutils literal">NoMatch</tt> rather than trying the next.
-The <tt class="docutils literal">Message</tt>s on a container are tried after the containers derived
-from it.</p>
+<li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). By default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:reject</span></tt>) tcs-xtce refuses, as
+unsupported, a container derived from one whose criteria may hold
+together with those of another derived from the same one before it:
+the readings below differ there. Two sets of criteria are known not to
+hold together where each compares the same value with a constant by
+<tt class="docutils literal">==</tt>, the constants differing, or one by <tt class="docutils literal">==</tt> and the other by
+<tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
+uses); one with no criteria may hold with any.</p>
+<p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
+in document order (with several documents, in the order they are
+given) and takes the first whose criteria hold. If that one is
+abstract and none derived from it matches, decoding fails with
+<tt class="docutils literal">NoMatch</tt> rather than trying the next. <tt class="docutils literal"><span class="pre">runtime-error</span></tt> tests the
+criteria of all of them first, and decoding fails with <tt class="docutils literal">Ambiguous</tt>
+where more than one hold; otherwise it reads as <tt class="docutils literal">first</tt>. Both are
+tcs-xtce's own readings: the specification and the schema call the
+containers an unordered set, and the Element Description leaves the
+order of evaluation to the implementer (660.1-G-2, 5.5, p. 5-15).
+The <tt class="docutils literal">Message</tt>s on a container are tried after the containers
+derived from it under every reading, and aren't compared with them.</p>
 </li>
 <li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>, tcs-xtce 0's reading: with
@@ -5979,10 +6007,14 @@ value, as tcs-xtce 0 did.</p>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
 </li>
-<li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). tcs-xtce:
-argument assignments and <tt class="docutils literal">==</tt> criteria choose a command, among those
-derived from one in document order, the first whose criteria hold; one
-with neither matches any packet its base matches.</p>
+<li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). Argument
+assignments and <tt class="docutils literal">==</tt> criteria choose a command among those derived
+from one; one with neither matches any packet its base matches. Where
+more than one may match, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match</span></tt> reads it as
+for containers (<a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a>): <tt class="docutils literal">reject</tt>, the default,
+refuses the later command, <tt class="docutils literal">first</tt>, tcs-xtce 0's reading, takes the
+first in document order, and <tt class="docutils literal"><span class="pre">runtime-error</span></tt> fails with
+<tt class="docutils literal">Ambiguous</tt>.</p>
 </li>
 <li><p id="reading-undefined-37"><strong>What an argument with no value is sent as</strong> (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).
 tcs-xtce: a field starts with its <tt class="docutils literal">initialValue</tt>, the argument's own
@@ -8724,6 +8756,25 @@ data, and both together reflect it once.</td>
 <td><tt class="docutils literal">override</tt></td>
 <td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
 and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container or meta-command derived from one, whose criteria may
+hold together with those of one derived from the same one before
+it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>); criteria that
+compare the same value by <tt class="docutils literal">==</tt> with different constants can't.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>The first in document order whose criteria hold. Source:
+tcs-xtce's own, as XTCE leaves the order to the implementer. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding fails with <tt class="docutils literal">Ambiguous</tt> where the criteria of more than
+one hold, and otherwise reads as <tt class="docutils literal">first</tt>. Source: tcs-xtce's
+own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">dynamic-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

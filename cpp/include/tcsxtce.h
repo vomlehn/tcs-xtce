@@ -487,6 +487,10 @@ enum {
 	XTCE_PK_UNUSED,
 	/* The output buffer is too small for the packet. */
 	XTCE_PK_NO_SPACE,
+	/* The criteria of more than one derived container or meta-command
+	 * hold, under --resolve-open derived-match:runtime-error.  Not 18,
+	 * which is XTCE_DYN_PACKET_UNSET. */
+	XTCE_PK_AMBIGUOUS = 19,
 };
 
 /* An error: what went wrong, and where. */

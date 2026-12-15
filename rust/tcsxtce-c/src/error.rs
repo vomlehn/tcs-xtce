@@ -53,6 +53,10 @@ pub const XTCE_PK_NO_ALGORITHM: c_int = 15;
 pub const XTCE_PK_UNUSED: c_int = 16;
 /// The output buffer is too small.
 pub const XTCE_PK_NO_SPACE: c_int = 17;
+/// The criteria of more than one derived container or meta-command hold.
+/// Not 18, which the run-time codec's C bridge gives a field with no
+/// value (`XTCE_DYN_PACKET_UNSET`).
+pub const XTCE_PK_AMBIGUOUS: c_int = 19;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -155,6 +159,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::NoAlgorithm { name } => (XTCE_PK_NO_ALGORITHM, name, None),
         PacketError::Unused { field } => (XTCE_PK_UNUSED, field, None),
         PacketError::NoSpace { field } => (XTCE_PK_NO_SPACE, field, None),
+        PacketError::Ambiguous { container } => {
+            (XTCE_PK_AMBIGUOUS, container, None)
+        }
     }
 }
 
@@ -266,6 +273,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_NO_ALGORITHM => c!("NoAlgorithm"),
         XTCE_PK_UNUSED => c!("Unused"),
         XTCE_PK_NO_SPACE => c!("NoSpace"),
+        XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
         _ => c!("Unknown"),
     }
 }
@@ -302,6 +310,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
         XTCE_PK_NO_ALGORITHM => PacketError::NoAlgorithm { name: field },
         XTCE_PK_UNUSED => PacketError::Unused { field },
         XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
+        XTCE_PK_AMBIGUOUS => PacketError::Ambiguous { container: field },
         _ => return None,
     })
 }

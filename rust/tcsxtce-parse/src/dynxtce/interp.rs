@@ -3574,6 +3574,11 @@ pub struct Plan {
     /// Whether decoding checks that a FixedValueEntry's bits are its
     /// value, as `--resolve-open fixed-value-check:check` asks.
     pub check_fixed: bool,
+    /// Whether decoding fails with Ambiguous when the criteria of more
+    /// than one of the containers or meta-commands derived from one hold,
+    /// as `--resolve-open derived-match:runtime-error` asks, rather than
+    /// taking the first.
+    pub ambiguous_error: bool,
     /// How values are rounded, and which are refused, as `--resolve-open`
     /// chose.
     pub rules: Rules,
@@ -3703,6 +3708,7 @@ impl Plan {
             criteria_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
+            ambiguous_error: false,
             rules: Rules::default(),
             size,
             templates: vec![Val::Bool(false); size],
@@ -5123,8 +5129,51 @@ fn node_unsupported(n: &Shared<Node>, recs: &Records) -> Option<String> {
         .map(|w| format!("{}: {w}", m.key))
 }
 
+/// Says whether the criteria of a node derived from the one being
+/// decoded hold.
+///
+/// # Arguments
+///
+/// * `c` - The derived node.
+/// * `d` - The decoding.
+///
+/// # Returns
+///
+/// Whether they hold, or the error evaluating them gives.
+///
+/// # Errors
+///
+/// What the interpreter can't run in them, as [`classify`]'s.
+fn derived_holds(
+    c: &Shared<Node>,
+    d: &mut Dec<'_, '_, '_>,
+) -> std::result::Result<CodecResult<bool>, u32> {
+    let cm = c.get(d.plan.recs());
+    // Its criteria are tested if they can be: a packet it doesn't match
+    // never needs what else it has.
+    if let Some(w) = d.plan.info(c).crit {
+        return Err(w);
+    }
+    if cm.criteria.iter().any(|t| t.reads_check(d.plan.recs())) {
+        // Criteria on a checksum field once the checks hold.
+        if let Err(e) = d.finish(c) {
+            return Ok(Err(e));
+        }
+    }
+    for t in &cm.criteria {
+        match term(t, &d.ws.vals) {
+            Ok(true) => {}
+            Ok(false) => return Ok(Ok(false)),
+            Err(e) => return Ok(Err(at(d.plan, &cm.key)(e))),
+        }
+    }
+    Ok(Ok(true))
+}
+
 /// Decodes the children of a node, picking the first whose criteria
-/// match, recursively.
+/// match, recursively; under `--resolve-open derived-match:runtime-error`,
+/// failing with Ambiguous where those of more than one of the containers
+/// or meta-commands derived from it hold.
 ///
 /// # Arguments
 ///
@@ -5136,34 +5185,36 @@ fn node_unsupported(n: &Shared<Node>, recs: &Records) -> Option<String> {
 /// As [`classify`]'s.
 fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
     let m = n.get(d.plan.recs());
+    if d.plan.ambiguous_error {
+        let mut held = 0;
+        for c in &m.children {
+            let cm = c.get(d.plan.recs());
+            if cm.error.is_some() || cm.message {
+                continue;
+            }
+            match derived_holds(c, d)? {
+                Ok(true) => held += 1,
+                Ok(false) => {}
+                Err(e) => return Ok(Err(e)),
+            }
+        }
+        if held > 1 {
+            return Ok(Err(CodecError {
+                error: PacketError::Ambiguous { container: F },
+                field: d.plan.name_id(&m.key),
+            }));
+        }
+    }
     for c in &m.children {
         let cm = c.get(d.plan.recs());
         if cm.error.is_some() {
             continue;
         }
-        // Its criteria are tested if they can be: a packet it doesn't
-        // match never needs what else it has.
         let info = d.plan.info(c);
-        if let Some(w) = info.crit {
-            return Err(w);
-        }
-        if cm.criteria.iter().any(|t| t.reads_check(d.plan.recs())) {
-            // Criteria on a checksum field once the checks hold.
-            if let Err(e) = d.finish(c) {
-                return Ok(Err(e));
-            }
-        }
-        let mut ok = true;
-        for t in &cm.criteria {
-            match term(t, &d.ws.vals) {
-                Ok(true) => {}
-                Ok(false) => {
-                    ok = false;
-                    break;
-                }
-                Err(e) => return Ok(Err(at(d.plan, &cm.key)(e))),
-            }
-        }
+        let ok = match derived_holds(c, d)? {
+            Ok(ok) => ok,
+            Err(e) => return Ok(Err(e)),
+        };
         if ok {
             if let Some(w) = info.own {
                 return Err(w);

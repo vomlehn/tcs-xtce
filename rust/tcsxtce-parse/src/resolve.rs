@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 158] = [
+pub const ISSUES: [Issue; 159] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -400,6 +400,17 @@ pub const ISSUES: [Issue; 158] = [
         "crc-direction",
         &["reject", "cancel", "same", "override"],
         &["cancel"],
+        &[],
+    ),
+    // Which of the containers derived from one, or the meta-commands
+    // derived from one, a packet is when the criteria of more than one
+    // hold (undefined 24 and 36): refused where the criteria of two
+    // aren't known to exclude each other; the first in document order;
+    // or a decoding error when they both hold.
+    was(
+        "derived-match",
+        &["reject", "first", "runtime-error"],
+        &["first"],
         &[],
     ),
     // A ContainerRefEntry to an abstract container others derive from
@@ -1781,7 +1792,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 69] = [
+    const OLD_DEFAULTS: [(&str, &str); 70] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1814,6 +1825,7 @@ mod tests {
         ("command-criteria", "checked"),
         ("context-alarms", "first-active"),
         ("crc-direction", "cancel"),
+        ("derived-match", "first"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),

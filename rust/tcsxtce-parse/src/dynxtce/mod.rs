@@ -1893,6 +1893,7 @@ impl Mission {
         );
         plan.check_unused = c.resolve.is("unused-bits", "check");
         plan.check_fixed = c.resolve.is("fixed-value-check", "check");
+        plan.ambiguous_error = c.resolve.is("derived-match", "runtime-error");
         plan.rules = interp::Rules {
             half_away: c.resolve.is("rounding", "half-away"),
             accept_out_of_range: c.resolve.is("valid-range", "accept"),

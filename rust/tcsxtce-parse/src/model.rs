@@ -3521,6 +3521,11 @@ pub struct Node {
     pub suspensions: Vec<AlarmSuspension>,
     /// While compiling: whether it is being built, to find loops.
     pub building: bool,
+    /// Whether it is a Message, which is tried after the containers
+    /// derived from its container, rather than a container or
+    /// meta-command derived from its base. Not part of the canonical
+    /// text.
+    pub message: bool,
 }
 shared_record!(
     Node,

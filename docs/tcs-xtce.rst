@@ -1480,6 +1480,10 @@ formats the message.
        last entry in its byte) aren't zero
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
+   * - ``Ambiguous``
+     - With ``--resolve-open derived-match:runtime-error``, the criteria
+       of more than one of the containers or meta-commands derived from
+       one hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
 
 
 Canonical text
@@ -4780,6 +4784,15 @@ Medium priority
      ``dynamic-match:reject`` refuses such an entry and
      ``dynamic-match:first`` takes the first match. Evidence: none;
      core; cost: medium (about a week).
+   * ``--resolve-open derived-match:most-derived``, decided and not built
+     yet (`undefined 24`_, `undefined 36`_): where the criteria of more
+     than one container or meta-command derived from one hold, the packet
+     is the one reached through the most derivations, each tried with
+     its own entries decoded; where two are equally deep, decoding fails
+     with ``Ambiguous``. Until then, ``derived-match`` reads ``reject``,
+     ``first`` or ``runtime-error``. Evidence: none; core; cost: medium
+     (each candidate decoded and its result kept or dropped, in the
+     run-time codec and in each generated language).
    * Under ``--resolve-open dynamic-match:first``, a repeated
      ``ContainerRefEntry`` to an abstract container that others derive
      from, and a container derived from it with a ``BinaryEncoding``
@@ -5580,13 +5593,28 @@ Containers and streams
 
 24. .. _reading-undefined-24:
 
-    **Which derived container a packet is** (`undefined 24`_). tcs-xtce
-    tries the containers derived from one in document order (with several
-    documents, in the order they are given) and takes the first whose
-    criteria hold. If that one is abstract and none derived from it
-    matches, decoding fails with ``NoMatch`` rather than trying the next.
-    The ``Message``\ s on a container are tried after the containers derived
-    from it.
+    **Which derived container a packet is** (`undefined 24`_). By default
+    (``--resolve-open derived-match:reject``) tcs-xtce refuses, as
+    unsupported, a container derived from one whose criteria may hold
+    together with those of another derived from the same one before it:
+    the readings below differ there. Two sets of criteria are known not to
+    hold together where each compares the same value with a constant by
+    ``==``, the constants differing, or one by ``==`` and the other by
+    ``!=`` with the same constant (the test ``context-alarms:reject``
+    uses); one with no criteria may hold with any.
+
+    ``first``, tcs-xtce 0's reading, tries the containers derived from one
+    in document order (with several documents, in the order they are
+    given) and takes the first whose criteria hold. If that one is
+    abstract and none derived from it matches, decoding fails with
+    ``NoMatch`` rather than trying the next. ``runtime-error`` tests the
+    criteria of all of them first, and decoding fails with ``Ambiguous``
+    where more than one hold; otherwise it reads as ``first``. Both are
+    tcs-xtce's own readings: the specification and the schema call the
+    containers an unordered set, and the Element Description leaves the
+    order of evaluation to the implementer (660.1-G-2, 5.5, p. 5-15).
+    The ``Message``\ s on a container are tried after the containers
+    derived from it under every reading, and aren't compared with them.
 25. .. _reading-undefined-25:
 
     **What an error check covers** (`undefined 25`_). Under
@@ -5764,10 +5792,14 @@ Containers and streams
     `reading-contradictory-79`_.
 36. .. _reading-undefined-36:
 
-    **How a received command is recognised** (`undefined 36`_). tcs-xtce:
-    argument assignments and ``==`` criteria choose a command, among those
-    derived from one in document order, the first whose criteria hold; one
-    with neither matches any packet its base matches.
+    **How a received command is recognised** (`undefined 36`_). Argument
+    assignments and ``==`` criteria choose a command among those derived
+    from one; one with neither matches any packet its base matches. Where
+    more than one may match, ``--resolve-open derived-match`` reads it as
+    for containers (`reading-undefined-24`_): ``reject``, the default,
+    refuses the later command, ``first``, tcs-xtce 0's reading, takes the
+    first in document order, and ``runtime-error`` fails with
+    ``Ambiguous``.
 37. .. _reading-undefined-37:
 
     **What an argument with no value is sent as** (`undefined 37`_).
@@ -8756,6 +8788,22 @@ The issues, each with its resolutions, the default first:
      - ``override``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * - ``derived-match``
+     - ``reject``
+     - A container or meta-command derived from one, whose criteria may
+       hold together with those of one derived from the same one before
+       it, is rejected (`undefined 24`_, `undefined 36`_); criteria that
+       compare the same value by ``==`` with different constants can't.
+   * -
+     - ``first``
+     - The first in document order whose criteria hold. Source:
+       tcs-xtce's own, as XTCE leaves the order to the implementer. It
+       was the default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``runtime-error``
+     - Decoding fails with ``Ambiguous`` where the criteria of more than
+       one hold, and otherwise reads as ``first``. Source: tcs-xtce's
+       own.
    * - ``dynamic-match``
      - ``reject``
      - A ``ContainerRefEntry`` to an abstract container that others derive

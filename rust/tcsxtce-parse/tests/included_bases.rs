@@ -6,7 +6,7 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Algorithm, Mission};
+use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions};
 use xtce::mission;
 
 /// XORs every byte with 0x5A, the decoding transform of the tests.
@@ -83,7 +83,10 @@ fn based(encoding: &str) -> Mission {
         ),
         "",
     );
-    let mut m = Mission::read_from([text.as_bytes()]).unwrap();
+    // C and D both derive from B with no criteria: derived-match:first,
+    // as these tests decode C and D directly, never B.
+    let r = Resolutions::parse(["derived-match:first"]).unwrap();
+    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     for (name, f) in [
         ("Unflip", Algorithm::binary_from(unflip)),
