@@ -1043,6 +1043,43 @@ fn command_calibrator() {
 }
 
 #[test]
+fn command_container_extend() {
+    // Contradictory 23: Shared, of the CommandContainerSet, extends
+    // Hdr's own CommandContainer; Ping extends Shared.
+    let doc = mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Hdr"
+            abstract="true"><ArgumentList><Argument name="Op"
+            argumentTypeRef="U8"/></ArgumentList><CommandContainer name="HdrC">
+            <EntryList><ArgumentRefEntry argumentRef="Op"/></EntryList>
+            </CommandContainer></MetaCommand><MetaCommand name="Ping">
+            <ArgumentList><Argument name="Op" argumentTypeRef="U8"/>
+            <Argument name="N" argumentTypeRef="U8"/></ArgumentList>
+            <CommandContainer name="PingC"><EntryList><ArgumentRefEntry
+            argumentRef="N"/></EntryList><BaseContainer containerRef="Shared"/>
+            </CommandContainer></MetaCommand></MetaCommandSet>
+            <CommandContainerSet><CommandContainer name="Shared"><EntryList/>
+            <BaseContainer containerRef="HdrC"/></CommandContainer>
+            </CommandContainerSet>"#,
+    );
+    let flags = "command-container-extend:own-arguments";
+    let script = "b = sat.Ping(op=5, n=9).to_bytes()\nprint(b.hex())\n\
+                  print(sat.Ping.decode(b).op)\n";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["0509", "5"]);
+    }
+    let m = generated(&doc, flags);
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    let got = refused(&doc, "command-container-extend:reject");
+    assert!(got.contains("(contradictory 23)"), "{got}");
+}
+
+#[test]
 fn container_size_is_inherited() {
     // The Element Description's Table 4-19: Kid, without a
     // BinaryEncoding, gets Hdr's 32 bits, which size the whole packet.

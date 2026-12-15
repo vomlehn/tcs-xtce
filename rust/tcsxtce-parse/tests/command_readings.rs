@@ -185,6 +185,119 @@ fn an_included_container_extending_another_commands_is_read_alike() {
     );
 }
 
+// --- A CommandContainerSet container extending a meta-command's ----------
+
+/// Other, abstract, of argument OtherA; the CommandContainerSet container
+/// Shared, of no entries of its own, extending Other's container; and D,
+/// of arguments OtherA and X, whose container extends Shared.
+///
+/// # Arguments
+///
+/// * `other` - More of Other's container, as [`abstract_command`]'s
+///             `extra`.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn extends_command(other: &str) -> String {
+    let doc = commands(&format!(
+        r#"{}<MetaCommand name="D"><ArgumentList>
+          <Argument name="OtherA" argumentTypeRef="U8"/>
+          <Argument name="X" argumentTypeRef="U8"/></ArgumentList>
+          <CommandContainer name="DC"><EntryList>
+          <ArgumentRefEntry argumentRef="X"/></EntryList>
+          <BaseContainer containerRef="Shared"/></CommandContainer>
+        </MetaCommand>"#,
+        abstract_command("Other", other)
+    ));
+    doc.replace(
+        "</MetaCommandSet>",
+        r#"</MetaCommandSet><CommandContainerSet>
+          <CommandContainer name="Shared"><EntryList/>
+          <BaseContainer containerRef="OtherC"/></CommandContainer>
+          </CommandContainerSet>"#,
+    )
+}
+
+#[test]
+fn a_shared_container_extending_a_commands_is_rejected_by_default() {
+    // Contradictory 23: the schema makes Other's container private; the
+    // Element Description calls extending it legal.
+    let doc = extends_command("");
+    assert_rejected(&doc, "command-container-extend:reject");
+    let got = resolved(&doc, "").unwrap_err();
+    assert!(got.contains("(contradictory 23)"), "{got}");
+    assert!(got.contains("container /Sat/Shared"), "{got}");
+}
+
+#[test]
+fn own_arguments_binds_the_extended_containers_to_the_command() {
+    // D is Other's container, holding D's OtherA, then Shared's entries,
+    // none, then D's own X.
+    let flags = "command-container-extend:own-arguments";
+    let m = runtime(&extends_command(""), flags);
+    assert_eq!(round_trip(&m, "/Sat/D", true, &[1, 2]).unwrap(), [1, 2]);
+    // What Other's container extends in turn, Far's, is undefined 73's.
+    let chained = extends_command(r#"<BaseContainer containerRef="FarC"/>"#)
+        .replace(
+            "</MetaCommandSet>",
+            &format!("{}</MetaCommandSet>", abstract_command("Far", "")),
+        )
+        .replace(
+            r#"<Argument name="X" argumentTypeRef="U8"/></ArgumentList>"#,
+            r#"<Argument name="X" argumentTypeRef="U8"/>
+              <Argument name="FarA" argumentTypeRef="U8"/></ArgumentList>"#,
+        )
+        .replace(
+            r#"<Argument name="OtherA" argumentTypeRef="U8"/></ArgumentList>"#,
+            r#"<Argument name="OtherA" argumentTypeRef="U8"/>
+              <Argument name="FarA" argumentTypeRef="U8"/></ArgumentList>"#,
+        );
+    let got = resolved(&chained, flags).unwrap_err();
+    assert!(got.contains("(undefined 73)"), "{got}");
+    let both = "command-container-extend:own-arguments,\
+                foreign-command-container:own-arguments";
+    let m = runtime(&chained, both);
+    assert_eq!(
+        round_trip(&m, "/Sat/D", true, &[3, 1, 2]).unwrap(),
+        [3, 1, 2]
+    );
+}
+
+#[test]
+fn own_arguments_isnt_built_for_a_repeated_container() {
+    let doc = extends_command("").replace(
+        r#"<ArgumentRefEntry argumentRef="X"/></EntryList>
+          <BaseContainer containerRef="Shared"/>"#,
+        r#"<ArgumentRefEntry argumentRef="X"/>
+          <ContainerRefEntry containerRef="Shared"><RepeatEntry><Count>
+          <FixedValue>2</FixedValue></Count></RepeatEntry></ContainerRefEntry>
+          </EntryList>"#,
+    );
+    assert!(doc.contains("<RepeatEntry>"));
+    let got =
+        resolved(&doc, "command-container-extend:own-arguments").unwrap_err();
+    assert!(got.contains("not repeated"), "{got}");
+}
+
+#[test]
+fn own_arguments_leaves_telemetry_alone() {
+    // telemetry-command-container is another issue: a telemetry
+    // container still can't extend a meta-command's.
+    let doc = mission(
+        r#"<ContainerSet><SequenceContainer name="T"><EntryList/>
+          <BaseContainer containerRef="OtherC"/></SequenceContainer>
+          </ContainerSet>"#,
+        &format!(
+            "{U8_ARG}<MetaCommandSet>{}</MetaCommandSet>",
+            abstract_command("Other", "")
+        ),
+    );
+    let got =
+        resolved(&doc, "command-container-extend:own-arguments").unwrap_err();
+    assert!(got.contains("telemetry-command-container:reject"), "{got}");
+}
+
 // --- L25b: NextContainer ---------------------------------------------------
 
 #[test]

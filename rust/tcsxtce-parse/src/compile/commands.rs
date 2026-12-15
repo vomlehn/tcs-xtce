@@ -1649,8 +1649,19 @@ impl<'a> Compiler<'a> {
         let ak = |n: &str| arg_key_of(scope, n, where_);
         // The values its size may come from, read before it.
         let before = values.len();
-        let chain = self.include_chain(ckey, stack, where_, true)?;
+        let (chain, command_base) =
+            self.include_chain(ckey, stack, where_, true)?;
         let mut inner: Vec<Item> = Vec::new();
+        if let Some(bc) = command_base {
+            // Under command-container-extend:own-arguments (contradictory
+            // 23), the meta-command's container its root extends comes
+            // first, its entries holding the command's own arguments.
+            let owner = self.mc_containers.get(&bc).unwrap().clone();
+            let reading = "command-container-extend:own-arguments";
+            inner.extend(self.foreign_include(
+                &owner, scope, where_, values, stack, reading,
+            )?);
+        }
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
             let is_base = base || i + 1 < chain.len();
@@ -2265,27 +2276,33 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
-        self.foreign_include(&owner, scope, where_, values, stack)
+        let reading = "foreign-command-container:own-arguments";
+        self.foreign_include(&owner, scope, where_, values, stack, reading)
     }
 
     /// Gives the items for the CommandContainer of another meta-command
     /// that a meta-command's CommandContainer extends without inheriting
     /// from it, as `--resolve-open foreign-command-container:own-arguments`
-    /// reads it (undefined 73): its entries hold the extending
-    /// meta-command's arguments of the same names. What it extends in
-    /// turn is included the same way; its RestrictionCriteria are
-    /// asserted, and it is padded to its size and transformed, as an
-    /// included container is.
+    /// reads it (undefined 73), or that a CommandContainerSet container a
+    /// command includes or extends extends, as
+    /// `command-container-extend:own-arguments` reads it (contradictory
+    /// 23): its entries hold the command's arguments of the same names.
+    /// What it extends in turn is included as `foreign-command-container`
+    /// says; its RestrictionCriteria are asserted, and it is padded to its
+    /// size and transformed, as an included container is.
     ///
     /// # Arguments
     ///
-    /// * `owner`  - The key of the meta-command whose container it is.
-    /// * `scope`  - The extending meta-command's arguments.
-    /// * `where_` - What extends it, for error messages.
-    /// * `values` - The values encoded so far; grows as entries are added.
-    /// * `stack`  - The keys of the meta-commands whose containers are
-    ///              being included, each after `meta-command`, to find
-    ///              loops.
+    /// * `owner`   - The key of the meta-command whose container it is.
+    /// * `scope`   - The command's arguments.
+    /// * `where_`  - What extends it, for error messages.
+    /// * `values`  - The values encoded so far; grows as entries are
+    ///               added.
+    /// * `stack`   - The keys of the meta-commands whose containers are
+    ///               being included, each after `meta-command`, to find
+    ///               loops.
+    /// * `reading` - The `--resolve-open` reading that lets it be
+    ///               extended, for error messages.
     ///
     /// # Returns
     ///
@@ -2298,6 +2315,7 @@ impl<'a> Compiler<'a> {
     /// hasn't; Unsupported, if the meta-command has a BaseMetaCommand,
     /// whose assignments the reading doesn't place, or its container has
     /// ErrorDetectCorrect; Cycle, if it extends itself.
+    #[allow(clippy::too_many_arguments)]
     fn foreign_include(
         &mut self,
         owner: &Key,
@@ -2305,6 +2323,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         values: &mut Vec<Shared<Local>>,
         stack: &[Key],
+        reading: &str,
     ) -> Result<Vec<Item>> {
         let stack = self.enter_command(owner, stack, where_, "extends")?;
         let (path, mc) = self.mcs.get(owner).unwrap().clone();
@@ -2318,9 +2337,8 @@ impl<'a> Compiler<'a> {
         if mc.base_meta_command.is_some() {
             return unsupported(format!(
                 "{what}: {} has a BaseMetaCommand, whose container and \
-                 argument assignments --resolve-open \
-                 foreign-command-container:own-arguments doesn't say how to \
-                 take; extend a meta-command without one",
+                 argument assignments --resolve-open {reading} doesn't say \
+                 how to take; extend a meta-command without one",
                 qname(owner)
             ));
         }
@@ -2340,12 +2358,9 @@ impl<'a> Compiler<'a> {
             CcBase::Shared(sh) => inner.extend(
                 self.tc_include(&sh, scope, where_, values, &stack, true)?,
             ),
-            CcBase::Command(bc) => {
-                let next = self.mc_containers.get(&bc).unwrap().clone();
-                inner.extend(
-                    self.foreign_include(&next, scope, where_, values, &stack)?,
-                );
-            }
+            CcBase::Command(bc) => inner.extend(
+                self.foreign_base(&bc, scope, where_, &what, values, &stack)?,
+            ),
             CcBase::None => {}
         }
         inner.extend(self.asserted_criteria(

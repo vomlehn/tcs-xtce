@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 136] = [
+pub const ISSUES: [Issue; 137] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -307,6 +307,15 @@ pub const ISSUES: [Issue; 136] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
+        &[],
+    ),
+    // A CommandContainerSet container that extends a meta-command's
+    // CommandContainer (contradictory 23): refused, or that container's
+    // argument entries taken as the command's that includes the
+    // CommandContainerSet container, by name.
+    issue(
+        "command-container-extend",
+        &["reject", "own-arguments"],
         &[],
     ),
     // A RestrictionCriteria in commanding with a criterion other than an ==

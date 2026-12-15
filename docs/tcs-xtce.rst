@@ -3631,7 +3631,10 @@ Commands
    (and its bases', each base's ``RestrictionCriteria`` after its
    entries) are included as in telemetry. A ``CommandContainer`` of a
    meta-command without a ``BaseMetaCommand`` may extend such a container
-   through its ``BaseContainer``. In commanding, as the Element
+   through its ``BaseContainer``. A ``CommandContainerSet`` container
+   that extends a meta-command's ``CommandContainer`` is read only under
+   ``--resolve-open command-container-extend:own-arguments`` (see
+   `reading-contradictory-23`_). In commanding, as the Element
    Description says (4.4.5.2.4.8), "RestrictionCriteria are assertions.
    The system processes the expressions to determine which values will
    make the expressions true": the ``==`` comparisons that such a
@@ -4890,6 +4893,11 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* Under ``--resolve-open command-container-extend:own-arguments``, a
+  ``CommandContainerSet`` container that extends a meta-command's
+  ``CommandContainer`` is refused as unsupported where a command repeats
+  it: tcs-xtce doesn't yet place that container's arguments in each
+  copy.
 * Under ``--resolve-open command-calibrator:direct``, a time argument
   type with a calibrator is refused as unsupported: its units, ``scale``
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
@@ -6449,9 +6457,10 @@ Commands
     SpaceSystem share one namespace, so two of one name are an issue, and
     a container reference names the nearest container of the name,
     whichever kind it is. A telemetry container can't hold a command's
-    container, and a ``CommandContainerSet`` container can't extend a
-    meta-command's (`contradictory 23`_); both are refused as
-    unsupported.
+    container, and a ``CommandContainerSet`` container extends a
+    meta-command's only as ``--resolve-open command-container-extend``
+    says (`contradictory 23`_); both are refused as unsupported by
+    default.
 
 19. .. _reading-ambiguous-19:
 
@@ -6950,15 +6959,34 @@ Commands
 
     **Referring to a meta-command's** ``CommandContainer``
     (`contradictory 23`_). tcs-xtce allows a command's
-    ``ContainerRefEntry`` to one, and doesn't let a ``CommandContainerSet``
-    container extend one. A ``ContainerRefEntry`` or ``BaseContainer`` in
-    telemetry that names one is rejected (``--resolve-open
-    telemetry-command-container:reject``, its only resolution): no
-    reasonable reading exists, as telemetry holds parameters, and nothing
-    says what an argument entry decoded from telemetry would be the value
-    of. A ``CommandContainer`` of a meta-command without a
-    ``BaseMetaCommand`` that extends another meta-command's is
-    `undefined 73`_.
+    ``ContainerRefEntry`` to one. A ``ContainerRefEntry`` or
+    ``BaseContainer`` in telemetry that names one is rejected
+    (``--resolve-open telemetry-command-container:reject``, its only
+    resolution): no reasonable reading exists, as telemetry holds
+    parameters, and nothing says what an argument entry decoded from
+    telemetry would be the value of. A ``CommandContainer`` of a
+    meta-command without a ``BaseMetaCommand`` that extends another
+    meta-command's is `undefined 73`_.
+
+    A ``CommandContainerSet`` container whose ``BaseContainer`` names a
+    meta-command's ``CommandContainer`` is what the Element Description
+    calls "legal" (660.1-G-2, 4.4.6.2, p. 4-181) and the schema forbids,
+    as that container "is private" (XTCE 1.3 schema, ``MetaCommandType``,
+    line 2039); nor does either say whose arguments the extended
+    container's ``ArgumentRefEntry`` elements then hold. By default
+    tcs-xtce refuses such a container as unsupported (``--resolve-open
+    command-container-extend:reject``); tcs-xtce 0 refused it too. Under
+    ``command-container-extend:own-arguments``, which follows the Element
+    Description, a command that includes or extends the
+    ``CommandContainerSet`` container holds the extended container
+    first, its ``ArgumentRefEntry`` elements taken as that command's own
+    arguments of the same names, refusing one it hasn't, as
+    ``foreign-command-container:own-arguments`` takes them
+    (`reading-undefined-73`_); what that container extends in turn is
+    read as ``foreign-command-container`` says, and its meta-command must
+    have no ``BaseMetaCommand``. Generated code and the run-time codec
+    read it alike. A ``CommandContainerSet`` container a command repeats
+    is refused under ``own-arguments`` (see `Known limitations`_).
 24. .. _reading-contradictory-24:
 
     **Whether** ``ArgumentAssignmentList`` **is required**
@@ -8022,6 +8050,18 @@ The issues, each with its resolutions, the default first:
      - It maps the engineering value to the raw value: encoding evaluates
        it, and decoding inverts it. A time argument's is refused as
        unsupported. Source: the Element Description (4.4.2.1, p. 4-160).
+   * - ``command-container-extend``
+     - ``reject``
+     - A ``CommandContainerSet`` container that extends a meta-command's
+       ``CommandContainer`` is refused as unsupported
+       (`contradictory 23`_).
+   * -
+     - ``own-arguments``
+     - A command that includes or extends it holds that
+       ``CommandContainer`` first, its argument entries taken as the
+       command's own arguments of the same names (see
+       `reading-contradictory-23`_). Source: the Element Description
+       (4.4.6.2, p. 4-181), which calls it legal.
    * - ``command-criteria``
      - ``reject``
      - A ``RestrictionCriteria`` in commanding with a criterion other than

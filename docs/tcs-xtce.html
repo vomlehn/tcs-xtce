@@ -3922,7 +3922,10 @@ container of a <tt class="docutils literal">CommandContainerSet</tt> or of telem
 (and its bases', each base's <tt class="docutils literal">RestrictionCriteria</tt> after its
 entries) are included as in telemetry. A <tt class="docutils literal">CommandContainer</tt> of a
 meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> may extend such a container
-through its <tt class="docutils literal">BaseContainer</tt>. In commanding, as the Element
+through its <tt class="docutils literal">BaseContainer</tt>. A <tt class="docutils literal">CommandContainerSet</tt> container
+that extends a meta-command's <tt class="docutils literal">CommandContainer</tt> is read only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt> (see
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). In commanding, as the Element
 Description says (4.4.5.2.4.8), &quot;RestrictionCriteria are assertions.
 The system processes the expressions to determine which values will
 make the expressions true&quot;: the <tt class="docutils literal">==</tt> comparisons that such a
@@ -5167,6 +5170,11 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
+<tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> is refused as unsupported where a command repeats
+it: tcs-xtce doesn't yet place that container's arguments in each
+copy.</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a time argument
 type with a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
 and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
@@ -6606,9 +6614,10 @@ of a <tt class="docutils literal">CommandContainerSet</tt> and of every <tt clas
 SpaceSystem share one namespace, so two of one name are an issue, and
 a container reference names the nearest container of the name,
 whichever kind it is. A telemetry container can't hold a command's
-container, and a <tt class="docutils literal">CommandContainerSet</tt> container can't extend a
-meta-command's (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as
-unsupported.</p>
+container, and a <tt class="docutils literal">CommandContainerSet</tt> container extends a
+meta-command's only as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend</span></tt>
+says (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as unsupported by
+default.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="19">
@@ -7056,15 +7065,33 @@ implemented</a>).</p>
 <ol class="arabic" start="23">
 <li><p id="reading-contradictory-23"><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>). tcs-xtce allows a command's
-<tt class="docutils literal">ContainerRefEntry</tt> to one, and doesn't let a <tt class="docutils literal">CommandContainerSet</tt>
-container extend one. A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> in
-telemetry that names one is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">telemetry-command-container:reject</span></tt>, its only resolution): no
-reasonable reading exists, as telemetry holds parameters, and nothing
-says what an argument entry decoded from telemetry would be the value
-of. A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a
-<tt class="docutils literal">BaseMetaCommand</tt> that extends another meta-command's is
-<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
+<tt class="docutils literal">ContainerRefEntry</tt> to one. A <tt class="docutils literal">ContainerRefEntry</tt> or
+<tt class="docutils literal">BaseContainer</tt> in telemetry that names one is rejected
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">telemetry-command-container:reject</span></tt>, its only
+resolution): no reasonable reading exists, as telemetry holds
+parameters, and nothing says what an argument entry decoded from
+telemetry would be the value of. A <tt class="docutils literal">CommandContainer</tt> of a
+meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> that extends another
+meta-command's is <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
+<p>A <tt class="docutils literal">CommandContainerSet</tt> container whose <tt class="docutils literal">BaseContainer</tt> names a
+meta-command's <tt class="docutils literal">CommandContainer</tt> is what the Element Description
+calls &quot;legal&quot; (660.1-G-2, 4.4.6.2, p. 4-181) and the schema forbids,
+as that container &quot;is private&quot; (XTCE 1.3 schema, <tt class="docutils literal">MetaCommandType</tt>,
+line 2039); nor does either say whose arguments the extended
+container's <tt class="docutils literal">ArgumentRefEntry</tt> elements then hold. By default
+tcs-xtce refuses such a container as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-container-extend:reject</span></tt>); tcs-xtce 0 refused it too. Under
+<tt class="docutils literal"><span class="pre">command-container-extend:own-arguments</span></tt>, which follows the Element
+Description, a command that includes or extends the
+<tt class="docutils literal">CommandContainerSet</tt> container holds the extended container
+first, its <tt class="docutils literal">ArgumentRefEntry</tt> elements taken as that command's own
+arguments of the same names, refusing one it hasn't, as
+<tt class="docutils literal"><span class="pre">foreign-command-container:own-arguments</span></tt> takes them
+(<a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>); what that container extends in turn is
+read as <tt class="docutils literal"><span class="pre">foreign-command-container</span></tt> says, and its meta-command must
+have no <tt class="docutils literal">BaseMetaCommand</tt>. Generated code and the run-time codec
+read it alike. A <tt class="docutils literal">CommandContainerSet</tt> container a command repeats
+is refused under <tt class="docutils literal"><span class="pre">own-arguments</span></tt> (see <a class="reference internal" href="#known-limitations">Known limitations</a>).</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema, whose
@@ -7993,6 +8020,20 @@ Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
 <td>It maps the engineering value to the raw value: encoding evaluates
 it, and decoding inverts it. A time argument's is refused as
 unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-container-extend</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">own-arguments</span></tt></td>
+<td>A command that includes or extends it holds that
+<tt class="docutils literal">CommandContainer</tt> first, its argument entries taken as the
+command's own arguments of the same names (see
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). Source: the Element Description
+(4.4.6.2, p. 4-181), which calls it legal.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-criteria</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
