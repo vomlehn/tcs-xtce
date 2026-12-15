@@ -6022,13 +6022,29 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 the same SpaceSystem needs neither.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="57">
+<ol class="arabic" start="57">
 <li><p id="reading-undefined-57"><strong>Inheriting constraints, an Interlock and alarm suspensions</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). tcs-xtce follows the Element Description's Table
 4-20: a meta-command's transmission constraints come first, then each
 base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bases', and it has its
 nearest base's when it gives none; and its alarm suspensions come
-first, each replacing a base's for the same parameter.</p>
+first, each replacing a base's for the same parameter. Source: the
+Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
+the specification and the schema say nothing. The readings differ on
+a meta-command any of whose bases gives a
+<tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
+<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
+out or combine otherwise.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance:reject</span></tt>); the
+reading above is <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt>, which
+<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. It
+governs these three alone: a base's significances are reported as
+<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a> says, its verifiers combine as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
+<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says, none of them under
+<tt class="docutils literal"><span class="pre">sending-inheritance</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
@@ -8594,6 +8610,22 @@ the field's places the bits it covers run up to (<a class="reference external" h
 <td>It covers the bits up to the field's first segment, and the value
 goes in the segments as any segmented value does (see
 <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command whose base gives a <tt class="docutils literal">TransmissionConstraintList</tt>,
+an <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). Significances, verifiers and
+parameters to set have issues of their own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">inherit</tt></td>
+<td>Its transmission constraints come first, then each base's; its
+<tt class="docutils literal">Interlock</tt> replaces its bases', or is its nearest base's; its
+alarm suspensions come first, each replacing a base's for the same
+parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
+4-164 and 4-165).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

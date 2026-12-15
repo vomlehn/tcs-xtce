@@ -1,7 +1,8 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
 //! that `--resolve-open` chooses: a base meta-command's argument
-//! assignments (`base-assignments`) and criteria on a command's fields
-//! (`command-criteria`): each default refusal, and each other reading's
+//! assignments (`base-assignments`), criteria on a command's fields
+//! (`command-criteria`) and inheriting what a base gives about sending it
+//! (`sending-inheritance`): each default refusal, and each other reading's
 //! effect on the run-time codec.
 
 mod xtce;
@@ -152,4 +153,74 @@ fn base_without_assignments_follows_base_assignments() {
     // optional: D is Base with nothing assigned.
     let m = runtime(&text, "base-assignments:optional");
     assert_eq!(packed(&m, "/Sat/D", &[("K", 4), ("L", 5)]), Ok(vec![4, 5]));
+}
+
+/// Commands whose base gives something about sending them: telemetry
+/// parameter P; Base, abstract, placing K and giving `base`; and D,
+/// extending it, assigning K 1 and giving `own`.
+///
+/// # Arguments
+///
+/// * `base` - What Base gives after its CommandContainer.
+/// * `own`  - What D gives after its CommandContainer.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sending(base: &str, own: &str) -> String {
+    mission(
+        r#"<ParameterTypeSet><IntegerParameterType name="P8"
+          signed="false"><IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType></ParameterTypeSet><ParameterSet>
+          <Parameter name="P" parameterTypeRef="P8"/></ParameterSet>"#,
+        &format!(
+            r#"{U8_ARG}<MetaCommandSet>
+            <MetaCommand name="Base" abstract="true"><ArgumentList>
+              <Argument name="K" argumentTypeRef="U8"/></ArgumentList>
+              <CommandContainer name="BaseC"><EntryList>
+              <ArgumentRefEntry argumentRef="K"/></EntryList>
+              </CommandContainer>{base}</MetaCommand>
+            <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base">
+              <ArgumentAssignmentList><ArgumentAssignment argumentName="K"
+              argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
+              <CommandContainer name="DC"><EntryList/>
+              <BaseContainer containerRef="BaseC"/></CommandContainer>
+              {own}</MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// An Interlock on SpaceSystem Sat.
+const INTERLOCK: &str = r#"<Interlock scopeToSpaceSystem="/Sat"/>"#;
+
+#[test]
+fn inherited_sending_details_follow_sending_inheritance() {
+    // Undefined 57: only the Element Description's Table 4-20 says how a
+    // derived meta-command inherits its base's transmission constraints,
+    // Interlock and alarm suspensions.
+    let text = sending(INTERLOCK, "");
+    assert_rejects(
+        &text,
+        &sending("", INTERLOCK),
+        "sending-inheritance:reject",
+    );
+    let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
+    assert!(got.contains("/Sat/Base gives an Interlock"), "{got}");
+    assert!(got.contains("(undefined 57)"), "{got}");
+    for base in [
+        r#"<TransmissionConstraintList><TransmissionConstraint>
+          <Comparison parameterRef="P" value="1"/></TransmissionConstraint>
+          </TransmissionConstraintList>"#,
+        r#"<ParametersToSuspendAlarmsOnSet><ParameterToSuspendAlarmsOn
+          parameterRef="P" suspenseTime="PT1S"/>
+          </ParametersToSuspendAlarmsOnSet>"#,
+    ] {
+        let got = resolved(&sending(base, ""), "sending-inheritance:reject");
+        let got = got.unwrap_err();
+        assert!(got.contains("(undefined 57)"), "{got}");
+    }
+    // inherit: D has Base's Interlock.
+    let m = runtime(&text, "sending-inheritance:inherit");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
 }

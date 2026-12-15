@@ -5825,7 +5825,24 @@ Commands
     4-20: a meta-command's transmission constraints come first, then each
     base's in turn; its ``Interlock`` replaces its bases', and it has its
     nearest base's when it gives none; and its alarm suspensions come
-    first, each replacing a base's for the same parameter.
+    first, each replacing a base's for the same parameter. Source: the
+    Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
+    the specification and the schema say nothing. The readings differ on
+    a meta-command any of whose bases gives a
+    ``TransmissionConstraintList``, an ``Interlock`` or
+    ``ParametersToSuspendAlarmsOnSet``, which another reading may leave
+    out or combine otherwise.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open sending-inheritance:reject``); the
+    reading above is ``sending-inheritance:inherit``, which
+    ``sending-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too. It
+    governs these three alone: a base's significances are reported as
+    `reading-contradictory-74`_ says, its verifiers combine as
+    ``--resolve-open verifier-inheritance`` (or ``--match-implementation
+    verifier-inheritance:yamcs``) says, and its parameters to set as
+    ``parameter-to-set-inheritance`` says, none of them under
+    ``sending-inheritance``.
 58. .. _reading-undefined-58:
 
     **Which SpaceSystem an inherited Interlock holds back**
@@ -8496,6 +8513,20 @@ The issues, each with its resolutions, the default first:
      - It covers the bits up to the field's first segment, and the value
        goes in the segments as any segmented value does (see
        `reading-undefined-83`_).
+   * - ``sending-inheritance``
+     - ``reject``
+     - A meta-command whose base gives a ``TransmissionConstraintList``,
+       an ``Interlock`` or ``ParametersToSuspendAlarmsOnSet`` is refused
+       as unsupported (`undefined 57`_). Significances, verifiers and
+       parameters to set have issues of their own.
+   * -
+     - ``inherit``
+     - Its transmission constraints come first, then each base's; its
+       ``Interlock`` replaces its bases', or is its nearest base's; its
+       alarm suspensions come first, each replacing a base's for the same
+       parameter. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
+       4-164 and 4-165).
    * - ``short-flag``
      - ``reject``
      - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as

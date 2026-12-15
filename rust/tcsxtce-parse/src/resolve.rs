@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 128] = [
+pub const ISSUES: [Issue; 129] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -532,6 +532,15 @@ pub const ISSUES: [Issue; 128] = [
     // A checksum field split into ParameterSegmentRefEntry segments
     // (undefined 83): refused, or its bits end at the first segment.
     issue("segmented-check", &["reject", "first-segment"], &[]),
+    // A meta-command whose base gives transmission constraints, an Interlock
+    // or alarm suspensions (undefined 57): refused, or inherited as the
+    // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
+    was(
+        "sending-inheritance",
+        &["reject", "inherit"],
+        &["inherit"],
+        &[],
+    ),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"], &[]),
@@ -1541,7 +1550,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 45] = [
+    const OLD_DEFAULTS: [(&str, &str); 46] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1580,6 +1589,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("sending-inheritance", "inherit"),
         ("spline-order", "local"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),

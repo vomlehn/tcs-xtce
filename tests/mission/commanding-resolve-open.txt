@@ -6,4 +6,5 @@
 # Rust tests of rust/tcsxtce-parse/tests/commanding.rs, which read
 # documents like it, read this file.
 base-assignments:optional
+sending-inheritance:inherit
 unlisted-enum:runtime-error

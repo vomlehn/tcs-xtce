@@ -4,8 +4,9 @@
 //!
 //! How each combines with a base meta-command's: transmission constraints
 //! and alarm suspensions as the Element Description's Table 4-20 says
-//! (undefined 57), the derived command's first, a suspension replacing a
-//! base's for the same parameter; the Interlock the nearest one's; and
+//! (undefined 57) under `--resolve-open sending-inheritance:inherit`, the
+//! derived command's first, a suspension replacing a base's for the same
+//! parameter; the Interlock the nearest one's; and
 //! parameters to set as `--resolve-open parameter-to-set-inheritance`
 //! reads them (contradictory 75).
 
@@ -60,6 +61,9 @@ impl<'a> Compiler<'a> {
     /// `parameter-to-set-inheritance` is left to refuse what the document
     /// gives.
     pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
+        if self.resolve.is("sending-inheritance", "reject") {
+            self.reject_sending_inheritance(chain)?;
+        }
         let mut out = Sending::default();
         for k in chain {
             out.constraints.extend(self.constraints(k)?);
@@ -82,6 +86,45 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(out)
+    }
+
+    /// Rejects, as `--resolve-open sending-inheritance:reject` asks, a
+    /// meta-command with a base that gives transmission constraints, an
+    /// Interlock or alarm suspensions, which only the Element
+    /// Description's Table 4-20 says it inherits (undefined 57).
+    ///
+    /// # Arguments
+    ///
+    /// * `chain` - The meta-command's key, then each base's in turn.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is rejected.
+    fn reject_sending_inheritance(&self, chain: &[Key]) -> Result<()> {
+        for k in &chain[1..] {
+            let mc = &self.mcs.get(k).unwrap().1;
+            let what = if mc.transmission_constraint_list.is_some() {
+                "a TransmissionConstraintList"
+            } else if mc.interlock.is_some() {
+                "an Interlock"
+            } else if mc.parameters_to_suspend_alarms_on_set.is_some() {
+                "a ParametersToSuspendAlarmsOnSet"
+            } else {
+                continue;
+            };
+            return rejected(
+                "sending-inheritance",
+                &format!("meta-command {}", qname(&chain[0])),
+                &format!(
+                    "its base meta-command {} gives {what}, and only the \
+                     Element Description's Table 4-20 says how a derived \
+                     meta-command inherits it; the specification and the \
+                     schema don't (undefined 57)",
+                    qname(k)
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Reads a meta-command's own transmission constraints.
