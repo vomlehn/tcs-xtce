@@ -431,6 +431,25 @@ impl Walk<'_> {
             if lost {
                 continue;
             }
+            let ns = element_namespace(c, scope);
+            if ns.as_deref() == Some(tcsxtce_parse::xinclude::NAMESPACE) {
+                // Saving keeps it as written, so nothing is lost; what it
+                // includes is another document, checked by itself.
+                self.error(
+                    c.id,
+                    None,
+                    format!(
+                        "{} is XInclude's, which tcs-xtcee doesn't follow: \
+                         it checks and edits each document by itself, and \
+                         keeps this as written; open the document it \
+                         includes to check that, and read the two \
+                         together with tcs-xtce --resolve-open \
+                         xinclude:xml",
+                        c.name
+                    ),
+                );
+                continue;
+            }
             let (next, decl) = a.step(self.schema, &at, c.local());
             match decl {
                 Some(d) if !next.is_empty() => {
@@ -826,6 +845,19 @@ mod tests {
         assert!(m.contains("has no attribute bogus"), "{m}");
         assert!(m.contains("must have name"), "{m}");
         assert!(m.contains("Header may not be here"), "{m}");
+    }
+
+    #[test]
+    fn names_an_xinclude_and_checks_on_past_it() {
+        let doc = doc13(
+            "<xi:include xmlns:xi=\"http://www.w3.org/2001/XInclude\" \
+             href=\"b.xtce\"/><xtce:SpaceSystem bogus=\"1\" name=\"T\"/>",
+        );
+        let m = messages(&doc).join("\n");
+        assert!(m.contains("xi:include is XInclude's"), "{m}");
+        assert!(m.contains("--resolve-open xinclude:xml"), "{m}");
+        assert!(m.contains("has no attribute bogus"), "{m}");
+        assert!(doc.write().contains("<xi:include"), "{}", doc.write());
     }
 
     #[test]
