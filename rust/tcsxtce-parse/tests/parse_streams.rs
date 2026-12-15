@@ -7,7 +7,7 @@ mod xtce;
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
 use xtce::{
     assert_invalid, assert_loop, assert_reject_only, assert_rejected,
-    assert_unsupported, compile, mission, resolved,
+    assert_rejects, assert_unsupported, compile, mission, resolved,
 };
 
 /// Builds telemetry with a container F and a StreamSet.
@@ -351,6 +351,23 @@ fn a_flag_of_fewer_than_two_bits_is_rejected() {
         r#"</SyncStrategy></VariableFrameStream>"#,
     );
     assert_rejected(&stream_mission(v), "short-flag:reject");
+}
+
+#[test]
+fn a_check_of_more_than_one_frame_is_rejected() {
+    // Ambiguous 10: two good markers in a row, or one within two frames.
+    let doc = |check: u32| {
+        stream_mission(&format!(
+            r#"<FixedFrameStream name="S" frameLengthInBits="64">
+            <ContainerRef containerRef="F"/>
+            <SyncStrategy checkToLockGoodFrames="{check}">
+            <SyncPattern pattern="1ACF" patternLengthInBits="16"/>
+            </SyncStrategy></FixedFrameStream>"#
+        ))
+    };
+    assert_rejects(&doc(2), &doc(1), "sync-check:reject");
+    let m = compile(&doc(2));
+    assert_eq!(only(&m).check, 2);
 }
 
 #[test]

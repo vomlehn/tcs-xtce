@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 137] = [
+pub const ISSUES: [Issue; 138] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -631,6 +631,15 @@ pub const ISSUES: [Issue; 137] = [
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
+    // How a fixed frame stream's Check state goes back to Lock
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1, or
+    // that many good markers in a row, as tcs-xtce 0 read it.
+    was(
+        "sync-check",
+        &["reject", "consecutive"],
+        &["consecutive"],
+        &[],
+    ),
     // A reference path with a step that is a SpaceSystem's alias rather
     // than its name (undefined 70), which XTCE doesn't say a path may
     // use: refused.
@@ -1595,7 +1604,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 50] = [
+    const OLD_DEFAULTS: [(&str, &str); 51] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1642,6 +1651,7 @@ mod tests {
         ("spline-order", "local"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
+        ("sync-check", "consecutive"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "ignore"),

@@ -4447,7 +4447,9 @@ Streams
    in Lock it gives each frame whose pattern it found, and a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
-   missed one sends it back to Search. With ``AutoInvert``, searching
+   missed one sends it back to Search; a ``checkToLockGoodFrames`` above
+   1 is read so only under ``--resolve-open sync-check:consecutive`` (see
+   `reading-ambiguous-10`_). With ``AutoInvert``, searching
    ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
    bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
    sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
@@ -6437,9 +6439,25 @@ Containers and streams
    having to fit (see Containers under `Supported XTCE`_).
 10. .. _reading-ambiguous-10:
 
-    **The Check state** (`ambiguous 10`_). tcs-xtce needs
-    ``checkToLockGoodFrames`` good markers in a row, and goes back to
-    Search on a miss in Check or Verify; the marker found in Search counts.
+    **The Check state** (`ambiguous 10`_). tcs-xtce goes back to Search
+    on a miss in Check or Verify, and the marker found in Search counts.
+
+    The schema's ``SyncStrategyType`` has Check go back to Lock "if the
+    next sync marker is where it's expected within a specified number of
+    frames" (XTCE 1.3 schema, line 3076): one good marker within
+    ``checkToLockGoodFrames`` frames, while the attribute's name reads as
+    that many good frames. The two agree where ``checkToLockGoodFrames``
+    is 1, its default. Under ``--resolve-open sync-check:consecutive``,
+    tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
+    name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
+    a miss sends it back to Search. One good marker within the frames
+    isn't offered yet.
+
+    By default tcs-xtce refuses a ``SyncStrategy`` with a
+    ``checkToLockGoodFrames`` above 1 as unsupported (``--resolve-open
+    sync-check:reject``); the reading of tcs-xtce 0 is
+    ``sync-check:consecutive``, which ``sync-check:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 11. .. _reading-ambiguous-11:
 
     **What** ``reflectData`` **reflects** (`ambiguous 11`_). tcs-xtce
@@ -8884,6 +8902,16 @@ The issues, each with its resolutions, the default first:
      - The part starts with the ``initialValue``'s elements at its
        indices; where another value gives its size, as many as
        ``initial-array-count`` says (see `reading-undefined-66`_).
+   * - ``sync-check``
+     - ``reject``
+     - A fixed frame stream's ``SyncStrategy`` with a
+       ``checkToLockGoodFrames`` above 1 is refused as unsupported
+       (`ambiguous 10`_).
+   * -
+     - ``consecutive``
+     - Check locks again after ``checkToLockGoodFrames`` good markers in a
+       row. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, after the attribute's name.
    * - ``system-alias-path``
      - ``reject``
      - A reference whose path uses a SpaceSystem's alias as a step is
