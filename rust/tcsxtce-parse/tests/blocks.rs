@@ -332,6 +332,19 @@ fn a_step_gives_a_value_to_every_argument_left_open() {
 }
 
 #[test]
+fn a_types_initial_value_gives_a_step_its_value() {
+    // The argument's type, not the argument, has the initialValue: the
+    // schema has the argument's override the type's, so the type's holds.
+    let text = doc(&block("B", &step("Valve", &[])), "").replace(
+        r#"<IntegerArgumentType name="A8" signed="false">"#,
+        r#"<IntegerArgumentType name="A8" signed="false" initialValue="5">"#,
+    );
+    assert!(read(&text, &["block-step-values:any-source"]).is_ok());
+    let e = refused_under(&text, &["block-step-values:reject"]);
+    assert!(e.contains("to its type's initialValue"), "{e}");
+}
+
+#[test]
 fn a_step_value_for_an_assigned_argument_is_rejected_by_default() {
     // Undefined 60: Set assigns Op 7.
     let bad = doc(&block("B", &step("Set", &[("Op", "1")])), "");

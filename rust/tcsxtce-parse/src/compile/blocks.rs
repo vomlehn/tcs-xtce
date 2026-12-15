@@ -32,7 +32,7 @@ enum Target {
     Block(Key),
 }
 
-impl Compiler<'_> {
+impl<'a> Compiler<'a> {
     /// Compiles a BlockMetaCommand.
     ///
     /// # Arguments
@@ -276,29 +276,33 @@ impl Compiler<'_> {
     /// `step-only`, one the step leaves to another; Unsupported, under
     /// `reject`, for one the step leaves to another.
     fn step_sources(
-        &self,
+        &mut self,
         command: &Key,
-        scope: &ArgScope<'_>,
+        scope: &ArgScope<'a>,
         fixed: &Assigned,
         arguments: &[(String, String)],
         here: &str,
     ) -> Result<()> {
         // Each argument the step leaves out, with where its value comes
-        // from, if anywhere, by name.
-        let mut left: Vec<(&str, Option<&str>)> = scope
-            .iter()
-            .filter(|(name, _)| !arguments.iter().any(|(n, _)| n == *name))
-            .map(|(name, (_, a))| {
-                let from = if fixed.iter().any(|f| f.1 == **name) {
-                    Some("an ArgumentAssignment")
-                } else if a.initial_value.is_some() {
-                    Some("its initialValue")
-                } else {
-                    None
-                };
-                (name.as_str(), from)
-            })
-            .collect();
+        // from, if anywhere, by name. An argument's initialValue, else its
+        // type's, is its starting value, as the schema has the argument's
+        // override the type's.
+        let mut left: Vec<(&str, Option<&str>)> = Vec::new();
+        for (name, (_, a)) in scope {
+            if arguments.iter().any(|(n, _)| n == name) {
+                continue;
+            }
+            let from = if fixed.iter().any(|f| f.1 == *name) {
+                Some("an ArgumentAssignment")
+            } else if a.initial_value.is_some() {
+                Some("its initialValue")
+            } else if self.arg_type(scope, name, here)?.initial.is_some() {
+                Some("its type's initialValue")
+            } else {
+                None
+            };
+            left.push((name.as_str(), from));
+        }
         left.sort_unstable();
         let missing: Vec<String> = left
             .iter()
