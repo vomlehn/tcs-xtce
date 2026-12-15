@@ -500,7 +500,10 @@ fn valid_range_inheritance() {
         format!("{:?}..{:?}", n(lo), n(hi))
     };
     let (ten, one) = (band(10, 20), band(1, 3));
-    assert_eq!(bounds("valid-range-inheritance:override"), [ten.clone()]);
+    assert_eq!(
+        bounds("valid-range-inheritance:override"),
+        std::slice::from_ref(&ten)
+    );
     assert_eq!(bounds("valid-range-inheritance:prepend"), [ten, one]);
     // Only a type and base that both have ranges are refused: without
     // its own, D has B's either way.
