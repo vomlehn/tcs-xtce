@@ -1560,6 +1560,324 @@ fn dynamic_container_matching_is_refused() {
     }
 }
 
+/// A mission whose container Main includes abstract Abs, which holds X,
+/// then T. CA, holding A, derives from Abs where X is 1; CB, holding B,
+/// where X is at least 1, so that both match a packet whose X is 1
+/// (contradictory 22).
+///
+/// # Arguments
+///
+/// * `more` - More containers.
+///
+/// # Returns
+///
+/// The document.
+fn dynamic_doc(more: &str) -> String {
+    let derived = |name: &str, base: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="{base}"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B", "C", "T"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Main"><EntryList>
+            <ContainerRefEntry containerRef="Abs"/>
+            <ParameterRefEntry parameterRef="T"/></EntryList>
+            </SequenceContainer><SequenceContainer name="Abs"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}{more}</ContainerSet>"#,
+            u(8),
+            derived(
+                "CA",
+                "Abs",
+                "A",
+                r#"<Comparison parameterRef="X" value="1"/>"#
+            ),
+            derived(
+                "CB",
+                "Abs",
+                "B",
+                r#"<Comparison parameterRef="X" value="1"
+                comparisonOperator="&gt;="/>"#
+            ),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn dynamic_container_matching_takes_the_first_on_request() {
+    // The first derived container whose criteria hold, in document order;
+    // none, and Abs alone (contradictory 22; Green Book 4.3.4.8.5.2 and
+    // 5.5).
+    let doc = dynamic_doc("");
+    let got = refused(&doc, "");
+    assert!(got.contains("its other resolution, first"), "{got}");
+    let m = runtime(&doc, "dynamic-match:first");
+    for (data, want) in [
+        // X is 1: CA, though CB matches too.
+        ("0107ee", "1 7 - - 238"),
+        // X is 2: CB.
+        ("020811", "2 - 8 - 17"),
+        // X is 0: Abs alone.
+        ("0011", "0 - - - 17"),
+    ] {
+        let bytes = unhex(data);
+        let node = m.container(m.top(), "/Sat/Main").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(node, &bytes, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["X", "A", "B", "C", "T"]
+            .iter()
+            .map(|p| {
+                let slot = m.parameter(m.top(), &format!("/Sat/{p}")).unwrap();
+                match store.get(slot) {
+                    Some(Datum::Int(v)) => v.to_string(),
+                    _ => "-".into(),
+                }
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
+    }
+    // The generated Python decodes and encodes the same.
+    let script = r#"
+for h in ["0107ee", "020811", "0011"]:
+    p = sat.Main.decode(bytes.fromhex(h))
+    print(p.x, p.a, p.b, p.t, p.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, "dynamic-match:first", script) {
+        assert_eq!(
+            got,
+            [
+                "1 7 None 238 0107ee",
+                "2 None 8 17 020811",
+                "0 None None 17 0011",
+            ]
+        );
+    }
+    // The generated C compiles without warnings.
+    if have_cc() {
+        let m = generated(&doc, "dynamic-match:first");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    // A container derived from one derived from Abs, and an abstract one
+    // derived from Abs, which the Element Description doesn't speak of.
+    let deeper = r#"<SequenceContainer name="CC"><EntryList>
+        <ParameterRefEntry parameterRef="C"/></EntryList>
+        <BaseContainer containerRef="CB"/></SequenceContainer>"#;
+    let got = refused(&dynamic_doc(deeper), "dynamic-match:first");
+    assert!(got.contains("CB, derived from abstract"), "{got}");
+    assert!(got.contains("is one others derive from"), "{got}");
+    let got = refused(
+        &dynamic_doc(
+            &deeper
+                .replace(r#"name="CC">"#, r#"name="CC" abstract="true">"#)
+                .replace(r#"containerRef="CB""#, r#"containerRef="Abs""#),
+        ),
+        "dynamic-match:first",
+    );
+    assert!(got.contains("CC, derived from abstract"), "{got}");
+    assert!(got.contains("is abstract"), "{got}");
+}
+
+/// A mission whose container Base holds X. CA, holding A, derives from
+/// it where X is 1; CB, holding B, where X is at least 1, so that both
+/// match a packet whose X is 1; and CC, holding C, where X is 3, which
+/// excludes CA (undefined 24).
+///
+/// # Arguments
+///
+/// * `abstract_` - Whether Base is abstract.
+///
+/// # Returns
+///
+/// The document.
+fn derived_doc(abstract_: bool) -> String {
+    let derived = |name: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="Base"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B", "C"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Base"
+            abstract="{abstract_}"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}{}</ContainerSet>"#,
+            u(8),
+            derived("CA", "A", r#"<Comparison parameterRef="X" value="1"/>"#),
+            derived(
+                "CB",
+                "B",
+                r#"<Comparison parameterRef="X" value="1"
+                comparisonOperator="&gt;="/>"#
+            ),
+            derived("CC", "C", r#"<Comparison parameterRef="X" value="3"/>"#),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn derived_matches_are_refused_taken_or_failed() {
+    // Undefined 24: CA and CB both match a packet whose X is 1.
+    let doc = derived_doc(true);
+    assert_default_rejects(&doc, "derived-match");
+    let got = refused(&doc, "derived-match:reject");
+    assert!(got.contains("container /Sat/CB"), "{got}");
+    assert!(got.contains("container /Sat/CA, both derived"), "{got}");
+    assert!(got.contains("undefined 24"), "{got}");
+    assert!(got.contains("other resolutions, first, runtime-e"), "{got}");
+    let show = |d: &Datum| match d {
+        Datum::Int(v) => v.to_string(),
+        _ => format!("{d:?}"),
+    };
+    let names: Vec<String> =
+        ["A", "B"].iter().map(|p| format!("/Sat/{p}")).collect();
+    for (flags, data, want) in [
+        ("derived-match:first", "0107", Ok("7 -")),
+        ("derived-match:first", "0209", Ok("- 9")),
+        ("derived-match:runtime-error", "0107", Err("more than one")),
+        ("derived-match:runtime-error", "0209", Ok("- 9")),
+        ("derived-match:runtime-error", "0009", Err("no container")),
+    ] {
+        let m = runtime(&doc, flags);
+        let node = m.container(m.top(), "/Sat/Base").unwrap();
+        let mut scratch = m.scratch();
+        let got = m
+            .unpack(node, &unhex(data), &mut scratch)
+            .map_err(|e| e.to_string())
+            .map(|_| {
+                let mut store = m.store();
+                store.commit(&scratch).unwrap();
+                names
+                    .iter()
+                    .map(|p| {
+                        let slot = m.parameter(m.top(), p).unwrap();
+                        store.get(slot).map_or("-".into(), |d| show(&d))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
+        match (got, want) {
+            (Ok(g), Ok(w)) => assert_eq!(g, w, "{flags} {data}"),
+            (Err(g), Err(w)) => assert!(g.contains(w), "{flags} {data}: {g}"),
+            (g, w) => panic!("{flags} {data}: {g:?}, not {w:?}"),
+        }
+    }
+    // The generated Python decodes the same.
+    let script = r#"for h in ["0107", "0209", "0009"]:
+    print(attempt(lambda: vals(sat.BaseKind.decode(bytes.fromhex(h)))))
+"#;
+    for (flags, want) in [
+        ("derived-match:first", ["[7]", "[2, 9]", "error NoMatch"]),
+        (
+            "derived-match:runtime-error",
+            ["error Ambiguous", "[2, 9]", "error NoMatch"],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+    }
+    // The generated C and Rust test them together.
+    let m = generated(&doc, "derived-match:runtime-error");
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(code.contains("XTCE_PK_AMBIGUOUS"), "{code}");
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    let code = rust::emit(&m, "test.xtce", false);
+    assert!(code.contains("PacketError::Ambiguous"), "{code}");
+    let code = c::emit(&generated(&doc, "derived-match:first"), "t", None);
+    assert!(!code.unwrap().contains("XTCE_PK_AMBIGUOUS"));
+}
+
+#[test]
+fn derived_matches_that_exclude_each_other_are_taken() {
+    // CA and CC compare X by == with different constants; with CB gone,
+    // no two can both hold, and the default reads them.
+    let doc = derived_doc(false);
+    let start = doc.find(r#"<SequenceContainer name="CB""#).unwrap();
+    let end = start + doc[start..].find("</SequenceContainer>").unwrap();
+    let doc = format!("{}{}", &doc[..start], &doc[end + 20..]);
+    let m = generated(&doc, "derived-match:reject");
+    assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
+    let got = refused(&derived_doc(false), "derived-match:reject");
+    assert!(got.contains("container /Sat/CB"), "{got}");
+}
+
+#[test]
+fn derived_command_matches_are_refused_taken_or_failed() {
+    // Undefined 36: Ping and Echo both assign Op 1.
+    let cmd = |name: &str| {
+        format!(
+            r#"<MetaCommand name="{name}"><BaseMetaCommand
+            metaCommandRef="Cmd"><ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Op" argumentValue="1"/>
+            </ArgumentAssignmentList></BaseMetaCommand><CommandContainer
+            name="{name}C"><EntryList/><BaseContainer containerRef="CmdC"/>
+            </CommandContainer></MetaCommand>"#
+        )
+    };
+    let doc = mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><IntegerArgumentType name="U8"
+            signed="false"><IntegerDataEncoding sizeInBits="8"/>
+            </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>
+            <MetaCommand name="Cmd" abstract="true"><ArgumentList>
+            <Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+            <CommandContainer name="CmdC"><EntryList><ArgumentRefEntry
+            argumentRef="Op"/></EntryList></CommandContainer></MetaCommand>
+            {}{}</MetaCommandSet>"#,
+            cmd("Ping"),
+            cmd("Echo")
+        ),
+    );
+    assert_default_rejects(&doc, "derived-match");
+    let got = refused(&doc, "derived-match:reject");
+    assert!(got.contains("meta-command /Sat/Echo"), "{got}");
+    assert!(got.contains("undefined 36"), "{got}");
+    for (flags, want) in [
+        ("derived-match:first", "ok"),
+        ("derived-match:runtime-error", "more than one"),
+    ] {
+        let m = runtime(&doc, flags);
+        let c = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+        let mut scratch = m.scratch();
+        let got = m
+            .unpack(c, &[1], &mut scratch)
+            .map_or_else(|e| e.to_string(), |_| "ok".into());
+        assert!(got.contains(want), "{flags}: {got}");
+    }
+}
+
 /// P holds C, an 8-bit integer calibrated as half its raw value, then F,
 /// a float on an 8-bit signed integer encoding.
 ///

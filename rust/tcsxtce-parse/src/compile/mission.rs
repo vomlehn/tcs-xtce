@@ -814,6 +814,11 @@ impl<'a> Compiler<'a> {
                 self.reject_included_assignment(&n);
             }
         }
+        if self.resolve.is("derived-match", "reject") {
+            for n in self.order.clone() {
+                self.reject_derived_overlap(&n);
+            }
+        }
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;
         }
@@ -1233,6 +1238,67 @@ impl<'a> Compiler<'a> {
             return;
         };
         self.refuse_node(n, &e, &format!("base {what} {key}"));
+    }
+
+    /// Refuses, under `--resolve-open derived-match:reject`, each
+    /// container or meta-command derived from a packet whose criteria may
+    /// hold together with those of one before it, derived from the same
+    /// packet (undefined 24 and 36): the readings take the first, or fail
+    /// when both hold. Criteria are known to exclude each other as
+    /// [`Compiler::exclusive`] says; one with no criteria excludes none.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet whose derived ones are compared; one refused is
+    ///         left.
+    fn reject_derived_overlap(&mut self, n: &Shared<Node>) {
+        if n.get(&self.recs).error.is_some() {
+            return;
+        }
+        let kids: Vec<Shared<Node>> = n
+            .get(&self.recs)
+            .children
+            .iter()
+            .filter(|c| {
+                let c = c.get(&self.recs);
+                c.error.is_none() && !c.message
+            })
+            .copied()
+            .collect();
+        let what = if n.get(&self.recs).kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        let mut kept: Vec<Shared<Node>> = Vec::new();
+        for k in kids {
+            let earlier = kept.iter().find(|e| {
+                let (a, b) = (e.get(&self.recs), k.get(&self.recs));
+                !self.exclusive(&a.criteria, &b.criteria)
+            });
+            let Some(e) = earlier else {
+                kept.push(k);
+                continue;
+            };
+            let (key, ekey) =
+                (k.get(&self.recs).key.clone(), e.get(&self.recs).key.clone());
+            let base = n.get(&self.recs).key.clone();
+            let Err(err) = crate::resolve::rejected::<()>(
+                "derived-match",
+                &format!("{what} {key}"),
+                &format!(
+                    "it and {what} {ekey}, both derived from {base}, may \
+                     both match a packet, and XTCE doesn't say which that \
+                     packet is then (undefined {}); criteria that compare \
+                     one value by == with different constants can't both \
+                     hold",
+                    if what == "container" { 24 } else { 36 }
+                ),
+            ) else {
+                return;
+            };
+            self.refuse_node(&k, &err, &format!("base {what} {key}"));
+        }
     }
 
     /// Marks a packet refused as unsupported, and every packet derived

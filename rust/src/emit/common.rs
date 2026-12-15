@@ -584,6 +584,63 @@ pub fn check_unused(mission: &Mission) -> bool {
     resolved(mission, "unused-bits:check")
 }
 
+/// Says whether the generated decoders fail with Ambiguous when the
+/// criteria of more than one of the containers or meta-commands derived
+/// from one hold, as `--resolve-open derived-match:runtime-error` asks,
+/// rather than taking the first.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn ambiguous_error(mission: &Mission) -> bool {
+    resolved(mission, "derived-match:runtime-error")
+}
+
+/// Says whether a node derived from one is tried in decoding: one that
+/// failed to compile is left out.
+///
+/// # Arguments
+///
+/// * `n` - The node.
+///
+/// # Returns
+///
+/// Whether it is tried.
+pub fn tried(n: &Node) -> bool {
+    !n.error.as_deref().is_some_and(|e| !e.is_empty())
+}
+
+/// Lists, under `--resolve-open derived-match:runtime-error`, the nodes
+/// derived from one whose criteria the generated decoder tests together
+/// before taking any, to fail with Ambiguous where more than one hold:
+/// those tried that aren't Messages, which are tried after them.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+/// * `n`       - The node decoded.
+///
+/// # Returns
+///
+/// The nodes, empty unless that reading is chosen.
+pub fn counted(mission: &Mission, n: &Node) -> Vec<Shared<Node>> {
+    if !ambiguous_error(mission) {
+        return Vec::new();
+    }
+    n.children
+        .iter()
+        .filter(|c| {
+            let c = c.get(&mission.recs);
+            tried(c) && !c.message
+        })
+        .copied()
+        .collect()
+}
+
 /// Says whether the generated decoders check that a FixedValueEntry's
 /// bits are its value, as `--resolve-open fixed-value-check:check` asks.
 ///

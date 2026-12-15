@@ -258,6 +258,116 @@ pub fn copies<'m>(
     })
 }
 
+/// Where an include condition stands among ordered alternatives, which
+/// are tried in order, the first whose criteria hold taken: a flag that
+/// one was taken is declared before the first, set in each but the last,
+/// and tested by each but the first.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy)]
+pub struct Alternative {
+    /// The group's id, which names its flag.
+    pub group: i64,
+    /// Whether it is the group's first, before which the flag is
+    /// declared.
+    pub first: bool,
+    /// Whether it is the group's last, which needn't set the flag.
+    pub last: bool,
+}
+
+impl Alternative {
+    /// Gives the statement, if any, that comes before the alternative:
+    /// the flag's declaration, before the first.
+    ///
+    /// # Arguments
+    ///
+    /// * `declare` - Formats the declaration of a flag, false, given its
+    ///               name.
+    ///
+    /// # Returns
+    ///
+    /// The statement, if any.
+    pub fn before(
+        a: Option<Alternative>,
+        declare: impl Fn(&str) -> String,
+    ) -> Option<String> {
+        a.filter(|a| a.first).map(|a| declare(&a.flag()))
+    }
+
+    /// Gives the flag's name.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn flag(&self) -> String {
+        format!("alt{}", self.group)
+    }
+
+    /// Gives the test that no alternative before it was taken, if any:
+    /// none for the first.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`   - Where the condition stands, if it is an alternative.
+    /// * `not` - Formats the negation of a flag, given its name.
+    ///
+    /// # Returns
+    ///
+    /// The test, if any.
+    pub fn untaken(
+        a: Option<Alternative>,
+        not: impl Fn(&str) -> String,
+    ) -> Option<String> {
+        a.filter(|a| !a.first).map(|a| not(&a.flag()))
+    }
+
+    /// Gives the statement, if any, that starts the alternative's
+    /// branch: setting the flag, in each but the last.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`   - Where the condition stands, if it is an alternative.
+    /// * `set` - Formats setting a flag true, given its name.
+    ///
+    /// # Returns
+    ///
+    /// The statement, if any.
+    pub fn take(
+        a: Option<Alternative>,
+        set: impl Fn(&str) -> String,
+    ) -> Option<String> {
+        a.filter(|a| !a.last).map(|a| set(&a.flag()))
+    }
+}
+
+/// Says where an item stands among ordered alternatives.
+///
+/// # Arguments
+///
+/// * `items` - The items it is among.
+/// * `i`     - Its place in them.
+///
+/// # Returns
+///
+/// Where it stands, or `None` if it isn't one of a group of ordered
+/// alternatives of more than one, which needs no flag.
+fn alternative(items: &[Item], i: usize) -> Option<Alternative> {
+    let group = |j: Option<usize>| match j.and_then(|j| items.get(j)) {
+        Some(Item::Cond(c)) if c.ordered => c.group,
+        _ => 0,
+    };
+    let g = group(Some(i));
+    if g == 0 {
+        return None;
+    }
+    let first = group(i.checked_sub(1)) != g;
+    let last = group(Some(i + 1)) != g;
+    (!(first && last)).then_some(Alternative {
+        group: g,
+        first,
+        last,
+    })
+}
+
 /// How a decoder reads the items an include condition holds.
 #[non_exhaustive]
 #[derive(Debug, Clone)]
@@ -273,6 +383,8 @@ pub struct ReadCond<'m> {
     pub criteria: &'m [Term],
     /// The items it holds.
     pub items: &'m [Item],
+    /// Where it stands among ordered alternatives, if it is one.
+    pub alternative: Option<Alternative>,
 }
 
 /// Plans how a decoder reads an include condition.
@@ -297,6 +409,7 @@ pub fn read_cond<'m>(
         declare,
         criteria: &c.criteria,
         items: &c.items,
+        alternative: None,
     }
 }
 
@@ -558,7 +671,7 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
     items: &'m [Item],
     at: &At<'_>,
 ) {
-    for it in items {
+    for (i, it) in items.iter().enumerate() {
         match it {
             Item::Seek(s) => r.read_seek(at, s),
             Item::Mark(m) => r.read_mark(at, m.id),
@@ -581,7 +694,8 @@ pub fn walk_read<'m, R: ReadItems<'m>>(
                 None => r.read_value(at, &read_value(recs, v, at.nested)),
             },
             Item::Cond(c) => {
-                let c = read_cond(recs, c, at.nested);
+                let mut c = read_cond(recs, c, at.nested);
+                c.alternative = alternative(items, i);
                 r.open_cond(at, &c);
                 walk_read(r, recs, c.items, &at.inside());
                 r.close_cond(at);
@@ -697,6 +811,8 @@ pub struct WriteCond<'m> {
     pub positions: Vec<&'m Local>,
     /// The criteria, all of which must hold.
     pub criteria: &'m [Term],
+    /// Where it stands among ordered alternatives, if it is one.
+    pub alternative: Option<Alternative>,
 }
 
 /// What a generator writes for each item it encodes, in its language: the
@@ -960,7 +1076,7 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
     items: &'m [Item],
     at: &At<'_>,
 ) {
-    for it in items {
+    for (i, it) in items.iter().enumerate() {
         match it {
             Item::Seek(s) => w.write_seek(at, s),
             Item::Mark(m) => w.write_mark(at, m.id),
@@ -988,6 +1104,7 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
                 let wc = WriteCond {
                     positions: checksums(&cond_values(recs, c, at.nested)),
                     criteria: &c.criteria,
+                    alternative: alternative(items, i),
                 };
                 w.open_write_cond(at, &wc);
                 walk_write(w, n, recs, &c.items, &at.inside());

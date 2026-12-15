@@ -1914,6 +1914,11 @@ last entry in its byte) aren't zero</td>
 <tr><td><tt class="docutils literal">NoSpace</tt></td>
 <td>C/C++ only: the output buffer is smaller than the packet</td>
 </tr>
+<tr><td><tt class="docutils literal">Ambiguous</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:runtime-error</span></tt>, the criteria
+of more than one of the containers or meta-commands derived from
+one hold (<tt class="docutils literal">XTCE_PK_AMBIGUOUS</tt>, 19, in C)</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -3523,13 +3528,14 @@ each copy. <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
 see: decoding its base never picks it, so decode it directly.
-Including an abstract container that others derive from is not
-supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
-its place the derived container whose <tt class="docutils literal">RestrictionCriteria</tt> match,
-a union of several, or the abstract one when none does (dynamic
-container matching), which tcs-xtce doesn't do, so it refuses the
-container rather than read only the abstract one's entries. A
-concrete container is included as itself.</p>
+Including an abstract container that others derive from (dynamic
+container matching) is refused by default, as XTCE's documents
+disagree on what it includes; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>
+includes the abstract container's entries and then those of the first
+concrete container derived from it whose <tt class="docutils literal">RestrictionCriteria</tt> hold,
+or the abstract one's alone when none does (see
+<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete container is included as
+itself.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -4911,7 +4917,9 @@ JSON's escapes, not C's), for an enumeration's label, for binary
 data's hexadecimal digits and for a time in XTCE's form. An array's
 gives each of its elements; one of several dimensions is refused
 unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-dimensions:nested</span></tt> reads it as arrays
-inside arrays (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). An aggregate's may leave members out,
+inside arrays (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). Forms Yamcs reads besides, such as a
+boolean written <tt class="docutils literal">&quot;True&quot;</tt>, are refused unless <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads them (see <a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>). An aggregate's may leave members out,
 which then start with their own; a name the aggregate hasn't, or one
 given twice, is refused. A <tt class="docutils literal">Member</tt>'s own <tt class="docutils literal">initialValue</tt> takes
 precedence over its aggregate type's JSON, and a parameter's or
@@ -5036,7 +5044,47 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <h3>Features where XTCE is undefined, incomplete or contradictory</h3>
 <dl class="docutils">
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, the Element Description's
+reading of a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that
+others derive from (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), decided and not built
+yet: every derived container whose <tt class="docutils literal">RestrictionCriteria</tt> hold is
+inserted, with the abstract container's entries; with no match,
+the abstract container is inserted alone; with several, they share
+one space as large as the largest, laid over one another. Sources:
+the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
+5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
+time stamp format is matched so, relies on it. Until then,
+<tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> refuses such an entry and
+<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> takes the first match. Evidence: none;
+core; cost: medium (about a week).</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:decode-then-test</span></tt>, decided and
+not built yet (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>, <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>): a derived
+container whose <tt class="docutils literal">RestrictionCriteria</tt> compare its own entries has
+those entries decoded first, and then its criteria tested; where
+they don't hold, the next derived container is tried from the same
+place. Source: the Green Book, 5.8.3 (p. 5-29) and its example in
+4.3.4.9.3 (p. 4-151). Until then, <tt class="docutils literal"><span class="pre">forward-condition:reject</span></tt>
+refuses it. Evidence: none; core; cost: large (about 3 days or
+more: a derived container's entries decoded and then dropped when
+its criteria fail, in the run-time codec and in each generated
+language, the same machinery <tt class="docutils literal"><span class="pre">derived-match:most-derived</span></tt> needs).</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:most-derived</span></tt>, decided and not built
+yet (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>): where the criteria of more
+than one container or meta-command derived from one hold, the packet
+is the one reached through the most derivations, each tried with
+its own entries decoded; where two are equally deep, decoding fails
+with <tt class="docutils literal">Ambiguous</tt>. Until then, <tt class="docutils literal"><span class="pre">derived-match</span></tt> reads <tt class="docutils literal">reject</tt>,
+<tt class="docutils literal">first</tt> or <tt class="docutils literal"><span class="pre">runtime-error</span></tt>. Evidence: none; core; cost: medium
+(each candidate decoded and its result kept or dropped, in the
+run-time codec and in each generated language).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>, a repeated
+<tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
+from, and a container derived from it with a <tt class="docutils literal">BinaryEncoding</tt>
+(its size, checks or transform algorithms), are refused as
+unsupported. Evidence: none; core; cost: small.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
@@ -5665,7 +5713,7 @@ universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them as C does.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="52">
+<ol class="arabic" start="52">
 <li><p id="reading-undefined-52"><strong>A negative binary size</strong> (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses a
 <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> as unsupported, so that
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, and any other
@@ -5694,11 +5742,22 @@ type's; a name the aggregate hasn't, or one given twice, is refused.
 Each member takes the first of these that gives it a value: the
 parameter's or argument's own JSON, the <tt class="docutils literal">Member</tt>'s own
 <tt class="docutils literal">initialValue</tt>, the aggregate type's JSON, the member type's
-<tt class="docutils literal">initialValue</tt>. Yamcs, the one implementation found that reads
-this JSON, agrees on missing and unknown members; it also takes a
-boolean as the strings <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, a number as an
-enumeration's label, and an array of any length, which tcs-xtce
-refuses.</p>
+<tt class="docutils literal">initialValue</tt>, a reading of tcs-xtce's own, from the schema's
+&quot;JSON syntax&quot;. Yamcs, the one implementation found that reads this
+JSON, agrees on missing and unknown members.</p>
+<p>The readings differ on three forms that Yamcs reads and this one
+refuses: a boolean written as one of its type's strings, such as
+<tt class="docutils literal">&quot;True&quot;</tt>; a number whose digits spell one of an enumeration's
+labels, such as <tt class="docutils literal">7</tt> for the label <tt class="docutils literal">7</tt>; and an array whose fixed
+dimension is given another number of elements. By default tcs-xtce
+refuses them as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-initial:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">json-initial:strict</span></tt>, the reading above, tcs-xtce 0's, refuses
+them as issues in the document, and <tt class="docutils literal"><span class="pre">json-initial:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads them as Yamcs does (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other
+implementations: --match-implementation</a>). A string that is neither
+of a boolean's strings, and a number that spells no label, are
+refused under every reading.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="62">
@@ -5776,13 +5835,27 @@ under both (see <a class="reference internal" href="#limitations">Limitations</a
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="24">
-<li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). tcs-xtce
-tries the containers derived from one in document order (with several
-documents, in the order they are given) and takes the first whose
-criteria hold. If that one is abstract and none derived from it
-matches, decoding fails with <tt class="docutils literal">NoMatch</tt> rather than trying the next.
-The <tt class="docutils literal">Message</tt>s on a container are tried after the containers derived
-from it.</p>
+<li><p id="reading-undefined-24"><strong>Which derived container a packet is</strong> (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>). By default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:reject</span></tt>) tcs-xtce refuses, as
+unsupported, a container derived from one whose criteria may hold
+together with those of another derived from the same one before it:
+the readings below differ there. Two sets of criteria are known not to
+hold together where each compares the same value with a constant by
+<tt class="docutils literal">==</tt>, the constants differing, or one by <tt class="docutils literal">==</tt> and the other by
+<tt class="docutils literal">!=</tt> with the same constant (the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt>
+uses); one with no criteria may hold with any.</p>
+<p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
+in document order (with several documents, in the order they are
+given) and takes the first whose criteria hold. If that one is
+abstract and none derived from it matches, decoding fails with
+<tt class="docutils literal">NoMatch</tt> rather than trying the next. <tt class="docutils literal"><span class="pre">runtime-error</span></tt> tests the
+criteria of all of them first, and decoding fails with <tt class="docutils literal">Ambiguous</tt>
+where more than one hold; otherwise it reads as <tt class="docutils literal">first</tt>. Both are
+tcs-xtce's own readings: the specification and the schema call the
+containers an unordered set, and the Element Description leaves the
+order of evaluation to the implementer (660.1-G-2, 5.5, p. 5-15).
+The <tt class="docutils literal">Message</tt>s on a container are tried after the containers
+derived from it under every reading, and aren't compared with them.</p>
 </li>
 <li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>, tcs-xtce 0's reading: with
@@ -5945,10 +6018,14 @@ value, as tcs-xtce 0 did.</p>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
 </li>
-<li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). tcs-xtce:
-argument assignments and <tt class="docutils literal">==</tt> criteria choose a command, among those
-derived from one in document order, the first whose criteria hold; one
-with neither matches any packet its base matches.</p>
+<li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). Argument
+assignments and <tt class="docutils literal">==</tt> criteria choose a command among those derived
+from one; one with neither matches any packet its base matches. Where
+more than one may match, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match</span></tt> reads it as
+for containers (<a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a>): <tt class="docutils literal">reject</tt>, the default,
+refuses the later command, <tt class="docutils literal">first</tt>, tcs-xtce 0's reading, takes the
+first in document order, and <tt class="docutils literal"><span class="pre">runtime-error</span></tt> fails with
+<tt class="docutils literal">Ambiguous</tt>.</p>
 </li>
 <li><p id="reading-undefined-37"><strong>What an argument with no value is sent as</strong> (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).
 tcs-xtce: a field starts with its <tt class="docutils literal">initialValue</tt>, the argument's own
@@ -7280,8 +7357,11 @@ schema says, with no gap after the last repeat.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>). tcs-xtce follows the specification: criteria
-are on the base's values, and the Element Description's container is
-unsupported.</p>
+are on the base's values, and the Element Description's container,
+whose criteria compare an entry of its own, is refused as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>; see
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Its reading, <tt class="docutils literal"><span class="pre">decode-then-test</span></tt>, is
+decided and not built yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
 packet: decoding the base never picks such a container, so it must be
@@ -7307,14 +7387,32 @@ sent when there is no telemetry, which a packet codec never makes, so
 it ignores it, and unallocated bits are zero (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>).</p>
 </li>
 <li><p id="reading-contradictory-22"><strong>Including an abstract container that others derive from</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). tcs-xtce refuses a container that includes an
-abstract container others derive from (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">dynamic-match:reject</span></tt>, its only resolution), as the Element
-Description gives two answers to what it includes. Yamcs includes the
-first derived container that matches, starting from the root of the
-included container's tree; that may be added later, as a
-<tt class="docutils literal"><span class="pre">dynamic-match</span></tt> resolution. No public document includes an abstract
-container so.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). By default tcs-xtce refuses a container that
+includes an abstract container others derive from as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:reject</span></tt>), as the Element Description
+gives two answers to what it includes.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> includes the abstract
+container's entries, then, of the concrete containers derived from
+it, the first in document order (with several documents, in the order
+they are given) whose <tt class="docutils literal">RestrictionCriteria</tt> hold, with its own
+entries; where none holds, the abstract container's entries alone, as
+the Element Description says (4.3.4.8.5.2 b), p. 4-143, and 5.5, p.
+5-15: &quot;If no child matches occur, the abstract container itself is
+inserted&quot;). Taking the first is a reading of tcs-xtce's own: 5.5
+leaves &quot;the order of evaluation of the conditions&quot; to the
+implementer, and the Element Description's own reading, a union of
+every match, is <tt class="docutils literal">overlay</tt> below. The two agree wherever at most one
+derived container matches. Under <tt class="docutils literal">first</tt>, a container derived from
+the abstract one that is abstract itself, or that others derive from
+in turn, is refused as unsupported, as the Element Description speaks
+only of the &quot;derived concrete child containers&quot; and what such a one
+includes isn't decided yet; so are a repeated <tt class="docutils literal">ContainerRefEntry</tt> to
+the abstract container and a derived container with a
+<tt class="docutils literal">BinaryEncoding</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>The <tt class="docutils literal">overlay</tt> reading is decided, and not built yet (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>). Yamcs includes the first derived container that
+matches, starting from the root of the included container's tree. No
+public document includes an abstract container so.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="43">
@@ -7324,10 +7422,11 @@ example's pattern is <tt class="docutils literal">1D</tt>, surely not what was m
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-contradictory-44"><strong>An</strong> <tt class="docutils literal">IncludeCondition</tt> <strong>the 5.5 example doesn't have</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce doesn't do dynamic
-container matching, and refuses a container that includes an abstract
-container others derive from (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>; see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
+it is written, with no <tt class="docutils literal">IncludeCondition</tt>, and refuses a container
+that includes an abstract container others derive from unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> reads it (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory
+22</a>).</p>
 </li>
 <li><p id="reading-contradictory-45"><strong>&quot;Otherwise it is always included&quot;</strong> (<a class="reference external" href="xtce-issues.html#contradictory-45">contradictory 45</a>). tcs-xtce
 reads it as XTCE 1.1 words it: an entry with an <tt class="docutils literal">IncludeCondition</tt>
@@ -7374,11 +7473,17 @@ tcs-xtce follows the schema: an abstract container is never a packet.</p>
 <li><p id="reading-contradictory-79"><strong>A condition on a value that comes later</strong> (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>).
 tcs-xtce refuses a criterion, an <tt class="docutils literal">IncludeCondition</tt> or an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> on a value the telemetry packet decodes
-after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>, its
-only resolution), citing the Green Book (5.8.4): no reading is
-reasonable, as the value isn't known when the condition is. A value the
-packet doesn't hold at all is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>,
+its only resolution so far), citing the Green Book (5.8.4). For an
+<tt class="docutils literal">IncludeCondition</tt> or an <tt class="docutils literal">IndirectParameterRefEntry</tt> no reading is
+reasonable, as the value isn't known when the condition is. For a
+derived container's <tt class="docutils literal">RestrictionCriteria</tt> on its own entries, one
+is: <tt class="docutils literal"><span class="pre">decode-then-test</span></tt>, decided and not built yet, decodes the
+derived container's entries first, then tests its criteria, as the
+Green Book's 5.8.3 (p. 5-29: unqualified references &quot;first refer to
+the entries in that container&quot;) and its example in 4.3.4.9.3 (p.
+4-151) read them (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A value the packet doesn't
+hold at all is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
 </div>
@@ -8672,12 +8777,38 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> given decides alone whether the data is reflected,
 and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container or meta-command derived from one, whose criteria may
+hold together with those of one derived from the same one before
+it, is rejected (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>); criteria that
+compare the same value by <tt class="docutils literal">==</tt> with different constants can't.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>The first in document order whose criteria hold. Source:
+tcs-xtce's own, as XTCE leaves the order to the implementer. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding fails with <tt class="docutils literal">Ambiguous</tt> where the criteria of more than
+one hold, and otherwise reads as <tt class="docutils literal">first</tt>. Source: tcs-xtce's
+own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">dynamic-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
 from is refused as unsupported, as XTCE's documents disagree on
-what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). It is the only resolution
-for now.</td>
+what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>It includes the abstract container's entries, then those of the
+first concrete container derived from it, in document order, whose
+criteria hold, or the abstract container's alone where none does.
+Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
+for what is included; taking the first is tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encoding-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8903,9 +9034,11 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
 a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution, as no reading is
-reasonable: the Green Book says such a reference can't be made, and
-the value isn't known when the condition is.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution built: for an
+<tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> no reading is
+reasonable, as the value isn't known when the condition is; for a
+derived container's criteria on its own entries,
+<tt class="docutils literal"><span class="pre">decode-then-test</span></tt> is decided and not built yet.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9040,6 +9173,22 @@ or one array of every element (<a class="reference external" href="xtce-issues.h
 <td><tt class="docutils literal">nested</tt></td>
 <td>It is arrays inside arrays, the first dimension outermost, as
 Yamcs reads it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">json-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A form of an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt> that
+Yamcs reads and a strict reading of JSON refuses is rejected
+(<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): a boolean written as one of its type's strings,
+a number that spells one of an enumeration's labels, or an array
+of another size than its fixed one. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads it as Yamcs does.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">strict</tt></td>
+<td>It is refused as an issue in the document: each element and
+member is the JSON value of its kind, and an array gives one value
+for each element. Source: tcs-xtce's own, from the schema's &quot;JSON
+syntax&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">last-array-entry</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10091,6 +10240,28 @@ command attributes and verifiers changed when the command is sent,
 are Yamcs's own and not copied. Without it, verifiers are combined
 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> says
 (<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); the two can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">json-initial</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>In an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt>, reads a
+string that is a boolean type's <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt>, exactly or else ignoring case, as that value;
+a number whose digits spell one of an enumeration's labels as that
+label; and an array given another number of elements than a fixed
+dimension has. Yamcs keeps such an array and refuses to send it;
+here it starts empty, so that encoding it before the program sets
+it fails (with <tt class="docutils literal">BadSize</tt> in the generated code; the run-time
+codec's <tt class="docutils literal">Store</tt> holds its elements unset). Checked in Yamcs's
+<tt class="docutils literal">BooleanDataType.convertType</tt>, <tt class="docutils literal">EnumeratedDataType.convertType</tt>,
+<tt class="docutils literal">ArrayDataType.toArray</tt> and
+<tt class="docutils literal">ArgumentTypeProcessor.checkAndGetArrayValue</tt>, at Yamcs
+5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+leniencies there are not copied: it reads the JSON leniently (with
+Gson), takes a number written as a string, ignores an aggregate
+type's <tt class="docutils literal">initialValue</tt>, and takes a label it doesn't check.
+Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-initial</span></tt> says what becomes of
+these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
+given.</td>
 </tr>
 </tbody>
 </table>

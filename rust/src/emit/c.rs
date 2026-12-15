@@ -31,25 +31,26 @@ use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
-    element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
-    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies,
-    WriteItems, WriteSegment, WriteSource, WriteValue,
+    element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
+    Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
+    WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
-    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
-    outward, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refusal, region, resolved, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
-    stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
-    Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN,
+    checksum_mask, counted, doc_header, empty, eng_bounds, field_range,
+    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
+    lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    math_value, notes, num_lit, outward, patched_at, pattern_name, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    resolved, rounding, scaled_time, seek_call, site_level_summary, site_state,
+    size_args, size_span, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, string_spec, terms_hooks, tf, tried, unscaled_time,
+    validity_inputs, validity_of, BoundCall, Doc, IntRole, IntWidth, Lang,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN,
 };
 use super::expr::{Amount, Exprs};
 use super::Error;
@@ -797,6 +798,31 @@ fn all_of(conds: &[String]) -> String {
         .map(|c| format!("({c})"))
         .collect::<Vec<_>>()
         .join(" && ")
+}
+
+/// Joins an include condition's criteria with the test that no ordered
+/// alternative before it was taken.
+///
+/// # Arguments
+///
+/// * `a`    - Where the condition stands, if it is an alternative.
+/// * `cond` - Its criteria, as one C expression; empty for none.
+///
+/// # Returns
+///
+/// The C expression, `1` if it has neither.
+fn alternative_cond(a: Option<Alternative>, cond: String) -> String {
+    let mut t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+        .into_iter()
+        .collect();
+    if !cond.is_empty() {
+        t.push(cond);
+    }
+    match t.len() {
+        0 => "1".into(),
+        1 => t.remove(0),
+        _ => all_of(&t),
+    }
 }
 
 /// Gives the address of a value, which names it while the generator
@@ -8729,11 +8755,48 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes what a derived node's criteria need before they are
+    /// tested, and gives the test.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs_`   - The derived node.
+    /// * `depth` - The indentation level.
+    ///
+    /// # Returns
+    ///
+    /// The expression that its criteria hold.
+    fn criteria_test(&mut self, cs_: &Shared<Node>, depth: usize) -> String {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let c = cs_.get(recs);
+        let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
+            c.criteria.iter().flat_map(|x| x.paths(recs)).collect();
+        self.element_guards(&refs, &read_acc, "r->err", depth);
+        let conds: Vec<String> =
+            c.criteria.iter().map(|x| cx.term(x, &read_acc)).collect();
+        let cond = match conds.len() {
+            0 => "1".to_string(),
+            1 => conds[0].clone(),
+            _ => all_of(&conds),
+        };
+        self.need_hooks(&terms_hooks(&c.criteria, recs), "err", depth);
+        if c.criteria.iter().any(|t| t.reads_check(recs)) {
+            // Criteria on a checksum field once the checks hold.
+            self.need_hooks(&checks_hooks(&c.checks, recs), "err", depth);
+            self.finish(cs_, depth);
+        }
+        cond
+    }
+
     /// Writes the statements that, after a container's entries are read,
     /// read those of the first child whose criteria hold, recursively; at
     /// a concrete container they check it and store the packet in `out`,
     /// and at an abstract one with no child matching they fail with
-    /// XTCE_PK_NO_MATCH.
+    /// XTCE_PK_NO_MATCH. Under `--resolve-open
+    /// derived-match:runtime-error`, they fail with XTCE_PK_AMBIGUOUS
+    /// first where the criteria of more than one hold.
     ///
     /// # Arguments
     ///
@@ -8745,27 +8808,37 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let n = ns.get(recs);
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
+        // The tests of those whose criteria are tested together first.
+        let counted = counted(cx.m, n);
+        let mut tests: HashMap<usize, String> = HashMap::new();
+        if !counted.is_empty() {
+            let mut names = Vec::new();
+            for cs_ in &counted {
+                let t = self.criteria_test(cs_, depth);
+                let name = format!("matched{}", cs_.index());
+                self.line(&format!("int {name} = {};", wrapped(&t)), depth);
+                tests.insert(cs_.index(), name.clone());
+                names.push(format!("({name} != 0)"));
+            }
+            self.line(&format!("if ({} > 1) {{", names.join(" + ")), depth);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_AMBIGUOUS, {}, NULL);",
+                    cs(&n.key)
+                ),
+                depth + 1,
+            );
+            self.line("}", depth);
+        }
         for cs_ in &n.children {
             let c = cs_.get(recs);
-            if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
+            if !tried(c) {
                 continue;
             }
-            let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
-                c.criteria.iter().flat_map(|x| x.paths(recs)).collect();
-            self.element_guards(&refs, &read_acc, "r->err", depth);
-            let conds: Vec<String> =
-                c.criteria.iter().map(|x| cx.term(x, &read_acc)).collect();
-            let cond = match conds.len() {
-                0 => "1".to_string(),
-                1 => conds[0].clone(),
-                _ => all_of(&conds),
+            let cond = match tests.get(&cs_.index()) {
+                Some(t) => t.clone(),
+                None => self.criteria_test(cs_, depth),
             };
-            self.need_hooks(&terms_hooks(&c.criteria, recs), "err", depth);
-            if c.criteria.iter().any(|t| t.reads_check(recs)) {
-                // Criteria on a checksum field once the checks hold.
-                self.need_hooks(&checks_hooks(&c.checks, recs), "err", depth);
-                self.finish(cs_, depth);
-            }
             self.line(&format!("if {} {{", wrapped(&cond)), depth);
             self.need_hooks(&items_hooks(&c.items, recs), "err", depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
@@ -9121,8 +9194,17 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);
-        let cond = cx.terms(c.criteria, &read_acc);
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("bool {f} = false;"))
+        {
+            self.line(&d, depth);
+        }
+        let cond = alternative_cond(a, cx.terms(c.criteria, &read_acc));
         self.line(&format!("if {} {{", wrapped(&cond)), depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.line(&x, depth + 1);
+        }
     }
 
     fn close_cond(&mut self, at: &At<'_>) {
@@ -9425,8 +9507,17 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.e.element_guards(&refs, &place, "w->err", at.depth);
-        let cond = cx.terms(c.criteria, &place);
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("bool {f} = false;"))
+        {
+            self.e.line(&d, at.depth);
+        }
+        let cond = alternative_cond(a, cx.terms(c.criteria, &place));
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.e.line(&x, at.depth + 1);
+        }
     }
 
     fn close_write_cond(&mut self, at: &At<'_>) {

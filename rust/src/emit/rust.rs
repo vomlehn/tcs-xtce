@@ -21,27 +21,28 @@ use super::alarm_plan::{
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
-    walk_write, At, Copies, CopyEntry, KeepAt, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteCond, WriteCopies, WriteItems, WriteSegment,
-    WriteSource, WriteValue,
+    walk_write, Alternative, At, Copies, CopyEntry, KeepAt, ReadCond,
+    ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies, WriteItems,
+    WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
     bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
-    hook_doc, ident, inputs, inputs_type, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, patched_at, pattern_name, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
-    resolved, rounding, scaled_time, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
-    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
-    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
-    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    checks_range, checksum_mask, copy_struct, counted, doc_header, empty,
+    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
+    hex_items, hook_doc, ident, inputs, inputs_type, int_bytes, int_enc,
+    int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, lit_f64, lit_int, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
+    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
+    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
+    string_spec, terms_hooks, tf, tried, unscaled_time, validity_inputs,
+    validity_of, wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -478,6 +479,11 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
             _ => "Default::default()".into(),
         },
         (_, None) => "Default::default()".into(),
+        // An array of another size than its fixed one, which
+        // --match-implementation json-initial:yamcs starts empty.
+        (Encoding::Array(_), Some(Lit::Array(items))) if items.is_empty() => {
+            "Default::default()".into()
+        }
         (Encoding::Array(a), Some(Lit::Array(items))) => {
             let items: Vec<String> = items
                 .iter()
@@ -5911,8 +5917,37 @@ impl<'m> RustEmitter<'m> {
         "r.used()".into()
     }
 
+    /// Writes what a derived node's criteria need before they are
+    /// tested, and gives the test.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs`    - The derived node.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression that its criteria hold.
+    fn criteria_test(&mut self, cs: &Shared<Node>, depth: usize) -> String {
+        let cx = self.cx;
+        let recs = cx.recs;
+        let c = cs.get(recs);
+        let v_place = |lc: &Shared<Local>| cx.v(lc);
+        let t: Vec<String> =
+            c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
+        self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
+        if c.criteria.iter().any(|t| t.reads_check(recs)) {
+            // Criteria on a checksum field once the checks hold.
+            self.need_hooks(&checks_hooks(&c.checks, recs), depth);
+            self.finish(cs, depth);
+        }
+        conjunction(&t)
+    }
+
     /// Writes the statements that decode a container's children, picking
-    /// the first whose criteria match, recursively.
+    /// the first whose criteria match, recursively; under `--resolve-open
+    /// derived-match:runtime-error`, failing with Ambiguous first where
+    /// those of more than one hold.
     ///
     /// # Arguments
     ///
@@ -5923,20 +5958,40 @@ impl<'m> RustEmitter<'m> {
         let recs = cx.recs;
         let n = ns.get(recs);
         let v_place = |lc: &Shared<Local>| cx.v(lc);
+        // The tests of those whose criteria are tested together first.
+        let counted = counted(cx.m, n);
+        let mut tests: HashMap<usize, String> = HashMap::new();
+        if !counted.is_empty() {
+            self.line("let mut matched = 0u32;", depth);
+            for cs in &counted {
+                let t = self.criteria_test(cs, depth);
+                self.line(&format!("let matched{} = {t};", cs.index()), depth);
+                self.line(
+                    &format!("matched += u32::from(matched{});", cs.index()),
+                    depth,
+                );
+                tests.insert(cs.index(), format!("matched{}", cs.index()));
+            }
+            self.line("if matched > 1 {", depth);
+            self.line(
+                &format!(
+                    "return Err(PacketError::Ambiguous {{ container: {} }});",
+                    rstr(&n.key)
+                ),
+                depth + 1,
+            );
+            self.line("}", depth);
+        }
         for cs in &n.children {
             let c = cs.get(recs);
-            if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
+            if !tried(c) {
                 continue;
             }
-            let t: Vec<String> =
-                c.criteria.iter().map(|x| cx.term(x, &v_place)).collect();
-            self.need_hooks(&terms_hooks(&c.criteria, recs), depth);
-            if c.criteria.iter().any(|t| t.reads_check(recs)) {
-                // Criteria on a checksum field once the checks hold.
-                self.need_hooks(&checks_hooks(&c.checks, recs), depth);
-                self.finish(cs, depth);
-            }
-            self.line(&format!("if {} {{", conjunction(&t)), depth);
+            let t = match tests.get(&cs.index()) {
+                Some(t) => t.clone(),
+                None => self.criteria_test(cs, depth),
+            };
+            self.line(&format!("if {t} {{"), depth);
             self.need_hooks(&items_hooks(&c.items, recs), depth + 1);
             self.read_items(&c.items, depth + 1, &c.key, false);
             self.dispatch(cs, depth + 1);
@@ -6163,9 +6218,20 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("let mut p{} = None;", lc.id), at.depth);
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
-        let t: Vec<String> =
-            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("let mut {f} = false;"))
+        {
+            self.line(&d, at.depth);
+        }
+        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+            .into_iter()
+            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
+            .collect();
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.line(&x, at.depth + 1);
+        }
     }
 
     fn close_cond(&mut self, at: &At<'_>) {
@@ -6521,9 +6587,20 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         let copied = &self.copied;
         let place =
             |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
-        let t: Vec<String> =
-            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("let mut {f} = false;"))
+        {
+            self.e.line(&d, at.depth);
+        }
+        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+            .into_iter()
+            .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
+            .collect();
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.e.line(&x, at.depth + 1);
+        }
     }
 
     fn close_write_cond(&mut self, at: &At<'_>) {

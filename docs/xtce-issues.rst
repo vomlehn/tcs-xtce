@@ -7058,8 +7058,13 @@ Locations:
   container and is included" and "If multiple derived containers of that
   abstract container match, all will be dynamically included as a union";
   5.5, "Dynamic Container Matching", p. 5-15: "If no child matches occur,
-  the abstract container itself is inserted", and p. 5-16: "As stated in
-  the rules, the abstract container is always included".
+  the abstract container itself is inserted", "A union of two or more
+  containers is defined as a block large enough to hold the largest
+  EntryList among them ... one container overlays the other" and "The
+  order of evaluation of the conditions in each derived child are
+  defined by the implementer", and p. 5-16: "As stated in the rules, the
+  abstract container is always included"; 6.2.5, "Pattern with Dynamic
+  SecondaryHeader Matching", p. 6-3, which relies on it.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 22 in the manual

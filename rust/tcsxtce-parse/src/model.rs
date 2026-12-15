@@ -2942,8 +2942,12 @@ pub struct Cond {
     pub items: Vec<Item>,
     /// A nonzero group for alternatives, of which at most one holds.
     pub group: i64,
+    /// Whether its group's criteria may hold together, so that the
+    /// alternatives are tried in order and the first whose criteria hold
+    /// is taken; otherwise they exclude one another.
+    pub ordered: bool,
 }
-value_record!(Cond, "Cond", [criteria, items, group]);
+value_record!(Cond, "Cond", [criteria, items, group, ordered]);
 
 /// An ErrorDetectCorrect algorithm, as the runtimes take it.
 #[derive(Debug, Clone)]
@@ -3517,6 +3521,11 @@ pub struct Node {
     pub suspensions: Vec<AlarmSuspension>,
     /// While compiling: whether it is being built, to find loops.
     pub building: bool,
+    /// Whether it is a Message, which is tried after the containers
+    /// derived from its container, rather than a container or
+    /// meta-command derived from its base. Not part of the canonical
+    /// text.
+    pub message: bool,
 }
 shared_record!(
     Node,

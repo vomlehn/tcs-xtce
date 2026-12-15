@@ -50,5 +50,6 @@
 --resolve-open size-tag-unit:bytes
 --resolve-open string-size-includes:inside
 --resolve-open array-order:row-major
+--resolve-open derived-match:first
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs

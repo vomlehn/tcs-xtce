@@ -1480,6 +1480,10 @@ formats the message.
        last entry in its byte) aren't zero
    * - ``NoSpace``
      - C/C++ only: the output buffer is smaller than the packet
+   * - ``Ambiguous``
+     - With ``--resolve-open derived-match:runtime-error``, the criteria
+       of more than one of the containers or meta-commands derived from
+       one hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
 
 
 Canonical text
@@ -3212,13 +3216,14 @@ Containers
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
    see: decoding its base never picks it, so decode it directly.
-   Including an abstract container that others derive from is not
-   supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
-   its place the derived container whose ``RestrictionCriteria`` match,
-   a union of several, or the abstract one when none does (dynamic
-   container matching), which tcs-xtce doesn't do, so it refuses the
-   container rather than read only the abstract one's entries. A
-   concrete container is included as itself.
+   Including an abstract container that others derive from (dynamic
+   container matching) is refused by default, as XTCE's documents
+   disagree on what it includes; ``--resolve-open dynamic-match:first``
+   includes the abstract container's entries and then those of the first
+   concrete container derived from it whose ``RestrictionCriteria`` hold,
+   or the abstract one's alone when none does (see
+   `reading-contradictory-22`_). A concrete container is included as
+   itself.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -4630,7 +4635,9 @@ Initial values
    data's hexadecimal digits and for a time in XTCE's form. An array's
    gives each of its elements; one of several dimensions is refused
    unless ``--resolve-open json-dimensions:nested`` reads it as arrays
-   inside arrays (`ambiguous 18`_). An aggregate's may leave members out,
+   inside arrays (`ambiguous 18`_). Forms Yamcs reads besides, such as a
+   boolean written ``"True"``, are refused unless ``--match-implementation
+   json-initial:yamcs`` reads them (see `reading-undefined-53`_). An aggregate's may leave members out,
    which then start with their own; a name the aggregate hasn't, or one
    given twice, is refused. A ``Member``'s own ``initialValue`` takes
    precedence over its aggregate type's JSON, and a parameter's or
@@ -4764,7 +4771,44 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Medium priority
-   None left.
+   * ``--resolve-open dynamic-match:overlay``, the Element Description's
+     reading of a ``ContainerRefEntry`` to an abstract container that
+     others derive from (`contradictory 22`_), decided and not built
+     yet: every derived container whose ``RestrictionCriteria`` hold is
+     inserted, with the abstract container's entries; with no match,
+     the abstract container is inserted alone; with several, they share
+     one space as large as the largest, laid over one another. Sources:
+     the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
+     5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
+     time stamp format is matched so, relies on it. Until then,
+     ``dynamic-match:reject`` refuses such an entry and
+     ``dynamic-match:first`` takes the first match. Evidence: none;
+     core; cost: medium (about a week).
+   * ``--resolve-open forward-condition:decode-then-test``, decided and
+     not built yet (`contradictory 17`_, `contradictory 79`_): a derived
+     container whose ``RestrictionCriteria`` compare its own entries has
+     those entries decoded first, and then its criteria tested; where
+     they don't hold, the next derived container is tried from the same
+     place. Source: the Green Book, 5.8.3 (p. 5-29) and its example in
+     4.3.4.9.3 (p. 4-151). Until then, ``forward-condition:reject``
+     refuses it. Evidence: none; core; cost: large (about 3 days or
+     more: a derived container's entries decoded and then dropped when
+     its criteria fail, in the run-time codec and in each generated
+     language, the same machinery ``derived-match:most-derived`` needs).
+   * ``--resolve-open derived-match:most-derived``, decided and not built
+     yet (`undefined 24`_, `undefined 36`_): where the criteria of more
+     than one container or meta-command derived from one hold, the packet
+     is the one reached through the most derivations, each tried with
+     its own entries decoded; where two are equally deep, decoding fails
+     with ``Ambiguous``. Until then, ``derived-match`` reads ``reject``,
+     ``first`` or ``runtime-error``. Evidence: none; core; cost: medium
+     (each candidate decoded and its result kept or dropped, in the
+     run-time codec and in each generated language).
+   * Under ``--resolve-open dynamic-match:first``, a repeated
+     ``ContainerRefEntry`` to an abstract container that others derive
+     from, and a container derived from it with a ``BinaryEncoding``
+     (its size, checks or transform algorithms), are refused as
+     unsupported. Evidence: none; core; cost: small.
 
 Low priority
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
@@ -5463,11 +5507,23 @@ Types and encodings
     Each member takes the first of these that gives it a value: the
     parameter's or argument's own JSON, the ``Member``'s own
     ``initialValue``, the aggregate type's JSON, the member type's
-    ``initialValue``. Yamcs, the one implementation found that reads
-    this JSON, agrees on missing and unknown members; it also takes a
-    boolean as the strings ``True`` and ``False``, a number as an
-    enumeration's label, and an array of any length, which tcs-xtce
-    refuses.
+    ``initialValue``, a reading of tcs-xtce's own, from the schema's
+    "JSON syntax". Yamcs, the one implementation found that reads this
+    JSON, agrees on missing and unknown members.
+
+    The readings differ on three forms that Yamcs reads and this one
+    refuses: a boolean written as one of its type's strings, such as
+    ``"True"``; a number whose digits spell one of an enumeration's
+    labels, such as ``7`` for the label ``7``; and an array whose fixed
+    dimension is given another number of elements. By default tcs-xtce
+    refuses them as unsupported (``--resolve-open json-initial:reject``).
+    ``json-initial:strict``, the reading above, tcs-xtce 0's, refuses
+    them as issues in the document, and ``json-initial:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``--match-implementation
+    json-initial:yamcs`` reads them as Yamcs does (see `Matching other
+    implementations: --match-implementation`_). A string that is neither
+    of a boolean's strings, and a number that spells no label, are
+    refused under every reading.
 
 62. .. _reading-undefined-62:
 
@@ -5548,13 +5604,28 @@ Containers and streams
 
 24. .. _reading-undefined-24:
 
-    **Which derived container a packet is** (`undefined 24`_). tcs-xtce
-    tries the containers derived from one in document order (with several
-    documents, in the order they are given) and takes the first whose
-    criteria hold. If that one is abstract and none derived from it
-    matches, decoding fails with ``NoMatch`` rather than trying the next.
-    The ``Message``\ s on a container are tried after the containers derived
-    from it.
+    **Which derived container a packet is** (`undefined 24`_). By default
+    (``--resolve-open derived-match:reject``) tcs-xtce refuses, as
+    unsupported, a container derived from one whose criteria may hold
+    together with those of another derived from the same one before it:
+    the readings below differ there. Two sets of criteria are known not to
+    hold together where each compares the same value with a constant by
+    ``==``, the constants differing, or one by ``==`` and the other by
+    ``!=`` with the same constant (the test ``context-alarms:reject``
+    uses); one with no criteria may hold with any.
+
+    ``first``, tcs-xtce 0's reading, tries the containers derived from one
+    in document order (with several documents, in the order they are
+    given) and takes the first whose criteria hold. If that one is
+    abstract and none derived from it matches, decoding fails with
+    ``NoMatch`` rather than trying the next. ``runtime-error`` tests the
+    criteria of all of them first, and decoding fails with ``Ambiguous``
+    where more than one hold; otherwise it reads as ``first``. Both are
+    tcs-xtce's own readings: the specification and the schema call the
+    containers an unordered set, and the Element Description leaves the
+    order of evaluation to the implementer (660.1-G-2, 5.5, p. 5-15).
+    The ``Message``\ s on a container are tried after the containers
+    derived from it under every reading, and aren't compared with them.
 25. .. _reading-undefined-25:
 
     **What an error check covers** (`undefined 25`_). Under
@@ -5732,10 +5803,14 @@ Containers and streams
     `reading-contradictory-79`_.
 36. .. _reading-undefined-36:
 
-    **How a received command is recognised** (`undefined 36`_). tcs-xtce:
-    argument assignments and ``==`` criteria choose a command, among those
-    derived from one in document order, the first whose criteria hold; one
-    with neither matches any packet its base matches.
+    **How a received command is recognised** (`undefined 36`_). Argument
+    assignments and ``==`` criteria choose a command among those derived
+    from one; one with neither matches any packet its base matches. Where
+    more than one may match, ``--resolve-open derived-match`` reads it as
+    for containers (`reading-undefined-24`_): ``reject``, the default,
+    refuses the later command, ``first``, tcs-xtce 0's reading, takes the
+    first in document order, and ``runtime-error`` fails with
+    ``Ambiguous``.
 37. .. _reading-undefined-37:
 
     **What an argument with no value is sent as** (`undefined 37`_).
@@ -7184,8 +7259,11 @@ Containers and streams
 
     **Criteria on a derived container's own entries**
     (`contradictory 17`_). tcs-xtce follows the specification: criteria
-    are on the base's values, and the Element Description's container is
-    unsupported.
+    are on the base's values, and the Element Description's container,
+    whose criteria compare an entry of its own, is refused as unsupported
+    (``--resolve-open forward-condition:reject``; see
+    `reading-contradictory-79`_). Its reading, ``decode-then-test``, is
+    decided and not built yet (see `Not implemented`_).
 18. .. _reading-contradictory-18:
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
@@ -7216,14 +7294,34 @@ Containers and streams
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
-    (`contradictory 22`_). tcs-xtce refuses a container that includes an
-    abstract container others derive from (``--resolve-open
-    dynamic-match:reject``, its only resolution), as the Element
-    Description gives two answers to what it includes. Yamcs includes the
-    first derived container that matches, starting from the root of the
-    included container's tree; that may be added later, as a
-    ``dynamic-match`` resolution. No public document includes an abstract
-    container so.
+    (`contradictory 22`_). By default tcs-xtce refuses a container that
+    includes an abstract container others derive from as unsupported
+    (``--resolve-open dynamic-match:reject``), as the Element Description
+    gives two answers to what it includes.
+
+    ``--resolve-open dynamic-match:first`` includes the abstract
+    container's entries, then, of the concrete containers derived from
+    it, the first in document order (with several documents, in the order
+    they are given) whose ``RestrictionCriteria`` hold, with its own
+    entries; where none holds, the abstract container's entries alone, as
+    the Element Description says (4.3.4.8.5.2 b), p. 4-143, and 5.5, p.
+    5-15: "If no child matches occur, the abstract container itself is
+    inserted"). Taking the first is a reading of tcs-xtce's own: 5.5
+    leaves "the order of evaluation of the conditions" to the
+    implementer, and the Element Description's own reading, a union of
+    every match, is ``overlay`` below. The two agree wherever at most one
+    derived container matches. Under ``first``, a container derived from
+    the abstract one that is abstract itself, or that others derive from
+    in turn, is refused as unsupported, as the Element Description speaks
+    only of the "derived concrete child containers" and what such a one
+    includes isn't decided yet; so are a repeated ``ContainerRefEntry`` to
+    the abstract container and a derived container with a
+    ``BinaryEncoding`` (see `Not implemented`_).
+
+    The ``overlay`` reading is decided, and not built yet (see `Not
+    implemented`_). Yamcs includes the first derived container that
+    matches, starting from the root of the included container's tree. No
+    public document includes an abstract container so.
 
 43. .. _reading-contradictory-43:
 
@@ -7234,10 +7332,11 @@ Containers and streams
 44. .. _reading-contradictory-44:
 
     **An** ``IncludeCondition`` **the 5.5 example doesn't have**
-    (`contradictory 44`_). No reading needed: tcs-xtce doesn't do dynamic
-    container matching, and refuses a container that includes an abstract
-    container others derive from (`contradictory 22`_; see `Not
-    implemented`_).
+    (`contradictory 44`_). No reading needed: tcs-xtce reads the entry as
+    it is written, with no ``IncludeCondition``, and refuses a container
+    that includes an abstract container others derive from unless
+    ``--resolve-open dynamic-match:first`` reads it (`contradictory
+    22`_).
 45. .. _reading-contradictory-45:
 
     **"Otherwise it is always included"** (`contradictory 45`_). tcs-xtce
@@ -7290,11 +7389,17 @@ Containers and streams
     **A condition on a value that comes later** (`contradictory 79`_).
     tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
     ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
-    after it as unsupported (``--resolve-open forward-condition:reject``, its
-    only resolution), citing the Green Book (5.8.4): no reading is
-    reasonable, as the value isn't known when the condition is. A value the
-    packet doesn't hold at all is refused as unsupported (see `Not
-    implemented`_).
+    after it as unsupported (``--resolve-open forward-condition:reject``,
+    its only resolution so far), citing the Green Book (5.8.4). For an
+    ``IncludeCondition`` or an ``IndirectParameterRefEntry`` no reading is
+    reasonable, as the value isn't known when the condition is. For a
+    derived container's ``RestrictionCriteria`` on its own entries, one
+    is: ``decode-then-test``, decided and not built yet, decodes the
+    derived container's entries first, then tests its criteria, as the
+    Green Book's 5.8.3 (p. 5-29: unqualified references "first refer to
+    the entries in that container") and its example in 4.3.4.9.3 (p.
+    4-151) read them (see `Not implemented`_). A value the packet doesn't
+    hold at all is refused as unsupported (see `Not implemented`_).
 
 Commands
 ~~~~~~~~
@@ -8703,12 +8808,34 @@ The issues, each with its resolutions, the default first:
      - ``override``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * - ``derived-match``
+     - ``reject``
+     - A container or meta-command derived from one, whose criteria may
+       hold together with those of one derived from the same one before
+       it, is rejected (`undefined 24`_, `undefined 36`_); criteria that
+       compare the same value by ``==`` with different constants can't.
+   * -
+     - ``first``
+     - The first in document order whose criteria hold. Source:
+       tcs-xtce's own, as XTCE leaves the order to the implementer. It
+       was the default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``runtime-error``
+     - Decoding fails with ``Ambiguous`` where the criteria of more than
+       one hold, and otherwise reads as ``first``. Source: tcs-xtce's
+       own.
    * - ``dynamic-match``
      - ``reject``
      - A ``ContainerRefEntry`` to an abstract container that others derive
        from is refused as unsupported, as XTCE's documents disagree on
-       what it includes (`contradictory 22`_). It is the only resolution
-       for now.
+       what it includes (`contradictory 22`_).
+   * -
+     - ``first``
+     - It includes the abstract container's entries, then those of the
+       first concrete container derived from it, in document order, whose
+       criteria hold, or the abstract container's alone where none does.
+       Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
+       for what is included; taking the first is tcs-xtce's own.
    * - ``encoding-check``
      - ``reject``
      - A CRC, checksum or XOR ``ErrorDetectCorrect`` in a data encoding is
@@ -8897,9 +9024,11 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
        a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). It is the only resolution, as no reading is
-       reasonable: the Green Book says such a reference can't be made, and
-       the value isn't known when the condition is.
+       (`contradictory 79`_). It is the only resolution built: for an
+       ``IncludeCondition`` or ``IndirectParameterRefEntry`` no reading is
+       reasonable, as the value isn't known when the condition is; for a
+       derived container's criteria on its own entries,
+       ``decode-then-test`` is decided and not built yet.
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet
@@ -9011,6 +9140,20 @@ The issues, each with its resolutions, the default first:
      - ``nested``
      - It is arrays inside arrays, the first dimension outermost, as
        Yamcs reads it.
+   * - ``json-initial``
+     - ``reject``
+     - A form of an array's or an aggregate's JSON ``initialValue`` that
+       Yamcs reads and a strict reading of JSON refuses is rejected
+       (`undefined 53`_): a boolean written as one of its type's strings,
+       a number that spells one of an enumeration's labels, or an array
+       of another size than its fixed one. ``--match-implementation
+       json-initial:yamcs`` reads it as Yamcs does.
+   * -
+     - ``strict``
+     - It is refused as an issue in the document: each element and
+       member is the JSON value of its kind, and an array gives one value
+       for each element. Source: tcs-xtce's own, from the schema's "JSON
+       syntax".
    * - ``last-array-entry``
      - ``reject``
      - A command's array entry with ``lastEntryForThisArrayInstance``
@@ -9895,6 +10038,27 @@ departure given two implementations that depart differently.
        are Yamcs's own and not copied. Without it, verifiers are combined
        as ``--resolve-open verifier-inheritance`` says
        (`reading-contradictory-66`_); the two can't both be given.
+   * - ``json-initial``
+     - ``yamcs``
+     - In an array's or an aggregate's JSON ``initialValue``, reads a
+       string that is a boolean type's ``oneStringValue`` or
+       ``zeroStringValue``, exactly or else ignoring case, as that value;
+       a number whose digits spell one of an enumeration's labels as that
+       label; and an array given another number of elements than a fixed
+       dimension has. Yamcs keeps such an array and refuses to send it;
+       here it starts empty, so that encoding it before the program sets
+       it fails (with ``BadSize`` in the generated code; the run-time
+       codec's ``Store`` holds its elements unset). Checked in Yamcs's
+       ``BooleanDataType.convertType``, ``EnumeratedDataType.convertType``,
+       ``ArrayDataType.toArray`` and
+       ``ArgumentTypeProcessor.checkAndGetArrayValue``, at Yamcs
+       5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+       leniencies there are not copied: it reads the JSON leniently (with
+       Gson), takes a number written as a string, ignores an aggregate
+       type's ``initialValue``, and takes a label it doesn't check.
+       Without it, ``--resolve-open json-initial`` says what becomes of
+       these forms (`reading-undefined-53`_); the two can't both be
+       given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

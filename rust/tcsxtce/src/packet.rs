@@ -88,12 +88,16 @@ pub enum PacketError {
     /// and which never grows, can't hold `field`: only the C interface's
     /// writer, [`crate::flat::FlatWriter`], gives it.
     NoSpace { field: &'static str },
+    /// The criteria of more than one of the containers or meta-commands
+    /// derived from `container` hold, under `--resolve-open
+    /// derived-match:runtime-error`.
+    Ambiguous { container: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 18] = [
+    pub const KINDS: [&'static str; 19] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -112,6 +116,7 @@ impl PacketError {
         "Unused",
         "Unset",
         "NoSpace",
+        "Ambiguous",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -140,6 +145,7 @@ impl PacketError {
             Self::Unused { .. } => "Unused",
             Self::Unset { .. } => "Unset",
             Self::NoSpace { .. } => "NoSpace",
+            Self::Ambiguous { .. } => "Ambiguous",
         }
     }
 
@@ -183,6 +189,7 @@ impl PacketError {
             "Unused" => Self::Unused { field },
             "Unset" => Self::Unset { field },
             "NoSpace" => Self::NoSpace { field },
+            "Ambiguous" => Self::Ambiguous { container: field },
             _ => return None,
         })
     }
@@ -203,6 +210,7 @@ impl PacketError {
                 criterion,
             } => (container, criterion),
             Self::NoMatch { container: n }
+            | Self::Ambiguous { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
@@ -248,6 +256,12 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "Truncated" => write!(f, "packet too short for {n}"),
         "BadPosition" => write!(f, "{n} is placed before the packet start"),
         "NoMatch" => write!(f, "no container derived from {n} matches"),
+        "Ambiguous" => write!(
+            f,
+            "the criteria of more than one container derived from {n} \
+             hold, which --resolve-open derived-match:runtime-error \
+             refuses; --resolve-open derived-match:first takes the first"
+        ),
         "Mismatch" => write!(f, "{n} requires {second}"),
         "OutOfRange" => write!(
             f,

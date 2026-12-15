@@ -794,6 +794,7 @@ impl<'a> Compiler<'a> {
                 key: qname(key),
                 name: m.name.clone(),
                 abstract_: false,
+                message: true,
                 ..Node::default()
             },
         );
@@ -1647,6 +1648,7 @@ impl<'a> Compiler<'a> {
                         criteria: cond,
                         items: out,
                         group: 0,
+                        ordered: false,
                     }));
                 }
             }

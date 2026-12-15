@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 157] = [
+pub const ISSUES: [Issue; 159] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -402,9 +402,22 @@ pub const ISSUES: [Issue; 157] = [
         &["cancel"],
         &[],
     ),
+    // Which of the containers derived from one, or the meta-commands
+    // derived from one, a packet is when the criteria of more than one
+    // hold (undefined 24 and 36): refused where the criteria of two
+    // aren't known to exclude each other; the first in document order;
+    // or a decoding error when they both hold.
+    was(
+        "derived-match",
+        &["reject", "first", "runtime-error"],
+        &["first"],
+        &[],
+    ),
     // A ContainerRefEntry to an abstract container others derive from
-    // (contradictory 22): refused, the only reading so far.
-    issue("dynamic-match", &["reject"], &[]),
+    // (contradictory 22): refused, or the abstract container's entries
+    // and the first derived container in document order whose criteria
+    // hold, or the abstract container alone where none does.
+    issue("dynamic-match", &["reject", "first"], &[]),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"], &[]),
@@ -473,7 +486,9 @@ pub const ISSUES: [Issue; 157] = [
         &[],
     ),
     // A criterion or IncludeCondition on a value the packet decodes after
-    // it (contradictory 79): refused, the only reading so far.
+    // it (contradictory 79): refused, the only reading built so far;
+    // decode-then-test, for a derived container's criteria on its own
+    // entries (contradictory 17), is decided and not built.
     issue("forward-condition", &["reject"], &[]),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm decoded after the algorithm runs (undefined 85): refused,
@@ -520,6 +535,13 @@ pub const ISSUES: [Issue; 157] = [
     // laid out (ambiguous 18): refused, or arrays inside arrays, the
     // first dimension outermost, as Yamcs reads it.
     issue("json-dimensions", &["reject", "nested"], &[]),
+    // A form of an array's or an aggregate's JSON initialValue that Yamcs
+    // reads and the strict reading refuses (undefined 53): a boolean as
+    // one of its type's strings, a number spelling an enumeration's
+    // label, or an array of another size than its type's. Refused as
+    // unsupported, or as invalid by the strict reading, tcs-xtce 0's;
+    // --match-implementation json-initial:yamcs reads them.
+    was("json-initial", &["reject", "strict"], &["strict"], &[]),
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"], &[]),
@@ -883,7 +905,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -938,6 +960,14 @@ pub const DEPARTURES: [Departure; 10] = [
         statement: "a meta-command keeps all its Complete verifiers, and \
                     its own verifier of a stage that has one takes the \
                     place of its base's",
+    },
+    Departure {
+        tag: "json-initial",
+        implementations: &[("yamcs", "loose")],
+        statement: "an array's or an aggregate's initialValue is in JSON \
+                    syntax, whose booleans are true and false and whose \
+                    numbers are not strings, and values must not exceed \
+                    the characteristics of the type",
     },
 ];
 
@@ -1764,7 +1794,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 68] = [
+    const OLD_DEFAULTS: [(&str, &str); 70] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1797,6 +1827,7 @@ mod tests {
         ("command-criteria", "checked"),
         ("context-alarms", "first-active"),
         ("crc-direction", "cancel"),
+        ("derived-match", "first"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),
@@ -1804,6 +1835,7 @@ mod tests {
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
+        ("json-initial", "strict"),
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
