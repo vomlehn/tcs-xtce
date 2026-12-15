@@ -5,6 +5,8 @@
 //! disagrees with the bytes, an encoding other than these two, an odd
 //! number of bytes and an unpaired surrogate.
 
+mod demo;
+
 use std::path::PathBuf;
 
 use tcsxtce_parse::compile::Compiler;
@@ -81,7 +83,9 @@ fn utf16(text: &str, big: bool, mark: bool) -> Vec<u8> {
 fn mission(bytes: &[u8]) -> (String, [u8; 16]) {
     let doc = Document::from_bytes(bytes).unwrap_or_else(|e| panic!("{e}"));
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
-    let m = Mission::read_from([bytes]).unwrap_or_else(|e| panic!("{e}"));
+    c.resolve = demo::resolutions();
+    let m = Mission::read_from_with([bytes], &demo::resolutions())
+        .unwrap_or_else(|e| panic!("{e}"));
     (dump_mission(&mut c, false), m.digest())
 }
 
