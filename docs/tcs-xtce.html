@@ -4134,7 +4134,10 @@ after it (<tt class="docutils literal">dwell_end2</tt>). Only one of the choices
 <dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The first
 <tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds picks its definition,
 else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level is the most severe of
-what the definition says:</p>
+what the definition says (a definition with ranges, labels or
+patterns and also <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how
+kinds of alarm combine; see <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>):</p>
 <ul class="simple">
 <li><tt class="docutils literal">StaticAlarmRanges</tt> of integers, floats and relative times (with
 <tt class="docutils literal">timeUnits</tt>): with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> (the default) a value
@@ -6078,7 +6081,17 @@ than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the star
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
 </li>
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
-most severe level any of them gives.</p>
+most severe level any of them gives, a reading of tcs-xtce's own,
+extending the rule XTCE gives within <tt class="docutils literal">AlarmConditions</tt> and within
+<tt class="docutils literal">AlarmMultiRanges</tt>. The readings differ on an alarm with ranges --
+static, change or multi-ranges, an enumeration's labels or
+<tt class="docutils literal">defaultAlarmLevel</tt>, a string's patterns -- and also
+<tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt>, which may instead replace
+the ranges.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:reject</span></tt>); the reading above
+is <tt class="docutils literal"><span class="pre">alarm-kinds:most-severe</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-kinds:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-42"><strong>Which level a</strong> <tt class="docutils literal">CustomAlarm</tt> <strong>raises</strong> (<a class="reference external" href="xtce-issues.html#undefined-42">undefined 42</a>).
 tcs-xtce's hook returns a level, 0 (normal) to 5 (severe).</p>
@@ -7255,6 +7268,19 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td><tt class="docutils literal">reached</tt></td>
 <td>It disables it whenever no earlier context's match holds, whether
 or not its own does: no later context, nor the default, applies.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-kinds</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with ranges, labels or patterns and also
+<tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
+<td>The alarm's level is the most severe that any of its kinds gives.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+tcs-xtce's own, as XTCE gives that rule within
+<tt class="docutils literal">AlarmConditions</tt> and within <tt class="docutils literal">AlarmMultiRanges</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

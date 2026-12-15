@@ -931,8 +931,52 @@ impl Compiler<'_> {
         if vt.kind == "int" {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();
         }
+        if self.resolve.is("alarm-kinds", "reject") {
+            reject_alarm_kinds(&d, where_)?;
+        }
         Ok(d)
     }
+}
+
+/// Rejects, as `alarm-kinds:reject` asks, an alarm whose kinds the
+/// readings of undefined 41 combine differently: one with ranges --
+/// static, change or multi-ranges, an enumeration's labels or default
+/// level, a string's patterns -- and also AlarmConditions or a
+/// CustomAlarm, which may give the most severe level of either or replace
+/// the ranges.
+///
+/// # Arguments
+///
+/// * `d`      - The compiled alarm.
+/// * `where_` - What it is of, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
+    let ranges = !d.bands.is_empty()
+        || d.change.is_some()
+        || !d.labels.is_empty()
+        || d.default != 0
+        || !d.patterns.is_empty();
+    let custom = d.custom.is_some();
+    if !ranges || (d.conditions.is_empty() && !custom) {
+        return Ok(());
+    }
+    let other = if custom {
+        "a CustomAlarm"
+    } else {
+        "AlarmConditions"
+    };
+    rejected(
+        "alarm-kinds",
+        where_,
+        &format!(
+            "an alarm has ranges, labels or patterns and also {other}, and \
+             XTCE doesn't say how kinds of alarm combine: the most severe \
+             level of either, or {other} alone (undefined 41)"
+        ),
+    )
 }
 
 /// Gives a level's index in [`LEVELS`].

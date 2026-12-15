@@ -3853,7 +3853,10 @@ Alarms
    A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The first
    ``ContextAlarm`` whose ``ContextMatch`` holds picks its definition,
    else the ``DefaultAlarm`` applies; the level is the most severe of
-   what the definition says:
+   what the definition says (a definition with ranges, labels or
+   patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
+   ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
+   kinds of alarm combine; see `undefined 41`_):
 
    * ``StaticAlarmRanges`` of integers, floats and relative times (with
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
@@ -5879,7 +5882,18 @@ Alarms, algorithms and names
 41. .. _reading-undefined-41:
 
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
-    most severe level any of them gives.
+    most severe level any of them gives, a reading of tcs-xtce's own,
+    extending the rule XTCE gives within ``AlarmConditions`` and within
+    ``AlarmMultiRanges``. The readings differ on an alarm with ranges --
+    static, change or multi-ranges, an enumeration's labels or
+    ``defaultAlarmLevel``, a string's patterns -- and also
+    ``AlarmConditions`` or a ``CustomAlarm``, which may instead replace
+    the ranges.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open alarm-kinds:reject``); the reading above
+    is ``alarm-kinds:most-severe``, which ``alarm-kinds:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 42. .. _reading-undefined-42:
 
     **Which level a** ``CustomAlarm`` **raises** (`undefined 42`_).
@@ -7348,6 +7362,17 @@ The issues, each with its resolutions, the default first:
      - ``reached``
      - It disables it whenever no earlier context's match holds, whether
        or not its own does: no later context, nor the default, applies.
+   * - ``alarm-kinds``
+     - ``reject``
+     - An alarm with ranges, labels or patterns and also
+       ``AlarmConditions`` or a ``CustomAlarm`` is refused as unsupported
+       (`undefined 41`_).
+   * -
+     - ``most-severe``
+     - The alarm's level is the most severe that any of its kinds gives.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source:
+       tcs-xtce's own, as XTCE gives that rule within
+       ``AlarmConditions`` and within ``AlarmMultiRanges``.
    * - ``alarm-nesting``
      - ``reject``
      - Static alarm ranges must nest, as the XTCE 1.2 and 1.3 schemas say: with
