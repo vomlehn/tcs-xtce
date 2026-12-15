@@ -24,13 +24,13 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
-    check_fields, check_fixed, check_unused, checks_hooks, checksum_mask,
-    copy_struct, doc_header, empty, eng_bounds, field_range, fixed_array, flt,
-    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
-    late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    member_sources, monitor_summary, notes, num_str, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, region, resolved, rounding, scaled_time, seek_call,
+    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
+    fixed_array, flt, header_lines, hook_doc, ident, inputs, int_role,
+    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
+    outward, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, region, resolved, rounding, scaled_time, seek_call,
     site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
     stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
     validity_inputs, validity_of, Doc, IntRole, Lang, Place, RawCall, RawEnc,
@@ -1004,7 +1004,7 @@ impl<'m> Cx<'m> {
                         e.bits
                     )
                 };
-                let x = self.keep_float(x);
+                let x = self.raw_checked(vt, &self.keep_float(x), f, false);
                 self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place)
             }
             Encoding::Xform(e) => {
@@ -1168,6 +1168,12 @@ impl<'m> Cx<'m> {
                 raw
             }
         };
+        let as_float = match int_role(vt) {
+            IntRole::Rounded | IntRole::Real => {
+                self.raw_checked(vt, &as_float, f, false)
+            }
+            _ => as_float,
+        };
         match int_role(vt) {
             IntRole::Rounded => {
                 let y = self.apply_cal(
@@ -1191,6 +1197,53 @@ impl<'m> Cx<'m> {
                 self.apply_cal(vt.calibrator.as_ref(), &as_float, f, r.place)
             }
         }
+    }
+
+    /// Wraps the expression for a calibrated value's raw value, a float,
+    /// so that it raises OutOfRange where `--resolve-open
+    /// valid-range-domain:raw` applies the type's ValidRange to the raw
+    /// value and the value lies outside it: decoding, unless
+    /// `valid-range:accept` takes it; encoding, always, on the value
+    /// rounded as an integer encoding rounds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `x`      - The expression for the raw value.
+    /// * `f`      - The field's name, as a Python string literal, for
+    ///              errors.
+    /// * `encode` - Whether the value is being encoded, not decoded.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the raw value; `x` itself where nothing is checked.
+    fn raw_checked(
+        &self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        encode: bool,
+    ) -> String {
+        if vt.valid_raw.is_empty() || !(encode || checks_range(self.m)) {
+            return x.into();
+        }
+        let v = match (&vt.enc, encode) {
+            (Encoding::Int(e), true) => format!(
+                "pk.round_to_int(_raw, {}, float(\"inf\"), {f}, {})",
+                if e.signed() { "float(\"-inf\")" } else { "0.0" },
+                self.round_mode(vt)
+            ),
+            _ => "_raw".into(),
+        };
+        let tests: Vec<String> = vt
+            .valid_raw
+            .iter()
+            .map(|b| format!("({})", in_band(b, &v)))
+            .collect();
+        format!(
+            "(_raw := {x}, pk.allowed(_raw, {}, \"OutOfRange\", {f}))[1]",
+            tests.join(" or ")
+        )
     }
 
     /// Gives the runtime's constant for how a value of a type is rounded to
@@ -1255,6 +1308,7 @@ impl<'m> Cx<'m> {
                             f,
                             r.place,
                         );
+                        let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
                             e,
                             format!(
@@ -1281,6 +1335,7 @@ impl<'m> Cx<'m> {
                             f,
                             r.place,
                         );
+                        let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
                             e,
                             format!(
@@ -1302,6 +1357,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.raw_checked(vt, &y, f, true);
                 let fmt = pyfmt::repr(&e.fmt);
                 let n = e.bits;
                 let b = if e.native() {

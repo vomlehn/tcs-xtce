@@ -1,16 +1,18 @@
 //! Checks the readings of points XTCE leaves open about calibrators that
 //! `--resolve-open` chooses: a MathOperationCalibrator's
 //! ThisParameterOperand (`calibrator-this`), a spline's order
-//! (`spline-order`) and which way a command's calibrator runs
-//! (`command-calibrator`): each default refusal, and each other reading's
-//! effect on the run-time codec.
+//! (`spline-order`), which way a command's calibrator runs
+//! (`command-calibrator`) and which value a calibrated type's ValidRange
+//! applies to (`valid-range-domain`): each default refusal, and each
+//! other reading's effect on the run-time codec.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission};
 use xtce::{
-    assert_rejects, command, decoded, mission, resolved, runtime, typed,
+    assert_default_rejects, assert_rejects, command, decoded, mission,
+    resolved, runtime, typed,
 };
 
 /// A mission whose parameter X is a float held as an 8-bit unsigned
@@ -290,4 +292,76 @@ fn a_calibrated_time_argument_is_not_read_directly() {
     assert_eq!(resolved(&text, "command-calibrator:invert"), Ok(()));
     let got = resolved(&text, "command-calibrator:direct").unwrap_err();
     assert!(got.contains("give command-calibrator:invert"), "{got}");
+}
+
+/// A mission with a meta-command C whose one argument, A, is a float held
+/// as an 8-bit unsigned integer, ten times its raw value, valid from 1 to
+/// 5.
+///
+/// # Arguments
+///
+/// * `cal` - Whether A's type has the calibrator; without it, A is its
+///           raw value.
+///
+/// # Returns
+///
+/// The document.
+fn ranged(cal: bool) -> String {
+    let cal = if cal {
+        format!(
+            "<DefaultCalibrator>{}</DefaultCalibrator>",
+            poly(&[(10.0, 1)])
+        )
+    } else {
+        String::new()
+    };
+    let c = command(
+        "C",
+        r#"<Argument name="A" argumentTypeRef="AT"/>"#,
+        r#"<ArgumentRefEntry argumentRef="A"/>"#,
+    );
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><FloatArgumentType name="AT">
+               <IntegerDataEncoding sizeInBits="8">{cal}
+               </IntegerDataEncoding><ValidRangeSet><ValidRange
+               minInclusive="1" maxInclusive="5"/></ValidRangeSet>
+               </FloatArgumentType></ArgumentTypeSet>
+               <MetaCommandSet>{c}</MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn a_calibrated_valid_range_follows_valid_range_domain() {
+    // Contradictory 35: the schema applies the range to the calibrated
+    // value, the Element Description in places to the raw value.
+    let text = ranged(true);
+    assert_rejects(&text, &ranged(false), "valid-range-domain:reject");
+    let got = resolved(&text, "valid-range-domain:reject").unwrap_err();
+    assert!(got.contains("(contradictory 35)"), "{got}");
+    assert_default_rejects(&text, "valid-range-domain");
+    /// Gives what encoding or decoding gave as text, "outside" for a
+    /// value outside the range.
+    fn out<T: std::fmt::Debug>(r: Result<T, String>) -> String {
+        match r {
+            Ok(v) => format!("{v:?}"),
+            Err(e) if e.contains("outside") => "outside".into(),
+            Err(e) => e,
+        }
+    }
+    // raw: 30 is raw 3, inside; 70 is raw 7, outside; 54 is raw 5.4,
+    // which the encoding rounds to 5, inside.
+    let m = runtime(&text, "valid-range-domain:raw");
+    assert_eq!(out(sent(&m, Datum::Float(30.0))), "[3]");
+    assert_eq!(out(sent(&m, Datum::Float(54.0))), "[5]");
+    assert_eq!(out(sent(&m, Datum::Float(70.0))), "outside");
+    assert_eq!(out(received(&m, &[3])), "\"Float(30.0)\"");
+    assert_eq!(out(received(&m, &[7])), "outside");
+    // calibrated: 3 is inside, and 30, raw 3, outside (setting it is
+    // refused, before encoding).
+    let m = runtime(&text, "valid-range-domain:calibrated");
+    assert_eq!(out(sent(&m, Datum::Float(3.0))), "[0]");
+    assert_eq!(out(received(&m, &[3])), "outside");
 }

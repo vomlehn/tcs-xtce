@@ -1087,9 +1087,53 @@ fn invert(
 ///
 /// # Errors
 ///
-/// As [`apply`]'s.
+/// As [`apply`]'s; OutOfRange, under `--resolve-open
+/// valid-range-domain:raw`, if the raw value lies outside the type's
+/// ValidRange, unless `valid-range:accept` takes it.
 fn calibrate(vt: &VType, x: f64, vals: &dyn Look) -> pk::Result<f64> {
+    if !vals.rules().accept_out_of_range {
+        check_raw(vt, x)?;
+    }
     apply(vt.calibrator.as_ref(), x, vals)
+}
+
+/// Checks a calibrated type's raw value against its ValidRange, where
+/// `--resolve-open valid-range-domain:raw` applies it to the raw value.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+/// * `x`  - The raw value.
+///
+/// # Errors
+///
+/// OutOfRange, if the type has such ranges and the value lies in none.
+fn check_raw(vt: &VType, x: f64) -> pk::Result<()> {
+    if vt.valid_raw.is_empty() || vt.valid_raw.iter().any(|b| in_band(b, x)) {
+        Ok(())
+    } else {
+        Err(PacketError::OutOfRange { field: F })
+    }
+}
+
+/// Says whether a double lies in a band.
+///
+/// # Arguments
+///
+/// * `b` - The band.
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// Whether it does.
+fn in_band(b: &crate::model::Band, x: f64) -> bool {
+    pk::in_band(
+        x,
+        b.lo.as_ref().map(|n| n.as_f64()),
+        b.lo_incl,
+        b.hi.as_ref().map(|n| n.as_f64()),
+        b.hi_incl,
+    )
 }
 
 /// Inverts a type's calibrator.
@@ -1106,9 +1150,21 @@ fn calibrate(vt: &VType, x: f64, vals: &dyn Look) -> pk::Result<f64> {
 ///
 /// # Errors
 ///
-/// As [`invert`]'s.
+/// As [`invert`]'s; OutOfRange, under `--resolve-open
+/// valid-range-domain:raw`, if the raw value, rounded as an integer
+/// encoding rounds it, lies outside the type's ValidRange.
 fn uncalibrate(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<f64> {
-    invert(vt.calibrator.as_ref(), y, vals)
+    let x = invert(vt.calibrator.as_ref(), y, vals)?;
+    if !vt.valid_raw.is_empty() {
+        let raw = match &vt.enc {
+            Encoding::Int(e) => {
+                pk::rounded(x, round_mode(vt, vals), !e.signed())
+            }
+            _ => x,
+        };
+        check_raw(vt, raw)?;
+    }
+    Ok(x)
 }
 
 /// Gives a string type's StringSpec.

@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 144] = [
+pub const ISSUES: [Issue; 145] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -732,6 +732,15 @@ pub const ISSUES: [Issue; 144] = [
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
         REFUSE_RUNTIME,
+    ),
+    // Which value a calibrated type's ValidRange applies to
+    // (contradictory 35): refused, or the calibrated value, as tcs-xtce 0
+    // read it, or the raw value.
+    was(
+        "valid-range-domain",
+        &["reject", "calibrated", "raw"],
+        &["calibrated"],
+        &[],
     ),
     // How an argument type's ValidRangeSet inherits its base type's
     // (contradictory 81): refused where both have one, or replacing it,
@@ -1645,7 +1654,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 57] = [
+    const OLD_DEFAULTS: [(&str, &str); 58] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1702,6 +1711,7 @@ mod tests {
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "ignore"),
         ("valid-range", "runtime-error"),
+        ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
     ];
 

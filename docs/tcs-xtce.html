@@ -3368,10 +3368,15 @@ for an unsigned integer out of range.
 Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
 decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
-<tt class="docutils literal">ValidRangeSet</tt>) applies to the calibrated value; with
+<tt class="docutils literal">ValidRangeSet</tt>) applies to the calibrated value under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-domain:calibrated</span></tt>; with
 <tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>, on the range or on the set,
 it is ignored. A size or count taken from it is bounded through the
-calibrator.</p>
+calibrator. Under <tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt> it applies to the raw
+value instead, whatever <tt class="docutils literal">validRangeAppliesToCalibrated</tt> says:
+decoding checks the raw value read, and encoding the raw value the
+inverted calibrator gives, rounded as an integer encoding rounds it
+(see <a class="reference internal" href="#reading-contradictory-35">reading-contradictory-35</a>).</p>
 <p class="last">Encoding an integer or a float outside its type's <tt class="docutils literal">ValidRange</tt>, or an
 argument outside every range of its <tt class="docutils literal">ValidRangeSet</tt>, fails with
 <tt class="docutils literal">OutOfRange</tt>, as a range check for commanding should. A size or count
@@ -7440,10 +7445,29 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-35"><strong>Whether</strong> <tt class="docutils literal">ValidRange</tt> <strong>applies to the raw or the calibrated
-value</strong> (<a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>). tcs-xtce follows the schema: a range
-applies to the calibrated value, and one marked
-<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> on a calibrated type is not
-checked (for a type with no calibrator, the two are the same).</p>
+value</strong> (<a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>). For a type with no calibrator the two
+are the same. For a calibrated type, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-domain:calibrated</span></tt>, tcs-xtce 0's reading, tcs-xtce
+follows the schema, whose <tt class="docutils literal">validRangeAppliesToCalibrated</tt> defaults
+to <tt class="docutils literal">true</tt>: a range applies to the calibrated value, and one marked
+<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> is not checked. Under
+<tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt> it follows the Element Description's
+4.3.2.4.4.2 (p. 4-86), &quot;ValidRange occurs on the raw values, before
+Calibration&quot;, and 4.3.2.4.6.2 (p. 4-94), where
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt> &quot;is ignored since the ValidRange
+check is always applied before calibration&quot;, as its Figure 4-10
+(p. 4-17) draws it: a range applies to the raw value, whatever
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt> says. Decoding checks the raw value
+read, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range</span></tt> says; encoding checks the
+raw value the inverted calibrator gives, rounded as an integer
+encoding rounds it, so that a value encoded decodes again, and
+refuses one outside with <tt class="docutils literal">OutOfRange</tt>. A size or count taken from
+such a type is then bounded by its encoding alone.</p>
+<p>By default tcs-xtce refuses as unsupported a type with both a
+calibrator and a <tt class="docutils literal">ValidRange</tt> (or <tt class="docutils literal">ValidRangeSet</tt>), the case the
+readings differ on (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-domain:reject</span></tt>);
+the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">valid-range-domain:calibrated</span></tt>, which
+<tt class="docutils literal"><span class="pre">valid-range-domain:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 <ol class="arabic" start="38">
@@ -9369,6 +9393,26 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">accept</tt></td>
 <td>Decoding takes it; encoding still refuses it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">valid-range-domain</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A type with a calibrator and a <tt class="docutils literal">ValidRange</tt> (an argument type's
+<tt class="docutils literal">ValidRangeSet</tt>) is rejected, as the documents apply the range to
+the calibrated value and to the raw value (<a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">calibrated</tt></td>
+<td>The range applies to the calibrated value; with
+<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> it is not checked.
+Source: the schema. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">raw</tt></td>
+<td>The range applies to the raw value, whatever
+<tt class="docutils literal">validRangeAppliesToCalibrated</tt> says; encoding checks the raw
+value as its encoding rounds it. Source: the Green Book, 4.3.2.4.4.2
+(p. 4-86) and 4.3.2.4.6.2 (p. 4-94).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

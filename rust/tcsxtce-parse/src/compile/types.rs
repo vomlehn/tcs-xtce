@@ -226,14 +226,34 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
-    let ranges = vr.ranges();
     if calibrated
-        && ranges
+        && vr
+            .ranges()
             .iter()
             .any(|r| r.applies_to_calibrated == Some(false))
     {
         return Vec::new();
     }
+    bands(t, (vt.kind == "int").then_some(vt))
+}
+
+/// Converts a type's ValidRange, or an argument type's ValidRangeSet, to
+/// bands a value must lie in (any of them), whatever value they apply to.
+///
+/// # Arguments
+///
+/// * `t`   - The XTCE type.
+/// * `int` - The compiled integer type whose bands are narrowed to whole
+///           numbers, or `None` to leave them as written.
+///
+/// # Returns
+///
+/// The bands; empty when there is no valid range.
+pub fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
+    let Some(vr) = t.valid_ranges() else {
+        return Vec::new();
+    };
+    let ranges = vr.ranges();
     let num = |i: Option<i64>, f: Option<f64>| -> Option<Num> {
         if vr.integer() {
             i.map(|v| Num::Int(BigInt::from(v)))
@@ -255,10 +275,9 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
             hi: hi_in.or(hi_ex),
             inside: true,
         };
-        out.push(if vt.kind == "int" {
-            int_band(&b, vt)
-        } else {
-            b
+        out.push(match int {
+            Some(vt) => int_band(&b, vt),
+            None => b,
         });
     }
     out
@@ -642,6 +661,24 @@ fn reject_runtime_checks(
 ) -> Result<()> {
     if res.is("rounding", "reject") {
         reject_rounding(vt, where_)?;
+    }
+    if !vt.valid_raw.is_empty() && res.is("valid-range", "reject") {
+        // A raw value is the encoding's own: an integer's are counted.
+        let domain = match &vt.enc {
+            Encoding::Int(e) => Some(int_range(e)),
+            _ => None,
+        };
+        let ranges: Vec<_> = vt.valid_raw.iter().map(band_ints).collect();
+        let inside =
+            domain.is_some_and(|(lo, hi)| int_ranges_cover(&ranges, &lo, &hi));
+        if !inside {
+            return rejected(
+                "valid-range",
+                where_,
+                "its encoding can hold a raw value outside its ValidRange, \
+                 which decoding may refuse or take (contradictory 34)",
+            );
+        }
     }
     if !vt.valid.is_empty() && res.is("valid-range", "reject") {
         // An integer's, or an uncalibrated integer-encoded float's,
@@ -1235,6 +1272,52 @@ impl Compiler<'_> {
         Ok(vt)
     }
 
+    /// Settles which value a calibrated type's ValidRange (or an argument
+    /// type's ValidRangeSet) applies to, as `--resolve-open
+    /// valid-range-domain` says (contradictory 35): the calibrated value,
+    /// as the schema says, leaves the type as it is; the raw value, as
+    /// the Element Description says, moves its ranges to `valid_raw`,
+    /// whatever its validRangeAppliesToCalibrated says.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type.
+    /// * `vt`     - Its compiled type, with its calibrator and its bands.
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `valid-range-domain:reject`, the default, for a
+    /// type with both a calibrator and a ValidRange.
+    fn valid_domain(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let ranged = t.valid_ranges().is_some_and(|v| !v.ranges().is_empty());
+        if vt.calibrator.is_none() || !ranged {
+            return Ok(());
+        }
+        match self.resolve.get("valid-range-domain") {
+            "reject" => rejected(
+                "valid-range-domain",
+                where_,
+                "it has a calibrator and a ValidRange, which applies to the \
+                 calibrated value as the schema says, and to the raw value \
+                 as the Element Description says in places (contradictory \
+                 35)",
+            ),
+            "raw" => {
+                vt.valid = Vec::new();
+                vt.valid_range = None;
+                vt.valid_raw = bands(t, None);
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Checks that a number held as text is read, as `--resolve-open
     /// number-text` says: XTCE gives no form for the text (undefined 19).
     ///
@@ -1387,6 +1470,7 @@ impl Compiler<'_> {
                 }
                 vt.kind = "float".into();
                 vt.valid = valid_bands(&t, &vt, calibrated);
+                self.valid_domain(&t, &mut vt, &where_)?;
             }
             "Integer" | "Enumerated" | "Boolean" => {
                 let text = matches!(vt.enc, Encoding::String(_));
@@ -1497,6 +1581,7 @@ impl Compiler<'_> {
                     }
                     vt.valid_range = integer_range(&t, calibrated);
                     vt.valid = valid_bands(&t, &vt, calibrated);
+                    self.valid_domain(&t, &mut vt, &where_)?;
                 }
             }
             "String" => {

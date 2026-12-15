@@ -1654,6 +1654,12 @@ pub struct VType {
     pub alarm: Option<Alarm>,
     /// The bands its value must lie in when it is encoded.
     pub valid: Vec<Band>,
+    /// The bands a calibrated type's raw value must lie in, under
+    /// `--resolve-open valid-range-domain:raw`, where its ValidRange
+    /// applies to the raw value instead (`valid` is then empty); checked
+    /// where `valid` would be, on the raw value decoded, and on the raw
+    /// value encoded, rounded as its encoding rounds it.
+    pub valid_raw: Vec<Band>,
     /// The aggregate type a bound copy copies.
     pub origin: Option<Arc<VType>>,
     /// The type's initialValue.
@@ -1691,6 +1697,7 @@ value_record!(
         eng,
         alarm,
         valid,
+        valid_raw,
         origin,
         initial,
         chars,
@@ -1727,6 +1734,7 @@ impl VType {
             eng: None,
             alarm: None,
             valid: Vec::new(),
+            valid_raw: Vec::new(),
             origin: None,
             initial: None,
             chars: None,

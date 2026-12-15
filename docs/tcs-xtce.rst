@@ -3049,10 +3049,15 @@ Rounding to an integer
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
-   ``ValidRangeSet``) applies to the calibrated value; with
+   ``ValidRangeSet``) applies to the calibrated value under
+   ``--resolve-open valid-range-domain:calibrated``; with
    ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
    it is ignored. A size or count taken from it is bounded through the
-   calibrator.
+   calibrator. Under ``valid-range-domain:raw`` it applies to the raw
+   value instead, whatever ``validRangeAppliesToCalibrated`` says:
+   decoding checks the raw value read, and encoding the raw value the
+   inverted calibrator gives, rounded as an integer encoding rounds it
+   (see `reading-contradictory-35`_).
 
    Encoding an integer or a float outside its type's ``ValidRange``, or an
    argument outside every range of its ``ValidRangeSet``, fails with
@@ -7373,10 +7378,30 @@ Alarms, algorithms and names
 35. .. _reading-contradictory-35:
 
     **Whether** ``ValidRange`` **applies to the raw or the calibrated
-    value** (`contradictory 35`_). tcs-xtce follows the schema: a range
-    applies to the calibrated value, and one marked
-    ``validRangeAppliesToCalibrated="false"`` on a calibrated type is not
-    checked (for a type with no calibrator, the two are the same).
+    value** (`contradictory 35`_). For a type with no calibrator the two
+    are the same. For a calibrated type, under ``--resolve-open
+    valid-range-domain:calibrated``, tcs-xtce 0's reading, tcs-xtce
+    follows the schema, whose ``validRangeAppliesToCalibrated`` defaults
+    to ``true``: a range applies to the calibrated value, and one marked
+    ``validRangeAppliesToCalibrated="false"`` is not checked. Under
+    ``valid-range-domain:raw`` it follows the Element Description's
+    4.3.2.4.4.2 (p. 4-86), "ValidRange occurs on the raw values, before
+    Calibration", and 4.3.2.4.6.2 (p. 4-94), where
+    ``validRangeAppliesToCalibrated`` "is ignored since the ValidRange
+    check is always applied before calibration", as its Figure 4-10
+    (p. 4-17) draws it: a range applies to the raw value, whatever
+    ``validRangeAppliesToCalibrated`` says. Decoding checks the raw value
+    read, as ``--resolve-open valid-range`` says; encoding checks the
+    raw value the inverted calibrator gives, rounded as an integer
+    encoding rounds it, so that a value encoded decodes again, and
+    refuses one outside with ``OutOfRange``. A size or count taken from
+    such a type is then bounded by its encoding alone.
+
+    By default tcs-xtce refuses as unsupported a type with both a
+    calibrator and a ``ValidRange`` (or ``ValidRangeSet``), the case the
+    readings differ on (``--resolve-open valid-range-domain:reject``);
+    the reading of tcs-xtce 0 is ``valid-range-domain:calibrated``, which
+    ``valid-range-domain:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 38. .. _reading-contradictory-38:
 
@@ -9208,6 +9233,23 @@ The issues, each with its resolutions, the default first:
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
+   * - ``valid-range-domain``
+     - ``reject``
+     - A type with a calibrator and a ``ValidRange`` (an argument type's
+       ``ValidRangeSet``) is rejected, as the documents apply the range to
+       the calibrated value and to the raw value (`contradictory 35`_).
+   * -
+     - ``calibrated``
+     - The range applies to the calibrated value; with
+       ``validRangeAppliesToCalibrated="false"`` it is not checked.
+       Source: the schema. It was the default before 1.0; ``tcsxtce-0``
+       takes it.
+   * -
+     - ``raw``
+     - The range applies to the raw value, whatever
+       ``validRangeAppliesToCalibrated`` says; encoding checks the raw
+       value as its encoding rounds it. Source: the Green Book, 4.3.2.4.4.2
+       (p. 4-86) and 4.3.2.4.6.2 (p. 4-94).
    * - ``valid-range-inheritance``
      - ``reject``
      - An integer or float argument type with a ``ValidRangeSet``, whose

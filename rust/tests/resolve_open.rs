@@ -872,6 +872,68 @@ fn fixed_value_check() {
     }
 }
 
+/// A command C of one argument A, of type AT: a number held as an 8-bit
+/// unsigned integer, ten times its raw value, valid from 1 to 5.
+///
+/// # Arguments
+///
+/// * `kind` - AT's kind, `Float` or `Integer`.
+///
+/// # Returns
+///
+/// The document.
+fn ranged_command(kind: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><{kind}ArgumentType name="AT">
+                <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                </IntegerDataEncoding><ValidRangeSet><ValidRange
+                minInclusive="1" maxInclusive="5"/></ValidRangeSet>
+                </{kind}ArgumentType></ArgumentTypeSet><MetaCommandSet>
+                <MetaCommand name="C"><ArgumentList><Argument name="A"
+                argumentTypeRef="AT"/></ArgumentList><CommandContainer
+                name="CC"><EntryList><ArgumentRefEntry argumentRef="A"/>
+                </EntryList></CommandContainer></MetaCommand>
+                </MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn valid_range_domain() {
+    // Contradictory 35, in generated code: under raw, A's range applies
+    // to its raw value, which encoding rounds (54 is raw 5.4, written 5).
+    for (kind, a) in [("Float", "30.0"), ("Integer", "30")] {
+        let doc = ranged_command(kind);
+        let script = format!(
+            "print(sat.C(a={a}).to_bytes().hex())
+print(sat.C(a=54).to_bytes().hex())
+print(attempt(lambda: sat.C(a=70).to_bytes()))
+print(sat.C.decode(bytes.fromhex(\"03\")).a)
+print(attempt(lambda: sat.C.decode(bytes.fromhex(\"07\"))))
+"
+        );
+        if let Some(got) = in_python(&doc, "valid-range-domain:raw", &script) {
+            assert_eq!(
+                got,
+                ["03", "05", "error OutOfRange", a, "error OutOfRange"],
+                "{kind}"
+            );
+        }
+        let m = generated(&doc, "valid-range-domain:raw");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(code.contains("double raw"), "{kind}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let code = rust::emit(&m, "test.xtce", true);
+        assert!(code.contains("let x = "), "{kind}");
+    }
+}
+
 #[test]
 fn unused_bits_at_the_end() {
     let doc = container(
