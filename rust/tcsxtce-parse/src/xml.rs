@@ -1344,6 +1344,17 @@ impl<'a> Reader<'a> {
         error_in(self.src, offset, message.into())
     }
 
+    /// Gives how far the reader has read: where the next token starts,
+    /// just past the end of the element whose [`Event::End`] it gave
+    /// last, for instance.
+    ///
+    /// # Returns
+    ///
+    /// The byte offset.
+    pub fn reached(&self) -> usize {
+        self.peeked.as_ref().map_or(self.pos, |(o, _)| *o)
+    }
+
     fn error(&self, message: impl Into<String>) -> Error {
         let at = self.peeked.as_ref().map_or(self.pos, |(o, _)| *o);
         self.error_at(at, message)
