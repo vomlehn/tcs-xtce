@@ -851,7 +851,9 @@ counted separately.
 restriction criterion or argument assignment, or a ``FixedValueEntry``.
 A summary at the end names the packets that would be whole bytes
 smaller, and the integer types that have no ``ValidRange`` and so could
-not be checked. Containers and meta-commands with unsupported
+not be checked. A size report refuses what generating code refuses,
+so that it never describes a packet the code would not have; with
+``--skip-unsupported``, containers and meta-commands with unsupported
 constructs are listed rather than analysed. Savings for packets whose
 entries are placed with ``LocationInContainerInBits`` assume the layout
 is repacked.

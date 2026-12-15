@@ -324,6 +324,48 @@ fn size_report_output() {
 }
 
 #[test]
+fn size_report_refuses_what_generating_code_refuses() {
+    // A 16-bit sum in an 8-bit field, which check-size:reject, the
+    // default, refuses: the report refused it too, unless
+    // --skip-unsupported was given, as generating code does.
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("wide.xtce");
+    let doc = xtce::mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="K" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="K"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="K"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
+    );
+    std::fs::write(&file, doc).unwrap();
+    let f = file.to_string_lossy();
+    for args in [vec!["-", "--lang", "c"], vec!["--size-report"]] {
+        let mut all = vec![f.as_ref()];
+        all.extend(args);
+        let (status, _, err) = tcs_xtce(&all);
+        assert_eq!(status, 1, "{all:?}: {err}");
+        assert!(err.contains("check-size:reject rejects it"), "{err}");
+    }
+    let (status, out, err) =
+        tcs_xtce(&[&f, "--size-report", "--skip-unsupported"]);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.contains("check-size:reject rejects it"), "{out}");
+}
+
+#[test]
 fn dump_model_output() {
     let demo = demo();
     let (status, out, _) = tcs_xtce(&[&demo, "--dump-model"]);

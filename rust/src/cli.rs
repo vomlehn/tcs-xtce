@@ -85,8 +85,9 @@ the XTCE documents``.
 
 ``tcs-xtce INPUT... [OUTPUT] --size-report`` instead reports, for each
 packet, the bits every field uses on the wire and the bits the document says
-it needs.  OUTPUT may be left out when there is only one INPUT, and the
-report goes to standard output.
+it needs.  It refuses what generating code refuses; with
+``--skip-unsupported`` it lists what it leaves out.  OUTPUT may be left out
+when there is only one INPUT, and the report goes to standard output.
 
 ``tcs-xtce INPUT... [OUTPUT] --dump-model`` instead writes the resolved model
 the code would be generated from, as canonical text.  OUTPUT may be left out,
@@ -706,9 +707,12 @@ fn main(
         };
         return put(out, err, &text);
     }
+    // A size report refuses what generating code refuses, so that it
+    // never describes packets the code would not have; --skip-unsupported
+    // leaves them out and lists them, as for code.
     let size_report = flag("size-report");
-    let compiled = Compiler::with_sources(roots, skip || size_report, sources)
-        .and_then(|mut c| {
+    let compiled =
+        Compiler::with_sources(roots, skip, sources).and_then(|mut c| {
             c.resolve = resolve;
             c.leap = leap;
             c.compile()
