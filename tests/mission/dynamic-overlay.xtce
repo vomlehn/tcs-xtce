@@ -2,10 +2,11 @@
 <!-- The Green Book's pattern with dynamic secondary header matching
      (660.1-G-2, 6.2.5, p. 6-3), for the dynamic-match:overlay reading of
      resolve-open (contradictory 22). The Makefile generates its Rust with
-     dynamic-match:overlay and derived-match:first, skipping the time
-     stamps as packets of their own, as their criteria compare Header's
-     Id; rust/tests/dynamic_overlay.rs tests it, and generates its C and
-     Python itself.
+     dynamic-match:overlay and derived-match:first;
+     rust/tests/dynamic_overlay.rs tests it, generates its C and Python,
+     and reads it into the run-time codec itself. The time stamps, reached
+     only as candidates of SecondaryHeader, aren't packets of their own,
+     as their criteria compare Header's Id.
 
      Header, the generic packet, is abstract and holds Version, SecHdrFlag
      and Id, then, where SecHdrFlag is 1, SecondaryHeader, abstract and

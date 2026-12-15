@@ -3921,6 +3921,23 @@ impl Plan {
         p
     }
 
+    /// Says whether a value is one of a parameter that two alternatives
+    /// laid over one another both hold, which share the parameter's slots,
+    /// as decoding refuses them where they differ.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The value's local's number.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub(crate) fn twin(&self, id: i64) -> bool {
+        self.twins
+            .values()
+            .any(|ps| ps.iter().any(|&(a, b)| a == id || b == id))
+    }
+
     /// Finds the alternatives laid over one another among items, in
     /// conditions, transformed data and the copies of repeated containers
     /// too, with the values each holds,

@@ -2,11 +2,9 @@
 //! which includes every container derived from an included abstract one
 //! whose criteria hold, laid over one another, on
 //! `tests/mission/dynamic-overlay.xtce`, the Green Book's pattern with
-//! dynamic secondary header matching (660.1-G-2, 6.2.5): in the
-//! generated Rust, C and Python. The Makefile generates its Rust; its C
-//! and Python are generated here. The run-time codec's overlay is tested
-//! in `resolve_open.rs`, as it can't read this mission (see
-//! [`the_run_time_codec_refuses_the_time_stamps_as_packets`]).
+//! dynamic secondary header matching (660.1-G-2, 6.2.5): in the run-time
+//! codec and in the generated Rust, C and Python. The Makefile generates
+//! its Rust; its C and Python are generated here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -22,7 +20,8 @@ use over::{HeaderKind, Housekeeping, Middle, Science};
 use support::{assert_compiles, have_cc, top, unhex};
 use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
-use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
 use xtce::{compile_with, try_compile_with, Options};
 
@@ -44,8 +43,7 @@ fn doc() -> String {
         .unwrap()
 }
 
-/// Compiles the mission with this version's defaults and some readings,
-/// leaving out what can't be compiled, as the Makefile does.
+/// Compiles the mission with this version's defaults and some readings.
 ///
 /// # Arguments
 ///
@@ -55,11 +53,7 @@ fn doc() -> String {
 ///
 /// The mission.
 fn generated(flags: &'static str) -> Mission {
-    let o = Options {
-        skip: true,
-        ..Options::current(flags)
-    };
-    compile_with(&[&doc()], &o)
+    compile_with(&[&doc()], &Options::current(flags))
 }
 
 /// Gives [`MIDDLE`]'s bytes.
@@ -125,20 +119,89 @@ fn the_generated_rust_lays_the_matches_over_one_another() {
 }
 
 #[test]
-fn the_run_time_codec_refuses_the_time_stamps_as_packets() {
-    // Time1, Time2 and Coarse are concrete, and so packets of their own
-    // too, but their criteria compare Id, which only Header holds; the
-    // run-time codec, which has no --skip-unsupported, refuses the
-    // mission for them. Its overlay is tested in resolve_open.rs.
+fn the_time_stamps_are_not_packets() {
+    // Time1, Time2 and Coarse are reached only as candidates of
+    // SecondaryHeader, so the generators and the run-time codec read the
+    // mission without leaving anything out.
+    let m = generated(FLAGS);
+    let keys: Vec<&str> = m
+        .nodes
+        .iter()
+        .map(|n| n.get(&m.recs).key.as_str())
+        .collect();
+    assert!(!keys.contains(&"/Overlay/Time1"), "{keys:?}");
+    assert!(keys.contains(&"/Overlay/Middle"), "{keys:?}");
+    let r = runtime();
+    assert!(r.container(r.top(), "/Overlay/Time1").is_err());
+}
+
+#[test]
+fn the_run_time_codec_lays_the_matches_over_one_another() {
+    let m = runtime();
+    let header = m.container(m.top(), "/Overlay/Header").unwrap();
+    let slot = |p: &str| m.parameter(m.top(), &format!("/Overlay/{p}"));
+    let slot = |p: &str| slot(p).unwrap();
+    for (data, name, params, want) in [
+        // Time1 and Coarse, Coarse laid last: Level after Time1.
+        (
+            MIDDLE,
+            "Middle",
+            ["Seconds", "Millis", "CoarseSeconds", "Level"],
+            ["16", "2", "16", "7"],
+        ),
+        // Time2, the larger, and Coarse.
+        (
+            "000196000000100002000300ff",
+            "Science",
+            ["Seconds", "Micros", "CoarseSeconds", "Counts"],
+            ["16", "3", "16", "255"],
+        ),
+        // Time1 alone.
+        (
+            "00010500000010000209",
+            "Housekeeping",
+            ["Seconds", "Millis", "Micros", "Temp"],
+            ["16", "2", "-", "9"],
+        ),
+    ] {
+        let bytes = unhex(data);
+        let mut scratch = m.scratch();
+        let n = m.unpack(header, &bytes, &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(n).to_string(), format!("/Overlay/{name}"));
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = params
+            .iter()
+            .map(|p| match store.get(slot(p)) {
+                Some(Datum::Int(v)) => v.to_string(),
+                _ => "-".into(),
+            })
+            .collect();
+        assert_eq!(got, want, "{data}");
+        let mut out = Buffer::with_capacity(16);
+        assert_eq!(m.pack(n, &store, &mut out).unwrap(), &bytes[..]);
+    }
+    // Coarse disagreeing with Time1 where they overlap.
+    let mut scratch = m.scratch();
+    let n = m.unpack(header, &middle(), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    store.set(slot("CoarseSeconds"), Datum::Int(17)).unwrap();
+    let mut out = Buffer::with_capacity(16);
+    let e = m.pack(n, &store, &mut out).unwrap_err();
+    assert!(m.describe(&e).contains("lays over one another"));
+}
+
+/// Reads the mission into the run-time codec with this version's defaults
+/// and [`FLAGS`].
+///
+/// # Returns
+///
+/// The mission.
+fn runtime() -> dynxtce::Mission {
     let r = Resolutions::parse(FLAGS.split(',')).unwrap();
-    let e = match dynxtce::Mission::read_from_with([doc().as_bytes()], &r) {
-        Err(e) => e.to_string(),
-        Ok(_) => panic!("read"),
-    };
-    assert!(
-        e.contains("/Overlay/Time1: criterion on /Overlay/Id, which is not"),
-        "{e}"
-    );
+    dynxtce::Mission::read_from_with([doc().as_bytes()], &r)
+        .unwrap_or_else(|e| panic!("{FLAGS}: {e}"))
 }
 
 #[test]

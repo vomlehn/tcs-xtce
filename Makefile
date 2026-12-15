@@ -199,14 +199,9 @@ AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs
 # The Green Book's pattern with dynamic secondary header matching, read
 # with --resolve-open dynamic-match:overlay and derived-match:first. Its
-# Rust is generated with --skip-unsupported, as the containers derived from
-# its abstract secondary header compare a value of the header including
-# them, and so aren't packets of their own; the warnings that skip them
-# are compared with OVER_ERR, as NEXT_ERR's are. Its C and Python are
-# generated in rust/tests/dynamic_overlay.rs.
+# C and Python are generated in rust/tests/dynamic_overlay.rs.
 OVER     := tests/mission/dynamic-overlay.xtce
 OVER_RES := dynamic-match:overlay,derived-match:first
-OVER_ERR := tests/mission/dynamic-overlay.stderr
 OVER_GEN := rust/tests/mission/dynamic_overlay.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
@@ -332,11 +327,9 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 		--resolve-open $(AO_RES),rounding:half-away
 	@touch $(AO_GEN)
 
-$(OVER_GEN): $(OVER) $(OVER_ERR) $(TCS_XTCE)
+$(OVER_GEN): $(OVER) $(TCS_XTCE)
 	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
-		--skip-unsupported --resolve-open $(OVER_RES) 2>$@.err
-	diff -u $(OVER_ERR) $@.err || { rm -f $@; exit 1; }
-	rm -f $@.err
+		--resolve-open $(OVER_RES)
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \

@@ -4905,14 +4905,6 @@ Medium priority
      derived from it with a ``BinaryEncoding`` (its size, checks or
      transform algorithms), are refused as unsupported. Evidence: none;
      core; cost: small.
-   * The run-time codec refuses a mission whose concrete container
-     derived from an included abstract one compares, in its
-     ``RestrictionCriteria``, a value only the including container
-     holds, as the Green Book's pattern in 6.2.5 (p. 6-3) does: such a
-     container is a packet of its own too, whose criteria can't be
-     tested, and the run-time codec has nothing like the generators'
-     ``--skip-unsupported`` to leave it out. Evidence: none; core;
-     cost: small.
 
 Low priority
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
@@ -7640,6 +7632,16 @@ Containers and streams
     parameter that two matches both hold has one value: decoding fails
     with ``BadOverlay`` where the two values decoded differ. The
     generated code keeps each as a field of its own.
+
+    Under both, a container reached only as a candidate of an included
+    abstract container, a concrete one derived directly from an abstract
+    container that a ``ContainerRefEntry`` names, which none derives from
+    in turn, is not a packet of its own, in the run-time codec and the
+    generated code alike: its criteria may compare values only the
+    including container holds, as the time stamp formats of the Green
+    Book's pattern with dynamic secondary header matching do (6.2.5, p.
+    6-3, Figure 6-4). Under ``dynamic-match:reject`` every concrete
+    container is a packet, as such an entry is refused.
 
     Under both, a container derived from the abstract one that is
     abstract itself, or that others derive from in turn, is refused as

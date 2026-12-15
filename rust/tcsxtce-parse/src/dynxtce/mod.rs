@@ -1806,7 +1806,11 @@ impl Mission {
             } else {
                 key.clone()
             };
-            let node = *c.nodes.get(&nkey).unwrap();
+            // Those reached only as candidates of an included abstract
+            // container have no node, as they aren't packets.
+            let Some(&node) = c.nodes.get(&nkey) else {
+                continue;
+            };
             let mut names = Vec::new();
             if command {
                 let scope = c.arg_scope(key, &[])?;

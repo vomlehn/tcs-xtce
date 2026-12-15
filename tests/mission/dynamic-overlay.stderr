@@ -1,3 +1,0 @@
-tcs-xtce: warning: skipped tests/mission/dynamic-overlay.xtce: 62:7: /Overlay/Time1: container /Overlay/Time1: criterion on /Overlay/Id, which is not decoded before it
-tcs-xtce: warning: skipped tests/mission/dynamic-overlay.xtce: 74:7: /Overlay/Time2: container /Overlay/Time2: criterion on /Overlay/Id, which is not decoded before it
-tcs-xtce: warning: skipped tests/mission/dynamic-overlay.xtce: 87:7: /Overlay/Coarse: container /Overlay/Coarse: criterion on /Overlay/Id, which is not decoded before it

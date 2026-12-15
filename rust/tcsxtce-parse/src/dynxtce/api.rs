@@ -2244,8 +2244,12 @@ impl Mission {
                 let l = l.get(&self.model.recs);
                 let t = self.plan.template(l.vt());
                 let later = self.copy_names.later.contains(&l.id);
+                // Values of one parameter in alternatives laid over one
+                // another share its slots, as decoding refuses them where
+                // they differ.
+                let shared = later || self.plan.twin(l.id);
                 if !seen.insert(l.key.clone())
-                    && !(later && self.slot_run(l).is_some())
+                    && !(shared && self.slot_run(l).is_some())
                 {
                     // A second copy of the same value in one packet with no
                     // slots of its own has storage of its own.

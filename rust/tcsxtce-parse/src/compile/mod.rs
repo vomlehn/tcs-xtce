@@ -829,6 +829,9 @@ pub struct Compiler<'a> {
     pub node_edc: HashMap<usize, Option<(Bin<'a>, Key)>>,
     /// The containers that others derive from, once found.
     pub derived: Option<HashSet<Key>>,
+    /// The containers reached only as candidates of an included abstract
+    /// container, which aren't packets of their own, once found.
+    pub candidates: Option<HashSet<Key>>,
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
@@ -1014,6 +1017,7 @@ impl<'a> Compiler<'a> {
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,
+            candidates: None,
             node_included: HashMap::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),

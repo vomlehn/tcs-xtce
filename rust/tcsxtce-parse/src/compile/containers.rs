@@ -445,6 +445,59 @@ impl<'a> Compiler<'a> {
         self.derived.as_ref().unwrap()
     }
 
+    /// Gives the containers reached only as candidates of an included
+    /// abstract container (`--resolve-open dynamic-match:first` or
+    /// `overlay`): the concrete containers derived directly from an
+    /// abstract container that a ContainerRefEntry names, which no
+    /// container derives from in turn. They aren't packets of their own,
+    /// as their criteria may compare values only the including container
+    /// holds, as in the Green Book's pattern with dynamic secondary header
+    /// matching (660.1-G-2, 6.2.5, p. 6-3). Under `dynamic-match:reject`
+    /// there are none, as such an entry is refused.
+    ///
+    /// # Returns
+    ///
+    /// Their keys.
+    pub fn candidate_keys(&mut self) -> &HashSet<Key> {
+        if self.candidates.is_none() {
+            let mut out = HashSet::new();
+            if !self.resolve.is("dynamic-match", "reject") {
+                let derived = self.derived_keys().clone();
+                let mut included = HashSet::new();
+                for (_, (path, sc)) in self.containers.iter() {
+                    for ch in &sc.entry_list.items {
+                        if let x::EntryListChoice::ContainerRefEntry(e) = ch {
+                            if let Ok(k) =
+                                self.container_key(&e.container_ref, path)
+                            {
+                                included.insert(k);
+                            }
+                        }
+                    }
+                }
+                for (key, (path, sc)) in self.containers.iter() {
+                    let base = sc.base_container.as_ref().and_then(|b| {
+                        self.container_key(&b.container_ref, path).ok()
+                    });
+                    let Some(base) = base else { continue };
+                    let dynamic = included.contains(&base)
+                        && self
+                            .containers
+                            .get(&base)
+                            .is_some_and(|(_, b)| b.abstract_.unwrap_or(false));
+                    if dynamic
+                        && !sc.abstract_.unwrap_or(false)
+                        && !derived.contains(key)
+                    {
+                        out.insert(key.clone());
+                    }
+                }
+            }
+            self.candidates = Some(out);
+        }
+        self.candidates.as_ref().unwrap()
+    }
+
     /// Makes the padding that makes a packet of a container occupy the
     /// SizeInBits that sizes it (see `sized`), which covers the whole
     /// packet, its base containers' entries too. A container that others
