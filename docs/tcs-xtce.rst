@@ -3756,10 +3756,12 @@ Block commands and imported meta-commands
    ``Mission::block`` finds one by its path, ``Mission::block_steps``
    gives each step's meta-command and the argument values the step
    gives, in order, and ``Mission::block_step_command`` the step's
-   meta-command's handle. Each step names a concrete meta-command, and
-   each of its arguments has a value, from the step, or, as
-   ``--resolve-open block-step-values`` allows, an ``ArgumentAssignment``
-   or an ``initialValue`` (see `reading-undefined-60`_). Sending the steps is the application's. A
+   meta-command's handle. Each step names a concrete meta-command, or,
+   under ``--resolve-open block-nesting:expand``, a block whose steps
+   take its place, and each of its arguments has a value, from the step,
+   or, as ``--resolve-open block-step-values`` allows, an
+   ``ArgumentAssignment`` or an ``initialValue`` (see
+   `reading-undefined-60`_). Sending the steps is the application's. A
    ``MetaCommandRef`` gives the meta-command it names a second name in
    its SpaceSystem, which references and ``Mission::meta_command``
    follow to it (see `reading-undefined-61`_). The C and Python bridges
@@ -5882,10 +5884,9 @@ Commands
 
     **What a block's step may name, and the values it needs**
     (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
-    ``MetaCommandRef``, which is followed to the meta-command it imports;
-    one naming a ``BlockMetaCommand`` is an issue. The step's values are
-    checked against the arguments' types, and two for one argument are an
-    issue.
+    ``MetaCommandRef``, which is followed to the meta-command it imports.
+    The step's values are checked against the arguments' types, and two
+    for one argument are an issue.
 
     *A step naming an abstract meta-command.* A step is a meta-command to
     send, and the schema says abstract ones are "not instantiated" (XTCE
@@ -5915,6 +5916,20 @@ Commands
     (``--resolve-open block-step-values:reject``); the reading of
     tcs-xtce 0 is ``block-step-values:any-source``, which
     ``block-step-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    *A step naming another* ``BlockMetaCommand``. A step's
+    ``metaCommandRef`` is a reference, and the schema says each step is "a
+    MetaCommand with associated arguments" (XTCE 1.3 schema,
+    ``MetaCommandStepListType``, line 2018), without saying whether it may
+    name a block. By default tcs-xtce refuses such a step as unsupported
+    (``--resolve-open block-nesting:reject``); tcs-xtce 0 refused it too,
+    as an issue in the document. Under ``block-nesting:expand``, a reading
+    of tcs-xtce's own, the step is replaced by the named block's steps, in
+    order, those naming blocks expanded in turn; a step naming a block
+    gives no values, as a block has no arguments, and one that does is an
+    issue. Under every reading, a block that reaches itself through such
+    steps is refused as a loop, naming each step of it; two paths to one
+    block are not a loop.
 
     *A step value for an argument an* ``ArgumentAssignment`` *fixes.*
     Neither document says whether a step may give one. By default
@@ -7759,6 +7774,17 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``block-nesting``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that names another
+       ``BlockMetaCommand`` is refused as unsupported (`undefined 60`_).
+       A block that reaches itself so is refused as a loop under every
+       resolution.
+   * -
+     - ``expand``
+     - The step is replaced by that block's steps, in order. Source:
+       tcs-xtce's own, as the schema says only that a step is "a
+       MetaCommand with associated arguments".
    * - ``block-step-abstract``
      - ``reject``
      - A ``BlockMetaCommand``'s step that names an abstract meta-command is

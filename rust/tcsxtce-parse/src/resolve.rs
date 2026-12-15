@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 134] = [
+pub const ISSUES: [Issue; 135] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -210,6 +210,10 @@ pub const ISSUES: [Issue; 134] = [
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
     issue("block-names", &["reject", "separate"], &[]),
+    // A BlockMetaCommand's step that names another BlockMetaCommand
+    // (undefined 60): refused, or the step replaced by that block's
+    // steps.
+    issue("block-nesting", &["reject", "expand"], &[]),
     // A BlockMetaCommand's step that names an abstract meta-command
     // (undefined 60): refused, the only reading, as an abstract
     // meta-command isn't instantiated.

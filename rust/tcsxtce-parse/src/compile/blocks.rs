@@ -3,14 +3,18 @@
 //! system's work.
 //!
 //! A step names a concrete MetaCommand, or a MetaCommandRef, which is
-//! followed to the meta-command it imports; a BlockMetaCommand or an
-//! abstract meta-command is refused. Every argument of the step's
-//! meta-command needs a value: from the step, or, as `--resolve-open
-//! block-step-values:any-source` reads it, from an ArgumentAssignment of
-//! the meta-command or its bases, or its initialValue; a step's value
-//! for one an ArgumentAssignment fixes is refused, or, under
-//! `block-step-override:step`, replaces it (undefined 60).
+//! followed to the meta-command it imports. One naming an abstract
+//! meta-command is refused; one naming another BlockMetaCommand is
+//! refused, or, under `block-nesting:expand`, replaced by that block's
+//! steps, and a block that reaches itself so is a loop. Every argument of
+//! the step's meta-command needs a value: from the step, or, as
+//! `--resolve-open block-step-values:any-source` reads it, from an
+//! ArgumentAssignment of the meta-command or its bases, or its
+//! initialValue; a step's value for one an ArgumentAssignment fixes is
+//! refused, or, under `block-step-override:step`, replaces it (undefined
+//! 60).
 
+use crate::generated as x;
 use crate::model::{Block, BlockStep};
 use crate::pyfmt::repr;
 use crate::resolve::rejected;
@@ -18,6 +22,15 @@ use crate::xml::XmlElement;
 
 use super::commands::{ArgScope, Assigned};
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
+
+/// What a block's step names.
+enum Target {
+    /// A meta-command, by its key, a MetaCommandRef followed to the one
+    /// it imports.
+    Command(Key),
+    /// Another BlockMetaCommand, by its key.
+    Block(Key),
+}
 
 impl Compiler<'_> {
     /// Compiles a BlockMetaCommand.
@@ -39,12 +52,37 @@ impl Compiler<'_> {
     /// relies on a point of undefined 60 its `--resolve-open` issue
     /// rejects.
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
+        self.refuse_block_loop(key, &mut Vec::new())?;
+        let mut steps = Vec::new();
+        self.block_steps(key, &mut steps)?;
+        Ok(Block {
+            key: key.clone(),
+            path: qname(key),
+            steps,
+        })
+    }
+
+    /// Compiles a BlockMetaCommand's steps, each block a step names, under
+    /// `--resolve-open block-nesting:expand`, replaced by its own.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The block's key.
+    /// * `steps` - The steps compiled so far; grows by the block's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::block`].
+    fn block_steps(
+        &mut self,
+        key: &Key,
+        steps: &mut Vec<BlockStep>,
+    ) -> Result<()> {
         let (path, b) = self.blocks.get(key).unwrap().clone();
         super::refuse_own_ancillary(
             &|w| b.write_xml(w, "BlockMetaCommand"),
             &format!("BlockMetaCommand {}", qname(key)),
         )?;
-        let mut steps = Vec::new();
         for (i, st) in b
             .meta_command_step_list
             .meta_command_step
@@ -53,8 +91,14 @@ impl Compiler<'_> {
         {
             let here =
                 format!("BlockMetaCommand {}, step {}", qname(key), i + 1);
-            let command =
-                self.step_command(&st.meta_command_ref, &path, &here)?;
+            let command = match self.step_target(&st.meta_command_ref, &path)? {
+                Target::Command(k) => self.step_command(k, &here)?,
+                Target::Block(inner) => {
+                    self.nested_block(&inner, st, &here)?;
+                    self.block_steps(&inner, steps)?;
+                    continue;
+                }
+            };
             let scope = self.arg_scope(&command, &[])?;
             let fixed = self.chain_assigned(&command, &here)?;
             let mut arguments: Vec<(String, String)> = Vec::new();
@@ -95,11 +139,121 @@ impl Compiler<'_> {
             self.step_sources(&command, &scope, &fixed, &arguments, &here)?;
             steps.push(BlockStep { command, arguments });
         }
-        Ok(Block {
-            key: key.clone(),
-            path: qname(key),
-            steps,
-        })
+        Ok(())
+    }
+
+    /// Checks a step that names another BlockMetaCommand, which XTCE
+    /// neither allows nor forbids (undefined 60).
+    ///
+    /// # Arguments
+    ///
+    /// * `inner` - The key of the block it names.
+    /// * `st`    - The step.
+    /// * `here`  - Which step it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `--resolve-open block-nesting:reject`; Invalid,
+    /// under `expand`, if the step gives argument values, as a block has
+    /// no arguments.
+    fn nested_block(
+        &self,
+        inner: &Key,
+        st: &x::MetaCommandStepType,
+        here: &str,
+    ) -> Result<()> {
+        if self.resolve.is("block-nesting", "reject") {
+            return rejected(
+                "block-nesting",
+                here,
+                &format!(
+                    "it names the BlockMetaCommand {}, while the schema \
+                     says each step is \"a MetaCommand with associated \
+                     arguments\" and doesn't say whether one may be a \
+                     block (undefined 60)",
+                    qname(inner)
+                ),
+            );
+        }
+        let given = st
+            .argument_assignment_list
+            .iter()
+            .flat_map(|l| l.argument_assignment.iter())
+            .count();
+        if given > 0 {
+            return invalid(format!(
+                "{here} names the BlockMetaCommand {}, which has no \
+                 arguments, but gives argument values: remove its \
+                 ArgumentAssignmentList, and give the values in that \
+                 block's own steps",
+                qname(inner)
+            ));
+        }
+        Ok(())
+    }
+
+    /// Refuses a BlockMetaCommand that reaches itself through steps that
+    /// name blocks, whatever `--resolve-open block-nesting` says. Two
+    /// paths to one block are not a loop.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The block's key.
+    /// * `chain` - The steps followed to it, each as the key of the block
+    ///             it is in and its place there, from 0; empty when called
+    ///             from outside.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, naming each step of the loop, at the step that closes it.
+    fn refuse_block_loop(
+        &self,
+        key: &Key,
+        chain: &mut Vec<(Key, usize)>,
+    ) -> Result<()> {
+        let (path, b) = self.blocks.get(key).unwrap().clone();
+        for (i, st) in b
+            .meta_command_step_list
+            .meta_command_step
+            .iter()
+            .enumerate()
+        {
+            // A step that names nothing is refused where it is compiled.
+            let Ok(Target::Block(inner)) =
+                self.step_target(&st.meta_command_ref, &path)
+            else {
+                continue;
+            };
+            chain.push((key.clone(), i));
+            if let Some(from) = chain.iter().position(|(k, _)| *k == inner) {
+                let links: Vec<String> = chain[from..]
+                    .iter()
+                    .enumerate()
+                    .map(|(j, (k, n))| {
+                        let next =
+                            chain.get(from + j + 1).map_or(&inner, |c| &c.0);
+                        format!(
+                            "step {} of {} names {}",
+                            n + 1,
+                            qname(k),
+                            qname(next)
+                        )
+                    })
+                    .collect();
+                return Err(self.cycle(
+                    key,
+                    st.at,
+                    &format!(
+                        "BlockMetaCommand loop: {}: a block can't hold \
+                         itself; remove one of these steps",
+                        links.join(", ")
+                    ),
+                ));
+            }
+            self.refuse_block_loop(&inner, chain)?;
+            chain.pop();
+        }
+        Ok(())
     }
 
     /// Checks where a step's meta-command's arguments get their values:
@@ -191,31 +345,24 @@ impl Compiler<'_> {
         }
     }
 
-    /// Resolves the meta-command a block's step names.
+    /// Resolves what a block's step names.
     ///
     /// # Arguments
     ///
-    /// * `r`     - The step's metaCommandRef, as written.
-    /// * `path`  - The key of the block's SpaceSystem.
-    /// * `here`  - Which step it is, for error messages.
+    /// * `r`    - The step's metaCommandRef, as written.
+    /// * `path` - The key of the block's SpaceSystem.
     ///
     /// # Returns
     ///
-    /// The meta-command's key, a MetaCommandRef followed to the one it
-    /// imports.
+    /// The meta-command, a MetaCommandRef followed to the one it imports,
+    /// or the block, it names; where a block and a meta-command share the
+    /// name, under `--resolve-open block-names:separate`, the
+    /// meta-command.
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names nothing, a meta-command that isn't
-    /// supported, or, under `--resolve-open block-step-abstract:reject`,
-    /// the one resolution, an abstract meta-command; Invalid, if it names
-    /// a BlockMetaCommand.
-    fn step_command(
-        &self,
-        r: &str,
-        path: &[String],
-        here: &str,
-    ) -> Result<Key> {
+    /// As [`Compiler::resolve`], if it names nothing.
+    fn step_target(&self, r: &str, path: &[String]) -> Result<Target> {
         let has = |k: &[String]| {
             self.mcs.contains(k)
                 || self.mc_imports.contains_key(k)
@@ -223,13 +370,30 @@ impl Compiler<'_> {
         };
         let found = self.resolve(r, path, &has, "meta-command")?;
         if !self.mcs.contains(&found) && !self.mc_imports.contains_key(&found) {
-            return invalid(format!(
-                "{here} names the BlockMetaCommand {}, but a step names one \
-                 MetaCommand: list that block's steps here instead",
-                qname(&found)
-            ));
+            return Ok(Target::Block(found));
         }
-        let key = self.mc_imports.get(&found).cloned().unwrap_or(found);
+        Ok(Target::Command(
+            self.mc_imports.get(&found).cloned().unwrap_or(found),
+        ))
+    }
+
+    /// Checks the meta-command a block's step names.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`  - The meta-command's key.
+    /// * `here` - Which step it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The meta-command's key.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the meta-command isn't supported, or, under
+    /// `--resolve-open block-step-abstract:reject`, the one resolution, if
+    /// it is abstract.
+    fn step_command(&self, key: Key, here: &str) -> Result<Key> {
         let (_, mc) = self.mcs.get(&key).unwrap();
         if mc.abstract_ == Some(true) {
             return rejected(

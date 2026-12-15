@@ -374,13 +374,74 @@ fn a_step_names_a_concrete_meta_command() {
         "{e}"
     );
     assert_reject_only(&e, "block-step-abstract");
+}
+
+#[test]
+fn a_step_naming_a_block_is_rejected_by_default() {
+    // Undefined 60: a step is "a MetaCommand with associated arguments".
+    let inner = block("Inner", &step("Noop", &[]));
+    let bad = doc(&(inner.clone() + &block("Outer", &step("Inner", &[]))), "");
+    let fine = doc(&(inner + &block("Outer", &step("Noop", &[]))), "");
+    assert_rejects(&bad, &fine, "block-nesting:reject");
+    let e = refused(&bad);
+    assert!(e.contains("names the BlockMetaCommand /Sat/Inner"), "{e}");
+}
+
+#[test]
+fn expand_puts_a_named_blocks_steps_in_its_place() {
     let sat = [
-        block("Inner", &step("Noop", &[])),
-        block("Outer", &step("Inner", &[])),
+        block("Inner", &step("Valve", &[("State", "2")]).repeat(2)),
+        block("Middle", &[step("Inner", &[]), step("Noop", &[])].concat()),
+        block(
+            "Outer",
+            &[step("Noop", &[]), step("Middle", &[]), step("Inner", &[])]
+                .concat(),
+        ),
     ]
     .concat();
-    let e = refused(&doc(&sat, ""));
-    assert!(e.contains("names the BlockMetaCommand /Sat/Inner"), "{e}");
+    let m = read(&doc(&sat, ""), &["block-nesting:expand"]).unwrap();
+    let b = m.block(m.top(), "/Sat/Outer").unwrap();
+    let got: Vec<String> = m
+        .block_steps(b)
+        .iter()
+        .map(|s| s.command.join("/"))
+        .collect();
+    // Inner is reached twice, through Middle and on its own: two paths
+    // to one block are no loop.
+    let (noop, valve) = ("Sat/Noop", "Sat/Valve");
+    assert_eq!(got, [noop, valve, valve, noop, valve, valve]);
+    // A step naming a block gives no values, as a block has no arguments.
+    let sat = [
+        block("Inner", &step("Noop", &[])),
+        block("Outer", &step("Inner", &[("State", "1")])),
+    ]
+    .concat();
+    let e = refused_under(&doc(&sat, ""), &["block-nesting:expand"]);
+    assert!(e.contains("which has no arguments"), "{e}");
+}
+
+#[test]
+fn a_block_that_reaches_itself_is_a_loop_under_every_reading() {
+    let sat = [
+        block("A", &[step("Noop", &[]), step("B", &[])].concat()),
+        block("B", &step("A", &[])),
+    ]
+    .concat();
+    for flags in ["block-nesting:reject", "block-nesting:expand"] {
+        let e = refused_under(&doc(&sat, ""), &[flags]);
+        assert!(e.contains("BlockMetaCommand loop"), "{flags}: {e}");
+        assert!(
+            e.contains(
+                "step 2 of /Sat/A names /Sat/B, step 1 of /Sat/B names /Sat/A"
+            ) || e.contains(
+                "step 1 of /Sat/B names /Sat/A, step 2 of /Sat/A names /Sat/B"
+            ),
+            "{flags}: {e}"
+        );
+    }
+    let one = doc(&block("Self", &step("Self", &[])), "");
+    let e = refused_under(&one, &["block-nesting:expand"]);
+    assert!(e.contains("step 1 of /Sat/Self names /Sat/Self"), "{e}");
 }
 
 #[test]
