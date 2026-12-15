@@ -21,6 +21,7 @@ use super::layout::{
 use super::types::{dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included};
 use crate::dump::{Mut, Shared};
+use crate::model::Choice;
 use crate::model::InitialFill;
 use crate::model::Lit;
 use crate::model::Records;
@@ -444,6 +445,59 @@ impl<'a> Compiler<'a> {
         self.derived.as_ref().unwrap()
     }
 
+    /// Gives the containers reached only as candidates of an included
+    /// abstract container (`--resolve-open dynamic-match:first` or
+    /// `overlay`): the concrete containers derived directly from an
+    /// abstract container that a ContainerRefEntry names, which no
+    /// container derives from in turn. They aren't packets of their own,
+    /// as their criteria may compare values only the including container
+    /// holds, as in the Green Book's pattern with dynamic secondary header
+    /// matching (660.1-G-2, 6.2.5, p. 6-3). Under `dynamic-match:reject`
+    /// there are none, as such an entry is refused.
+    ///
+    /// # Returns
+    ///
+    /// Their keys.
+    pub fn candidate_keys(&mut self) -> &HashSet<Key> {
+        if self.candidates.is_none() {
+            let mut out = HashSet::new();
+            if !self.resolve.is("dynamic-match", "reject") {
+                let derived = self.derived_keys().clone();
+                let mut included = HashSet::new();
+                for (_, (path, sc)) in self.containers.iter() {
+                    for ch in &sc.entry_list.items {
+                        if let x::EntryListChoice::ContainerRefEntry(e) = ch {
+                            if let Ok(k) =
+                                self.container_key(&e.container_ref, path)
+                            {
+                                included.insert(k);
+                            }
+                        }
+                    }
+                }
+                for (key, (path, sc)) in self.containers.iter() {
+                    let base = sc.base_container.as_ref().and_then(|b| {
+                        self.container_key(&b.container_ref, path).ok()
+                    });
+                    let Some(base) = base else { continue };
+                    let dynamic = included.contains(&base)
+                        && self
+                            .containers
+                            .get(&base)
+                            .is_some_and(|(_, b)| b.abstract_.unwrap_or(false));
+                    if dynamic
+                        && !sc.abstract_.unwrap_or(false)
+                        && !derived.contains(key)
+                    {
+                        out.insert(key.clone());
+                    }
+                }
+            }
+            self.candidates = Some(out);
+        }
+        self.candidates.as_ref().unwrap()
+    }
+
     /// Makes the padding that makes a packet of a container occupy the
     /// SizeInBits that sizes it (see `sized`), which covers the whole
     /// packet, its base containers' entries too. A container that others
@@ -708,7 +762,7 @@ impl<'a> Compiler<'a> {
                         criteria: cond,
                         items: out,
                         group: 0,
-                        ordered: false,
+                        choice: Choice::Exclusive,
                     }));
                 }
             }
@@ -773,12 +827,18 @@ impl<'a> Compiler<'a> {
             );
         }
         let mut out = Vec::new();
+        // How the derived containers are included.
+        let (choice, reading) = if self.resolve.is("dynamic-match", "first") {
+            (Choice::First, "first")
+        } else {
+            (Choice::Overlay, "overlay")
+        };
         if dynamic && e.repeat_entry.is_some() {
             return unsupported(format!(
                 "{where_}: a repeated ContainerRefEntry to abstract container \
                  {}, which others derive from: --resolve-open \
-                 dynamic-match:first doesn't yet repeat the derived \
-                 container it picks; include it once",
+                 dynamic-match:{reading} doesn't yet repeat the derived \
+                 containers it includes; include it once",
                 qname(&ckey)
             ));
         }
@@ -811,7 +871,9 @@ impl<'a> Compiler<'a> {
         if dynamic {
             let mut st = stack.to_vec();
             st.push(ckey.clone());
-            inner.extend(self.first_derived(&ckey, &st, m, scope, where_)?);
+            let arms =
+                self.derived_arms(&ckey, &st, m, scope, where_, choice)?;
+            inner.extend(arms);
         }
         let be = inc.binary_encoding.as_ref();
         let (sbe, spath) = self.sized(&ckey);
@@ -857,12 +919,15 @@ impl<'a> Compiler<'a> {
 
     /// Compiles what a ContainerRefEntry to an abstract container that
     /// others derive from includes after the abstract container's own
-    /// entries, under `--resolve-open dynamic-match:first`: of the
-    /// concrete containers derived from it, in document order, the first
-    /// whose RestrictionCriteria hold, with its own entries. Where none
-    /// holds, the abstract container is included alone, as the Element
+    /// entries: the concrete containers derived from it whose
+    /// RestrictionCriteria hold, each with its own entries, as the Element
     /// Description says (660.1-G-2, 4.3.4.8.5.2, p. 4-143, and 5.5, p.
-    /// 5-15). It speaks only of concrete containers derived from the
+    /// 5-15). Under `--resolve-open dynamic-match:first`, the first in
+    /// document order is included; under `dynamic-match:overlay`, every
+    /// one, each from where the first starts, laid over one another
+    /// ("literally one container overlays the other", 5.5). Where none
+    /// holds, the abstract container is included alone. The Element
+    /// Description speaks only of concrete containers derived from the
     /// abstract one; one derived from it that is abstract, or that others
     /// derive from in turn, is refused, as what that includes isn't yet
     /// decided.
@@ -875,10 +940,13 @@ impl<'a> Compiler<'a> {
     /// * `m`      - The id of the Mark at the included container's start.
     /// * `scope`  - The values read so far; grows.
     /// * `where_` - What includes it, for error messages.
+    /// * `choice` - How they are included: [`Choice::First`] or
+    ///              [`Choice::Overlay`].
     ///
     /// # Returns
     ///
-    /// One Cond for each derived container, alternatives tried in order.
+    /// One Cond for each derived container, the alternatives of a group
+    /// taken as `choice` says.
     ///
     /// # Errors
     ///
@@ -886,14 +954,19 @@ impl<'a> Compiler<'a> {
     /// size, checks or transform algorithms aren't yet placed so, or one
     /// that is abstract or that others derive from; Cycle, if one includes
     /// itself; and as [`Compiler::tm_items`] and [`Compiler::match_`].
-    fn first_derived(
+    fn derived_arms(
         &mut self,
         base: &Key,
         stack: &[Key],
         m: i64,
         scope: &mut Vec<Shared<Local>>,
         where_: &str,
+        choice: Choice,
     ) -> Result<Vec<Item>> {
+        let reading = match choice {
+            Choice::Overlay => "overlay",
+            _ => "first",
+        };
         let mut kids = Vec::new();
         for (k, (kp, kc)) in self.containers.iter() {
             let derived = kc.base_container.as_ref().is_some_and(|b| {
@@ -905,7 +978,8 @@ impl<'a> Compiler<'a> {
             }
         }
         let group = self.next_id();
-        // Each sees only the values before them, as only one is there.
+        // Each one's criteria see only the values before them all, which
+        // are there whichever are taken.
         let before = scope.clone();
         let mut out = Vec::new();
         for (k, kp, kc) in kids {
@@ -923,8 +997,8 @@ impl<'a> Compiler<'a> {
                      {} that it includes, is {}, and the Element Description \
                      speaks only of concrete containers derived from the one \
                      included (660.1-G-2, 5.5, p. 5-15): what \
-                     --resolve-open dynamic-match:first includes then isn't \
-                     decided yet",
+                     --resolve-open dynamic-match:{reading} includes then \
+                     isn't decided yet",
                     qname(&k),
                     qname(base),
                     if kc.abstract_.unwrap_or(false) {
@@ -939,7 +1013,7 @@ impl<'a> Compiler<'a> {
                     "{where_}: container {}, derived from abstract container \
                      {} that it includes, has a BinaryEncoding, whose size, \
                      checks or transform algorithms --resolve-open \
-                     dynamic-match:first doesn't yet place",
+                     dynamic-match:{reading} doesn't yet place",
                     qname(&k),
                     qname(base)
                 ));
@@ -970,7 +1044,7 @@ impl<'a> Compiler<'a> {
                 criteria,
                 items,
                 group,
-                ordered: true,
+                choice,
             }));
         }
         Ok(out)
@@ -1837,7 +1911,7 @@ impl<'a> Compiler<'a> {
                             late: false,
                         })],
                         group,
-                        ordered: false,
+                        choice: Choice::Exclusive,
                     }));
                     continue;
                 }
@@ -1852,7 +1926,7 @@ impl<'a> Compiler<'a> {
                     assembled: 0,
                 })],
                 group,
-                ordered: false,
+                choice: Choice::Exclusive,
             }));
             chosen.push(lc);
         }

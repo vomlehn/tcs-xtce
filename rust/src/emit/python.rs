@@ -4647,6 +4647,11 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         if let Some(d) = Alternative::before(a, |f| format!("{f} = False")) {
             self.line(&d, at.depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            self.line(&format!("{} = r.pos", o.start), at.depth);
+            self.line(&format!("{} = {}", o.far, o.start), at.depth);
+        }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
@@ -4655,9 +4660,23 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         if let Some(x) = Alternative::take(a, |f| format!("{f} = True")) {
             self.line(&x, at.depth + 1);
         }
+        if let Some(o) = o {
+            let w = pstr(at.where_);
+            self.line(&format!("r.seek({}, 0, {w})", o.start), at.depth + 1);
+        }
     }
 
-    fn close_cond(&mut self, _at: &At<'_>) {}
+    fn close_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let Some(o) = Alternative::overlaid(c.alternative) else {
+            return;
+        };
+        let f = &o.far;
+        self.line(&format!("{f} = max({f}, r.pos)"), at.depth + 1);
+        if o.last {
+            let w = pstr(at.where_);
+            self.line(&format!("r.seek({f}, 0, {w})"), at.depth);
+        }
+    }
 
     fn open_copies(&mut self, at: &At<'_>, c: &Copies<'m>) {
         let cx = self.cx;
@@ -4944,6 +4963,11 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         if let Some(d) = Alternative::before(a, |f| format!("{f} = False")) {
             self.e.line(&d, at.depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            self.e.line(&format!("{} = w.pos", o.start), at.depth);
+            self.e.line(&format!("{} = {}", o.far, o.start), at.depth);
+        }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
@@ -4952,9 +4976,34 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
         if let Some(x) = Alternative::take(a, |f| format!("{f} = True")) {
             self.e.line(&x, at.depth + 1);
         }
+        if let Some(o) = o {
+            let w = pstr(at.where_);
+            self.e.line(
+                &format!(
+                    "{} = w.overlay_open({}, {}, {w})",
+                    o.saved, o.start, o.far
+                ),
+                at.depth + 1,
+            );
+        }
     }
 
-    fn close_write_cond(&mut self, _at: &At<'_>) {}
+    fn close_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
+        let Some(o) = Alternative::overlaid(c.alternative) else {
+            return;
+        };
+        let w = pstr(at.where_);
+        self.e.line(
+            &format!(
+                "{1} = w.overlay_close({0}, {1}, {2}, {w})",
+                o.start, o.far, o.saved
+            ),
+            at.depth + 1,
+        );
+        if o.last {
+            self.e.line(&format!("w.seek({}, 0, {w})", o.far), at.depth);
+        }
+    }
 
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {
         self.e.line(&format!("_t{} = w.pos", t.start), at.depth);

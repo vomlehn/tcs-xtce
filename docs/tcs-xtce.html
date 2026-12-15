@@ -1998,6 +1998,13 @@ of more than one of the containers or meta-commands derived from
 one hold; with <tt class="docutils literal"><span class="pre">derived-match:most-derived</span></tt>, two of the deepest
 hold (<tt class="docutils literal">XTCE_PK_AMBIGUOUS</tt>, 19, in C)</td>
 </tr>
+<tr><td><tt class="docutils literal">BadOverlay</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, the containers
+derived from an included abstract one whose criteria hold, laid
+over one another, disagree: when encoding, in the bits they give
+where they overlap; when the run-time codec decodes, in the values
+of a parameter they both hold (<tt class="docutils literal">XTCE_PK_BAD_OVERLAY</tt>, 20, in C)</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -3628,9 +3635,10 @@ container matching) is refused by default, as XTCE's documents
 disagree on what it includes; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>
 includes the abstract container's entries and then those of the first
 concrete container derived from it whose <tt class="docutils literal">RestrictionCriteria</tt> hold,
-or the abstract one's alone when none does (see
-<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete container is included as
-itself.</p>
+or the abstract one's alone when none does, and
+<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt> those of every one whose criteria hold, laid
+over one another (see <a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete
+container is included as itself.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -5160,24 +5168,12 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dl class="docutils">
 <dt>Medium priority</dt>
 <dd><ul class="first last simple">
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, the Element Description's
-reading of a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that
-others derive from (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), decided and not built
-yet: every derived container whose <tt class="docutils literal">RestrictionCriteria</tt> hold is
-inserted, with the abstract container's entries; with no match,
-the abstract container is inserted alone; with several, they share
-one space as large as the largest, laid over one another. Sources:
-the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
-5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
-time stamp format is matched so, relies on it. Until then,
-<tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> refuses such an entry and
-<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> takes the first match. Evidence: none;
-core; cost: medium (about a week).</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>, a repeated
-<tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
-from, and a container derived from it with a <tt class="docutils literal">BinaryEncoding</tt>
-(its size, checks or transform algorithms), are refused as
-unsupported. Evidence: none; core; cost: small.</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> and
+<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, a repeated <tt class="docutils literal">ContainerRefEntry</tt> to an
+abstract container that others derive from, and a container
+derived from it with a <tt class="docutils literal">BinaryEncoding</tt> (its size, checks or
+transform algorithms), are refused as unsupported. Evidence: none;
+core; cost: small.</li>
 </ul>
 </dd>
 <dt>Low priority</dt>
@@ -7650,8 +7646,8 @@ compares an own entry with <tt class="docutils literal">==</tt> fixes it, as one
 values does, and others are checked. Only criteria that can't be
 compiled on the base's values are compiled on the container's own
 entries; the containers a <tt class="docutils literal">ContainerRefEntry</tt> includes, and those
-<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> picks, are still refused where their criteria
-compare their own entries.</p>
+<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> and <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt> pick, are
+still refused where their criteria compare their own entries.</p>
 </li>
 <li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
 packet: decoding the base never picks such a container, so it must be
@@ -7692,15 +7688,44 @@ inserted&quot;). Taking the first is a reading of tcs-xtce's own: 5.5
 leaves &quot;the order of evaluation of the conditions&quot; to the
 implementer, and the Element Description's own reading, a union of
 every match, is <tt class="docutils literal">overlay</tt> below. The two agree wherever at most one
-derived container matches. Under <tt class="docutils literal">first</tt>, a container derived from
-the abstract one that is abstract itself, or that others derive from
-in turn, is refused as unsupported, as the Element Description speaks
-only of the &quot;derived concrete child containers&quot; and what such a one
-includes isn't decided yet; so are a repeated <tt class="docutils literal">ContainerRefEntry</tt> to
-the abstract container and a derived container with a
-<tt class="docutils literal">BinaryEncoding</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
-<p>The <tt class="docutils literal">overlay</tt> reading is decided, and not built yet (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>). Yamcs includes the first derived container that
+derived container matches.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt> is the Element Description's
+reading: it includes the abstract container's entries, then the
+entries of every concrete container derived from it whose
+<tt class="docutils literal">RestrictionCriteria</tt> hold, each starting where the first does,
+&quot;literally one container overlays the other&quot;, so that together they
+take &quot;a block large enough to hold the largest EntryList among them&quot;;
+where none holds, the abstract container's entries alone (4.3.4.8.5.2
+c), p. 4-143: &quot;If multiple derived containers of that abstract
+container match, all will be dynamically included as a union&quot;; 5.5,
+pp. 5-15 and 5-16). The Green Book's pattern with dynamic secondary
+header matching relies on it (6.2.5, p. 6-3, Figure 6-4). Decoding
+reads each match from the same start, and goes on after the one that
+ends furthest. Each derived container's entries are optional fields
+of the packet, present when its criteria hold, so that several
+matches give several sets of fields. Encoding writes each match from
+the same start, and refuses the packet with <tt class="docutils literal">BadOverlay</tt> where
+their bits differ, as the Green Book doesn't say which wins; bits a
+match leaves unused count as zeros there. In the run-time codec, a
+parameter that two matches both hold has one value: decoding fails
+with <tt class="docutils literal">BadOverlay</tt> where the two values decoded differ. The
+generated code keeps each as a field of its own.</p>
+<p>Under both, a container reached only as a candidate of an included
+abstract container, a concrete one derived directly from an abstract
+container that a <tt class="docutils literal">ContainerRefEntry</tt> names, which none derives from
+in turn, is not a packet of its own, in the run-time codec and the
+generated code alike: its criteria may compare values only the
+including container holds, as the time stamp formats of the Green
+Book's pattern with dynamic secondary header matching do (6.2.5, p.
+6-3, Figure 6-4). Under <tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> every concrete
+container is a packet, as such an entry is refused.</p>
+<p>Under both, a container derived from the abstract one that is
+abstract itself, or that others derive from in turn, is refused as
+unsupported, as the Element Description speaks only of the &quot;derived
+concrete child containers&quot; and what such a one includes isn't
+decided yet; so are a repeated <tt class="docutils literal">ContainerRefEntry</tt> to the abstract
+container and a derived container with a <tt class="docutils literal">BinaryEncoding</tt> (see
+<a class="reference internal" href="#not-implemented">Not implemented</a>). Yamcs includes the first derived container that
 matches, starting from the root of the included container's tree. No
 public document includes an abstract container so.</p>
 </li>
@@ -7715,8 +7740,8 @@ under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).<
 (<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
 it is written, with no <tt class="docutils literal">IncludeCondition</tt>, and refuses a container
 that includes an abstract container others derive from unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> reads it (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory
-22</a>).</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> or <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>
+reads it (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>).</p>
 </li>
 <li><p id="reading-contradictory-45"><strong>&quot;Otherwise it is always included&quot;</strong> (<a class="reference external" href="xtce-issues.html#contradictory-45">contradictory 45</a>). tcs-xtce
 reads it as XTCE 1.1 words it: an entry with an <tt class="docutils literal">IncludeCondition</tt>
@@ -9209,6 +9234,17 @@ first concrete container derived from it, in document order, whose
 criteria hold, or the abstract container's alone where none does.
 Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
 for what is included; taking the first is tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">overlay</tt></td>
+<td>It includes the abstract container's entries, then those of every
+concrete container derived from it whose criteria hold, each from
+where the first starts, laid over one another, the packet going on
+after the one that ends furthest; or the abstract container's
+alone where none does. Encoding fails with <tt class="docutils literal">BadOverlay</tt> where
+their bits differ. Source: the Green Book, 4.3.4.8.5.2 c) (p.
+4-143) and 5.5 (pp. 5-15 and 5-16); refusing bits that differ is
+tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encoding-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

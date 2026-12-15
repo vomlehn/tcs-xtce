@@ -56,6 +56,7 @@ __pycache__/
 /rust/tests/mission/derived_first.rs
 /rust/tests/mission/derived_deepest.rs
 /rust/tests/mission/algorithm_output_*.rs
+/rust/tests/mission/dynamic_overlay.rs
 /cpp/tests/mission/demo*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs

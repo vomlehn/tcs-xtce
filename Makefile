@@ -197,6 +197,12 @@ AO       := tests/mission/algorithm-output.xtce
 AO_RES   := algorithm-output:typed,valid-range:runtime-error
 AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
             rust/tests/mission/algorithm_output_half_away.rs
+# The Green Book's pattern with dynamic secondary header matching, read
+# with --resolve-open dynamic-match:overlay and derived-match:first. Its
+# C and Python are generated in rust/tests/dynamic_overlay.rs.
+OVER     := tests/mission/dynamic-overlay.xtce
+OVER_RES := dynamic-match:overlay,derived-match:first
+OVER_GEN := rust/tests/mission/dynamic_overlay.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -222,7 +228,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN)
+          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -321,14 +327,19 @@ $(AO_GEN) &: $(AO) $(TCS_XTCE)
 		--resolve-open $(AO_RES),rounding:half-away
 	@touch $(AO_GEN)
 
+$(OVER_GEN): $(OVER) $(TCS_XTCE)
+	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
+		--resolve-open $(OVER_RES)
+
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN)
+packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
+         $(OVER_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) fmt-check
+      $(AO_GEN) $(OVER_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -754,7 +765,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) pyalign
+           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(OVER_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

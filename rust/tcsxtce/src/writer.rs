@@ -1405,6 +1405,96 @@ impl<S: Sink> Writer<S> {
         Ok(v)
     }
 
+    /// Starts laying a container over the containers laid from `start` so
+    /// far, which reach `far`, as `--resolve-open dynamic-match:overlay`
+    /// lays the derived containers whose criteria hold: saves the bits
+    /// from `start` to `far` in `saved`, makes them zeros, so that the
+    /// container's own unused bits are zeros too, and moves to `start`.
+    /// [`Writer::overlay_close`] then checks the bits the container gives
+    /// against those saved. With nothing laid yet, `far` is `start`, and
+    /// nothing is saved.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - Where the containers start, in bits.
+    /// * `far`   - Where the furthest of those laid so far ends, in bits.
+    /// * `saved` - Gets the bytes that hold those bits, from the one that
+    ///             holds `start`: at most the packet's largest size.
+    ///
+    /// # Errors
+    ///
+    /// `NoSpace`, naming [`PACKET`], if `saved` or the buffer can't hold
+    /// them.
+    pub fn overlay_open(
+        &mut self,
+        start: usize,
+        far: usize,
+        saved: &mut [u8],
+    ) -> Result<()> {
+        if far > start {
+            let (a, b) = (start / 8, far.div_ceil(8));
+            if b - a > saved.len() {
+                return Err(PacketError::NoSpace { field: PACKET });
+            }
+            self.extend(b)?;
+            saved[..b - a].copy_from_slice(&self.buf[a..b]);
+            for (k, byte) in self.buf[a..b].iter_mut().enumerate() {
+                *byte &= !bit_range((a + k) * 8, start, far);
+            }
+        }
+        self.pos = start;
+        Ok(())
+    }
+
+    /// Ends laying a container that [`Writer::overlay_open`] began:
+    /// checks that the bits it gave, from `start` to where it ends (the
+    /// position), are those saved wherever the containers laid before it
+    /// reached, puts back the saved bits past its end, and gives where the
+    /// furthest container laid so far ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `start`     - Where the containers start, in bits.
+    /// * `far`       - Where the furthest laid before it ends, in bits:
+    ///                 what was given to [`Writer::overlay_open`].
+    /// * `saved`     - What [`Writer::overlay_open`] saved.
+    /// * `container` - The container the others derive from, for errors.
+    ///
+    /// # Returns
+    ///
+    /// Where the furthest container laid so far ends, in bits.
+    ///
+    /// # Errors
+    ///
+    /// `BadOverlay`, naming `container`, if a bit differs from one saved:
+    /// the containers' bits disagree where they overlap; `NoSpace`,
+    /// naming [`PACKET`], if the buffer can't hold the bits saved.
+    pub fn overlay_close(
+        &mut self,
+        start: usize,
+        far: usize,
+        saved: &[u8],
+        container: &'static str,
+    ) -> Result<usize> {
+        let end = self.pos.max(start);
+        if far > start {
+            let (a, b) = (start / 8, far.div_ceil(8));
+            self.extend(b)?;
+            let shared = far.min(end);
+            for (k, was) in saved[..b - a].iter().enumerate() {
+                let byte = &mut self.buf[a + k];
+                let at = (a + k) * 8;
+                let both = bit_range(at, start, shared);
+                if (*byte ^ was) & both != 0 {
+                    return Err(PacketError::BadOverlay { container });
+                }
+                let past = bit_range(at, end, far);
+                *byte = (*byte & !past) | (was & past);
+            }
+        }
+        Ok(far.max(end))
+    }
+
     /// Reads bits already written, without moving.
     ///
     /// # Arguments
@@ -1422,5 +1512,103 @@ impl<S: Sink> Writer<S> {
             let b = data.get(p / 8).map_or(0, |b| (b >> (7 - p % 8)) & 1);
             (v << 1) | u64::from(b)
         })
+    }
+}
+
+/// Gives the bits of a byte that lie in a range of a packet's bits.
+///
+/// # Arguments
+///
+/// * `at`  - The position of the byte's first bit, in bits.
+/// * `lo`  - The range's first bit.
+/// * `end` - The bit past its last.
+///
+/// # Returns
+///
+/// The mask of those bits, a byte's first bit its most significant.
+fn bit_range(at: usize, lo: usize, end: usize) -> u8 {
+    let from = lo.clamp(at, at + 8) - at;
+    let to = end.clamp(at, at + 8) - at;
+    if from >= to {
+        return 0;
+    }
+    ((0xffu16 >> from) & !(0xffu16 >> to)) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bit_range_takes_the_bits_of_a_byte_in_the_range() {
+        assert_eq!(bit_range(0, 0, 8), 0xff);
+        assert_eq!(bit_range(8, 3, 12), 0xf0);
+        assert_eq!(bit_range(8, 10, 12), 0x30);
+        assert_eq!(bit_range(8, 12, 30), 0x0f);
+        assert_eq!(bit_range(8, 16, 30), 0);
+        assert_eq!(bit_range(8, 12, 12), 0);
+    }
+
+    #[test]
+    fn overlaid_containers_that_agree_are_laid_over_one_another() {
+        let mut buf = [0u8; 8];
+        let mut saved = [0u8; 8];
+        let mut w = FlatWriter::new(&mut buf);
+        // A nibble before the containers, which they mustn't touch.
+        w.be(4, 0xa).unwrap();
+        let start = w.position();
+        // The first: 12 bits.
+        w.overlay_open(start, start, &mut saved).unwrap();
+        w.be(12, 0x123).unwrap();
+        let far = w.overlay_close(start, start, &saved, "Abs").unwrap();
+        assert_eq!(far, 16);
+        // The second: the same 8 bits, then 12 more past the first.
+        w.overlay_open(start, far, &mut saved).unwrap();
+        assert_eq!(w.position(), start);
+        w.be(8, 0x12).unwrap();
+        w.be(12, 0x3cd).unwrap();
+        let far = w.overlay_close(start, far, &saved, "Abs").unwrap();
+        assert_eq!(far, 24);
+        // A third, shorter: the first's bits past it are put back.
+        w.overlay_open(start, far, &mut saved).unwrap();
+        w.be(4, 0x1).unwrap();
+        let far = w.overlay_close(start, far, &saved, "Abs").unwrap();
+        assert_eq!(far, 24);
+        w.seek(far, 0, "Abs").unwrap();
+        assert_eq!(&w.buf[..w.len], &[0xa1, 0x23, 0xcd]);
+    }
+
+    #[test]
+    fn overlaid_containers_that_disagree_are_refused() {
+        let mut buf = [0u8; 8];
+        let mut saved = [0u8; 8];
+        let mut w = FlatWriter::new(&mut buf);
+        w.overlay_open(0, 0, &mut saved).unwrap();
+        w.be(8, 0x12).unwrap();
+        let far = w.overlay_close(0, 0, &saved, "Abs").unwrap();
+        // One bit differs.
+        w.overlay_open(0, far, &mut saved).unwrap();
+        w.be(8, 0x13).unwrap();
+        assert_eq!(
+            w.overlay_close(0, far, &saved, "Abs"),
+            Err(PacketError::BadOverlay { container: "Abs" })
+        );
+        // A gap in the second, where the first has ones: its unused
+        // bits are zeros, which differ too.
+        let mut buf = [0u8; 8];
+        let mut w = FlatWriter::new(&mut buf);
+        w.overlay_open(0, 0, &mut saved).unwrap();
+        w.be(8, 0xff).unwrap();
+        let far = w.overlay_close(0, 0, &saved, "Abs").unwrap();
+        w.overlay_open(0, far, &mut saved).unwrap();
+        w.skip(4, "gap").unwrap();
+        w.be(4, 0xf).unwrap();
+        assert!(w.overlay_close(0, far, &saved, "Abs").is_err());
+        // Saving more than the space given.
+        let mut tiny = [0u8; 0];
+        assert_eq!(
+            w.overlay_open(0, far, &mut tiny),
+            Err(PacketError::NoSpace { field: PACKET })
+        );
     }
 }

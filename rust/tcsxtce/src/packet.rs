@@ -93,12 +93,19 @@ pub enum PacketError {
     /// derived from `container` hold, under `--resolve-open
     /// derived-match:runtime-error`.
     Ambiguous { container: &'static str },
+    /// In `container`, the containers derived from an abstract one it
+    /// includes whose criteria hold, which `--resolve-open
+    /// dynamic-match:overlay` lays over one another, disagree: when
+    /// encoding, in the bits they give where they overlap; when the
+    /// run-time codec decodes, in the values of a parameter they both
+    /// hold.
+    BadOverlay { container: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 19] = [
+    pub const KINDS: [&'static str; 20] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -118,6 +125,7 @@ impl PacketError {
         "Unset",
         "NoSpace",
         "Ambiguous",
+        "BadOverlay",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -147,6 +155,7 @@ impl PacketError {
             Self::Unset { .. } => "Unset",
             Self::NoSpace { .. } => "NoSpace",
             Self::Ambiguous { .. } => "Ambiguous",
+            Self::BadOverlay { .. } => "BadOverlay",
         }
     }
 
@@ -191,6 +200,7 @@ impl PacketError {
             "Unset" => Self::Unset { field },
             "NoSpace" => Self::NoSpace { field },
             "Ambiguous" => Self::Ambiguous { container: field },
+            "BadOverlay" => Self::BadOverlay { container: field },
             _ => return None,
         })
     }
@@ -212,6 +222,7 @@ impl PacketError {
             } => (container, criterion),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
+            | Self::BadOverlay { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
@@ -262,6 +273,15 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
             "the criteria of more than one container derived from {n} \
              hold, which --resolve-open derived-match:runtime-error \
              refuses; --resolve-open derived-match:first takes the first"
+        ),
+        "BadOverlay" => write!(
+            f,
+            "in {n}, the containers derived from an abstract one it \
+             includes whose criteria hold, which --resolve-open \
+             dynamic-match:overlay lays over one another, disagree, in the \
+             bits they give where they overlap or in the values of a \
+             parameter they both hold: give their fields values on which \
+             they agree"
         ),
         "Mismatch" => write!(f, "{n} requires {second}"),
         "OutOfRange" => write!(

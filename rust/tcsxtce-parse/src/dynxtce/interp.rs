@@ -12,13 +12,14 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use crate::buffer::Buffer;
+use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
     copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
-    CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize, Encoding,
-    Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num,
-    Order, PathStep, RawInput, Records, Require, Spec, Term, Transform,
-    TrialError, VType, TRIAL_ERROR,
+    Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize,
+    Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission,
+    Node, Num, Order, PathStep, RawInput, Records, Require, Spec, Term,
+    Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -3106,6 +3107,145 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
     }
 }
 
+/// What a walk over items knows of the groups of alternatives among them:
+/// which of a group tried in order was taken (`dynamic-match:first`), and
+/// where the alternatives of a group laid over one another start and the
+/// furthest of those taken ends (`dynamic-match:overlay`).
+#[derive(Debug, Default)]
+struct Alts {
+    /// The group of alternatives tried in order one of which was taken; 0
+    /// for none.
+    taken: i64,
+    /// The group of alternatives laid over one another being walked, where
+    /// they start and where the furthest of those taken ends, in bits.
+    overlay: Option<(i64, usize, usize)>,
+}
+
+impl Alts {
+    /// Says whether an alternative is left out because one before it in
+    /// its group, tried in order, was taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `c` - The alternative.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn skipped(&self, c: &Cond) -> bool {
+        c.choice == Choice::First && c.group == self.taken
+    }
+
+    /// Notes that an alternative is taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `c` - The alternative.
+    fn take(&mut self, c: &Cond) {
+        if c.choice == Choice::First {
+            self.taken = c.group;
+        }
+    }
+
+    /// Gives where an alternative laid over others starts, starting its
+    /// group where the walk is if it is the group's first.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`   - The alternative.
+    /// * `pos` - Where the walk is, in bits.
+    ///
+    /// # Returns
+    ///
+    /// Where its group starts and where the furthest alternative taken so
+    /// far ends, or `None` if it isn't laid over others.
+    fn start(&mut self, c: &Cond, pos: usize) -> Option<(usize, usize)> {
+        if c.choice != Choice::Overlay {
+            return None;
+        }
+        let (s, far) = match self.overlay {
+            Some((g, s, far)) if g == c.group => (s, far),
+            _ => (pos, pos),
+        };
+        self.overlay = Some((c.group, s, far));
+        Some((s, far))
+    }
+
+    /// Notes where an alternative laid over others ended.
+    ///
+    /// # Arguments
+    ///
+    /// * `end` - Where it ended, in bits.
+    fn reached(&mut self, end: usize) {
+        if let Some((_, _, far)) = &mut self.overlay {
+            *far = (*far).max(end);
+        }
+    }
+
+    /// Ends the group of alternatives laid over one another being walked,
+    /// unless the next item is one of them.
+    ///
+    /// # Arguments
+    ///
+    /// * `next` - The next item, or `None` after the last.
+    ///
+    /// # Returns
+    ///
+    /// The group that ends, and where: the furthest its alternatives
+    /// taken reach, for the walk to move to; `None` if no group ends.
+    fn ended(&mut self, next: Option<&Item>) -> Option<(i64, usize)> {
+        let (g, _, far) = self.overlay?;
+        let goes_on = matches!(next, Some(Item::Cond(c))
+            if c.choice == Choice::Overlay && c.group == g);
+        if goes_on {
+            return None;
+        }
+        self.overlay = None;
+        Some((g, far))
+    }
+}
+
+/// Says whether two decoded values are the same, a float the same as
+/// another with the same bits, so that a NaN decoded twice is the same.
+///
+/// # Arguments
+///
+/// * `x` - One value.
+/// * `y` - The other.
+///
+/// # Returns
+///
+/// Whether they are.
+fn same_value(x: &Val, y: &Val) -> bool {
+    match (x, y) {
+        (Val::Float(a), Val::Float(b)) => a.to_bits() == b.to_bits(),
+        _ => x == y,
+    }
+}
+
+/// Says whether all of a condition's criteria hold.
+///
+/// # Arguments
+///
+/// * `c`    - The condition.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// Whether they do.
+///
+/// # Errors
+///
+/// As [`term`]'s.
+fn cond_holds(c: &Cond, vals: &dyn Look) -> pk::Result<bool> {
+    for t in &c.criteria {
+        if !term(t, vals)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Evaluates a criterion or a tree of them.
 ///
 /// # Arguments
@@ -3602,6 +3742,18 @@ pub struct Plan {
     /// The Mark each transformed container starts at, and the most bytes
     /// of its items.
     transforms: Vec<(usize, usize)>,
+    /// The most bytes encoding saves while it lays an alternative over
+    /// others (`--resolve-open dynamic-match:overlay`), in any packet; 0 if
+    /// none lays any so.
+    overlay: usize,
+    /// For each group of alternatives laid over one another, by its
+    /// number, the values of one parameter that two of them both hold:
+    /// where both are decoded they must agree.
+    twins: HashMap<i64, Vec<(i64, i64)>>,
+    /// The values of each alternative laid over others, for `twins`: the
+    /// group, then each value's parameter and local, in the order the
+    /// alternatives are found.
+    arms: Vec<(i64, Vec<(String, i64)>)>,
 }
 
 /// What the interpreter knows of a node.
@@ -3722,6 +3874,9 @@ impl Plan {
                 model: None,
             },
             transforms: Vec::new(),
+            overlay: 0,
+            twins: HashMap::new(),
+            arms: Vec::new(),
         };
         for h in hooks {
             p.register(&h.get(recs).name);
@@ -3758,8 +3913,96 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
+            p.find_arms(&m.items, recs);
+            let saved = most_overlay_bytes(&m.items, recs);
+            p.overlay = p.overlay.max(saved as usize);
         }
+        p.pair_twins();
         p
+    }
+
+    /// Says whether a value is one of a parameter that two alternatives
+    /// laid over one another both hold, which share the parameter's slots,
+    /// as decoding refuses them where they differ.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The value's local's number.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub(crate) fn twin(&self, id: i64) -> bool {
+        self.twins
+            .values()
+            .any(|ps| ps.iter().any(|&(a, b)| a == id || b == id))
+    }
+
+    /// Finds the alternatives laid over one another among items, in
+    /// conditions, transformed data and the copies of repeated containers
+    /// too, with the values each holds,
+    /// for `pair_twins`.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `recs`  - The records of the model.
+    fn find_arms(&mut self, items: &[Item], recs: &Records) {
+        for it in items {
+            match it {
+                Item::Cond(c) => {
+                    if c.choice == Choice::Overlay {
+                        let vals = walk(&c.items, true, recs)
+                            .into_iter()
+                            .filter_map(|it| match it {
+                                Item::Value(v) => {
+                                    let l = v.local.get(recs);
+                                    Some((l.key.clone(), l.id))
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        self.arms.push((c.group, vals));
+                    }
+                    self.find_arms(&c.items, recs);
+                }
+                Item::Transform(t) => self.find_arms(&t.get(recs).items, recs),
+                Item::Value(v) => {
+                    let vt = v.local.get(recs).vtype.as_deref();
+                    if let Some((_, _, b)) = vt.and_then(copy_parts) {
+                        self.find_arms(&b.items, recs);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Finds, for each group of alternatives laid over one another, the
+    /// values of one parameter that two of them both hold, from the
+    /// alternatives `find_arms` found, and forgets those.
+    fn pair_twins(&mut self) {
+        let arms = std::mem::take(&mut self.arms);
+        for (i, (g, vals)) in arms.iter().enumerate() {
+            for (h, before) in &arms[..i] {
+                if h != g {
+                    continue;
+                }
+                for (key, id) in vals {
+                    for (k, was) in before {
+                        // The same alternative is found again in each
+                        // packet that includes it.
+                        let pairs = self.twins.entry(*g).or_default();
+                        if k == key
+                            && was != id
+                            && !pairs.contains(&(*was, *id))
+                        {
+                            pairs.push((*was, *id));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Numbers the names errors about some items can be about, and makes
@@ -4224,6 +4467,10 @@ pub struct Workspace {
     /// The bytes of each transformed container's data kept before it was
     /// transformed, when encoding.
     kept: Vec<usize>,
+    /// The bits of the alternatives laid so far, which encoding saves
+    /// while it lays another over them (`--resolve-open
+    /// dynamic-match:overlay`).
+    overlay: Vec<u8>,
     /// What the criterion that last failed was about, if one did in the
     /// last decoding or encoding.
     pub fault: Option<Fault>,
@@ -4392,6 +4639,7 @@ impl Workspace {
             },
             tstart: vec![0; p.size],
             kept: vec![0; p.size],
+            overlay: vec![0; p.overlay],
         }
     }
 }
@@ -4684,9 +4932,11 @@ impl Dec<'_, '_, '_> {
     ///
     /// The runtime's, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
-        // The group of ordered alternatives one of which was taken.
-        let mut taken = 0;
+        let mut alts = Alts::default();
         for it in items {
+            if let Some((g, far)) = alts.ended(Some(it)) {
+                self.overlaid(g, far, where_)?;
+            }
             match it {
                 Item::Seek(s) => {
                     let off = seek_offset(s, &self.ws.vals)
@@ -4803,28 +5053,59 @@ impl Dec<'_, '_, '_> {
                 }
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.
-                Item::Cond(c) if c.ordered && c.group == taken => {}
+                Item::Cond(c) if alts.skipped(c) => {}
                 Item::Cond(c) => {
-                    let mut ok = true;
-                    for t in &c.criteria {
-                        if !term(t, &self.ws.vals)
-                            .map_err(at(self.plan, where_))?
-                        {
-                            ok = false;
-                            break;
-                        }
-                    }
+                    let ok = cond_holds(c, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
+                    let start = alts.start(c, self.r.position());
                     if ok {
-                        if c.ordered {
-                            taken = c.group;
+                        alts.take(c);
+                        if let Some((s, _)) = start {
+                            self.r
+                                .seek(s, 0, F)
+                                .map_err(at(self.plan, where_))?;
                         }
                         self.items(&c.items, where_)?;
+                        alts.reached(self.r.position());
                     }
                 }
                 _ => unreachable!("a supported item"),
             }
         }
+        if let Some((g, far)) = alts.ended(None) {
+            self.overlaid(g, far, where_)?;
+        }
         Ok(())
+    }
+
+    /// Ends a group of alternatives laid over one another: checks that
+    /// those taken agree on the parameters they both hold, and moves on to
+    /// where the furthest of them ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `g`      - The group.
+    /// * `far`    - Where the furthest taken ends, in bits.
+    /// * `where_` - The container they are in, for errors.
+    ///
+    /// # Errors
+    ///
+    /// BadOverlay if two hold one parameter with different values.
+    fn overlaid(
+        &mut self,
+        g: i64,
+        far: usize,
+        where_: &str,
+    ) -> CodecResult<()> {
+        let pairs = self.plan.twins.get(&g).map_or(&[][..], |p| &p[..]);
+        for &(a, b) in pairs {
+            let (x, y) = (self.ws.vals.val(a), self.ws.vals.val(b));
+            if x.zip(y).is_some_and(|(x, y)| !same_value(x, y)) {
+                return Err(PacketError::BadOverlay { container: F })
+                    .map_err(at(self.plan, where_));
+            }
+        }
+        self.r.seek(far, 0, F).map_err(at(self.plan, where_))
     }
 
     /// Reads a transformed container's items from what its decoding
@@ -6559,6 +6840,44 @@ impl Enc<'_, '_> {
             .map_err(at(self.plan, &l.name))
     }
 
+    /// Writes the items of an alternative whose criteria hold: where it is,
+    /// or, for one laid over others, from where its group starts, checking
+    /// that its bits agree with theirs.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The alternative.
+    /// * `start`  - Where its group starts and where the furthest taken
+    ///              so far ends, for one laid over others.
+    /// * `alts`   - What the walk knows of the groups; gets where it ends.
+    /// * `where_` - The container it is in, for errors.
+    ///
+    /// # Errors
+    ///
+    /// As [`Enc::items`]', or BadOverlay if its bits differ from those of
+    /// one laid before it.
+    fn alternative(
+        &mut self,
+        c: &Cond,
+        start: Option<(usize, usize)>,
+        alts: &mut Alts,
+        where_: &str,
+    ) -> CodecResult<()> {
+        let Some((s, far)) = start else {
+            return self.items(&c.items, where_);
+        };
+        self.w
+            .overlay_open(s, far, &mut self.ws.overlay)
+            .map_err(at(self.plan, where_))?;
+        self.items(&c.items, where_)?;
+        let far = self
+            .w
+            .overlay_close(s, far, &self.ws.overlay, F)
+            .map_err(at(self.plan, where_))?;
+        alts.reached(far);
+        Ok(())
+    }
+
     /// Writes a transformed container: its items, then what its encoding
     /// algorithm makes of them.
     ///
@@ -6628,9 +6947,11 @@ impl Enc<'_, '_> {
     /// As `write_val`'s, Missing for an absent value its condition
     /// requires, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
-        // The group of ordered alternatives one of which was taken.
-        let mut taken = 0;
+        let mut alts = Alts::default();
         for it in items {
+            if let Some((_, far)) = alts.ended(Some(it)) {
+                self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
+            }
             match it {
                 Item::Seek(s) => {
                     let off = seek_offset(s, &self.ws.vals)
@@ -6703,22 +7024,14 @@ impl Enc<'_, '_> {
                 }
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.
-                Item::Cond(c) if c.ordered && c.group == taken => {}
+                Item::Cond(c) if alts.skipped(c) => {}
                 Item::Cond(c) => {
-                    let mut ok = true;
-                    for t in &c.criteria {
-                        if !term(t, &self.ws.vals)
-                            .map_err(at(self.plan, where_))?
-                        {
-                            ok = false;
-                            break;
-                        }
-                    }
+                    let ok = cond_holds(c, &self.ws.vals)
+                        .map_err(at(self.plan, where_))?;
+                    let start = alts.start(c, self.w.position());
                     if ok {
-                        if c.ordered {
-                            taken = c.group;
-                        }
-                        self.items(&c.items, where_)?;
+                        alts.take(c);
+                        self.alternative(c, start, &mut alts, where_)?;
                     }
                 }
                 Item::Verify(v) => {
@@ -6811,6 +7124,9 @@ impl Enc<'_, '_> {
                 }
                 _ => unreachable!("a supported item"),
             }
+        }
+        if let Some((_, far)) = alts.ended(None) {
+            self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
         }
         Ok(())
     }

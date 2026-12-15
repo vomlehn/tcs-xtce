@@ -6362,6 +6362,11 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         {
             self.line(&d, at.depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            self.line(&format!("let {} = r.position();", o.start), at.depth);
+            self.line(&format!("let mut {} = {};", o.far, o.start), at.depth);
+        }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
@@ -6370,10 +6375,23 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, at.depth + 1);
         }
+        if let Some(o) = o {
+            let w = rstr(at.where_);
+            self.line(&format!("r.seek({}, 0, {w})?;", o.start), at.depth + 1);
+        }
     }
 
-    fn close_cond(&mut self, at: &At<'_>) {
+    fn close_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {
+        let o = Alternative::overlaid(c.alternative);
+        if let Some(o) = &o {
+            let f = &o.far;
+            self.line(&format!("{f} = {f}.max(r.position());"), at.depth + 1);
+        }
         self.line("}", at.depth);
+        if let Some(o) = o.filter(|o| o.last) {
+            let w = rstr(at.where_);
+            self.line(&format!("r.seek({}, 0, {w})?;", o.far), at.depth);
+        }
     }
 
     fn read_transform(&mut self, at: &At<'_>, t: &'m Transform) {
@@ -6731,6 +6749,16 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         {
             self.e.line(&d, at.depth);
         }
+        let o = Alternative::overlaid(a);
+        if let Some(o) = o.as_ref().filter(|o| o.first) {
+            let (s, f) = (&o.start, &o.far);
+            self.e.line(&format!("let {s} = w.position();"), at.depth);
+            self.e.line(&format!("let mut {f} = {s};"), at.depth);
+            self.e.line(
+                &format!("let mut {} = [0u8; {}];", o.saved, o.bytes),
+                at.depth,
+            );
+        }
         let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
             .into_iter()
             .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
@@ -6739,10 +6767,34 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
         }
+        if let Some(o) = o {
+            self.e.line(
+                &format!(
+                    "w.overlay_open({}, {}, &mut {})?;",
+                    o.start, o.far, o.saved
+                ),
+                at.depth + 1,
+            );
+        }
     }
 
-    fn close_write_cond(&mut self, at: &At<'_>) {
+    fn close_write_cond(&mut self, at: &At<'_>, c: &WriteCond<'m>) {
+        let o = Alternative::overlaid(c.alternative);
+        let w = rstr(at.where_);
+        if let Some(o) = &o {
+            self.e.line(
+                &format!(
+                    "{1} = w.overlay_close({0}, {1}, &{2}, {w})?;",
+                    o.start, o.far, o.saved
+                ),
+                at.depth + 1,
+            );
+        }
         self.e.line("}", at.depth);
+        if let Some(o) = o.filter(|o| o.last) {
+            self.e
+                .line(&format!("w.seek({}, 0, {w})?;", o.far), at.depth);
+        }
     }
 
     fn open_transform(&mut self, at: &At<'_>, t: &'m Transform) {

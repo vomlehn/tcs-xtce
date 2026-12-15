@@ -1568,6 +1568,12 @@ formats the message.
        of more than one of the containers or meta-commands derived from
        one hold; with ``derived-match:most-derived``, two of the deepest
        hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
+   * - ``BadOverlay``
+     - With ``--resolve-open dynamic-match:overlay``, the containers
+       derived from an included abstract one whose criteria hold, laid
+       over one another, disagree: when encoding, in the bits they give
+       where they overlap; when the run-time codec decodes, in the values
+       of a parameter they both hold (``XTCE_PK_BAD_OVERLAY``, 20, in C)
 
 
 Canonical text
@@ -3322,9 +3328,10 @@ Containers
    disagree on what it includes; ``--resolve-open dynamic-match:first``
    includes the abstract container's entries and then those of the first
    concrete container derived from it whose ``RestrictionCriteria`` hold,
-   or the abstract one's alone when none does (see
-   `reading-contradictory-22`_). A concrete container is included as
-   itself.
+   or the abstract one's alone when none does, and
+   ``dynamic-match:overlay`` those of every one whose criteria hold, laid
+   over one another (see `reading-contradictory-22`_). A concrete
+   container is included as itself.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -4892,24 +4899,12 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Medium priority
-   * ``--resolve-open dynamic-match:overlay``, the Element Description's
-     reading of a ``ContainerRefEntry`` to an abstract container that
-     others derive from (`contradictory 22`_), decided and not built
-     yet: every derived container whose ``RestrictionCriteria`` hold is
-     inserted, with the abstract container's entries; with no match,
-     the abstract container is inserted alone; with several, they share
-     one space as large as the largest, laid over one another. Sources:
-     the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
-     5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
-     time stamp format is matched so, relies on it. Until then,
-     ``dynamic-match:reject`` refuses such an entry and
-     ``dynamic-match:first`` takes the first match. Evidence: none;
-     core; cost: medium (about a week).
-   * Under ``--resolve-open dynamic-match:first``, a repeated
-     ``ContainerRefEntry`` to an abstract container that others derive
-     from, and a container derived from it with a ``BinaryEncoding``
-     (its size, checks or transform algorithms), are refused as
-     unsupported. Evidence: none; core; cost: small.
+   * Under ``--resolve-open dynamic-match:first`` and
+     ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
+     abstract container that others derive from, and a container
+     derived from it with a ``BinaryEncoding`` (its size, checks or
+     transform algorithms), are refused as unsupported. Evidence: none;
+     core; cost: small.
 
 Low priority
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
@@ -7566,8 +7561,8 @@ Containers and streams
     values does, and others are checked. Only criteria that can't be
     compiled on the base's values are compiled on the container's own
     entries; the containers a ``ContainerRefEntry`` includes, and those
-    ``dynamic-match:first`` picks, are still refused where their criteria
-    compare their own entries.
+    ``dynamic-match:first`` and ``dynamic-match:overlay`` pick, are
+    still refused where their criteria compare their own entries.
 18. .. _reading-contradictory-18:
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
@@ -7614,16 +7609,47 @@ Containers and streams
     leaves "the order of evaluation of the conditions" to the
     implementer, and the Element Description's own reading, a union of
     every match, is ``overlay`` below. The two agree wherever at most one
-    derived container matches. Under ``first``, a container derived from
-    the abstract one that is abstract itself, or that others derive from
-    in turn, is refused as unsupported, as the Element Description speaks
-    only of the "derived concrete child containers" and what such a one
-    includes isn't decided yet; so are a repeated ``ContainerRefEntry`` to
-    the abstract container and a derived container with a
-    ``BinaryEncoding`` (see `Not implemented`_).
+    derived container matches.
 
-    The ``overlay`` reading is decided, and not built yet (see `Not
-    implemented`_). Yamcs includes the first derived container that
+    ``--resolve-open dynamic-match:overlay`` is the Element Description's
+    reading: it includes the abstract container's entries, then the
+    entries of every concrete container derived from it whose
+    ``RestrictionCriteria`` hold, each starting where the first does,
+    "literally one container overlays the other", so that together they
+    take "a block large enough to hold the largest EntryList among them";
+    where none holds, the abstract container's entries alone (4.3.4.8.5.2
+    c), p. 4-143: "If multiple derived containers of that abstract
+    container match, all will be dynamically included as a union"; 5.5,
+    pp. 5-15 and 5-16). The Green Book's pattern with dynamic secondary
+    header matching relies on it (6.2.5, p. 6-3, Figure 6-4). Decoding
+    reads each match from the same start, and goes on after the one that
+    ends furthest. Each derived container's entries are optional fields
+    of the packet, present when its criteria hold, so that several
+    matches give several sets of fields. Encoding writes each match from
+    the same start, and refuses the packet with ``BadOverlay`` where
+    their bits differ, as the Green Book doesn't say which wins; bits a
+    match leaves unused count as zeros there. In the run-time codec, a
+    parameter that two matches both hold has one value: decoding fails
+    with ``BadOverlay`` where the two values decoded differ. The
+    generated code keeps each as a field of its own.
+
+    Under both, a container reached only as a candidate of an included
+    abstract container, a concrete one derived directly from an abstract
+    container that a ``ContainerRefEntry`` names, which none derives from
+    in turn, is not a packet of its own, in the run-time codec and the
+    generated code alike: its criteria may compare values only the
+    including container holds, as the time stamp formats of the Green
+    Book's pattern with dynamic secondary header matching do (6.2.5, p.
+    6-3, Figure 6-4). Under ``dynamic-match:reject`` every concrete
+    container is a packet, as such an entry is refused.
+
+    Under both, a container derived from the abstract one that is
+    abstract itself, or that others derive from in turn, is refused as
+    unsupported, as the Element Description speaks only of the "derived
+    concrete child containers" and what such a one includes isn't
+    decided yet; so are a repeated ``ContainerRefEntry`` to the abstract
+    container and a derived container with a ``BinaryEncoding`` (see
+    `Not implemented`_). Yamcs includes the first derived container that
     matches, starting from the root of the included container's tree. No
     public document includes an abstract container so.
 
@@ -7639,8 +7665,8 @@ Containers and streams
     (`contradictory 44`_). No reading needed: tcs-xtce reads the entry as
     it is written, with no ``IncludeCondition``, and refuses a container
     that includes an abstract container others derive from unless
-    ``--resolve-open dynamic-match:first`` reads it (`contradictory
-    22`_).
+    ``--resolve-open dynamic-match:first`` or ``dynamic-match:overlay``
+    reads it (`contradictory 22`_).
 45. .. _reading-contradictory-45:
 
     **"Otherwise it is always included"** (`contradictory 45`_). tcs-xtce
@@ -9246,6 +9272,16 @@ The issues, each with its resolutions, the default first:
        criteria hold, or the abstract container's alone where none does.
        Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
        for what is included; taking the first is tcs-xtce's own.
+   * -
+     - ``overlay``
+     - It includes the abstract container's entries, then those of every
+       concrete container derived from it whose criteria hold, each from
+       where the first starts, laid over one another, the packet going on
+       after the one that ends furthest; or the abstract container's
+       alone where none does. Encoding fails with ``BadOverlay`` where
+       their bits differ. Source: the Green Book, 4.3.4.8.5.2 c) (p.
+       4-143) and 5.5 (pp. 5-15 and 5-16); refusing bits that differ is
+       tcs-xtce's own.
    * - ``encoding-check``
      - ``reject``
      - A CRC, checksum or XOR ``ErrorDetectCorrect`` in a data encoding is

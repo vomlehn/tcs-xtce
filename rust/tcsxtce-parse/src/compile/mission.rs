@@ -788,8 +788,13 @@ impl<'a> Compiler<'a> {
         self.refuse_name_characters()?;
         self.refuse_space_systems()?;
         self.check_all()?;
+        // Those reached only as candidates of an included abstract
+        // container aren't packets of their own.
+        let candidates = self.candidate_keys().clone();
         for key in self.containers.keys().to_vec() {
-            self.tm_node(&key)?;
+            if !candidates.contains(&key) {
+                self.tm_node(&key)?;
+            }
         }
         for key in self.mcs.keys().to_vec() {
             self.tc_node(&key)?;
