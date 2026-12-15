@@ -66,6 +66,47 @@ pub fn time_unit(units: &str) -> f64 {
     }
 }
 
+/// Refuses, under `--resolve-open calendar-units:reject`, months or
+/// years, whose length XTCE leaves to "the system" (incomplete 4):
+/// `mean` takes the Gregorian calendar's mean month and year, as
+/// [`time_unit`] gives them.
+///
+/// # Arguments
+///
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `units`   - The units, as the schema spells them, or `"months"` or
+///               `"years"` for those parts of an `xs:duration`.
+/// * `where_`  - What has them, for the message.
+/// * `what`    - What gives the units, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `calendar-units:reject`, for months or years.
+pub fn check_calendar_unit(
+    resolve: &crate::resolve::Resolutions,
+    units: &str,
+    where_: &str,
+    what: &str,
+) -> Result<()> {
+    if matches!(units, "months" | "years")
+        && resolve.is("calendar-units", "reject")
+    {
+        return crate::resolve::rejected(
+            "calendar-units",
+            where_,
+            &format!(
+                "{what} in {units}, whose length in seconds XTCE leaves to \
+                 the system, which may take a calendar month or year from \
+                 some date, or a mean or fixed one (incomplete 4): give \
+                 the time in days or smaller units, or give \
+                 calendar-units:mean to take the Gregorian calendar's mean \
+                 month and year"
+            ),
+        );
+    }
+    Ok(())
+}
+
 /// The operators of a MathOperationCalibrator that take one operand.
 pub const MATH_UNARY: &[&str] = &[
     "ln", "log", "e^x", "1/x", "x!", "tan", "cos", "sin", "atan", "acos",
@@ -1895,6 +1936,7 @@ impl Compiler<'_> {
             );
         };
         let units = enc.units.map(|u| u.as_str()).unwrap_or("seconds");
+        check_calendar_unit(&self.resolve, units, where_, "a time encoded")?;
         let scale = enc.scale.unwrap_or(1.0);
         let offset = enc.offset.unwrap_or(0.0);
         let what = if base == "AbsoluteTime" {

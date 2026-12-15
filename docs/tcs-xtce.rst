@@ -3176,9 +3176,10 @@ Times
    ``Encoding`` are seconds, as doubles: the encoding's raw value,
    calibrated if it has a calibrator, then ``scale * value + offset`` in
    the ``Encoding``'s ``units``, converted to seconds. Every unit is
-   supported; XTCE leaves months and years to the system, and tcs-xtce
-   takes the Gregorian calendar's mean month (2,629,746 seconds) and year
-   (365.2425 days). Encoding inverts the whole chain, so it needs an
+   supported but months and years, whose length XTCE leaves to the
+   system: ``--resolve-open calendar-units:mean`` takes the Gregorian
+   calendar's mean month (2,629,746 seconds) and year (365.2425 days),
+   and they are refused by default (see `reading-incomplete-4`_). Encoding inverts the whole chain, so it needs an
    invertible calibrator, as for other values. A time's value is a double,
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
@@ -3463,8 +3464,8 @@ Criteria
    ``zeroStringValue``, the form XTCE's initial values take, where the
    two forms differ only under ``--resolve-open boolean-values:either``
    (see `reading-ambiguous-8`_); a relative
-   time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
-   year, as for time units); and an absolute time an ``xs:dateTime``,
+   time an ``xs:duration`` (``PT1M30.5S``; years and months only as
+   ``--resolve-open calendar-units`` reads them, as for time units); and an absolute time an ``xs:dateTime``,
    counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
    it is counted in the calendar, without leap seconds (one without a
    time zone is UTC). From ``TAI``, ``GPS`` or ``J2000`` it is a time of
@@ -6407,6 +6408,32 @@ Types and encodings
    (``--resolve-open no-encoding:reject``, its only resolution): give the
    type a data encoding. No reasonable reading exists, as any size or
    layout given to such a value would be invented.
+4. .. _reading-incomplete-4:
+
+   **How long a month and a year are** (`incomplete 4`_). Under
+   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a month
+   is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
+   its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
+   a time type's ``Encoding`` ``units``, the ``timeUnits`` of a time
+   type's ``StaticAlarmRanges`` and ``ChangePerSecondAlarmRanges``, and
+   the years and months of an ``xs:duration`` that gives a relative
+   time's value (an ``initialValue``, or a value a comparison or an
+   assignment gives). Leap seconds and leap days are left out of them,
+   as they are of a day, 86,400 seconds.
+
+   By default tcs-xtce refuses as unsupported each of those in months or
+   years (``--resolve-open calendar-units:reject``). The reading of
+   tcs-xtce 0 is ``calendar-units:mean``, which
+   ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
+   ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
+   and passed on as written, so tcs-xtce takes years and months in them
+   under every reading.
+
+   Two other readings are possible, and may be added if a document needs
+   them: calendar arithmetic, which adds a duration to a date as the
+   Green Book's pointer to ``javax.xml.datatype`` suggests, and so needs
+   the date it starts from, such as an absolute time's epoch; and a
+   month of 30 days with a year of 365.
 
 Ambiguous
 ---------
@@ -7724,6 +7751,7 @@ Alarms, algorithms and names
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
+.. _incomplete 4: xtce-issues.html#incomplete-4
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -8283,6 +8311,16 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``calendar-units``
+     - ``reject``
+     - A time encoded in ``months`` or ``years``, alarm ranges in them, or
+       an ``xs:duration`` with years or months, is rejected, as XTCE leaves
+       their length to the system (`incomplete 4`_).
+   * -
+     - ``mean``
+     - The Gregorian calendar's mean month, 2,629,746 seconds, and year,
+       365.2425 days. Source: tcs-xtce's own. It was the default before
+       1.0; ``tcsxtce-0`` takes it.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a

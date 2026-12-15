@@ -3,7 +3,7 @@
 
 use crate::generated as x;
 
-use super::types::{int_band, time_unit};
+use super::types::{check_calendar_unit, int_band, time_unit};
 use super::xtype::{AlarmView, RangesRef, XType};
 use super::{qname, AlgorithmDef, Compiler};
 use crate::dump::Elem;
@@ -824,6 +824,12 @@ impl Compiler<'_> {
                 where_,
             )?;
             let tu = cr.time_units.map(|u| u.as_str()).unwrap_or("seconds");
+            check_calendar_unit(
+                &self.resolve,
+                tu,
+                where_,
+                "a ChangePerSecondAlarmRanges's change per time",
+            )?;
             d.change = Some(Change {
                 bands: range_bands(
                     RangesRef::Time(cr),
@@ -848,6 +854,12 @@ impl Compiler<'_> {
             }
             let tu =
                 ranges.time_units().map(|u| u.as_str()).unwrap_or("seconds");
+            check_calendar_unit(
+                &self.resolve,
+                tu,
+                where_,
+                "a StaticAlarmRanges's ranges",
+            )?;
             d.bands
                 .extend(range_bands(ranges, time_unit(tu), &self.resolve));
         }

@@ -1930,3 +1930,57 @@ fn a_json_object_gives_members_and_leaves_the_rest_theirs() {
         wrong(&go(&types, &format!(" initialValue='{json}'")), why, json);
     }
 }
+
+#[test]
+fn calendar_units_rejects_months_and_years() {
+    // XTCE leaves the length of a month and a year to the system
+    // (incomplete 4): calendar-units:mean takes the Gregorian calendar's
+    // mean ones.
+    let time = |units: &str, extra: &str| {
+        xtce::typed(
+            &format!(
+                r#"<RelativeTimeParameterType name="R" {extra}><Encoding
+                units="{units}"><IntegerDataEncoding sizeInBits="8"/>
+                </Encoding></RelativeTimeParameterType>"#
+            ),
+            "R",
+        )
+    };
+    for units in ["months", "years"] {
+        xtce::assert_rejects(
+            &time(units, ""),
+            &time("days", ""),
+            "calendar-units:reject",
+        );
+        let got = xtce::resolved(&time(units, ""), "calendar-units:reject")
+            .unwrap_err();
+        assert!(got.contains("(incomplete 4)"), "{got}");
+        assert!(got.contains("its other resolution, mean"), "{got}");
+    }
+    // An xs:duration's years or months.
+    for d in ["P1Y", "P2M", "P1Y2M3DT10H30M", "-P1M"] {
+        let extra = format!(r#"initialValue="{d}""#);
+        xtce::assert_rejects(
+            &time("seconds", &extra),
+            &time("seconds", r#"initialValue="P3DT10H30M""#),
+            "calendar-units:reject",
+        );
+    }
+    // An alarm's ranges in months.
+    let alarm = xtce::typed(
+        r#"<RelativeTimeParameterType name="R"><Encoding>
+        <IntegerDataEncoding sizeInBits="8"/></Encoding>
+        <DefaultAlarm><StaticAlarmRanges timeUnits="months"><WarningRange
+        maxInclusive="3"/></StaticAlarmRanges></DefaultAlarm>
+        </RelativeTimeParameterType>"#,
+        "R",
+    );
+    xtce::assert_rejected(&alarm, "calendar-units:reject");
+    // Under mean a month is 2,629,746 seconds, a year 365.2425 days.
+    let m = compile_with(
+        &[&time("months", r#"initialValue="P1Y1M""#)],
+        &Options::resolving("calendar-units:mean"),
+    );
+    let vt = xtce::field_vt(&m, 0);
+    assert_eq!(vt.initial, Some(Lit::Float(31556952.0 + 2629746.0)));
+}

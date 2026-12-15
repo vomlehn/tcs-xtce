@@ -14,6 +14,7 @@ array-order:row-major
 binary-partial:right-aligned
 boolean-strings:schema
 boolean-values:either
+calendar-units:mean
 calibration-precision:libm
 calibrator-this:raw
 change-rate-span:samples

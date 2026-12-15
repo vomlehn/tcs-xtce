@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 151] = [
+pub const ISSUES: [Issue; 152] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -268,6 +268,10 @@ pub const ISSUES: [Issue; 151] = [
         &["xtce"],
         &[],
     ),
+    // How long a month and a year are, in a time's units or an
+    // xs:duration (incomplete 4): refused, or the Gregorian calendar's
+    // mean month and year, as tcs-xtce 0 read them.
+    was("calendar-units", &["reject", "mean"], &["mean"], &[]),
     was(
         "calibration-precision",
         &["reject", "libm", "correctly-rounded"],
@@ -1715,7 +1719,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 64] = [
+    const OLD_DEFAULTS: [(&str, &str); 65] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1735,6 +1739,7 @@ mod tests {
         ("boolean-strings", "schema"),
         ("boolean-values", "either"),
         ("byte-order-mark", "xtce"),
+        ("calendar-units", "mean"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
         ("change-rate-span", "samples"),

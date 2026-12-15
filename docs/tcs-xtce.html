@@ -3489,9 +3489,10 @@ reads it so too. Any other negative size is refused.</p>
 <tt class="docutils literal">Encoding</tt> are seconds, as doubles: the encoding's raw value,
 calibrated if it has a calibrator, then <tt class="docutils literal">scale * value + offset</tt> in
 the <tt class="docutils literal">Encoding</tt>'s <tt class="docutils literal">units</tt>, converted to seconds. Every unit is
-supported; XTCE leaves months and years to the system, and tcs-xtce
-takes the Gregorian calendar's mean month (2,629,746 seconds) and year
-(365.2425 days). Encoding inverts the whole chain, so it needs an
+supported but months and years, whose length XTCE leaves to the
+system: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt> takes the Gregorian
+calendar's mean month (2,629,746 seconds) and year (365.2425 days),
+and they are refused by default (see <a class="reference internal" href="#reading-incomplete-4">reading-incomplete-4</a>). Encoding inverts the whole chain, so it needs an
 invertible calibrator, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
@@ -3762,8 +3763,8 @@ its values (any other number is refused); a boolean <tt class="docutils literal"
 <tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take, where the
 two forms differ only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values:either</span></tt>
 (see <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a>); a relative
-time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
-year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
+time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>; years and months only as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units</span></tt> reads them, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
 counted from its <tt class="docutils literal">Epoch</tt>. From <tt class="docutils literal">UNIX</tt> or an epoch given as a date,
 it is counted in the calendar, without leap seconds (one without a
 time zone is UTC). From <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or <tt class="docutils literal">J2000</tt> it is a time of
@@ -6520,7 +6521,7 @@ runs. Give an input decoded before the algorithm runs, or a
 the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
-<ol class="arabic simple">
+<ol class="arabic">
 <li><p id="reading-incomplete-1"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>whose size another value gives</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>). By default, tcs-xtce refuses one as unsupported.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> reads it as XTCE's
@@ -6571,6 +6572,29 @@ naming the issue, a container or command that lays one out
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-encoding:reject</span></tt>, its only resolution): give the
 type a data encoding. No reasonable reading exists, as any size or
 layout given to such a value would be invented.</p>
+</li>
+<li><p id="reading-incomplete-4"><strong>How long a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a month
+is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
+its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
+a time type's <tt class="docutils literal">Encoding</tt> <tt class="docutils literal">units</tt>, the <tt class="docutils literal">timeUnits</tt> of a time
+type's <tt class="docutils literal">StaticAlarmRanges</tt> and <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, and
+the years and months of an <tt class="docutils literal">xs:duration</tt> that gives a relative
+time's value (an <tt class="docutils literal">initialValue</tt>, or a value a comparison or an
+assignment gives). Leap seconds and leap days are left out of them,
+as they are of a day, 86,400 seconds.</p>
+<p>By default tcs-xtce refuses as unsupported each of those in months or
+years (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:reject</span></tt>). The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">calendar-units:mean</span></tt>, which
+<tt class="docutils literal"><span class="pre">calendar-units:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A
+<tt class="docutils literal">CheckWindow</tt>'s times, also <tt class="docutils literal">xs:duration</tt> values, are only checked
+and passed on as written, so tcs-xtce takes years and months in them
+under every reading.</p>
+<p>Two other readings are possible, and may be added if a document needs
+them: calendar arithmetic, which adds a duration to a date as the
+Green Book's pointer to <tt class="docutils literal">javax.xml.datatype</tt> suggests, and so needs
+the date it starts from, such as an absolute time's epoch; and a
+month of 30 days with a year of 365.</p>
 </li>
 </ol>
 </div>
@@ -8208,6 +8232,18 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>They are written big endian after the mark, whatever <tt class="docutils literal">byteOrder</tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">calendar-units</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A time encoded in <tt class="docutils literal">months</tt> or <tt class="docutils literal">years</tt>, alarm ranges in them, or
+an <tt class="docutils literal">xs:duration</tt> with years or months, is rejected, as XTCE leaves
+their length to the system (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">mean</tt></td>
+<td>The Gregorian calendar's mean month, 2,629,746 seconds, and year,
+365.2425 days. Source: tcs-xtce's own. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
