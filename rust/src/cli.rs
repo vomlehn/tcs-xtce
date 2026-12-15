@@ -666,10 +666,14 @@ fn main(
     for name in inputs {
         let read = std::fs::read(name)
             .map_err(|e| os_error(&e, name))
-            .and_then(|b| Document::from_bytes(&b).map_err(|e| xtce_error(&e)));
+            .and_then(|b| {
+                let path = Some(std::path::Path::new(name.as_str()));
+                Document::read_at(&b, path, &resolve)
+                    .map_err(|e| xtce_error(&e))
+            });
         match read {
             Ok(d) => {
-                sources.push(SourceDocument::new(name, d.input().as_ref()));
+                sources.push(SourceDocument::of(name, &d));
                 docs.push(d)
             }
             Err(e) => return Err(fail(err, &format!("{name}: {e}"))),

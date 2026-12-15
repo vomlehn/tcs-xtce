@@ -43,6 +43,12 @@ serde_json = "1"
 # A stream that owns its mission, OwnedDeframer, though the stream borrows
 # from it, without unsafe code of this crate's.
 self_cell = "1.3"
+# Decodes the %-escapes of an XInclude href that names a local file.
+percent-encoding = "2.3"
+
+[dev-dependencies]
+# The directories the XInclude tests write their files into.
+tempfile = "3"
 
 [features]
 # CORE-MATH's elementary functions, correctly rounded, which the run-time

@@ -589,6 +589,87 @@ else. Two programs agree on the mission's packets when they used the same
 set of documents, which the digest of the set checks (see `xtce-digest`_).
 
 
+Including documents: XInclude
+-----------------------------
+
+A SpaceSystem may also be kept in a file of its own and included where
+it belongs with XInclude, which XTCE says is available at the
+SpaceSystem element (the XTCE 1.3 schema, line 172; the Element
+Description, 4.2.4 and 4.2.5, p. 4-3), though not which of XInclude's
+features apply (see `reading-incomplete-5`_). tcs-xtce reads it under
+``--resolve-open xinclude:xml``; by default it refuses every
+``xi:include`` (``xinclude:reject``), naming it, its file and line, and
+that option.
+
+.. code-block:: xml
+
+   <!-- sat.xtce -->
+   <SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214"
+       xmlns:xi="http://www.w3.org/2001/XInclude">
+     <TelemetryMetaData>
+       ... <ParameterRefEntry parameterRef="Power/Volts"/> ...
+     </TelemetryMetaData>
+     <xi:include href="subsystems/power.xtce"/>
+   </SpaceSystem>
+
+   <!-- subsystems/power.xtce -->
+   <SpaceSystem name="Power" xmlns="http://www.omg.org/spec/XTCE/20250214">
+     <TelemetryMetaData> ... <Parameter name="Volts" .../> ...
+   </SpaceSystem>
+
+.. code-block:: sh
+
+   tcs-xtce --resolve-open xinclude:xml --lang c sat.xtce sat.h
+
+``sat.xtce`` is then read as though ``power.xtce``'s SpaceSystem stood
+in place of the ``xi:include``, as ``/Sat/Power``. This is XInclude 1.0
+(W3C Recommendation, second edition, 2006) with ``parse="xml"`` of a
+local file:
+
+* An ``xi:include`` stands for a SpaceSystem, so it may be only where a
+  SpaceSystem may: in a SpaceSystem, after its ``Header``,
+  ``TelemetryMetaData``, ``CommandMetaData`` and ``ServiceSet``. The file
+  it names must hold a SpaceSystem as its root element. The schema
+  allows ``xml:base``, which XInclude puts on what it includes, only on
+  a SpaceSystem, so nothing else included would be valid XTCE.
+* ``href`` names the file, relative to the directory of the file that
+  includes it, or absolute; a ``file:`` URL (``file:///path``) may name
+  it too, and ``%`` escapes are decoded.
+* An included file may include others. A file that includes itself,
+  directly or through others, is refused, naming each include of the
+  loop, such as ``a.xtce: 3:3 includes b.xtce, b.xtce: 4:3 includes
+  a.xtce``; one file included from two places is not a loop.
+* Each included file is read as a document of its own: its namespace
+  declarations are its own, and its elements must be in XTCE 1.3's
+  namespace as the top file's are.
+* A message about an included element names the included file and its
+  line: a reading error as ``sat.xtce: 8: in subsystems/power.xtce at
+  3:7 (included here): ...``, giving the line of the top file's
+  ``xi:include`` and then the included file's own, and an issue the
+  parser finds as ``subsystems/power.xtce: 3:7: ...``.
+
+Everything else XInclude has is refused as not supported, naming the
+``xi:include``: ``parse="text"``, ``xpointer``, ``encoding``,
+``accept`` and ``accept-language``, an ``xi:fallback``, any other
+element or text inside an ``xi:include``, other attributes on it, an
+absent or empty ``href``, a fragment identifier (``#``), and URLs other
+than of a local file. An ``xml:base`` in force at an ``xi:include`` is
+refused too, as it would change where ``href`` is found from.
+
+Includes are followed only where the document has a file to find them
+from: the command line, and in Rust ``Document::read_at`` with the
+file's path, whose document ``Mission::from_documents_opts`` reads
+with its includes in place. A document given as bytes (``Document::
+from_bytes``, and the C and Python run-time codecs, which take documents
+in memory) has no directory to find an ``href`` from, so its includes
+are refused under every reading. ``xtce-digest`` digests each document
+as written, so it refuses one with an ``xi:include``, whose digest
+wouldn't cover what it includes; the run-time codec's digest of a
+mission read with its includes in place covers them. The editor,
+``tcs-xtcee``, checks and edits each document by itself and keeps an
+``xi:include`` as written, reporting it as one it doesn't follow.
+
+
 Issues in the documents
 -----------------------
 
@@ -1755,6 +1836,10 @@ well-formed XML or isn't valid XTCE is reported on standard error and
 ends the command with status 1; the files before it have been printed,
 and the ones after it are not read. Status 0 means every file was
 digested.
+
+A document with an ``xi:include`` is refused, as the digest is of a
+document as written and wouldn't cover what it includes (see `Including
+documents: XInclude`_).
 
 A mission split across several documents (see `Missions in several
 documents`_) has one digest for the whole set, which ``--set`` prints,
@@ -4815,6 +4900,14 @@ Low priority
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
      warning. Evidence: none; not core; cost: small.
+   * Under ``--resolve-open xinclude:xml``, the parts of XInclude other
+     than ``parse="xml"`` of a whole local file (`incomplete 5`_):
+     ``parse="text"``, ``xpointer``, ``xi:fallback``, ``accept`` and
+     ``accept-language``, URLs of other than local files, an
+     ``xml:base`` in force at an ``xi:include``, and an include in a
+     document given as bytes. Each is refused, naming the
+     ``xi:include``. Evidence: none (two documents declare the XInclude
+     namespace without using it); not core; cost: small to medium.
 
 Not planned
 ~~~~~~~~~~~
@@ -6581,6 +6674,30 @@ Types and encodings
    the date it starts from, such as an absolute time's epoch; and a
    month of 30 days with a year of 365.
 
+Documents
+~~~~~~~~~
+
+5. .. _reading-incomplete-5:
+
+   **XInclude** (`incomplete 5`_). By default tcs-xtce refuses every
+   ``xi:include`` as unsupported, naming it, its file and line
+   (``--resolve-open xinclude:reject``). Under ``xinclude:xml`` it reads
+   XInclude 1.0 (W3C Recommendation, second edition, 15 November 2006)
+   with ``parse="xml"`` of a local file, as `Including documents:
+   XInclude`_ describes: an ``xi:include`` stands for a SpaceSystem, as
+   only a SpaceSystem may carry the ``xml:base`` that XInclude puts on
+   what it includes (the XTCE 1.3 schema, line 151; the Element
+   Description, 4.2.5, p. 4-3), and is replaced by the document element
+   of the file its ``href`` names, relative to the including file. What
+   is included is its document element alone, not the comments and
+   processing instructions around it, which carry no meaning; no
+   ``xml:base`` is added to it, as nothing tcs-xtce reads uses one. The
+   other parts of XInclude are refused as not supported. tcs-xtce 0
+   refused an ``xi:include`` as an element the schema doesn't allow,
+   which ``xinclude:tcsxtce-0`` and ``all:tcsxtce-0`` give too, with a
+   message that says what it is; that isn't a reading of its own, as it
+   differs from ``reject`` only in the kind of refusal.
+
 Ambiguous
 ---------
 
@@ -7952,6 +8069,7 @@ Alarms, algorithms and names
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
 .. _incomplete 4: xtce-issues.html#incomplete-4
+.. _incomplete 5: xtce-issues.html#incomplete-5
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -9916,6 +10034,17 @@ The issues, each with its resolutions, the default first:
      - It is calibrated in 64-bit floating point all the same, and the
        result rounded as ``rounding`` says; decoding and encoding refuse
        a value outside the type's range with ``OutOfRange``.
+   * - ``xinclude``
+     - ``reject``
+     - An ``xi:include`` is refused as unsupported, as XTCE doesn't say
+       which of XInclude's features apply (`incomplete 5`_).
+   * -
+     - ``xml``
+     - XInclude 1.0's ``parse="xml"`` of a local file, standing for a
+       SpaceSystem; the rest of XInclude is refused (see `Including
+       documents: XInclude`_). Source: the Element Description, 4.2.4
+       and 4.2.5 (p. 4-3); the XTCE 1.3 schema, lines 151 and 172;
+       XInclude 1.0.
 
 Matching other implementations: --match-implementation
 ------------------------------------------------------
