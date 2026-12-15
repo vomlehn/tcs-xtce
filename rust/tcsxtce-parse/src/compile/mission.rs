@@ -23,7 +23,7 @@ use crate::model::{
     Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
     SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
-use crate::model::{Criterion, Dfa, Key, Member, PathStep, Records};
+use crate::model::{Criterion, Dfa, Key, Member, OutForm, PathStep, Records};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
@@ -2382,18 +2382,18 @@ impl<'a> Compiler<'a> {
                 unreachable!("a MathAlgorithm")
             };
             let mo = &m.math_operation;
-            let got: Result<(String, Expr)> = (|| {
-                let out = qname(
-                    &self.resolve_param(&mo.output_parameter_ref, &path)?,
-                );
+            let got: Result<(String, Expr, OutForm)> = (|| {
+                let pkey =
+                    self.resolve_param(&mo.output_parameter_ref, &path)?;
+                let form = self.output_form(&pkey, &where_)?;
                 let expr = self
                     .math_operation(&triggered_items(mo), &path, &where_)?
                     .expr;
                 let expr = self.bind_inputs(&expr, &scope, &known, &where_)?;
-                Ok((out, expr))
+                Ok((qname(&pkey), expr, form))
             })();
             match got {
-                Ok((out, expr)) => {
+                Ok((out, expr, form)) => {
                     let name = names.take(&[&snake(last(&out)), &snake(&out)]);
                     n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                         key: out,
@@ -2402,6 +2402,7 @@ impl<'a> Compiler<'a> {
                         hook: None,
                         inputs: Vec::new(),
                         index: 0,
+                        form,
                     });
                 }
                 Err(e) => {
@@ -2466,7 +2467,9 @@ impl<'a> Compiler<'a> {
                  outputs: give them names of their own"
             ));
         }
-        let got: Result<(Vec<Input>, Vec<String>)> = (|| {
+        // Each output: its parameter's name, and what it becomes.
+        type Outs = Vec<(String, OutForm)>;
+        let got: Result<(Vec<Input>, Outs)> = (|| {
             let inputs = self.hook_inputs(
                 hook,
                 &set_inputs(alg.input_set.as_ref()),
@@ -2490,7 +2493,9 @@ impl<'a> Compiler<'a> {
                 .iter()
                 .flat_map(|s| s.output_parameter_ref.iter())
             {
-                outs.push(qname(&self.resolve_param(&o.parameter_ref, path)?));
+                let pkey = self.resolve_param(&o.parameter_ref, path)?;
+                let form = self.output_form(&pkey, where_)?;
+                outs.push((qname(&pkey), form));
             }
             if outs.is_empty() {
                 return invalid(format!("{where_}: no outputs"));
@@ -2505,7 +2510,7 @@ impl<'a> Compiler<'a> {
                 return Ok(());
             }
         };
-        for (i, out) in outs.into_iter().enumerate() {
+        for (i, (out, form)) in outs.into_iter().enumerate() {
             let name = names.take(&[&snake(last(&out)), &snake(&out)]);
             n.get_mut(&mut self.recs).algorithms.push(Algorithm {
                 key: out,
@@ -2514,6 +2519,7 @@ impl<'a> Compiler<'a> {
                 hook: Some(hook),
                 inputs: inputs.clone(),
                 index: i as i64,
+                form,
             });
         }
         Ok(())

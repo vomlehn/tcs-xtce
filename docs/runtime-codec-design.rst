@@ -91,7 +91,8 @@ these differences:
   ``xtce_dyn_validity``, in C++ ``tcsxtce::validity``, in Python
   ``Mission.validity``); ``Mission::derived`` gives
   the outputs of the MathAlgorithms and CustomAlgorithms the packet
-  triggers, as ``algorithms()`` does. Each calls a function with every
+  triggers, as ``algorithms()`` does, each a ``Derived`` (in C an
+  ``xtce_dyn_output``). Each calls a function with every
   result rather than returning a list, so that none of them allocates.
 - A field with no slots -- the copies of a repeated container that has
   none, the raw field the parser makes of the segments of a value an

@@ -839,8 +839,10 @@ void run_interface(const tcsxtce::Mission& m) {
 		int count = 0;
 		expect(tcsxtce::derived(m, *scratch,
 					[&](std::string_view n,
-					    std::optional<double> v) {
+					    const xtce_dyn_output& o) {
 						count++;
+						std::optional<double> v;
+						if (o.present) v = o.value;
 						if (n == "hk_min") lo = v;
 						if (n == "hk_max") hi = v;
 					}),
@@ -857,12 +859,11 @@ void run_interface(const tcsxtce::Mission& m) {
 		expect(tcsxtce::unpack(m, *root, typed, *scratch),
 		       "unpack Typed", &m);
 		std::optional<double> got;
-		expect(tcsxtce::derived(m, *scratch,
-					[&](std::string_view n,
-					    std::optional<double> v) {
-						if (n == "ty_total") got = v;
-					}),
-		       "derived", &m);
+		auto keep = [&](std::string_view n, const xtce_dyn_output& o) {
+			if (n == "ty_total" && o.present)
+				got = o.value;
+		};
+		expect(tcsxtce::derived(m, *scratch, keep), "derived", &m);
 		check(got == 317.0, "Typed's Total gives 317");
 		expect(tcsxtce::unpack(m, *root, data, *scratch), "unpack",
 		       &m);

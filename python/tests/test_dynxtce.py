@@ -624,6 +624,34 @@ class DynamicTest(unittest.TestCase):
         self.assertIn(store.get(slot), [label for label, _ in m.labels(mode)])
         self.assertIsInstance(store.get_raw(slot), int)
 
+    def test_algorithm_outputs_take_their_types(self):
+        # Undefined 48: under algorithm-output:typed an output is an int, an
+        # enumeration's label, a bool, or the PacketError, returned, not
+        # raised, of a value its type doesn't hold.
+        doc = (MISSION / "algorithm-output.xtce").read_bytes()
+        m = Mission([doc],
+                    resolve_open=["algorithm-output:typed",
+                                  "rounding:half-away",
+                                  "valid-range:runtime-error"])
+        p = m.container(m.top, "/Sat/P")
+        scratch = m.scratch()
+        m.unpack(p, bytes([101]), scratch)
+        got = dict(m.derived(scratch))
+        self.assertEqual(got["ao_small"], 48)
+        self.assertIs(type(got["ao_small"]), int)
+        self.assertIsInstance(got["ao_ranged"], PacketError)
+        self.assertRegex(str(got["ao_ranged"]),
+                         r"^algorithm output ao_ranged: .*\(OutOfRange\)$")
+        self.assertIsInstance(got["ao_mode"], PacketError)
+        self.assertRegex(str(got["ao_mode"]), r"\(InvalidValue\)$")
+        self.assertIs(got["ao_flag"], True)
+        self.assertEqual(got["ao_half"], 50.5)
+        m.unpack(p, bytes([5]), scratch)
+        got = dict(m.derived(scratch))
+        self.assertEqual((got["ao_small"], got["ao_mode"]), (-1, "ON"))
+        with self.assertRaisesRegex(Exception, "algorithm-output:reject"):
+            Mission([doc], resolve_open=["valid-range:runtime-error"])
+
     def test_value_space_is_reused(self):
         m = self.m
         probes = m.parameter_type(m.top, "/Demo/ProbesType")

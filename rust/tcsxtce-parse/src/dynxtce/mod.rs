@@ -28,6 +28,7 @@ pub use crate::model::{
 pub use wide::{from_big, from_le_bytes, to_big, WideInt, WIDE_BYTES};
 
 pub use crate::packet::AlarmLevel;
+pub use crate::packet::{Derived, OutputError};
 pub use alarms::Monitor;
 pub use api::{
     CopyFault, Datum, Measured, Place, RunError, Scratch, SetError, Shown,

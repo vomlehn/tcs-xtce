@@ -8,11 +8,11 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, Input,
-    IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, PathStep,
-    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
-    Transform, VType,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
+    Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, OutForm,
+    PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
+    TailSeek, Term, Transform, VType,
 };
 use tcsxtce_parse::pyfmt;
 
@@ -45,6 +45,56 @@ use super::Error;
 /// What the module constants holding strings' restrictionPattern automata
 /// are named, each followed by its place in the mission's `patterns`.
 const PATTERN: &str = "_PATTERN";
+
+/// Writes the expression that makes the double an algorithm gave what its
+/// output becomes, as `--resolve-open algorithm-output` says.
+///
+/// # Arguments
+///
+/// * `alg` - The algorithm's output.
+/// * `x`   - The expression of the double, None when it has none.
+///
+/// # Returns
+///
+/// The expression of the output's value.
+fn derive(alg: &Algorithm, x: &str) -> String {
+    let name = pstr(&alg.name);
+    let mode = |half_away: bool| {
+        if half_away {
+            "pk.ROUND_HALF_AWAY"
+        } else {
+            "pk.ROUND_TRUNC"
+        }
+    };
+    match &alg.form {
+        OutForm::Double => format!("pk.derive_float({x})"),
+        OutForm::Int { lo, hi, half_away } => format!(
+            "pk.derive_int({x}, {}, {}, {}, {name})",
+            flt(*lo),
+            flt(*hi),
+            mode(*half_away)
+        ),
+        OutForm::Enum { labels, half_away } => {
+            let ls: Vec<String> = labels
+                .iter()
+                .map(|l| {
+                    format!(
+                        "({}, {}, {})",
+                        pstr(&l.label),
+                        l.value,
+                        l.max_value
+                    )
+                })
+                .collect();
+            format!(
+                "pk.derive_enum({x}, {}, ({},), {name})",
+                mode(*half_away),
+                ls.join(", ")
+            )
+        }
+        OutForm::Bool => format!("pk.derive_bool({x})"),
+    }
+}
 
 /// Gives the name decoding keeps a raw value of a packet's record in:
 /// `raw<id>`, or `raws<id>[<n>]` for a member's or element's.
@@ -3963,7 +4013,11 @@ impl<'m> PythonEmitter<'m> {
                 returns: Some(
                     "(output, value) for each; the value is None when an \
                      input is absent or a custom algorithm's function isn't \
-                     set or fails.",
+                     set or fails, and otherwise a float, or under \
+                     --resolve-open algorithm-output:typed an int, an \
+                     enumeration's label, a bool, or the PacketError, \
+                     returned, not raised, of one that isn't a value of its \
+                     parameter's type.",
                 ),
                 ..Doc::default()
             },
@@ -3973,16 +4027,14 @@ impl<'m> PythonEmitter<'m> {
             let name = pstr(&alg.name);
             if let Some(h) = &alg.hook {
                 let h = h.get(recs);
-                self.line(
-                    &format!(
-                        "({name}, pk.algorithm_hook(HOOKS, {}, {}, {}, {})),",
-                        pstr(&h.ident),
-                        cx.hook_inputs(h, &alg.inputs, place),
-                        h.outputs,
-                        alg.index
-                    ),
-                    3,
+                let x = format!(
+                    "pk.algorithm_hook(HOOKS, {}, {}, {}, {})",
+                    pstr(&h.ident),
+                    cx.hook_inputs(h, &alg.inputs, place),
+                    h.outputs,
+                    alg.index
                 );
+                self.line(&format!("({name}, {}),", derive(alg, &x)), 3);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -3995,7 +4047,7 @@ impl<'m> PythonEmitter<'m> {
             if !absent.is_empty() {
                 value = format!("None if {} else {value}", absent.join(" or "));
             }
-            self.line(&format!("({name}, {value}),"), 3);
+            self.line(&format!("({name}, {}),", derive(alg, &value)), 3);
         }
         self.line("]", 2);
         self.blank();

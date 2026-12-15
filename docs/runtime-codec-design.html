@@ -453,7 +453,8 @@ sample neither counted nor recorded by the monitor (in C
 <tt class="docutils literal">xtce_dyn_validity</tt>, in C++ <tt class="docutils literal"><span class="pre">tcsxtce::validity</span></tt>, in Python
 <tt class="docutils literal">Mission.validity</tt>); <tt class="docutils literal"><span class="pre">Mission::derived</span></tt> gives
 the outputs of the MathAlgorithms and CustomAlgorithms the packet
-triggers, as <tt class="docutils literal">algorithms()</tt> does. Each calls a function with every
+triggers, as <tt class="docutils literal">algorithms()</tt> does, each a <tt class="docutils literal">Derived</tt> (in C an
+<tt class="docutils literal">xtce_dyn_output</tt>). Each calls a function with every
 result rather than returning a list, so that none of them allocates.</li>
 <li>A field with no slots -- the copies of a repeated container that has
 none, the raw field the parser makes of the segments of a value an

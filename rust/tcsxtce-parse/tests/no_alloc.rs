@@ -144,7 +144,12 @@ fn packets_unpack_and_pack_without_allocating() {
         m.monitor_alarms(&scratch, &mut mon, t, |_, _, l| worst = worst.max(l))
             .unwrap();
         let mut sum = 0.0;
-        m.derived(&scratch, |_, v| sum += v.unwrap_or(0.0)).unwrap();
+        m.derived(&scratch, |_, v| {
+            if let tcsxtce_parse::packet::Derived::Float(x) = v {
+                sum += x;
+            }
+        })
+        .unwrap();
         if m.pack(got, &store, &mut out).is_err() {
             continue;
         }

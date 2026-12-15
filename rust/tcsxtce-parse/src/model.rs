@@ -3153,6 +3153,59 @@ impl ToTree for Item {
     }
 }
 
+/// What an algorithm's output becomes of the double it gives: the double
+/// itself, or, under `--resolve-open algorithm-output:typed`, a value of
+/// its parameter's type (undefined 48).
+#[derive(Debug, Clone)]
+pub enum OutForm {
+    /// The double, as every output was before `algorithm-output` and is
+    /// under its `double` reading, and as a float parameter's is.
+    Double,
+    /// An integer: rounded, then refused at run time unless it lies from
+    /// `lo` to `hi`.
+    Int {
+        /// The least integer of the type, as the least double that isn't
+        /// below it.
+        lo: f64,
+        /// The greatest, as the greatest double that isn't above it.
+        hi: f64,
+        /// Whether it is rounded half away from zero, as `rounding:half-away`
+        /// says; towards zero otherwise, as `rounding:yamcs` says of a value
+        /// that no calibrator gives.
+        half_away: bool,
+    },
+    /// An enumeration's value: rounded, then named by the first label that
+    /// lists it, and refused at run time if none does.
+    Enum {
+        /// The enumeration's labels, in the order it lists them.
+        labels: Vec<EnumLabel>,
+        /// Whether it is rounded half away from zero, as for `Int`.
+        half_away: bool,
+    },
+    /// A boolean: true for any value but 0.
+    Bool,
+}
+
+impl ToTree for OutForm {
+    fn tree(&self, cx: &mut Cx<'_>) -> Tree {
+        match self {
+            OutForm::Double => Tree::List(vec![Tree::Str("double".into())]),
+            OutForm::Int { lo, hi, half_away } => Tree::List(vec![
+                Tree::Str("int".into()),
+                lo.tree(cx),
+                hi.tree(cx),
+                half_away.tree(cx),
+            ]),
+            OutForm::Enum { labels, half_away } => Tree::List(vec![
+                Tree::Str("enum".into()),
+                labels.tree(cx),
+                half_away.tree(cx),
+            ]),
+            OutForm::Bool => Tree::List(vec![Tree::Str("bool".into())]),
+        }
+    }
+}
+
 /// A MathAlgorithm or CustomAlgorithm output a packet evaluates.
 #[derive(Debug, Clone)]
 pub struct Algorithm {
@@ -3168,11 +3221,13 @@ pub struct Algorithm {
     pub inputs: Vec<Input>,
     /// Which of the hook's outputs this is.
     pub index: i64,
+    /// What its output becomes of the double the algorithm gives.
+    pub form: OutForm,
 }
 value_record!(
     Algorithm,
     "Algorithm",
-    [key, name, expr, hook, inputs, index]
+    [key, name, expr, hook, inputs, index, form]
 );
 
 // --- commanding data ------------------------------------------------------

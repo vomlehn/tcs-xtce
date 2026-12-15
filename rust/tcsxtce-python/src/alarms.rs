@@ -2,14 +2,14 @@
 //! how every runtime describes alarms, MathAlgorithm outputs and
 //! enumeration values.
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyInt, PyString};
+use pyo3::types::{PyBool, PyFloat, PyInt, PyString};
 
 use tcsxtce::packet as pk;
 
-use crate::bytes_of;
-use crate::numbers::number;
+use crate::numbers::{number, rounding};
+use crate::{bytes_of, raise};
 
 /// Gives a Python integer as an `i128`.
 ///
@@ -413,12 +413,195 @@ fn describe_validity(items: Vec<(String, Option<bool>)>) -> String {
     out
 }
 
-/// Writes MathAlgorithm outputs as every runtime describes them.
+/// Gives a Python value of an algorithm's output as the Rust runtime
+/// holds it.
 ///
 /// # Arguments
 ///
-/// * `outputs` - Each output's (name, value), the value None when it is
-///               absent.
+/// * `v` - None, a float, an int, a bool, an enumeration's label (a str),
+///         or the `PacketError` of an output that failed.
+///
+/// # Returns
+///
+/// The output, an enumeration's with its label alone, as describing it
+/// needs.
+///
+/// # Errors
+///
+/// `TypeError` if it is none of those.
+fn derived_of<'a>(v: &'a Bound<'_, PyAny>) -> PyResult<pk::Derived<'a>> {
+    if v.is_none() {
+        return Ok(pk::Derived::Absent);
+    }
+    if let Ok(b) = v.cast::<PyBool>() {
+        return Ok(pk::Derived::Bool(b.is_true()));
+    }
+    if let Some(i) = small_int(v) {
+        return Ok(pk::Derived::Int(i));
+    }
+    if let Ok(x) = v.cast::<PyFloat>() {
+        return Ok(pk::Derived::Float(x.value()));
+    }
+    if let Ok(s) = v.cast::<PyString>() {
+        return Ok(pk::Derived::Enum(0, s.to_str()?));
+    }
+    if let Ok(k) = v.getattr("kind") {
+        match k.extract::<&str>()? {
+            "OutOfRange" => {
+                return Ok(pk::Derived::Failed(pk::OutputError::OutOfRange))
+            }
+            "InvalidValue" => {
+                return Ok(pk::Derived::Failed(pk::OutputError::InvalidValue))
+            }
+            _ => {}
+        }
+    }
+    Err(PyTypeError::new_err(format!(
+        "an algorithm's output is None, a float, an int, a bool, a label or \
+         the PacketError of one that failed, not {}",
+        v.repr()?
+    )))
+}
+
+/// Gives the Python value of an algorithm's output.
+///
+/// # Arguments
+///
+/// * `py`   - The Python interpreter.
+/// * `d`    - The output.
+/// * `name` - Its name, which the `PacketError` of one that failed names.
+///
+/// # Returns
+///
+/// None, a float, an int, an enumeration's label, a bool, or, for one that
+/// failed, the `PacketError` that says why, returned, not raised.
+///
+/// # Errors
+///
+/// What making the `PacketError` raised.
+fn derived_py<'py>(
+    py: Python<'py>,
+    d: pk::Derived<'_>,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    Ok(match d {
+        pk::Derived::Float(x) => x.into_pyobject(py)?.into_any(),
+        pk::Derived::Int(i) => i.into_pyobject(py)?.into_any(),
+        pk::Derived::Enum(_, l) => PyString::new(py, l).into_any(),
+        pk::Derived::Bool(b) => b.into_pyobject(py)?.to_owned().into_any(),
+        pk::Derived::Failed(e) => {
+            raise(e.kind(), name).value(py).clone().into_any()
+        }
+        _ => py.None().into_bound(py),
+    })
+}
+
+/// Makes what an algorithm gave a double, as every output of a float
+/// parameter is, and every output under `--resolve-open
+/// algorithm-output:double`.
+///
+/// # Arguments
+///
+/// * `x` - What it gave, a number, or None when the output has none.
+///
+/// # Returns
+///
+/// The float, or None when `x` is None.
+#[pyfunction]
+fn derive_float(x: Option<f64>) -> Option<f64> {
+    x
+}
+
+/// Makes the double an algorithm gave an integer of its parameter's type,
+/// as `--resolve-open algorithm-output:typed` does.
+///
+/// # Arguments
+///
+/// * `x`    - The double, or None when the output has none.
+/// * `lo`   - The type's least integer, as the least float not below it.
+/// * `hi`   - Its greatest, as the greatest float not above it.
+/// * `mode` - How the double is rounded: `ROUND_HALF_AWAY`,
+///            `ROUND_HALF_UP` or `ROUND_TRUNC`.
+/// * `name` - The output's name.
+///
+/// # Returns
+///
+/// The int; None when `x` is None; or the `PacketError` `OutOfRange`,
+/// returned, not raised, when the rounded value is outside the range.
+///
+/// # Errors
+///
+/// `ValueError` for an unknown mode.
+#[pyfunction]
+fn derive_int<'py>(
+    x: Option<f64>,
+    lo: f64,
+    hi: f64,
+    mode: u8,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let d = pk::derive_int(x, lo, hi, rounding(mode)?);
+    derived_py(name.py(), d, name)
+}
+
+/// Makes the double an algorithm gave a value of its enumerated
+/// parameter's type, as `--resolve-open algorithm-output:typed` does.
+///
+/// # Arguments
+///
+/// * `x`      - The double, or None when the output has none.
+/// * `mode`   - How the double is rounded: `ROUND_HALF_AWAY`,
+///              `ROUND_HALF_UP` or `ROUND_TRUNC`.
+/// * `labels` - The (label, first value, last value) of each label, in
+///              the order the enumeration lists them.
+/// * `name`   - The output's name.
+///
+/// # Returns
+///
+/// The label; None when `x` is None; or the `PacketError` `InvalidValue`,
+/// returned, not raised, when no label lists the rounded value.
+///
+/// # Errors
+///
+/// `ValueError` for an unknown mode; `TypeError` if the labels aren't
+/// triples of a name and two integers.
+#[pyfunction]
+fn derive_enum<'py>(
+    x: Option<f64>,
+    mode: u8,
+    labels: Vec<(String, i64, i64)>,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let ls = labels.iter().map(|(l, lo, hi)| (*lo, *hi, l.as_str()));
+    let d = pk::derive_enum(x, rounding(mode)?, ls);
+    derived_py(name.py(), d, name)
+}
+
+/// Makes the double an algorithm gave a boolean, as `--resolve-open
+/// algorithm-output:typed` does: true for any value but 0.
+///
+/// # Arguments
+///
+/// * `x` - The double, or None when the output has none.
+///
+/// # Returns
+///
+/// The bool, or None when `x` is None.
+#[pyfunction]
+fn derive_bool(x: Option<f64>) -> Option<bool> {
+    match pk::derive_bool(x) {
+        pk::Derived::Bool(b) => Some(b),
+        _ => None,
+    }
+}
+
+/// Writes algorithm outputs as every runtime describes them.
+///
+/// # Arguments
+///
+/// * `outputs` - Each output's (name, value): the value None when it is
+///               absent, a float, an int, a bool, an enumeration's label,
+///               or the `PacketError` of one that failed.
 ///
 /// # Returns
 ///
@@ -426,16 +609,19 @@ fn describe_validity(items: Vec<(String, Option<bool>)>) -> String {
 ///
 /// # Errors
 ///
-/// `TypeError` if they aren't pairs of a name and a number.
+/// `TypeError` if they aren't pairs of a name and an output's value.
 #[pyfunction]
-fn describe_outputs(outputs: Vec<(String, Option<f64>)>) -> String {
+fn describe_outputs(
+    outputs: Vec<(String, Bound<'_, PyAny>)>,
+) -> PyResult<String> {
+    let mut vals = Vec::with_capacity(outputs.len());
+    for (n, v) in &outputs {
+        vals.push((n.as_str(), derived_of(v)?));
+    }
     let mut out = String::new();
     // Writing to a String can't fail.
-    let _ = pk::write_outputs(
-        outputs.iter().map(|(n, v)| (n.as_str(), *v)),
-        &mut out,
-    );
-    out
+    let _ = pk::write_outputs(vals, &mut out);
+    Ok(out)
 }
 
 /// Finds an enumeration value's label.
@@ -516,6 +702,10 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(alarm_name, m)?)?;
     m.add_function(wrap_pyfunction!(alarm_index, m)?)?;
     m.add_function(wrap_pyfunction!(describe_outputs, m)?)?;
+    m.add_function(wrap_pyfunction!(derive_float, m)?)?;
+    m.add_function(wrap_pyfunction!(derive_int, m)?)?;
+    m.add_function(wrap_pyfunction!(derive_enum, m)?)?;
+    m.add_function(wrap_pyfunction!(derive_bool, m)?)?;
     m.add_function(wrap_pyfunction!(describe_validity, m)?)?;
     m.add_function(wrap_pyfunction!(find_label, m)?)?;
     m.add_function(wrap_pyfunction!(describe_enum, m)?)?;

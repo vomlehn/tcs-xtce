@@ -129,10 +129,7 @@ fn alarm_text(
         }
         d.push_str(n);
         d.push('=');
-        match v {
-            Some(v) => tcsxtce_parse::packet::describe_f64(v, &mut d).unwrap(),
-            None => d.push_str("none"),
-        }
+        tcsxtce_parse::packet::write_derived(v, &mut d).unwrap();
     })
     .unwrap();
     let mut s = String::new();

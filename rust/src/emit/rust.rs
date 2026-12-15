@@ -9,11 +9,12 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Band, Check, Count,
-    Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput,
-    Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill, Mission, Node,
-    Num, Order, PathStep, RawInput, Records, Require, Seek, Segment, Spec,
-    Stream, TailSeek, Term, Transform, VType, Watched, NARROW_MAX_BYTES,
+    stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
+    HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill,
+    Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
+    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
+    NARROW_MAX_BYTES,
 };
 
 use super::alarm_plan::{
@@ -44,6 +45,55 @@ use super::common::{
     Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
+
+/// Writes the expression that makes the double an algorithm gave what its
+/// output becomes, as `--resolve-open algorithm-output` says.
+///
+/// # Arguments
+///
+/// * `alg` - The algorithm's output.
+/// * `x`   - The expression of the double, an `Option<f64>`.
+///
+/// # Returns
+///
+/// The expression, a `pk::Derived`.
+fn derive(alg: &Algorithm, x: &str) -> String {
+    let mode = |half_away: bool| {
+        if half_away {
+            "pk::Rounding::HalfAway"
+        } else {
+            "pk::Rounding::Trunc"
+        }
+    };
+    match &alg.form {
+        OutForm::Double => format!("pk::Derived::float({x})"),
+        OutForm::Int { lo, hi, half_away } => format!(
+            "pk::derive_int({x}, {}, {}, {})",
+            flt(*lo),
+            flt(*hi),
+            mode(*half_away)
+        ),
+        OutForm::Enum { labels, half_away } => {
+            let ls: Vec<String> = labels
+                .iter()
+                .map(|l| {
+                    format!(
+                        "({}, {}, {})",
+                        l.value,
+                        l.max_value,
+                        rstr(&l.label)
+                    )
+                })
+                .collect();
+            format!(
+                "pk::derive_enum({x}, {}, [{}])",
+                mode(*half_away),
+                ls.join(", ")
+            )
+        }
+        OutForm::Bool => format!("pk::derive_bool({x})"),
+    }
+}
 
 /// What the statics holding strings' restrictionPattern automata are
 /// named, each followed by its place in the mission's `patterns`.
@@ -5396,8 +5446,12 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &algorithms_summary(Lang::Rust, &n.key),
                 returns: Some(
-                    "The output of each, `None` when an input is absent or a \
-                     custom algorithm's function isn't set or fails.",
+                    "The output of each: absent when an input is absent or a \
+                     custom algorithm's function isn't set or fails, and \
+                     otherwise a float, or under --resolve-open \
+                     algorithm-output:typed an integer, an enumeration's \
+                     label, a boolean, or the failure of one that isn't a \
+                     value of its parameter's type.",
                 ),
                 ..Doc::default()
             },
@@ -5411,7 +5465,7 @@ impl<'m> RustEmitter<'m> {
             let name = rstr(&alg.name);
             if let Some(h) = &alg.hook {
                 let h = h.get(recs);
-                self.line(&format!("o.push({name}, (|| -> Option<f64> {{"), 2);
+                self.line("let x = (|| -> Option<f64> {", 2);
                 self.line(
                     &format!(
                         "let f = hooks::{}.get()?;",
@@ -5431,7 +5485,8 @@ impl<'m> RustEmitter<'m> {
                     ),
                     3,
                 );
-                self.line("})());", 2);
+                self.line("})();", 2);
+                self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -5448,10 +5503,11 @@ impl<'m> RustEmitter<'m> {
             };
             let value = cx.math_expr(expr, "x", &at);
             if opt.is_empty() {
-                self.line(&format!("o.push({name}, Some({value}));"), 2);
+                self.line(&format!("let x = Some({value});"), 2);
+                self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
                 continue;
             }
-            self.line(&format!("o.push({name}, (|| -> Option<f64> {{"), 2);
+            self.line("let x = (|| -> Option<f64> {", 2);
             for lc in &opt {
                 self.line(
                     &format!("let i{} = {}?;", cx.local(lc).id, place(lc)),
@@ -5459,7 +5515,8 @@ impl<'m> RustEmitter<'m> {
                 );
             }
             self.line(&format!("Some({value})"), 3);
-            self.line("})());", 2);
+            self.line("})();", 2);
+            self.line(&format!("o.push({name}, {});", derive(alg, "x")), 2);
         }
         self.line("o", 2);
         self.line("}", 1);
@@ -5780,8 +5837,8 @@ impl<'m> RustEmitter<'m> {
                     root.key
                 ),
                 returns: Some(
-                    "The output of each, `None` when it can't be \
-                               computed.",
+                    "The output of each, as the member's own \
+                     `algorithms()` gives it.",
                 ),
                 ..Doc::default()
             },

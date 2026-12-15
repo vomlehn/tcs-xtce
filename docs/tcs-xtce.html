@@ -773,12 +773,12 @@ the Python codecs it generates</td>
 <tr><td><tt class="docutils literal">include/tcsxtce.h</tt>, <tt class="docutils literal"><span class="pre">include/tcsccsds-time.h</span></tt></td>
 <td>The C and C++ headers</td>
 </tr>
-<tr><td><tt class="docutils literal">lib/libtcsxtce.so.1</tt>, <tt class="docutils literal">lib/libtcsxtce.so</tt>,
+<tr><td><tt class="docutils literal">lib/libtcsxtce.so.2</tt>, <tt class="docutils literal">lib/libtcsxtce.so</tt>,
 <tt class="docutils literal">lib/libtcsxtce.a</tt></td>
 <td>The packet runtime for C and C++, shared, under its soname with
 the name programs link with a link to it, and static</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so.1</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>,
+<tr><td><tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so.2</span></tt>, <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.so</span></tt>,
 <tt class="docutils literal"><span class="pre">lib/libtcsxtce-parse.a</span></tt></td>
 <td>Reading XTCE, the digest and the run-time codec for C and C++,
 shared and static as libtcsxtce is, with the packet runtime's
@@ -4551,7 +4551,16 @@ by holding a value of a parameter of an <tt class="docutils literal">OnParameter
 or being, or deriving from, the container of an
 <tt class="docutils literal">OnContainerUpdateTrigger</tt>, and holds every input.
 <tt class="docutils literal">algorithms()</tt> lists each output, by the output parameter's name, as
-a double, or none when an input is absent. The demo's <tt class="docutils literal">Derive</tt>
+a double, or none when an input is absent. An output of other than a
+float type is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-output</span></tt> says
+what it is (see <a class="reference internal" href="#reading-undefined-48">reading-undefined-48</a>); under
+<tt class="docutils literal"><span class="pre">algorithm-output:typed</span></tt> an integer, enumerated or boolean output is
+a value of its type, and one its type doesn't hold fails alone, as
+<tt class="docutils literal">OutOfRange</tt> or <tt class="docutils literal">InvalidValue</tt>: in Rust a <tt class="docutils literal"><span class="pre">pk::Derived</span></tt>; in C an
+<tt class="docutils literal">xtce_pk_output</tt> whose <tt class="docutils literal">form</tt> says which of <tt class="docutils literal">value</tt>,
+<tt class="docutils literal">integer</tt> and <tt class="docutils literal">label</tt> holds it, and whose <tt class="docutils literal">error</tt> says why it
+failed; in Python an <tt class="docutils literal">int</tt>, a label, a <tt class="docutils literal">bool</tt>, or the
+<tt class="docutils literal">PacketError</tt>, returned, not raised. The demo's <tt class="docutils literal">Derive</tt>
 packet triggers <tt class="docutils literal">SpeedToKph</tt> by <tt class="docutils literal">DrSpeed</tt> and <tt class="docutils literal">Ratio</tt> by its
 container (<tt class="docutils literal">Ratio</tt>'s <tt class="docutils literal">DrB</tt> may be absent), and the test tools
 print the outputs: <tt class="docutils literal">... | derived: dr_speed_kph=36.0, dr_ratio=1.5</tt>.</p>
@@ -6622,7 +6631,44 @@ failing, and takes bitwise operands as 64-bit two's complement
 integers.</p>
 </li>
 <li><p id="reading-undefined-48"><strong>A computed value for an integer or enumeration</strong> (<a class="reference external" href="xtce-issues.html#undefined-48">undefined 48</a>).
-tcs-xtce gives every algorithm's output as a double.</p>
+An algorithm computes a double. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-output:double</span></tt>, tcs-xtce's own reading, every output is
+that double, whatever its parameter's type. Under
+<tt class="docutils literal"><span class="pre">algorithm-output:typed</span></tt> an output takes its parameter's type, as
+an output parameter is &quot;a parameter that will be updated by this
+algorithm&quot; (XTCE 1.3 schema, <tt class="docutils literal">OutputParameterRefType</tt>, line 2721;
+XTCE 1.3 specification, 6.1.2.6.4, p. 11: the outputs &quot;are named
+ParameterRefs&quot;) and the Element Description's pseudo-parameters are
+&quot;session parameters (variables) associated with an algorithm used to
+produce them&quot; (660.1-G-2, 5.11, p. 5-30):</p>
+<ul class="simple">
+<li>an integer's is the double rounded as <tt class="docutils literal"><span class="pre">--resolve-open</span> rounding</tt>
+says: towards zero under <tt class="docutils literal">rounding:yamcs</tt>, as that reading takes
+a value no calibrator gives, and half away from zero under
+<tt class="docutils literal"><span class="pre">rounding:half-away</span></tt>. One its type doesn't hold fails with
+<tt class="docutils literal">OutOfRange</tt>, and has no value; it is not wrapped. Its type holds
+what its integer encoding holds, or, where it is calibrated, held as
+text or has no encoding, what its own <tt class="docutils literal">sizeInBits</tt> (default 32)
+and <tt class="docutils literal">signed</tt> (default true) hold, as a calibrated value is
+rounded into; and only what its <tt class="docutils literal">ValidRange</tt> holds, where that
+applies to the value once calibrated (<a class="reference external" href="xtce-issues.html#contradictory-35">contradictory 35</a>);</li>
+<li>an enumeration's is the double rounded the same way, named by the
+label that lists it, and fails with <tt class="docutils literal">InvalidValue</tt> when none does;</li>
+<li>a boolean's is true for any value but 0, as the logical operators
+take an operand and as a boolean's integer encoding takes a raw
+value.</li>
+</ul>
+<p>A string, binary data, a time, an array or an aggregate is refused
+as unsupported under <tt class="docutils literal">typed</tt>, as nothing makes a number one, and so
+is an integer whose range a 128-bit signed integer doesn't hold, a
+limitation of tcs-xtce's own.</p>
+<p>By default tcs-xtce refuses as unsupported an algorithm whose output
+parameter isn't of a float type (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-output:reject</span></tt>). The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">algorithm-output:double</span></tt>, which <tt class="docutils literal"><span class="pre">algorithm-output:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal">typed</tt>, <tt class="docutils literal">rounding:reject</tt>
+refuses an integer or enumerated output, as the readings of
+<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a> round it differently.</p>
 </li>
 <li><p id="reading-undefined-49"><strong>Comparing floats</strong> (<a class="reference external" href="xtce-issues.html#undefined-49">undefined 49</a>). tcs-xtce compares the decoded
 value, as a double, with the value written, as a double, so a 32-bit
@@ -8292,6 +8338,23 @@ issue: give each a name of its own.</td>
 <td>Every definition of an algorithm's name is one algorithm, whose one
 function serves them all (<a class="reference external" href="xtce-issues.html#ambiguous-15">ambiguous 15</a>). It was the default before
 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">algorithm-output</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An algorithm whose output parameter isn't of a float type is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-48">undefined 48</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">double</tt></td>
+<td>Every output is the double the algorithm computes. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">typed</tt></td>
+<td>An output takes its parameter's type: an integer or enumeration the
+double rounded as <tt class="docutils literal">rounding</tt> says, a run-time error outside the
+type's range or labels, a boolean true unless 0; other types are
+refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
