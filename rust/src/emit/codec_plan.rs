@@ -8,12 +8,14 @@ use std::sync::Arc;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     copy_parts, walk, AggregateEnc, ArrayEnc, Check, Cond, CopyBody, CopyField,
-    Count, Encoding, Fill, Fixed, Index, Item, Lit, Local, Member, Node,
-    PathStep, Records, Require, Seek, Segment, TailSeek, Term, Transform,
-    VType, Value,
+    Count, DerivedPick, Encoding, Fill, Fixed, Index, Item, Lit, Local, Member,
+    Mission, Node, PathStep, Records, Require, Seek, Segment, TailSeek, Term,
+    Transform, TrialError, VType, Value, TRIAL_ERROR,
 };
 
-use super::common::written;
+use super::common::{
+    candidates, contenders, counted, derived_pick, tried, written,
+};
 
 /// Seals [`ReadItems`] and [`WriteItems`]: only this crate's generators
 /// implement them, so that a kind of item added later can add a method to
@@ -1327,4 +1329,388 @@ pub fn may_be_missing(path: &[PathStep]) -> bool {
     path.iter().any(|p| {
         matches!(p, PathStep::Index(ix) if ix.count.is_none() || ix.stride != 0)
     })
+}
+
+/// What a generator writes, in its own syntax, for the decoder to pick
+/// the packet among the containers or meta-commands derived from one, as
+/// `--resolve-open derived-match` and `forward-condition` read it. The
+/// provided methods decide what is written, once for every generator: a
+/// derived node is tried with its reader's state saved, where its
+/// criteria compare its own entries (`forward-condition:decode-then-test`)
+/// or the deepest one is searched for (`derived-match:most-derived`), and
+/// the state put back where it isn't taken; nothing is allocated to try
+/// one.
+pub trait Dispatch<'m>: sealed::Sealed {
+    /// Gives the compiled mission.
+    ///
+    /// # Returns
+    ///
+    /// The mission.
+    fn mission(&self) -> &'m Mission;
+
+    /// Writes what a derived node's criteria need before they are tested,
+    /// and gives the test.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The derived node.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression that its criteria hold.
+    fn criteria_test(&mut self, c: &Shared<Node>, depth: usize) -> String;
+
+    /// Writes the reading of a derived node's own entries, the hooks they
+    /// call checked first.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The derived node.
+    /// * `depth` - The indentation of the statements.
+    fn read_derived(&mut self, c: &Shared<Node>, depth: usize);
+
+    /// Writes what a concrete node's own_criteria need before they are
+    /// tested, and gives the test, for trying it as the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The node.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression that they hold, or `None` for a node without any.
+    fn own_test(&mut self, c: &Shared<Node>, depth: usize) -> Option<String>;
+
+    /// Writes the start of statements run only when a test holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `test`  - The test.
+    /// * `depth` - The indentation of the statement; the statements run
+    ///             are one deeper.
+    fn open_if(&mut self, test: &str, depth: usize);
+
+    /// Writes the start of a block whose declarations end with it.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - The indentation of the statement.
+    ///
+    /// # Returns
+    ///
+    /// The indentation of the statements in the block.
+    fn open_scope(&mut self, depth: usize) -> usize;
+
+    /// Writes the end of what [`Dispatch::open_if`] or
+    /// [`Dispatch::open_scope`] started, if the language marks it.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth` - The indentation of the statement that started it.
+    fn close(&mut self, depth: usize);
+
+    /// Writes keeping the reader's state, to put it back later.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The name it is kept under.
+    /// * `depth` - The indentation of the statement.
+    fn save(&mut self, name: &str, depth: usize);
+
+    /// Writes putting back the reader's state kept by
+    /// [`Dispatch::save`].
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The name it was kept under.
+    /// * `depth` - The indentation of the statement.
+    fn restore(&mut self, name: &str, depth: usize);
+
+    /// Writes the declaration of a flag set later, in a block inside.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The flag's name.
+    /// * `depth` - The indentation of the statement.
+    fn declare_flag(&mut self, name: &str, depth: usize);
+
+    /// Writes setting a flag, or declaring it set.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`    - The flag's name.
+    /// * `test`    - The expression it is set to.
+    /// * `declare` - Whether it is declared here, rather than by
+    ///               [`Dispatch::declare_flag`] before.
+    /// * `depth`   - The indentation of the statement.
+    fn set_flag(&mut self, name: &str, test: &str, declare: bool, depth: usize);
+
+    /// Writes failing with Ambiguous where more than one flag is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node whose derived nodes the flags are of.
+    /// * `flags` - The flags' names.
+    /// * `depth` - The indentation of the statement.
+    fn ambiguous_if_many(&mut self, n: &Node, flags: &[String], depth: usize);
+
+    /// Writes the declarations of what `derived-match:most-derived` keeps
+    /// while it searches below a node: the number of the deepest
+    /// candidate found (0 for none), its level, and whether another as
+    /// deep was found.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node's index, which names them.
+    /// * `depth` - The indentation of the statements.
+    fn declare_best(&mut self, n: usize, depth: usize);
+
+    /// Writes taking a candidate as the deepest if it is deeper than the
+    /// deepest found so far, and noting a tie if it is as deep.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The index of the node searched below.
+    /// * `level` - How many derivations below that node it is.
+    /// * `id`    - Its number, as [`super::common::candidates`] gives it.
+    /// * `depth` - The indentation of the statements.
+    fn note_best(&mut self, n: usize, level: usize, id: usize, depth: usize);
+
+    /// Writes failing with Ambiguous where the deepest two candidates
+    /// found below a node are as deep.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node searched below.
+    /// * `index` - Its index.
+    /// * `depth` - The indentation of the statements.
+    fn ambiguous_if_tie(&mut self, n: &Node, index: usize, depth: usize);
+
+    /// Gives the test that the deepest candidate found below a node is
+    /// one of some.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`   - The index of the node searched below.
+    /// * `ids` - The candidates' numbers.
+    ///
+    /// # Returns
+    ///
+    /// The test.
+    fn best_in(&self, n: usize, ids: &[usize]) -> String;
+
+    /// Writes what decoding does once no node derived from one is the
+    /// packet: an abstract node fails with NoMatch, and a concrete one is
+    /// checked and returned as the packet.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`    - The node.
+    /// * `depth` - The indentation of the statements.
+    fn own(&mut self, ns: &Shared<Node>, depth: usize);
+
+    /// Writes reading a derived node's own entries while it is tried, as
+    /// [`TRIAL_ERROR`] says an error reading them is taken: the
+    /// generators write [`TrialError::FailsPacket`], the error failing
+    /// the packet, alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The derived node.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Panics
+    ///
+    /// If [`TRIAL_ERROR`] is [`TrialError::CountsAsNoMatch`], which the
+    /// generators don't write yet.
+    fn read_trial(&mut self, c: &Shared<Node>, depth: usize) {
+        match TRIAL_ERROR {
+            TrialError::FailsPacket => self.read_derived(c, depth),
+            TrialError::CountsAsNoMatch => panic!(
+                "the generators don't yet write a candidate whose entries \
+                 fail to decode as not matching"
+            ),
+        }
+    }
+
+    /// Writes the statements that, after a node's entries are read, read
+    /// those of the packet derived from it, recursively, as
+    /// `--resolve-open derived-match` reads it, and return it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`    - The node whose entries were just read.
+    /// * `depth` - The indentation of the statements.
+    fn dispatch(&mut self, ns: &Shared<Node>, depth: usize) {
+        let m = self.mission();
+        if derived_pick(m) != DerivedPick::MostDerived {
+            self.first(ns, false, depth);
+            return;
+        }
+        let found = contenders(m, ns);
+        if found.is_empty() {
+            self.first(ns, true, depth);
+            return;
+        }
+        let n = ns.index();
+        self.declare_best(n, depth);
+        for c in &found {
+            self.probe(n, c, 1, depth);
+        }
+        self.ambiguous_if_tie(ns.get(&m.recs), n, depth);
+        self.path(n, ns, depth);
+    }
+
+    /// Writes the statements that try the nodes derived from one in
+    /// document order and take the first whose criteria hold, failing
+    /// first with Ambiguous where those of more than one hold under
+    /// `--resolve-open derived-match:runtime-error`; with none, the node
+    /// is the packet, or fails with NoMatch if it is abstract.
+    ///
+    /// # Arguments
+    ///
+    /// * `ns`       - The node whose entries were just read.
+    /// * `messages` - Whether its Messages alone are tried, as
+    ///                `derived-match:most-derived` does once it has picked
+    ///                the node.
+    /// * `depth`    - The indentation of the statements.
+    fn first(&mut self, ns: &Shared<Node>, messages: bool, depth: usize) {
+        let m = self.mission();
+        let recs = &m.recs;
+        let n = ns.get(recs);
+        // The tests of those whose criteria are tested together first.
+        let counted = if messages { Vec::new() } else { counted(m, n) };
+        let mut flags: Vec<(usize, String)> = Vec::new();
+        for cs in &counted {
+            let name = format!("matched{}", cs.index());
+            if cs.get(recs).criteria_after {
+                self.declare_flag(&name, depth);
+                let inner = self.open_scope(depth);
+                let s = format!("s{}", cs.index());
+                self.save(&s, inner);
+                self.read_trial(cs, inner);
+                let t = self.criteria_test(cs, inner);
+                self.set_flag(&name, &t, false, inner);
+                self.restore(&s, inner);
+                self.close(depth);
+            } else {
+                let t = self.criteria_test(cs, depth);
+                self.set_flag(&name, &t, true, depth);
+            }
+            flags.push((cs.index(), name));
+        }
+        if !flags.is_empty() {
+            let names: Vec<String> =
+                flags.iter().map(|f| f.1.clone()).collect();
+            self.ambiguous_if_many(n, &names, depth);
+        }
+        for cs in &n.children {
+            let c = cs.get(recs);
+            if !tried(c) || (messages && !c.message) {
+                continue;
+            }
+            if let Some((_, flag)) = flags.iter().find(|f| f.0 == cs.index()) {
+                self.open_if(flag, depth);
+                self.read_derived(cs, depth + 1);
+                self.dispatch(cs, depth + 1);
+                self.close(depth);
+            } else if c.criteria_after {
+                // Its entries first, then its criteria.
+                let inner = self.open_scope(depth);
+                let s = format!("s{}", cs.index());
+                self.save(&s, inner);
+                self.read_trial(cs, inner);
+                let t = self.criteria_test(cs, inner);
+                self.open_if(&t, inner);
+                self.dispatch(cs, inner + 1);
+                self.close(inner);
+                self.restore(&s, inner);
+                self.close(depth);
+            } else {
+                let t = self.criteria_test(cs, depth);
+                self.open_if(&t, depth);
+                self.read_derived(cs, depth + 1);
+                self.dispatch(cs, depth + 1);
+                self.close(depth);
+            }
+        }
+        self.own(ns, depth);
+    }
+
+    /// Writes the statements that try a node below the one decoded, under
+    /// `--resolve-open derived-match:most-derived`, and those below it in
+    /// turn: its entries read and its criteria tested, it noted as the
+    /// deepest candidate where it is one, and the reader's state put back
+    /// after.
+    ///
+    /// # Arguments
+    ///
+    /// * `root`  - The index of the node decoded.
+    /// * `cs`    - The node tried.
+    /// * `level` - How many derivations below the node decoded it is.
+    /// * `depth` - The indentation of the statements.
+    fn probe(
+        &mut self,
+        root: usize,
+        cs: &Shared<Node>,
+        level: usize,
+        depth: usize,
+    ) {
+        let m = self.mission();
+        let c = cs.get(&m.recs);
+        let inner = self.open_scope(depth);
+        let s = format!("s{}", cs.index());
+        self.save(&s, inner);
+        if c.criteria_after {
+            self.read_trial(cs, inner);
+            let t = self.criteria_test(cs, inner);
+            self.open_if(&t, inner);
+        } else {
+            let t = self.criteria_test(cs, inner);
+            self.open_if(&t, inner);
+            self.read_trial(cs, inner + 1);
+        }
+        let body = inner + 1;
+        if !c.abstract_ {
+            match self.own_test(cs, body) {
+                Some(t) => {
+                    self.open_if(&t, body);
+                    self.note_best(root, level, cs.index() + 1, body + 1);
+                    self.close(body);
+                }
+                None => self.note_best(root, level, cs.index() + 1, body),
+            }
+        }
+        for g in contenders(m, cs) {
+            self.probe(root, &g, level + 1, body);
+        }
+        self.close(inner);
+        self.restore(&s, inner);
+        self.close(depth);
+    }
+
+    /// Writes the statements that, under `--resolve-open
+    /// derived-match:most-derived`, read the entries of the nodes on the
+    /// way to the deepest candidate found, and return it.
+    ///
+    /// # Arguments
+    ///
+    /// * `root`  - The index of the node decoded.
+    /// * `at`    - The node whose entries were just read on the way.
+    /// * `depth` - The indentation of the statements.
+    fn path(&mut self, root: usize, at: &Shared<Node>, depth: usize) {
+        let m = self.mission();
+        for c in contenders(m, at) {
+            let t = self.best_in(root, &candidates(m, &c));
+            self.open_if(&t, depth);
+            self.read_derived(&c, depth + 1);
+            self.path(root, &c, depth + 1);
+            self.close(depth);
+        }
+        // Here the node is the deepest, or none was found below the one
+        // decoded.
+        self.first(at, true, depth);
+    }
 }

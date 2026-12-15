@@ -843,6 +843,12 @@ pub struct Compiler<'a> {
     /// compiled lays out, for telling a criterion on a value it decodes
     /// later from one on a value it doesn't hold.
     pub ahead: HashSet<String>,
+    /// Whether the RestrictionCriteria of a container derived from
+    /// another are being compiled, against its base's values: a value of
+    /// its own entries they compare is refused as `--resolve-open
+    /// forward-condition:reject` refuses it, which `decode-then-test`
+    /// reads.
+    pub restricting: bool,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
@@ -999,6 +1005,7 @@ impl<'a> Compiler<'a> {
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
+            restricting: false,
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,

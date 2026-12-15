@@ -1878,6 +1878,73 @@ fn derived_command_matches_are_refused_taken_or_failed() {
     }
 }
 
+#[test]
+fn the_most_derived_command_is_taken() {
+    // Undefined 36: Ping and Echo both assign Op 1; Louder derives from
+    // Echo, a derivation further down, and is taken; without it, Ping and
+    // Echo tie.
+    let cmd = |name: &str, base: &str, assign: bool| {
+        let a = if assign {
+            r#"<ArgumentAssignmentList><ArgumentAssignment
+            argumentName="Op" argumentValue="1"/></ArgumentAssignmentList>"#
+        } else {
+            ""
+        };
+        format!(
+            r#"<MetaCommand name="{name}"><BaseMetaCommand
+            metaCommandRef="{base}">{a}</BaseMetaCommand><CommandContainer
+            name="{name}C"><EntryList/><BaseContainer
+            containerRef="{base}C"/></CommandContainer></MetaCommand>"#
+        )
+    };
+    let doc = |louder: bool| {
+        mission(
+            "",
+            &format!(
+                r#"<ArgumentTypeSet><IntegerArgumentType name="U8"
+                signed="false"><IntegerDataEncoding sizeInBits="8"/>
+                </IntegerArgumentType></ArgumentTypeSet><MetaCommandSet>
+                <MetaCommand name="Cmd" abstract="true"><ArgumentList>
+                <Argument name="Op" argumentTypeRef="U8"/></ArgumentList>
+                <CommandContainer name="CmdC"><EntryList><ArgumentRefEntry
+                argumentRef="Op"/></EntryList></CommandContainer>
+                </MetaCommand>{}{}{}</MetaCommandSet>"#,
+                cmd("Ping", "Cmd", true),
+                cmd("Echo", "Cmd", true),
+                if louder {
+                    cmd("Louder", "Echo", false)
+                } else {
+                    String::new()
+                },
+            ),
+        )
+    };
+    for (louder, want) in [(true, "/Sat/Louder"), (false, "more than one")] {
+        let d = doc(louder);
+        let m = runtime(&d, "derived-match:most-derived");
+        let c = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+        let mut scratch = m.scratch();
+        let got = m
+            .unpack(c, &[1], &mut scratch)
+            .map_or_else(|e| e.to_string(), |n| m.path_of_node(n).to_string());
+        assert!(got.contains(want), "{louder}: {got}");
+        // The generated Python takes the same.
+        let script = r#"print(attempt(lambda: type(
+    sat.CmdKind.decode(bytes([1]))).__name__))
+"#;
+        let want = if louder { "Louder" } else { "error Ambiguous" };
+        if let Some(got) = in_python(&d, "derived-match:most-derived", script) {
+            assert_eq!(got, [want], "{louder}");
+        }
+        let m = generated(&d, "derived-match:most-derived");
+        let code = c::emit(&m, "t", None).unwrap();
+        assert!(code.contains("XTCE_PK_AMBIGUOUS"), "{code}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+    }
+}
+
 /// P holds C, an 8-bit integer calibrated as half its raw value, then F,
 /// a float on an 8-bit signed integer encoding.
 ///

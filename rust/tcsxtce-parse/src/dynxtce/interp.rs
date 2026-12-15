@@ -15,9 +15,10 @@ use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{
     copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator, Check,
-    CopyBody, CopyField, Count, Criterion, DynSize, Encoding, Expr, Fixed,
-    Hook, Input, Item, Lit, Local, Member, Mission, Node, Num, Order, PathStep,
-    RawInput, Records, Require, Spec, Term, Transform, VType,
+    CopyBody, CopyField, Count, Criterion, DerivedPick, DynSize, Encoding,
+    Expr, Fixed, Hook, Input, Item, Lit, Local, Member, Mission, Node, Num,
+    Order, PathStep, RawInput, Records, Require, Spec, Term, Transform,
+    TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -3574,11 +3575,10 @@ pub struct Plan {
     /// Whether decoding checks that a FixedValueEntry's bits are its
     /// value, as `--resolve-open fixed-value-check:check` asks.
     pub check_fixed: bool,
-    /// Whether decoding fails with Ambiguous when the criteria of more
-    /// than one of the containers or meta-commands derived from one hold,
-    /// as `--resolve-open derived-match:runtime-error` asks, rather than
-    /// taking the first.
-    pub ambiguous_error: bool,
+    /// How decoding picks the packet among the containers or
+    /// meta-commands derived from one whose criteria hold, as
+    /// `--resolve-open derived-match` reads it.
+    pub pick: DerivedPick,
     /// How values are rounded, and which are refused, as `--resolve-open`
     /// chose.
     pub rules: Rules,
@@ -3708,7 +3708,7 @@ impl Plan {
             criteria_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
-            ambiguous_error: false,
+            pick: DerivedPick::First,
             rules: Rules::default(),
             size,
             templates: vec![Val::Bool(false); size],
@@ -4931,11 +4931,18 @@ impl Dec<'_, '_, '_> {
         if let Some(b) = &m.base {
             self.chain(b)?;
         }
+        if m.criteria_after {
+            // Criteria on its own entries once they are decoded.
+            self.items(&m.items, &m.key)?;
+        }
         for (i, c) in m.criteria.iter().enumerate() {
             // One on a checksum field once the checks are verified.
             if !c.reads_check(self.plan.recs()) {
                 require_term(self.plan, c, i, &self.ws.vals, &m.key)?;
             }
+        }
+        if m.criteria_after {
+            return Ok(());
         }
         self.items(&m.items, &m.key)
     }
@@ -5170,10 +5177,232 @@ fn derived_holds(
     Ok(Ok(true))
 }
 
-/// Decodes the children of a node, picking the first whose criteria
-/// match, recursively; under `--resolve-open derived-match:runtime-error`,
-/// failing with Ambiguous where those of more than one of the containers
-/// or meta-commands derived from it hold.
+/// Tries a node derived from the one being decoded: whether its
+/// criteria hold, its own entries decoded first where its criteria
+/// compare them (`--resolve-open forward-condition:decode-then-test`).
+/// Where they were decoded and the criteria don't hold, or `keep` is
+/// false, the reader goes back to where it was. Their values stay in the
+/// workspace, where nothing reads them: no other node's criteria or
+/// entries name them, and unpacking keeps the packet's fields alone.
+///
+/// # Arguments
+///
+/// * `c`    - The derived node.
+/// * `keep` - Whether entries decoded for criteria that hold are kept.
+/// * `d`    - The decoding.
+///
+/// # Returns
+///
+/// Whether its criteria hold, and whether its entries are decoded now.
+///
+/// # Errors
+///
+/// What the interpreter can't run in them, as [`classify`]'s; or, as
+/// [`TRIAL_ERROR`] says, the error decoding its entries gives.
+fn trial(
+    c: &Shared<Node>,
+    keep: bool,
+    d: &mut Dec<'_, '_, '_>,
+) -> std::result::Result<CodecResult<(bool, bool)>, u32> {
+    let cm = c.get(d.plan.recs());
+    if !cm.criteria_after {
+        return Ok(derived_holds(c, d)?.map(|ok| (ok, false)));
+    }
+    if let Some(w) = d.plan.info(c).own {
+        return Err(w);
+    }
+    let saved = d.r.clone();
+    let held = match d.items(&cm.items, &cm.key) {
+        Ok(()) => derived_holds(c, d)?,
+        Err(e) => untried(e),
+    };
+    match held {
+        Ok(true) if keep => Ok(Ok((true, true))),
+        held => {
+            d.r = saved;
+            Ok(held.map(|ok| (ok, false)))
+        }
+    }
+}
+
+/// Gives what trying a candidate comes to when decoding its entries
+/// fails, as [`TRIAL_ERROR`] chooses: the packet fails, or the candidate
+/// doesn't match.
+///
+/// # Arguments
+///
+/// * `e` - The error.
+///
+/// # Returns
+///
+/// That it doesn't match.
+///
+/// # Errors
+///
+/// The error itself, where it fails the packet.
+fn untried(e: CodecError) -> CodecResult<bool> {
+    match TRIAL_ERROR {
+        TrialError::FailsPacket => Err(e),
+        TrialError::CountsAsNoMatch => Ok(false),
+    }
+}
+
+/// Says whether a node derived from one is tried in decoding: one that
+/// failed to compile is left out, and so, if `messages` is false, is a
+/// Message, and if it is true, anything else.
+///
+/// # Arguments
+///
+/// * `c`        - The derived node.
+/// * `messages` - Whether Messages are tried, rather than the others.
+///
+/// # Returns
+///
+/// Whether it is tried.
+fn tried(c: &Node, messages: bool) -> bool {
+    c.error.is_none() && c.message == messages
+}
+
+/// The deepest candidate found so far under `--resolve-open
+/// derived-match:most-derived`.
+#[derive(Debug, Clone, Copy, Default)]
+struct Best {
+    /// How many derivations below the node decoded it is; 0 for none.
+    level: usize,
+    /// It, if there is one.
+    node: Option<Shared<Node>>,
+    /// Whether another candidate as deep was found.
+    tie: bool,
+}
+
+/// Searches the nodes derived from one, under `--resolve-open
+/// derived-match:most-derived`, for the deepest whose criteria, and
+/// those of each node on the way to it, hold: each is tried with its own
+/// entries decoded, and the reader goes back to where it was after each.
+/// A candidate is a concrete node whose own_criteria hold too; a Message
+/// is not, as Messages are tried after, as with the other readings.
+///
+/// # Arguments
+///
+/// * `n`     - The node whose derived ones are searched.
+/// * `level` - How many derivations below the node decoded `n` is.
+/// * `best`  - The deepest found so far.
+/// * `d`     - The decoding.
+///
+/// # Returns
+///
+/// Nothing, or the error decoding gives.
+///
+/// # Errors
+///
+/// What the interpreter can't run, as [`classify`]'s.
+fn deepest(
+    n: &Shared<Node>,
+    level: usize,
+    best: &mut Best,
+    d: &mut Dec<'_, '_, '_>,
+) -> std::result::Result<CodecResult<()>, u32> {
+    let m = n.get(d.plan.recs());
+    for c in &m.children {
+        let cm = c.get(d.plan.recs());
+        if !tried(cm, false) {
+            continue;
+        }
+        let saved = d.r.clone();
+        let held = match trial(c, true, d)? {
+            Ok((true, false)) => {
+                if let Some(w) = d.plan.info(c).own {
+                    return Err(w);
+                }
+                match d.items(&cm.items, &cm.key) {
+                    Ok(()) => Ok(true),
+                    Err(e) => untried(e),
+                }
+            }
+            got => got.map(|(ok, _)| ok),
+        };
+        let held = match held {
+            Ok(h) => h,
+            Err(e) => return Ok(Err(e)),
+        };
+        if held {
+            let mut here = !cm.abstract_;
+            for t in &cm.own_criteria {
+                if !here {
+                    break;
+                }
+                match term(t, &d.ws.vals) {
+                    Ok(ok) => here = ok,
+                    Err(e) => return Ok(Err(at(d.plan, &cm.key)(e))),
+                }
+            }
+            if here {
+                let lv = level + 1;
+                if lv > best.level {
+                    *best = Best {
+                        level: lv,
+                        node: Some(*c),
+                        tie: false,
+                    };
+                } else if lv == best.level {
+                    best.tie = true;
+                }
+            }
+            if let Err(e) = deepest(c, level + 1, best, d)? {
+                return Ok(Err(e));
+            }
+        }
+        d.r = saved;
+    }
+    Ok(Ok(()))
+}
+
+/// Decodes the packet `--resolve-open derived-match:most-derived` picks
+/// below a node: the deepest candidate, its entries and those of the
+/// nodes on the way to it decoded again, failing with Ambiguous where two
+/// are as deep; with none, the node itself, its Messages tried first.
+///
+/// # Arguments
+///
+/// * `n` - The node whose entries are decoded.
+/// * `d` - The decoding.
+///
+/// # Returns
+///
+/// As [`classify`]'s.
+fn most_derived(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
+    let mut best = Best::default();
+    if let Err(e) = deepest(n, 0, &mut best, d)? {
+        return Ok(Err(e));
+    }
+    if best.tie {
+        return Ok(Err(CodecError {
+            error: PacketError::Ambiguous { container: F },
+            field: d.plan.name_id(&n.get(d.plan.recs()).key),
+        }));
+    }
+    let Some(b) = best.node else {
+        return first(n, true, d);
+    };
+    // The nodes on the way from n to b, each found from b up, as each
+    // node's entries follow its base's.
+    let mut at = *n;
+    while at != b {
+        let mut c = b;
+        while c.get(d.plan.recs()).base != Some(at) {
+            c = c.get(d.plan.recs()).base.expect("b is derived from n");
+        }
+        let cm = c.get(d.plan.recs());
+        if let Err(e) = d.items(&cm.items, &cm.key) {
+            return Ok(Err(e));
+        }
+        at = c;
+    }
+    first(&b, true, d)
+}
+
+/// Decodes the children of a node, picking as `--resolve-open
+/// derived-match` reads it, recursively.
 ///
 /// # Arguments
 ///
@@ -5184,17 +5413,44 @@ fn derived_holds(
 ///
 /// As [`classify`]'s.
 fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
+    match d.plan.pick {
+        DerivedPick::MostDerived => most_derived(n, d),
+        DerivedPick::First | DerivedPick::RuntimeError => first(n, false, d),
+    }
+}
+
+/// Decodes the children of a node, picking the first whose criteria
+/// match, recursively; under `--resolve-open derived-match:runtime-error`,
+/// failing with Ambiguous where those of more than one of the containers
+/// or meta-commands derived from it hold. With no match, the node is the
+/// packet, or fails with NoMatch if it is abstract.
+///
+/// # Arguments
+///
+/// * `n`        - The node whose entries are decoded.
+/// * `messages` - Whether only its Messages are tried, as
+///                `derived-match:most-derived` does once it has picked
+///                `n`; Messages are tried after the others either way.
+/// * `d`        - The decoding.
+///
+/// # Returns
+///
+/// As [`classify`]'s.
+fn first(
+    n: &Shared<Node>,
+    messages: bool,
+    d: &mut Dec<'_, '_, '_>,
+) -> Classified {
     let m = n.get(d.plan.recs());
-    if d.plan.ambiguous_error {
+    if d.plan.pick == DerivedPick::RuntimeError && !messages {
         let mut held = 0;
         for c in &m.children {
-            let cm = c.get(d.plan.recs());
-            if cm.error.is_some() || cm.message {
+            if !tried(c.get(d.plan.recs()), false) {
                 continue;
             }
-            match derived_holds(c, d)? {
-                Ok(true) => held += 1,
-                Ok(false) => {}
+            match trial(c, false, d)? {
+                Ok((true, _)) => held += 1,
+                Ok(_) => {}
                 Err(e) => return Ok(Err(e)),
             }
         }
@@ -5207,20 +5463,22 @@ fn dispatch(n: &Shared<Node>, d: &mut Dec<'_, '_, '_>) -> Classified {
     }
     for c in &m.children {
         let cm = c.get(d.plan.recs());
-        if cm.error.is_some() {
+        if cm.error.is_some() || (messages && !cm.message) {
             continue;
         }
         let info = d.plan.info(c);
-        let ok = match derived_holds(c, d)? {
-            Ok(ok) => ok,
+        let (ok, read) = match trial(c, true, d)? {
+            Ok(got) => got,
             Err(e) => return Ok(Err(e)),
         };
         if ok {
-            if let Some(w) = info.own {
-                return Err(w);
-            }
-            if let Err(e) = d.items(&cm.items, &cm.key) {
-                return Ok(Err(e));
+            if !read {
+                if let Some(w) = info.own {
+                    return Err(w);
+                }
+                if let Err(e) = d.items(&cm.items, &cm.key) {
+                    return Ok(Err(e));
+                }
             }
             return dispatch(c, d);
         }

@@ -176,6 +176,16 @@ NEXT     := tests/mission/next-entry.xtce
 NEXT_RES := overlap:overwrite,unused-bits:ignore
 NEXT_ERR := tests/mission/next-entry.stderr
 NEXT_GEN := rust/tests/mission/next_entry.rs
+# A mission of containers derived from one whose criteria may hold
+# together, and of one whose criteria compare its own entries. Its Rust is
+# generated with --resolve-open forward-condition:decode-then-test and each
+# of derived-match's first and most-derived, for rust/tests/derived_pick.rs,
+# which generates its C and Python itself.
+PICK      := tests/mission/derived-pick.xtce
+PICK_TOOL := $(TCS_XTCE) $(PICK) --source-name $(PICK)
+PICK_RES  := --resolve-open forward-condition:decode-then-test
+PICK_GEN  := rust/tests/mission/derived_first.rs \
+             rust/tests/mission/derived_deepest.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -201,7 +211,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN)
+          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -284,13 +294,21 @@ $(NEXT_GEN): $(NEXT) $(NEXT_ERR) $(TCS_XTCE)
 	diff -u $(NEXT_ERR) $@.err || { rm -f $@; exit 1; }
 	rm -f $@.err
 
+$(PICK_GEN) &: $(PICK) $(TCS_XTCE)
+	$(PICK_TOOL) rust/tests/mission/derived_first.rs --lang rust \
+		$(PICK_RES),derived-match:first
+	$(PICK_TOOL) rust/tests/mission/derived_deepest.rs --lang rust \
+		$(PICK_RES),derived-match:most-derived
+	@touch $(PICK_GEN)
+
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN)
+packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
-rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) fmt-check
+rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
+      fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -716,7 +734,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) pyalign
+           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

@@ -53,6 +53,8 @@ __pycache__/
 /rust/tests/mission/demo*.rs
 /rust/tests/mission/next_entry.rs
 /rust/tests/mission/next_entry.rs.err
+/rust/tests/mission/derived_first.rs
+/rust/tests/mission/derived_deepest.rs
 /cpp/tests/mission/demo*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs

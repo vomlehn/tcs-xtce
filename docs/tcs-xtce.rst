@@ -1564,7 +1564,8 @@ formats the message.
    * - ``Ambiguous``
      - With ``--resolve-open derived-match:runtime-error``, the criteria
        of more than one of the containers or meta-commands derived from
-       one hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
+       one hold; with ``derived-match:most-derived``, two of the deepest
+       hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
 
 
 Canonical text
@@ -4869,26 +4870,6 @@ Medium priority
      ``dynamic-match:reject`` refuses such an entry and
      ``dynamic-match:first`` takes the first match. Evidence: none;
      core; cost: medium (about a week).
-   * ``--resolve-open forward-condition:decode-then-test``, decided and
-     not built yet (`contradictory 17`_, `contradictory 79`_): a derived
-     container whose ``RestrictionCriteria`` compare its own entries has
-     those entries decoded first, and then its criteria tested; where
-     they don't hold, the next derived container is tried from the same
-     place. Source: the Green Book, 5.8.3 (p. 5-29) and its example in
-     4.3.4.9.3 (p. 4-151). Until then, ``forward-condition:reject``
-     refuses it. Evidence: none; core; cost: large (about 3 days or
-     more: a derived container's entries decoded and then dropped when
-     its criteria fail, in the run-time codec and in each generated
-     language, the same machinery ``derived-match:most-derived`` needs).
-   * ``--resolve-open derived-match:most-derived``, decided and not built
-     yet (`undefined 24`_, `undefined 36`_): where the criteria of more
-     than one container or meta-command derived from one hold, the packet
-     is the one reached through the most derivations, each tried with
-     its own entries decoded; where two are equally deep, decoding fails
-     with ``Ambiguous``. Until then, ``derived-match`` reads ``reject``,
-     ``first`` or ``runtime-error``. Evidence: none; core; cost: medium
-     (each candidate decoded and its result kept or dropped, in the
-     run-time codec and in each generated language).
    * Under ``--resolve-open dynamic-match:first``, a repeated
      ``ContainerRefEntry`` to an abstract container that others derive
      from, and a container derived from it with a ``BinaryEncoding``
@@ -5717,8 +5698,40 @@ Containers and streams
     tcs-xtce's own readings: the specification and the schema call the
     containers an unordered set, and the Element Description leaves the
     order of evaluation to the implementer (660.1-G-2, 5.5, p. 5-15).
+
+    ``most-derived`` takes the packet to be the container reached through
+    the most derivations from the one decoded whose criteria, and those of
+    each container on the way to it, hold: the most specific of the
+    subtypes the criteria identify (XTCE 1.3, 6.1.2.3.1, p. 9, "a
+    constraint to identify a SequenceContainer subtype from its
+    BaseContainer"), a reading of tcs-xtce's own. Each container derived
+    from the one decoded, and each derived from those in turn, is tried
+    with its own entries decoded, and the reader goes back to where it
+    was after each; then the entries of the containers on the way to the
+    one taken are decoded again. Where two that are equally deep hold and
+    none deeper does, decoding fails with ``Ambiguous``; where none
+    holds, the container decoded is the packet, or decoding fails with
+    ``NoMatch`` if it is abstract. Only a concrete container is taken: an
+    abstract one whose criteria hold, with none derived from it that
+    does, is passed over, as an abstract container is never a packet
+    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152). Every container is tried, so a
+    packet too short for the entries of any of them fails with
+    ``Truncated`` (and the like), even where another container fits it:
+    which of the two is meant hasn't been decided, and this, the
+    restrictive one, is the reading until it is. The generated code
+    allocates nothing to try a container: the reader's state is copied,
+    and the values decoded are kept in locals that end with the block.
+
     The ``Message``\ s on a container are tried after the containers
-    derived from it under every reading, and aren't compared with them.
+    derived from it under every reading, and aren't compared with them;
+    under ``most-derived``, those on the container taken.
+
+    Encoding is the same under every reading: the program names the
+    container or meta-command, and its criteria fix or check the values,
+    as without derivations. A packet encoded may decode as another,
+    under ``first`` or ``most-derived``, or fail with ``Ambiguous`` under
+    ``runtime-error`` or ``most-derived``, where the criteria of others
+    hold for it too.
 25. .. _reading-undefined-25:
 
     **What an error check covers** (`undefined 25`_). Under
@@ -5902,8 +5915,11 @@ Containers and streams
     more than one may match, ``--resolve-open derived-match`` reads it as
     for containers (`reading-undefined-24`_): ``reject``, the default,
     refuses the later command, ``first``, tcs-xtce 0's reading, takes the
-    first in document order, and ``runtime-error`` fails with
-    ``Ambiguous``.
+    first in document order, ``runtime-error`` fails with ``Ambiguous``,
+    and ``most-derived`` takes the one reached through the most
+    derivations. Under ``most-derived`` a concrete meta-command is taken
+    only where its own assignments hold too, including those a
+    meta-command derived from it replaces.
 37. .. _reading-undefined-37:
 
     **What an argument with no value is sent as** (`undefined 37`_).
@@ -7375,12 +7391,31 @@ Containers and streams
 17. .. _reading-contradictory-17:
 
     **Criteria on a derived container's own entries**
-    (`contradictory 17`_). tcs-xtce follows the specification: criteria
-    are on the base's values, and the Element Description's container,
-    whose criteria compare an entry of its own, is refused as unsupported
-    (``--resolve-open forward-condition:reject``; see
-    `reading-contradictory-79`_). Its reading, ``decode-then-test``, is
-    decided and not built yet (see `Not implemented`_).
+    (`contradictory 17`_). By default tcs-xtce follows the
+    specification: criteria are on the base's values, and the Element
+    Description's container, whose criteria compare an entry of its own,
+    is refused as unsupported (``--resolve-open forward-condition:reject``;
+    see `reading-contradictory-79`_).
+
+    ``forward-condition:decode-then-test`` reads it as the Green Book does
+    (660.1-G-2, 5.8.3, p. 5-29: unqualified references in a container's
+    ``RestrictionCriteria`` "first refer to the entries in that
+    container"; and its example in 4.3.4.9.3, p. 4-151): the derived
+    container's own entries are decoded first, and then its criteria
+    tested. Where they don't hold, the reader goes back to where it was
+    and the next derived container is tried, as ``derived-match`` reads
+    it (`reading-undefined-24`_); a packet too short for its entries
+    while it is tried fails with ``Truncated`` (and the like), the
+    restrictive choice, as which is meant hasn't been decided. Decoding
+    the container itself tests the criteria once its entries are
+    decoded, and fails with ``Mismatch`` where they don't hold. Encoding
+    is unchanged: the program names the container, and a criterion that
+    compares an own entry with ``==`` fixes it, as one on the base's
+    values does, and others are checked. Only criteria that can't be
+    compiled on the base's values are compiled on the container's own
+    entries; the containers a ``ContainerRefEntry`` includes, and those
+    ``dynamic-match:first`` picks, are still refused where their criteria
+    compare their own entries.
 18. .. _reading-contradictory-18:
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
@@ -7506,17 +7541,18 @@ Containers and streams
     **A condition on a value that comes later** (`contradictory 79`_).
     tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
     ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
-    after it as unsupported (``--resolve-open forward-condition:reject``,
-    its only resolution so far), citing the Green Book (5.8.4). For an
-    ``IncludeCondition`` or an ``IndirectParameterRefEntry`` no reading is
-    reasonable, as the value isn't known when the condition is. For a
-    derived container's ``RestrictionCriteria`` on its own entries, one
-    is: ``decode-then-test``, decided and not built yet, decodes the
-    derived container's entries first, then tests its criteria, as the
-    Green Book's 5.8.3 (p. 5-29: unqualified references "first refer to
-    the entries in that container") and its example in 4.3.4.9.3 (p.
-    4-151) read them (see `Not implemented`_). A value the packet doesn't
-    hold at all is refused as unsupported (see `Not implemented`_).
+    after it as unsupported (``--resolve-open forward-condition:reject``),
+    citing the Green Book (5.8.4). For an ``IncludeCondition``, an
+    ``IndirectParameterRefEntry`` or a lookup's criteria no reading is
+    reasonable, as the value isn't known when the condition is, and they
+    are refused under every resolution. For a derived container's
+    ``RestrictionCriteria`` on its own entries, one is:
+    ``decode-then-test`` decodes the derived container's entries first,
+    then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
+    unqualified references "first refer to the entries in that
+    container") and its example in 4.3.4.9.3 (p. 4-151) read them (see
+    `reading-contradictory-17`_). A value the packet doesn't hold at all
+    is refused as unsupported (see `Not implemented`_).
 
 Commands
 ~~~~~~~~
@@ -8942,6 +8978,13 @@ The issues, each with its resolutions, the default first:
      - Decoding fails with ``Ambiguous`` where the criteria of more than
        one hold, and otherwise reads as ``first``. Source: tcs-xtce's
        own.
+   * -
+     - ``most-derived``
+     - The one reached through the most derivations whose criteria, and
+       those on the way to it, hold, each tried with its own entries
+       decoded; decoding fails with ``Ambiguous`` where two are equally
+       deep. Source: tcs-xtce's own, the most specific subtype the
+       criteria identify (XTCE 1.3, 6.1.2.3.1, p. 9).
    * - ``dynamic-match``
      - ``reject``
      - A ``ContainerRefEntry`` to an abstract container that others derive
@@ -9142,11 +9185,16 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
        a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). It is the only resolution built: for an
-       ``IncludeCondition`` or ``IndirectParameterRefEntry`` no reading is
-       reasonable, as the value isn't known when the condition is; for a
-       derived container's criteria on its own entries,
-       ``decode-then-test`` is decided and not built yet.
+       (`contradictory 79`_). For an ``IncludeCondition``,
+       ``IndirectParameterRefEntry`` or a lookup's criteria it is the only
+       reading, as the value isn't known when the condition is.
+   * -
+     - ``decode-then-test``
+     - A derived container's ``RestrictionCriteria`` on its own entries
+       are tested once those are decoded; where they don't hold, the next
+       derived container is tried from the same place (`contradictory
+       17`_). Source: the Green Book, 5.8.3 (p. 5-29) and its example in
+       4.3.4.9.3 (p. 4-151).
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Containers derived from one whose criteria may hold together, and one
+     whose criteria compare its own entries, for the derived-match
+     (undefined 24) and forward-condition:decode-then-test (contradictory
+     17) readings of resolve-open. The Makefile generates its Rust with
+     forward-condition:decode-then-test and derived-match:first, and with
+     derived-match:most-derived; rust/tests/derived_pick.rs tests them,
+     and generates its C and Python and reads it into the run-time codec
+     itself.
+
+     Base holds Kind. Wide, first in document order, derives from it
+     where Kind is at least 1 and holds W; Narrow where Kind is 1, holding
+     Sub; Narrower derives from Narrow where Sub is 5 and holds Extra, two
+     derivations below Base. Tagged holds Tag and T, and derives from Base
+     where Tag, its own entry, is 7. Hello is a Message: Base where Kind
+     is 0, tried after the others. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Pick">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Kind" parameterTypeRef="U8"/>
+      <Parameter name="W" parameterTypeRef="U8"/>
+      <Parameter name="Sub" parameterTypeRef="U8"/>
+      <Parameter name="Extra" parameterTypeRef="U8"/>
+      <Parameter name="Tag" parameterTypeRef="U8"/>
+      <Parameter name="T" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Base" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Kind"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Wide">
+        <EntryList>
+          <ParameterRefEntry parameterRef="W"/>
+        </EntryList>
+        <BaseContainer containerRef="Base">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Kind" value="1"
+                        comparisonOperator="&gt;="/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Narrow">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Sub"/>
+        </EntryList>
+        <BaseContainer containerRef="Base">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Kind" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Narrower">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Extra"/>
+        </EntryList>
+        <BaseContainer containerRef="Narrow">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Sub" value="5"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Tagged">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Tag"/>
+          <ParameterRefEntry parameterRef="T"/>
+        </EntryList>
+        <BaseContainer containerRef="Base">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Tag" value="7"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+    <MessageSet>
+      <Message name="Hello">
+        <MatchCriteria>
+          <Comparison parameterRef="Kind" value="0"/>
+        </MatchCriteria>
+        <ContainerRef containerRef="Base"/>
+      </Message>
+    </MessageSet>
+  </TelemetryMetaData>
+</SpaceSystem>

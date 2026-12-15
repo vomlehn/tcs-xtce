@@ -2766,8 +2766,27 @@ impl Compiler<'_> {
         let Some(local) = found else {
             // The Green Book says a condition can't refer forward, and
             // gives an example that does (contradictory 79).
-            if !r.arg && self.ahead.contains(&pkey) {
+            if !r.arg && self.ahead.contains(&pkey) && self.restricting {
+                // Criteria on its own entries, which decode-then-test
+                // reads (contradictory 17).
                 return crate::resolve::rejected(
+                    "forward-condition",
+                    where_,
+                    &format!(
+                        "its RestrictionCriteria compare {pkey}, one of its \
+                         own entries, which the packet decodes after them; \
+                         XTCE 1.3 says criteria constrain entries \"from the \
+                         parent Container\", while the Green Book reads them \
+                         on the container's own entries too (5.8.3, p. \
+                         5-29, and its example in 4.3.4.9.3, p. 4-151), \
+                         though it says a condition \"cannot refer \
+                         'forward'\" (5.8.4; contradictory 17 and 79): \
+                         compare a value of the base instead"
+                    ),
+                );
+            }
+            if !r.arg && self.ahead.contains(&pkey) {
+                return crate::resolve::rejected_only(
                     "forward-condition",
                     where_,
                     &format!(

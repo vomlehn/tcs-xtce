@@ -3972,6 +3972,9 @@ impl<'a> Compiler<'a> {
         let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
+        let later = self.resolve.is("forward-condition", "decode-then-test");
+        // RestrictionCriteria compiled after its own entries.
+        let mut deferred = None;
         if let Some(bc) = &sc.base_container {
             let bkey = self.container_key(&bc.container_ref, path)?;
             let b = self.tm_node(&bkey)?;
@@ -3984,14 +3987,24 @@ impl<'a> Compiler<'a> {
             node.get_mut(&mut self.recs).base = Some(b);
             scope = b.scope(&self.recs);
             if let Some(rc) = &bc.restriction_criteria {
+                self.restricting = true;
                 let crit = self.match_(
                     CritRef::restriction(rc),
                     path,
                     &scope,
                     &where_,
                     None,
-                )?;
-                node.get_mut(&mut self.recs).criteria = crit;
+                );
+                self.restricting = false;
+                match crit {
+                    Ok(crit) => node.get_mut(&mut self.recs).criteria = crit,
+                    // Criteria on its own entries are compiled once they
+                    // are, as --resolve-open
+                    // forward-condition:decode-then-test reads them
+                    // (contradictory 17).
+                    Err(_) if later => deferred = Some(rc),
+                    Err(e) => return Err(e),
+                }
                 if let Some(nc) = &rc.next_container {
                     // It also depends on the container that follows it in
                     // a stream: decoding its base never picks it.
@@ -4036,6 +4049,20 @@ impl<'a> Compiler<'a> {
             node.get_mut(&mut self.recs).items = items;
             let pad = self.packet_pad(key, node, &where_, &scope)?;
             node.get_mut(&mut self.recs).items.extend(pad);
+        }
+        if let Some(rc) = deferred {
+            // Its criteria compare its own entries: they are tested once
+            // those are decoded.
+            let crit = self.match_(
+                CritRef::restriction(rc),
+                path,
+                &scope,
+                &where_,
+                None,
+            )?;
+            let n = node.get_mut(&mut self.recs);
+            n.criteria = crit;
+            n.criteria_after = true;
         }
         let inc = std::mem::take(&mut self.included_checks);
         self.node_included.insert(node.index(), inc);
