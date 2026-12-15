@@ -1332,14 +1332,20 @@ impl Compiler<'_> {
                 // A string encoded as binary is its UTF-8 bytes.
                 match &vt.enc {
                     Encoding::Binary(b) if b.partial() => {
+                        // binary-partial:reject has refused it already;
+                        // right-aligned holds it in whole bytes, the first
+                        // with zeros above its bits, a start no text has.
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes, but its UTF-8 is whole \
-                             bytes, and XTCE doesn't say how the bits of \
-                             binary data that isn't map to bytes (undefined \
-                             5); make the size whole bytes",
+                             bits, not whole bytes; --resolve-open \
+                             binary-partial:right-aligned holds such data \
+                             in whole bytes, the first with zeros above \
+                             its bits, but tcs-xtce reads a string only \
+                             from whole bytes, a limitation of its own \
+                             (see Limitations in the manual): make the \
+                             size whole bytes",
                             b.bits
-                        ))
+                        ));
                     }
                     Encoding::Binary(b) if b.rest => {
                         return unsupported(format!(
@@ -3305,7 +3311,8 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if its size is -1, which XTCE gives no meaning
     /// (undefined 52), unless `negative-size:yamcs` reads it as Yamcs
-    /// does; invalid if it is otherwise negative.
+    /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
+    /// reads it (undefined 5); invalid if it is otherwise negative.
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -3340,9 +3347,23 @@ impl Compiler<'_> {
                  of the packet, or what a decoding algorithm takes of it",
             ),
             IntValue::Int(n) => {
-                // A size that isn't whole bytes is held right-aligned
-                // (tcs-xtce's reading of undefined 5).
-                Ok(BinaryEnc::new(size(n, "binary", where_)?))
+                let bits = size(n, "binary", where_)?;
+                if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")
+                {
+                    return crate::resolve::rejected(
+                        "binary-partial",
+                        where_,
+                        &format!(
+                            "binary data of {bits} bits, not whole bytes, \
+                             and XTCE doesn't say how bits that don't fill \
+                             a byte map to the bytes of its value \
+                             (undefined 5)"
+                        ),
+                    );
+                }
+                // Otherwise held right-aligned, as binary-partial:
+                // right-aligned says (undefined 5).
+                Ok(BinaryEnc::new(bits))
             }
         }
     }

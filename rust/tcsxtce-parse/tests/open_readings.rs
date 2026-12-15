@@ -8,7 +8,8 @@
 //! as text (`number-text`), a least significant bit first value that isn't
 //! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
 //! (`bit-order-scope`), a least significant bit first string or binary
-//! data (`string-bit-order`) and a little-endian value of more than 64
+//! data (`string-bit-order`), binary data that isn't whole bytes
+//! (`binary-partial`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does (`little-endian:spp`): each
 //! default refusal, and each other reading's effect on the run-time codec.
 //! Points with no reading to choose are checked to be refused, naming
@@ -844,16 +845,51 @@ fn transformed_binary_data_must_be_most_significant_bit_first_and_bytes() {
     }
 }
 
+/// A mission whose parameter X is a 12-bit string or binary data.
+///
+/// # Arguments
+///
+/// * `kind` - `String` or `Binary`.
+///
+/// # Returns
+///
+/// The document.
+fn bits12(kind: &str) -> String {
+    typed(
+        &format!(
+            r#"<{kind}ParameterType name="S"><BinaryDataEncoding>
+                 <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
+               </BinaryDataEncoding></{kind}ParameterType>"#
+        ),
+        "S",
+    )
+}
+
+#[test]
+fn partial_binary_data_follows_binary_partial() {
+    // Undefined 5: XTCE doesn't say how bits that don't fill a byte map to
+    // the bytes of the value.
+    let text = bits12("Binary");
+    let whole = text.replace(">12<", ">16<");
+    xtce::assert_rejects(&text, &whole, "binary-partial:reject");
+    let got = resolved(&text, "binary-partial:reject").unwrap_err();
+    assert!(got.contains("(undefined 5)"), "{got}");
+    // right-aligned: the bits ABC are 0A BC, as a number's are.
+    let m = runtime(&text, "binary-partial:right-aligned");
+    let sent = [0xab, 0xc0];
+    assert_eq!(decoded(&m, &sent), Ok("Binary([10, 188])".into()));
+    assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
+}
+
 #[test]
 fn a_string_held_as_partial_binary_data_is_refused() {
-    // Undefined 5: XTCE doesn't say what a string of bits that aren't
-    // whole bytes holds.
-    let text = typed(
-        r#"<StringParameterType name="S"><BinaryDataEncoding>
-             <SizeInBits><FixedValue>12</FixedValue></SizeInBits>
-           </BinaryDataEncoding></StringParameterType>"#,
-        "S",
-    );
-    let got = resolved(&text, "").unwrap_err();
+    // Undefined 5: under reject, as binary data that isn't whole bytes;
+    // under right-aligned, as tcs-xtce reads a string only from whole
+    // bytes.
+    let text = bits12("String");
+    let got = resolved(&text, "binary-partial:reject").unwrap_err();
+    assert!(got.contains("binary-partial:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 5)"), "{got}");
+    let got = resolved(&text, "binary-partial:right-aligned").unwrap_err();
+    assert!(got.contains("a limitation of its own"), "{got}");
 }

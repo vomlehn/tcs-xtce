@@ -2484,10 +2484,14 @@ Strings and binary
    A string's size tag may be any size that fits in the string, but its
    value is at most 64 bits: in a larger tag, the bits above those 64
    are zero, and decoding fails with ``TooLong`` otherwise, as no string
-   is that long. A size tag of more than a byte that isn't whole bytes,
-   least significant bit first (``--resolve-open lsb-partial``), is at
-   most 128 bits. Binary data of a fixed size may be any number of bits;
-   a size another value gives is in whole bytes.
+   is that long. A size tag of more than a byte, least significant bit
+   first, that isn't whole bytes (``--resolve-open lsb-partial``), or
+   that is read as one value (``bit-order-scope:whole-value``), is at
+   most 128 bits. Binary data of a fixed size may be any number of bits
+   (``--resolve-open binary-partial:right-aligned``); a size another
+   value gives is in whole bytes. A string held as binary data must be
+   whole bytes: one that isn't is refused as unsupported, as its text
+   would start with part of a byte.
 
 Initial values
    Fitting an ``initialValue`` to a size or count another value gives
@@ -3119,11 +3123,13 @@ Booleans
 
 Binary
    A fixed size in bits, or a size in bytes another field gives. Values
-   must have exactly that length in bytes. A value that isn't whole
-   bytes is held right-aligned, as a number is: a 12-bit field whose
-   bits are ``ABC`` in hexadecimal is the bytes ``0A BC``, and encoding
-   fails with ``OutOfRange`` if a bit above the field's is set (see
-   `undefined 5`_). A size of a packet length field's, as
+   must have exactly that length in bytes. A fixed size that isn't
+   whole bytes is refused by default, as XTCE doesn't say how its bits
+   map to bytes (`undefined 5`_); under ``--resolve-open
+   binary-partial:right-aligned`` such a value is held right-aligned, as
+   a number is: a 12-bit field whose bits are ``ABC`` in hexadecimal is
+   the bytes ``0A BC``, and encoding fails with ``OutOfRange`` if a bit
+   above the field's is set. A size of a packet length field's, as
    a ``DynamicValue`` with a ``LinearAdjustment`` gives it, sizes data
    that fills the rest of a packet: the demo's ``Tailed`` command sizes
    its ``TailData`` from ``PacketLength``, less the float after it.
@@ -5024,17 +5030,24 @@ Bit layout
    endian after their byte order mark.
 5. .. _reading-undefined-5:
 
-   **Binary values that aren't whole bytes** (`undefined 5`_). tcs-xtce
-   holds them right-aligned, as a number is: the first byte has zeros
-   above the bits that don't make a whole byte, so a 12-bit value whose
-   bits are ``ABC`` is ``0A BC``. This agrees with the schema's rule for
-   a binary ``initialValue``, whose "Extra bits are truncated from the
-   MSB (leftmost)", and an ``initialValue`` is cut to the field's bits
-   so. Least significant bit first, binary data of more than a byte must
-   be whole bytes (`undefined 3`_); transformed binary data must be whole
-   bytes (`undefined 30`_). A string held as binary data must be whole
-   bytes too, as nothing says how the bits of binary data that isn't map
-   to the bytes of its text; it has no ``--resolve-open`` reading.
+   **Binary values that aren't whole bytes** (`undefined 5`_). By
+   default tcs-xtce refuses binary data of a fixed size that isn't whole
+   bytes as unsupported (``--resolve-open binary-partial:reject``), a
+   string held as such data included. ``binary-partial:right-aligned``
+   holds such a value right-aligned, as a number is: the first byte has
+   zeros above the bits that don't make a whole byte, so a 12-bit value
+   whose bits are ``ABC`` is ``0A BC``; ``binary-partial:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give it too. It is tcs-xtce's own reading, chosen to
+   agree with the schema's rule for a binary ``initialValue``, whose
+   "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema,
+   ``BinaryDataType``, lines 3363 and 3365), and an ``initialValue`` is
+   cut to the field's bits so. Least significant bit first, binary data
+   of more than a byte must be whole bytes (`undefined 3`_); transformed
+   binary data must be whole bytes (`undefined 30`_). Under
+   ``right-aligned`` a string held as binary data must still be whole
+   bytes, as its text would start with part of a byte: that is a
+   limitation of tcs-xtce's own (see `Limitations`_), refused as
+   unsupported.
 6. .. _reading-undefined-6:
 
    **The value of bits no entry occupies** (`undefined 6`_): gaps,
@@ -7369,6 +7382,19 @@ The issues, each with its resolutions, the default first:
        bytes, a digit in each, after one 4-bit group, first (most
        significant), holding a digit of its own. A size that isn't a
        multiple of 4 is still refused (``bcd-bits``).
+   * - ``binary-partial``
+     - ``reject``
+     - Binary data of a fixed size that isn't whole bytes, a string held
+       as such data included, is refused as unsupported, as XTCE doesn't
+       say how its bits map to the bytes of its value (`undefined 5`_).
+   * -
+     - ``right-aligned``
+     - It is held right-aligned, as a number is: the first byte has zeros
+       above the bits that don't make a whole byte. A string held as such
+       data is still refused, a limitation of tcs-xtce's own. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own,
+       agreeing with the schema's rule for a binary ``initialValue``,
+       "Extra bits are truncated from the MSB (leftmost)".
    * - ``bit-order-scope``
      - ``reject``
      - A ``leastSignificantBitFirst`` value of more than a byte that is

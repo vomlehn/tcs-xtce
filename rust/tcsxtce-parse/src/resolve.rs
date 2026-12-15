@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 116] = [
+pub const ISSUES: [Issue; 117] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -150,6 +150,14 @@ pub const ISSUES: [Issue; 116] = [
     // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
     // or a size of 4-bit groups, each holding a digit.
     issue("bcd-size", &["reject", "nibbles"], &[]),
+    // Binary data of a fixed size that isn't whole bytes (undefined 5):
+    // refused, or held right-aligned, as tcs-xtce 0 read it.
+    was(
+        "binary-partial",
+        &["reject", "right-aligned"],
+        &["right-aligned"],
+        &[],
+    ),
     // What bitOrder leastSignificantBitFirst reverses in a value of more
     // than a byte that is whole bytes (ambiguous 2): refused where the
     // readings differ, the bits within each byte, as tcs-xtce 0 read it,
@@ -1371,13 +1379,14 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 34] = [
+    const OLD_DEFAULTS: [(&str, &str); 35] = [
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
         ("base-type", "green-book"),
+        ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
