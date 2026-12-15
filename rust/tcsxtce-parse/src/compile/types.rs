@@ -2485,63 +2485,54 @@ impl Compiler<'_> {
             match &mut enc {
                 Encoding::String(s) => {
                     s.lsb = true;
-                    if let Some(tag) =
-                        s.size_tag_bits.filter(|t| *t > 8 && t % 8 == 0)
-                    {
+                    if let Some(tag) = s.size_tag_bits.filter(|t| *t > 8) {
                         // The size tag is an integer in the string's bit
-                        // order, its bytes most significant first, so
-                        // bit-order-scope reads it (ambiguous 2).
-                        let what = format!("{where_}'s size tag");
-                        let (_, order) = bit_order_scope(
-                            true,
-                            tag,
-                            Order::Be,
-                            &self.resolve,
-                            &what,
-                        )?;
-                        s.tag_little = order == Order::Le;
-                        if s.tag_little && tag > 128 {
-                            return unsupported(format!(
-                                "{where_}: a {tag}-bit size tag with \
-                                 bitOrder leastSignificantBitFirst, read \
-                                 as one value under --resolve-open \
-                                 bit-order-scope:whole-value; tcs-xtce \
-                                 reads such a tag in at most 128 bits, a \
-                                 limitation of its own (see Limitations \
-                                 in the manual): make it 128 bits or fewer"
-                            ));
-                        }
-                    }
-                    if let Some(tag) =
-                        s.size_tag_bits.filter(|t| *t > 8 && t % 8 != 0)
-                    {
-                        // The size tag is an integer in the string's bit
-                        // order, so lsb-partial reads it (undefined 3).
-                        match self.resolve.get("lsb-partial") {
-                            "whole-value" => s.tag_little = true,
-                            "groups" => {}
-                            _ => {
-                                return crate::resolve::rejected(
-                                    "lsb-partial",
-                                    where_,
-                                    &format!(
-                                        "a {tag}-bit size tag with bitOrder \
-                                     leastSignificantBitFirst, more \
-                                     than a byte but not whole bytes, \
-                                     which XTCE gives no layout for \
-                                     (undefined 3)"
-                                    ),
-                                );
+                        // order, its bytes most significant first:
+                        // bit-order-scope reads it (ambiguous 2), or, not
+                        // whole bytes, lsb-partial (undefined 3).
+                        let partial = tag % 8 != 0;
+                        if !partial {
+                            let what = format!("{where_}'s size tag");
+                            let (_, order) = bit_order_scope(
+                                true,
+                                tag,
+                                Order::Be,
+                                &self.resolve,
+                                &what,
+                            )?;
+                            s.tag_little = order == Order::Le;
+                        } else {
+                            match self.resolve.get("lsb-partial") {
+                                "whole-value" => s.tag_little = true,
+                                "groups" => {}
+                                _ => {
+                                    return crate::resolve::rejected(
+                                        "lsb-partial",
+                                        where_,
+                                        &format!(
+                                            "a {tag}-bit size tag with \
+                                             bitOrder \
+                                             leastSignificantBitFirst, \
+                                             more than a byte but not \
+                                             whole bytes, which XTCE gives \
+                                             no layout for (undefined 3)"
+                                        ),
+                                    );
+                                }
                             }
                         }
-                        if tag > 128 {
+                        // Such a tag is read as an integer of up to 128
+                        // bits, unless it is whole bytes, each its own.
+                        if (partial || s.tag_little) && tag > 128 {
                             return unsupported(format!(
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
-                                 whole bytes; tcs-xtce reads such a tag in \
+                                 whole bytes or read as one value \
+                                 (--resolve-open bit-order-scope:\
+                                 whole-value); tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
-                                 128 bits or fewer, or whole bytes"
+                                 128 bits or fewer"
                             ));
                         }
                     }

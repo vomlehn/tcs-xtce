@@ -771,6 +771,16 @@ fn a_least_significant_bit_first_size_tag_follows_bit_order_scope() {
         assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
         assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
     }
+    // Read as one value, a tag is at most 128 bits; byte by byte, any size.
+    let wide = lsb_tagged()
+        .replace(
+            r#"sizeInBitsOfSizeTag="12""#,
+            r#"sizeInBitsOfSizeTag="136""#,
+        )
+        .replace(r#"maxSizeInBits="32""#, r#"maxSizeInBits="200""#);
+    let got = resolved(&wide, "bit-order-scope:whole-value").unwrap_err();
+    assert!(got.contains("at most 128 bits"), "{got}");
+    assert_eq!(resolved(&wide, "bit-order-scope:per-byte"), Ok(()));
 }
 
 /// A mission whose container P has A, an unsigned integer most
