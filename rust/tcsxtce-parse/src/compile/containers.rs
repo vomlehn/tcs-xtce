@@ -708,6 +708,7 @@ impl<'a> Compiler<'a> {
                         criteria: cond,
                         items: out,
                         group: 0,
+                        ordered: false,
                     }));
                 }
             }
@@ -756,8 +757,9 @@ impl<'a> Compiler<'a> {
             ));
         }
         let (cpath, inc) = self.containers.get(&ckey).unwrap().clone();
-        if inc.abstract_.unwrap_or(false) && self.derived_keys().contains(&ckey)
-        {
+        let dynamic = inc.abstract_.unwrap_or(false)
+            && self.derived_keys().contains(&ckey);
+        if dynamic && self.resolve.is("dynamic-match", "reject") {
             return crate::resolve::rejected(
                 "dynamic-match",
                 where_,
@@ -771,6 +773,15 @@ impl<'a> Compiler<'a> {
             );
         }
         let mut out = Vec::new();
+        if dynamic && e.repeat_entry.is_some() {
+            return unsupported(format!(
+                "{where_}: a repeated ContainerRefEntry to abstract container \
+                 {}, which others derive from: --resolve-open \
+                 dynamic-match:first doesn't yet repeat the derived \
+                 container it picks; include it once",
+                qname(&ckey)
+            ));
+        }
         if e.repeat_entry.is_some() {
             let rp = RepeatRef::of(e.repeat_entry.as_ref());
             out.push(self.repeated_container(
@@ -797,6 +808,11 @@ impl<'a> Compiler<'a> {
             false,
         )?;
         inner.extend(items);
+        if dynamic {
+            let mut st = stack.to_vec();
+            st.push(ckey.clone());
+            inner.extend(self.first_derived(&ckey, &st, m, scope, where_)?);
+        }
         let be = inc.binary_encoding.as_ref();
         let (sbe, spath) = self.sized(&ckey);
         let pad = self.size_pad(sbe, &inner, m, where_, scope, &spath)?;
@@ -836,6 +852,127 @@ impl<'a> Compiler<'a> {
             where_,
         )?;
         out.extend(got);
+        Ok(out)
+    }
+
+    /// Compiles what a ContainerRefEntry to an abstract container that
+    /// others derive from includes after the abstract container's own
+    /// entries, under `--resolve-open dynamic-match:first`: of the
+    /// concrete containers derived from it, in document order, the first
+    /// whose RestrictionCriteria hold, with its own entries. Where none
+    /// holds, the abstract container is included alone, as the Element
+    /// Description says (660.1-G-2, 4.3.4.8.5.2, p. 4-143, and 5.5, p.
+    /// 5-15). It speaks only of concrete containers derived from the
+    /// abstract one; one derived from it that is abstract, or that others
+    /// derive from in turn, is refused, as what that includes isn't yet
+    /// decided.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`   - The key of the container the others derive from.
+    /// * `stack`  - The keys of the containers being compiled, `base`'s
+    ///              last.
+    /// * `m`      - The id of the Mark at the included container's start.
+    /// * `scope`  - The values read so far; grows.
+    /// * `where_` - What includes it, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// One Cond for each derived container, alternatives tried in order.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a derived container with a BinaryEncoding, whose
+    /// size, checks or transform algorithms aren't yet placed so, or one
+    /// that is abstract or that others derive from; Cycle, if one includes
+    /// itself; and as [`Compiler::tm_items`] and [`Compiler::match_`].
+    fn first_derived(
+        &mut self,
+        base: &Key,
+        stack: &[Key],
+        m: i64,
+        scope: &mut Vec<Shared<Local>>,
+        where_: &str,
+    ) -> Result<Vec<Item>> {
+        let mut kids = Vec::new();
+        for (k, (kp, kc)) in self.containers.iter() {
+            let derived = kc.base_container.as_ref().is_some_and(|b| {
+                self.container_key(&b.container_ref, kp).ok().as_ref()
+                    == Some(base)
+            });
+            if derived {
+                kids.push((k.clone(), kp.clone(), *kc));
+            }
+        }
+        let group = self.next_id();
+        // Each sees only the values before them, as only one is there.
+        let before = scope.clone();
+        let mut out = Vec::new();
+        for (k, kp, kc) in kids {
+            if stack.contains(&k) {
+                return Err(self.cycle(
+                    &kp,
+                    kc.at,
+                    &format!("{where_}: container includes itself, a loop"),
+                ));
+            }
+            if kc.abstract_.unwrap_or(false) || self.derived_keys().contains(&k)
+            {
+                return unsupported(format!(
+                    "{where_}: container {}, derived from abstract container \
+                     {} that it includes, is {}, and the Element Description \
+                     speaks only of concrete containers derived from the one \
+                     included (660.1-G-2, 5.5, p. 5-15): what \
+                     --resolve-open dynamic-match:first includes then isn't \
+                     decided yet",
+                    qname(&k),
+                    qname(base),
+                    if kc.abstract_.unwrap_or(false) {
+                        "abstract"
+                    } else {
+                        "one others derive from"
+                    }
+                ));
+            }
+            if kc.binary_encoding.is_some() {
+                return unsupported(format!(
+                    "{where_}: container {}, derived from abstract container \
+                     {} that it includes, has a BinaryEncoding, whose size, \
+                     checks or transform algorithms --resolve-open \
+                     dynamic-match:first doesn't yet place",
+                    qname(&k),
+                    qname(base)
+                ));
+            }
+            let criteria = match kc
+                .base_container
+                .as_ref()
+                .and_then(|b| b.restriction_criteria.as_ref())
+            {
+                Some(rc) => self.match_(
+                    CritRef::restriction(rc),
+                    &kp,
+                    &before,
+                    where_,
+                    None,
+                )?,
+                None => Vec::new(),
+            };
+            let mut st = stack.to_vec();
+            st.push(k.clone());
+            let items = self.tm_items(kc, &kp, &st, m, scope, true)?;
+            for it in walk(&items, true, &self.recs) {
+                if let Item::Value(v) = it {
+                    v.local.get_mut(&mut self.recs).optional = true;
+                }
+            }
+            out.push(Item::Cond(Cond {
+                criteria,
+                items,
+                group,
+                ordered: true,
+            }));
+        }
         Ok(out)
     }
 
@@ -1700,6 +1837,7 @@ impl<'a> Compiler<'a> {
                             late: false,
                         })],
                         group,
+                        ordered: false,
                     }));
                     continue;
                 }
@@ -1714,6 +1852,7 @@ impl<'a> Compiler<'a> {
                     assembled: 0,
                 })],
                 group,
+                ordered: false,
             }));
             chosen.push(lc);
         }

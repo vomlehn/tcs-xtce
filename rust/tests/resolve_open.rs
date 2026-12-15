@@ -1560,6 +1560,141 @@ fn dynamic_container_matching_is_refused() {
     }
 }
 
+/// A mission whose container Main includes abstract Abs, which holds X,
+/// then T. CA, holding A, derives from Abs where X is 1; CB, holding B,
+/// where X is at least 1, so that both match a packet whose X is 1
+/// (contradictory 22).
+///
+/// # Arguments
+///
+/// * `more` - More containers.
+///
+/// # Returns
+///
+/// The document.
+fn dynamic_doc(more: &str) -> String {
+    let derived = |name: &str, base: &str, p: &str, crit: &str| {
+        format!(
+            r#"<SequenceContainer name="{name}"><EntryList>
+            <ParameterRefEntry parameterRef="{p}"/></EntryList>
+            <BaseContainer containerRef="{base}"><RestrictionCriteria>
+            {crit}</RestrictionCriteria></BaseContainer>
+            </SequenceContainer>"#
+        )
+    };
+    let params: String = ["X", "A", "B", "C", "T"]
+        .iter()
+        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
+        .collect();
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>{}</ParameterTypeSet>
+            <ParameterSet>{params}</ParameterSet>
+            <ContainerSet><SequenceContainer name="Main"><EntryList>
+            <ContainerRefEntry containerRef="Abs"/>
+            <ParameterRefEntry parameterRef="T"/></EntryList>
+            </SequenceContainer><SequenceContainer name="Abs"
+            abstract="true"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList></SequenceContainer>
+            {}{}{more}</ContainerSet>"#,
+            u(8),
+            derived(
+                "CA",
+                "Abs",
+                "A",
+                r#"<Comparison parameterRef="X" value="1"/>"#
+            ),
+            derived(
+                "CB",
+                "Abs",
+                "B",
+                r#"<Comparison parameterRef="X" value="1"
+                comparisonOperator="&gt;="/>"#
+            ),
+        ),
+        "",
+    )
+}
+
+#[test]
+fn dynamic_container_matching_takes_the_first_on_request() {
+    // The first derived container whose criteria hold, in document order;
+    // none, and Abs alone (contradictory 22; Green Book 4.3.4.8.5.2 and
+    // 5.5).
+    let doc = dynamic_doc("");
+    let got = refused(&doc, "");
+    assert!(got.contains("its other resolution, first"), "{got}");
+    let m = runtime(&doc, "dynamic-match:first");
+    for (data, want) in [
+        // X is 1: CA, though CB matches too.
+        ("0107ee", "1 7 - - 238"),
+        // X is 2: CB.
+        ("020811", "2 - 8 - 17"),
+        // X is 0: Abs alone.
+        ("0011", "0 - - - 17"),
+    ] {
+        let bytes = unhex(data);
+        let node = m.container(m.top(), "/Sat/Main").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(node, &bytes, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let got: Vec<String> = ["X", "A", "B", "C", "T"]
+            .iter()
+            .map(|p| {
+                let slot = m.parameter(m.top(), &format!("/Sat/{p}")).unwrap();
+                match store.get(slot) {
+                    Some(Datum::Int(v)) => v.to_string(),
+                    _ => "-".into(),
+                }
+            })
+            .collect();
+        assert_eq!(got.join(" "), want, "{data}");
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
+    }
+    // The generated Python decodes and encodes the same.
+    let script = r#"
+for h in ["0107ee", "020811", "0011"]:
+    p = sat.Main.decode(bytes.fromhex(h))
+    print(p.x, p.a, p.b, p.t, p.to_bytes().hex())
+"#;
+    if let Some(got) = in_python(&doc, "dynamic-match:first", script) {
+        assert_eq!(
+            got,
+            [
+                "1 7 None 238 0107ee",
+                "2 None 8 17 020811",
+                "0 None None 17 0011",
+            ]
+        );
+    }
+    // The generated C compiles without warnings.
+    if have_cc() {
+        let m = generated(&doc, "dynamic-match:first");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert_compiles(&code, &["c", "c++"]);
+    }
+    // A container derived from one derived from Abs, and an abstract one
+    // derived from Abs, which the Element Description doesn't speak of.
+    let deeper = r#"<SequenceContainer name="CC"><EntryList>
+        <ParameterRefEntry parameterRef="C"/></EntryList>
+        <BaseContainer containerRef="CB"/></SequenceContainer>"#;
+    let got = refused(&dynamic_doc(deeper), "dynamic-match:first");
+    assert!(got.contains("CB, derived from abstract"), "{got}");
+    assert!(got.contains("is one others derive from"), "{got}");
+    let got = refused(
+        &dynamic_doc(
+            &deeper
+                .replace(r#"name="CC">"#, r#"name="CC" abstract="true">"#)
+                .replace(r#"containerRef="CB""#, r#"containerRef="Abs""#),
+        ),
+        "dynamic-match:first",
+    );
+    assert!(got.contains("CC, derived from abstract"), "{got}");
+    assert!(got.contains("is abstract"), "{got}");
+}
+
 /// P holds C, an 8-bit integer calibrated as half its raw value, then F,
 /// a float on an 8-bit signed integer encoding.
 ///

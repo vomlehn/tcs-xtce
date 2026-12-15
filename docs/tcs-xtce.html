@@ -3523,13 +3523,14 @@ each copy. <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
 see: decoding its base never picks it, so decode it directly.
-Including an abstract container that others derive from is not
-supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
-its place the derived container whose <tt class="docutils literal">RestrictionCriteria</tt> match,
-a union of several, or the abstract one when none does (dynamic
-container matching), which tcs-xtce doesn't do, so it refuses the
-container rather than read only the abstract one's entries. A
-concrete container is included as itself.</p>
+Including an abstract container that others derive from (dynamic
+container matching) is refused by default, as XTCE's documents
+disagree on what it includes; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>
+includes the abstract container's entries and then those of the first
+concrete container derived from it whose <tt class="docutils literal">RestrictionCriteria</tt> hold,
+or the abstract one's alone when none does (see
+<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete container is included as
+itself.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -5038,7 +5039,27 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <h3>Features where XTCE is undefined, incomplete or contradictory</h3>
 <dl class="docutils">
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, the Element Description's
+reading of a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that
+others derive from (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), decided and not built
+yet: every derived container whose <tt class="docutils literal">RestrictionCriteria</tt> hold is
+inserted, with the abstract container's entries; with no match,
+the abstract container is inserted alone; with several, they share
+one space as large as the largest, laid over one another. Sources:
+the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
+5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
+time stamp format is matched so, relies on it. Until then,
+<tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> refuses such an entry and
+<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> takes the first match. Evidence: none;
+core; cost: medium (about a week).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>, a repeated
+<tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
+from, and a container derived from it with a <tt class="docutils literal">BinaryEncoding</tt>
+(its size, checks or transform algorithms), are refused as
+unsupported. Evidence: none; core; cost: small.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
@@ -7320,14 +7341,32 @@ sent when there is no telemetry, which a packet codec never makes, so
 it ignores it, and unallocated bits are zero (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>).</p>
 </li>
 <li><p id="reading-contradictory-22"><strong>Including an abstract container that others derive from</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). tcs-xtce refuses a container that includes an
-abstract container others derive from (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">dynamic-match:reject</span></tt>, its only resolution), as the Element
-Description gives two answers to what it includes. Yamcs includes the
-first derived container that matches, starting from the root of the
-included container's tree; that may be added later, as a
-<tt class="docutils literal"><span class="pre">dynamic-match</span></tt> resolution. No public document includes an abstract
-container so.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). By default tcs-xtce refuses a container that
+includes an abstract container others derive from as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:reject</span></tt>), as the Element Description
+gives two answers to what it includes.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> includes the abstract
+container's entries, then, of the concrete containers derived from
+it, the first in document order (with several documents, in the order
+they are given) whose <tt class="docutils literal">RestrictionCriteria</tt> hold, with its own
+entries; where none holds, the abstract container's entries alone, as
+the Element Description says (4.3.4.8.5.2 b), p. 4-143, and 5.5, p.
+5-15: &quot;If no child matches occur, the abstract container itself is
+inserted&quot;). Taking the first is a reading of tcs-xtce's own: 5.5
+leaves &quot;the order of evaluation of the conditions&quot; to the
+implementer, and the Element Description's own reading, a union of
+every match, is <tt class="docutils literal">overlay</tt> below. The two agree wherever at most one
+derived container matches. Under <tt class="docutils literal">first</tt>, a container derived from
+the abstract one that is abstract itself, or that others derive from
+in turn, is refused as unsupported, as the Element Description speaks
+only of the &quot;derived concrete child containers&quot; and what such a one
+includes isn't decided yet; so are a repeated <tt class="docutils literal">ContainerRefEntry</tt> to
+the abstract container and a derived container with a
+<tt class="docutils literal">BinaryEncoding</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>The <tt class="docutils literal">overlay</tt> reading is decided, and not built yet (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>). Yamcs includes the first derived container that
+matches, starting from the root of the included container's tree. No
+public document includes an abstract container so.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="43">
@@ -7337,10 +7376,11 @@ example's pattern is <tt class="docutils literal">1D</tt>, surely not what was m
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-contradictory-44"><strong>An</strong> <tt class="docutils literal">IncludeCondition</tt> <strong>the 5.5 example doesn't have</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce doesn't do dynamic
-container matching, and refuses a container that includes an abstract
-container others derive from (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>; see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
+it is written, with no <tt class="docutils literal">IncludeCondition</tt>, and refuses a container
+that includes an abstract container others derive from unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> reads it (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory
+22</a>).</p>
 </li>
 <li><p id="reading-contradictory-45"><strong>&quot;Otherwise it is always included&quot;</strong> (<a class="reference external" href="xtce-issues.html#contradictory-45">contradictory 45</a>). tcs-xtce
 reads it as XTCE 1.1 words it: an entry with an <tt class="docutils literal">IncludeCondition</tt>
@@ -8689,8 +8729,15 @@ and <tt class="docutils literal">reflectData</tt> is used only without one.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that others derive
 from is refused as unsupported, as XTCE's documents disagree on
-what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>). It is the only resolution
-for now.</td>
+what it includes (<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">first</tt></td>
+<td>It includes the abstract container's entries, then those of the
+first concrete container derived from it, in document order, whose
+criteria hold, or the abstract container's alone where none does.
+Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
+for what is included; taking the first is tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encoding-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

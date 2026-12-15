@@ -3212,13 +3212,14 @@ Containers
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
    see: decoding its base never picks it, so decode it directly.
-   Including an abstract container that others derive from is not
-   supported: the Element Description (4.3.4.8.5.2, 5.5) would put in
-   its place the derived container whose ``RestrictionCriteria`` match,
-   a union of several, or the abstract one when none does (dynamic
-   container matching), which tcs-xtce doesn't do, so it refuses the
-   container rather than read only the abstract one's entries. A
-   concrete container is included as itself.
+   Including an abstract container that others derive from (dynamic
+   container matching) is refused by default, as XTCE's documents
+   disagree on what it includes; ``--resolve-open dynamic-match:first``
+   includes the abstract container's entries and then those of the first
+   concrete container derived from it whose ``RestrictionCriteria`` hold,
+   or the abstract one's alone when none does (see
+   `reading-contradictory-22`_). A concrete container is included as
+   itself.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -4766,7 +4767,24 @@ Features where XTCE is undefined, incomplete or contradictory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Medium priority
-   None left.
+   * ``--resolve-open dynamic-match:overlay``, the Element Description's
+     reading of a ``ContainerRefEntry`` to an abstract container that
+     others derive from (`contradictory 22`_), decided and not built
+     yet: every derived container whose ``RestrictionCriteria`` hold is
+     inserted, with the abstract container's entries; with no match,
+     the abstract container is inserted alone; with several, they share
+     one space as large as the largest, laid over one another. Sources:
+     the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (pp. 5-15 and
+     5-16); its pattern in 6.2.5 (p. 6-3), a secondary header whose
+     time stamp format is matched so, relies on it. Until then,
+     ``dynamic-match:reject`` refuses such an entry and
+     ``dynamic-match:first`` takes the first match. Evidence: none;
+     core; cost: medium (about a week).
+   * Under ``--resolve-open dynamic-match:first``, a repeated
+     ``ContainerRefEntry`` to an abstract container that others derive
+     from, and a container derived from it with a ``BinaryEncoding``
+     (its size, checks or transform algorithms), are refused as
+     unsupported. Evidence: none; core; cost: small.
 
 Low priority
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
@@ -7230,14 +7248,34 @@ Containers and streams
 22. .. _reading-contradictory-22:
 
     **Including an abstract container that others derive from**
-    (`contradictory 22`_). tcs-xtce refuses a container that includes an
-    abstract container others derive from (``--resolve-open
-    dynamic-match:reject``, its only resolution), as the Element
-    Description gives two answers to what it includes. Yamcs includes the
-    first derived container that matches, starting from the root of the
-    included container's tree; that may be added later, as a
-    ``dynamic-match`` resolution. No public document includes an abstract
-    container so.
+    (`contradictory 22`_). By default tcs-xtce refuses a container that
+    includes an abstract container others derive from as unsupported
+    (``--resolve-open dynamic-match:reject``), as the Element Description
+    gives two answers to what it includes.
+
+    ``--resolve-open dynamic-match:first`` includes the abstract
+    container's entries, then, of the concrete containers derived from
+    it, the first in document order (with several documents, in the order
+    they are given) whose ``RestrictionCriteria`` hold, with its own
+    entries; where none holds, the abstract container's entries alone, as
+    the Element Description says (4.3.4.8.5.2 b), p. 4-143, and 5.5, p.
+    5-15: "If no child matches occur, the abstract container itself is
+    inserted"). Taking the first is a reading of tcs-xtce's own: 5.5
+    leaves "the order of evaluation of the conditions" to the
+    implementer, and the Element Description's own reading, a union of
+    every match, is ``overlay`` below. The two agree wherever at most one
+    derived container matches. Under ``first``, a container derived from
+    the abstract one that is abstract itself, or that others derive from
+    in turn, is refused as unsupported, as the Element Description speaks
+    only of the "derived concrete child containers" and what such a one
+    includes isn't decided yet; so are a repeated ``ContainerRefEntry`` to
+    the abstract container and a derived container with a
+    ``BinaryEncoding`` (see `Not implemented`_).
+
+    The ``overlay`` reading is decided, and not built yet (see `Not
+    implemented`_). Yamcs includes the first derived container that
+    matches, starting from the root of the included container's tree. No
+    public document includes an abstract container so.
 
 43. .. _reading-contradictory-43:
 
@@ -7248,10 +7286,11 @@ Containers and streams
 44. .. _reading-contradictory-44:
 
     **An** ``IncludeCondition`` **the 5.5 example doesn't have**
-    (`contradictory 44`_). No reading needed: tcs-xtce doesn't do dynamic
-    container matching, and refuses a container that includes an abstract
-    container others derive from (`contradictory 22`_; see `Not
-    implemented`_).
+    (`contradictory 44`_). No reading needed: tcs-xtce reads the entry as
+    it is written, with no ``IncludeCondition``, and refuses a container
+    that includes an abstract container others derive from unless
+    ``--resolve-open dynamic-match:first`` reads it (`contradictory
+    22`_).
 45. .. _reading-contradictory-45:
 
     **"Otherwise it is always included"** (`contradictory 45`_). tcs-xtce
@@ -8721,8 +8760,14 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A ``ContainerRefEntry`` to an abstract container that others derive
        from is refused as unsupported, as XTCE's documents disagree on
-       what it includes (`contradictory 22`_). It is the only resolution
-       for now.
+       what it includes (`contradictory 22`_).
+   * -
+     - ``first``
+     - It includes the abstract container's entries, then those of the
+       first concrete container derived from it, in document order, whose
+       criteria hold, or the abstract container's alone where none does.
+       Source: the Green Book, 4.3.4.8.5.2 (p. 4-143) and 5.5 (p. 5-15),
+       for what is included; taking the first is tcs-xtce's own.
    * - ``encoding-check``
      - ``reject``
      - A CRC, checksum or XOR ``ErrorDetectCorrect`` in a data encoding is

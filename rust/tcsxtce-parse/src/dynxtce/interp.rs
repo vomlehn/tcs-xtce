@@ -4678,6 +4678,8 @@ impl Dec<'_, '_, '_> {
     ///
     /// The runtime's, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
+        // The group of ordered alternatives one of which was taken.
+        let mut taken = 0;
         for it in items {
             match it {
                 Item::Seek(s) => {
@@ -4793,6 +4795,9 @@ impl Dec<'_, '_, '_> {
                 Item::Transform(t) => {
                     self.transform(t.get(self.plan.recs()), where_)?
                 }
+                // Only the first alternative of an ordered group whose
+                // criteria hold is there.
+                Item::Cond(c) if c.ordered && c.group == taken => {}
                 Item::Cond(c) => {
                     let mut ok = true;
                     for t in &c.criteria {
@@ -4804,6 +4809,9 @@ impl Dec<'_, '_, '_> {
                         }
                     }
                     if ok {
+                        if c.ordered {
+                            taken = c.group;
+                        }
                         self.items(&c.items, where_)?;
                     }
                 }
@@ -6311,6 +6319,8 @@ impl Enc<'_, '_> {
     /// As `write_val`'s, Missing for an absent value its condition
     /// requires, or Mismatch if criteria don't hold.
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
+        // The group of ordered alternatives one of which was taken.
+        let mut taken = 0;
         for it in items {
             match it {
                 Item::Seek(s) => {
@@ -6382,6 +6392,9 @@ impl Enc<'_, '_> {
                     let p = e - self.w.position();
                     self.w.zeros(p).map_err(at(self.plan, where_))?;
                 }
+                // Only the first alternative of an ordered group whose
+                // criteria hold is there.
+                Item::Cond(c) if c.ordered && c.group == taken => {}
                 Item::Cond(c) => {
                     let mut ok = true;
                     for t in &c.criteria {
@@ -6393,6 +6406,9 @@ impl Enc<'_, '_> {
                         }
                     }
                     if ok {
+                        if c.ordered {
+                            taken = c.group;
+                        }
                         self.items(&c.items, where_)?;
                     }
                 }

@@ -21,9 +21,9 @@ use super::alarm_plan::{
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
-    walk_write, At, Copies, CopyEntry, KeepAt, ReadCond, ReadItems, ReadValue,
-    Source, Store, WriteCond, WriteCopies, WriteItems, WriteSegment,
-    WriteSource, WriteValue,
+    walk_write, Alternative, At, Copies, CopyEntry, KeepAt, ReadCond,
+    ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies, WriteItems,
+    WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
@@ -6168,9 +6168,20 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("let mut p{} = None;", lc.id), at.depth);
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
-        let t: Vec<String> =
-            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("let mut {f} = false;"))
+        {
+            self.line(&d, at.depth);
+        }
+        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+            .into_iter()
+            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
+            .collect();
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.line(&x, at.depth + 1);
+        }
     }
 
     fn close_cond(&mut self, at: &At<'_>) {
@@ -6526,9 +6537,20 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         let copied = &self.copied;
         let place =
             |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
-        let t: Vec<String> =
-            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("let mut {f} = false;"))
+        {
+            self.e.line(&d, at.depth);
+        }
+        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+            .into_iter()
+            .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
+            .collect();
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.e.line(&x, at.depth + 1);
+        }
     }
 
     fn close_write_cond(&mut self, at: &At<'_>) {

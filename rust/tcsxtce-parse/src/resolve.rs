@@ -403,8 +403,10 @@ pub const ISSUES: [Issue; 158] = [
         &[],
     ),
     // A ContainerRefEntry to an abstract container others derive from
-    // (contradictory 22): refused, the only reading so far.
-    issue("dynamic-match", &["reject"], &[]),
+    // (contradictory 22): refused, or the abstract container's entries
+    // and the first derived container in document order whose criteria
+    // hold, or the abstract container alone where none does.
+    issue("dynamic-match", &["reject", "first"], &[]),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"], &[]),

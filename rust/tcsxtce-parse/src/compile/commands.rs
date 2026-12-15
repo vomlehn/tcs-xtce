@@ -1647,6 +1647,7 @@ impl<'a> Compiler<'a> {
                         criteria: cond,
                         items: out,
                         group: 0,
+                        ordered: false,
                     }));
                 }
             }

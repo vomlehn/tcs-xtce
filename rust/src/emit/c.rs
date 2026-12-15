@@ -31,9 +31,9 @@ use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
-    element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
-    ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies,
-    WriteItems, WriteSegment, WriteSource, WriteValue,
+    element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
+    Copies, KeepAt, ReadCond, ReadItems, ReadValue, Source, Store, WriteCond,
+    WriteCopies, WriteItems, WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
@@ -797,6 +797,31 @@ fn all_of(conds: &[String]) -> String {
         .map(|c| format!("({c})"))
         .collect::<Vec<_>>()
         .join(" && ")
+}
+
+/// Joins an include condition's criteria with the test that no ordered
+/// alternative before it was taken.
+///
+/// # Arguments
+///
+/// * `a`    - Where the condition stands, if it is an alternative.
+/// * `cond` - Its criteria, as one C expression; empty for none.
+///
+/// # Returns
+///
+/// The C expression, `1` if it has neither.
+fn alternative_cond(a: Option<Alternative>, cond: String) -> String {
+    let mut t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
+        .into_iter()
+        .collect();
+    if !cond.is_empty() {
+        t.push(cond);
+    }
+    match t.len() {
+        0 => "1".into(),
+        1 => t.remove(0),
+        _ => all_of(&t),
+    }
 }
 
 /// Gives the address of a value, which names it while the generator
@@ -9121,8 +9146,17 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);
-        let cond = cx.terms(c.criteria, &read_acc);
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("bool {f} = false;"))
+        {
+            self.line(&d, depth);
+        }
+        let cond = alternative_cond(a, cx.terms(c.criteria, &read_acc));
         self.line(&format!("if {} {{", wrapped(&cond)), depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.line(&x, depth + 1);
+        }
     }
 
     fn close_cond(&mut self, at: &At<'_>) {
@@ -9425,8 +9459,17 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         let refs: Vec<(Shared<Local>, Vec<PathStep>)> =
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.e.element_guards(&refs, &place, "w->err", at.depth);
-        let cond = cx.terms(c.criteria, &place);
+        let a = c.alternative;
+        if let Some(d) =
+            Alternative::before(a, |f| format!("bool {f} = false;"))
+        {
+            self.e.line(&d, at.depth);
+        }
+        let cond = alternative_cond(a, cx.terms(c.criteria, &place));
         self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
+        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
+            self.e.line(&x, at.depth + 1);
+        }
     }
 
     fn close_write_cond(&mut self, at: &At<'_>) {
