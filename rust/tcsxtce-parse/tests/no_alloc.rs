@@ -20,8 +20,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, Datum, Mission, Options, Resolutions, RunError, Source,
-    WIDE_BYTES,
+    from_le_bytes, Algorithm, Datum, Mission, Options, Resolutions, RunError,
+    Source, WIDE_BYTES,
 };
 
 /// Counts the allocations the test makes.
@@ -171,6 +171,7 @@ fn packets_unpack_and_pack_without_allocating() {
     copies_a_program_sets_pack_without_allocating(&m);
     wide_checksums_pack_again_without_allocating(&m);
     raw_values_pack_without_allocating();
+    many_outputs_derive_without_allocating();
     deframing_allocates_nothing(&m);
     unbounded_values_grow_only_with_dynamic_allocations();
 }
@@ -312,6 +313,79 @@ fn raw_values_pack_without_allocating() {
         let made = ALLOCS.load(Ordering::Relaxed) - before;
         assert_eq!(packed, &eng[..], "engineering values ({round})");
         assert_eq!(made, 0, "packing engineering values ({round}) allocates");
+    }
+}
+
+/// How many outputs [`many_outputs_derive_without_allocating`]'s
+/// CustomAlgorithm gives: more than the 32 the codec once gathered on the
+/// stack, which it gathered on the heap past that.
+const MANY: usize = 40;
+
+/// Checks that evaluating a CustomAlgorithm with [`MANY`] outputs
+/// allocates nothing, time after time: the room its function writes them
+/// into is made with the scratch, as large as the mission's largest
+/// algorithm needs. Called from the one test.
+fn many_outputs_derive_without_allocating() {
+    let params: String = (0..MANY)
+        .map(|j| format!(r#"<Parameter name="O{j}" parameterTypeRef="F"/>"#))
+        .collect();
+    let outs: String = (0..MANY)
+        .map(|j| format!(r#"<OutputParameterRef parameterRef="O{j}"/>"#))
+        .collect();
+    let text = xtce::mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <FloatParameterType name="F" sizeInBits="64"/>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="X" parameterTypeRef="U8"/>{params}
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+        </EntryList></SequenceContainer></ContainerSet>
+        <AlgorithmSet><CustomAlgorithm name="Many">
+          <InputSet><InputParameterInstanceRef parameterRef="X"/></InputSet>
+          <OutputSet>{outs}</OutputSet>
+          <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/>
+          </TriggerSet>
+        </CustomAlgorithm></AlgorithmSet>"#
+        ),
+        "",
+    );
+    let mut m = Mission::read_from([text.as_bytes()]).unwrap();
+    // Each output j is X + j.
+    let many = Algorithm::outputs(|x, out: &mut [f64]| {
+        let Some(Datum::Int(v)) = x.get(0) else {
+            return false;
+        };
+        for (j, o) in out.iter_mut().enumerate() {
+            *o = v as f64 + j as f64;
+        }
+        true
+    });
+    m.set_algorithm("Many", many).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    for x in [3u8, 7, 11] {
+        m.unpack(p, &[x], &mut scratch).unwrap();
+        let (mut count, mut last) = (0, None);
+        let before = ALLOCS.load(Ordering::Relaxed);
+        m.derived(&scratch, |_, v| {
+            count += 1;
+            last = match v {
+                tcsxtce_parse::packet::Derived::Float(x) => Some(x),
+                _ => None,
+            };
+        })
+        .unwrap();
+        let made = ALLOCS.load(Ordering::Relaxed) - before;
+        assert_eq!(made, 0, "deriving {MANY} outputs ({x}) allocates");
+        assert_eq!(count, MANY, "({x})");
+        let want = f64::from(x) + (MANY - 1) as f64;
+        assert_eq!(last, Some(want), "({x})");
     }
 }
 
