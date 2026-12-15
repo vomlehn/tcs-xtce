@@ -1964,7 +1964,8 @@ Calibrators
    ``spline_inverse(y, points, extrapolate, field)``. ``math(op, a, b)``
    (Rust, with a ``MathOperator``), ``xtce_pk_math`` (C, with an
    ``XTCE_PK_OP_`` code) and ``math_op(op, a, b)`` (Python, with the XTCE
-   operator) apply a ``MathOperationCalibrator`` operator; Python's
+   operator) apply a ``MathOperationCalibrator`` operator, ``%`` read as
+   truncated being ``Rem``, ``XTCE_PK_OP_REM`` and ``"rem"``; Python's
    ``not_invertible(field)`` raises ``NotInvertible``.
    ``round_to_int(y, lo, lim, field, mode)`` rounds a calibrated value
    as ``mode`` says and fails with ``OutOfRange`` unless ``lo <= result <
@@ -2997,7 +2998,9 @@ Calibrators
    operator is supported, with the operands from the bottom of the stack
    first:
 
-   * ``+ - * /``, ``%`` (the modulo, with the sign of the divisor),
+   * ``+ - * /``, ``%`` (the modulo, with the sign of the divisor under
+     ``--resolve-open modulo-sign:floored`` and of the dividend under
+     ``modulo-sign:truncated``; see `reading-contradictory-30`_),
      ``div`` (the Euclidean quotient of two operands: the schema's
      notation shows one, but a quotient needs two), ``^`` (``x1**x2``),
      ``y^x`` (``x2**x1``), ``abs``, ``int`` (the integer part), ``min`` and
@@ -7367,8 +7370,37 @@ Alarms, algorithms and names
 
     **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
     ``~`` take one operand, ``~`` gives the 64-bit complement, ``over``
-    follows its notation, ``div`` takes two operands, and ``%`` takes the
-    sign of the divisor (see Calibrators under `Supported XTCE`_).
+    follows its notation, and ``div`` takes two operands (see Calibrators
+    under `Supported XTCE`_). The operators' number of operands and
+    ``over`` have each no reasonable reading but one, so they have no
+    ``--resolve-open`` resolution: a logical or bitwise not has one
+    operand and a quotient two, whatever the notation shows, as an
+    operator of another number computes nothing those names say; and
+    ``over``'s notation, ``(x1 x2 -- x1 x2 x1)``, is what an operator of
+    that name does in stack languages such as Forth, while its words,
+    "Duplicate top item on the stack", are ``dup``'s.
+
+    The sign of ``%``'s result is read two ways. The schema calls it "the
+    modulo" and says "Implementations should verify modulo versus
+    remainder behavior" (XTCE 1.3 schema, ``MathOperatorsType``, lines
+    5001 and 5002). Under ``--resolve-open modulo-sign:floored``, tcs-xtce
+    0's reading, tcs-xtce's own, the result takes the sign of the
+    divisor, as a modulo does in mathematics and Python: ``7 % -3`` is
+    ``-2``. Under ``modulo-sign:truncated``, tcs-xtce's own too, it
+    takes the sign of the dividend, as a remainder does in C (``fmod``)
+    and Rust: ``7 % -3`` is ``1``. The two agree where the operands are
+    of one sign.
+
+    By default tcs-xtce refuses as unsupported a ``%`` whose operands
+    may be of different signs (``--resolve-open modulo-sign:reject``).
+    It knows an operand's sign before any packet is read only for a
+    constant, a raw value whose encoding is unsigned, and what operators
+    such as ``abs`` keep of their operands' signs: a parameter's value,
+    or a signed or float raw value, may be of either sign, so a ``%`` of
+    one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
+    which tcs-xtce reports and doesn't compute, isn't. The reading of
+    tcs-xtce 0 is ``modulo-sign:floored``, which ``modulo-sign:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 31. .. _reading-contradictory-31:
 
     **What a math algorithm is** (`contradictory 31`_). tcs-xtce follows
@@ -8761,6 +8793,22 @@ The issues, each with its resolutions, the default first:
        before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as no
        document says how an octet holding fields of both bit orders is
        numbered.
+   * - ``modulo-sign``
+     - ``reject``
+     - A ``%`` whose operands may be of different signs is refused as
+       unsupported, as the schema leaves the sign of its result open
+       (`contradictory 30`_). Only a constant, a raw value whose encoding
+       is unsigned, and what operators keep of their operands' signs are
+       known before a packet is read.
+   * -
+     - ``floored``
+     - The result takes the sign of the divisor. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as a modulo
+       is in mathematics.
+   * -
+     - ``truncated``
+     - The result takes the sign of the dividend, as C's ``fmod`` gives
+       it. Source: tcs-xtce's own, as a remainder is in C.
    * - ``multi-range-outside``
      - ``reject``
      - An ``AlarmMultiRanges`` that leaves a value its type can hold in no range

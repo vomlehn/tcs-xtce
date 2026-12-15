@@ -24,6 +24,7 @@ fixed-value-check:ignore
 included-assignment:checked
 min-conformance:one
 mixed-bit-order:shared
+modulo-sign:floored
 multi-range-outside:watch
 overlap:overwrite
 range-form:outside

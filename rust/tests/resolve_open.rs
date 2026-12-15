@@ -1858,6 +1858,51 @@ fn calibration_precision() {
     }
 }
 
+#[test]
+fn modulo_sign() {
+    // Contradictory 30: % floored takes the divisor's sign, truncated, as
+    // C's fmod, the dividend's: raw 7 % -3 is -2 floored and 1 truncated.
+    // Under reject, an unsigned raw value and a negative divisor differ.
+    let cal = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <ValueOperand>-3</ValueOperand><Operator>%</Operator>
+        </MathOperationCalibrator>"#;
+    let doc = calibrated_doc(cal);
+    let why = refused(&doc, "modulo-sign:reject");
+    assert!(why.contains("(contradictory 30)"), "{why}");
+    assert!(why.contains("modulo-sign:reject rejects it"), "{why}");
+    assert_default_rejects(&doc, "modulo-sign");
+    for (flags, want, rs, cs) in [
+        (
+            "modulo-sign:floored",
+            "-2",
+            "MathOperator::Mod",
+            "XTCE_PK_OP_MOD",
+        ),
+        (
+            "modulo-sign:truncated",
+            "1",
+            "MathOperator::Rem",
+            "XTCE_PK_OP_REM",
+        ),
+    ] {
+        let script = "print(int(sat.P.decode(bytes([7])).x))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, [want], "{flags}");
+        }
+        let g = generated(&doc, flags);
+        assert!(rust::emit(&g, "test.xtce", true).contains(rs), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(code.contains(cs), "{flags}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let m = runtime(&doc, flags);
+        let x = ["/Sat/X".to_string()];
+        let got = unpacked(&m, "/Sat/P", &[7], &x, debug).unwrap();
+        assert_eq!(got, [format!("Float({want}.0)")], "{flags}");
+    }
+}
+
 /// A container P of an aggregate H, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than

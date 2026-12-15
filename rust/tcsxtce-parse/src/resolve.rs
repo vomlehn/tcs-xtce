@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 147] = [
+pub const ISSUES: [Issue; 148] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -514,6 +514,15 @@ pub const ISSUES: [Issue; 147] = [
     // refused, or the byte's bits numbered one way for all of them, as
     // tcs-xtce 0 read it.
     was("mixed-bit-order", &["reject", "shared"], &["shared"], &[]),
+    // The sign of the operator %'s result (contradictory 30): refused
+    // where the operands may be of different signs, or floored, taking
+    // the divisor's, as tcs-xtce 0 read it, or truncated, as C's fmod.
+    was(
+        "modulo-sign",
+        &["reject", "floored", "truncated"],
+        &["floored"],
+        &[],
+    ),
     was(
         "multi-range-outside",
         &[
@@ -1674,7 +1683,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 60] = [
+    const OLD_DEFAULTS: [(&str, &str); 61] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1713,6 +1722,7 @@ mod tests {
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("mixed-bit-order", "shared"),
+        ("modulo-sign", "floored"),
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),

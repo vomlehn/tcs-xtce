@@ -364,6 +364,8 @@ pub fn math_op(op: &str) -> &'static str {
         "!=" => "Ne",
         "min" => "Min",
         "max" => "Max",
+        // % read as truncated (--resolve-open modulo-sign:truncated).
+        "rem" => "Rem",
         o => panic!("unknown MathOperation operator {o}"),
     }
 }

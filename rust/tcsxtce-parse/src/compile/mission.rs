@@ -737,7 +737,15 @@ impl<'a> Compiler<'a> {
                 let mo = &m.math_operation;
                 self.resolve_param(&mo.output_parameter_ref, &path)?;
                 let where_ = format!("MathAlgorithm {}", qname(key));
-                self.math_operation(&triggered_items(mo), &path, &where_)?;
+                let m =
+                    self.math_operation(&triggered_items(mo), &path, &where_)?;
+                if self.resolve.is("modulo-sign", "reject") {
+                    super::types::reject_modulo(
+                        &m.expr,
+                        super::types::Sign::Unknown,
+                        &where_,
+                    )?;
+                }
             }
             x::AlgorithmSetChoice::CustomAlgorithm(c) => {
                 for o in c

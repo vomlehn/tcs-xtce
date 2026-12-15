@@ -3139,6 +3139,17 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
+                if let (Some(c), true) =
+                    (&cal, self.resolve.is("modulo-sign", "reject"))
+                {
+                    // An unsigned or BCD raw value is at least zero.
+                    let signed = matches!(
+                        kind,
+                        "twosComplement" | "signMagnitude" | "onesComplement"
+                    );
+                    let raw = if signed { Sign::Unknown } else { Sign::NonNeg };
+                    reject_modulo_cal(c, raw, where_)?;
+                }
                 Ok((
                     Encoding::Int(IntEnc {
                         bits,
@@ -3208,6 +3219,11 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
+                if let (Some(c), true) =
+                    (&cal, self.resolve.is("modulo-sign", "reject"))
+                {
+                    reject_modulo_cal(c, Sign::Unknown, where_)?;
+                }
                 Ok((
                     Encoding::Float(FloatEnc {
                         bits,
@@ -4133,6 +4149,15 @@ impl Compiler<'_> {
                         }
                         _ => {
                             let args = pop(&mut stack, 2, op)?;
+                            // % read as truncated goes by its own name
+                            // (contradictory 30).
+                            let op = if op == "%"
+                                && self.resolve.is("modulo-sign", "truncated")
+                            {
+                                "rem"
+                            } else {
+                                op
+                            };
                             stack.push(Expr::Op(op.into(), args));
                         }
                     }
@@ -4191,6 +4216,234 @@ impl Compiler<'_> {
             ));
         }
         bounded(vt, b, rng, cap)
+    }
+}
+
+/// What tcs-xtce knows of the sign of a value a MathOperation computes,
+/// for `--resolve-open modulo-sign:reject`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    /// Zero.
+    Zero,
+    /// Zero or more.
+    NonNeg,
+    /// Zero or less.
+    NonPos,
+    /// Not known: of either sign.
+    Unknown,
+}
+
+impl Sign {
+    /// Gives the sign of a value negated.
+    ///
+    /// # Returns
+    ///
+    /// The sign.
+    fn neg(self) -> Sign {
+        match self {
+            Sign::NonNeg => Sign::NonPos,
+            Sign::NonPos => Sign::NonNeg,
+            s => s,
+        }
+    }
+
+    /// Gives the sign of a sum.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The other term's sign.
+    ///
+    /// # Returns
+    ///
+    /// The sign.
+    fn add(self, b: Sign) -> Sign {
+        match (self, b) {
+            (Sign::Zero, s) | (s, Sign::Zero) => s,
+            (a, b) if a == b => a,
+            _ => Sign::Unknown,
+        }
+    }
+
+    /// Gives the sign of a product or a quotient.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The other operand's sign.
+    ///
+    /// # Returns
+    ///
+    /// The sign.
+    fn mul(self, b: Sign) -> Sign {
+        match (self, b) {
+            (Sign::Zero, _) | (_, Sign::Zero) => Sign::Zero,
+            (Sign::Unknown, _) | (_, Sign::Unknown) => Sign::Unknown,
+            (a, b) if a == b => Sign::NonNeg,
+            _ => Sign::NonPos,
+        }
+    }
+
+    /// Says whether a value of this sign is at most zero.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn at_most_zero(self) -> bool {
+        matches!(self, Sign::Zero | Sign::NonPos)
+    }
+
+    /// Says whether a value of this sign is at least zero.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn at_least_zero(self) -> bool {
+        matches!(self, Sign::Zero | Sign::NonNeg)
+    }
+
+    /// Says whether `%` read as floored and as truncated agree on a
+    /// dividend of this sign and a divisor of another: where they are of
+    /// one sign, or the dividend is zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The divisor's sign.
+    ///
+    /// # Returns
+    ///
+    /// Whether they agree.
+    fn modulo_agrees(self, b: Sign) -> bool {
+        self == Sign::Zero
+            || (self.at_least_zero() && b.at_least_zero())
+            || (self.at_most_zero() && b.at_most_zero())
+    }
+}
+
+/// Works out what can be known, before any packet is read, of the sign
+/// of a MathOperation's value: a constant's, the raw value's where its
+/// encoding is unsigned, and what the operators keep of their operands'.
+/// A parameter's value may be of either sign.
+///
+/// # Arguments
+///
+/// * `e`   - The expression tree.
+/// * `raw` - The sign of the raw value, which `Raw` stands for.
+///
+/// # Returns
+///
+/// The sign.
+pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
+    let args = |a: &[Expr]| -> (Sign, Sign) {
+        let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw));
+        let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw));
+        (x, y)
+    };
+    match e {
+        Expr::Const(c) if *c == 0.0 => Sign::Zero,
+        Expr::Const(c) if *c > 0.0 => Sign::NonNeg,
+        Expr::Const(c) if *c < 0.0 => Sign::NonPos,
+        Expr::Const(_) | Expr::Value(_) => Sign::Unknown,
+        Expr::Raw => raw,
+        Expr::Op(op, a) => {
+            let (x, y) = args(a);
+            match op.as_str() {
+                "+" => x.add(y),
+                "-" => x.add(y.neg()),
+                "*" | "/" | "div" => x.mul(y),
+                // Floored takes the divisor's sign, truncated the
+                // dividend's.
+                "%" if x == Sign::Zero => Sign::Zero,
+                "%" => y,
+                "rem" | "1/x" | "int" | "asin" | "atan" | "sinh" | "tanh"
+                | "asinh" | "atanh" => x,
+                "abs" | "x!" | "e^x" | "cosh" | "acos" | ">" | ">=" | "<"
+                | "<=" | "==" | "!=" | "&&" | "||" | "!" => Sign::NonNeg,
+                "^" if x.at_least_zero() => Sign::NonNeg,
+                "y^x" if y.at_least_zero() => Sign::NonNeg,
+                "min" if x.at_most_zero() && x != Sign::Zero => x,
+                "min" if y.at_most_zero() && y != Sign::Zero => y,
+                "max" if x.at_least_zero() && x != Sign::Zero => x,
+                "max" if y.at_least_zero() && y != Sign::Zero => y,
+                "min" | "max" if x == Sign::Zero && y == Sign::Zero => x,
+                "min" if x.at_least_zero() && y.at_least_zero() => Sign::NonNeg,
+                "max" if x.at_most_zero() && y.at_most_zero() => Sign::NonPos,
+                _ => Sign::Unknown,
+            }
+        }
+    }
+}
+
+/// Refuses, under `--resolve-open modulo-sign:reject`, a `%` whose
+/// operands may be of different signs, where reading it as floored and as
+/// truncated differ (contradictory 30).
+///
+/// # Arguments
+///
+/// * `e`      - The expression tree.
+/// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `where_` - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// Unsupported, naming `modulo-sign`, for such a `%`.
+pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_modulo(x, raw, where_)?;
+    }
+    if op != "%" || a.len() != 2 {
+        return Ok(());
+    }
+    let (x, y) = (sign_of(&a[0], raw), sign_of(&a[1], raw));
+    if x.modulo_agrees(y) {
+        return Ok(());
+    }
+    rejected(
+        "modulo-sign",
+        where_,
+        "MathOperation operator % whose operands may be of different \
+         signs, where the result takes the divisor's sign if % is floored \
+         and the dividend's if it is truncated, and the schema says only \
+         \"Implementations should verify modulo versus remainder \
+         behavior\" (contradictory 30). tcs-xtce knows an operand's sign \
+         before any packet is read only for a constant, a raw value whose \
+         encoding is unsigned, and what operators such as abs keep of \
+         their operands' signs; a parameter's value may be of either sign",
+    )
+}
+
+/// Refuses, as [`reject_modulo`] does, a `%` in any MathOperation of a
+/// calibrator, a context calibrator's cases and default among them.
+///
+/// # Arguments
+///
+/// * `cal`    - The calibrator.
+/// * `raw`    - The sign of the raw value it calibrates.
+/// * `where_` - What it belongs to, for the message.
+///
+/// # Errors
+///
+/// As [`reject_modulo`]'s.
+pub fn reject_modulo_cal(
+    cal: &Calibrator,
+    raw: Sign,
+    where_: &str,
+) -> Result<()> {
+    match cal {
+        Calibrator::Math(m) => reject_modulo(&m.expr, raw, where_),
+        Calibrator::Context(c) => {
+            for case in &c.cases {
+                let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) = case;
+                reject_modulo_cal(k, raw, where_)?;
+            }
+            match &c.default {
+                Some(d) => reject_modulo_cal(d, raw, where_),
+                None => Ok(()),
+            }
+        }
+        Calibrator::Direct(d) => reject_modulo_cal(&d.curve, raw, where_),
+        _ => Ok(()),
     }
 }
 
