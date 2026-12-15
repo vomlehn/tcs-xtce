@@ -7050,6 +7050,17 @@ or the schema, in small ways:
   and 1.3 three do, ``FailedVerifier`` having a ``ReturnParmRef``.
 * 4.3.4.5's ``DefaultRateInStream`` example has ``minimumValue="1.5"
   maximumValue="0.5"``, a minimum rate above its maximum.
+* 3.3.1 points to Annex B "for proper 'keys' enforced by the XTCE1.1
+  standard"; Annex B says its keys "properly enforce XTCE1.2's @name
+  uniqueness policy" and were "updated from XTCE 1.1's version, which in
+  many cases were broken".
+* 5.9 says an array type gives the size of its dimensions "for XTCE1.2"
+  and that "This differs from XTCE 1.2, in which the size of each
+  dimension is defined at the 'point of use'": the second is XTCE 1.1,
+  as `contradictory 58`_ shows.
+* 4.3.2.4.2.9.4's example restricts a string of a fixed 40 bits, five
+  8-bit characters, to ``restrictionPattern="^REDALERT"``, which only a
+  string of at least eight characters matches.
 
 Locations:
 
@@ -7080,6 +7091,19 @@ Locations:
     p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;
   * 3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
     4-135.
+  * 3.3.1, General, p. 3-2: "(See annex B for proper 'keys' enforced by
+    the XTCE1.1 standard.)"; Annex B, Keys, p. B-1: "The following keys
+    properly enforce XTCE1.2's @name uniqueness policy. These have been
+    updated from XTCE 1.1's version, which in many cases were broken.";
+    1.3 k), p. 1-1, calls them "XTCE 1.1 schema keys that have been
+    fixed";
+  * 5.9, Array Parameters, p. 5-29: "An ArrayParameterType defines the
+    number of dimensions in an array, and for XTCE1.2, the size of
+    dimension directly. This differs from XTCE 1.2, in which the size of
+    each dimension is defined at the 'point of use' in a container.";
+  * 4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
+    ``restrictionPattern="^REDALERT"`` and
+    ``<xtce:FixedValue>40</xtce:FixedValue>``.
 
 * 660.0-B-2: not addressed.
 
@@ -7095,7 +7119,8 @@ The Element Description says "For ArrayInstanceReferences, the size of
 the dimension of an array parameter is set in the container. The array
 parameter should be used in several containers, with each container
 having the correct size for the dimensions", and 5.9 that in XTCE 1.2
-"the size of each dimension is defined at the 'point of use'". In XTCE
+"the size of each dimension is defined at the 'point of use'", where it
+means XTCE 1.1 (a slip, listed in `contradictory 48`_). In XTCE
 1.2 and 1.3 the sizes are in the type, whose ``DimensionList`` is
 required, and an entry's ``DimensionList`` is "Only used for subsetting
 an array. The array's maximum dimension sizes are set in the type",

@@ -6914,6 +6914,17 @@ but <tt class="docutils literal">StreamSegmentEntry</tt> is among them.</li>
 and 1.3 three do, <tt class="docutils literal">FailedVerifier</tt> having a <tt class="docutils literal">ReturnParmRef</tt>.</li>
 <li>4.3.4.5's <tt class="docutils literal">DefaultRateInStream</tt> example has <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span>
 <span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum.</li>
+<li>3.3.1 points to Annex B &quot;for proper 'keys' enforced by the XTCE1.1
+standard&quot;; Annex B says its keys &quot;properly enforce XTCE1.2's &#64;name
+uniqueness policy&quot; and were &quot;updated from XTCE 1.1's version, which in
+many cases were broken&quot;.</li>
+<li>5.9 says an array type gives the size of its dimensions &quot;for XTCE1.2&quot;
+and that &quot;This differs from XTCE 1.2, in which the size of each
+dimension is defined at the 'point of use'&quot;: the second is XTCE 1.1,
+as <a class="reference internal" href="#contradictory-58">contradictory 58</a> shows.</li>
+<li>4.3.2.4.2.9.4's example restricts a string of a fixed 40 bits, five
+8-bit characters, to <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt>, which only a
+string of at least eight characters matches.</li>
 </ul>
 <p>Locations:</p>
 <ul class="simple">
@@ -6943,6 +6954,19 @@ stream of the item;&quot; and &quot;length of item -1: parity location.&quot;; a
 p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;</li>
 <li>3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
 4-135.</li>
+<li>3.3.1, General, p. 3-2: &quot;(See annex B for proper 'keys' enforced by
+the XTCE1.1 standard.)&quot;; Annex B, Keys, p. B-1: &quot;The following keys
+properly enforce XTCE1.2's &#64;name uniqueness policy. These have been
+updated from XTCE 1.1's version, which in many cases were broken.&quot;;
+1.3 k), p. 1-1, calls them &quot;XTCE 1.1 schema keys that have been
+fixed&quot;;</li>
+<li>5.9, Array Parameters, p. 5-29: &quot;An ArrayParameterType defines the
+number of dimensions in an array, and for XTCE1.2, the size of
+dimension directly. This differs from XTCE 1.2, in which the size of
+each dimension is defined at the 'point of use' in a container.&quot;;</li>
+<li>4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
+<tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">&lt;xtce:FixedValue&gt;40&lt;/xtce:FixedValue&gt;</span></tt>.</li>
 </ul>
 </li>
 <li>660.0-B-2: not addressed.</li>
@@ -6955,7 +6979,8 @@ p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;</li>
 the dimension of an array parameter is set in the container. The array
 parameter should be used in several containers, with each container
 having the correct size for the dimensions&quot;, and 5.9 that in XTCE 1.2
-&quot;the size of each dimension is defined at the 'point of use'&quot;. In XTCE
+&quot;the size of each dimension is defined at the 'point of use'&quot;, where it
+means XTCE 1.1 (a slip, listed in <a class="reference internal" href="#contradictory-48">contradictory 48</a>). In XTCE
 1.2 and 1.3 the sizes are in the type, whose <tt class="docutils literal">DimensionList</tt> is
 required, and an entry's <tt class="docutils literal">DimensionList</tt> is &quot;Only used for subsetting
 an array. The array's maximum dimension sizes are set in the type&quot;,
