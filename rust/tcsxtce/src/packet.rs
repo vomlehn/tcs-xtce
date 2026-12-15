@@ -1955,12 +1955,13 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a string's size tag, in its bit order, as [`BitReader::tag`]
-    /// does, but with the 8-bit groups of a tag of more than a byte that
-    /// isn't whole bytes, least significant bit first, combined least
-    /// significant first when `little` (`--resolve-open
-    /// lsb-partial:whole-value`, which makes the tag's bits one string,
-    /// least significant first), and else most significant first
-    /// (`lsb-partial:groups`).
+    /// does, but with the 8-bit groups of a tag of more than a byte,
+    /// least significant bit first, combined least significant first when
+    /// `little`, which makes the tag's bits one string, least significant
+    /// first (`--resolve-open lsb-partial:whole-value` for a tag that
+    /// isn't whole bytes, `bit-order-scope:whole-value` for one that is),
+    /// and else most significant first (`lsb-partial:groups`,
+    /// `bit-order-scope:per-byte`).
     ///
     /// # Arguments
     ///
@@ -1984,7 +1985,7 @@ impl<'a> BitReader<'a> {
         little: bool,
         field: &'static str,
     ) -> Result<u64> {
-        if self.lsb && bits > 8 && !bits.is_multiple_of(8) {
+        if self.lsb && bits > 8 && (little || !bits.is_multiple_of(8)) {
             let order = if little {
                 ByteOrder::Little
             } else {
@@ -5222,9 +5223,9 @@ pub struct StringSpec<'a> {
     pub terminator: Option<&'a [u8]>,
     /// The bits of the size tag before the content, or 0 for none.
     pub size_tag_bits: u32,
-    /// Whether a size tag of more than a byte that isn't whole bytes,
-    /// read least significant bit first, has its 8-bit groups combined
-    /// least significant first (see [`BitReader::tag_ordered`]).
+    /// Whether a size tag of more than a byte, read least significant
+    /// bit first, has its 8-bit groups combined least significant first
+    /// (see [`BitReader::tag_ordered`]).
     pub tag_little: bool,
     /// The character set.
     pub charset: Charset,

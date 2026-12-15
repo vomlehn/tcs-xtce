@@ -2459,6 +2459,33 @@ impl Compiler<'_> {
                 Encoding::String(s) => {
                     s.lsb = true;
                     if let Some(tag) =
+                        s.size_tag_bits.filter(|t| *t > 8 && t % 8 == 0)
+                    {
+                        // The size tag is an integer in the string's bit
+                        // order, its bytes most significant first, so
+                        // bit-order-scope reads it (ambiguous 2).
+                        let what = format!("{where_}'s size tag");
+                        let (_, order) = bit_order_scope(
+                            true,
+                            tag,
+                            Order::Be,
+                            &self.resolve,
+                            &what,
+                        )?;
+                        s.tag_little = order == Order::Le;
+                        if s.tag_little && tag > 128 {
+                            return unsupported(format!(
+                                "{where_}: a {tag}-bit size tag with \
+                                 bitOrder leastSignificantBitFirst, read \
+                                 as one value under --resolve-open \
+                                 bit-order-scope:whole-value; tcs-xtce \
+                                 reads such a tag in at most 128 bits, a \
+                                 limitation of its own (see Limitations \
+                                 in the manual): make it 128 bits or fewer"
+                            ));
+                        }
+                    }
+                    if let Some(tag) =
                         s.size_tag_bits.filter(|t| *t > 8 && t % 8 != 0)
                     {
                         // The size tag is an integer in the string's bit
@@ -3821,7 +3848,7 @@ pub fn byte_order(
         );
     }
     if bo == "mostSignificantByteFirst" {
-        return Ok((lsb, Order::Be));
+        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
     }
     if bo == "leastSignificantByteFirst" {
         return Ok((lsb, Order::Le));
@@ -3846,12 +3873,62 @@ pub fn byte_order(
         return refuse();
     }
     if sig == (0..n).rev().collect::<Vec<_>>() {
-        return Ok((lsb, Order::Be));
+        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
     }
     if sig == (0..n).collect::<Vec<_>>() {
         return Ok((lsb, Order::Le));
     }
-    Ok((lsb, Order::List(sig)))
+    bit_order_scope(lsb, bits, Order::List(sig), resolve, where_)
+}
+
+/// Lays out a value of whole bytes as `--resolve-open bit-order-scope`
+/// says (ambiguous 2): whether `leastSignificantBitFirst` reverses the
+/// bits within each byte, the bytes ordered as `byteOrder` says
+/// (`per-byte`), or the whole value's bits (`whole-value`), which puts
+/// its least significant bit first whatever `byteOrder` says, as
+/// `lsb-partial:whole-value` does for a value that isn't whole bytes.
+/// The two differ only for a value of more than a byte, least
+/// significant bit first, whose bytes aren't least significant first.
+///
+/// # Arguments
+///
+/// * `lsb`     - Whether the value is least significant bit first.
+/// * `bits`    - The size of the value in bits.
+/// * `order`   - The byte order `byteOrder` gives it.
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `where_`  - What it belongs to, for error messages.
+///
+/// # Returns
+///
+/// Whether the least significant bit is first, and the byte order.
+///
+/// # Errors
+///
+/// Unsupported, where the readings differ, under `bit-order-scope:reject`.
+fn bit_order_scope(
+    lsb: bool,
+    bits: i64,
+    order: Order,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<(bool, Order)> {
+    if !lsb || bits <= 8 || order == Order::Le {
+        return Ok((lsb, order));
+    }
+    match resolve.get("bit-order-scope") {
+        "per-byte" => Ok((lsb, order)),
+        "whole-value" => Ok((true, Order::Le)),
+        _ => rejected(
+            "bit-order-scope",
+            where_,
+            &format!(
+                "a {bits}-bit value with bitOrder leastSignificantBitFirst, \
+                 its bytes not least significant first, and XTCE's Element \
+                 Description can be read as reversing the bits within each \
+                 byte or the whole value's bits (ambiguous 2)"
+            ),
+        ),
+    }
 }
 
 /// Reads a string type's SizeRangeInCharacters, as `--resolve-open

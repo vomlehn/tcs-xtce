@@ -578,9 +578,9 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Writes a string's size tag in the writer's bit order, as
-    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte
-    /// that isn't whole bytes, least significant bit first, has its 8-bit
-    /// groups combined least significant first when `little`.
+    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte,
+    /// least significant bit first, has its 8-bit groups combined least
+    /// significant first when `little`.
     ///
     /// # Arguments
     ///
@@ -599,7 +599,7 @@ impl<S: Sink> Writer<S> {
         little: bool,
         v: u64,
     ) -> Result<()> {
-        if self.lsb && bits > 8 && !bits.is_multiple_of(8) {
+        if self.lsb && bits > 8 && (little || !bits.is_multiple_of(8)) {
             let order = if little {
                 ByteOrder::Little
             } else {

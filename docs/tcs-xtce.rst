@@ -2895,7 +2895,12 @@ Bit and byte order
    being the least, the first in the list the first in the stream. As in
    the Element Description's own example, a 24-bit
    ``leastSignificantBitFirst`` value with the list ``2,1,0`` holding
-   ``0x010203`` is ``80 40 C0``.
+   ``0x010203`` is ``80 40 C0``. That example can also be read as
+   reversing the whole value's bits (`ambiguous 2`_), so by default
+   tcs-xtce refuses a ``leastSignificantBitFirst`` value of more than a
+   byte whose bytes aren't least significant first; ``--resolve-open
+   bit-order-scope`` reads it, ``per-byte`` as above and ``whole-value``
+   with its least significant bit first, as one string.
 
    Neither says how a value of more than a byte that isn't whole bytes is
    laid out in any other order than big endian and most significant bit
@@ -6061,8 +6066,31 @@ Bit layout
 2. .. _reading-ambiguous-2:
 
    ``bitOrder`` **and** ``byteOrder`` **together** (`ambiguous 2`_).
-   tcs-xtce takes the first reading, which the Element Description's
-   example shows: the bit order applies within each byte.
+   The readings differ only for a ``leastSignificantBitFirst`` value of
+   more than a byte that is whole bytes, whose bytes aren't least
+   significant first: by default tcs-xtce refuses one as unsupported
+   (``--resolve-open bit-order-scope:reject``).
+   ``bit-order-scope:per-byte`` takes the first reading, which the
+   Element Description's example shows (4.3.2.2.5.4, p. 4-26, "Within
+   each byte in this construction, the bits are ordered from low-bit
+   first to high-bit"): the bits are reversed within each byte, and the
+   bytes are in the order ``byteOrder`` gives, so a 16-bit value holding
+   ``0x1234``, most significant byte first, is ``48 2C``;
+   ``bit-order-scope:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+   ``bit-order-scope:whole-value`` takes the second (the same section,
+   "The bit ordering applies to the entire construction"): the whole
+   value's bits are reversed, its least significant bit sent first
+   whatever ``byteOrder`` says, so the same value is ``2C 48``, as
+   ``lsb-partial:whole-value`` lays out a value that isn't whole bytes.
+   A value whose bytes are least significant first is ``2C 48`` by both,
+   and refused by neither.
+
+   ``bit-order-scope`` governs integers, floats and a string's size tag,
+   which is an integer in the string's bit order, its bytes most
+   significant first. A value or size tag of more than a byte that isn't
+   whole bytes is governed by ``lsb-partial`` instead
+   (`reading-undefined-3`_). A string's characters and binary data are
+   bytes, not numbers, and are read as `reading-undefined-4`_ says.
 3. .. _reading-ambiguous-3:
 
    ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
@@ -7321,6 +7349,27 @@ The issues, each with its resolutions, the default first:
        bytes, a digit in each, after one 4-bit group, first (most
        significant), holding a digit of its own. A size that isn't a
        multiple of 4 is still refused (``bcd-bits``).
+   * - ``bit-order-scope``
+     - ``reject``
+     - A ``leastSignificantBitFirst`` value of more than a byte that is
+       whole bytes, whose bytes aren't least significant first, a
+       string's size tag of that kind included, is refused as
+       unsupported (`ambiguous 2`_).
+   * -
+     - ``per-byte``
+     - Its bits are reversed within each byte, the bytes in the order
+       ``byteOrder`` gives, as the Element Description's example shows.
+       It was the default before 1.0; ``tcsxtce-0`` takes it. Source: the
+       Element Description, 4.3.2.2.5.4, p. 4-26, "Within each byte in
+       this construction, the bits are ordered from low-bit first to
+       high-bit".
+   * -
+     - ``whole-value``
+     - The whole value's bits are reversed: its least significant bit is
+       sent first, as one string, whatever ``byteOrder`` says, as
+       ``lsb-partial:whole-value`` does for a value that isn't whole
+       bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, "The
+       bit ordering applies to the entire construction".
    * - ``block-names``
      - ``reject``
      - A ``BlockMetaCommand`` with the name of a meta-command in its

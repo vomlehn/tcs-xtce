@@ -3220,7 +3220,12 @@ default, makes the first the most significant,
 being the least, the first in the list the first in the stream. As in
 the Element Description's own example, a 24-bit
 <tt class="docutils literal">leastSignificantBitFirst</tt> value with the list <tt class="docutils literal">2,1,0</tt> holding
-<tt class="docutils literal">0x010203</tt> is <tt class="docutils literal">80 40 C0</tt>.</p>
+<tt class="docutils literal">0x010203</tt> is <tt class="docutils literal">80 40 C0</tt>. That example can also be read as
+reversing the whole value's bits (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>), so by default
+tcs-xtce refuses a <tt class="docutils literal">leastSignificantBitFirst</tt> value of more than a
+byte whose bytes aren't least significant first; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">bit-order-scope</span></tt> reads it, <tt class="docutils literal"><span class="pre">per-byte</span></tt> as above and <tt class="docutils literal"><span class="pre">whole-value</span></tt>
+with its least significant bit first, as one string.</p>
 <p>Neither says how a value of more than a byte that isn't whole bytes is
 laid out in any other order than big endian and most significant bit
 first (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), so by default tcs-xtce refuses one: a 12-bit
@@ -6241,8 +6246,30 @@ Element Description, which says which bit &quot;is the first bit in the
 stream&quot;, for each group of 8 bits of the value.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
-tcs-xtce takes the first reading, which the Element Description's
-example shows: the bit order applies within each byte.</p>
+The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
+more than a byte that is whole bytes, whose bytes aren't least
+significant first: by default tcs-xtce refuses one as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bit-order-scope:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">bit-order-scope:per-byte</span></tt> takes the first reading, which the
+Element Description's example shows (4.3.2.2.5.4, p. 4-26, &quot;Within
+each byte in this construction, the bits are ordered from low-bit
+first to high-bit&quot;): the bits are reversed within each byte, and the
+bytes are in the order <tt class="docutils literal">byteOrder</tt> gives, so a 16-bit value holding
+<tt class="docutils literal">0x1234</tt>, most significant byte first, is <tt class="docutils literal">48 2C</tt>;
+<tt class="docutils literal"><span class="pre">bit-order-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+<tt class="docutils literal"><span class="pre">bit-order-scope:whole-value</span></tt> takes the second (the same section,
+&quot;The bit ordering applies to the entire construction&quot;): the whole
+value's bits are reversed, its least significant bit sent first
+whatever <tt class="docutils literal">byteOrder</tt> says, so the same value is <tt class="docutils literal">2C 48</tt>, as
+<tt class="docutils literal"><span class="pre">lsb-partial:whole-value</span></tt> lays out a value that isn't whole bytes.
+A value whose bytes are least significant first is <tt class="docutils literal">2C 48</tt> by both,
+and refused by neither.</p>
+<p><tt class="docutils literal"><span class="pre">bit-order-scope</span></tt> governs integers, floats and a string's size tag,
+which is an integer in the string's bit order, its bytes most
+significant first. A value or size tag of more than a byte that isn't
+whole bytes is governed by <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> instead
+(<a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). A string's characters and binary data are
+bytes, not numbers, and are read as <a class="reference internal" href="#reading-undefined-4">reading-undefined-4</a> says.</p>
 </li>
 <li><p id="reading-ambiguous-3"><tt class="docutils literal">FixedValueEntry</tt> <strong>values</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). tcs-xtce reads the
 value as a big-endian number and keeps its low <tt class="docutils literal">sizeInBits</tt> bits, so
@@ -7257,6 +7284,30 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-11">
 bytes, a digit in each, after one 4-bit group, first (most
 significant), holding a digit of its own. A size that isn't a
 multiple of 4 is still refused (<tt class="docutils literal"><span class="pre">bcd-bits</span></tt>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">bit-order-scope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">leastSignificantBitFirst</tt> value of more than a byte that is
+whole bytes, whose bytes aren't least significant first, a
+string's size tag of that kind included, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">per-byte</span></tt></td>
+<td>Its bits are reversed within each byte, the bytes in the order
+<tt class="docutils literal">byteOrder</tt> gives, as the Element Description's example shows.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the
+Element Description, 4.3.2.2.5.4, p. 4-26, &quot;Within each byte in
+this construction, the bits are ordered from low-bit first to
+high-bit&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-value</span></tt></td>
+<td>The whole value's bits are reversed: its least significant bit is
+sent first, as one string, whatever <tt class="docutils literal">byteOrder</tt> says, as
+<tt class="docutils literal"><span class="pre">lsb-partial:whole-value</span></tt> does for a value that isn't whole
+bytes. Source: the Element Description, 4.3.2.2.5.4, p. 4-26, &quot;The
+bit ordering applies to the entire construction&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-names</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

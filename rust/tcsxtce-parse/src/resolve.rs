@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 114] = [
+pub const ISSUES: [Issue; 115] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -150,6 +150,16 @@ pub const ISSUES: [Issue; 114] = [
     // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
     // or a size of 4-bit groups, each holding a digit.
     issue("bcd-size", &["reject", "nibbles"], &[]),
+    // What bitOrder leastSignificantBitFirst reverses in a value of more
+    // than a byte that is whole bytes (ambiguous 2): refused where the
+    // readings differ, the bits within each byte, as tcs-xtce 0 read it,
+    // or the whole value's bits.
+    was(
+        "bit-order-scope",
+        &["reject", "per-byte", "whole-value"],
+        &["per-byte"],
+        &[],
+    ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
@@ -1352,13 +1362,14 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 32] = [
+    const OLD_DEFAULTS: [(&str, &str); 33] = [
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
         ("base-type", "green-book"),
+        ("bit-order-scope", "per-byte"),
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),

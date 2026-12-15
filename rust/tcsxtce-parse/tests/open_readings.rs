@@ -6,7 +6,8 @@
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
 //! as text (`number-text`), a least significant bit first value that isn't
-//! whole bytes (`lsb-partial`) and a little-endian value of more than 64
+//! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
+//! (`bit-order-scope`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does (`little-endian:spp`): each
 //! default refusal, and each other reading's effect on the run-time codec.
 //! Points with no reading to choose are checked to be refused, naming
@@ -658,6 +659,63 @@ fn a_partial_least_significant_bit_first_size_tag_follows_lsb_partial() {
     for (resolve, want) in [
         ("lsb-partial:whole-value", [0x80, 0x08, 0x20]),
         ("lsb-partial:groups", [0x00, 0x88, 0x20]),
+    ] {
+        let m = runtime(&text, resolve);
+        assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
+        assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
+    }
+}
+
+#[test]
+fn a_least_significant_bit_first_value_of_bytes_follows_bit_order_scope() {
+    // Ambiguous 2: per byte or whole, but only where the bytes aren't
+    // least significant first, as reversing a little-endian value's bits
+    // within each byte reverses the whole value's.
+    let sized = |order: &str, bits: &str| {
+        lsb12(order)
+            .replace(r#"sizeInBits="12""#, &format!(r#"sizeInBits="{bits}""#))
+    };
+    let msb = "mostSignificantByteFirst";
+    let lsb = "leastSignificantByteFirst";
+    xtce::assert_rejects(
+        &sized(msb, "16"),
+        &sized(lsb, "16"),
+        "bit-order-scope:reject",
+    );
+    let got = resolved(&sized(msb, "16"), "bit-order-scope:reject");
+    assert!(got.unwrap_err().contains("(ambiguous 2)"));
+    // A byte or less has no bytes to order.
+    let one = sized(msb, "8");
+    assert_eq!(resolved(&one, "bit-order-scope:reject"), Ok(()));
+    // 0x1234 is 0001 0010 0011 0100. Each byte reversed, most significant
+    // first, it is 0100 1000 then 0010 1100; reversed whole, it is 0010
+    // 1100 then 0100 1000, as it is little endian either way.
+    for (order, resolve, want) in [
+        (msb, "bit-order-scope:per-byte", [0x48, 0x2c]),
+        (msb, "bit-order-scope:whole-value", [0x2c, 0x48]),
+        (lsb, "bit-order-scope:per-byte", [0x2c, 0x48]),
+        (lsb, "bit-order-scope:whole-value", [0x2c, 0x48]),
+    ] {
+        let m = runtime(&sized(order, "16"), resolve);
+        let why = format!("{order} {resolve}");
+        assert_eq!(decoded(&m, &want), Ok("Int(4660)".into()), "{why}");
+        assert_eq!(encoded(&m, Datum::Int(0x1234)), Ok(want.to_vec()), "{why}");
+    }
+}
+
+#[test]
+fn a_least_significant_bit_first_size_tag_follows_bit_order_scope() {
+    // A string's 16-bit size tag is an integer in the string's bit order,
+    // its bytes most significant first.
+    let text = lsb_tagged()
+        .replace(r#"sizeInBitsOfSizeTag="12""#, r#"sizeInBitsOfSizeTag="16""#);
+    assert_rejected(&text, "bit-order-scope:reject");
+    // The tag, 1, is 0000 0000 0000 0001: each byte reversed, 0000 0000
+    // then 1000 0000; reversed whole, 1000 0000 then 0000 0000. "A",
+    // 0100 0001, is sent reversed, 1000 0010.
+    for (resolve, want) in [
+        ("bit-order-scope:per-byte", [0x00, 0x80, 0x82]),
+        ("bit-order-scope:whole-value", [0x80, 0x00, 0x82]),
     ] {
         let m = runtime(&text, resolve);
         assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");

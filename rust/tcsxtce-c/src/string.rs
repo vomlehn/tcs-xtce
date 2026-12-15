@@ -37,9 +37,8 @@ pub struct xtce_pk_string_spec<'a> {
     pub size_tag_bits: c_uint,
     /// The character set, `XTCE_PK_UTF8` and so on.
     pub charset: c_int,
-    /// Whether a size tag of more than a byte that isn't whole bytes,
-    /// least significant bit first, has its 8-bit groups combined least
-    /// significant first.
+    /// Whether a size tag of more than a byte, least significant bit
+    /// first, has its 8-bit groups combined least significant first.
     pub tag_little: bool,
 }
 

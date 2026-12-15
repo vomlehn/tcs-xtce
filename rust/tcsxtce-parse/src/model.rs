@@ -612,10 +612,11 @@ pub struct StringEnc {
     pub charset: String,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
-    /// Whether a size tag of more than a byte that isn't whole bytes,
-    /// least significant bit first, has its 8-bit groups combined least
-    /// significant first, as `--resolve-open lsb-partial:whole-value`
-    /// reads it, rather than most significant first.
+    /// Whether a size tag of more than a byte, least significant bit
+    /// first, has its 8-bit groups combined least significant first, as
+    /// `--resolve-open lsb-partial:whole-value` reads one that isn't
+    /// whole bytes and `bit-order-scope:whole-value` one that is, rather
+    /// than most significant first.
     pub tag_little: bool,
 }
 value_record!(
