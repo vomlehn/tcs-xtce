@@ -1,8 +1,11 @@
 //! BlockMetaCommands, reported as data by the run-time codec, and the
 //! names MetaCommandRefs give meta-commands.
 
+mod xtce;
+
 use tcsxtce_parse::dynxtce::{Mission, Options};
 use tcsxtce_parse::resolve::Resolutions;
+use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
 /// argument `State` with no value), `Noop` (no arguments), an abstract
@@ -124,9 +127,8 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
     )
 }
 
-/// Reads a document, resolving open issues as given, and an argument
-/// with no value, such as `Valve`'s `State`, as tcs-xtce 0 read it
-/// (`argument-no-value:zero`).
+/// Reads a document, resolving open issues as tcs-xtce 0 did by default,
+/// which these tests were written for, and then as given.
 ///
 /// # Arguments
 ///
@@ -141,12 +143,9 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
 ///
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
+    let given = std::iter::once(TCSXTCE_0).chain(resolve.iter().copied());
     let opts = Options {
-        resolve: Resolutions::parse(
-            std::iter::once("argument-no-value:zero")
-                .chain(resolve.iter().copied()),
-        )
-        .unwrap(),
+        resolve: Resolutions::parse(given).unwrap(),
         ..Options::default()
     };
     Mission::read_from_opts([text.as_bytes()], &opts).map_err(|e| e.to_string())
@@ -166,7 +165,26 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
 ///
 /// If the document is read.
 fn refused(text: &str) -> String {
-    match read(text, &[]) {
+    refused_under(text, &[])
+}
+
+/// Reads a document that must be refused, resolving open issues as
+/// [`read`] does.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+///
+/// # Returns
+///
+/// The error's text.
+///
+/// # Panics
+///
+/// If the document is read.
+fn refused_under(text: &str, resolve: &[&str]) -> String {
+    match read(text, resolve) {
         Ok(_) => panic!("the document was read"),
         Err(e) => e,
     }
@@ -314,9 +332,26 @@ fn a_step_gives_a_value_to_every_argument_left_open() {
 }
 
 #[test]
-fn a_step_may_not_give_a_value_an_assignment_fixes() {
-    let e = refused(&doc(&block("B", &step("Set", &[("Op", "1")])), ""));
-    assert!(e.contains("already assigns its argument 'Op'"), "{e}");
+fn a_step_value_for_an_assigned_argument_is_rejected_by_default() {
+    // Undefined 60: Set assigns Op 7.
+    let bad = doc(&block("B", &step("Set", &[("Op", "1")])), "");
+    let fine = doc(&block("B", &step("Set", &[("Level", "1")])), "");
+    assert_rejects(&bad, &fine, "block-step-override:reject");
+    let got = resolved(&bad, "block-step-override:reject").unwrap_err();
+    assert!(got.contains("already assigns the value '7'"), "{got}");
+    assert!(got.contains("(undefined 60)"), "{got}");
+}
+
+#[test]
+fn under_step_a_step_value_takes_an_assignments_place() {
+    let bad = doc(&block("B", &step("Set", &[("Op", "1")])), "");
+    let m = read(&bad, &["block-step-override:step"]).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
+    // The value is checked against the argument's type all the same.
+    let wide = doc(&block("B", &step("Set", &[("Op", "300")])), "");
+    let e = refused_under(&wide, &["block-step-override:step"]);
+    assert!(e.contains("argument 'Op'"), "{e}");
 }
 
 #[test]
@@ -332,18 +367,81 @@ fn a_steps_values_are_checked() {
 
 #[test]
 fn a_step_names_a_concrete_meta_command() {
+    // Undefined 60: an abstract meta-command "is not instantiated".
     let e = refused(&doc(&block("B", &step("Base", &[("Op", "1")])), ""));
     assert!(
         e.contains("names the abstract meta-command /Sat/Base"),
         "{e}"
     );
+    assert_reject_only(&e, "block-step-abstract");
+}
+
+#[test]
+fn a_step_naming_a_block_is_rejected_by_default() {
+    // Undefined 60: a step is "a MetaCommand with associated arguments".
+    let inner = block("Inner", &step("Noop", &[]));
+    let bad = doc(&(inner.clone() + &block("Outer", &step("Inner", &[]))), "");
+    let fine = doc(&(inner + &block("Outer", &step("Noop", &[]))), "");
+    assert_rejects(&bad, &fine, "block-nesting:reject");
+    let e = refused(&bad);
+    assert!(e.contains("names the BlockMetaCommand /Sat/Inner"), "{e}");
+}
+
+#[test]
+fn expand_puts_a_named_blocks_steps_in_its_place() {
     let sat = [
-        block("Inner", &step("Noop", &[])),
-        block("Outer", &step("Inner", &[])),
+        block("Inner", &step("Valve", &[("State", "2")]).repeat(2)),
+        block("Middle", &[step("Inner", &[]), step("Noop", &[])].concat()),
+        block(
+            "Outer",
+            &[step("Noop", &[]), step("Middle", &[]), step("Inner", &[])]
+                .concat(),
+        ),
     ]
     .concat();
-    let e = refused(&doc(&sat, ""));
-    assert!(e.contains("names the BlockMetaCommand /Sat/Inner"), "{e}");
+    let m = read(&doc(&sat, ""), &["block-nesting:expand"]).unwrap();
+    let b = m.block(m.top(), "/Sat/Outer").unwrap();
+    let got: Vec<String> = m
+        .block_steps(b)
+        .iter()
+        .map(|s| s.command.join("/"))
+        .collect();
+    // Inner is reached twice, through Middle and on its own: two paths
+    // to one block are no loop.
+    let (noop, valve) = ("Sat/Noop", "Sat/Valve");
+    assert_eq!(got, [noop, valve, valve, noop, valve, valve]);
+    // A step naming a block gives no values, as a block has no arguments.
+    let sat = [
+        block("Inner", &step("Noop", &[])),
+        block("Outer", &step("Inner", &[("State", "1")])),
+    ]
+    .concat();
+    let e = refused_under(&doc(&sat, ""), &["block-nesting:expand"]);
+    assert!(e.contains("which has no arguments"), "{e}");
+}
+
+#[test]
+fn a_block_that_reaches_itself_is_a_loop_under_every_reading() {
+    let sat = [
+        block("A", &[step("Noop", &[]), step("B", &[])].concat()),
+        block("B", &step("A", &[])),
+    ]
+    .concat();
+    for flags in ["block-nesting:reject", "block-nesting:expand"] {
+        let e = refused_under(&doc(&sat, ""), &[flags]);
+        assert!(e.contains("BlockMetaCommand loop"), "{flags}: {e}");
+        assert!(
+            e.contains(
+                "step 2 of /Sat/A names /Sat/B, step 1 of /Sat/B names /Sat/A"
+            ) || e.contains(
+                "step 1 of /Sat/B names /Sat/A, step 2 of /Sat/A names /Sat/B"
+            ),
+            "{flags}: {e}"
+        );
+    }
+    let one = doc(&block("Self", &step("Self", &[])), "");
+    let e = refused_under(&one, &["block-nesting:expand"]);
+    assert!(e.contains("step 1 of /Sat/Self names /Sat/Self"), "{e}");
 }
 
 #[test]
@@ -371,4 +469,119 @@ fn a_block_and_a_meta_command_share_a_name_only_on_request() {
     let b = m.block(m.top(), "/Sat/Other").unwrap();
     let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
     assert_eq!(m.block_step_command(b, 0), noop);
+}
+
+/// Makes a document of [`doc`]'s, with Init, a meta-command whose one
+/// argument, L, has an initialValue, in `Sat`.
+///
+/// # Arguments
+///
+/// * `sat` - More of `Sat`'s MetaCommandSet.
+///
+/// # Returns
+///
+/// The document's XML.
+fn with_init(sat: &str) -> String {
+    let init = r#"<MetaCommand name="Init"><ArgumentList>
+        <Argument name="L" argumentTypeRef="A8" initialValue="3"/>
+        </ArgumentList></MetaCommand>"#;
+    doc(&format!("{init}{sat}"), "")
+}
+
+#[test]
+fn a_step_leaving_a_value_to_another_is_rejected_by_default() {
+    // Undefined 60: Set assigns Op, and Init's L has an initialValue;
+    // Valve's State, given in the step, is "fully specified" either way.
+    let fine = with_init(&block("B", &step("Valve", &[("State", "1")])));
+    for leaves in [step("Set", &[("Level", "1")]), step("Init", &[])] {
+        let bad = with_init(&block("B", &leaves));
+        assert_rejects(&bad, &fine, "block-step-values:reject");
+        let got = resolved(&bad, "block-step-values:reject").unwrap_err();
+        assert!(got.contains("(undefined 60)"), "{got}");
+    }
+}
+
+#[test]
+fn any_source_takes_a_value_from_an_assignment_or_an_initial_value() {
+    let steps = [step("Set", &[("Level", "1")]), step("Init", &[])].concat();
+    let m = read(&with_init(&block("B", &steps)), &[]).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b).len(), 2);
+}
+
+#[test]
+fn step_only_needs_every_value_in_the_step() {
+    let flags = ["block-step-values:step-only"];
+    let init = with_init(&block("B", &step("Init", &[])));
+    let e = refused_under(&init, &flags);
+    assert!(
+        e.contains(
+            "BlockMetaCommand /Sat/B, step 1: it leaves the argument 'L' \
+             of the meta-command /Sat/Init to its initialValue"
+        ),
+        "{e}"
+    );
+    assert!(e.contains("block-step-values:any-source"), "{e}");
+    let e = refused_under(
+        &with_init(&block("B", &step("Set", &[("Level", "1")]))),
+        &flags,
+    );
+    let want = "'Op' of the meta-command /Sat/Set to an ArgumentAssignment";
+    assert!(e.contains(want), "{e}");
+    let given = step("Init", &[("L", "4")]);
+    let m = read(&with_init(&block("B", &given)), &flags).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b)[0].arguments, [("L".into(), "4".into())]);
+}
+
+/// Makes a document of [`doc`]'s whose SpaceSystem `Sat/Sub` defines an
+/// argument type A8 of its own, 16 bits wide, so that Valve's
+/// `argumentTypeRef="A8"` names it from there.
+///
+/// # Returns
+///
+/// The document's XML.
+fn sub_with_a8() -> String {
+    doc("", "").replace(
+        "<MetaCommandSet>\n        <MetaCommandRef>/Sat/Valve",
+        r#"<ArgumentTypeSet>
+        <IntegerArgumentType name="A8" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerArgumentType>
+      </ArgumentTypeSet>
+      <MetaCommandSet>
+        <MetaCommandRef>/Sat/Valve"#,
+    )
+}
+
+#[test]
+fn an_import_whose_references_move_is_rejected_by_default() {
+    // Undefined 61: copied into Sat/Sub, Valve's State would be Sub's A8;
+    // with Sub's name for Valve alone, it stays Sat's.
+    let bad = sub_with_a8();
+    assert!(bad.contains("sizeInBits=\"16\""));
+    assert_rejects(&bad, &doc("", ""), "meta-command-ref:reject");
+    let e = resolved(&bad, "meta-command-ref:reject").unwrap_err();
+    assert!(
+        e.contains(
+            "the MetaCommandRef '/Sat/Valve' in SpaceSystem /Sat/Sub: it \
+             imports the meta-command /Sat/Valve, whose Argument \
+             argumentTypeRef 'A8' names /Sat/A8 from SpaceSystem /Sat, \
+             where it is defined, but from SpaceSystem /Sat/Sub it names \
+             /Sat/Sub/A8"
+        ),
+        "{e}"
+    );
+    assert!(e.contains("(undefined 61)"), "{e}");
+    // A reference that names nothing from Sat/Sub differs too: under
+    // name-scope:local, A8 isn't looked for in Sat.
+    let local = "meta-command-ref:reject,name-scope:local";
+    let e = resolved(&doc("", ""), local).unwrap_err();
+    assert!(e.contains("it names nothing, or is refused,"), "{e}");
+}
+
+#[test]
+fn alias_names_the_meta_command_where_it_is_defined() {
+    let m = read(&sub_with_a8(), &["meta-command-ref:alias"]).unwrap();
+    let valve = m.meta_command(m.top(), "/Sat/Valve").unwrap();
+    assert_eq!(m.meta_command(m.top(), "/Sat/Sub/Valve").unwrap(), valve);
 }

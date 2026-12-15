@@ -3922,7 +3922,10 @@ container of a <tt class="docutils literal">CommandContainerSet</tt> or of telem
 (and its bases', each base's <tt class="docutils literal">RestrictionCriteria</tt> after its
 entries) are included as in telemetry. A <tt class="docutils literal">CommandContainer</tt> of a
 meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> may extend such a container
-through its <tt class="docutils literal">BaseContainer</tt>. In commanding, as the Element
+through its <tt class="docutils literal">BaseContainer</tt>. A <tt class="docutils literal">CommandContainerSet</tt> container
+that extends a meta-command's <tt class="docutils literal">CommandContainer</tt> is read only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt> (see
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). In commanding, as the Element
 Description says (4.4.5.2.4.8), &quot;RestrictionCriteria are assertions.
 The system processes the expressions to determine which values will
 make the expressions true&quot;: the <tt class="docutils literal">==</tt> comparisons that such a
@@ -4042,13 +4045,16 @@ and Python bridges give the same.</dd>
 <tt class="docutils literal"><span class="pre">Mission::block</span></tt> finds one by its path, <tt class="docutils literal"><span class="pre">Mission::block_steps</span></tt>
 gives each step's meta-command and the argument values the step
 gives, in order, and <tt class="docutils literal"><span class="pre">Mission::block_step_command</span></tt> the step's
-meta-command's handle. Each step names a concrete meta-command, and
-each of its arguments has a value, from the step, an
+meta-command's handle. Each step names a concrete meta-command, or,
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-nesting:expand</span></tt>, a block whose steps
+take its place, and each of its arguments has a value, from the step,
+or, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-step-values</span></tt> allows, an
 <tt class="docutils literal">ArgumentAssignment</tt> or an <tt class="docutils literal">initialValue</tt> (see
 <a class="reference internal" href="#reading-undefined-60">reading-undefined-60</a>). Sending the steps is the application's. A
 <tt class="docutils literal">MetaCommandRef</tt> gives the meta-command it names a second name in
 its SpaceSystem, which references and <tt class="docutils literal"><span class="pre">Mission::meta_command</span></tt>
-follow to it (see <a class="reference internal" href="#reading-undefined-61">reading-undefined-61</a>). The C and Python bridges
+follow to it, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">meta-command-ref:alias</span></tt> reads it
+(see <a class="reference internal" href="#reading-undefined-61">reading-undefined-61</a>). The C and Python bridges
 give the same.</dd>
 <dt>Segments</dt>
 <dd><p class="first"><tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> and
@@ -4989,7 +4995,13 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dt>Medium priority</dt>
 <dd>None left.</dd>
 <dt>Low priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
+neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
+unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
+warning. Evidence: none; not core; cost: small.</li>
+</ul>
+</dd>
 </dl>
 </div>
 <div class="section" id="not-planned">
@@ -5158,6 +5170,11 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend:own-arguments</span></tt>, a
+<tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> is refused as unsupported where a command repeats
+it: tcs-xtce doesn't yet place that container's arguments in each
+copy.</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a time argument
 type with a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
 and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
@@ -6079,26 +6096,91 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="60">
+<ol class="arabic" start="60">
 <li><p id="reading-undefined-60"><strong>What a block's step may name, and the values it needs</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). A step names a concrete <tt class="docutils literal">MetaCommand</tt>, or a
-<tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports;
-one naming an abstract meta-command or a <tt class="docutils literal">BlockMetaCommand</tt> is an
-issue. Each argument of its meta-command needs a value: one the step
-gives, one an <tt class="docutils literal">ArgumentAssignment</tt> of the meta-command or its bases
-fixes, or its <tt class="docutils literal">initialValue</tt>; one with none is an issue, and so is
-a step value for an argument an <tt class="docutils literal">ArgumentAssignment</tt> fixes, or two
-for one argument. The step's values are checked against the
-arguments' types.</p>
+<tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports.
+The step's values are checked against the arguments' types, and two
+for one argument are an issue.</p>
+<p><em>A step naming an abstract meta-command.</em> A step is a meta-command to
+send, and the schema says abstract ones are &quot;not instantiated&quot; (XTCE
+1.3 schema, <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt> attribute). tcs-xtce
+refuses such a step as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-step-abstract:reject</span></tt>, its only resolution): no reading is
+reasonable, as an abstract meta-command can't be sent.</p>
+<p><em>Where a step's argument values come from.</em> The schema says a block
+&quot;contains argument values fully specified&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">BlockMetaCommandType</tt>, line 1782), and the Element Description that
+&quot;the argument list and the necessary argument values may be specified
+as well&quot; (660.1-G-2, 4.4.5.4.3, p. 4-180); neither says whether a
+value may come from anywhere but the step. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-step-values:any-source</span></tt>, tcs-xtce 0's reading, an argument's
+value comes from the step, from an <tt class="docutils literal">ArgumentAssignment</tt> of the
+meta-command or its bases, or from its <tt class="docutils literal">initialValue</tt>, as the
+Element Description's &quot;may be specified&quot; allows. Under
+<tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, which reads the schema's &quot;fully
+specified&quot; as the step giving them all, the step gives every argument
+its value, and a step that leaves one to an <tt class="docutils literal">ArgumentAssignment</tt> or
+an <tt class="docutils literal">initialValue</tt> is an issue. An argument with no value from
+anywhere is an issue under both.</p>
+<p>By default tcs-xtce refuses a step that leaves a value to an
+<tt class="docutils literal">ArgumentAssignment</tt> or an <tt class="docutils literal">initialValue</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-step-values:reject</span></tt>); the reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">block-step-values:any-source</span></tt>, which
+<tt class="docutils literal"><span class="pre">block-step-values:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p><em>A step naming another</em> <tt class="docutils literal">BlockMetaCommand</tt>. A step's
+<tt class="docutils literal">metaCommandRef</tt> is a reference, and the schema says each step is &quot;a
+MetaCommand with associated arguments&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">MetaCommandStepListType</tt>, line 2018), without saying whether it may
+name a block. By default tcs-xtce refuses such a step as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-nesting:reject</span></tt>); tcs-xtce 0 refused it too,
+as an issue in the document. Under <tt class="docutils literal"><span class="pre">block-nesting:expand</span></tt>, a reading
+of tcs-xtce's own, the step is replaced by the named block's steps, in
+order, those naming blocks expanded in turn; a step naming a block
+gives no values, as a block has no arguments, and one that does is an
+issue. Under every reading, a block that reaches itself through such
+steps is refused as a loop, naming each step of it; two paths to one
+block are not a loop.</p>
+<p><em>A step value for an argument an</em> <tt class="docutils literal">ArgumentAssignment</tt> <em>fixes.</em>
+Neither document says whether a step may give one. By default
+tcs-xtce refuses such a step as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-step-override:reject</span></tt>); tcs-xtce 0 refused it too, as an issue
+in the document.
+Under <tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>, a reading of tcs-xtce's own, the
+step's value takes the assignment's place: it is reported among the
+step's values, checked against the argument's type, and the step
+sends it. The run-time codec's <tt class="docutils literal">pack</tt> still writes what the
+assignment fixes, so an application that sends such a step must
+encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
+step gives every argument its value, those an assignment fixes too,
+so a step of a meta-command with assignments is read only under
+<tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>.</p>
 </li>
-<li><p id="reading-undefined-61"><strong>What a MetaCommandRef imports</strong> (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>). A
-<tt class="docutils literal">MetaCommandRef</tt> gives the meta-command it names a second name, its
-own, in the SpaceSystem that holds it; the meta-command is compiled
-once, where it is defined. The name must be free there, as a
-meta-command's own would; a <tt class="docutils literal">MetaCommandRef</tt> naming another is
-followed to the meta-command at the end of the chain, and a chain
-that loops is refused, naming each link. One naming a
-<tt class="docutils literal">BlockMetaCommand</tt> is not implemented.</p>
+<li><p id="reading-undefined-61"><strong>What a MetaCommandRef imports</strong> (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>). The Element
+Description says the SpaceSystem holding a <tt class="docutils literal">MetaCommandRef</tt> &quot;acts as
+if the MetaCommand being referenced is in the MetaCommandSet&quot;
+(660.1-G-2, 4.4.5.4.2, p. 4-180), which may mean a second name for
+the meta-command or a copy of it there. The two differ only where a
+reference the meta-command makes by path, such as an
+<tt class="docutils literal">argumentTypeRef</tt>, a <tt class="docutils literal">parameterRef</tt> or a <tt class="docutils literal">containerRef</tt>, would
+name something else, or nothing, from the referring SpaceSystem than
+from its own, as a name found by looking upward from each would.
+Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">meta-command-ref:alias</span></tt>, tcs-xtce 0's reading
+and a reading of tcs-xtce's own, a <tt class="docutils literal">MetaCommandRef</tt> gives the
+meta-command it names a second name, its own, in the SpaceSystem that
+holds it; the meta-command is compiled once, where it is defined, and
+its references are read from there. By default tcs-xtce refuses a
+<tt class="docutils literal">MetaCommandRef</tt> whose meta-command makes such a reference as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">meta-command-ref:reject</span></tt>), naming the
+reference and what it names from each; <tt class="docutils literal"><span class="pre">meta-command-ref:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">alias</tt>. A copy compiled again in the
+referring SpaceSystem isn't offered.</p>
+<p>Under every reading, the name must be free in the referring
+SpaceSystem, as a meta-command's own would; a <tt class="docutils literal">MetaCommandRef</tt>
+naming another is followed to the meta-command at the end of the
+chain, each link judged at its own SpaceSystem, and a chain that
+loops is refused, naming each link. One naming a <tt class="docutils literal">BlockMetaCommand</tt>
+is not implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="68">
@@ -6532,9 +6614,10 @@ of a <tt class="docutils literal">CommandContainerSet</tt> and of every <tt clas
 SpaceSystem share one namespace, so two of one name are an issue, and
 a container reference names the nearest container of the name,
 whichever kind it is. A telemetry container can't hold a command's
-container, and a <tt class="docutils literal">CommandContainerSet</tt> container can't extend a
-meta-command's (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as
-unsupported.</p>
+container, and a <tt class="docutils literal">CommandContainerSet</tt> container extends a
+meta-command's only as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend</span></tt>
+says (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as unsupported by
+default.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="19">
@@ -6982,15 +7065,33 @@ implemented</a>).</p>
 <ol class="arabic" start="23">
 <li><p id="reading-contradictory-23"><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>). tcs-xtce allows a command's
-<tt class="docutils literal">ContainerRefEntry</tt> to one, and doesn't let a <tt class="docutils literal">CommandContainerSet</tt>
-container extend one. A <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> in
-telemetry that names one is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">telemetry-command-container:reject</span></tt>, its only resolution): no
-reasonable reading exists, as telemetry holds parameters, and nothing
-says what an argument entry decoded from telemetry would be the value
-of. A <tt class="docutils literal">CommandContainer</tt> of a meta-command without a
-<tt class="docutils literal">BaseMetaCommand</tt> that extends another meta-command's is
-<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
+<tt class="docutils literal">ContainerRefEntry</tt> to one. A <tt class="docutils literal">ContainerRefEntry</tt> or
+<tt class="docutils literal">BaseContainer</tt> in telemetry that names one is rejected
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">telemetry-command-container:reject</span></tt>, its only
+resolution): no reasonable reading exists, as telemetry holds
+parameters, and nothing says what an argument entry decoded from
+telemetry would be the value of. A <tt class="docutils literal">CommandContainer</tt> of a
+meta-command without a <tt class="docutils literal">BaseMetaCommand</tt> that extends another
+meta-command's is <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
+<p>A <tt class="docutils literal">CommandContainerSet</tt> container whose <tt class="docutils literal">BaseContainer</tt> names a
+meta-command's <tt class="docutils literal">CommandContainer</tt> is what the Element Description
+calls &quot;legal&quot; (660.1-G-2, 4.4.6.2, p. 4-181) and the schema forbids,
+as that container &quot;is private&quot; (XTCE 1.3 schema, <tt class="docutils literal">MetaCommandType</tt>,
+line 2039); nor does either say whose arguments the extended
+container's <tt class="docutils literal">ArgumentRefEntry</tt> elements then hold. By default
+tcs-xtce refuses such a container as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-container-extend:reject</span></tt>); tcs-xtce 0 refused it too. Under
+<tt class="docutils literal"><span class="pre">command-container-extend:own-arguments</span></tt>, which follows the Element
+Description, a command that includes or extends the
+<tt class="docutils literal">CommandContainerSet</tt> container holds the extended container
+first, its <tt class="docutils literal">ArgumentRefEntry</tt> elements taken as that command's own
+arguments of the same names, refusing one it hasn't, as
+<tt class="docutils literal"><span class="pre">foreign-command-container:own-arguments</span></tt> takes them
+(<a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>); what that container extends in turn is
+read as <tt class="docutils literal"><span class="pre">foreign-command-container</span></tt> says, and its meta-command must
+have no <tt class="docutils literal">BaseMetaCommand</tt>. Generated code and the run-time codec
+read it alike. A <tt class="docutils literal">CommandContainerSet</tt> container a command repeats
+is refused under <tt class="docutils literal"><span class="pre">own-arguments</span></tt> (see <a class="reference internal" href="#known-limitations">Known limitations</a>).</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema, whose
@@ -7651,6 +7752,57 @@ SpaceSystem is rejected, as XTCE may give them one set of names
 <td>Their names are kept apart; a step or reference with the name
 means the meta-command.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-nesting</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that names another
+<tt class="docutils literal">BlockMetaCommand</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).
+A block that reaches itself so is refused as a loop under every
+resolution.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">expand</tt></td>
+<td>The step is replaced by that block's steps, in order. Source:
+tcs-xtce's own, as the schema says only that a step is &quot;a
+MetaCommand with associated arguments&quot;.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-step-abstract</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that names an abstract meta-command is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). It is the only
+resolution, as no reading is reasonable: an abstract meta-command
+isn't instantiated, so it can't be sent (see
+<a class="reference internal" href="#reading-undefined-60">reading-undefined-60</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-step-override</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that gives a value to an argument an
+<tt class="docutils literal">ArgumentAssignment</tt> fixes is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">step</tt></td>
+<td>The step's value takes the assignment's place. Source: tcs-xtce's
+own, as neither the schema nor the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-step-values</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that leaves an argument's value to an
+<tt class="docutils literal">ArgumentAssignment</tt> or an <tt class="docutils literal">initialValue</tt> is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">any-source</span></tt></td>
+<td>An argument's value comes from the step, an <tt class="docutils literal">ArgumentAssignment</tt>
+or its <tt class="docutils literal">initialValue</tt>. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description
+(4.4.5.4.3, p. 4-180), whose values &quot;may be specified&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">step-only</span></tt></td>
+<td>The step gives every argument its value; one it leaves out is an
+issue. Source: the schema's <tt class="docutils literal">BlockMetaCommandType</tt>, whose values
+are &quot;fully specified&quot;.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-strings</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A boolean held as a string without a <tt class="docutils literal">oneStringValue</tt> or a
@@ -7868,6 +8020,20 @@ Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
 <td>It maps the engineering value to the raw value: encoding evaluates
 it, and decoding inverts it. A time argument's is refused as
 unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-container-extend</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CommandContainerSet</tt> container that extends a meta-command's
+<tt class="docutils literal">CommandContainer</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">own-arguments</span></tt></td>
+<td>A command that includes or extends it holds that
+<tt class="docutils literal">CommandContainer</tt> first, its argument entries taken as the
+command's own arguments of the same names (see
+<a class="reference internal" href="#reading-contradictory-23">reading-contradictory-23</a>). Source: the Element Description
+(4.4.6.2, p. 4-181), which calls it legal.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-criteria</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8348,6 +8514,22 @@ which lays a value out as <tt class="docutils literal"><span class="pre">whole-v
 <tt class="docutils literal">leastSignificantBitFirst</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">meta-command-ref</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">MetaCommandRef</tt> whose meta-command makes a reference by path
+that would name something else, or nothing, from the referring
+SpaceSystem than from its own is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">alias</tt></td>
+<td>It gives the meta-command a second name; the meta-command is
+compiled once, where it is defined, its references read from
+there. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, as the Element Description's &quot;acts as if
+the MetaCommand being referenced is in the MetaCommandSet&quot;
+(4.4.5.4.2, p. 4-180) doesn't say whether it is a copy.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">min-conformance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

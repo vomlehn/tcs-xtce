@@ -3,17 +3,34 @@
 //! system's work.
 //!
 //! A step names a concrete MetaCommand, or a MetaCommandRef, which is
-//! followed to the meta-command it imports; a BlockMetaCommand or an
-//! abstract meta-command is refused. Every argument of the step's
-//! meta-command needs a value: from the step, from an ArgumentAssignment
-//! of the meta-command or its bases, or its initialValue; a step may not
-//! give one an ArgumentAssignment fixes (undefined 60).
+//! followed to the meta-command it imports. One naming an abstract
+//! meta-command is refused; one naming another BlockMetaCommand is
+//! refused, or, under `block-nesting:expand`, replaced by that block's
+//! steps, and a block that reaches itself so is a loop. Every argument of
+//! the step's meta-command needs a value: from the step, or, as
+//! `--resolve-open block-step-values:any-source` reads it, from an
+//! ArgumentAssignment of the meta-command or its bases, or its
+//! initialValue; a step's value for one an ArgumentAssignment fixes is
+//! refused, or, under `block-step-override:step`, replaces it (undefined
+//! 60).
 
+use crate::generated as x;
 use crate::model::{Block, BlockStep};
 use crate::pyfmt::repr;
+use crate::resolve::rejected;
 use crate::xml::XmlElement;
 
+use super::commands::{ArgScope, Assigned};
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
+
+/// What a block's step names.
+enum Target {
+    /// A meta-command, by its key, a MetaCommandRef followed to the one
+    /// it imports.
+    Command(Key),
+    /// Another BlockMetaCommand, by its key.
+    Block(Key),
+}
 
 impl Compiler<'_> {
     /// Compiles a BlockMetaCommand.
@@ -30,15 +47,42 @@ impl Compiler<'_> {
     ///
     /// Invalid, if a step names something other than a concrete
     /// meta-command, or its arguments are wrong (see the module's
-    /// description); Unsupported, if a step's meta-command is, or the
-    /// BlockMetaCommand holds AncillaryData kept for tcs-xtce.
+    /// description); Unsupported, if a step's meta-command is, the
+    /// BlockMetaCommand holds AncillaryData kept for tcs-xtce, or a step
+    /// relies on a point of undefined 60 its `--resolve-open` issue
+    /// rejects.
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
+        self.refuse_block_loop(key, &mut Vec::new())?;
+        let mut steps = Vec::new();
+        self.block_steps(key, &mut steps)?;
+        Ok(Block {
+            key: key.clone(),
+            path: qname(key),
+            steps,
+        })
+    }
+
+    /// Compiles a BlockMetaCommand's steps, each block a step names, under
+    /// `--resolve-open block-nesting:expand`, replaced by its own.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The block's key.
+    /// * `steps` - The steps compiled so far; grows by the block's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::block`].
+    fn block_steps(
+        &mut self,
+        key: &Key,
+        steps: &mut Vec<BlockStep>,
+    ) -> Result<()> {
         let (path, b) = self.blocks.get(key).unwrap().clone();
         super::refuse_own_ancillary(
             &|w| b.write_xml(w, "BlockMetaCommand"),
             &format!("BlockMetaCommand {}", qname(key)),
         )?;
-        let mut steps = Vec::new();
         for (i, st) in b
             .meta_command_step_list
             .meta_command_step
@@ -47,8 +91,14 @@ impl Compiler<'_> {
         {
             let here =
                 format!("BlockMetaCommand {}, step {}", qname(key), i + 1);
-            let command =
-                self.step_command(&st.meta_command_ref, &path, &here)?;
+            let command = match self.step_target(&st.meta_command_ref, &path)? {
+                Target::Command(k) => self.step_command(k, &here)?,
+                Target::Block(inner) => {
+                    self.nested_block(&inner, st, &here)?;
+                    self.block_steps(&inner, steps)?;
+                    continue;
+                }
+            };
             let scope = self.arg_scope(&command, &[])?;
             let fixed = self.chain_assigned(&command, &here)?;
             let mut arguments: Vec<(String, String)> = Vec::new();
@@ -59,16 +109,23 @@ impl Compiler<'_> {
             {
                 let name = &a.argument_name;
                 self.check_argument(&scope, name, &a.argument_value, &here)?;
-                if let Some((_, _, v)) = fixed.iter().find(|f| f.1 == *name) {
-                    return invalid(format!(
-                        "{here}: the meta-command {} already assigns its \
-                         argument {} the value {} in an ArgumentAssignment, \
-                         so the step may not give it one: remove it from the \
-                         step",
-                        qname(&command),
-                        repr(name),
-                        repr(v)
-                    ));
+                let assigned = fixed.iter().find(|f| f.1 == *name);
+                if let (Some((_, _, v)), "reject") =
+                    (assigned, self.resolve.get("block-step-override"))
+                {
+                    return rejected(
+                        "block-step-override",
+                        &here,
+                        &format!(
+                            "it gives the argument {} a value, which the \
+                             meta-command {} already assigns the value {} \
+                             in an ArgumentAssignment, and XTCE doesn't say \
+                             whether a step may give another (undefined 60)",
+                            repr(name),
+                            qname(&command),
+                            repr(v)
+                        ),
+                    );
                 }
                 if arguments.iter().any(|(n, _)| n == name) {
                     return invalid(format!(
@@ -79,63 +136,233 @@ impl Compiler<'_> {
                 }
                 arguments.push((name.clone(), a.argument_value.clone()));
             }
-            let mut missing: Vec<&str> = scope
-                .iter()
-                .filter(|(name, (_, a))| {
-                    a.initial_value.is_none()
-                        && !fixed.iter().any(|f| f.1 == **name)
-                        && !arguments.iter().any(|(n, _)| n == *name)
-                })
-                .map(|(name, _)| name.as_str())
-                .collect();
-            if !missing.is_empty() {
-                missing.sort_unstable();
-                let names: Vec<String> =
-                    missing.iter().map(|n| repr(n)).collect();
-                return invalid(format!(
-                    "{here}: the meta-command {} has no value for its \
-                     argument{} {}, which has no initialValue and no \
-                     ArgumentAssignment: give {} in the step's \
-                     ArgumentAssignmentList",
-                    qname(&command),
-                    if names.len() == 1 { "" } else { "s" },
-                    names.join(", "),
-                    if names.len() == 1 { "it" } else { "each" }
-                ));
-            }
+            self.step_sources(&command, &scope, &fixed, &arguments, &here)?;
             steps.push(BlockStep { command, arguments });
         }
-        Ok(Block {
-            key: key.clone(),
-            path: qname(key),
-            steps,
-        })
+        Ok(())
     }
 
-    /// Resolves the meta-command a block's step names.
+    /// Checks a step that names another BlockMetaCommand, which XTCE
+    /// neither allows nor forbids (undefined 60).
     ///
     /// # Arguments
     ///
-    /// * `r`     - The step's metaCommandRef, as written.
-    /// * `path`  - The key of the block's SpaceSystem.
+    /// * `inner` - The key of the block it names.
+    /// * `st`    - The step.
     /// * `here`  - Which step it is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The meta-command's key, a MetaCommandRef followed to the one it
-    /// imports.
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names nothing or a meta-command that isn't
-    /// supported; Invalid, if it names a BlockMetaCommand or an abstract
-    /// meta-command.
-    fn step_command(
+    /// Unsupported, under `--resolve-open block-nesting:reject`; Invalid,
+    /// under `expand`, if the step gives argument values, as a block has
+    /// no arguments.
+    fn nested_block(
         &self,
-        r: &str,
-        path: &[String],
+        inner: &Key,
+        st: &x::MetaCommandStepType,
         here: &str,
-    ) -> Result<Key> {
+    ) -> Result<()> {
+        if self.resolve.is("block-nesting", "reject") {
+            return rejected(
+                "block-nesting",
+                here,
+                &format!(
+                    "it names the BlockMetaCommand {}, while the schema \
+                     says each step is \"a MetaCommand with associated \
+                     arguments\" and doesn't say whether one may be a \
+                     block (undefined 60)",
+                    qname(inner)
+                ),
+            );
+        }
+        let given = st
+            .argument_assignment_list
+            .iter()
+            .flat_map(|l| l.argument_assignment.iter())
+            .count();
+        if given > 0 {
+            return invalid(format!(
+                "{here} names the BlockMetaCommand {}, which has no \
+                 arguments, but gives argument values: remove its \
+                 ArgumentAssignmentList, and give the values in that \
+                 block's own steps",
+                qname(inner)
+            ));
+        }
+        Ok(())
+    }
+
+    /// Refuses a BlockMetaCommand that reaches itself through steps that
+    /// name blocks, whatever `--resolve-open block-nesting` says. Two
+    /// paths to one block are not a loop.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The block's key.
+    /// * `chain` - The steps followed to it, each as the key of the block
+    ///             it is in and its place there, from 0; empty when called
+    ///             from outside.
+    ///
+    /// # Errors
+    ///
+    /// Cycle, naming each step of the loop, at the step that closes it.
+    fn refuse_block_loop(
+        &self,
+        key: &Key,
+        chain: &mut Vec<(Key, usize)>,
+    ) -> Result<()> {
+        let (path, b) = self.blocks.get(key).unwrap().clone();
+        for (i, st) in b
+            .meta_command_step_list
+            .meta_command_step
+            .iter()
+            .enumerate()
+        {
+            // A step that names nothing is refused where it is compiled.
+            let Ok(Target::Block(inner)) =
+                self.step_target(&st.meta_command_ref, &path)
+            else {
+                continue;
+            };
+            chain.push((key.clone(), i));
+            if let Some(from) = chain.iter().position(|(k, _)| *k == inner) {
+                let links: Vec<String> = chain[from..]
+                    .iter()
+                    .enumerate()
+                    .map(|(j, (k, n))| {
+                        let next =
+                            chain.get(from + j + 1).map_or(&inner, |c| &c.0);
+                        format!(
+                            "step {} of {} names {}",
+                            n + 1,
+                            qname(k),
+                            qname(next)
+                        )
+                    })
+                    .collect();
+                return Err(self.cycle(
+                    key,
+                    st.at,
+                    &format!(
+                        "BlockMetaCommand loop: {}: a block can't hold \
+                         itself; remove one of these steps",
+                        links.join(", ")
+                    ),
+                ));
+            }
+            self.refuse_block_loop(&inner, chain)?;
+            chain.pop();
+        }
+        Ok(())
+    }
+
+    /// Checks where a step's meta-command's arguments get their values:
+    /// each needs one, and one the step leaves to an ArgumentAssignment or
+    /// an initialValue is read as `--resolve-open block-step-values` says,
+    /// as the schema's "argument values fully specified" may mean the
+    /// step gives every value itself (undefined 60).
+    ///
+    /// # Arguments
+    ///
+    /// * `command`   - The key of the step's meta-command.
+    /// * `scope`     - Its arguments, with its bases'.
+    /// * `fixed`     - The ArgumentAssignments that hold for it.
+    /// * `arguments` - The values the step gives, as `(argument, value)`.
+    /// * `here`      - Which step it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for an argument with no value from anywhere, or, under
+    /// `step-only`, one the step leaves to another; Unsupported, under
+    /// `reject`, for one the step leaves to another.
+    fn step_sources(
+        &self,
+        command: &Key,
+        scope: &ArgScope<'_>,
+        fixed: &Assigned,
+        arguments: &[(String, String)],
+        here: &str,
+    ) -> Result<()> {
+        // Each argument the step leaves out, with where its value comes
+        // from, if anywhere, by name.
+        let mut left: Vec<(&str, Option<&str>)> = scope
+            .iter()
+            .filter(|(name, _)| !arguments.iter().any(|(n, _)| n == *name))
+            .map(|(name, (_, a))| {
+                let from = if fixed.iter().any(|f| f.1 == **name) {
+                    Some("an ArgumentAssignment")
+                } else if a.initial_value.is_some() {
+                    Some("its initialValue")
+                } else {
+                    None
+                };
+                (name.as_str(), from)
+            })
+            .collect();
+        left.sort_unstable();
+        let missing: Vec<String> = left
+            .iter()
+            .filter(|(_, from)| from.is_none())
+            .map(|(n, _)| repr(n))
+            .collect();
+        if !missing.is_empty() {
+            return invalid(format!(
+                "{here}: the meta-command {} has no value for its \
+                 argument{} {}, which has no initialValue and no \
+                 ArgumentAssignment: give {} in the step's \
+                 ArgumentAssignmentList",
+                qname(command),
+                if missing.len() == 1 { "" } else { "s" },
+                missing.join(", "),
+                if missing.len() == 1 { "it" } else { "each" }
+            ));
+        }
+        let Some((name, Some(from))) = left.first() else {
+            return Ok(());
+        };
+        let what = format!(
+            "it leaves the argument {} of the meta-command {} to {from}, \
+             while the schema says a block's argument values are \
+             \"fully specified\", which may mean that the step gives \
+             every one itself (undefined 60)",
+            repr(name),
+            qname(command)
+        );
+        match self.resolve.get("block-step-values") {
+            "reject" => rejected("block-step-values", here, &what),
+            "step-only" => invalid(format!(
+                "{here}: it leaves the argument {} of the meta-command {} \
+                 to {from}, but under --resolve-open \
+                 block-step-values:step-only each step gives every \
+                 argument its value: give {} a value in the step's \
+                 ArgumentAssignmentList, or give \
+                 block-step-values:any-source to take it from {from}",
+                repr(name),
+                qname(command),
+                repr(name)
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Resolves what a block's step names.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`    - The step's metaCommandRef, as written.
+    /// * `path` - The key of the block's SpaceSystem.
+    ///
+    /// # Returns
+    ///
+    /// The meta-command, a MetaCommandRef followed to the one it imports,
+    /// or the block, it names; where a block and a meta-command share the
+    /// name, under `--resolve-open block-names:separate`, the
+    /// meta-command.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::resolve`], if it names nothing.
+    fn step_target(&self, r: &str, path: &[String]) -> Result<Target> {
         let has = |k: &[String]| {
             self.mcs.contains(k)
                 || self.mc_imports.contains_key(k)
@@ -143,20 +370,43 @@ impl Compiler<'_> {
         };
         let found = self.resolve(r, path, &has, "meta-command")?;
         if !self.mcs.contains(&found) && !self.mc_imports.contains_key(&found) {
-            return invalid(format!(
-                "{here} names the BlockMetaCommand {}, but a step names one \
-                 MetaCommand: list that block's steps here instead",
-                qname(&found)
-            ));
+            return Ok(Target::Block(found));
         }
-        let key = self.mc_imports.get(&found).cloned().unwrap_or(found);
+        Ok(Target::Command(
+            self.mc_imports.get(&found).cloned().unwrap_or(found),
+        ))
+    }
+
+    /// Checks the meta-command a block's step names.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`  - The meta-command's key.
+    /// * `here` - Which step it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The meta-command's key.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the meta-command isn't supported, or, under
+    /// `--resolve-open block-step-abstract:reject`, the one resolution, if
+    /// it is abstract.
+    fn step_command(&self, key: Key, here: &str) -> Result<Key> {
         let (_, mc) = self.mcs.get(&key).unwrap();
         if mc.abstract_ == Some(true) {
-            return invalid(format!(
-                "{here} names the abstract meta-command {}, which can't be \
-                 sent: name a concrete one derived from it",
-                qname(&key)
-            ));
+            return rejected(
+                "block-step-abstract",
+                here,
+                &format!(
+                    "it names the abstract meta-command {}, which the \
+                     schema says is \"not instantiated\", while a step is \
+                     one to send (undefined 60); name a concrete one \
+                     derived from it",
+                    qname(&key)
+                ),
+            );
         }
         if let Some(n) = self.nodes.get(&key) {
             if let Some(e) = &n.get(&self.recs).error {

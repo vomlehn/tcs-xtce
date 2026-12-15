@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 131] = [
+pub const ISSUES: [Issue; 137] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -210,6 +210,28 @@ pub const ISSUES: [Issue; 131] = [
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
     issue("block-names", &["reject", "separate"], &[]),
+    // A BlockMetaCommand's step that names another BlockMetaCommand
+    // (undefined 60): refused, or the step replaced by that block's
+    // steps.
+    issue("block-nesting", &["reject", "expand"], &[]),
+    // A BlockMetaCommand's step that names an abstract meta-command
+    // (undefined 60): refused, the only reading, as an abstract
+    // meta-command isn't instantiated.
+    issue("block-step-abstract", &["reject"], &[]),
+    // A BlockMetaCommand's step that gives a value to an argument an
+    // ArgumentAssignment fixes (undefined 60): refused, or the step's
+    // value taking its place.
+    issue("block-step-override", &["reject", "step"], &[]),
+    // Where a BlockMetaCommand's step's argument values come from
+    // (undefined 60): refused where the step leaves one to an
+    // ArgumentAssignment or an initialValue; taken from any of them, as
+    // tcs-xtce 0 read it; or from the step only.
+    was(
+        "block-step-values",
+        &["reject", "any-source", "step-only"],
+        &["any-source"],
+        &[],
+    ),
     was(
         "boolean-strings",
         &["reject", "schema", "green-book"],
@@ -285,6 +307,15 @@ pub const ISSUES: [Issue; 131] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
+        &[],
+    ),
+    // A CommandContainerSet container that extends a meta-command's
+    // CommandContainer (contradictory 23): refused, or that container's
+    // argument entries taken as the command's that includes the
+    // CommandContainerSet container, by name.
+    issue(
+        "command-container-extend",
+        &["reject", "own-arguments"],
         &[],
     ),
     // A RestrictionCriteria in commanding with a criterion other than an ==
@@ -434,6 +465,11 @@ pub const ISSUES: [Issue; 131] = [
     // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
     // reading.
     issue("lsb-partial-binary", &["reject"], &[]),
+    // What a MetaCommandRef imports (undefined 61): refused where the
+    // meta-command's references would name something else from the
+    // referring SpaceSystem, or a second name for the meta-command,
+    // compiled once where it is defined, as tcs-xtce 0 read it.
+    was("meta-command-ref", &["reject", "alias"], &["alias"], &[]),
     was(
         "min-conformance",
         &["reject", "one", "min-violations"],
@@ -1559,7 +1595,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 48] = [
+    const OLD_DEFAULTS: [(&str, &str); 50] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1573,6 +1609,7 @@ mod tests {
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
+        ("block-step-values", "any-source"),
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
@@ -1590,6 +1627,7 @@ mod tests {
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
+        ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("mixed-bit-order", "shared"),
         ("multi-range-outside", "watch"),

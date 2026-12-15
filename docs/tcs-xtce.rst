@@ -3631,7 +3631,10 @@ Commands
    (and its bases', each base's ``RestrictionCriteria`` after its
    entries) are included as in telemetry. A ``CommandContainer`` of a
    meta-command without a ``BaseMetaCommand`` may extend such a container
-   through its ``BaseContainer``. In commanding, as the Element
+   through its ``BaseContainer``. A ``CommandContainerSet`` container
+   that extends a meta-command's ``CommandContainer`` is read only under
+   ``--resolve-open command-container-extend:own-arguments`` (see
+   `reading-contradictory-23`_). In commanding, as the Element
    Description says (4.4.5.2.4.8), "RestrictionCriteria are assertions.
    The system processes the expressions to determine which values will
    make the expressions true": the ``==`` comparisons that such a
@@ -3756,13 +3759,16 @@ Block commands and imported meta-commands
    ``Mission::block`` finds one by its path, ``Mission::block_steps``
    gives each step's meta-command and the argument values the step
    gives, in order, and ``Mission::block_step_command`` the step's
-   meta-command's handle. Each step names a concrete meta-command, and
-   each of its arguments has a value, from the step, an
+   meta-command's handle. Each step names a concrete meta-command, or,
+   under ``--resolve-open block-nesting:expand``, a block whose steps
+   take its place, and each of its arguments has a value, from the step,
+   or, as ``--resolve-open block-step-values`` allows, an
    ``ArgumentAssignment`` or an ``initialValue`` (see
    `reading-undefined-60`_). Sending the steps is the application's. A
    ``MetaCommandRef`` gives the meta-command it names a second name in
    its SpaceSystem, which references and ``Mission::meta_command``
-   follow to it (see `reading-undefined-61`_). The C and Python bridges
+   follow to it, as ``--resolve-open meta-command-ref:alias`` reads it
+   (see `reading-undefined-61`_). The C and Python bridges
    give the same.
 
 Segments
@@ -4718,7 +4724,10 @@ Medium priority
    None left.
 
 Low priority
-   None left.
+   * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
+     neither allows nor forbids (`undefined 61`_): refused as
+     unsupported, or, with ``--skip-unsupported``, left out with a
+     warning. Evidence: none; not core; cost: small.
 
 Not planned
 ~~~~~~~~~~~
@@ -4884,6 +4893,11 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* Under ``--resolve-open command-container-extend:own-arguments``, a
+  ``CommandContainerSet`` container that extends a meta-command's
+  ``CommandContainer`` is refused as unsupported where a command repeats
+  it: tcs-xtce doesn't yet place that container's arguments in each
+  copy.
 * Under ``--resolve-open command-calibrator:direct``, a time argument
   type with a calibrator is refused as unsupported: its units, ``scale``
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
@@ -5882,25 +5896,96 @@ Commands
 
     **What a block's step may name, and the values it needs**
     (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
-    ``MetaCommandRef``, which is followed to the meta-command it imports;
-    one naming an abstract meta-command or a ``BlockMetaCommand`` is an
-    issue. Each argument of its meta-command needs a value: one the step
-    gives, one an ``ArgumentAssignment`` of the meta-command or its bases
-    fixes, or its ``initialValue``; one with none is an issue, and so is
-    a step value for an argument an ``ArgumentAssignment`` fixes, or two
-    for one argument. The step's values are checked against the
-    arguments' types.
+    ``MetaCommandRef``, which is followed to the meta-command it imports.
+    The step's values are checked against the arguments' types, and two
+    for one argument are an issue.
+
+    *A step naming an abstract meta-command.* A step is a meta-command to
+    send, and the schema says abstract ones are "not instantiated" (XTCE
+    1.3 schema, ``MetaCommandType``'s ``abstract`` attribute). tcs-xtce
+    refuses such a step as unsupported (``--resolve-open
+    block-step-abstract:reject``, its only resolution): no reading is
+    reasonable, as an abstract meta-command can't be sent.
+
+    *Where a step's argument values come from.* The schema says a block
+    "contains argument values fully specified" (XTCE 1.3 schema,
+    ``BlockMetaCommandType``, line 1782), and the Element Description that
+    "the argument list and the necessary argument values may be specified
+    as well" (660.1-G-2, 4.4.5.4.3, p. 4-180); neither says whether a
+    value may come from anywhere but the step. Under ``--resolve-open
+    block-step-values:any-source``, tcs-xtce 0's reading, an argument's
+    value comes from the step, from an ``ArgumentAssignment`` of the
+    meta-command or its bases, or from its ``initialValue``, as the
+    Element Description's "may be specified" allows. Under
+    ``block-step-values:step-only``, which reads the schema's "fully
+    specified" as the step giving them all, the step gives every argument
+    its value, and a step that leaves one to an ``ArgumentAssignment`` or
+    an ``initialValue`` is an issue. An argument with no value from
+    anywhere is an issue under both.
+
+    By default tcs-xtce refuses a step that leaves a value to an
+    ``ArgumentAssignment`` or an ``initialValue`` as unsupported
+    (``--resolve-open block-step-values:reject``); the reading of
+    tcs-xtce 0 is ``block-step-values:any-source``, which
+    ``block-step-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    *A step naming another* ``BlockMetaCommand``. A step's
+    ``metaCommandRef`` is a reference, and the schema says each step is "a
+    MetaCommand with associated arguments" (XTCE 1.3 schema,
+    ``MetaCommandStepListType``, line 2018), without saying whether it may
+    name a block. By default tcs-xtce refuses such a step as unsupported
+    (``--resolve-open block-nesting:reject``); tcs-xtce 0 refused it too,
+    as an issue in the document. Under ``block-nesting:expand``, a reading
+    of tcs-xtce's own, the step is replaced by the named block's steps, in
+    order, those naming blocks expanded in turn; a step naming a block
+    gives no values, as a block has no arguments, and one that does is an
+    issue. Under every reading, a block that reaches itself through such
+    steps is refused as a loop, naming each step of it; two paths to one
+    block are not a loop.
+
+    *A step value for an argument an* ``ArgumentAssignment`` *fixes.*
+    Neither document says whether a step may give one. By default
+    tcs-xtce refuses such a step as unsupported (``--resolve-open
+    block-step-override:reject``); tcs-xtce 0 refused it too, as an issue
+    in the document.
+    Under ``block-step-override:step``, a reading of tcs-xtce's own, the
+    step's value takes the assignment's place: it is reported among the
+    step's values, checked against the argument's type, and the step
+    sends it. The run-time codec's ``pack`` still writes what the
+    assignment fixes, so an application that sends such a step must
+    encode that value itself. Under ``block-step-values:step-only``, a
+    step gives every argument its value, those an assignment fixes too,
+    so a step of a meta-command with assignments is read only under
+    ``block-step-override:step``.
 
 61. .. _reading-undefined-61:
 
-    **What a MetaCommandRef imports** (`undefined 61`_). A
-    ``MetaCommandRef`` gives the meta-command it names a second name, its
-    own, in the SpaceSystem that holds it; the meta-command is compiled
-    once, where it is defined. The name must be free there, as a
-    meta-command's own would; a ``MetaCommandRef`` naming another is
-    followed to the meta-command at the end of the chain, and a chain
-    that loops is refused, naming each link. One naming a
-    ``BlockMetaCommand`` is not implemented.
+    **What a MetaCommandRef imports** (`undefined 61`_). The Element
+    Description says the SpaceSystem holding a ``MetaCommandRef`` "acts as
+    if the MetaCommand being referenced is in the MetaCommandSet"
+    (660.1-G-2, 4.4.5.4.2, p. 4-180), which may mean a second name for
+    the meta-command or a copy of it there. The two differ only where a
+    reference the meta-command makes by path, such as an
+    ``argumentTypeRef``, a ``parameterRef`` or a ``containerRef``, would
+    name something else, or nothing, from the referring SpaceSystem than
+    from its own, as a name found by looking upward from each would.
+    Under ``--resolve-open meta-command-ref:alias``, tcs-xtce 0's reading
+    and a reading of tcs-xtce's own, a ``MetaCommandRef`` gives the
+    meta-command it names a second name, its own, in the SpaceSystem that
+    holds it; the meta-command is compiled once, where it is defined, and
+    its references are read from there. By default tcs-xtce refuses a
+    ``MetaCommandRef`` whose meta-command makes such a reference as
+    unsupported (``--resolve-open meta-command-ref:reject``), naming the
+    reference and what it names from each; ``meta-command-ref:tcsxtce-0``
+    and ``all:tcsxtce-0`` give ``alias``. A copy compiled again in the
+    referring SpaceSystem isn't offered.
+
+    Under every reading, the name must be free in the referring
+    SpaceSystem, as a meta-command's own would; a ``MetaCommandRef``
+    naming another is followed to the meta-command at the end of the
+    chain, each link judged at its own SpaceSystem, and a chain that
+    loops is refused, naming each link. One naming a ``BlockMetaCommand``
+    is not implemented (see `Not implemented`_).
 
 68. .. _reading-undefined-68:
 
@@ -6372,9 +6457,10 @@ Commands
     SpaceSystem share one namespace, so two of one name are an issue, and
     a container reference names the nearest container of the name,
     whichever kind it is. A telemetry container can't hold a command's
-    container, and a ``CommandContainerSet`` container can't extend a
-    meta-command's (`contradictory 23`_); both are refused as
-    unsupported.
+    container, and a ``CommandContainerSet`` container extends a
+    meta-command's only as ``--resolve-open command-container-extend``
+    says (`contradictory 23`_); both are refused as unsupported by
+    default.
 
 19. .. _reading-ambiguous-19:
 
@@ -6873,15 +6959,34 @@ Commands
 
     **Referring to a meta-command's** ``CommandContainer``
     (`contradictory 23`_). tcs-xtce allows a command's
-    ``ContainerRefEntry`` to one, and doesn't let a ``CommandContainerSet``
-    container extend one. A ``ContainerRefEntry`` or ``BaseContainer`` in
-    telemetry that names one is rejected (``--resolve-open
-    telemetry-command-container:reject``, its only resolution): no
-    reasonable reading exists, as telemetry holds parameters, and nothing
-    says what an argument entry decoded from telemetry would be the value
-    of. A ``CommandContainer`` of a meta-command without a
-    ``BaseMetaCommand`` that extends another meta-command's is
-    `undefined 73`_.
+    ``ContainerRefEntry`` to one. A ``ContainerRefEntry`` or
+    ``BaseContainer`` in telemetry that names one is rejected
+    (``--resolve-open telemetry-command-container:reject``, its only
+    resolution): no reasonable reading exists, as telemetry holds
+    parameters, and nothing says what an argument entry decoded from
+    telemetry would be the value of. A ``CommandContainer`` of a
+    meta-command without a ``BaseMetaCommand`` that extends another
+    meta-command's is `undefined 73`_.
+
+    A ``CommandContainerSet`` container whose ``BaseContainer`` names a
+    meta-command's ``CommandContainer`` is what the Element Description
+    calls "legal" (660.1-G-2, 4.4.6.2, p. 4-181) and the schema forbids,
+    as that container "is private" (XTCE 1.3 schema, ``MetaCommandType``,
+    line 2039); nor does either say whose arguments the extended
+    container's ``ArgumentRefEntry`` elements then hold. By default
+    tcs-xtce refuses such a container as unsupported (``--resolve-open
+    command-container-extend:reject``); tcs-xtce 0 refused it too. Under
+    ``command-container-extend:own-arguments``, which follows the Element
+    Description, a command that includes or extends the
+    ``CommandContainerSet`` container holds the extended container
+    first, its ``ArgumentRefEntry`` elements taken as that command's own
+    arguments of the same names, refusing one it hasn't, as
+    ``foreign-command-container:own-arguments`` takes them
+    (`reading-undefined-73`_); what that container extends in turn is
+    read as ``foreign-command-container`` says, and its meta-command must
+    have no ``BaseMetaCommand``. Generated code and the run-time codec
+    read it alike. A ``CommandContainerSet`` container a command repeats
+    is refused under ``own-arguments`` (see `Known limitations`_).
 24. .. _reading-contradictory-24:
 
     **Whether** ``ArgumentAssignmentList`` **is required**
@@ -7719,6 +7824,49 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``block-nesting``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that names another
+       ``BlockMetaCommand`` is refused as unsupported (`undefined 60`_).
+       A block that reaches itself so is refused as a loop under every
+       resolution.
+   * -
+     - ``expand``
+     - The step is replaced by that block's steps, in order. Source:
+       tcs-xtce's own, as the schema says only that a step is "a
+       MetaCommand with associated arguments".
+   * - ``block-step-abstract``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that names an abstract meta-command is
+       refused as unsupported (`undefined 60`_). It is the only
+       resolution, as no reading is reasonable: an abstract meta-command
+       isn't instantiated, so it can't be sent (see
+       `reading-undefined-60`_).
+   * - ``block-step-override``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that gives a value to an argument an
+       ``ArgumentAssignment`` fixes is refused as unsupported
+       (`undefined 60`_).
+   * -
+     - ``step``
+     - The step's value takes the assignment's place. Source: tcs-xtce's
+       own, as neither the schema nor the Element Description says.
+   * - ``block-step-values``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that leaves an argument's value to an
+       ``ArgumentAssignment`` or an ``initialValue`` is refused as
+       unsupported (`undefined 60`_).
+   * -
+     - ``any-source``
+     - An argument's value comes from the step, an ``ArgumentAssignment``
+       or its ``initialValue``. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the Element Description
+       (4.4.5.4.3, p. 4-180), whose values "may be specified".
+   * -
+     - ``step-only``
+     - The step gives every argument its value; one it leaves out is an
+       issue. Source: the schema's ``BlockMetaCommandType``, whose values
+       are "fully specified".
    * - ``boolean-strings``
      - ``reject``
      - A boolean held as a string without a ``oneStringValue`` or a
@@ -7902,6 +8050,18 @@ The issues, each with its resolutions, the default first:
      - It maps the engineering value to the raw value: encoding evaluates
        it, and decoding inverts it. A time argument's is refused as
        unsupported. Source: the Element Description (4.4.2.1, p. 4-160).
+   * - ``command-container-extend``
+     - ``reject``
+     - A ``CommandContainerSet`` container that extends a meta-command's
+       ``CommandContainer`` is refused as unsupported
+       (`contradictory 23`_).
+   * -
+     - ``own-arguments``
+     - A command that includes or extends it holds that
+       ``CommandContainer`` first, its argument entries taken as the
+       command's own arguments of the same names (see
+       `reading-contradictory-23`_). Source: the Element Description
+       (4.4.6.2, p. 4-181), which calls it legal.
    * - ``command-criteria``
      - ``reject``
      - A ``RestrictionCriteria`` in commanding with a criterion other than
@@ -8305,6 +8465,20 @@ The issues, each with its resolutions, the default first:
        ``leastSignificantBitFirst``, is refused as unsupported (`undefined 3`_).
        It is the only resolution, as no reasonable reading exists (see
        `reading-undefined-3`_).
+   * - ``meta-command-ref``
+     - ``reject``
+     - A ``MetaCommandRef`` whose meta-command makes a reference by path
+       that would name something else, or nothing, from the referring
+       SpaceSystem than from its own is refused as unsupported
+       (`undefined 61`_).
+   * -
+     - ``alias``
+     - It gives the meta-command a second name; the meta-command is
+       compiled once, where it is defined, its references read from
+       there. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, as the Element Description's "acts as if
+       the MetaCommand being referenced is in the MetaCommandSet"
+       (4.4.5.4.2, p. 4-180) doesn't say whether it is a copy.
    * - ``min-conformance``
      - ``reject``
      - An alarm without a ``minConformance`` whose ``minViolations`` is more

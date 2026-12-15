@@ -781,7 +781,7 @@ impl<'a> Compiler<'a> {
         // The values its size may come from, read before it.
         let before = scope.len();
         // A derived container is its bases' entries, then its own.
-        let chain = self.include_chain(&ckey, stack, where_, false)?;
+        let (chain, _) = self.include_chain(&ckey, stack, where_, false)?;
         // The bases whose ErrorDetectCorrect checks cover the container
         // from its start, as a base's cover a packet extending it.
         let (items, covering) = self.chain_items(
@@ -1819,19 +1819,27 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// (SpaceSystem key, container, key) of each, the root first.
+    /// (SpaceSystem key, container, key) of each, the root first; and,
+    /// for a container a command may include whose root extends a
+    /// meta-command's CommandContainer, as `--resolve-open
+    /// command-container-extend:own-arguments` lets it (contradictory 23),
+    /// that CommandContainer's key in `mc_containers`, which the caller
+    /// must place before the chain.
     ///
     /// # Errors
     ///
     /// Cycle, if a container includes itself; Unsupported, if a base
-    /// doesn't resolve.
+    /// doesn't resolve, or, under `command-container-extend:reject`, is a
+    /// meta-command's CommandContainer.
+    #[allow(clippy::type_complexity)] // the chain and a key
     pub fn include_chain(
         &self,
         ckey: &Key,
         stack: &[Key],
         where_: &str,
         tc: bool,
-    ) -> Result<Vec<(Key, &'a x::SequenceContainerType, Key)>> {
+    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
+    {
         let table = if tc {
             &self.tc_containers
         } else {
@@ -1856,12 +1864,57 @@ impl<'a> Compiler<'a> {
             match &c.base_container {
                 None => {
                     chain.reverse();
-                    return Ok(chain);
+                    return Ok((chain, None));
                 }
-                Some(b) if tc => key = self.tc_key(&b.container_ref, &path)?,
+                Some(b) if tc => {
+                    let k = self.any_container_key(&b.container_ref, &path)?;
+                    if self.mc_containers.contains_key(&k) {
+                        self.refuse_command_container_extend(&key, &k)?;
+                        chain.reverse();
+                        return Ok((chain, Some(k)));
+                    }
+                    key = k;
+                }
                 Some(b) => key = self.container_key(&b.container_ref, &path)?,
             }
         }
+    }
+
+    /// Refuses a CommandContainerSet container that extends a
+    /// meta-command's CommandContainer, which the schema makes private to
+    /// its meta-command and the Element Description calls legal
+    /// (contradictory 23), unless `--resolve-open
+    /// command-container-extend:own-arguments` reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey` - The CommandContainerSet container's key.
+    /// * `bc`   - The key of the CommandContainer it extends.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `command-container-extend:reject`.
+    fn refuse_command_container_extend(
+        &self,
+        ckey: &Key,
+        bc: &Key,
+    ) -> Result<()> {
+        if !self.resolve.is("command-container-extend", "reject") {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "command-container-extend",
+            &format!("container {}", qname(ckey)),
+            &format!(
+                "it extends {}, the CommandContainer of meta-command {}, \
+                 which the schema makes private to that meta-command and \
+                 the Element Description calls legal to extend \
+                 (contradictory 23); nor does either say whose arguments \
+                 that container's ArgumentRefEntry elements then hold",
+                qname(bc),
+                qname(self.mc_containers.get(bc).unwrap())
+            ),
+        )
     }
 
     /// Gives the Seek that ends an entry `es.offset` bits before the end
@@ -2469,7 +2522,19 @@ impl<'a> Compiler<'a> {
         // A derived container's copy is its bases' entries, then its own,
         // and each base's RestrictionCriteria must hold of it, as for a
         // container included once.
-        let chain = self.include_chain(ckey, stack, where_, tc)?;
+        let (chain, command_base) =
+            self.include_chain(ckey, stack, where_, tc)?;
+        if let Some(bc) = command_base {
+            return unsupported(format!(
+                "{what}: its container extends {}, the CommandContainer of \
+                 meta-command {}, which --resolve-open \
+                 command-container-extend:own-arguments reads only for a \
+                 container included once, not repeated: tcs-xtce doesn't yet \
+                 place that container's arguments in each copy",
+                qname(&bc),
+                qname(self.mc_containers.get(&bc).unwrap())
+            ));
+        }
         // The checks of the containers included in a copy, which cover
         // the copy's bytes, not the packet's.
         let pending = self.included_checks.len();
