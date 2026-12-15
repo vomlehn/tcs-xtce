@@ -116,8 +116,8 @@ pub const ISSUES: [Issue; 167] = [
     issue("aggregate-array", &["reject", "allow"], &[]),
     was(
         "alarm-bounds",
-        &["reject", "green-book", "yamcs"],
-        &["green-book"],
+        &["reject", "bound-in-alarm", "bound-normal"],
+        &["bound-in-alarm"],
         &[],
     ),
     // Whether a run of samples that minViolations or minConformance
@@ -195,8 +195,8 @@ pub const ISSUES: [Issue; 167] = [
     issue("alias-refs", &["reject", "namespace"], &[]),
     was(
         "argument-calibrated",
-        &["reject", "schema", "green-book"],
-        &["schema"],
+        &["reject", "as-parameter", "flag-inverted"],
+        &["as-parameter"],
         &[],
     ),
     // An argument a concrete meta-command sends that has no initialValue and
@@ -226,8 +226,8 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "base-type-merge",
-        &["reject", "green-book", "yamcs"],
-        &["green-book"],
+        &["reject", "table-rules", "replace-or-merge"],
+        &["table-rules"],
         &[],
     ),
     // BCD and packed BCD whose size isn't whole 4-bit groups (undefined
@@ -282,8 +282,8 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "boolean-strings",
-        &["reject", "schema", "green-book"],
-        &["schema"],
+        &["reject", "capitalized", "lowercase"],
+        &["capitalized"],
         &[],
     ),
     // A boolean value written in a document (ambiguous 8): refused where
@@ -297,8 +297,8 @@ pub const ISSUES: [Issue; 167] = [
     was("calendar-units", &["reject", "mean"], &["mean"], &[]),
     was(
         "calibrated-rounding",
-        &["reject", "yamcs", "half-away"],
-        &["yamcs"],
+        &["reject", "half-up", "half-away"],
+        &["half-up"],
         &[],
     ),
     was(
@@ -336,8 +336,8 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "charset-byte-order",
-        &["reject", "charset", "byte-order"],
-        &["charset"],
+        &["reject", "charset-wins", "attribute-wins"],
+        &["charset-wins"],
         REFUSE_REJECT,
     ),
     // A check on a field in a transformed container whose size varies
@@ -387,8 +387,8 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "command-container-base",
-        &["reject", "xtce", "yamcs"],
-        &["xtce"],
+        &["reject", "no-extend", "extend"],
+        &["no-extend"],
         &[],
     ),
     // A CommandContainerSet container that extends a meta-command's
@@ -503,8 +503,8 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "fixed-value-short",
-        &["reject", "pad"],
-        &["pad"],
+        &["reject", "zero-extend"],
+        &["zero-extend"],
         REFUSE_REJECT,
     ),
     was(
@@ -520,7 +520,7 @@ pub const ISSUES: [Issue; 167] = [
     // such as a 16-bit TI or a 128-bit IBM float (contradictory 6):
     // refused, or taken as the Green Book, which lists every size for
     // every format, allows.
-    issue("float-size", &["reject", "green-book"], &[]),
+    issue("float-size", &["reject", "any-listed-size"], &[]),
     // A CommandContainer of a meta-command without a BaseMetaCommand that
     // extends another meta-command's CommandContainer (undefined 73):
     // refused, or its arguments taken as the extending meta-command's.
@@ -656,7 +656,7 @@ pub const ISSUES: [Issue; 167] = [
         &["upward"],
         &[],
     ),
-    issue("negative-size", &["reject", "yamcs"], &[]),
+    issue("negative-size", &["reject", "rest-of-packet"], &[]),
     // A nextEntry location for an entry whose size only decoding it tells
     // (undefined 55): refused, or read after the entry before it.
     issue("next-self-sized", &["reject", "after-previous"], &[]),
@@ -665,7 +665,7 @@ pub const ISSUES: [Issue; 167] = [
     issue("no-encoding", &["reject"], &[]),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
-    issue("number-text", &["reject", "xsd"], &[]),
+    issue("number-text", &["reject", "decimal-text"], &[]),
     // An xs:dateTime value of a time whose ReferenceTime is an OffsetFrom
     // (undefined 15): refused, the only reading so far.
     issue("offset-from-value", &["reject"], &[]),
@@ -690,7 +690,7 @@ pub const ISSUES: [Issue; 167] = [
     // specification or the Element Description says.
     issue(
         "parameter-to-set-inheritance",
-        &["reject", "specification", "green-book"],
+        &["reject", "base-first-all", "own-first-replace"],
         &[],
     ),
     // A leastSignificantBitFirst value of more than a byte that isn't
@@ -699,7 +699,7 @@ pub const ISSUES: [Issue; 167] = [
     // least significant bit first, ordered as byteOrder says.
     issue(
         "partial-bit-order",
-        &["reject", "whole-value", "groups"],
+        &["reject", "whole-value", "octet-groups"],
         &[],
     ),
     // Binary data of more than a byte that isn't whole bytes, with
@@ -708,7 +708,7 @@ pub const ISSUES: [Issue; 167] = [
     issue("partial-bit-order-binary", &["reject"], &[]),
     issue(
         "partial-byte-order",
-        &["reject", "spp"],
+        &["reject", "padded-bytes-reversed"],
         &[("xtce", "reject")],
     ),
     // An Interlock's verificationProgressPercentage with a stage other than
@@ -726,8 +726,8 @@ pub const ISSUES: [Issue; 167] = [
     issue("raw-text", &["reject", "number"], &[]),
     was(
         "repeat-count",
-        &["reject", "xtce", "green-book"],
-        &["xtce"],
+        &["reject", "count-all", "count-extra"],
+        &["count-all"],
         &[],
     ),
     // A repeated parameter's or argument's initialValue (undefined 64):
@@ -846,7 +846,7 @@ pub const ISSUES: [Issue; 167] = [
         &["per-byte"],
         &[],
     ),
-    issue("string-escapes", &["reject", "c"], &[]),
+    issue("string-escapes", &["reject", "full-escapes"], &[]),
     // Whether a string's sizes count its size tag or terminator
     // (undefined 12): refused where a string has either, or counted inside
     // its fixed size, maxSizeInBits and the size another value gives, as
@@ -857,7 +857,12 @@ pub const ISSUES: [Issue; 167] = [
         &["inside"],
         &[],
     ),
-    was("string-sizes", &["reject", "schema"], &["schema"], &[]),
+    was(
+        "string-sizes",
+        &["reject", "tag-or-terminator"],
+        &["tag-or-terminator"],
+        &[],
+    ),
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
@@ -927,14 +932,14 @@ pub const ISSUES: [Issue; 167] = [
     ),
     was(
         "unused-bits",
-        &["reject", "ignore", "check"],
-        &["ignore"],
+        &["reject", "unchecked", "must-be-zero"],
+        &["unchecked"],
         &[],
     ),
     was(
         "utf-byte-order",
-        &["reject", "xtce", "big-endian"],
-        &["xtce"],
+        &["reject", "follow-byte-order", "always-big-endian"],
+        &["follow-byte-order"],
         &[],
     ),
     was(
@@ -966,7 +971,12 @@ pub const ISSUES: [Issue; 167] = [
     // one, or as the schema, the specification or the Green Book says.
     issue(
         "verifier-inheritance",
-        &["reject", "schema", "specification", "green-book"],
+        &[
+            "reject",
+            "base-first-all",
+            "base-first-complete",
+            "own-first-complete",
+        ],
         &[],
     ),
     // A calibrated integer type of more than 64 bits (undefined 22):
@@ -1825,7 +1835,7 @@ mod tests {
     #[test]
     fn parses_and_refuses() {
         let r = Resolutions::parse([
-            "overlap:runtime-error, base-type-merge:yamcs",
+            "overlap:runtime-error, base-type-merge:replace-or-merge",
             "base-type-merge:reject",
         ])
         .unwrap();
@@ -1936,8 +1946,8 @@ mod tests {
             "calibrated-rounding:half-away,calibrated-rounding:tcsxtce-0",
         ])
         .unwrap();
-        assert_eq!(r.get("calibrated-rounding"), "yamcs");
-        assert_eq!(r.named(), ["calibrated-rounding:tcsxtce-0 (yamcs)"]);
+        assert_eq!(r.get("calibrated-rounding"), "half-up");
+        assert_eq!(r.named(), ["calibrated-rounding:tcsxtce-0 (half-up)"]);
         let m = refused("calibrated-rounding:tcsxtce-0.9");
         assert!(m.contains("minor version"), "{m}");
         let m = refused(&format!(
@@ -1958,7 +1968,7 @@ mod tests {
     /// became every issue's default, each with that reading.
     const OLD_DEFAULTS: [(&str, &str); 76] = [
         ("absent-compare", "optional"),
-        ("alarm-bounds", "green-book"),
+        ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
         ("alarm-kinds", "most-severe"),
@@ -1967,27 +1977,27 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
-        ("argument-calibrated", "schema"),
+        ("argument-calibrated", "as-parameter"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
-        ("base-type-merge", "green-book"),
+        ("base-type-merge", "table-rules"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
-        ("boolean-strings", "schema"),
+        ("boolean-strings", "capitalized"),
         ("boolean-values", "either"),
         ("calendar-units", "mean"),
-        ("calibrated-rounding", "yamcs"),
+        ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
         ("change-rate-span", "samples"),
         ("change-sign", "signed"),
-        ("charset-byte-order", "charset"),
+        ("charset-byte-order", "charset-wins"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),
-        ("command-container-base", "xtce"),
+        ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
         ("context-alarms", "first-active"),
@@ -1996,7 +2006,7 @@ mod tests {
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
         ("fixed-value-check", "ignore"),
-        ("fixed-value-short", "pad"),
+        ("fixed-value-short", "zero-extend"),
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
@@ -2013,7 +2023,7 @@ mod tests {
         ("overlap", "overwrite"),
         ("progress-stage", "warning"),
         ("range-form", "outside"),
-        ("repeat-count", "xtce"),
+        ("repeat-count", "count-all"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
@@ -2024,12 +2034,12 @@ mod tests {
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-size-includes", "inside"),
-        ("string-sizes", "schema"),
+        ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
-        ("unused-bits", "ignore"),
-        ("utf-byte-order", "xtce"),
+        ("unused-bits", "unchecked"),
+        ("utf-byte-order", "follow-byte-order"),
         ("valid-range", "runtime-error"),
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
@@ -2072,7 +2082,7 @@ mod tests {
         assert!(m.ends_with("overlap:tcsxtce-0 or all:tcsxtce-0"), "{m}");
         assert!(m.contains("tcs-xtce 0 took by default, overwrite"), "{m}");
         let m = rejection("negative-size", "P", "it is -1");
-        assert!(m.contains("its other resolution, yamcs"), "{m}");
+        assert!(m.contains("its other resolution, rest-of-packet"), "{m}");
         assert!(!m.contains("tcsxtce-0"), "{m}");
         let m = rejection_as("absent-compare", "P", "it may be absent", true);
         assert!(m.contains("absent-compare:tcsxtce-0 rejects it"), "{m}");
@@ -2130,7 +2140,7 @@ mod tests {
             ("", "bit-order", "is not departure:implementation"),
             (
                 "",
-                "calibrated-rounding:yamcs",
+                "calibrated-rounding:half-up",
                 "something XTCE leaves open",
             ),
             ("", "nothing:yamcs", "no departure 'nothing'"),
@@ -2141,7 +2151,7 @@ mod tests {
                 "depart differently",
             ),
             (
-                "partial-byte-order:spp",
+                "partial-byte-order:padded-bytes-reversed",
                 "partial-byte-order:yamcs",
                 "given to --resolve-open too",
             ),

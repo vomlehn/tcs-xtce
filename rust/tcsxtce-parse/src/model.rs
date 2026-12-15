@@ -224,8 +224,9 @@ pub enum Order {
     LeYamcs,
     /// Little endian, for a value of more than a byte that isn't whole
     /// bytes, as space_packet_parser reads it, for `--resolve-open
-    /// partial-byte-order:spp`: the field read as a big-endian bit string, then
-    /// its bytes, padded to whole bytes, reversed: `"le-spp"`.
+    /// partial-byte-order:padded-bytes-reversed`: the field read as a
+    /// big-endian bit string, then its bytes, padded to whole bytes, reversed:
+    /// `"le-spp"`.
     LeSpp,
 }
 
@@ -642,7 +643,7 @@ pub struct BinaryEnc {
     /// The bits another value gives it, at most `bits`.
     pub dyn_: Option<DynSize>,
     /// Whether it takes the rest of the packet, at most `bits` (the
-    /// Yamcs reading of a SizeInBits of -1, `negative-size:yamcs`).
+    /// Yamcs reading of a SizeInBits of -1, `negative-size:rest-of-packet`).
     pub rest: bool,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
@@ -1166,7 +1167,7 @@ pub struct XformEnc {
     pub time: bool,
     /// Whether the decoding algorithm is offered the rest of the packet,
     /// at most `raw` bytes, and says how many it took (the Yamcs reading
-    /// of a SizeInBits of -1, `negative-size:yamcs`).
+    /// of a SizeInBits of -1, `negative-size:rest-of-packet`).
     pub rest: bool,
     /// For a time, what the seconds the decoding algorithm gives are
     /// multiplied by, its units' seconds times its scale
@@ -1332,7 +1333,7 @@ impl Encoding {
     }
 
     /// Says whether it is binary data that takes the rest of the packet
-    /// (`negative-size:yamcs`), not what a decoding algorithm takes.
+    /// (`negative-size:rest-of-packet`), not what a decoding algorithm takes.
     ///
     /// # Returns
     ///
@@ -3201,7 +3202,7 @@ pub enum OutForm {
         hi: f64,
         /// Whether it is rounded half away from zero, as
         /// `calibrated-rounding:half-away` says; towards zero otherwise, as
-        /// `calibrated-rounding:yamcs` says of a value that no calibrator
+        /// `calibrated-rounding:half-up` says of a value that no calibrator
         /// gives.
         half_away: bool,
     },

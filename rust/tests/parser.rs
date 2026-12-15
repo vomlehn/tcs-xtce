@@ -276,13 +276,13 @@ fn resolve_open() {
             lang,
             "--resolve-open=overlap:runtime-error",
             "--resolve-open",
-            "unused-bits:check,overlap:overwrite",
+            "unused-bits:must-be-zero,overlap:overwrite",
         ]);
         assert_eq!(status, 0);
         // The header's lines joined, as it wraps the list where it can.
         let head: String = out.chars().take(4000).collect();
         let head = head.replace("\n// ", "").replace("\n# ", "");
-        assert!(head.contains("unused-bits:check"), "{head}");
+        assert!(head.contains("unused-bits:must-be-zero"), "{head}");
         assert!(head.contains("overlap:overwrite"), "{head}");
         assert!(!head.contains("overlap:runtime-error"), "{head}");
         let (status, _, err) = tcs_xtce(&[

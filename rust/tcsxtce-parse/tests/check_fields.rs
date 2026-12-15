@@ -260,7 +260,7 @@ fn a_segmented_little_endian_checksum_is_split_as_encoded() {
         &[
             "segmented-check:first-segment",
             "segment-order:msb-first",
-            "partial-byte-order:spp",
+            "partial-byte-order:padded-bytes-reversed",
         ],
     );
     // X is 0xF020; S, the sum of its bytes, 0x0110, encoded 10 01: 10 in

@@ -900,8 +900,8 @@ which always fails the run (see <a class="reference internal" href="#issues-in-t
 <tr><td><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">ISSUE:RESOLUTION[,...]</span></tt></td>
 <td>Resolve what XTCE leaves undefined, incomplete, ambiguous or
 contradictory another way than the default, such as
-<tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:check</span></tt>; it may be
-given more than once, and a later resolution of an issue wins (see
+<tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:must-be-zero</span></tt>; it may
+be given more than once, and a later resolution of an issue wins (see
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt></td>
@@ -1985,7 +1985,7 @@ doesn't match the data it checks</td>
 value in the store being packed</td>
 </tr>
 <tr><td><tt class="docutils literal">Unused</tt></td>
-<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:check</span></tt>, bits that no entry
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt>, bits that no entry
 occupies (padding, a gap a location leaves, or the bits after the
 last entry in its byte) aren't zero</td>
 </tr>
@@ -2980,7 +2980,7 @@ any packet in it is decoded, so no parameter has a value yet when
 they do: only <tt class="docutils literal">Constant</tt> inputs can ever reach them, once inputs
 are passed (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</dd>
 <dt>Numbers held as text</dt>
-<dd>An integer type held as text (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:xsd</span></tt>) is
+<dd>An integer type held as text (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:decimal-text</span></tt>) is
 1 to 64 bits; a larger one is refused as unsupported. XTCE sets no
 such limit.</dd>
 <dt>Sizes from checksum fields</dt>
@@ -3106,9 +3106,9 @@ encoding, apart from its calibrators and transform algorithms, nor its
 of them is replaced by its base type's, with a warning, and a data
 encoding where its base type has none is refused. A time type's
 <tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">base-type-merge:yamcs</span></tt> inherits as Yamcs does instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>). An integer or float argument type's
-<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it, comes
+<span class="pre">base-type-merge:replace-or-merge</span></tt> inherits as Yamcs does instead (see
+<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>). An integer or float argument
+type's <tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it, comes
 before it or is bounded by it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">valid-range-inheritance</span></tt> says (see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
@@ -3214,7 +3214,7 @@ decoding and encoding with
 <tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
 it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 has it (&quot;A
 Count of 1 indicates no repetition&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">repeat-count:green-book</span></tt> reads it as the Element Description does,
+<span class="pre">repeat-count:count-extra</span></tt> reads it as the Element Description does,
 the number of repeats after the first, so 1 is two entries and 0 is
 one (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>), for segment entries as for the rest.</dd>
 <dt>Sizes and counts from other fields</dt>
@@ -3341,24 +3341,25 @@ first (<a class="reference external" href="xtce-issues.html#undefined-3">undefin
 <tt class="docutils literal">leastSignificantBitFirst</tt> one, is unsupported. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">partial-bit-order</span></tt> reads a <tt class="docutils literal">leastSignificantBitFirst</tt> one, in either byte
 order: <tt class="docutils literal"><span class="pre">whole-value</span></tt> sends the value's bits least significant first,
-as one string, and <tt class="docutils literal">groups</tt> splits the field into groups of 8 bits
+as one string, and <tt class="docutils literal"><span class="pre">octet-groups</span></tt> splits the field into groups of 8 bits
 from its start, the last shorter, each sent least significant bit
 first, the first group being the most significant under
 <tt class="docutils literal">mostSignificantByteFirst</tt> and the least under
 <tt class="docutils literal">leastSignificantByteFirst</tt>. Under <tt class="docutils literal">leastSignificantByteFirst</tt> the
 two readings lay a value out alike: a 12-bit value holding <tt class="docutils literal">0x123</tt> is
-<tt class="docutils literal">C4 8</tt> either way, and <tt class="docutils literal">48 C</tt> under <tt class="docutils literal">groups</tt> and
-<tt class="docutils literal">mostSignificantByteFirst</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:spp</span></tt>
-reads a <tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does.
-Yamcs's layout for such little-endian values (that of C bit fields on
-a little-endian machine) moves them off the bits their location gives;
+<tt class="docutils literal">C4 8</tt> either way, and <tt class="docutils literal">48 C</tt> under <tt class="docutils literal"><span class="pre">octet-groups</span></tt> and
+<tt class="docutils literal">mostSignificantByteFirst</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads a
+<tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does. Yamcs's layout
+for such little-endian values (that of C bit fields on a little-endian
+machine) moves them off the bits their location gives;
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:yamcs</span></tt> copies it. A value of a
 byte or less is one group, so its byte order changes nothing; a 3-bit
-<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. XTCE
-doesn't say whether fields of different bit order may share an octet
-(<a class="reference external" href="xtce-issues.html#undefined-2">undefined 2</a>), so by default tcs-xtce refuses a packet where they
-may; under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">mixed-bit-order:shared</span></tt> they may, as both
-number its bits the same way.</p>
+<tt class="docutils literal">leastSignificantBitFirst</tt> field holding 6 is sent as <tt class="docutils literal">011</tt>. XTCE doesn't
+say whether fields of different bit order may share an octet (<a class="reference external" href="xtce-issues.html#undefined-2">undefined
+2</a>), so by default tcs-xtce refuses a packet where they may; under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">mixed-bit-order:shared</span></tt> they may, as both number its bits
+the same way.</p>
 <p class="last">Yamcs (5.14) and space_packet_parser (6.2) ignore <tt class="docutils literal">bitOrder</tt>, so they
 read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more than one bit
 differently, and Yamcs reads a little-endian field that isn't whole
@@ -3566,12 +3567,12 @@ taken under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <tt class="docutils literal">StringDataEncoding</tt> in any of the layouts above, which holds
 <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt> (<tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt> by
 default, or <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">boolean-strings:green-book</span></tt>: see <a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). Encoding writes the string for the value. Decoding fails
-with <tt class="docutils literal">OutOfRange</tt> for any other string; a fixed field's content ends
-at its terminator, so bytes after it don't matter. The two strings
-must differ and fit the encoding. In the demo, <tt class="docutils literal">Reply</tt> has
-<tt class="docutils literal">Answer</tt>, which is <tt class="docutils literal">yes</tt> or <tt class="docutils literal">no</tt> in 4 bytes. A comparison with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> compares such a boolean's string (see
+<span class="pre">boolean-strings:lowercase</span></tt>: see <a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). Encoding writes the
+string for the value. Decoding fails with <tt class="docutils literal">OutOfRange</tt> for any other
+string; a fixed field's content ends at its terminator, so bytes after it
+don't matter. The two strings must differ and fit the encoding. In the demo,
+<tt class="docutils literal">Reply</tt> has <tt class="docutils literal">Answer</tt>, which is <tt class="docutils literal">yes</tt> or <tt class="docutils literal">no</tt> in 4 bytes. A comparison
+with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> compares such a boolean's string (see
 Criteria).</dd>
 <dt>Binary</dt>
 <dd><p class="first">A fixed size in bits, or a size in bytes another field gives. Values
@@ -3589,8 +3590,9 @@ its <tt class="docutils literal">TailData</tt> from <tt class="docutils literal"
 schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
 gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>); Yamcs reads it as the rest of
 the packet, or as what a transform algorithm that decodes it takes
-(see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>
-reads it so too. Any other negative size is refused.</p>
+(see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">negative-size:rest-of-packet</span></tt> reads it so too. Any other negative size is
+refused.</p>
 </dd>
 <dt>Times</dt>
 <dd><p class="first"><tt class="docutils literal">AbsoluteTime</tt> and <tt class="docutils literal">RelativeTime</tt> types with an integer or float
@@ -4029,7 +4031,7 @@ own, the one it extends). Without a <tt class="docutils literal">BaseContainer</
 Description says (4.4.5.2.3.4: &quot;Its CommandContainer is only inherited
 if the BaseContainer is explicitly set&quot;), the command's container is
 its own entries alone, though it keeps the base meta-command's
-arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:yamcs</span></tt>
+arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:extend</span></tt>
 makes it extend the base meta-command's container anyway, as Yamcs reads
 it. A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is
 taken only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:optional</span></tt>, as
@@ -4321,7 +4323,7 @@ innermost; with <tt class="docutils literal">&quot;inside&quot;</tt>, a value in
 inclusive bound is in alarm and an exclusive one isn't, as the
 Element Description's example (4.3.2.3.7.2.1) has it: a
 <tt class="docutils literal">WarningRange</tt> with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt> leaves
--5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt> makes
+-5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> makes
 -5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
 range's. A missing bound is infinite, and a NaN is outside every
 range. A range, here or in
@@ -4628,8 +4630,8 @@ transform makes of them, in seconds, as a double like any other
 time. Its <tt class="docutils literal">SizeInBits</tt> is its size on the wire, and the decoding
 transform must take all of those bytes; a <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is
 refused, as for other binary data, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">negative-size:yamcs</span></tt> offers the transform the rest of the packet, of
-which it takes what it says it takes. The size may come from another
+<span class="pre">negative-size:rest-of-packet</span></tt> offers the transform the rest of the packet,
+of which it takes what it says it takes. The size may come from another
 value, as the demo's <tt class="docutils literal">XorVar</tt>'s comes from <tt class="docutils literal">XorLen</tt>: that value
 stays a field the application sets when encoding, since the length
 of the data before the transform says nothing of its length on the
@@ -5024,8 +5026,8 @@ values (see Criteria), and refused, as they are, when it isn't a
 valid value of its type. A string's may have C's simple escapes
 (<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
 <tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>),
-and the string must fit its field. Binary data is fitted to its fixed
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined
+23</a>), and the string must fit its field. Binary data is fitted to its fixed
 size: as the binary types' annotation says, &quot;extra bits are truncated
 from the MSB (leftmost)&quot;. A value shorter than its field is refused,
 as XTCE doesn't say what fills it out, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -5514,12 +5516,12 @@ first, and in any other order is refused by default, as nothing places
 its shorter group. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-bit-order</span></tt> reads a least
 significant bit first one, a string's size tag included, in either
 byte order: <tt class="docutils literal"><span class="pre">whole-value</span></tt> as one string of bits, least significant
-first, and <tt class="docutils literal">groups</tt> as groups of 8 from the field's start, the last
+first, and <tt class="docutils literal"><span class="pre">octet-groups</span></tt> as groups of 8 from the field's start, the last
 shorter, each least significant bit first, ordered as <tt class="docutils literal">byteOrder</tt>
 says (see Bit order under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:spp</span></tt> reads a most significant bit
-first, little-endian one as space_packet_parser does, of up to 128
-bits; a least significant bit first one only with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads a most
+significant bit first, little-endian one as space_packet_parser does, of up
+to 128 bits; a least significant bit first one only with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, as space_packet_parser
 ignores <tt class="docutils literal">bitOrder</tt>. Binary data of more than a byte that isn't whole
 bytes, least significant bit first, is refused as unsupported
@@ -5589,11 +5591,11 @@ unsupported.</p>
 padding to a container's <tt class="docutils literal">SizeInBits</tt>, and the bits that round a
 packet up to whole octets. tcs-xtce writes zeros, as CCSDS requires and
 Yamcs does, and doesn't check them when decoding; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">unused-bits:check</span></tt> checks that they are zero.</p>
+<span class="pre">unused-bits:must-be-zero</span></tt> checks that they are zero.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">unused-bits:ignore</span></tt>, which <tt class="docutils literal"><span class="pre">unused-bits:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
-give too.</p>
+<tt class="docutils literal"><span class="pre">unused-bits:unchecked</span></tt>, which <tt class="docutils literal"><span class="pre">unused-bits:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-7"><strong>Containers that don't end on an octet boundary</strong> (<a class="reference external" href="xtce-issues.html#undefined-7">undefined 7</a>).
 tcs-xtce pads at the end with zeros, as CCSDS's whole octets need.
@@ -5700,7 +5702,7 @@ as Java's <tt class="docutils literal">Math.round</tt>; without one, truncated, 
 from zero.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-rounding:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">calibrated-rounding:yamcs</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, which
 <tt class="docutils literal"><span class="pre">calibrated-rounding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-15"><strong>Time types: calibrators, epochs and</strong> <tt class="docutils literal">OffsetFrom</tt>
@@ -5765,8 +5767,8 @@ that doesn't is refused.</p>
 refuses an integer or float type held as text by default
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">number-text:reject</span></tt>), keeps a time held as text as
 its text, unconverted, and refuses such a time with units, a scale or
-an offset. <tt class="docutils literal"><span class="pre">number-text:xsd</span></tt> reads an integer's text in the lexical
-form of XML Schema 1.0's <tt class="docutils literal">xs:integer</tt>, and a float's in that of
+an offset. <tt class="docutils literal"><span class="pre">number-text:decimal-text</span></tt> reads an integer's text in the
+lexical form of XML Schema 1.0's <tt class="docutils literal">xs:integer</tt>, and a float's in that of
 <tt class="docutils literal">xs:double</tt>: decimal, ASCII, with no space around it, and an
 optional <tt class="docutils literal">+</tt> or <tt class="docutils literal">-</tt>; a double also as <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt> or
 <tt class="docutils literal">NaN</tt>, and with an optional decimal point and exponent
@@ -5837,14 +5839,14 @@ above is <tt class="docutils literal"><span class="pre">calibration-precision:li
 <li><p id="reading-undefined-23"><strong>Escapes in a string value</strong> (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>). tcs-xtce reads C's
 simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
 universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them as C does.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them as C does.</p>
 </li>
 </ol>
 <ol class="arabic" start="52">
 <li><p id="reading-undefined-52"><strong>A negative binary size</strong> (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses a
 <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> as unsupported, so that
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, and any other
-negative size as invalid. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>
+negative size as invalid. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:rest-of-packet</span></tt>
 reads <tt class="docutils literal"><span class="pre">-1</span></tt> as Yamcs does: binary data takes the rest of the packet,
 whole bytes of it, and must be the packet's last entry; data that a
 <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes is offered the rest of the
@@ -6722,7 +6724,7 @@ produce them&quot; (660.1-G-2, 5.11, p. 5-30):</p>
 <ul class="simple">
 <li>an integer's is the double rounded as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">calibrated-rounding</span></tt> says: towards zero under
-<tt class="docutils literal"><span class="pre">calibrated-rounding:yamcs</span></tt>, as that reading takes a value no
+<tt class="docutils literal"><span class="pre">calibrated-rounding:half-up</span></tt>, as that reading takes a value no
 calibrator gives, and half away from zero under
 <tt class="docutils literal"><span class="pre">calibrated-rounding:half-away</span></tt>. One its type doesn't hold fails with
 <tt class="docutils literal">OutOfRange</tt>, and has no value; it is not wrapped. Its type holds
@@ -6830,7 +6832,7 @@ tcs-xtce refuses <tt class="docutils literal">&lt;</tt>, <tt class="docutils lit
 code point, and binary data as unsigned bytes, the first that differ
 deciding and a shorter one first when it is the start of the other. A
 boolean's raw text is ordered as a string. Numbers held as text
-(<tt class="docutils literal"><span class="pre">number-text:xsd</span></tt>) are numbers, and are compared as numbers.</p>
+(<tt class="docutils literal"><span class="pre">number-text:decimal-text</span></tt>) are numbers, and are compared as numbers.</p>
 </li>
 <li><p id="reading-undefined-79"><strong>Comparing values of different kinds</strong> (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). tcs-xtce
 refuses it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:reject</span></tt>, its only
@@ -7043,8 +7045,8 @@ leading zeros, or with <tt class="docutils literal"><span class="pre">--resolve-
 refused.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-short:reject</span></tt>); the reading above
-is <tt class="docutils literal"><span class="pre">fixed-value-short:pad</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-value-short:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+is <tt class="docutils literal"><span class="pre">fixed-value-short:zero-extend</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-value-short:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-4"><strong>Array and aggregate layout</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). tcs-xtce packs array
 elements and aggregate members with no padding between them, as every
@@ -7229,11 +7231,11 @@ name then means the meta-command.</p>
 <ol class="arabic" start="13">
 <li><p id="reading-ambiguous-13"><strong>Inclusive bounds of alarm ranges</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). tcs-xtce
 follows the Element Description: outside, an inclusive bound is in
-alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt> takes a range as <tt class="docutils literal">[min,
+alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> takes a range as <tt class="docutils literal">[min,
 max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">alarm-bounds:green-book</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">alarm-bounds:bound-in-alarm</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). tcs-xtce: a
@@ -7299,16 +7301,16 @@ alone, as the external algorithms are for other ground systems.</p>
 <li><p id="reading-contradictory-1"><strong>A character set's own byte order and</strong> <tt class="docutils literal">byteOrder</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). tcs-xtce: a contrary <tt class="docutils literal">byteOrder</tt> draws a
 warning and the character set's order is used (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">charset-byte-order:byte-order</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
+<span class="pre">charset-byte-order:attribute-wins</span></tt> uses <tt class="docutils literal">byteOrder</tt>'s instead, and
 <tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt> refuses the document); <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and
 <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written with their mark, in the order <tt class="docutils literal">byteOrder</tt>
-gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:big-endian</span></tt> writes them big
+gives (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:always-big-endian</span></tt> writes them big
 endian), read in the order the mark gives, and refused without one.</p>
 <p>By default tcs-xtce refuses a document that relies on either point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">utf-byte-order:reject</span></tt> and
 <tt class="docutils literal"><span class="pre">charset-byte-order:reject</span></tt>); the readings above are
-<tt class="docutils literal"><span class="pre">utf-byte-order:xtce</span></tt> and <tt class="docutils literal"><span class="pre">charset-byte-order:charset</span></tt>, which
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt> and <tt class="docutils literal"><span class="pre">charset-byte-order:charset-wins</span></tt>,
+which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
 ignores its <tt class="docutils literal">bitOrder</tt> and byte order.</p>
@@ -7366,7 +7368,7 @@ it lays out, by default (<tt class="docutils literal"><span class="pre">--resolv
 refuses those the 1.3 schema's annotations on
 <tt class="docutils literal">FloatEncodingSizeInBitsType</tt> say are &quot;only valid&quot; for other
 formats: a 16-bit <tt class="docutils literal">IEEE754_1985</tt> (the default encoding) or <tt class="docutils literal">TI</tt>,
-an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>; <tt class="docutils literal"><span class="pre">float-size:green-book</span></tt>
+an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>; <tt class="docutils literal"><span class="pre">float-size:any-listed-size</span></tt>
 takes them as the Element Description lists them. The Element
 Description's ancillary data changes nothing.</p>
 </li>
@@ -7377,7 +7379,7 @@ follows the schema: a size tag wins over a terminator, and a
 them errors.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-sizes:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">string-sizes:schema</span></tt>, which <tt class="docutils literal"><span class="pre">string-sizes:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">string-sizes:tag-or-terminator</span></tt>, which <tt class="docutils literal"><span class="pre">string-sizes:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-8"><strong>What</strong> <tt class="docutils literal">SizeRangeInCharacters</tt> <strong>restricts</strong> (<a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>).
@@ -7395,11 +7397,12 @@ aren't offered.</p>
 tcs-xtce follows the Element Description, which alone says what
 happens to elements, and warns of what a type gives that it can't
 change (see Parameter and argument types under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:yamcs</span></tt> reads types as Yamcs does, and as
-the schema's &quot;any of which may be redefined&quot; has it for attributes.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:replace-or-merge</span></tt> reads types as Yamcs
+does, and as the schema's &quot;any of which may be redefined&quot; has it for
+attributes.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">base-type-merge:green-book</span></tt>, which <tt class="docutils literal"><span class="pre">base-type-merge:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, which <tt class="docutils literal"><span class="pre">base-type-merge:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-10"><strong>An enumeration's value written as a number</strong> (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>).
@@ -7464,11 +7467,11 @@ argument types under <a class="reference internal" href="#supported-xtce">Suppor
 <li><p id="reading-contradictory-39"><strong>The default</strong> <tt class="docutils literal">oneStringValue</tt> <strong>and</strong> <tt class="docutils literal">zeroStringValue</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). tcs-xtce follows the schema: <tt class="docutils literal">True</tt> and
 <tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:green-book</span></tt> takes the Element
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:lowercase</span></tt> takes the Element
 Description's <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:reject</span></tt>); the reading above
-is <tt class="docutils literal"><span class="pre">boolean-strings:schema</span></tt>, which <tt class="docutils literal"><span class="pre">boolean-strings:tcsxtce-0</span></tt> and
+is <tt class="docutils literal"><span class="pre">boolean-strings:capitalized</span></tt>, which <tt class="docutils literal"><span class="pre">boolean-strings:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-40"><strong>What an</strong> <tt class="docutils literal">Epoch</tt> <strong>may be</strong> (<a class="reference external" href="xtce-issues.html#contradictory-40">contradictory 40</a>). tcs-xtce
@@ -7480,8 +7483,8 @@ XTCE</a>).</p>
 tcs-xtce reads C's simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal,
 hexadecimal and universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt>
 and <tt class="docutils literal">\U</tt>), so the Element Description's <tt class="docutils literal">\u</tt> is refused, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> is given (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a> and
-Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> is given (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>
+and Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-contradictory-42"><strong>Element Description examples the schema refuses</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-42">contradictory 42</a>). tcs-xtce follows the schema: its reader checks
@@ -7621,13 +7624,13 @@ the readings differ on (<tt class="docutils literal"><span class="pre">--resolve
 <li><p id="reading-contradictory-15"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>). tcs-xtce: the count
 is the number of entries, as XTCE 1.3 says and Yamcs does; a fixed
 count below 1 is refused, and one another value gives may be 0, for
-no entries. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:green-book</span></tt> reads it as the
+no entries. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:count-extra</span></tt> reads it as the
 Element Description does, a count from a <tt class="docutils literal">DiscreteLookupList</tt> too.
 A repeated container with no entries takes only the bits of its
 copies' <tt class="docutils literal">Offset</tt>.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">repeat-count:xtce</span></tt>, which <tt class="docutils literal"><span class="pre">repeat-count:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">repeat-count:count-all</span></tt>, which <tt class="docutils literal"><span class="pre">repeat-count:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
@@ -7864,11 +7867,11 @@ above is <tt class="docutils literal"><span class="pre">base-assignments:optiona
 a meta-command without a <tt class="docutils literal">CommandContainer</tt> has its base's, and a
 <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend the
 base's container, as the Element Description says;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:yamcs</span></tt> makes it extend it, as Yamcs
-reads it.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:extend</span></tt> makes it extend it, as
+Yamcs reads it.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">command-container-base:xtce</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">command-container-base:no-extend</span></tt>, which
 <tt class="docutils literal"><span class="pre">command-container-base:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
@@ -7968,8 +7971,8 @@ Every significance is reported under each reading.</p>
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>). Where only one meta-command along the chain
 gives parameters to set, they are taken as they are. Where more than
 one does, the document is rejected; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">parameter-to-set-inheritance:specification</span></tt> appends each derived
-command's to its base's, keeping all, and <tt class="docutils literal"><span class="pre">green-book</span></tt> puts the
+<span class="pre">parameter-to-set-inheritance:base-first-all</span></tt> appends each derived
+command's to its base's, keeping all, and <tt class="docutils literal"><span class="pre">own-first-replace</span></tt> puts the
 derived command's first, each replacing a base's for the same
 parameter.</p>
 </li>
@@ -8173,11 +8176,11 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
 parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
 the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:green-book</span></tt> reverses it for
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:flag-inverted</span></tt> reverses it for
 arguments, as the Element Description does.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">argument-calibrated:schema</span></tt>, which
+above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-parameter</span></tt>, which
 <tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
@@ -8323,7 +8326,7 @@ another implementation takes (<a class="reference internal" href="#documents-wri
 implementations</a> gives those):</p>
 <pre class="code sh literal-block">
 tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>c<span class="whitespace"> </span><span class="literal string escape">\
-</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:check<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:must-be-zero<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
 <p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
@@ -8435,13 +8438,13 @@ it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.</td>
 range's bounds are read alike.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">bound-in-alarm</span></tt></td>
 <td>Outside, an alarm range's inclusive bound is in alarm, its exclusive one
 normal, as the Element Description's example has it (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). It
 was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
+<td><tt class="docutils literal"><span class="pre">bound-normal</span></tt></td>
 <td>The bounds are the normal values', as Yamcs reads them: an
 inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
@@ -8618,14 +8621,14 @@ calibrator, an enumeration, a boolean held as text, a time -- is
 rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">schema</tt></td>
+<td><tt class="docutils literal"><span class="pre">as-parameter</span></tt></td>
 <td>A comparison reads an argument's raw value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
 a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">flag-inverted</span></tt></td>
 <td>A comparison reads an argument's calibrated value with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
@@ -8683,13 +8686,13 @@ Source: the schema's <tt class="docutils literal">BaseMetaCommandType</tt>, whos
 under the two readings: both are worked out and compared.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">table-rules</span></tt></td>
 <td>A type inherits from its <tt class="docutils literal">baseType</tt> as the Element Description's Tables
 4-1 and 4-2 say (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
+<td><tt class="docutils literal"><span class="pre">replace-or-merge</span></tt></td>
 <td>As Yamcs reads it, and as the schema's &quot;any of which may be
 redefined&quot; has it for attributes: what a type gives replaces its
 base type's, whole, but for a data encoding of the same kind as its
@@ -8825,14 +8828,14 @@ are &quot;fully specified&quot;.</td>
 <tt class="docutils literal">False</tt> of a boolean type that gives no string for it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">schema</tt></td>
+<td><tt class="docutils literal">capitalized</tt></td>
 <td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt> is <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, as every version of the
 schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal">lowercase</tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-values</span></tt></td>
@@ -8870,7 +8873,7 @@ polynomial calibrator over the raw values, and assumed of any other
 calibrator.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
+<td><tt class="docutils literal"><span class="pre">half-up</span></tt></td>
 <td>A value through a calibrator is rounded half up, with negatives 0 for an
 unsigned integer, and a float without one truncated, as Yamcs does
 (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>; see &quot;Rounding to an integer&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
@@ -8960,13 +8963,13 @@ as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRan
 <tt class="docutils literal">byteOrder</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">charset</tt></td>
+<td><tt class="docutils literal"><span class="pre">charset-wins</span></tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
 <tt class="docutils literal">byteOrder</tt> keeps its own, with a warning (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was
 the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">byte-order</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
 <td><tt class="docutils literal">byteOrder</tt> wins, with a warning.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-after-transform</span></tt></td>
@@ -9099,14 +9102,14 @@ unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
 with a <tt class="docutils literal">BaseMetaCommand</tt> is rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal"><span class="pre">no-extend</span></tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend its
 <tt class="docutils literal">BaseMetaCommand</tt>'s container, as the Element Description says
 (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). It was the default before
 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
+<td><tt class="docutils literal">extend</tt></td>
 <td>It does, as Yamcs reads it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-container-extend</span></tt></td>
@@ -9457,7 +9460,7 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 3</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">pad</tt></td>
+<td><tt class="docutils literal"><span class="pre">zero-extend</span></tt></td>
 <td>A <tt class="docutils literal">FixedValueEntry</tt> whose <tt class="docutils literal">binaryValue</tt> has fewer bits than its
 <tt class="docutils literal">sizeInBits</tt> gets leading zeros (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
@@ -9497,7 +9500,7 @@ Element Description lists every size for every format
 (<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">any-listed-size</span></tt></td>
 <td>Such a size is taken, as the Element Description lists it, and laid
 out as tcs-xtce lays out its format at that size.</td>
 </tr>
@@ -9827,7 +9830,7 @@ that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></t
 (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">yamcs</tt></td>
+<td><tt class="docutils literal"><span class="pre">rest-of-packet</span></tt></td>
 <td>It is read as Yamcs reads it: binary data takes the rest of the
 packet and must be its last entry; transformed data is offered
 the rest, and its decoding algorithm says how much it takes.</td>
@@ -9857,7 +9860,7 @@ as unsupported, as XTCE doesn't say what form its text takes
 (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">xsd</tt></td>
+<td><tt class="docutils literal"><span class="pre">decimal-text</span></tt></td>
 <td>Its text is in the lexical form of XML Schema 1.0's <tt class="docutils literal">xs:integer</tt>
 or <tt class="docutils literal">xs:double</tt>, read exactly, and written in their canonical form
 (see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>); text of any other form fails decoding
@@ -9926,12 +9929,12 @@ and the Element Description combine them differently
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">specification</tt></td>
+<td><tt class="docutils literal"><span class="pre">base-first-all</span></tt></td>
 <td>The base's come first and the derived command's are appended to
 them, all kept, as the specification and the schemas say.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">own-first-replace</span></tt></td>
 <td>The derived command's come first, each replacing a base's for the
 same parameter, as the Element Description's Table 4-20 says.</td>
 </tr>
@@ -9948,7 +9951,7 @@ unsupported, as XTCE doesn't say how it is laid out (<a class="reference externa
 whatever <tt class="docutils literal">byteOrder</tt> says.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">groups</tt></td>
+<td><tt class="docutils literal"><span class="pre">octet-groups</span></tt></td>
 <td>The field is split into groups of 8 bits from its start, the last
 shorter, each sent least significant bit first; under
 <tt class="docutils literal">mostSignificantByteFirst</tt> the first group is the most
@@ -9969,7 +9972,7 @@ whole bytes is refused, as XTCE doesn't say how it is laid out
 (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">spp</tt></td>
+<td><tt class="docutils literal"><span class="pre">padded-bytes-reversed</span></tt></td>
 <td>It is read as space_packet_parser reads it: its own bits, at its
 location, as a big-endian bit string, then its bytes, padded to
 whole bytes at the most significant end, reversed. A 13-bit field
@@ -10024,12 +10027,12 @@ raw value of a number held as text is.</td>
 count.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal"><span class="pre">count-all</span></tt></td>
 <td>A <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> is the number of entries (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory
 15</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">count-extra</span></tt></td>
 <td>It is the number of repeats after the first, so 0 is one entry.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-initial</span></tt></td>
@@ -10332,7 +10335,7 @@ octal, hexadecimal and universal-character escapes are refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">c</tt></td>
+<td><tt class="docutils literal"><span class="pre">full-escapes</span></tt></td>
 <td>It may have all of C's escapes, read as C reads them: <tt class="docutils literal">\ooo</tt> (one
 to three octal digits) and <tt class="docutils literal">\x</tt> (every hexadecimal digit that
 follows) each give one code unit of the string's character set, so
@@ -10358,7 +10361,7 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 unsupported, as the Element Description says (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">schema</tt></td>
+<td><tt class="docutils literal"><span class="pre">tag-or-terminator</span></tt></td>
 <td>A fixed string with both a <tt class="docutils literal">LeadingSize</tt> and a <tt class="docutils literal">TerminationChar</tt> is
 sized by its tag, and a <tt class="docutils literal">Variable</tt> string with a <tt class="docutils literal">DynamicValue</tt> or
 <tt class="docutils literal">DiscreteLookupList</tt> as well as a tag or terminator is sized by the tag
@@ -10528,13 +10531,13 @@ size, a gap a location may leave, and bits after the last entry in its
 byte. Where that depends on the data, it is assumed.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">ignore</tt></td>
+<td><tt class="docutils literal">unchecked</tt></td>
 <td>Decoding doesn't look at bits that no entry occupies (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>),
 the bits that end a container on an octet boundary too (<a class="reference external" href="xtce-issues.html#undefined-7">undefined
 7</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">check</tt></td>
+<td><tt class="docutils literal"><span class="pre">must-be-zero</span></tt></td>
 <td>Decoding fails with <tt class="docutils literal">Unused</tt> unless padding, gaps that locations
 leave and the bits after the last entry in its byte are zero, as
 CCSDS's spare bits are. Data a transform algorithm makes is not
@@ -10546,13 +10549,13 @@ checked.</td>
 <tt class="docutils literal">byteOrder</tt> is rejected; big endian, both write it alike.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">xtce</tt></td>
+<td><tt class="docutils literal"><span class="pre">follow-byte-order</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> are written in <tt class="docutils literal">byteOrder</tt>'s order, after a
 byte order mark that says so (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">big-endian</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">always-big-endian</span></tt></td>
 <td>They are written big endian after the mark, whatever <tt class="docutils literal">byteOrder</tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
@@ -10633,17 +10636,17 @@ A stage of one verifier is the meta-command's own in every
 reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">schema</tt></td>
+<td><tt class="docutils literal"><span class="pre">base-first-all</span></tt></td>
 <td>Its own come after its base's, for both, as the schema says.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">specification</tt></td>
+<td><tt class="docutils literal"><span class="pre">base-first-complete</span></tt></td>
 <td>Its own Complete verifiers come after its base's, and its own
 Execution verifiers replace its base's, as the specification
 says.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">own-first-complete</span></tt></td>
 <td>Its own Complete verifiers come first, and a base's of the same
 name is dropped; its own Execution verifiers replace its base's,
 as the Element Description's Table 4-20 says.</td>
@@ -10688,11 +10691,12 @@ listed, and so copied, one by one, as a document written for it may
 rely on only some. Without it, tcs-xtce follows XTCE.</p>
 <p>It is apart from <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
-<tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:spp</span></tt> reads
-<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> as space_packet_parser does, and
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:yamcs</span></tt> copies Yamcs's departure
-from XTCE for every little-endian value), is an error, as is a
-departure given two implementations that depart differently.</p>
+<tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads <a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> as
+space_packet_parser does, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">partial-byte-order:yamcs</span></tt> copies Yamcs's departure from XTCE for every
+little-endian value), is an error, as is a departure given two implementations
+that depart differently.</p>
 <table border="1" class="docutils">
 <caption>The departures --match-implementation copies</caption>
 <colgroup>
@@ -10851,14 +10855,14 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=alarm-bounds:yamcs,base-type-merge:yamcs
---resolve-open=utf-byte-order:big-endian,command-container-base:yamcs
---resolve-open=fixed-value-short:reject,negative-size:yamcs
---resolve-open=calibrated-rounding:yamcs
+--resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
+--resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
+--resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
+--resolve-open=calibrated-rounding:half-up
 </pre>
 <p>and space_packet_parser's with
-<tt class="docutils literal"><span class="pre">partial-byte-order:spp,charset-byte-order:byte-order</span></tt>. Where either
-departs from a clear statement of XTCE, as both do in ignoring
+<tt class="docutils literal"><span class="pre">partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins</span></tt>.
+Where either departs from a clear statement of XTCE, as both do in ignoring
 <tt class="docutils literal">bitOrder</tt>, tcs-xtce copies it only with <tt class="docutils literal"><span class="pre">--match-implementation</span></tt>:
 for Yamcs, every departure it copies:</p>
 <pre class="literal-block">
@@ -10912,7 +10916,7 @@ tag's order.</td>
 <tr><td>Character sets and byte order marks</td>
 <td>Takes Yamcs's reading of the open point, which of the mark and
 <tt class="docutils literal">byteOrder</tt> wins (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>), with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">utf-byte-order:big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt> big endian
+<span class="pre">utf-byte-order:always-big-endian</span></tt>, which writes <tt class="docutils literal"><span class="pre">UTF-32</span></tt> big endian
 too, with its mark. Always writes the mark and refuses a string
 without one, and refuses a character set the schema doesn't list.
 Copies Java's marks with <tt class="docutils literal"><span class="pre">--match-implementation</span>
@@ -10946,7 +10950,7 @@ reading of <a class="reference external" href="xtce-issues.html#ambiguous-3">amb
 </tr>
 <tr><td>Inheriting through <tt class="docutils literal">baseType</tt></td>
 <td>Takes Yamcs's reading, the schema's side of <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>,
-with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:yamcs</span></tt>.</td>
+with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:replace-or-merge</span></tt>.</td>
 </tr>
 <tr><td>Instance 0</td>
 <td>Neither of the <tt class="docutils literal"><span class="pre">instance-zero</span></tt> resolutions copies both of
@@ -10962,11 +10966,11 @@ is in; copies this with <tt class="docutils literal"><span class="pre">--match-i
 <td>Takes Yamcs's reading of the first of the points of
 <a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>, a <tt class="docutils literal">CommandContainer</tt> without a
 <tt class="docutils literal">BaseContainer</tt> extending its base's, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">command-container-base:yamcs</span></tt>.</td>
+<span class="pre">command-container-base:extend</span></tt>.</td>
 </tr>
 <tr><td>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></td>
 <td>Takes Yamcs's reading of the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>) with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:yamcs</span></tt>.</td>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt>.</td>
 </tr>
 <tr><td>Extensions</td>
 <td><a class="reference external" href="xtce-extensions.html#yamcs">Extensions to XTCE in other implementations</a> says what tcs-xtce does with
@@ -10992,10 +10996,10 @@ each.</td>
 </tr>
 <tr><td>Little-endian values reversed as bit strings</td>
 <td>Takes this reading of <a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">partial-byte-order:spp</span></tt>, for most significant bit first values,
-since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>, or for every value
-with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too. With them and
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:byte-order</span></tt>
+<span class="pre">partial-byte-order:padded-bytes-reversed</span></tt>, for most significant bit
+first values, since space_packet_parser ignores <tt class="docutils literal">bitOrder</tt>, or for
+every value with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too. With them
+and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">charset-byte-order:attribute-wins</span></tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-1">contradictory 1</a>), tcs-xtce gives the values
 space_packet_parser gave for every packet of <tt class="docutils literal">tests/interop</tt>.</td>
 </tr>
@@ -11023,7 +11027,7 @@ other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span
 <tbody valign="top">
 <tr><td>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></td>
 <td>Refuses the packets that use it as unsupported, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:yamcs</span></tt>, which reads it as Yamcs
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:rest-of-packet</span></tt>, which reads it as Yamcs
 does but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">yamcs/strings-cmd.xml</span></tt></td>
@@ -11061,10 +11065,10 @@ Description, since the others ignore <tt class="docutils literal">bitOrder</tt>.
 <p>The documents, packets and the values each implementation gave are in
 <tt class="docutils literal">tests/interop</tt>, and <tt class="docutils literal">tests/interop/tools</tt> has the programs that ran
 Yamcs and space_packet_parser on them. With <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">partial-byte-order:spp</span></tt>, tcs-xtce gives the values space_packet_parser gave
-for every most significant bit first packet, and for every packet with
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too; with Yamcs's departures
-copied, as above, it gives the values Yamcs gave for every packet.</p>
+<span class="pre">partial-byte-order:padded-bytes-reversed</span></tt>, tcs-xtce gives the values
+space_packet_parser gave for every most significant bit first packet, and for
+every packet with <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too; with Yamcs's
+departures copied, as above, it gives the values Yamcs gave for every packet.</p>
 </div>
 </div>
 <div class="section" id="the-xml-binding">

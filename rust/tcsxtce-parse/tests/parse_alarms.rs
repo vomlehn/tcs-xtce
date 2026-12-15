@@ -412,7 +412,7 @@ fn alarms_are_bound() {
         "context",
     );
     // As Yamcs reads it, an inclusive bound is normal.
-    let opts = Options::resolving("alarm-bounds:yamcs");
+    let opts = Options::resolving("alarm-bounds:bound-normal");
     let m = compile_with(&[&text], &opts);
     let n = m.nodes[0].get(&m.recs);
     let a = &n.alarms[0].alarm;

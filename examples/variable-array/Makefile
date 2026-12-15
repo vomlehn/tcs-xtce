@@ -41,7 +41,7 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/variable-array/$(XML) \
            --source-name examples/variable-array/$(XML) \
-           --resolve-open repeat-count:xtce,valid-range:runtime-error \
+           --resolve-open repeat-count:count-all,valid-range:runtime-error \
            --resolve-open size-tag-unit:bytes,string-size-includes:inside
 
 .PHONY: all

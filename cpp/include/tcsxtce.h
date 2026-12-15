@@ -620,7 +620,7 @@ xtce_pk_reader xtce_pk_reader_init(xtce_bytes_ref data, xtce_pk_error* err);
 void xtce_pk_read_moved(xtce_pk_reader* r);
 
 /** Checks the bits that no entry occupies when `check`, for --resolve-open
- * unused-bits:check: padding, gaps that locations leave, and the bits
+ * unused-bits:must-be-zero: padding, gaps that locations leave, and the bits
  * after the last entry in its byte must be zero.
  *
  * @param r      The reader.
@@ -800,8 +800,8 @@ int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
 			       (out))
 
 /** Reads a little-endian field as space_packet_parser reads one, for
- * --resolve-open partial-byte-order:spp: the field as a big-endian bit string,
- * then its bytes, padded to whole bytes, reversed.
+ * --resolve-open partial-byte-order:padded-bytes-reversed: the field as a
+ * big-endian bit string, then its bytes, padded to whole bytes, reversed.
  *
  * @param r     The reader.
  * @param bits  The field's size in bits, 1 to 64.
@@ -1066,7 +1066,7 @@ int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
 
 /** Counts the bytes from the current position to the end of the packet,
  * for binary data that takes the rest of it (the Yamcs reading of a
- * SizeInBits of -1, --resolve-open negative-size:yamcs).
+ * SizeInBits of -1, --resolve-open negative-size:rest-of-packet).
  *
  * @param r    The reader.
  * @param max  The most bytes the field holds.
@@ -1820,7 +1820,7 @@ int64_t xtce_pk_to_signed(uint64_t raw, unsigned bits, int enc);
 /* --- numbers held as text --------------------------------------------- */
 
 /* An integer or float type held as text, under --resolve-open
- * number-text:xsd: the text is in the lexical form of XML Schema 1.0's
+ * number-text:decimal-text: the text is in the lexical form of XML Schema 1.0's
  * xs:integer or xs:double, all of it, and is written in that type's
  * canonical form.  Text and buffers are passed as (pointer, length). */
 

@@ -749,7 +749,7 @@ fn float_format(fmt: &str) -> PyResult<pk::FloatFormat> {
 }
 
 /// Reads an integer type's value held as text, in the lexical form of
-/// `xs:integer` (`--resolve-open number-text:xsd`).
+/// `xs:integer` (`--resolve-open number-text:decimal-text`).
 ///
 /// # Arguments
 ///
@@ -777,7 +777,7 @@ fn int_from_text(
 }
 
 /// Reads a float type's value held as text, in the lexical form of
-/// `xs:double` (`--resolve-open number-text:xsd`).
+/// `xs:double` (`--resolve-open number-text:decimal-text`).
 ///
 /// # Arguments
 ///

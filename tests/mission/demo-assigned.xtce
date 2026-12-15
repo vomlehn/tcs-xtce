@@ -10,8 +10,8 @@
      condition. SetGapped leaves 8 bits before Late, which the resolution
      overlap:runtime-error (also in the Makefile) makes a seek that may only go
      ahead. SetRest and SetCounted send binary data of size -1, which the
-     resolution negative-size:yamcs (also in the Makefile) reads as Yamcs
-     does: SetRest's Rest is the rest of the packet, and SetCounted's
+     resolution negative-size:rest-of-packet (also in the Makefile) reads as
+     Yamcs does: SetRest's Rest is the rest of the packet, and SetCounted's
      Counted is what its decoding algorithm takes, a length byte and that
      many bytes, with Tail after it. SetCallSign sends a string of 2 to 4
      characters, which the resolution size-range:characters (also in the
@@ -34,17 +34,17 @@
      raw value.
      SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
      schema gives only other formats, which the resolution
-     float-size:green-book (also in the Makefile) takes as the Green Book
+     float-size:any-listed-size (also in the Makefile) takes as the Green Book
      lists them. SetText sends a 16-bit signed integer and a float held as
-     text, which the resolution number-text:xsd (also in the Makefile)
+     text, which the resolution number-text:decimal-text (also in the Makefile)
      reads in the lexical forms of xs:integer and xs:double. SetLsb sends
      a 12-bit integer and a string with a 12-bit size tag, least
-     significant bit first, which the resolution partial-bit-order:groups (also
-     in the Makefile) lays out as a group of 8 bits, the most significant,
+     significant bit first, which the resolution partial-bit-order:octet-groups
+     (also in the Makefile) lays out as a group of 8 bits, the most significant,
      then one of 4. SetSpp sends a 70-bit little-endian integer, which the
-     resolution partial-byte-order:spp (also in the Makefile) lays out as
-     space_packet_parser reads it. SetTime sends a time held as one byte,
-     which algorithms Untick and Tick transform, then scaled by 2 and
+     resolution partial-byte-order:padded-bytes-reversed (also in the Makefile)
+     lays out as space_packet_parser reads it. SetTime sends a time held as one
+     byte, which algorithms Untick and Tick transform, then scaled by 2 and
      offset by 10 minutes, as the resolution time-scale-order:after-transform
      (also in the Makefile) orders them. SetDims sends arrays whose
      StartingIndex, or more than one of whose dimensions, other arguments

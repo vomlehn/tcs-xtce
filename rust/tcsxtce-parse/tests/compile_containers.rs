@@ -965,10 +965,10 @@ fn boolean_as_a_string() {
         ("bool", "on", "off", 32)
     );
     // The defaults are True and False, which need 5 bytes; with
-    // boolean-strings:green-book, true and false (contradictory 39).
+    // boolean-strings:lowercase, true and false (contradictory 39).
     let m = compile(&bool_string("", 40));
     assert_eq!(field_vt(&m, 0).zero_string, "False");
-    let opts = Options::resolving("boolean-strings:green-book");
+    let opts = Options::resolving("boolean-strings:lowercase");
     let m = compile_with(&[&bool_string("", 40)], &opts);
     let vt = field_vt(&m, 0);
     assert_eq!(

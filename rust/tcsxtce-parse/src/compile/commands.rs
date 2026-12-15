@@ -1035,7 +1035,7 @@ impl<'a> Compiler<'a> {
             );
         }
         let detached =
-            unbased && self.resolve.is("command-container-base", "xtce");
+            unbased && self.resolve.is("command-container-base", "no-extend");
         if base.is_some() && detached {
             // Its CommandContainer is "only inherited if the BaseContainer
             // is explicitly set" (Element Description, 4.4.5.2.3.4): its
@@ -1127,7 +1127,7 @@ impl<'a> Compiler<'a> {
                     node.get_mut(&mut self.recs).criteria.extend(terms);
                 }
             }
-            // With command-container-base:yamcs, a CommandContainer without a
+            // With command-container-base:extend, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             super::refuse_own_ancillary(
@@ -2204,7 +2204,7 @@ impl<'a> Compiler<'a> {
                         COMMAND_BASE_WHY,
                     )
                 }
-                "xtce" => bkey = None,
+                "no-extend" => bkey = None,
                 _ => {}
             }
         }
@@ -2221,7 +2221,7 @@ impl<'a> Compiler<'a> {
                 );
             }
             (CcBase::None, Some(bk)) => {
-                // Under command-container-base:yamcs, its BaseMetaCommand's.
+                // Under command-container-base:extend, its BaseMetaCommand's.
                 inner.extend(
                     self.mc_include(bk, where_, values, &stack, false)?,
                 );

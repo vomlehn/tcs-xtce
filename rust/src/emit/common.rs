@@ -519,10 +519,12 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
 
 /// Says how a value of a type is rounded to an integer, as
 /// `--resolve-open calibrated-rounding` chose for the mission: with
-/// `calibrated-rounding:yamcs`, the default, half up with negatives made 0 for
-/// an unsigned integer through a calibrator, as Yamcs's `NumericCalibratorProc`
-/// does, and towards zero without one, as its `ArgumentTypeProcessor` does;
-/// with `calibrated-rounding:half-away`, half away from zero.
+/// `calibrated-rounding:half-up`, and with `reject`, the default, which
+/// refuses a type whose values the readings round differently, half up
+/// with negatives made 0 for an unsigned integer through a calibrator, as
+/// Yamcs's `NumericCalibratorProc` does, and towards zero without one, as
+/// its `ArgumentTypeProcessor` does; with `calibrated-rounding:half-away`,
+/// half away from zero.
 ///
 /// # Arguments
 ///
@@ -571,7 +573,7 @@ pub fn eng_bounds(vt: &VType) -> (String, String) {
 }
 
 /// Says whether the generated decoders check that the bits no entry
-/// occupies are zero, as `--resolve-open unused-bits:check` asks.
+/// occupies are zero, as `--resolve-open unused-bits:must-be-zero` asks.
 ///
 /// # Arguments
 ///
@@ -581,7 +583,7 @@ pub fn eng_bounds(vt: &VType) -> (String, String) {
 ///
 /// Whether they do.
 pub fn check_unused(mission: &Mission) -> bool {
-    resolved(mission, "unused-bits:check")
+    resolved(mission, "unused-bits:must-be-zero")
 }
 
 /// Says how the generated decoders pick the packet among the containers
@@ -2291,32 +2293,24 @@ mod tests {
 
     #[test]
     fn hyphenated_words_are_kept_whole() {
-        let got = wrap_words("aaa float-size:green-book bbb", 20, "", "");
-        assert_eq!(got, ["aaa", "float-size:green-book", "bbb"]);
+        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
+        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
     }
 
     #[test]
     fn option_lists_break_only_after_commas() {
-        let items: Vec<String> =
-            ["partial-byte-order:spp", "float-size:green-book"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
-        let got = wrap_list("Read with --resolve-open=", &items, 50);
-        assert_eq!(
-            got,
-            [
-                "Read with --resolve-open=partial-byte-order:spp,",
-                "float-size:green-book"
-            ]
-        );
-        assert_eq!(
-            got.concat(),
-            concat!(
-                "Read with --resolve-open=partial-byte-order:spp,",
-                "float-size:green-book"
-            )
-        );
+        let items: Vec<String> = [
+            "partial-byte-order:padded-bytes-reversed",
+            "float-size:any-listed-size",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let got = wrap_list("Read with --resolve-open=", &items, 70);
+        let first = "Read with --resolve-open=\
+                     partial-byte-order:padded-bytes-reversed,";
+        assert_eq!(got, [first, "float-size:any-listed-size"]);
+        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
     }
 
     #[test]

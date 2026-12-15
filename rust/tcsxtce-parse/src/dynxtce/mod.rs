@@ -1942,7 +1942,7 @@ impl Mission {
             &c.recs,
             &c.node_at,
         );
-        plan.check_unused = c.resolve.is("unused-bits", "check");
+        plan.check_unused = c.resolve.is("unused-bits", "must-be-zero");
         plan.check_fixed = c.resolve.is("fixed-value-check", "check");
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));

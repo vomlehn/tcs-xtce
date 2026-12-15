@@ -692,13 +692,14 @@ impl<'a> Compiler<'a> {
                 b.into_iter().chain(o).collect()
             } else if !LISTED.contains(&stage) {
                 o
-            } else if r("schema") || (r("specification") && stage == "Complete")
+            } else if r("base-first-all")
+                || (r("base-first-complete") && stage == "Complete")
             {
                 // "added to" the base's, its own after them.
                 b.into_iter().chain(o).collect()
-            } else if r("specification") {
+            } else if r("base-first-complete") {
                 o
-            } else if r("green-book") && stage == "Complete" {
+            } else if r("own-first-complete") && stage == "Complete" {
                 // Its own first; a base's of the same name is overridden.
                 let named = |v: &Verifier| {
                     !v.name.is_empty() && o.iter().any(|w| w.name == v.name)
@@ -707,7 +708,7 @@ impl<'a> Compiler<'a> {
                     .copied()
                     .chain(b.into_iter().filter(|v| !named(v)))
                     .collect()
-            } else if r("green-book") {
+            } else if r("own-first-complete") {
                 o
             } else {
                 return crate::resolve::rejected(

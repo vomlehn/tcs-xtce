@@ -1,7 +1,7 @@
 //! How a type inherits from its `baseType`, as `--resolve-open base-type-merge`
 //! chooses: as the Element Description's Tables 4-1 and 4-2 say
-//! (`green-book`), or as Yamcs reads it (`yamcs`). The Python parser's
-//! `inherited` does the same.
+//! (`table-rules`), or as Yamcs reads it (`replace-or-merge`). The Python
+//! parser's `inherited` does the same.
 
 use crate::generated as x;
 

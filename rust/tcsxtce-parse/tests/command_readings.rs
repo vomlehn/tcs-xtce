@@ -153,9 +153,9 @@ fn an_included_container_without_a_base_container_is_read_as_its_own() {
     // Contradictory 25. Before, I always held Base's container before
     // D's, whatever command-container-base said: under xtce, the default, D's
     // container is its own entries alone.
-    let m = runtime(&unbased_included(), "command-container-base:xtce");
+    let m = runtime(&unbased_included(), "command-container-base:no-extend");
     assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
-    let m = runtime(&unbased_included(), "command-container-base:yamcs");
+    let m = runtime(&unbased_included(), "command-container-base:extend");
     assert_eq!(
         round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
         [9, 1, 2]
@@ -559,7 +559,7 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
         "",
     );
     assert_rejected(&doc, "repeated-check:reject");
-    let m = runtime(&doc, "repeated-check:each-copy,repeat-count:xtce");
+    let m = runtime(&doc, "repeated-check:each-copy,repeat-count:count-all");
     let good = [2, 1, 1, 0x12, 0x12];
     assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
     assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());

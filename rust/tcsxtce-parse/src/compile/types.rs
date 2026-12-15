@@ -823,8 +823,8 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
 /// number held as text, those of the type's own size.
 pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
     if let (Encoding::String(_), Some((bits, signed))) = (&vt.enc, vt.eng) {
-        // A number held as text (number-text:xsd) holds what its type's
-        // own size does.
+        // A number held as text (number-text:decimal-text) holds what its
+        // type's own size does.
         let b = bits as u32;
         let one = BigInt::from(1);
         return if signed {
@@ -1962,7 +1962,7 @@ impl Compiler<'_> {
             let (d1, d0) = match self.resolve.get("boolean-strings") {
                 // Under reject a value written True or False, where the
                 // readings differ, is rejected where it is read.
-                "green-book" | "reject" => ("true", "false"),
+                "lowercase" | "reject" => ("true", "false"),
                 _ => ("True", "False"),
             };
             let held = matches!(vt.enc, Encoding::String(_));
@@ -2042,7 +2042,7 @@ impl Compiler<'_> {
         let mut notes = super::inherit::Notes {
             where_: &where_,
             green_book: reject
-                || self.resolve.is("base-type-merge", "green-book"),
+                || self.resolve.is("base-type-merge", "table-rules"),
             warnings: Vec::new(),
             no_base_encoding: false,
         };
@@ -3173,7 +3173,7 @@ impl Compiler<'_> {
                         } else {
                             match self.resolve.get("partial-bit-order") {
                                 "whole-value" => s.tag_little = true,
-                                "groups" => s.tag_little = tag_le,
+                                "octet-groups" => s.tag_little = tag_le,
                                 _ => {
                                     return crate::resolve::rejected(
                                         "partial-bit-order",
@@ -3669,10 +3669,10 @@ impl Compiler<'_> {
     /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
     /// order of their own and a little-endian byteOrder, `UTF-16/LE` and
     /// `UTF-32/LE` (little endian after the byte order mark), unless
-    /// `--resolve-open utf-byte-order:big-endian` writes them big endian;
-    /// or, as `--match-implementation utf-byte-order` copies, `UTF-16/J`
-    /// (as Java reads and writes `UTF-16`) or `UTF-16BE` and the like
-    /// (with no mark).
+    /// `--resolve-open utf-byte-order:always-big-endian` writes them big
+    /// endian; or, as `--match-implementation utf-byte-order` copies,
+    /// `UTF-16/J` (as Java reads and writes `UTF-16`) or `UTF-16BE` and the
+    /// like (with no mark).
     ///
     /// # Errors
     ///
@@ -3697,7 +3697,7 @@ impl Compiler<'_> {
                         ),
                     );
                 }
-                "byte-order" => {
+                "attribute-wins" => {
                     self.warn(format!(
                         "{where_}: encoding {cs} with byteOrder {bo}: the \
                          byteOrder is used"
@@ -3730,7 +3730,7 @@ impl Compiler<'_> {
             None => {}
         }
         // Which of byteOrder and the mark wins is open (contradictory 1):
-        // `--resolve-open utf-byte-order:big-endian` writes big endian
+        // `--resolve-open utf-byte-order:always-big-endian` writes big endian
         // after the mark, as Java does UTF-16, whatever byteOrder says.
         // Big endian, both write it so; decoding follows the mark either
         // way.
@@ -3745,11 +3745,13 @@ impl Compiler<'_> {
                 ),
             );
         }
-        Ok(if le && self.resolve.is("utf-byte-order", "xtce") {
-            format!("{cs}/LE")
-        } else {
-            cs.to_string()
-        })
+        Ok(
+            if le && self.resolve.is("utf-byte-order", "follow-byte-order") {
+                format!("{cs}/LE")
+            } else {
+                cs.to_string()
+            },
+        )
     }
 
     /// Compiles a StringDataEncoding.
@@ -4143,7 +4145,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if its size is -1, which XTCE gives no meaning
-    /// (undefined 52), unless `negative-size:yamcs` reads it as Yamcs
+    /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
     /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
     /// reads it (undefined 5); invalid if it is otherwise negative.
     fn binary_encoding(
@@ -4164,7 +4166,9 @@ impl Compiler<'_> {
                 b.dyn_ = Some(*d);
                 Ok(b)
             }
-            IntValue::Int(-1) if self.resolve.is("negative-size", "yamcs") => {
+            IntValue::Int(-1)
+                if self.resolve.is("negative-size", "rest-of-packet") =>
+            {
                 // The rest of the packet, or what a decoding algorithm
                 // takes of it.
                 let mut b = BinaryEnc::new(MAX_FIELD_BITS);
@@ -4176,8 +4180,9 @@ impl Compiler<'_> {
                 where_,
                 "a binary SizeInBits of -1, which XTCE gives no meaning \
                  (undefined 52): give it a size, or give --resolve-open \
-                 negative-size:yamcs to read it as Yamcs does, as the rest \
-                 of the packet, or what a decoding algorithm takes of it",
+                 negative-size:rest-of-packet to read it as Yamcs does, as \
+                 the rest of the packet, or what a decoding algorithm takes \
+                 of it",
             ),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
@@ -5062,9 +5067,9 @@ fn schema_float_size(format: &str, bits: i64) -> bool {
 /// places separated by commas alone, or a list doesn't give each byte
 /// once. Unsupported, if the value is more than a byte but not whole
 /// bytes, and little endian or least significant bit first, which XTCE
-/// leaves undefined, unless `--resolve-open partial-byte-order:spp` (for most
-/// significant bit first) or `partial-bit-order` (for least significant bit
-/// first) reads it.
+/// leaves undefined, unless `--resolve-open
+/// partial-byte-order:padded-bytes-reversed` (for most significant bit first)
+/// or `partial-bit-order` (for least significant bit first) reads it.
 pub fn byte_order(
     e: EncRef<'_>,
     bits: i64,
@@ -5092,7 +5097,7 @@ pub fn byte_order(
     }
     let open = bits > 8 && bits % 8 != 0;
     let le = bo == "leastSignificantByteFirst";
-    if open && le && resolve.is("partial-byte-order", "spp") {
+    if open && le && resolve.is("partial-byte-order", "padded-bytes-reversed") {
         // space_packet_parser's reading of undefined 3, which takes the
         // field's own bits, padded at the most significant end; it
         // ignores bitOrder, which XTCE defines, so a value of
@@ -5103,7 +5108,7 @@ pub fn byte_order(
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with bitOrder \
                  leastSignificantBitFirst under --resolve-open \
-                 partial-byte-order:spp, whose layout is \
+                 partial-byte-order:padded-bytes-reversed, whose layout is \
                  space_packet_parser's, which ignores bitOrder: give \
                  --match-implementation bit-order:spp too to ignore it \
                  as space_packet_parser does, or make the value whole \
@@ -5118,7 +5123,7 @@ pub fn byte_order(
         // Both readings put bit i of a little-endian value i-th.
         match resolve.get("partial-bit-order") {
             "whole-value" => return Ok((true, Order::Le)),
-            "groups" => {
+            "octet-groups" => {
                 return Ok((true, if le { Order::Le } else { Order::Be }));
             }
             _ => {

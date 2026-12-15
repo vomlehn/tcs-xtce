@@ -83,7 +83,7 @@ pub enum PacketError {
     /// none, and it has no include condition (see `Missing`).
     Unset { field: &'static str },
     /// Bits that no entry occupies, before `field` or at the end of the
-    /// packet, aren't zero, with `--resolve-open unused-bits:check`.
+    /// packet, aren't zero, with `--resolve-open unused-bits:must-be-zero`.
     Unused { field: &'static str },
     /// The buffer a packet is being written into, which the caller owns
     /// and which never grows, can't hold `field`: only the C interface's
@@ -918,7 +918,7 @@ impl<'a> BitReader<'a> {
     }
 
     /// Checks the bits that no entry occupies, for `--resolve-open
-    /// unused-bits:check`: padding, gaps that locations leave, and the
+    /// unused-bits:must-be-zero`: padding, gaps that locations leave, and the
     /// bits after the last entry in its byte must be zero.
     ///
     /// # Arguments
@@ -1166,8 +1166,9 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open partial-byte-order:spp`: the field as a big-endian bit
-    /// string, then its bytes, padded to whole bytes, reversed.
+    /// `--resolve-open partial-byte-order:padded-bytes-reversed`: the field as
+    /// a big-endian bit string, then its bytes, padded to whole bytes,
+    /// reversed.
     ///
     /// # Arguments
     ///
@@ -1848,7 +1849,8 @@ impl<'a> BitReader<'a> {
 
     /// Counts the bytes from the current position to the end of the
     /// packet, for binary data that takes the rest of it (the Yamcs
-    /// reading of a SizeInBits of -1, `--resolve-open negative-size:yamcs`).
+    /// reading of a SizeInBits of -1, `--resolve-open
+    /// negative-size:rest-of-packet`).
     ///
     /// # Arguments
     ///
@@ -1998,7 +2000,7 @@ impl<'a> BitReader<'a> {
     /// or `size-tag-byte-order:as-declared` with leastSignificantByteFirst);
     /// most significant bit first, it makes a tag of whole bytes little
     /// endian (`size-tag-byte-order:as-declared`). Otherwise they combine
-    /// most significant first (`partial-bit-order:groups`,
+    /// most significant first (`partial-bit-order:octet-groups`,
     /// `bit-order-scope:per-byte`).
     ///
     /// # Arguments
@@ -8456,8 +8458,8 @@ mod tests {
     }
 
     /// space_packet_parser's little-endian layout, for `--resolve-open
-    /// partial-byte-order:spp`, gives the values it gave for tests/interop's
-    /// orders.xtce (space_packet_parser 6.2.0).
+    /// partial-byte-order:padded-bytes-reversed`, gives the values it gave for
+    /// tests/interop's orders.xtce (space_packet_parser 6.2.0).
     /// Yamcs's little-endian layout, for `--match-implementation
     /// partial-byte-order:yamcs`, gives the values Yamcs 5.14.1 gave for
     /// tests/interop's orders.xtce, and writes them back as they were.

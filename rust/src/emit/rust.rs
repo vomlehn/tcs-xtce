@@ -1738,7 +1738,8 @@ impl<'m> Cx<'m> {
                 let n = match &e.dyn_ {
                     Some(d) => self.size(d, r, f),
                     None if e.rest => {
-                        // The rest of the packet (negative-size:yamcs).
+                        // The rest of the packet
+                        // (negative-size:rest-of-packet).
                         return format!(
                             "{{ let n = r.rest_bytes({}, {f})?; \
                              r.{read}(n, {f})? }}",
@@ -1758,8 +1759,8 @@ impl<'m> Cx<'m> {
             Encoding::String(_)
                 if matches!(vt.kind.as_str(), "int" | "float") =>
             {
-                // A number held as text (number-text:xsd), read without
-                // allocating.
+                // A number held as text (number-text:decimal-text), read
+                // without allocating.
                 let text = format!(
                     "pk::read_fixed_string::<{}, {}>(&mut r, {}, {f})?\
                      .as_str().as_bytes()",
@@ -2573,8 +2574,8 @@ impl<'m> Cx<'m> {
             Encoding::String(_)
                 if matches!(vt.kind.as_str(), "int" | "float") =>
             {
-                // A number held as text (number-text:xsd), written without
-                // allocating.
+                // A number held as text (number-text:decimal-text), written
+                // without allocating.
                 let text = if vt.kind == "float" {
                     format!("pk::float_to_text({x}, &mut b)")
                 } else {
@@ -5998,7 +5999,7 @@ impl<'m> RustEmitter<'m> {
     /// # Returns
     ///
     /// The expression, which checks the bits after its last entry with
-    /// `--resolve-open unused-bits:check`.
+    /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
             return format!("r.used_checked({})?", rstr(&n.key));

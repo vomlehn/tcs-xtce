@@ -170,7 +170,7 @@ Binary data of size ``-1``
    schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
    gives it no meaning (`undefined 52
    <xtce-issues.html#undefined-52>`__). tcs-xtce refuses it as
-   unsupported by default; ``--resolve-open negative-size:yamcs`` reads
+   unsupported by default; ``--resolve-open negative-size:rest-of-packet`` reads
    it as Yamcs does, but for ``Yamcs:EmbeddedTc``, which it still
    refuses.
 

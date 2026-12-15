@@ -1225,7 +1225,7 @@ impl super::Compiler<'_> {
 }
 
 /// Checks that binary data that takes the rest of the packet
-/// (`negative-size:yamcs`) is the packet's last entry: only checks may
+/// (`negative-size:rest-of-packet`) is the packet's last entry: only checks may
 /// follow it.
 ///
 /// # Arguments
@@ -1313,9 +1313,9 @@ pub fn check_rest_last(
     fn follows(name: &str, where_: &str) -> Result<Option<String>> {
         invalid(format!(
             "{where_}: {name} is binary data of size -1, which \
-             --resolve-open negative-size:yamcs reads as the rest of the \
-             packet, but an entry follows it: make it the packet's last \
-             entry, or give it a size"
+             --resolve-open negative-size:rest-of-packet reads as the rest \
+             of the packet, but an entry follows it: make it the packet's \
+             last entry, or give it a size"
         ))
     }
     walk(items, None, where_, recs).map(|_| ())

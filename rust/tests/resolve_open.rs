@@ -449,9 +449,10 @@ fn interop_13(doc: &str) -> String {
 
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
-const YAMCS: &str = "fixed-value-short:reject,base-type-merge:yamcs,\
-                     alarm-bounds:yamcs,command-container-base:yamcs,\
-                     calibrated-rounding:yamcs,\
+const YAMCS: &str =
+    "fixed-value-short:reject,base-type-merge:replace-or-merge,\
+                     alarm-bounds:bound-normal,command-container-base:extend,\
+                     calibrated-rounding:half-up,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
                      container-size:yamcs,name-path:yamcs";
@@ -478,7 +479,7 @@ fn space_packet_parser() {
         check_interop(
             &text,
             doc,
-            "partial-byte-order:spp",
+            "partial-byte-order:padded-bytes-reversed",
             "spp",
             &orders,
             false,
@@ -492,7 +493,7 @@ fn space_packet_parser_with_its_departures() {
     // significant bit first.
     for doc in ["orders", "aligned"] {
         let orders = ["BeMsb", "BeLsb", "LeMsb", "LeLsb"];
-        let flags = "partial-byte-order:spp,bit-order:spp";
+        let flags = "partial-byte-order:padded-bytes-reversed,bit-order:spp";
         check_interop(&interop_13(doc), doc, flags, "spp", &orders, false);
     }
 }
@@ -510,7 +511,7 @@ fn spp_layout_needs_most_significant_bit_first() {
         r#"<ParameterRefEntry parameterRef="A"/>"#,
         "",
     );
-    let got = refused(&doc, "partial-byte-order:spp");
+    let got = refused(&doc, "partial-byte-order:padded-bytes-reversed");
     assert!(got.contains("which ignores bitOrder"), "{got}");
 }
 
@@ -554,9 +555,14 @@ fn byte_order_mark() {
         ("", "UTF-16", "", "04feff0041"),
         ("", "UTF-32", "", "080000feff00000041"),
         ("", "UTF-16", le, "04fffe4100"),
-        ("utf-byte-order:big-endian", "UTF-16", le, "04feff0041"),
         (
-            "utf-byte-order:big-endian",
+            "utf-byte-order:always-big-endian",
+            "UTF-16",
+            le,
+            "04feff0041",
+        ),
+        (
+            "utf-byte-order:always-big-endian",
             "UTF-32",
             le,
             "080000feff00000041",
@@ -658,7 +664,8 @@ fn charset_byte_order() {
         "{:?}",
         m.warnings
     );
-    if let Some(got) = in_python(&doc, "charset-byte-order:byte-order", script)
+    if let Some(got) =
+        in_python(&doc, "charset-byte-order:attribute-wins", script)
     {
         assert_eq!(got, ["020041"]);
     }
@@ -738,9 +745,10 @@ fn unused_bits() {
     let script = r#"print(vals(sat.P.decode(bytes.fromhex("a055"))))
 print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
 "#;
-    for (flags, set) in
-        [("", "[10, 85]"), ("unused-bits:check", "error Unused")]
-    {
+    for (flags, set) in [
+        ("", "[10, 85]"),
+        ("unused-bits:must-be-zero", "error Unused"),
+    ] {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, ["[10, 85]", set], "{flags}");
         }
@@ -805,19 +813,19 @@ fn unpacked_c(m: &dynxtce::Mission, data: &[u8]) -> Result<(), String> {
 #[test]
 fn unused_bits_leaves_a_repeated_fixed_value_alone() {
     // Twice A5, 4 zero bits apart: the A5s are the entry's bits, which
-    // unused-bits:check doesn't check, while the gap's are checked.
+    // unused-bits:must-be-zero doesn't check, while the gap's are checked.
     let doc = repeated_fixed();
     let script = r#"print(sat.C.decode(bytes.fromhex("02a50a50")).n)
 print(attempt(lambda: sat.C.decode(bytes.fromhex("02a51a50")).n))
 "#;
-    if let Some(got) = in_python(&doc, "unused-bits:check", script) {
+    if let Some(got) = in_python(&doc, "unused-bits:must-be-zero", script) {
         assert_eq!(got, ["2", "error Unused"]);
     }
-    let m = runtime(&doc, "unused-bits:check");
+    let m = runtime(&doc, "unused-bits:must-be-zero");
     unpacked_c(&m, &[0x02, 0xa5, 0x0a, 0x50]).unwrap();
     let e = unpacked_c(&m, &[0x02, 0xa5, 0x1a, 0x50]).unwrap_err();
     assert!(e.contains("aren't zero"), "{e}");
-    let m = generated(&doc, "unused-bits:check");
+    let m = generated(&doc, "unused-bits:must-be-zero");
     let code = c::emit(&m, "test.xtce", None).unwrap();
     if have_cc() {
         assert_compiles(&code, &["c", "c++"]);
@@ -1003,7 +1011,7 @@ fn unused_bits_at_the_end() {
     let script = r#"print(vals(sat.P.decode(bytes.fromhex("a0"))))
 print(attempt(lambda: sat.P.decode(bytes.fromhex("a1"))))
 "#;
-    if let Some(got) = in_python(&doc, "unused-bits:check", script) {
+    if let Some(got) = in_python(&doc, "unused-bits:must-be-zero", script) {
         assert_eq!(got, ["[10]", "error Unused"]);
     }
 }
@@ -1087,7 +1095,9 @@ print(sat.P(x=1, y=sat.F.B).to_bytes().hex())
 print(p.x, p.y.name)
 print(hasattr(sat.F, "A"))
 "#;
-    if let Some(got) = in_python(&doc, "base-type-merge:yamcs", script) {
+    if let Some(got) =
+        in_python(&doc, "base-type-merge:replace-or-merge", script)
+    {
         assert_eq!(got, ["255 B", "False"]);
     }
 }
@@ -1119,7 +1129,9 @@ fn base_type_calibrators() {
         m.warnings
     );
     let script = "print(sat.P.decode(bytes.fromhex(\"0003\")).x)\n";
-    if let Some(got) = in_python(&doc, "base-type-merge:yamcs", script) {
+    if let Some(got) =
+        in_python(&doc, "base-type-merge:replace-or-merge", script)
+    {
         assert_eq!(got, ["6"]);
     }
     // A type may not give an encoding its base type hasn't got.
@@ -1132,7 +1144,7 @@ fn base_type_calibrators() {
     );
     let got = refused(&bare, "");
     assert!(got.contains("its base type has none"), "{got}");
-    generated(&bare, "base-type-merge:yamcs");
+    generated(&bare, "base-type-merge:replace-or-merge");
 }
 
 #[test]
@@ -1163,7 +1175,7 @@ fn alarm_bounds() {
             ],
         ),
         (
-            "alarm-bounds:yamcs",
+            "alarm-bounds:bound-normal",
             [
                 "NORMAL", "NORMAL", "NORMAL", "WARNING", "WARNING", "WARNING",
             ],
@@ -1276,7 +1288,7 @@ fn command_base() {
     // set" (Element Description, 4.4.5.2.3.4); as Yamcs reads it, it is
     // inherited anyway.
     let script = "print(sat.Ping().to_bytes().hex())\n";
-    for (flags, wire) in [("", "aa"), ("command-container-base:yamcs", "01aa")]
+    for (flags, wire) in [("", "aa"), ("command-container-base:extend", "01aa")]
     {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, [wire], "{flags}");
@@ -1450,7 +1462,7 @@ fn repeat_count() {
             </DynamicValue>"#);
     for (flags, fixed_x, dynamic_x) in [
         ("", "[2, 3]", "[7, 8]"),
-        ("repeat-count:green-book", "[2, 3, 4]", "[7, 8, 9]"),
+        ("repeat-count:count-extra", "[2, 3, 4]", "[7, 8, 9]"),
     ] {
         let script = "print(sat.P.decode(bytes(range(1, 5))).x)\n";
         if let Some(got) = in_python(&fixed, flags, script) {
@@ -1469,7 +1481,7 @@ fn repeat_count() {
         r => panic!("a Count of 0: {r:?}"),
     }
     let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
-    if let Some(got) = in_python(&zero, "repeat-count:green-book", script) {
+    if let Some(got) = in_python(&zero, "repeat-count:count-extra", script) {
         assert_eq!(got, ["2"]);
     }
 }
@@ -3162,7 +3174,7 @@ fn a_number_held_as_text_gives_a_size_and_a_condition() {
     // A, 40 as text, gives D 5 bytes, and makes C present; C, 6.25, is
     // written back in canonical form.
     let doc = text_sized_doc("true");
-    let flags = "number-text:xsd";
+    let flags = "number-text:decimal-text";
     let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
     let back = "023430362e32354530000001020304";
     let script = format!(
@@ -3189,7 +3201,7 @@ fn a_number_held_as_text_gives_a_size_and_a_condition() {
 #[test]
 fn the_raw_value_of_a_number_held_as_text_is_refused() {
     // Nothing says whether it is the text or the number (undefined 19).
-    let got = refused(&text_sized_doc("false"), "number-text:xsd");
+    let got = refused(&text_sized_doc("false"), "number-text:decimal-text");
     assert!(got.contains("a number held as text"), "{got}");
     assert!(got.contains("(undefined 19)"), "{got}");
     assert!(got.contains("--resolve-open raw-text:reject"), "{got}");
@@ -3202,7 +3214,7 @@ fn the_raw_value_of_a_number_held_as_text_is_the_number_on_request() {
     // text spells, so A > 3 holds for the text 40, as with its calibrated
     // value, in the run-time codec and the generated code.
     let doc = text_sized_doc("false");
-    let flags = "number-text:xsd,raw-text:number";
+    let flags = "number-text:decimal-text,raw-text:number";
     let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
     let rm = runtime(&doc, flags);
     let names = ["/Sat/A".to_string(), "/Sat/C".to_string()];
@@ -3972,7 +3984,7 @@ fn binary_data_least_significant_bit_first() {
     for flags in [
         "",
         "partial-bit-order:whole-value",
-        "partial-bit-order:groups",
+        "partial-bit-order:octet-groups",
     ] {
         let got = refused(&doc, flags);
         assert!(got.contains("(undefined 3)"), "{flags}: {got}");
@@ -4037,7 +4049,7 @@ fn absent_compare_optional() {
 #[test]
 fn repeats_once_refused() {
     // A repeated IndirectParameterRefEntry, and a Count from a
-    // DiscreteLookupList under repeat-count:green-book, in the generated
+    // DiscreteLookupList under repeat-count:count-extra, in the generated
     // Python, Rust and C.
     let enums = r#"<EnumeratedParameterType name="ET"><IntegerDataEncoding
         sizeInBits="8"/><EnumerationList><Enumeration value="0" label="A"/>
@@ -4062,7 +4074,7 @@ fn repeats_once_refused() {
     p = sat.P.decode(bytes.fromhex(h))
     print(p.a, p.c, p.to_bytes().hex())
 "#;
-    let flags = "repeat-count:green-book";
+    let flags = "repeat-count:count-extra";
     if let Some(got) = in_python(&doc, flags, script) {
         assert_eq!(got, ["[1, 2, 3] None 0000010203", "None [7, 8] 01010708"]);
     }

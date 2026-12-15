@@ -359,11 +359,13 @@ fn transformed_binary_least_significant_bit_first() {
 #[test]
 fn rest_of_packet() {
     // A size of -1 is undefined 52, which --resolve-open
-    // negative-size:yamcs reads as Yamcs does (tests/negative_size.rs).
+    // negative-size:rest-of-packet reads as Yamcs does
+    // (tests/negative_size.rs).
     assert_unsupported(
         &transform_mission("", r#"<ParameterRefEntry parameterRef="B"/>"#, -1),
         "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
-         52): give it a size, or give --resolve-open negative-size:yamcs",
+         52): give it a size, or give --resolve-open \
+         negative-size:rest-of-packet",
     );
 }
 

@@ -437,7 +437,7 @@ fn float_formats() {
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
     // Sizes the schema gives only other formats (contradictory 6) take
-    // float-size:green-book.
+    // float-size:any-listed-size.
     for (kind, size) in [
         ("IEEE754_1985", 16),
         ("IEEE754", 80),
@@ -446,7 +446,11 @@ fn float_formats() {
     ] {
         let doc = typed(&float(kind, size), "T");
         assert_rejected(&doc, "float-size:reject");
-        assert_eq!(resolved(&doc, "float-size:green-book"), Ok(()), "{kind}");
+        assert_eq!(
+            resolved(&doc, "float-size:any-listed-size"),
+            Ok(()),
+            "{kind}"
+        );
     }
     // Pairs no document lays out are refused whatever the option.
     for (kind, size) in [
@@ -456,7 +460,7 @@ fn float_formats() {
         ("IEEE754", 40),
     ] {
         let doc = typed(&float(kind, size), "T");
-        let got = resolved(&doc, "float-size:green-book").unwrap_err();
+        let got = resolved(&doc, "float-size:any-listed-size").unwrap_err();
         assert!(
             got.contains(&format!("{kind} has no {size}-bit format"))
                 && got.contains("(contradictory 6)"),

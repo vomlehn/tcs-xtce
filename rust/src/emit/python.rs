@@ -1090,7 +1090,7 @@ impl<'m> Cx<'m> {
                     Some(d) => {
                         format!("r.bytes({}, {f})", self.size(d, r, f))
                     }
-                    // The rest of the packet (negative-size:yamcs).
+                    // The rest of the packet (negative-size:rest-of-packet).
                     None if e.rest => format!(
                         "r.bytes(r.rest_bytes({}, {f}), {f})",
                         e.bits / 8
@@ -1115,7 +1115,7 @@ impl<'m> Cx<'m> {
                         pstr(&vt.zero_string)
                     );
                 }
-                // A number held as text (number-text:xsd).
+                // A number held as text (number-text:decimal-text).
                 if vt.kind == "float" {
                     return format!("pk.float_from_text({s}, {f})");
                 }
@@ -1482,7 +1482,7 @@ impl<'m> Cx<'m> {
                 );
                 format!("pk.write_string(w, {}, {s}, {f})", self.spec(vt, r, f))
             }
-            // A number held as text (number-text:xsd).
+            // A number held as text (number-text:decimal-text).
             _ if vt.kind == "float" => format!(
                 "pk.write_string(w, {}, pk.float_to_text({x}), {f})",
                 self.spec(vt, r, f)
@@ -4289,7 +4289,7 @@ impl<'m> PythonEmitter<'m> {
     /// # Returns
     ///
     /// The expression, which checks the bits after its last entry with
-    /// `--resolve-open unused-bits:check`.
+    /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
             return format!("r.used_checked({})", pstr(&n.key));

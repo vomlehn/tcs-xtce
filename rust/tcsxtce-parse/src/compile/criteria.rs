@@ -1082,7 +1082,7 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
             vt.raw_type().expect("an integer or float encoding"),
         ))),
         // XTCE doesn't say whether the raw value of a number held as text
-        // (number-text:xsd) is its text or its number (undefined 19).
+        // (number-text:decimal-text) is its text or its number (undefined 19).
         Encoding::String(_) if matches!(kind, "int" | "float") => {
             crate::resolve::rejected(
                 "raw-text",
@@ -1209,10 +1209,10 @@ const C_ESCAPES: [(char, char); 12] = [
 
 /// Reads C's escapes in a string's initialValue, which XTCE says "may
 /// include C language style (\\n, \\t, \\", \\\\, etc.) escape sequences":
-/// its simple escapes and `\0`, or with `--resolve-open string-escapes:c`
-/// all of C's, octal and hexadecimal escapes giving code units of the
-/// string's character set, as in C, and `\u` and `\U` characters
-/// (undefined 23).
+/// its simple escapes and `\0`, or with `--resolve-open
+/// string-escapes:full-escapes` all of C's, octal and hexadecimal escapes
+/// giving code units of the string's character set, as in C, and `\u` and `\U`
+/// characters (undefined 23).
 ///
 /// # Arguments
 ///
@@ -1322,8 +1322,9 @@ fn c_unescape(
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read; --resolve-open string-escapes:c reads \
-                     C's octal, hexadecimal and universal-character escapes",
+                     doesn't read; --resolve-open \
+                     string-escapes:full-escapes reads C's octal, \
+                     hexadecimal and universal-character escapes",
                     repr(text),
                     nxt.map(String::from).unwrap_or_default()
                 ))
@@ -1442,7 +1443,7 @@ pub fn scalar_initial(
             Encoding::String(e) => e.charset.as_str(),
             _ => "UTF-8",
         };
-        let all = vx.resolve.is("string-escapes", "c");
+        let all = vx.resolve.is("string-escapes", "full-escapes");
         let s = c_unescape(&text, here, charset, all)?;
         return string_initial(vt, &s, here);
     }
@@ -3382,7 +3383,7 @@ impl Compiler<'_> {
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
         let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "green-book");
+            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {

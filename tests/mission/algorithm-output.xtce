@@ -3,7 +3,7 @@
      boolean type, which the reading algorithm-output:typed of
      undefined 48 makes values of those types. The Makefile generates its Rust
      twice, with calibrated-rounding:half-away and with
-     calibrated-rounding:yamcs, for rust/tests/algorithm_output.rs to run;
+     calibrated-rounding:half-up, for rust/tests/algorithm_output.rs to run;
      that test generates its C and Python too.
 
      Packet P holds X, a byte. AoSmall, X / 2 - 3, is of a 7-bit signed

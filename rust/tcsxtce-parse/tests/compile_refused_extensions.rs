@@ -233,19 +233,20 @@ fn rest_of_the_packet() {
         r#"<Parameter name="L" parameterTypeRef="U8">"#,
         r#"<Parameter name="L" parameterTypeRef="R">"#,
     );
-    // Undefined 52, which --resolve-open negative-size:yamcs reads as
+    // Undefined 52, which --resolve-open negative-size:rest-of-packet reads as
     // Yamcs does (tests/negative_size.rs).
     assert_unsupported(
         &text,
         "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
-         52): give it a size, or give --resolve-open negative-size:yamcs",
+         52): give it a size, or give --resolve-open \
+         negative-size:rest-of-packet",
     );
 }
 
 #[test]
 fn embedded_tc() {
     // Yamcs:EmbeddedTc is unknown AncillaryData, so ignored; its size of
-    // -1 is refused, and with --resolve-open negative-size:yamcs the
+    // -1 is refused, and with --resolve-open negative-size:rest-of-packet the
     // embedded command is (tests/negative_size.rs).
     assert_unsupported(
         &embedded(),
