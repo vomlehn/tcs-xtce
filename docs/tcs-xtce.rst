@@ -842,7 +842,9 @@ are, in packet order:
 Command structs hold the command's arguments, including those inherited
 from base meta-commands that are not assigned. They also hold any
 parameters the command container includes. ``FixedValueEntry`` bits are
-written automatically and ignored when decoding.
+written automatically; decoding ignores them under ``--resolve-open
+fixed-value-check:ignore``, and refuses a packet whose bits differ under
+``fixed-value-check:check`` (see `reading-undefined-10`_).
 
 Field types:
 
@@ -989,7 +991,9 @@ fixed count, which decoding always fills.
 
 An array entry with a ``DimensionList`` carries a subset of the array:
 the elements from each dimension's ``StartingIndex`` to its
-``EndingIndex``, in the type's index space, last dimension fastest. Its
+``EndingIndex``, in the type's index space, last dimension fastest (the
+first under ``--resolve-open array-order:column-major``; see
+`reading-contradictory-50`_). Its
 field holds just those elements. In the demo, ``MatrixMiddle``'s
 ``Matrix`` is rows 1..2 and columns 1..2 of a 3×4 array, so 4 elements,
 and ``Fill``'s ``Slots`` are elements 2 to ``Last`` of 6.
@@ -1458,7 +1462,9 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (`undefined 13`_)
+       enumerated value that no label lists (`undefined 13`_); or a
+       ``FixedValueEntry``'s bits aren't its value, under ``--resolve-open
+       fixed-value-check:check`` (`undefined 10`_)
    * - ``BadChecksum``
      - A checksum field (see "Error detection" under `Supported XTCE`_)
        doesn't match the data it checks
@@ -2663,7 +2669,10 @@ Parameter and argument types
    encoding where its base type has none is refused. A time type's
    ``Encoding`` is likewise its base type's. ``--resolve-open
    base-type:yamcs`` inherits as Yamcs does instead (see `Resolving open
-   issues: --resolve-open`_).
+   issues: --resolve-open`_). An integer or float argument type's
+   ``ValidRangeSet``, where its base type has one too, replaces it or
+   comes before it as ``--resolve-open valid-range-inheritance`` says
+   (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated", so two entries of one value, or whose
@@ -2745,7 +2754,9 @@ Arrays
    gives, which every element then has. Each dimension's ``StartingIndex``
    and ``EndingIndex`` is a ``FixedValue`` or a ``DynamicValue``, in any
    number of dimensions; the dimension's size is ``EndingIndex -
-   StartingIndex + 1`` (`ambiguous 7`_), and one below 0 fails decoding
+   StartingIndex + 1`` (under ``--resolve-open starting-index:offset``
+   where an array type's ``StartingIndex`` isn't 0: see
+   `reading-ambiguous-7`_), and one below 0 fails decoding
    and encoding with ``BadSize`` (see Arrays whose layout several values
    give under `Limitations`_). ``ArrayParameterRefEntry`` and
    ``ArrayArgumentRefEntry`` (or a plain ``ParameterRefEntry`` or
@@ -3040,10 +3051,15 @@ Rounding to an integer
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
-   ``ValidRangeSet``) applies to the calibrated value; with
+   ``ValidRangeSet``) applies to the calibrated value under
+   ``--resolve-open valid-range-domain:calibrated``; with
    ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
    it is ignored. A size or count taken from it is bounded through the
-   calibrator.
+   calibrator. Under ``valid-range-domain:raw`` it applies to the raw
+   value instead, whatever ``validRangeAppliesToCalibrated`` says:
+   decoding checks the raw value read, and encoding the raw value the
+   inverted calibrator gives, rounded as an integer encoding rounds it
+   (see `reading-contradictory-35`_).
 
    Encoding an integer or a float outside its type's ``ValidRange``, or an
    argument outside every range of its ``ValidRangeSet``, fails with
@@ -3094,7 +3110,10 @@ Strings
    * either of these within a size that another field gives
      (``Variable`` with a ``DynamicValue``).
 
-   Sizes must be whole code units, and size tags count bytes. The
+   Sizes must be whole code units. A size tag counts bytes, and the tag
+   and terminator count in the string's sizes, under ``--resolve-open
+   size-tag-unit:bytes`` and ``string-size-includes:inside`` (see
+   `reading-undefined-12`_). The
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
    units, and ``00`` stands for a zero code unit, so it is ``0000`` in
@@ -3438,7 +3457,9 @@ Criteria
    it, one of
    its values (any other number is refused); a boolean ``true``,
    ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
-   ``zeroStringValue``, the form XTCE's initial values take; a relative
+   ``zeroStringValue``, the form XTCE's initial values take, where the
+   two forms differ only under ``--resolve-open boolean-values:either``
+   (see `reading-ambiguous-8`_); a relative
    time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
    year, as for time units); and an absolute time an ``xs:dateTime``,
    counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
@@ -3941,9 +3962,11 @@ Alarms
    (``attitude.roll``, ``grid[2][5]``); the run-time codec names them by
    their XTCE names, as its slots are (``Attitude.Roll``, ``Grid[2][5]``,
    ``Recs[3].Temp``). The indices are XTCE's: each dimension's from its
-   ``StartingIndex``, the last dimension's changing fastest, in generated
-   code as in the codec, though a generated array's elements are a flat
-   list from 0.
+   ``StartingIndex``, listed in the document's order, in generated code
+   as in the codec, though a generated array's elements are a flat list
+   from 0, in the order the packet holds them: the last dimension's
+   changing fastest, or the first's under ``--resolve-open
+   array-order:column-major``.
 
    .. table:: An alarm entry in each language
 
@@ -4447,7 +4470,9 @@ Streams
    in Lock it gives each frame whose pattern it found, and a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
-   missed one sends it back to Search. With ``AutoInvert``, searching
+   missed one sends it back to Search; a ``checkToLockGoodFrames`` above
+   1 is read so only under ``--resolve-open sync-check:consecutive`` (see
+   `reading-ambiguous-10`_). With ``AutoInvert``, searching
    ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
    bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
    sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
@@ -5142,9 +5167,26 @@ Bit layout
    zeros to whole octets.
 10. .. _reading-undefined-10:
 
-    **How a** ``FixedValueEntry`` **is ordered** (`undefined 10`_).
-    tcs-xtce writes it big endian, most significant bit first, and doesn't
-    check it when decoding.
+    **How a** ``FixedValueEntry`` **is ordered, and whether it is
+    checked** (`undefined 10`_). tcs-xtce writes it big endian, most
+    significant bit first, as the schema's "The value provided should be
+    in network byte order for encoding" says (XTCE 1.3 schema,
+    ``ArgumentFixedValueEntryType``, line 346).
+
+    Nothing says whether decoding checks that a packet's bits hold the
+    value. Under ``--resolve-open fixed-value-check:ignore``, tcs-xtce
+    0's reading, tcs-xtce's own, decoding reads the bits and ignores
+    them. Under ``fixed-value-check:check``, tcs-xtce's own, decoding
+    refuses a packet whose bits differ from the value, each repeat's of a
+    repeated entry, with ``InvalidValue``, in generated code and the
+    run-time codec alike. The bits between repeats are checked only as
+    ``--resolve-open unused-bits`` says.
+
+    By default tcs-xtce refuses a ``FixedValueEntry`` as unsupported
+    (``--resolve-open fixed-value-check:reject``), as the readings differ
+    on every packet that holds one; the reading of tcs-xtce 0 is
+    ``fixed-value-check:ignore``, which ``fixed-value-check:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -5168,8 +5210,34 @@ Types and encodings
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
-    (`undefined 12`_). tcs-xtce: a tag counts bytes, and the tag and the
-    terminator are inside the fixed size and inside ``maxSizeInBits``.
+    (`undefined 12`_). The schema's ``LeadingSize`` gives "the size of the
+    string contents" without a unit, and its ``Fixed`` size and
+    ``maxSizeInBits`` don't say whether they count the size tag or the
+    terminator (XTCE 1.3 schema, ``SizeInBitsType``, lines 4232 and 4245;
+    ``VariableStringType``, line 4330); nor does the Element Description
+    (660.1-G-2, 4.3.2.2.5.5.4 and 4.3.2.2.5.5.6, pp. 4-28 and 4-29).
+
+    *What a size tag counts.* Bytes and characters agree in
+    ``US-ASCII``, ``ISO-8859-1`` and ``Windows-1252``, whose characters
+    are a byte each. Under ``--resolve-open size-tag-unit:bytes``,
+    tcs-xtce 0's reading, tcs-xtce's own, the tag counts the bytes of the
+    string, a byte order mark's among them. A tag that counts characters
+    may be offered later. By default tcs-xtce refuses a string with a
+    ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or ``UTF-32``, in either
+    byte order, as unsupported (``--resolve-open size-tag-unit:reject``);
+    ``size-tag-unit:tcsxtce-0`` and ``all:tcsxtce-0`` give ``bytes``.
+
+    *What a string's sizes include.* Under ``--resolve-open
+    string-size-includes:inside``, tcs-xtce 0's reading, tcs-xtce's own,
+    the size tag and the terminator are inside the fixed size, inside
+    ``maxSizeInBits`` and inside a size that a ``DynamicValue`` or
+    ``DiscreteLookupList`` gives. By default tcs-xtce refuses a string
+    with a ``LeadingSize`` or a ``TerminationChar`` as unsupported
+    (``--resolve-open string-size-includes:reject``), as every such string
+    has a fixed size or a ``maxSizeInBits`` that may or may not count it;
+    a fixed string with neither fills its size, whichever the reading.
+    ``string-size-includes:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    ``inside``.
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -6403,14 +6471,51 @@ Types and encodings
    ``all:tcsxtce-0`` give too.
 7. .. _reading-ambiguous-7:
 
-   **An array's** ``StartingIndex`` (`ambiguous 7`_). tcs-xtce takes a
-   dimension to be ``EndingIndex`` - ``StartingIndex`` + 1 long, indexed
-   from ``StartingIndex``.
+   **An array's** ``StartingIndex`` (`ambiguous 7`_). The schema says
+   "Indexes are zero based" (XTCE 1.3 schema, ``DimensionType``, line
+   3423), but since XTCE 1.2 an array type's own dimensions may start at
+   another index, and nothing says whether the dimension then holds
+   ``EndingIndex`` - ``StartingIndex`` + 1 elements, indexed from
+   ``StartingIndex``, or ``EndingIndex`` + 1 with the first ones absent.
+   The two agree where every dimension of the type starts at 0. Under
+   ``--resolve-open starting-index:offset``, tcs-xtce 0's reading,
+   tcs-xtce's own, which follows the schema's word ``StartingIndex``,
+   the dimension is ``EndingIndex`` - ``StartingIndex`` + 1 long, indexed
+   from ``StartingIndex``. An entry's ``DimensionList``, which gives part
+   of an array, is in the type's indexes under it.
+
+   By default tcs-xtce refuses an array type with a dimension whose
+   ``StartingIndex`` isn't a ``FixedValue`` of 0 as unsupported
+   (``--resolve-open starting-index:reject``), one another value gives
+   among them, as that value may not be 0; the reading of tcs-xtce 0 is
+   ``starting-index:offset``, which ``starting-index:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give too.
 8. .. _reading-ambiguous-8:
 
-   **Boolean values written in a document** (`ambiguous 8`_). tcs-xtce
-   accepts both ``xs:boolean``'s values and the type's ``oneStringValue``
-   and ``zeroStringValue``.
+   **Boolean values written in a document** (`ambiguous 8`_). The
+   schema writes a comparison's, an assignment's and a ``NewValue``'s
+   value as "boolean=xs:boolean" (XTCE 1.3 schema, ``ComparisonType``,
+   line 4697), ``true``, ``false``, ``1`` or ``0``, as the Element
+   Description does (660.1-G-2, 3.4.3.2.6, p. 3-9); but a boolean type
+   names its values with ``oneStringValue`` and ``zeroStringValue``, and
+   its ``initialValue`` "must match either the oneStringValue or the
+   zeroStringValue" (XTCE 1.3 schema, ``BooleanDataType``, line 3404).
+   The two forms agree on a value that is one of the type's strings and
+   the same value as an ``xs:boolean``, as ``true`` is where the type's
+   strings are ``true`` and ``false``. Under ``--resolve-open
+   boolean-values:either``, tcs-xtce 0's reading, tcs-xtce's own, every
+   value written in a document, an ``initialValue`` among them, may take
+   either form: the type's ``oneStringValue`` or an ``xs:boolean`` true
+   value is true, and otherwise its ``zeroStringValue`` or an
+   ``xs:boolean`` false value is false.
+
+   By default tcs-xtce refuses a value that is in one form and not the
+   other, or that the two forms give different values, as unsupported
+   (``--resolve-open boolean-values:reject``): with the schema's default
+   strings, ``True`` and ``False``, that is every value. The reading of
+   tcs-xtce 0 is ``boolean-values:either``, which
+   ``boolean-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A value
+   in neither form is an issue under both.
 
 18. .. _reading-ambiguous-18:
 
@@ -6437,9 +6542,25 @@ Containers and streams
    having to fit (see Containers under `Supported XTCE`_).
 10. .. _reading-ambiguous-10:
 
-    **The Check state** (`ambiguous 10`_). tcs-xtce needs
-    ``checkToLockGoodFrames`` good markers in a row, and goes back to
-    Search on a miss in Check or Verify; the marker found in Search counts.
+    **The Check state** (`ambiguous 10`_). tcs-xtce goes back to Search
+    on a miss in Check or Verify, and the marker found in Search counts.
+
+    The schema's ``SyncStrategyType`` has Check go back to Lock "if the
+    next sync marker is where it's expected within a specified number of
+    frames" (XTCE 1.3 schema, line 3076): one good marker within
+    ``checkToLockGoodFrames`` frames, while the attribute's name reads as
+    that many good frames. The two agree where ``checkToLockGoodFrames``
+    is 1, its default. Under ``--resolve-open sync-check:consecutive``,
+    tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
+    name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
+    a miss sends it back to Search. One good marker within the frames
+    isn't offered yet.
+
+    By default tcs-xtce refuses a ``SyncStrategy`` with a
+    ``checkToLockGoodFrames`` above 1 as unsupported (``--resolve-open
+    sync-check:reject``); the reading of tcs-xtce 0 is
+    ``sync-check:consecutive``, which ``sync-check:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 11. .. _reading-ambiguous-11:
 
     **What** ``reflectData`` **reflects** (`ambiguous 11`_). tcs-xtce
@@ -6586,8 +6707,28 @@ Bit layout
 
 50. .. _reading-contradictory-50:
 
-    **The order of an array's elements** (`contradictory 50`_). tcs-xtce follows
-    the schema: the last dimension changes fastest.
+    **The order of an array's elements** (`contradictory 50`_). Under
+    ``--resolve-open array-order:row-major``, tcs-xtce 0's reading,
+    tcs-xtce follows the schema's ``DimensionListType`` (XTCE 1.3 schema,
+    line 3449): the last dimension changes fastest. Under
+    ``array-order:column-major`` it lays out every array of more than one
+    dimension as the Element Description allows by agreement (4.3.4.8.9.1,
+    p. 4-146: "It is up to the implementations that exchange the data to
+    designate whether the definitions refer to row major order or column
+    major order"): the first dimension changes fastest. The reading holds
+    for the whole mission, in generated code and the run-time codec alike:
+    where the elements lie in a packet, which element an index in a
+    criterion, a ``DimensionList`` subset or a ``DynamicValue`` names, how a
+    nested JSON ``initialValue`` is laid out, and the indices that name an
+    element in the run-time codec's slots and in alarm entries, which stay
+    in the document's order. A generated array's elements stay a flat list
+    in the order the packet holds them.
+
+    By default tcs-xtce refuses an array of more than one dimension as
+    unsupported (``--resolve-open array-order:reject``), the case the
+    readings differ on; the reading of tcs-xtce 0 is
+    ``array-order:row-major``, which ``array-order:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -6830,6 +6971,29 @@ Types and encodings
     argument decoded before the aggregate, as any member's may; from
     another member of the same aggregate, or of one around it, only with
     ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
+
+81. .. _reading-contradictory-81:
+
+    **How an argument type's** ``ValidRangeSet`` **inherits**
+    (`contradictory 81`_). Under ``--resolve-open
+    valid-range-inheritance:override``, tcs-xtce 0's reading, an integer
+    or float argument type's ``ValidRangeSet`` with ranges replaces its
+    base type's, as the Green Book's Table 4-2 (p. 4-19) has a parameter
+    type's ``ValidRange`` do, and as its 4.4.4.2 (p. 4-161) has argument
+    types inherit as parameter types do. Under
+    ``valid-range-inheritance:prepend`` its ranges come before its base
+    type's, and a value is valid in any of them, as the same 4.4.4.2 says
+    of the ``ValidRangeSet``: "Child items are to be prefixed to any
+    parent content". The schema says nothing of it. Either way a type
+    whose ``ValidRangeSet`` has no ranges has its base type's, and its
+    ``validRangeAppliesToCalibrated`` is its base type's.
+
+    By default tcs-xtce refuses as unsupported an argument type that has
+    a ``ValidRangeSet`` where its base type has one with ranges, the case
+    the readings differ on (``--resolve-open
+    valid-range-inheritance:reject``); the reading of tcs-xtce 0 is
+    ``valid-range-inheritance:override``, which
+    ``valid-range-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -7238,10 +7402,30 @@ Alarms, algorithms and names
 35. .. _reading-contradictory-35:
 
     **Whether** ``ValidRange`` **applies to the raw or the calibrated
-    value** (`contradictory 35`_). tcs-xtce follows the schema: a range
-    applies to the calibrated value, and one marked
-    ``validRangeAppliesToCalibrated="false"`` on a calibrated type is not
-    checked (for a type with no calibrator, the two are the same).
+    value** (`contradictory 35`_). For a type with no calibrator the two
+    are the same. For a calibrated type, under ``--resolve-open
+    valid-range-domain:calibrated``, tcs-xtce 0's reading, tcs-xtce
+    follows the schema, whose ``validRangeAppliesToCalibrated`` defaults
+    to ``true``: a range applies to the calibrated value, and one marked
+    ``validRangeAppliesToCalibrated="false"`` is not checked. Under
+    ``valid-range-domain:raw`` it follows the Element Description's
+    4.3.2.4.4.2 (p. 4-86), "ValidRange occurs on the raw values, before
+    Calibration", and 4.3.2.4.6.2 (p. 4-94), where
+    ``validRangeAppliesToCalibrated`` "is ignored since the ValidRange
+    check is always applied before calibration", as its Figure 4-10
+    (p. 4-17) draws it: a range applies to the raw value, whatever
+    ``validRangeAppliesToCalibrated`` says. Decoding checks the raw value
+    read, as ``--resolve-open valid-range`` says; encoding checks the
+    raw value the inverted calibrator gives, rounded as an integer
+    encoding rounds it, so that a value encoded decodes again, and
+    refuses one outside with ``OutOfRange``. A size or count taken from
+    such a type is then bounded by its encoding alone.
+
+    By default tcs-xtce refuses as unsupported a type with both a
+    calibrator and a ``ValidRange`` (or ``ValidRangeSet``), the case the
+    readings differ on (``--resolve-open valid-range-domain:reject``);
+    the reading of tcs-xtce 0 is ``valid-range-domain:calibrated``, which
+    ``valid-range-domain:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 38. .. _reading-contradictory-38:
 
@@ -7488,6 +7672,7 @@ Alarms, algorithms and names
 .. _contradictory 77: xtce-issues.html#contradictory-77
 .. _contradictory 79: xtce-issues.html#contradictory-79
 .. _contradictory 80: xtce-issues.html#contradictory-80
+.. _contradictory 81: xtce-issues.html#contradictory-81
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7737,6 +7922,20 @@ The issues, each with its resolutions, the default first:
        ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XTCE never says
        what such an argument is sent as. A ``runtime-error`` reading is
        planned (see `reading-undefined-37`_).
+   * - ``array-order``
+     - ``reject``
+     - An array of more than one dimension is rejected, as the schema
+       lays its elements out row by row and the Element Description lets
+       the parties agree on column by column (`contradictory 50`_).
+   * -
+     - ``row-major``
+     - The last dimension changes fastest. Source: the schema. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``column-major``
+     - The first dimension changes fastest, for every array of the
+       mission. Source: the Green Book, 4.3.4.8.9.1 (p. 4-146), "by
+       agreement".
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
@@ -7881,6 +8080,18 @@ The issues, each with its resolutions, the default first:
    * -
      - ``green-book``
      - It is ``true`` or ``false``, as the Element Description says.
+   * - ``boolean-values``
+     - ``reject``
+     - A boolean value written in a document that is an ``xs:boolean``
+       and not one of the type's strings, or the other way round, or that
+       the two give different values, is refused as unsupported
+       (`ambiguous 8`_).
+   * -
+     - ``either``
+     - Either form is taken, the type's own strings first. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's
+       own, which takes both the schema's ``xs:boolean`` and its
+       ``initialValue``'s strings.
    * - ``byte-order-mark``
      - ``reject``
      - A ``UTF-16`` or ``UTF-32`` string with a ``leastSignificantByteFirst``
@@ -8250,6 +8461,18 @@ The issues, each with its resolutions, the default first:
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero.
+   * - ``fixed-value-check``
+     - ``reject``
+     - A ``FixedValueEntry`` is refused as unsupported, as XTCE doesn't say
+       whether decoding checks it (`undefined 10`_).
+   * -
+     - ``ignore``
+     - Decoding reads its bits and ignores them. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``check``
+     - Decoding refuses a packet whose bits differ from its value with
+       ``InvalidValue``. Source: tcs-xtce's own.
    * - ``fixed-value-short``
      - ``reject``
      - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its
@@ -8797,6 +9020,15 @@ The issues, each with its resolutions, the default first:
        bytes) a value may have: decoding and encoding both refuse one
        with fewer or more with ``OutOfRange``, and an ``initialValue``
        outside it is refused.
+   * - ``size-tag-unit``
+     - ``reject``
+     - A string with a ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or
+       ``UTF-32``, whose characters may take more than one byte, is
+       refused as unsupported (`undefined 12`_).
+   * -
+     - ``bytes``
+     - The size tag counts bytes. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``size-value``
      - ``reject``
      - A size, count or index from a float or an enumeration is refused
@@ -8830,6 +9062,16 @@ The issues, each with its resolutions, the default first:
        points needs), and a point's own ``order`` covers the segment that
        starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
        it. Source: tcs-xtce's own.
+   * - ``starting-index``
+     - ``reject``
+     - An array type with a dimension whose ``StartingIndex`` isn't a
+       ``FixedValue`` of 0 is refused as unsupported (`ambiguous 7`_).
+   * -
+     - ``offset``
+     - The dimension holds ``EndingIndex`` - ``StartingIndex`` + 1
+       elements, indexed from ``StartingIndex``. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, after the
+       schema's word ``StartingIndex``.
    * - ``stream-sources``
      - ``reject``
      - A stream fed from two places, through a ``StreamRef`` or a
@@ -8862,6 +9104,16 @@ The issues, each with its resolutions, the default first:
        ``\xC3\xA9`` is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
        row must be text in that set; ``\u`` with four hexadecimal digits
        and ``\U`` with eight give a character.
+   * - ``string-size-includes``
+     - ``reject``
+     - A string with a ``LeadingSize`` or a ``TerminationChar`` is refused
+       as unsupported, as its fixed size or ``maxSizeInBits`` may count
+       them or not (`undefined 12`_).
+   * -
+     - ``inside``
+     - The size tag and the terminator count in the fixed size, in
+       ``maxSizeInBits`` and in a size another value gives. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``string-sizes``
      - ``reject``
      - A fixed string with both a ``LeadingSize`` and a fixed size is refused as
@@ -8884,6 +9136,16 @@ The issues, each with its resolutions, the default first:
      - The part starts with the ``initialValue``'s elements at its
        indices; where another value gives its size, as many as
        ``initial-array-count`` says (see `reading-undefined-66`_).
+   * - ``sync-check``
+     - ``reject``
+     - A fixed frame stream's ``SyncStrategy`` with a
+       ``checkToLockGoodFrames`` above 1 is refused as unsupported
+       (`ambiguous 10`_).
+   * -
+     - ``consecutive``
+     - Check locks again after ``checkToLockGoodFrames`` good markers in a
+       row. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, after the attribute's name.
    * - ``system-alias-path``
      - ``reject``
      - A reference whose path uses a SpaceSystem's alias as a step is
@@ -9009,6 +9271,38 @@ The issues, each with its resolutions, the default first:
    * -
      - ``accept``
      - Decoding takes it; encoding still refuses it.
+   * - ``valid-range-domain``
+     - ``reject``
+     - A type with a calibrator and a ``ValidRange`` (an argument type's
+       ``ValidRangeSet``) is rejected, as the documents apply the range to
+       the calibrated value and to the raw value (`contradictory 35`_).
+   * -
+     - ``calibrated``
+     - The range applies to the calibrated value; with
+       ``validRangeAppliesToCalibrated="false"`` it is not checked.
+       Source: the schema. It was the default before 1.0; ``tcsxtce-0``
+       takes it.
+   * -
+     - ``raw``
+     - The range applies to the raw value, whatever
+       ``validRangeAppliesToCalibrated`` says; encoding checks the raw
+       value as its encoding rounds it. Source: the Green Book, 4.3.2.4.4.2
+       (p. 4-86) and 4.3.2.4.6.2 (p. 4-94).
+   * - ``valid-range-inheritance``
+     - ``reject``
+     - An integer or float argument type with a ``ValidRangeSet``, whose
+       base type has one with ranges, is rejected, as its ranges replace
+       its base type's by one reading and come before them by another
+       (`contradictory 81`_).
+   * -
+     - ``override``
+     - Its ranges replace its base type's. Source: the Green Book, Table
+       4-2 (p. 4-19), through 4.4.4.2 (p. 4-161). It was the default
+       before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``prepend``
+     - Its ranges come before its base type's, and a value in any of them
+       is valid. Source: the Green Book, 4.4.4.2 (p. 4-161).
    * - ``verifier-inheritance``
      - ``reject``
      - A meta-command that gives Complete verifiers, or Execution

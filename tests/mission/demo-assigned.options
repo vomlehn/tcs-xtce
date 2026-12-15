@@ -42,5 +42,10 @@
 --resolve-open transform-check:before
 --resolve-open base-assignments:optional
 --resolve-open argument-no-value:zero
+--resolve-open starting-index:offset
+--resolve-open boolean-values:either
+--resolve-open size-tag-unit:bytes
+--resolve-open string-size-includes:inside
+--resolve-open array-order:row-major
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs

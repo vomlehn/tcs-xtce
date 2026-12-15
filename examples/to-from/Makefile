@@ -35,9 +35,13 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 # Linked with --gc-sections, which leaves out what the program doesn't
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
+# What its UTF-8 string's size tag counts, and whether the string's
+# maxSizeInBits counts the tag, are points XTCE leaves open (undefined
+# 12): bytes, and it does, as tcs-xtce 0 read them by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/to-from/$(XML) \
-           --source-name examples/to-from/$(XML)
+           --source-name examples/to-from/$(XML) \
+           --resolve-open size-tag-unit:bytes,string-size-includes:inside
 
 .PHONY: all
 all: run lto

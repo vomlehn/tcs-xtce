@@ -35,11 +35,14 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Its RepeatEntry's Count, and a type whose encoding can hold values
 # outside its ValidRange, are points XTCE leaves open (contradictory 15
 # and 34): the Count is the number of entries, and decoding refuses such
-# a value, as tcs-xtce 0 read them by default.
+# a value. So are what its UTF-8 string's size tag counts, and whether the
+# string's maxSizeInBits counts the tag (undefined 12): bytes, and it
+# does. Each is read as tcs-xtce 0 read it by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/variable-array/$(XML) \
            --source-name examples/variable-array/$(XML) \
-           --resolve-open repeat-count:xtce,valid-range:runtime-error
+           --resolve-open repeat-count:xtce,valid-range:runtime-error \
+           --resolve-open size-tag-unit:bytes,string-size-includes:inside
 
 .PHONY: all
 all: run lto

@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 137] = [
+pub const ISSUES: [Issue; 146] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -168,6 +168,16 @@ pub const ISSUES: [Issue; 137] = [
     // empty) by the generated code, as tcs-xtce 0 read it. A runtime-error
     // reading, which needs a record of which values were set, is planned.
     was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
+    // Which dimension of an array of more than one varies fastest
+    // (contradictory 50): refused, or the last, as the schema says and
+    // tcs-xtce 0 read it, or the first, as the Element Description allows
+    // by agreement.
+    was(
+        "array-order",
+        &["reject", "row-major", "column-major"],
+        &["row-major"],
+        &[],
+    ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was(
@@ -238,6 +248,11 @@ pub const ISSUES: [Issue; 137] = [
         &["schema"],
         &[],
     ),
+    // A boolean value written in a document (ambiguous 8): refused where
+    // it is an xs:boolean and not one of the type's strings, or the other
+    // way round, or the two give it different values; or either form
+    // taken, as tcs-xtce 0 read it.
+    was("boolean-values", &["reject", "either"], &["either"], &[]),
     was(
         "byte-order-mark",
         &["reject", "xtce", "big-endian"],
@@ -374,6 +389,15 @@ pub const ISSUES: [Issue; 137] = [
         "fixed-string",
         &["reject", "field", "zero"],
         &["field"],
+        &[],
+    ),
+    // Whether decoding checks a FixedValueEntry (undefined 10): refused,
+    // or not checked, as tcs-xtce 0 read it, or a packet whose bits
+    // differ from the value refused with InvalidValue.
+    was(
+        "fixed-value-check",
+        &["reject", "ignore", "check"],
+        &["ignore"],
         &[],
     ),
     was(
@@ -597,6 +621,10 @@ pub const ISSUES: [Issue; 137] = [
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"], &[]),
     issue("size-range", &["reject", "characters"], &[]),
+    // What a string's size tag counts (undefined 12): refused where its
+    // character set has characters of more than one byte, or bytes, as
+    // tcs-xtce 0 read it.
+    was("size-tag-unit", &["reject", "bytes"], &["bytes"], &[]),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
@@ -614,6 +642,10 @@ pub const ISSUES: [Issue; 137] = [
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
     was("spline-order", &["reject", "local"], &["local"], &[]),
+    // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
+    // 7): refused, or an offset into the array, the dimension holding
+    // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
+    was("starting-index", &["reject", "offset"], &["offset"], &[]),
     // A stream fed from two places (undefined 84): refused, the only
     // reading, as nothing says how their bytes would combine.
     issue("stream-sources", &["reject"], &[]),
@@ -627,10 +659,29 @@ pub const ISSUES: [Issue; 137] = [
         &[],
     ),
     issue("string-escapes", &["reject", "c"], &[]),
+    // Whether a string's sizes count its size tag or terminator
+    // (undefined 12): refused where a string has either, or counted inside
+    // its fixed size, maxSizeInBits and the size another value gives, as
+    // tcs-xtce 0 read it.
+    was(
+        "string-size-includes",
+        &["reject", "inside"],
+        &["inside"],
+        &[],
+    ),
     was("string-sizes", &["reject", "schema"], &["schema"], &[]),
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
+    // How a fixed frame stream's Check state goes back to Lock
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1, or
+    // that many good markers in a row, as tcs-xtce 0 read it.
+    was(
+        "sync-check",
+        &["reject", "consecutive"],
+        &["consecutive"],
+        &[],
+    ),
     // A reference path with a step that is a SpaceSystem's alias rather
     // than its name (undefined 70), which XTCE doesn't say a path may
     // use: refused.
@@ -691,6 +742,24 @@ pub const ISSUES: [Issue; 137] = [
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
         REFUSE_RUNTIME,
+    ),
+    // Which value a calibrated type's ValidRange applies to
+    // (contradictory 35): refused, or the calibrated value, as tcs-xtce 0
+    // read it, or the raw value.
+    was(
+        "valid-range-domain",
+        &["reject", "calibrated", "raw"],
+        &["calibrated"],
+        &[],
+    ),
+    // How an argument type's ValidRangeSet inherits its base type's
+    // (contradictory 81): refused where both have one, or replacing it,
+    // as tcs-xtce 0 read it, or put before it.
+    was(
+        "valid-range-inheritance",
+        &["reject", "override", "prepend"],
+        &["override"],
+        &[],
     ),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
@@ -1595,7 +1664,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 50] = [
+    const OLD_DEFAULTS: [(&str, &str); 59] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1605,12 +1674,14 @@ mod tests {
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
         ("argument-no-value", "zero"),
+        ("array-order", "row-major"),
         ("base-assignments", "optional"),
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "schema"),
+        ("boolean-values", "either"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
@@ -1623,6 +1694,7 @@ mod tests {
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
+        ("fixed-value-check", "ignore"),
         ("fixed-value-short", "pad"),
         ("float-compare", "double"),
         ("included-assignment", "checked"),
@@ -1639,13 +1711,19 @@ mod tests {
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
         ("sending-inheritance", "inherit"),
+        ("size-tag-unit", "bytes"),
         ("spline-order", "local"),
+        ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
+        ("string-size-includes", "inside"),
         ("string-sizes", "schema"),
+        ("sync-check", "consecutive"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "ignore"),
         ("valid-range", "runtime-error"),
+        ("valid-range-domain", "calibrated"),
+        ("valid-range-inheritance", "override"),
     ];
 
     #[test]

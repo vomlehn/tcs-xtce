@@ -144,15 +144,19 @@ with cargo if it is out of date:
 
    cd ../..
    rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --resolve-open size-tag-unit:bytes,string-size-includes:inside \
        --source-name examples/to-from/to_from.xtce \
        examples/to-from/rust/src/to_from.rs --lang rust
    rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --resolve-open size-tag-unit:bytes,string-size-includes:inside \
        --source-name examples/to-from/to_from.xtce \
        examples/to-from/c/to_from.h --lang c
    rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --resolve-open size-tag-unit:bytes,string-size-includes:inside \
        --source-name examples/to-from/to_from.xtce \
        examples/to-from/cxx/to_from.h --lang c++
    rust/target/release/tcs-xtce examples/to-from/to_from.xtce \
+       --resolve-open size-tag-unit:bytes,string-size-includes:inside \
        --source-name examples/to-from/to_from.xtce \
        examples/to-from/python/to_from.py --lang python
 

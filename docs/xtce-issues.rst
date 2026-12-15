@@ -937,6 +937,10 @@ number leads to the issue itself.
        ``BaseMetaCommand``'s
      - Commands
      - `reading <tcs-xtce.html#reading-contradictory-80>`__
+   * - `81 <contradictory 81_>`__
+     - How an argument type's ``ValidRangeSet`` inherits
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-contradictory-81>`__
 
 Undefined
 =========
@@ -6437,6 +6441,59 @@ Locations:
 
 tcs-xtce's reading: `contradictory 77 in the manual
 <tcs-xtce.html#reading-contradictory-77>`__.
+
+.. _contradictory 81:
+
+Contradictory 81: How an argument type's ``ValidRangeSet`` inherits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ``IntegerArgumentType`` or ``FloatArgumentType`` with a ``baseType``
+may give a ``ValidRangeSet`` where its base type has one too. The Green
+Book says two things of it, in one paragraph:
+
+* Its ranges replace the base type's: argument types inherit as
+  parameter types do, and Table 4-2 has a parameter type's
+  ``ValidRange`` override its base type's, unless it is empty.
+* Its ranges come before the base type's: the same paragraph names the
+  ``ValidRangeSet`` as a difference, "Child items are to be prefixed to
+  any parent content".
+
+The two differ wherever both types have ranges: replaced, a value in the
+base type's ranges and not in the derived type's is invalid; prefixed,
+it is valid.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: not addressed; ``IntegerArgumentType`` (line 1974)
+  and ``FloatArgumentType`` (line 1958) have a ``ValidRangeSet``, and
+  ``ArgumentBaseDataType``'s ``baseType`` (line 3282) says only, of every
+  type, that it "will inherit all the attributes from the baseType any of
+  which may be redefined in this type definition".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: not addressed; the same, ``FloatArgumentType`` (line
+  1894) and ``IntegerArgumentType`` (line 1910), and ``baseType`` (line
+  1940).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed for a ``baseType``;
+  ``IntegerArgumentType`` (line 896) and ``FloatArgumentType`` (line
+  918) have a ``ValidRangeSet`` whose annotation (lines 903 and 925)
+  says it is "Used to further bound argument values inside the
+  ValidRange for the overall Data Type".
+* 660.1-G-2: replaced: 4.4.4.2, "ArgumentType Inheritance", p. 4-161:
+  "ArgumentType inheritance behaves in a similar way to ParameterType
+  inheritance (see 4.3.2.2.3)", whose Table 4-2, "Specific ParameterType
+  Inheritance Rules", p. 4-19, for ``IntegerParameterType/ValidRange``
+  and ``FloatParameterType/ValidRange``: "The child overrides the
+  parent's if supplied; otherwise, ... An empty ValidRange cannot
+  override one with content". Prefixed: the same 4.4.4.2, its second
+  difference: "FloatArgumentType and IntegerArgument have a ValidRangeSet
+  element. Child items are to be prefixed to any parent content, or the
+  child gets the parent's content if it is not specified."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 81 in the manual
+<tcs-xtce.html#reading-contradictory-81>`__.
 
 Containers and streams
 ----------------------

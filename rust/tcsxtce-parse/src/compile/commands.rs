@@ -2578,6 +2578,18 @@ impl<'a> Compiler<'a> {
                 e.binary_value
             ));
         }
+        if self.resolve.is("fixed-value-check", "reject") {
+            return crate::resolve::rejected(
+                "fixed-value-check",
+                where_,
+                &format!(
+                    "FixedValueEntry {}, and XTCE doesn't say whether \
+                     decoding a packet checks that its bits hold that value \
+                     (undefined 10)",
+                    e.binary_value
+                ),
+            );
+        }
         // XTCE: "If the value is larger, the most significant unnecessary
         // bits are dropped."
         let value: BigInt =

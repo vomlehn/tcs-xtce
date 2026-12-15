@@ -32,15 +32,19 @@ with cargo if it is out of date:
 
    cd ../..
    rust/target/release/tcs-xtce examples/simple-string/simple_string.xtce \
+       --resolve-open string-size-includes:inside \
        --source-name examples/simple-string/simple_string.xtce \
        examples/simple-string/rust/src/simple_string.rs --lang rust
    rust/target/release/tcs-xtce examples/simple-string/simple_string.xtce \
+       --resolve-open string-size-includes:inside \
        --source-name examples/simple-string/simple_string.xtce \
        examples/simple-string/c/simple_string.h --lang c
    rust/target/release/tcs-xtce examples/simple-string/simple_string.xtce \
+       --resolve-open string-size-includes:inside \
        --source-name examples/simple-string/simple_string.xtce \
        examples/simple-string/cxx/simple_string.h --lang c++
    rust/target/release/tcs-xtce examples/simple-string/simple_string.xtce \
+       --resolve-open string-size-includes:inside \
        --source-name examples/simple-string/simple_string.xtce \
        examples/simple-string/python/simple_string.py --lang python
 

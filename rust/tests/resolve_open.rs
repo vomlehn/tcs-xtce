@@ -749,6 +749,241 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("a555")))))
     }
 }
 
+/// A command C: an 8-bit argument N, then an 8-bit FixedValueEntry A5
+/// repeated N times, 4 bits apart.
+///
+/// # Returns
+///
+/// The document.
+fn repeated_fixed() -> String {
+    mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="N" argumentTypeRef="U8"/>
+            </ArgumentList><CommandContainer name="CC"><EntryList>
+            <ArgumentRefEntry argumentRef="N"/><FixedValueEntry
+            binaryValue="A5" sizeInBits="8"><RepeatEntry><Count><DynamicValue>
+            <ArgumentInstanceRef argumentRef="N"/></DynamicValue></Count>
+            <Offset><FixedValue>4</FixedValue></Offset></RepeatEntry>
+            </FixedValueEntry></EntryList></CommandContainer></MetaCommand>
+            </MetaCommandSet>"#,
+    )
+}
+
+/// Decodes a packet of command C with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// Nothing.
+///
+/// # Errors
+///
+/// What decoding says, as text.
+fn unpacked_c(m: &dynxtce::Mission, data: &[u8]) -> Result<(), String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(c, data, &mut scratch)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn unused_bits_leaves_a_repeated_fixed_value_alone() {
+    // Twice A5, 4 zero bits apart: the A5s are the entry's bits, which
+    // unused-bits:check doesn't check, while the gap's are checked.
+    let doc = repeated_fixed();
+    let script = r#"print(sat.C.decode(bytes.fromhex("02a50a50")).n)
+print(attempt(lambda: sat.C.decode(bytes.fromhex("02a51a50")).n))
+"#;
+    if let Some(got) = in_python(&doc, "unused-bits:check", script) {
+        assert_eq!(got, ["2", "error Unused"]);
+    }
+    let m = runtime(&doc, "unused-bits:check");
+    unpacked_c(&m, &[0x02, 0xa5, 0x0a, 0x50]).unwrap();
+    let e = unpacked_c(&m, &[0x02, 0xa5, 0x1a, 0x50]).unwrap_err();
+    assert!(e.contains("aren't zero"), "{e}");
+    let m = generated(&doc, "unused-bits:check");
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
+    }
+}
+
+#[test]
+fn fixed_value_check() {
+    // Undefined 10: whether decoding checks a FixedValueEntry's bits. C
+    // holds A, then A5; repeated_fixed's C, A5s N times.
+    let once = command_doc(
+        r#"<FixedValueEntry binaryValue="A5" sizeInBits="8"/>"#,
+        "",
+    );
+    let twice = repeated_fixed();
+    let cases = [
+        (
+            &once,
+            "print(sat.C.decode(bytes.fromhex(\"07a5\")).a)",
+            "07a4",
+        ),
+        (
+            &twice,
+            "print(sat.C.decode(bytes.fromhex(\"02a50a50\")).n)",
+            "02a50a40",
+        ),
+    ];
+    for (doc, good, bad) in cases {
+        let script = format!(
+            "{good}\ngot = attempt(lambda: sat.C.decode(bytes.fromhex(\
+             \"{bad}\")))\nprint(got if isinstance(got, str) else \
+             \"decoded\")\n"
+        );
+        for (flags, set) in [
+            ("fixed-value-check:ignore", "decoded"),
+            ("fixed-value-check:check", "error InvalidValue"),
+        ] {
+            if let Some(got) = in_python(doc, flags, &script) {
+                assert_eq!(got[1], set, "{flags}: {got:?}");
+            }
+            let m = runtime(doc, flags);
+            let got = unpacked_c(&m, &unhex(bad));
+            if flags.ends_with("ignore") {
+                got.unwrap();
+            } else {
+                let e = got.unwrap_err();
+                assert!(e.contains("not a value of its encoding"), "{e}");
+            }
+        }
+        let m = generated(doc, "fixed-value-check:check");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let code = rust::emit(&m, "test.xtce", true);
+        assert!(code.contains("PacketError::InvalidValue"), "{code}");
+        let got = refused(doc, "fixed-value-check:reject");
+        assert!(got.contains("(undefined 10)"), "{got}");
+        assert_default_rejects(doc, "fixed-value-check");
+    }
+}
+
+/// A command C of one argument A, of type AT: a number held as an 8-bit
+/// unsigned integer, ten times its raw value, valid from 1 to 5.
+///
+/// # Arguments
+///
+/// * `kind` - AT's kind, `Float` or `Integer`.
+///
+/// # Returns
+///
+/// The document.
+fn ranged_command(kind: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><{kind}ArgumentType name="AT">
+                <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
+                </PolynomialCalibrator></DefaultCalibrator>
+                </IntegerDataEncoding><ValidRangeSet><ValidRange
+                minInclusive="1" maxInclusive="5"/></ValidRangeSet>
+                </{kind}ArgumentType></ArgumentTypeSet><MetaCommandSet>
+                <MetaCommand name="C"><ArgumentList><Argument name="A"
+                argumentTypeRef="AT"/></ArgumentList><CommandContainer
+                name="CC"><EntryList><ArgumentRefEntry argumentRef="A"/>
+                </EntryList></CommandContainer></MetaCommand>
+                </MetaCommandSet>"#
+        ),
+    )
+}
+
+#[test]
+fn valid_range_domain() {
+    // Contradictory 35, in generated code: under raw, A's range applies
+    // to its raw value, which encoding rounds (54 is raw 5.4, written 5).
+    for (kind, a) in [("Float", "30.0"), ("Integer", "30")] {
+        let doc = ranged_command(kind);
+        let script = format!(
+            "print(sat.C(a={a}).to_bytes().hex())
+print(sat.C(a=54).to_bytes().hex())
+print(attempt(lambda: sat.C(a=70).to_bytes()))
+print(sat.C.decode(bytes.fromhex(\"03\")).a)
+print(attempt(lambda: sat.C.decode(bytes.fromhex(\"07\"))))
+"
+        );
+        if let Some(got) = in_python(&doc, "valid-range-domain:raw", &script) {
+            assert_eq!(
+                got,
+                ["03", "05", "error OutOfRange", a, "error OutOfRange"],
+                "{kind}"
+            );
+        }
+        let m = generated(&doc, "valid-range-domain:raw");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        assert!(code.contains("double raw"), "{kind}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let code = rust::emit(&m, "test.xtce", true);
+        assert!(code.contains("let x = "), "{kind}");
+    }
+}
+
+#[test]
+fn array_order() {
+    // Contradictory 50 in generated code: X is 2 by 3, its elements
+    // alarmed above 2; the 9 is the packet's 3rd element, [0][2] in row
+    // order and [0][1] in column order.
+    let two = format!(
+        "{}{}",
+        xtce::dim(&xtce::fixed(0), &xtce::fixed(1)),
+        xtce::dim(&xtce::fixed(0), &xtce::fixed(2))
+    );
+    let doc = container(
+        &format!(
+            r#"<IntegerParameterType name="E" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+                <StaticAlarmRanges><WarningRange minInclusive="0"
+                maxInclusive="2"/></StaticAlarmRanges></DefaultAlarm>
+                </IntegerParameterType><ArrayParameterType name="A"
+                arrayTypeRef="E"><DimensionList>{two}</DimensionList>
+                </ArrayParameterType>"#
+        ),
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"p = sat.P.decode(bytes([1, 1, 9, 1, 1, 1]))
+print(list(p.x))
+for (where, level) in p.alarms():
+    print(where, level.name)
+"#;
+    for (flags, at) in [
+        ("array-order:row-major", "x[0][2] WARNING"),
+        ("array-order:column-major", "x[0][1] WARNING"),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got[0], "[1, 1, 9, 1, 1, 1]", "{flags}");
+            let warned: Vec<_> =
+                got.iter().filter(|l| l.ends_with("WARNING")).collect();
+            assert_eq!(warned, [at], "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+    }
+    let got = refused(&doc, "array-order:reject");
+    assert!(got.contains("(contradictory 50)"), "{got}");
+    assert_default_rejects(&doc, "array-order");
+}
+
 #[test]
 fn unused_bits_at_the_end() {
     let doc = container(

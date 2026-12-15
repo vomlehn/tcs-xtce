@@ -7,5 +7,6 @@
 # documents like it, read this file.
 argument-no-value:zero
 base-assignments:optional
+fixed-value-check:ignore
 sending-inheritance:inherit
 unlisted-enum:runtime-error

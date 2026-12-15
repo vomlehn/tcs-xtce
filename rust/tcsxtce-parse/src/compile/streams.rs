@@ -334,6 +334,20 @@ impl Compiler<'_> {
         if let Some(c) = check {
             out.check = c;
         }
+        if out.check > 1 && self.resolve.is("sync-check", "reject") {
+            return crate::resolve::rejected(
+                "sync-check",
+                &where_,
+                &format!(
+                    "a SyncStrategy with checkToLockGoodFrames=\"{c}\", and \
+                     XTCE's state machine goes back to Lock \"if the next \
+                     sync marker is where it's expected within a specified \
+                     number of frames\": {c} good markers in a row, or one \
+                     within {c} frames (ambiguous 10)",
+                    c = out.check
+                ),
+            );
+        }
         if let Some(a) = auto_invert {
             out.invert_after = a
                 .bad_frames_to_auto_invert

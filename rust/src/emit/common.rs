@@ -582,6 +582,20 @@ pub fn check_unused(mission: &Mission) -> bool {
     resolved(mission, "unused-bits:check")
 }
 
+/// Says whether the generated decoders check that a FixedValueEntry's
+/// bits are its value, as `--resolve-open fixed-value-check:check` asks.
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn check_fixed(mission: &Mission) -> bool {
+    resolved(mission, "fixed-value-check:check")
+}
+
 /// Says whether `--resolve-open` chose a resolution of an issue other
 /// than its default, for the mission.
 ///

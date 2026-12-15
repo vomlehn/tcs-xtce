@@ -226,14 +226,34 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
-    let ranges = vr.ranges();
     if calibrated
-        && ranges
+        && vr
+            .ranges()
             .iter()
             .any(|r| r.applies_to_calibrated == Some(false))
     {
         return Vec::new();
     }
+    bands(t, (vt.kind == "int").then_some(vt))
+}
+
+/// Converts a type's ValidRange, or an argument type's ValidRangeSet, to
+/// bands a value must lie in (any of them), whatever value they apply to.
+///
+/// # Arguments
+///
+/// * `t`   - The XTCE type.
+/// * `int` - The compiled integer type whose bands are narrowed to whole
+///           numbers, or `None` to leave them as written.
+///
+/// # Returns
+///
+/// The bands; empty when there is no valid range.
+pub fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
+    let Some(vr) = t.valid_ranges() else {
+        return Vec::new();
+    };
+    let ranges = vr.ranges();
     let num = |i: Option<i64>, f: Option<f64>| -> Option<Num> {
         if vr.integer() {
             i.map(|v| Num::Int(BigInt::from(v)))
@@ -255,10 +275,9 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
             hi: hi_in.or(hi_ex),
             inside: true,
         };
-        out.push(if vt.kind == "int" {
-            int_band(&b, vt)
-        } else {
-            b
+        out.push(match int {
+            Some(vt) => int_band(&b, vt),
+            None => b,
         });
     }
     out
@@ -642,6 +661,24 @@ fn reject_runtime_checks(
 ) -> Result<()> {
     if res.is("rounding", "reject") {
         reject_rounding(vt, where_)?;
+    }
+    if !vt.valid_raw.is_empty() && res.is("valid-range", "reject") {
+        // A raw value is the encoding's own: an integer's are counted.
+        let domain = match &vt.enc {
+            Encoding::Int(e) => Some(int_range(e)),
+            _ => None,
+        };
+        let ranges: Vec<_> = vt.valid_raw.iter().map(band_ints).collect();
+        let inside =
+            domain.is_some_and(|(lo, hi)| int_ranges_cover(&ranges, &lo, &hi));
+        if !inside {
+            return rejected(
+                "valid-range",
+                where_,
+                "its encoding can hold a raw value outside its ValidRange, \
+                 which decoding may refuse or take (contradictory 34)",
+            );
+        }
     }
     if !vt.valid.is_empty() && res.is("valid-range", "reject") {
         // An integer's, or an uncalibrated integer-encoded float's,
@@ -1235,6 +1272,52 @@ impl Compiler<'_> {
         Ok(vt)
     }
 
+    /// Settles which value a calibrated type's ValidRange (or an argument
+    /// type's ValidRangeSet) applies to, as `--resolve-open
+    /// valid-range-domain` says (contradictory 35): the calibrated value,
+    /// as the schema says, leaves the type as it is; the raw value, as
+    /// the Element Description says, moves its ranges to `valid_raw`,
+    /// whatever its validRangeAppliesToCalibrated says.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type.
+    /// * `vt`     - Its compiled type, with its calibrator and its bands.
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `valid-range-domain:reject`, the default, for a
+    /// type with both a calibrator and a ValidRange.
+    fn valid_domain(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let ranged = t.valid_ranges().is_some_and(|v| !v.ranges().is_empty());
+        if vt.calibrator.is_none() || !ranged {
+            return Ok(());
+        }
+        match self.resolve.get("valid-range-domain") {
+            "reject" => rejected(
+                "valid-range-domain",
+                where_,
+                "it has a calibrator and a ValidRange, which applies to the \
+                 calibrated value as the schema says, and to the raw value \
+                 as the Element Description says in places (contradictory \
+                 35)",
+            ),
+            "raw" => {
+                vt.valid = Vec::new();
+                vt.valid_range = None;
+                vt.valid_raw = bands(t, None);
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Checks that a number held as text is read, as `--resolve-open
     /// number-text` says: XTCE gives no form for the text (undefined 19).
     ///
@@ -1387,6 +1470,7 @@ impl Compiler<'_> {
                 }
                 vt.kind = "float".into();
                 vt.valid = valid_bands(&t, &vt, calibrated);
+                self.valid_domain(&t, &mut vt, &where_)?;
             }
             "Integer" | "Enumerated" | "Boolean" => {
                 let text = matches!(vt.enc, Encoding::String(_));
@@ -1497,6 +1581,7 @@ impl Compiler<'_> {
                     }
                     vt.valid_range = integer_range(&t, calibrated);
                     vt.valid = valid_bands(&t, &vt, calibrated);
+                    self.valid_domain(&t, &mut vt, &where_)?;
                 }
             }
             "String" => {
@@ -1710,7 +1795,29 @@ impl Compiler<'_> {
                 );
             }
         }
-        let out = out?;
+        let mut out = out?;
+        // Contradictory 81: an argument type's ValidRanges override its
+        // base type's, or come before them.
+        let ranges = self.resolve.get("valid-range-inheritance");
+        if ranges != "override" {
+            let mut prepended = out.clone();
+            if super::inherit::prepend_valid_ranges(&t, &base, &mut prepended) {
+                if ranges == "reject" {
+                    return rejected(
+                        "valid-range-inheritance",
+                        &where_,
+                        &format!(
+                            "both it and its baseType {} have a \
+                             ValidRangeSet, whose ranges replace the base \
+                             type's by one reading and come before them by \
+                             another (contradictory 81)",
+                            qname(&bkey)
+                        ),
+                    );
+                }
+                out = prepended;
+            }
+        }
         for w in notes.warnings {
             self.warn(w);
         }
@@ -1949,7 +2056,26 @@ impl Compiler<'_> {
                 })
                 .collect(),
         };
+        let from_zero = |s: &IntValueRef<'_>| match s {
+            IntValueRef::P(v) => {
+                matches!(v.choice, x::IntegerValueChoice::FixedValue(0))
+            }
+            IntValueRef::A(v) => matches!(v.choice, AIV::FixedValue(0)),
+        };
         let enc = self.dimensions(elem, &dims, path, where_)?;
+        if self.resolve.is("starting-index", "reject")
+            && !dims.iter().all(|(s, _)| from_zero(s))
+        {
+            return crate::resolve::rejected(
+                "starting-index",
+                where_,
+                "a Dimension whose StartingIndex isn't a FixedValue of 0, \
+                 and XTCE doesn't say whether the dimension then holds \
+                 EndingIndex - StartingIndex + 1 elements, indexed from \
+                 StartingIndex, or EndingIndex + 1, the first ones absent \
+                 (ambiguous 7)",
+            );
+        }
         Ok(VType::new(
             &qname(key),
             t.name(),
@@ -1989,13 +2115,39 @@ impl Compiler<'_> {
         if dims.is_empty() {
             return invalid(format!("{where_}: array without dimensions"));
         }
+        // Which dimension varies fastest (contradictory 50): the last, as
+        // the schema says, or the first, by agreement, as the Element
+        // Description allows; listed last first then (see ArrayEnc).
+        let column_major = dims.len() > 1
+            && match self.resolve.get("array-order") {
+                "reject" => {
+                    return rejected(
+                        "array-order",
+                        where_,
+                        &format!(
+                            "an array of {} dimensions, whose elements are \
+                             in row-major order (the last dimension's index \
+                             changing fastest) as the schema says, or in \
+                             column-major order as the Element Description \
+                             allows by agreement (contradictory 50)",
+                            dims.len()
+                        ),
+                    );
+                }
+                res => res == "column-major",
+            };
+        let order: Vec<&(IntValueRef<'_>, IntValueRef<'_>)> = if column_major {
+            dims.iter().rev().collect()
+        } else {
+            dims.iter().collect()
+        };
         let mut fixed: i64 = 1;
         let mut dyns: Vec<DynSize> = Vec::new();
         let mut starts = Vec::new();
         let mut sizes = Vec::new();
         let mut all_sizes = Vec::new();
         let mut dyn_start = false;
-        for (s, e) in dims {
+        for (s, e) in order {
             let start =
                 self.int_value(*s, path, "array StartingIndex", where_)?;
             let end = self.int_value(*e, path, "array EndingIndex", where_)?;
@@ -2058,6 +2210,7 @@ impl Compiler<'_> {
             shape,
             sizes: all_sizes,
             irregular,
+            column_major,
         })
     }
 
@@ -3254,6 +3407,13 @@ impl Compiler<'_> {
                      size tag win (contradictory 7); give only one",
                 );
             }
+            let sized = format!("a fixed size of {bits} bits");
+            let ends = if f.leading_size.is_some() {
+                Some("LeadingSize")
+            } else {
+                f.termination_char.as_ref().map(|_| "TerminationChar")
+            };
+            self.string_sizes_count(&cs, &sized, ends, where_)?;
             if let Some(ls) = &f.leading_size {
                 let tag = ls
                     .size_in_bits_of_size_tag
@@ -3386,6 +3546,19 @@ impl Compiler<'_> {
             d.unit = 8;
         }
         let mx = size(max_size, "string", where_)?;
+        let sized = match &dyn_ {
+            Some(_) => format!(
+                "a maxSizeInBits of {mx} and a size from a DynamicValue or \
+                 DiscreteLookupList"
+            ),
+            None => format!("a maxSizeInBits of {mx}"),
+        };
+        let ends = if leading.is_some() {
+            "LeadingSize"
+        } else {
+            "TerminationChar"
+        };
+        self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -3396,6 +3569,71 @@ impl Compiler<'_> {
         }
         let t = term(term_char, &cs, where_)?;
         Ok(new(None, mx, Some(t), None, dyn_))
+    }
+
+    /// Refuses a string whose sizes the readings of undefined 12 take
+    /// differently, as `--resolve-open size-tag-unit:reject` and
+    /// `string-size-includes:reject` ask: a size tag in a character set
+    /// whose characters may take more than one byte, which may count bytes
+    /// or characters; and a size given with a size tag or terminator,
+    /// which may count them or not.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs`     - The string's character set.
+    /// * `sized`  - Its sizes, for the message: "a fixed size of 32 bits".
+    /// * `ends`   - What ends it, `LeadingSize` or `TerminationChar`, or
+    ///              None for a string that fills its fixed size.
+    /// * `where_` - What it belongs to, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one of the two refuses it.
+    fn string_sizes_count(
+        &self,
+        cs: &str,
+        sized: &str,
+        ends: Option<&str>,
+        where_: &str,
+    ) -> Result<()> {
+        // UTF-8, UTF-16 and UTF-32 have characters of more than one byte;
+        // US-ASCII, ISO-8859-1 and Windows-1252 don't.
+        let wide = cs.starts_with("UTF");
+        let base = cs.split('/').next().unwrap_or(cs);
+        if ends == Some("LeadingSize")
+            && wide
+            && self.resolve.is("size-tag-unit", "reject")
+        {
+            return rejected(
+                "size-tag-unit",
+                where_,
+                &format!(
+                    "a LeadingSize string of {base}, whose characters may \
+                     take more than one byte each, and XTCE doesn't say \
+                     whether its size tag counts bytes or characters \
+                     (undefined 12)"
+                ),
+            );
+        }
+        if let (Some(e), true) =
+            (ends, self.resolve.is("string-size-includes", "reject"))
+        {
+            let what = if e == "LeadingSize" {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return rejected(
+                "string-size-includes",
+                where_,
+                &format!(
+                    "a string with {sized} and a {e}, and XTCE doesn't say \
+                     whether a string's size counts its {what} too \
+                     (undefined 12)"
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Compiles the encoding of binary data with transform algorithms,

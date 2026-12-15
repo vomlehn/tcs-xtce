@@ -761,11 +761,29 @@ pub struct ArrayEnc {
     /// from 0, the last dimension's index changing fastest, as XTCE
     /// flattens arrays.
     pub irregular: bool,
+    /// Whether the document's first dimension varies fastest, as
+    /// `--resolve-open array-order:column-major` lays out an array of
+    /// more than one dimension: `starts`, `shape` and `sizes` then list
+    /// the dimensions last first, so that laying the elements out with
+    /// the last of those fastest lays them out in the document's column
+    /// order, and indices the document gives, or that name an element,
+    /// are reversed to match ([`ArrayEnc::doc_dims`]).
+    pub column_major: bool,
 }
 value_record!(
     ArrayEnc,
     "ArrayEnc",
-    [elem, count, gap, dims, starts, shape, sizes, irregular]
+    [
+        elem,
+        count,
+        gap,
+        dims,
+        starts,
+        shape,
+        sizes,
+        irregular,
+        column_major
+    ]
 );
 
 impl ArrayEnc {
@@ -806,6 +824,19 @@ impl ArrayEnc {
             sizes[0] = 0;
         }
         (sizes, starts, dims)
+    }
+
+    /// Gives the dimensions in the order the document lists them, as
+    /// indices into `starts`, `shape` and `sizes` and as the `k` of
+    /// [`ArrayEnc::xtce_index`]: reversed for an array laid out in column
+    /// order.
+    ///
+    /// # Returns
+    ///
+    /// The dimensions, from the document's first.
+    pub fn doc_dims(&self) -> impl Iterator<Item = usize> {
+        let (rank, column) = (self.rank(), self.column_major);
+        (0..rank).map(move |k| if column { rank - 1 - k } else { k })
     }
 
     /// Gives the most elements the array can have.
@@ -1654,6 +1685,12 @@ pub struct VType {
     pub alarm: Option<Alarm>,
     /// The bands its value must lie in when it is encoded.
     pub valid: Vec<Band>,
+    /// The bands a calibrated type's raw value must lie in, under
+    /// `--resolve-open valid-range-domain:raw`, where its ValidRange
+    /// applies to the raw value instead (`valid` is then empty); checked
+    /// where `valid` would be, on the raw value decoded, and on the raw
+    /// value encoded, rounded as its encoding rounds it.
+    pub valid_raw: Vec<Band>,
     /// The aggregate type a bound copy copies.
     pub origin: Option<Arc<VType>>,
     /// The type's initialValue.
@@ -1691,6 +1728,7 @@ value_record!(
         eng,
         alarm,
         valid,
+        valid_raw,
         origin,
         initial,
         chars,
@@ -1727,6 +1765,7 @@ impl VType {
             eng: None,
             alarm: None,
             valid: Vec::new(),
+            valid_raw: Vec::new(),
             origin: None,
             initial: None,
             chars: None,

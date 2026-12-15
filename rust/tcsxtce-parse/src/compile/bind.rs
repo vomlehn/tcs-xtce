@@ -584,6 +584,7 @@ impl Compiler<'_> {
                 shape,
                 sizes: vec![size],
                 irregular: false,
+                column_major: false,
             })),
         );
         nvt.doc = vt.doc.clone();

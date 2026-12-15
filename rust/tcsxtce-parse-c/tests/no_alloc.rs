@@ -164,7 +164,9 @@ fn made<B>(f: impl for<'a> FnOnce(Out<'a, Option<B>>) -> xtce_dyn_result) -> B {
     ManuallyDrop::into_inner(b).expect("an object")
 }
 
-/// Reads a mission.
+/// Reads a mission, its strings' sizes counting what is inside them
+/// (`--resolve-open string-size-includes:inside`), as [`LARGE`]'s
+/// terminated string needs.
 ///
 /// # Arguments
 ///
@@ -174,8 +176,7 @@ fn made<B>(f: impl for<'a> FnOnce(Out<'a, Option<B>>) -> xtce_dyn_result) -> B {
 ///
 /// The mission.
 fn read(text: &[u8]) -> repr_c::Box<xtce_dyn_mission> {
-    let docs = [c_slice::Ref::from(text)];
-    made(|o| xtce_dyn_mission_read(c_slice::Ref::from(&docs[..]), o, None))
+    read_resolved(text, c"string-size-includes:inside")
 }
 
 /// Reads a mission, resolving what XTCE leaves open as `--resolve-open`

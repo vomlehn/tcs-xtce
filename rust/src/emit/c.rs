@@ -35,15 +35,15 @@ use super::codec_plan::{
 };
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
-    check_fields, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
-    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, str_cap,
+    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
+    checksum_mask, doc_header, empty, eng_bounds, field_range, fixed_array,
+    flt, has_inputs, header_lines, hex_items, hook_doc, ident, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
+    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit,
+    outward, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refusal, region, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
     stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
     terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
     Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
@@ -2288,7 +2288,10 @@ impl<'m> CEmitter<'m> {
 
     // -- reading and writing one value --
 
-    /// Sets `dst` to `x` calibrated.
+    /// Sets `dst` to `x` calibrated. Where `--resolve-open
+    /// valid-range-domain:raw` applies the type's ValidRange to the raw
+    /// value, a raw value outside it fails with XTCE_PK_OUT_OF_RANGE
+    /// first, unless `valid-range:accept` takes it.
     ///
     /// # Arguments
     ///
@@ -2308,18 +2311,70 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         r: CRef<'_>,
     ) {
+        if vt.valid_raw.is_empty() || !checks_range(self.cx.m) {
+            self.apply_cal(
+                vt.calibrator.as_ref(),
+                x,
+                dst,
+                f,
+                depth,
+                r.place,
+                "r->err",
+            );
+            return;
+        }
+        self.line("{", depth);
+        self.line(&format!("double raw = {x};"), depth + 1);
+        self.raw_refuse(vt, "raw", "r->err", f, depth + 1);
         self.apply_cal(
             vt.calibrator.as_ref(),
-            x,
+            "raw",
             dst,
             f,
-            depth,
+            depth + 1,
             r.place,
             "r->err",
         );
+        self.line("}", depth);
     }
 
-    /// Declares `double y`, the raw value whose calibration is `y`.
+    /// Writes the statement refusing a raw value outside the ValidRange
+    /// that `--resolve-open valid-range-domain:raw` applies to it, with
+    /// XTCE_PK_OUT_OF_RANGE.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`    - The value's type, with ranges in `valid_raw`.
+    /// * `x`     - The expression for the raw value, a double.
+    /// * `err`   - The expression for where the error goes.
+    /// * `f`     - The C string literal naming the field, for errors.
+    /// * `depth` - The indentation level.
+    fn raw_refuse(
+        &mut self,
+        vt: &VType,
+        x: &str,
+        err: &str,
+        f: &str,
+        depth: usize,
+    ) {
+        let tests: Vec<String> = vt
+            .valid_raw
+            .iter()
+            .map(|b| format!("({})", self.cx.band_test(b, x, None).0))
+            .collect();
+        self.line(&format!("if (!({}))", tests.join(" || ")), depth);
+        self.line(
+            &format!(
+                "return xtce_pk_fail({err}, XTCE_PK_OUT_OF_RANGE, {f}, NULL);"
+            ),
+            depth + 1,
+        );
+    }
+
+    /// Declares `double y`, the raw value whose calibration is `y`; where
+    /// `--resolve-open valid-range-domain:raw` applies the type's
+    /// ValidRange to the raw value, one outside it, rounded as an integer
+    /// encoding rounds it, fails with XTCE_PK_OUT_OF_RANGE.
     ///
     /// # Arguments
     ///
@@ -2346,6 +2401,27 @@ impl<'m> CEmitter<'m> {
             r.place,
             "w->err",
         );
+        if vt.valid_raw.is_empty() {
+            return;
+        }
+        // The raw value as an integer encoding rounds it.
+        let Encoding::Int(e) = &vt.enc else {
+            self.raw_refuse(vt, "y", "w->err", f, depth);
+            return;
+        };
+        self.line("{", depth);
+        self.line("double raw;", depth + 1);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_round_to_int(y, {}, INFINITY, {}, {f}, \
+                 w->err, &raw));",
+                if e.signed() { "-INFINITY" } else { "0.0" },
+                round_mode(vt, self.cx.m)
+            ),
+            depth + 1,
+        );
+        self.raw_refuse(vt, "raw", "w->err", f, depth + 1);
+        self.line("}", depth);
     }
 
     /// Writes an if-else chain over a context calibrator's cases.
@@ -6794,6 +6870,19 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                    if array.column_major {
+                        // The dimensions are listed last first.
+                        for j in 0..dims / 2 {
+                            let (a, b) = (rank + j, rank + dims - 1 - j);
+                            self.line(
+                                &format!(
+                                    "{{ unsigned t = ix[{a}]; ix[{a}] = \
+                                     ix[{b}]; ix[{b}] = t; }}"
+                                ),
+                                depth,
+                            );
+                        }
+                    }
                     k = format!("({k}) * {most} + i{d}");
                     // A pointer to the element keeps the lines short.
                     self.line(
@@ -8853,36 +8942,74 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = cs(at.where_);
-        let bits = f.bits;
-        if f.varies() {
-            let d = at.depth;
-            self.line("{", d);
-            let cx = self.cx;
-            let n = cx.with_read(|r| {
-                self.amount(
-                    &Amount::fixed(f),
-                    "r->err",
-                    &w,
-                    r,
-                    d + 1,
-                    false,
-                    &mut 0,
-                )
-            });
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_skip(r, {n}, {w}));"),
-                d + 1,
+        // Each part read, and, under fixed-value-check:check, checked.
+        let check = check_fixed(self.cx.m);
+        let read = |me: &mut Self, b: i64, v: u64, d: usize| {
+            me.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_be(r, {b}, {w}, &pad));"),
+                d,
             );
-            self.line("}", d);
+            if check {
+                me.line(
+                    &format!(
+                        "if (pad != UINT64_C(0x{v:x})) return \
+                         xtce_pk_fail(r->err, XTCE_PK_INVALID_VALUE, {w}, \
+                         NULL);"
+                    ),
+                    d,
+                );
+            }
+        };
+        if !f.varies() {
+            self.line("{", at.depth);
+            self.line("uint64_t pad;", at.depth + 1);
+            read(self, f.bits, f.parts().next().unwrap().1, at.depth + 1);
+            self.line("}", at.depth);
             return;
         }
-        self.line("{", at.depth);
-        self.line("uint64_t pad;", at.depth + 1);
+        // Each repeat's bits are the entry's, not unused bits; the gaps
+        // between them are.
+        let d = at.depth;
+        self.line("{", d);
+        self.line("uint64_t pad;", d + 1);
+        let mut k = 0;
+        let cx = self.cx;
+        let (n, g) = cx.with_read(|r| {
+            let n = self.amount(
+                &Amount::count(&f.count),
+                "r->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            let g = self.amount(
+                &Amount::count(&f.gap),
+                "r->err",
+                &w,
+                r,
+                d + 1,
+                false,
+                &mut k,
+            );
+            (n, g)
+        });
         self.line(
-            &format!("XTCE_PK_TRY(xtce_pk_read_be(r, {bits}, {w}, &pad));"),
-            at.depth + 1,
+            &format!("for (size_t fixed_i = 0; fixed_i < {n}; fixed_i++) {{"),
+            d + 1,
         );
-        self.line("}", at.depth);
+        self.line(
+            &format!(
+                "if (fixed_i) XTCE_PK_TRY(xtce_pk_read_pad(r, {g}, {w}));"
+            ),
+            d + 2,
+        );
+        for (b, v) in f.parts() {
+            read(self, b, v, d + 2);
+        }
+        self.line("}", d + 1);
+        self.line("}", d);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {

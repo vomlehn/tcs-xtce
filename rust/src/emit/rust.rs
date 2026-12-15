@@ -25,21 +25,21 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
-    bytes_inputs, check_fields, check_unused, checks_hooks, checksum_mask,
-    copy_struct, doc_header, empty, eng_bounds, field_range, fixed_array, flt,
-    has_inputs, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
-    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
-    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
+    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
+    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
+    hook_doc, ident, inputs, inputs_type, int_bytes, int_enc, int_encoding,
+    int_role, int_width, inverter_inputs, invertible, items_hooks,
+    late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
+    num_lit, num_str, ordering, outward, patched_at, pattern_name, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal, region,
+    resolved, rounding, scaled_time, seek_call, site_alarm_summary,
+    site_level_summary, site_state, size_args, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    terms_hooks, tf, unscaled_time, validity_inputs, validity_of, wire_region,
+    Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1665,7 +1665,7 @@ impl<'m> Cx<'m> {
                 };
                 self.apply_cal(
                     vt.calibrator.as_ref(),
-                    &self.keep_float(x),
+                    &self.raw_checked(vt, &self.keep_float(x), f, false),
                     f,
                     r.place,
                 )
@@ -1861,7 +1861,7 @@ impl<'m> Cx<'m> {
             IntRole::Rounded => {
                 let y = self.apply_cal(
                     vt.calibrator.as_ref(),
-                    &self.int_f64(vt, f),
+                    &self.raw_checked(vt, &self.int_f64(vt, f), f, false),
                     f,
                     r.place,
                 );
@@ -1889,7 +1889,7 @@ impl<'m> Cx<'m> {
             IntRole::Flag => format!("{raw} != 0"),
             IntRole::Real => self.apply_cal(
                 vt.calibrator.as_ref(),
-                &self.int_f64(vt, f),
+                &self.raw_checked(vt, &self.int_f64(vt, f), f, false),
                 f,
                 r.place,
             ),
@@ -1950,6 +1950,60 @@ impl<'m> Cx<'m> {
         }
         let raw = self.keep_wide(raw);
         format!("pk::wide_int_to_f64({raw}, {}, {enc})", e.bits)
+    }
+
+    /// Wraps the expression for a calibrated value's raw value, a double,
+    /// so that it fails with OutOfRange where `--resolve-open
+    /// valid-range-domain:raw` applies the type's ValidRange to the raw
+    /// value and the value lies outside it: decoding, unless
+    /// `valid-range:accept` takes it; encoding, always, on the value
+    /// rounded as an integer encoding rounds it.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The value's type.
+    /// * `x`      - The expression for the raw value.
+    /// * `f`      - The field's name, as a Rust string literal, for errors.
+    /// * `encode` - Whether the value is being encoded, not decoded.
+    ///
+    /// # Returns
+    ///
+    /// The expression, the raw value; `x` itself where nothing is checked.
+    fn raw_checked(
+        &self,
+        vt: &VType,
+        x: &str,
+        f: &str,
+        encode: bool,
+    ) -> String {
+        if vt.valid_raw.is_empty() || !(encode || checks_range(self.m)) {
+            return x.into();
+        }
+        let (v, rounding) =
+            match (&vt.enc, encode) {
+                (Encoding::Int(e), true) => {
+                    (
+                        "v",
+                        format!(
+                    " let v = pk::round_to_int(x, {}, f64::INFINITY, {f}, \
+                     {})?;",
+                    if e.signed() { "f64::NEG_INFINITY" } else { "0.0" },
+                    self.round_mode(vt)
+                ),
+                    )
+                }
+                _ => ("x", String::new()),
+            };
+        let tests: Vec<String> = vt
+            .valid_raw
+            .iter()
+            .map(|b| format!("({})", in_band(b, v)))
+            .collect();
+        format!(
+            "{{ let x = {x};{rounding} if !({}) {{ return \
+             Err(PacketError::OutOfRange {{ field: {f} }}); }} x }}",
+            tests.join(" || ")
+        )
     }
 
     /// Gives the runtime's value for how a value of a type is rounded to an
@@ -2364,6 +2418,7 @@ impl<'m> Cx<'m> {
                             f,
                             r.place,
                         );
+                        let y = self.raw_checked(vt, &y, f, true);
                         return self.f64_int_write(vt, &y, f);
                     }
                     IntRole::Signed => {
@@ -2390,6 +2445,7 @@ impl<'m> Cx<'m> {
                             f,
                             r.place,
                         );
+                        let y = self.raw_checked(vt, &y, f, true);
                         return self.f64_int_write(vt, &y, f);
                     }
                 };
@@ -2406,6 +2462,7 @@ impl<'m> Cx<'m> {
                     return not_inv();
                 }
                 let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.raw_checked(vt, &y, f, true);
                 let kept = self.kept();
                 if e.native() {
                     let mut b = format!("pk::float_to_raw({y}, {})", e.bits);
@@ -4995,12 +5052,12 @@ impl<'m> RustEmitter<'m> {
                 }
                 Walk::Elements {
                     d,
+                    array,
                     sizes,
                     starts,
                     dims,
                     rank,
                     most,
-                    ..
                 } => {
                     let list = |v: &[u32]| {
                         v.iter()
@@ -5027,6 +5084,13 @@ impl<'m> RustEmitter<'m> {
                         ),
                         depth,
                     );
+                    if array.column_major {
+                        // The dimensions are listed last first.
+                        self.line(
+                            &format!("ix[{rank}..{}].reverse();", rank + dims),
+                            depth,
+                        );
+                    }
                     if live {
                         self.line(
                             &format!("let k{} = {k} * {most} + i{d};", d + 1),
@@ -5940,13 +6004,43 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = rstr(at.where_);
+        // Each part read, and, under fixed-value-check:check, checked.
+        let check = check_fixed(self.cx.m);
+        let read = |b: i64, v: u64| {
+            if check {
+                format!(
+                    "if r.be({b}, {w})? != 0x{v:x} {{ return \
+                     Err(PacketError::InvalidValue {{ field: {w} }}); }}"
+                )
+            } else {
+                format!("r.be({b}, {w})?;")
+            }
+        };
         if !f.varies() {
-            self.line(&format!("r.be({}, {w})?;", f.bits), at.depth);
+            self.line(&read(f.bits, f.parts().next().unwrap().1), at.depth);
             return;
         }
+        // Each repeat's bits are the entry's, not unused bits; the gaps
+        // between them are.
         let cx = self.cx;
-        let n = cx.with_read(|r| cx.amount(&Amount::fixed(f), r, &w, false));
-        self.line(&format!("r.pad({n}, {w})?;"), at.depth);
+        let (n, g) = cx.with_read(|r| {
+            (
+                cx.amount(&Amount::count(&f.count), r, &w, false),
+                cx.amount(&Amount::count(&f.gap), r, &w, false),
+            )
+        });
+        let d = at.depth;
+        self.line("{", d);
+        self.line(&format!("let gap = {g};"), d + 1);
+        self.line(&format!("for i in 0..{n} {{"), d + 1);
+        self.line("if i != 0 {", d + 2);
+        self.line(&format!("r.pad(gap, {w})?;"), d + 3);
+        self.line("}", d + 2);
+        for (b, v) in f.parts() {
+            self.line(&read(b, v), d + 2);
+        }
+        self.line("}", d + 1);
+        self.line("}", d);
     }
 
     fn read_require(&mut self, at: &At<'_>, r: &'m Require) {
