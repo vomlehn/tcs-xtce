@@ -3275,7 +3275,10 @@ non-zero slope, and for linear splines whose calibrated values strictly
 increase or decrease. Other calibrators are decode-only: encoding them
 fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
 integer as &quot;Rounding to an integer&quot; below says.</p>
-<p>A spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
+<p>A spline of order above 1, or whose points' orders differ, is refused
+by default, as XTCE doesn't say how such a curve is drawn
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:local</span></tt>, a
+spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
 own <tt class="docutils literal">order</tt> to the segment that starts at it. A segment of order 0 is
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
 interpolates with the polynomial through <em>k</em> + 1 points, the segment's
@@ -6361,7 +6364,20 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 <li><p id="reading-ambiguous-6"><strong>Spline orders above 1</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>). tcs-xtce interpolates each
 segment with the polynomial through its first point and those after it,
 and a point's <tt class="docutils literal">order</tt> applies to the segment that starts at it (see
-Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own. The
+readings differ on a spline with a segment of order above 1, which may
+also be drawn as one spline with continuity, or by least squares, as
+the schema's &quot;quadratic fit&quot; (XTCE 1.3 schema, <tt class="docutils literal">SplinePointType</tt>,
+line 5597) and the Element Description's &quot;a quadratic spline&quot;
+(4.3.2.2.6.2.4, p. 4-41) suggest; and on one whose points' orders
+differ, where a point's own order may cover the segment after it or
+the one before. Splines of order 0 or 1 throughout are drawn alike by
+every reading. Other readings, such as a spline with continuity or a
+least-squares fit, can be added when a document needs one.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">spline-order:local</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). tcs-xtce takes a
 dimension to be <tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1 long, indexed
@@ -8452,6 +8468,19 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A spline calibrator with a segment of order above 1, or whose
+points' orders differ, is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">local</tt></td>
+<td>Each segment is the polynomial of its order through its first
+point and those after it (or as many before it as the end of the
+points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
+starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">stream-sources</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

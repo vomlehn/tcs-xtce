@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 121] = [
+pub const ISSUES: [Issue; 122] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -501,6 +501,10 @@ pub const ISSUES: [Issue; 121] = [
         &["reject", "defining", "issuing"],
         &[],
     ),
+    // A spline calibrator's order above 1, or points' orders that differ
+    // (ambiguous 6): refused, or each segment drawn through the point it
+    // starts at and those after it, as tcs-xtce 0 read it.
+    was("spline-order", &["reject", "local"], &["local"], &[]),
     // A stream fed from two places (undefined 84): refused, the only
     // reading, as nothing says how their bytes would combine.
     issue("stream-sources", &["reject"], &[]),
@@ -1482,7 +1486,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 38] = [
+    const OLD_DEFAULTS: [(&str, &str); 39] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1515,6 +1519,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("spline-order", "local"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
         ("transform-check", "before"),

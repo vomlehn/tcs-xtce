@@ -2952,7 +2952,10 @@ Calibrators
    fails with ``NotInvertible``. Engineering values are rounded to a raw
    integer as "Rounding to an integer" below says.
 
-   A spline's ``order`` applies to every segment, and a ``SplinePoint``'s
+   A spline of order above 1, or whose points' orders differ, is refused
+   by default, as XTCE doesn't say how such a curve is drawn
+   (`ambiguous 6`_); under ``--resolve-open spline-order:local``, a
+   spline's ``order`` applies to every segment, and a ``SplinePoint``'s
    own ``order`` to the segment that starts at it. A segment of order 0 is
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
@@ -6190,7 +6193,21 @@ Types and encodings
    **Spline orders above 1** (`ambiguous 6`_). tcs-xtce interpolates each
    segment with the polynomial through its first point and those after it,
    and a point's ``order`` applies to the segment that starts at it (see
-   Calibrators under `Supported XTCE`_).
+   Calibrators under `Supported XTCE`_), a reading of tcs-xtce's own. The
+   readings differ on a spline with a segment of order above 1, which may
+   also be drawn as one spline with continuity, or by least squares, as
+   the schema's "quadratic fit" (XTCE 1.3 schema, ``SplinePointType``,
+   line 5597) and the Element Description's "a quadratic spline"
+   (4.3.2.2.6.2.4, p. 4-41) suggest; and on one whose points' orders
+   differ, where a point's own order may cover the segment after it or
+   the one before. Splines of order 0 or 1 throughout are drawn alike by
+   every reading. Other readings, such as a spline with continuity or a
+   least-squares fit, can be added when a document needs one.
+
+   By default tcs-xtce refuses a document that relies on this point as
+   unsupported (``--resolve-open spline-order:reject``); the reading
+   above is ``spline-order:local``, which ``spline-order:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give too.
 7. .. _reading-ambiguous-7:
 
    **An array's** ``StartingIndex`` (`ambiguous 7`_). tcs-xtce takes a
@@ -8346,6 +8363,17 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``spline-order``
+     - ``reject``
+     - A spline calibrator with a segment of order above 1, or whose
+       points' orders differ, is refused as unsupported (`ambiguous 6`_).
+   * -
+     - ``local``
+     - Each segment is the polynomial of its order through its first
+       point and those after it (or as many before it as the end of the
+       points needs), and a point's own ``order`` covers the segment that
+       starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
+       it. Source: tcs-xtce's own.
    * - ``stream-sources``
      - ``reject``
      - A stream fed from two places, through a ``StreamRef`` or a

@@ -873,6 +873,41 @@ pub fn bounded(
     VType { enc, ..vt.clone() }
 }
 
+/// Rejects, as `spline-order:reject` asks, a spline whose curve the
+/// readings of ambiguous 6 draw differently: one with a segment of order
+/// above 1, which may be interpolated through neighbouring points, a
+/// spline with continuity or a least-squares fit; and one whose points'
+/// orders differ, as nothing says which segments a point's own order
+/// covers.
+///
+/// # Arguments
+///
+/// * `orders` - Each point's order, its own or the spline's, by
+///              increasing raw value.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
+    let what = if let Some(o) = orders.iter().find(|o| **o > 1) {
+        format!(
+            "a spline calibrator of order {o}, which XTCE describes both as \
+             a fit and as a spline, and which may be drawn through \
+             neighbouring points, as one spline or by least squares, \
+             giving different values between the points (ambiguous 6)"
+        )
+    } else if orders.iter().any(|o| *o != orders[0]) {
+        "a spline calibrator whose points' orders differ, and XTCE doesn't \
+         say whether a point's order covers the segment after it or the \
+         one before (ambiguous 6)"
+            .to_string()
+    } else {
+        return Ok(());
+    };
+    rejected("spline-order", where_, &what)
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -3426,7 +3461,8 @@ impl Compiler<'_> {
     /// Invalid, if a spline has fewer than two points or two at the same
     /// raw value, or a math operation is invalid; unsupported, under
     /// `calibrator-this:reject`, if a math operation uses a
-    /// ThisParameterOperand.
+    /// ThisParameterOperand, and under `spline-order:reject`, if a
+    /// spline's order is above 1 or its points' orders differ.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -3479,6 +3515,9 @@ impl Compiler<'_> {
                     ));
                 }
                 let orders: Vec<i64> = pts.iter().map(|p| p.2).collect();
+                if self.resolve.is("spline-order", "reject") {
+                    reject_spline_orders(&orders, where_)?;
+                }
                 let head = &orders[..orders.len() - 1];
                 let uniform = head.iter().all(|o| *o == head[0])
                     && (orders[0] == 0 || orders[0] == 1);
