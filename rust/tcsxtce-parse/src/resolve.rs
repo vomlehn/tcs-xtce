@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 126] = [
+pub const ISSUES: [Issue; 127] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -272,6 +272,15 @@ pub const ISSUES: [Issue; 126] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
+        &[],
+    ),
+    // A RestrictionCriteria in commanding with a criterion other than an ==
+    // comparison with a constant (undefined 38): refused, or the field
+    // checked against it, as tcs-xtce 0 read it.
+    was(
+        "command-criteria",
+        &["reject", "checked"],
+        &["checked"],
         &[],
     ),
     // A NextContainer in a CommandContainer's RestrictionCriteria
@@ -1524,7 +1533,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 43] = [
+    const OLD_DEFAULTS: [(&str, &str); 44] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1545,6 +1554,7 @@ mod tests {
         ("check-size", "low-bits"),
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
+        ("command-criteria", "checked"),
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),

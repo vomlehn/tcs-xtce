@@ -1013,6 +1013,7 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
+                    self.command_criteria(&terms, &qname(sh), &where_)?;
                     prefix.extend(asserted(terms, qname(sh), &self.recs));
                 }
             } else if let (CcBase::Command(bc), None) = (&cb, &base) {
@@ -1034,6 +1035,7 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
+                    self.command_criteria(&terms, &qname(bc), &where_)?;
                     prefix.extend(asserted(terms, qname(bc), &self.recs));
                 }
             } else if let CcBase::Command(_) = &cb {
@@ -1051,6 +1053,9 @@ impl<'a> Compiler<'a> {
                         &where_,
                         Some(&ak),
                     )?;
+                    let bkey =
+                        base.as_ref().unwrap().get(&self.recs).key.clone();
+                    self.command_criteria(&terms, &bkey, &where_)?;
                     node.get_mut(&mut self.recs).criteria.extend(terms);
                 }
             }
@@ -1712,7 +1717,50 @@ impl<'a> Compiler<'a> {
             where_,
             Some(ak),
         )?;
+        self.command_criteria(&terms, &qname(key), where_)?;
         Ok(asserted(terms, qname(key), &self.recs))
+    }
+
+    /// Rejects, as `--resolve-open command-criteria:reject` asks, a
+    /// RestrictionCriteria in commanding with a criterion that fixes no
+    /// value, which the readings of undefined 38 send differently: the
+    /// value the application gives, checked against it, or one the system
+    /// works out to make it true. A criterion on a checksum field is left
+    /// to `check-criteria`.
+    ///
+    /// # Arguments
+    ///
+    /// * `terms`     - The criteria, ANDed.
+    /// * `container` - The container they restrict, for the message.
+    /// * `where_`    - What the command is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it is rejected.
+    pub(super) fn command_criteria(
+        &self,
+        terms: &[Term],
+        container: &str,
+        where_: &str,
+    ) -> Result<()> {
+        if !self.resolve.is("command-criteria", "reject") {
+            return Ok(());
+        }
+        let Some(t) = terms.iter().find(|t| !settled(t, &self.recs)) else {
+            return Ok(());
+        };
+        crate::resolve::rejected(
+            "command-criteria",
+            where_,
+            &format!(
+                "the RestrictionCriteria of container {container} has {}, \
+                 which fixes no value as an == comparison with a constant \
+                 does, and XTCE doesn't say what is sent for it: the value \
+                 the application gives, checked against it, or one worked \
+                 out to make it true (undefined 38)",
+                repr(&t.text(&self.recs))
+            ),
+        )
     }
 
     /// Finishes a container a command includes or extends: a Mark at its
@@ -2581,6 +2629,28 @@ fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
         .expect("a fixed value's repeats, with fixed counts and gaps")
         .0;
     EndSized::Bits(bits)
+}
+
+/// Says whether a criterion of a RestrictionCriteria in commanding sends
+/// the same whichever way undefined 38 is read: an `==` comparison of a
+/// value's engineering value with a constant, which fixes the value, or
+/// one on a checksum field, which `check-criteria` reads.
+///
+/// # Arguments
+///
+/// * `t`    - The criterion.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Whether it does.
+fn settled(t: &Term, recs: &Records) -> bool {
+    let Term::Criterion(c) = t else {
+        return false;
+    };
+    let c = c.get(recs);
+    c.local.get(recs).computed()
+        || (c.op == "==" && c.path.is_empty() && c.other.is_none() && !c.raw)
 }
 
 /// Makes the Requires of a RestrictionCriteria in commanding, where, as

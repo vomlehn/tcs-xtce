@@ -3926,7 +3926,10 @@ make the expressions true&quot;: the <tt class="docutils literal">==</tt> compar
 <tt class="docutils literal">BaseContainer</tt>'s, ANDs fix their values, as argument assignments
 do, unless in an included container with an <tt class="docutils literal">IncludeCondition</tt>,
 where they are checked; other comparisons are checked, and encoding
-and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don't hold. A <tt class="docutils literal">SizeInBits</tt> pads a command, or an
+and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don't hold (only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-criteria:checked</span></tt>, as XTCE doesn't say what
+is sent for them; see <a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>). A <tt class="docutils literal">SizeInBits</tt> pads a
+command, or an
 included container, as in telemetry. The demo's <tt class="docutils literal">Stamp</tt> includes
 <tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> with a <tt class="docutils literal">TrailerKind</tt> of
 7, which encoding writes, and is padded to 16 bytes. A repeated container
@@ -5832,7 +5835,18 @@ tcs-xtce: an <tt class="docutils literal">==</tt> comparison with a constant tha
 <tt class="docutils literal">BaseContainer</tt> is a base meta-command's container or a
 <tt class="docutils literal">CommandContainerSet</tt> or telemetry container that a command extends
 or includes; other criteria leave the value a field, which decoding and
-encoding check.</p>
+encoding check, a reading of tcs-xtce's own: the Element Description
+(4.4.5.2.4.8, p. 4-168) has the system work out values that make the
+criteria true, which for anything but an <tt class="docutils literal">==</tt> with a constant is no
+one value. The readings differ on any other criterion: another
+operator, an <tt class="docutils literal">==</tt> on a member or element, on a raw value or with
+another value, <tt class="docutils literal">ORedConditions</tt>, a <tt class="docutils literal">BooleanExpression</tt> or a
+<tt class="docutils literal">CustomAlgorithm</tt>; one on a checksum field is read as
+<tt class="docutils literal"><span class="pre">check-criteria</span></tt> says.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-criteria:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">command-criteria:checked</span></tt>, which
+<tt class="docutils literal"><span class="pre">command-criteria:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-39"><strong>Assignments in an included container</strong> (<a class="reference external" href="xtce-issues.html#undefined-39">undefined 39</a>). tcs-xtce
 reads what XTCE leaves unstated so:</p>
@@ -7765,6 +7779,20 @@ Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
 <td>It maps the engineering value to the raw value: encoding evaluates
 it, and decoding inverts it. A time argument's is refused as
 unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-criteria</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">RestrictionCriteria</tt> in commanding with a criterion other than
+an <tt class="docutils literal">==</tt> comparison of a value with a constant is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">checked</tt></td>
+<td>Such a criterion leaves the value a field, which the application
+sets and decoding and encoding check. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the Element
+Description (4.4.5.2.4.8, p. 4-168) has the system work out a value
+that makes it true.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

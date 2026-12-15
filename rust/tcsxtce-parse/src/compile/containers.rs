@@ -953,6 +953,7 @@ impl<'a> Compiler<'a> {
             let terms =
                 self.match_(CritRef::restriction(rc), kp, scope, where_, None)?;
             if tc {
+                self.command_criteria(&terms, &qname(kkey), where_)?;
                 items.extend(asserted(terms, qname(kkey), &self.recs));
             } else {
                 let text = and_text(&terms, &self.recs);
