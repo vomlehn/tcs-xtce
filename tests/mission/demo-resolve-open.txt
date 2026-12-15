@@ -15,6 +15,7 @@ boolean-strings:schema
 boolean-values:either
 calibration-precision:libm
 calibrator-this:raw
+change-rate-span:samples
 change-sign:signed
 check-size:low-bits
 command-calibrator:invert

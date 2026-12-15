@@ -763,12 +763,28 @@ impl Compiler<'_> {
                      spanOfInterestInSeconds"
                 ));
             }
+            let per_second = cr
+                .change_type
+                .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond);
+            // A change per second waits for spanOfInterestInSamples under
+            // the schema, and ignores it under the Element Description
+            // (contradictory 71), whatever it is.
+            if per_second && self.resolve.is("change-rate-span", "reject") {
+                return crate::resolve::rejected(
+                    "change-rate-span",
+                    where_,
+                    "ChangeAlarmRanges of a change per second (its \
+                     changeType, changePerSecond, given or by default): the \
+                     schema waits for spanOfInterestInSamples samples before \
+                     judging the change, and the Element Description ignores \
+                     spanOfInterestInSamples for a change per second \
+                     (contradictory 71)",
+                );
+            }
             let absolute = change_sign(cr, &self.resolve, where_)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
-                per_second: cr
-                    .change_type
-                    .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond),
+                per_second,
                 percent: cr.change_basis
                     == Some(x::ChangeBasisType::PercentageChange),
                 samples: cr

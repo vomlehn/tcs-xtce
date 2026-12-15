@@ -535,6 +535,36 @@ fn change_alarms_over_seconds_are_refused() {
     );
 }
 
+#[test]
+fn change_rate_span_rejects_a_change_per_second() {
+    // A change per second waits for spanOfInterestInSamples under the
+    // schema and ignores it under the Element Description (contradictory
+    // 71), given or not; a change per sample is read alike.
+    let change = |attrs: &str| {
+        format!(
+            r#"<DefaultAlarm><ChangeAlarmRanges {attrs}><WarningRange
+            maxInclusive="3"/></ChangeAlarmRanges></DefaultAlarm>"#
+        )
+    };
+    for bad in [
+        "",
+        r#"changeType="changePerSecond""#,
+        r#"spanOfInterestInSamples="4""#,
+    ] {
+        assert_alarm_rejected(&change(bad), "change-rate-span:reject");
+    }
+    let fine = change(r#"changeType="changePerSample""#);
+    assert_eq!(alarm_resolved(&fine, "change-rate-span:reject"), Ok(()));
+    let m = compile_with(
+        &[&alarm_mission(&change(""), "A")],
+        &Options::resolving("change-rate-span:samples"),
+    );
+    let n = m.nodes[0].get(&m.recs);
+    let d = n.alarms[0].alarm.default.as_ref().expect("a default alarm");
+    let c = d.change.as_ref().expect("change ranges");
+    assert_eq!((c.per_second, c.samples), (true, 1));
+}
+
 /// Gives a mission whose packet P holds T, a relative time with a
 /// ChangePerSecondAlarmRanges, encoded as given.
 ///
