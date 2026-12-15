@@ -13,15 +13,27 @@ from tcsxtce_parse.dynxtce import (InvalidError, Mission, PacketError, SetError,
                                    UnsupportedError, ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
-# The --resolve-open readings the demo mission is read with, as the
-# Makefile reads them.
-DEMO_READINGS = [
-    line
-    for line in (MISSION / "demo-resolve-open.txt").read_text().splitlines()
-    if line and not line.startswith("#")]
-# The reading tcs-xtce 0 took by default of an enumerated value no label
-# lists, which commanding.xtce's enumerations need.
-COMMANDING_READINGS = ["unlisted-enum:runtime-error"]
+
+
+def readings(name: str) -> list[str]:
+    """Gives the --resolve-open readings a mission of tests/mission is read
+    with, as the Makefile reads them.
+
+    Args:
+        name: The file there that lists them, one a line, lines starting
+              with # left out.
+
+    Returns:
+        The readings.
+    """
+    return [line for line in (MISSION / name).read_text().splitlines() if line
+            and not line.startswith("#")]
+
+
+# The --resolve-open readings the demo mission is read with.
+DEMO_READINGS = readings("demo-resolve-open.txt")
+# The readings commanding.xtce is read with.
+COMMANDING_READINGS = readings("commanding-resolve-open.txt")
 
 
 def ms(s: float):

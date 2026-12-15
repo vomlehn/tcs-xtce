@@ -1571,6 +1571,11 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
     assert_eq!(pack(&m, cmd, &store).unwrap(), bytes(both));
 }
 
+/// The `--resolve-open` readings [`INCLUDES`] is read with: tcs-xtce 0's
+/// for the issues it reaches.
+const INCLUDES_READINGS: &str = "valid-range:runtime-error,repeat-count:xtce,\
+    base-assignments:optional";
+
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same
 /// container, against an argument of the same name, through a base, and
@@ -1675,7 +1680,7 @@ fn slot_path(m: &Mission, cmd: &str, name: &str) -> String {
 
 #[test]
 fn copies_are_named_through_every_include() {
-    let m = read_with(INCLUDES, "valid-range:runtime-error,repeat-count:xtce");
+    let m = read_with(INCLUDES, INCLUDES_READINGS);
     let p = |cmd: &str, name: &str| slot_path(&m, cmd, name);
     // The first copy by its own name and its path; later ones by theirs.
     assert_eq!(p("Nest", "Z"), "/Sat/Inner#Z");
@@ -1707,7 +1712,7 @@ fn copies_are_named_through_every_include() {
 
 #[test]
 fn a_store_the_program_fills_packs_each_copy() {
-    let m = read_with(INCLUDES, "valid-range:runtime-error,repeat-count:xtce");
+    let m = read_with(INCLUDES, INCLUDES_READINGS);
     let cmd = m.meta_command(m.top(), "/Sat/Nest").unwrap();
     let mut store = m.store();
     for (n, v) in [("Y", 1), ("Z", 2), ("AC[1].Y", 3), ("AC[1].BC[0].Z", 0)] {

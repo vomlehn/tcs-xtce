@@ -119,16 +119,40 @@ fn simple(stage: &str, name: &str, value: u8) -> String {
     )
 }
 
-/// The reading tcs-xtce 0 took by default of an enumerated value no label
-/// lists, which the verifiers' documents need.
-const UNLISTED: &str = "unlisted-enum:runtime-error";
+/// The readings tests/mission/commanding.xtce is read with, one a line,
+/// which the documents here, built like it, rely on too.
+const COMMANDING: &str =
+    include_str!("../../../tests/mission/commanding-resolve-open.txt");
 
-/// Reads a document, resolving open issues as given.
+/// Gives the readings tests/mission/commanding-resolve-open.txt names,
+/// then those given.
+///
+/// # Arguments
+///
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes,
+///               which win over the file's.
+///
+/// # Returns
+///
+/// The resolutions.
+fn resolutions(resolve: &[&str]) -> Resolutions {
+    Resolutions::parse(
+        COMMANDING
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .chain(resolve.iter().copied()),
+    )
+    .unwrap()
+}
+
+/// Reads a document, resolving open issues as
+/// tests/mission/commanding-resolve-open.txt says, then as given.
 ///
 /// # Arguments
 ///
 /// * `text`    - The document.
-/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes,
+///               which win over the file's.
 ///
 /// # Returns
 ///
@@ -139,7 +163,7 @@ const UNLISTED: &str = "unlisted-enum:runtime-error";
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
     let opts = Options {
-        resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
+        resolve: resolutions(resolve),
         ..Options::default()
     };
     let m = Mission::read_from_opts([text.as_bytes()], &opts)
@@ -234,7 +258,7 @@ fn each_kind_of_verifier_is_reported_as_data() {
         <CheckWindow timeToStopChecking="PT2S"/>
         <ReturnParmRef parameterRef="/Sat/F"/>
       </FailedVerifier>"#);
-    let (m, cmd) = read(&doc("", &verifiers), &[UNLISTED]).unwrap();
+    let (m, cmd) = read(&doc("", &verifiers), &[]).unwrap();
     let v = m.verifiers(cmd);
     assert_eq!(
         names(&m, cmd),
@@ -404,7 +428,7 @@ fn execution_verifiers_of_both_follow_the_reading() {
 ///
 /// `stage:name` of each verifier kept.
 fn yamcs_verifiers(text: &str) -> Vec<String> {
-    let mut resolve = Resolutions::default();
+    let mut resolve = resolutions(&[]);
     resolve
         .match_implementations(["verifier-inheritance:yamcs"])
         .unwrap();
@@ -449,7 +473,7 @@ fn yamcs_keeps_the_first_verifier_of_each_stage_from_the_root_down() {
         unnamed("Complete", 6)
     ));
     let (m, c) = {
-        let mut resolve = Resolutions::default();
+        let mut resolve = resolutions(&[]);
         resolve
             .match_implementations(["verifier-inheritance:yamcs"])
             .unwrap();
@@ -673,7 +697,7 @@ fn the_bridges_fixture_reads_as_they_expect() {
         "/../../tests/mission/commanding.xtce"
     );
     let text = std::fs::read_to_string(path).unwrap();
-    let (m, cmd) = read(&text, &[UNLISTED]).unwrap();
+    let (m, cmd) = read(&text, &[]).unwrap();
     assert_eq!(
         names(&m, cmd),
         [
@@ -803,7 +827,7 @@ fn yamcs_system_parameters_are_names_on_request() {
     let text = doc("", &set(&verifier));
     let e = read(&text, &[]).err().unwrap();
     assert!(e.contains("/yamcs/cmd/arg/Op"), "{e}");
-    let mut resolve = Resolutions::default();
+    let mut resolve = resolutions(&[]);
     resolve
         .match_implementations(["system-parameters:yamcs"])
         .unwrap();

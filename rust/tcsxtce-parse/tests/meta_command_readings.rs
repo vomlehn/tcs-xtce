@@ -1,5 +1,6 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
-//! that `--resolve-open` chooses: criteria on a command's fields
+//! that `--resolve-open` chooses: a base meta-command's argument
+//! assignments (`base-assignments`) and criteria on a command's fields
 //! (`command-criteria`): each default refusal, and each other reading's
 //! effect on the run-time codec.
 
@@ -7,7 +8,50 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission};
-use xtce::{assert_rejects, mission, resolved, runtime};
+use xtce::{assert_rejects, mission, resolved, runtime, U8_ARG};
+
+/// Makes a document of commands, with the 8-bit argument type U8.
+///
+/// # Arguments
+///
+/// * `commands` - The MetaCommandSet's content.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn commands(commands: &str) -> String {
+    mission(
+        "",
+        &format!("{U8_ARG}<MetaCommandSet>{commands}</MetaCommandSet>"),
+    )
+}
+
+/// An abstract meta-command Base, placing arguments K and L, and D,
+/// extending it.
+///
+/// # Arguments
+///
+/// * `base` - What D's BaseMetaCommand holds.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn derived(base: &str) -> String {
+    commands(&format!(
+        r#"<MetaCommand name="Base" abstract="true"><ArgumentList>
+          <Argument name="K" argumentTypeRef="U8"/>
+          <Argument name="L" argumentTypeRef="U8"/></ArgumentList>
+          <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/>
+          <ArgumentRefEntry argumentRef="L"/></EntryList>
+          </CommandContainer></MetaCommand>
+        <MetaCommand name="D">
+          <BaseMetaCommand metaCommandRef="Base">{base}</BaseMetaCommand>
+          <CommandContainer name="DC"><EntryList/>
+          <BaseContainer containerRef="BaseC"/></CommandContainer>
+          </MetaCommand>"#
+    ))
+}
 
 /// Packs a meta-command with the run-time codec, some of its values set
 /// first.
@@ -92,4 +136,20 @@ fn command_criteria_other_than_equal_follow_command_criteria() {
     let m = runtime(&text, "command-criteria:checked");
     assert_eq!(packed(&m, "/Sat/C", &[("K", 4)]), Ok(vec![4]));
     assert!(packed(&m, "/Sat/C", &[("K", 3)]).is_err());
+}
+
+#[test]
+fn base_without_assignments_follows_base_assignments() {
+    // Contradictory 24: the schema lets a BaseMetaCommand leave its
+    // ArgumentAssignmentList out; its annotation calls it required.
+    let some = r#"<ArgumentAssignmentList><ArgumentAssignment
+        argumentName="K" argumentValue="1"/></ArgumentAssignmentList>"#;
+    let text = derived("");
+    assert_rejects(&text, &derived(some), "base-assignments:reject");
+    let got = resolved(&text, "base-assignments:reject").unwrap_err();
+    assert!(got.contains("BaseMetaCommand, /Sat/Base, has no"), "{got}");
+    assert!(got.contains("(contradictory 24)"), "{got}");
+    // optional: D is Base with nothing assigned.
+    let m = runtime(&text, "base-assignments:optional");
+    assert_eq!(packed(&m, "/Sat/D", &[("K", 4), ("L", 5)]), Ok(vec![4, 5]));
 }

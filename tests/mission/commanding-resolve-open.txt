@@ -1,0 +1,9 @@
+# The --resolve-open readings commanding.xtce is read with: the readings
+# tcs-xtce 0 took by default for the issues it reaches, each named
+# explicitly, as reject is every issue's default now. One issue:reading
+# per line, joined with commas wherever they are given; lines starting
+# with # are comments. The tests of every language that read it, and the
+# Rust tests of rust/tcsxtce-parse/tests/commanding.rs, which read
+# documents like it, read this file.
+base-assignments:optional
+unlisted-enum:runtime-error

@@ -3600,8 +3600,12 @@ Commands
    its own entries alone, though it keeps the base meta-command's
    arguments and assignments; ``--resolve-open command-base:yamcs`` makes
    it extend the base meta-command's container anyway, as Yamcs reads
-   it. A meta-command with a ``BaseMetaCommand`` and no
-   ``CommandContainer`` is its base's container. The container
+   it. A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is
+   taken only under ``--resolve-open base-assignments:optional``, as
+   XTCE's schema and its annotation disagree on whether the list is
+   required (see `contradictory 24`_). A meta-command with a
+   ``BaseMetaCommand`` and no ``CommandContainer`` is its base's
+   container. The container
    may hold ``ArgumentRefEntry``, ``ArrayArgumentRefEntry``,
    ``ParameterRefEntry``, ``ArrayParameterRefEntry`` and
    ``FixedValueEntry`` (of any size; as XTCE says, a value larger than
@@ -6839,8 +6843,19 @@ Commands
 24. .. _reading-contradictory-24:
 
     **Whether** ``ArgumentAssignmentList`` **is required**
-    (`contradictory 24`_). tcs-xtce follows the schema: it may be left
-    out.
+    (`contradictory 24`_). tcs-xtce follows the schema, whose
+    ``ArgumentAssignmentList`` has ``minOccurs="0"``: it may be left out,
+    and the derived meta-command then assigns none of its bases'
+    arguments. The annotation of ``BaseMetaCommandType`` calls the list
+    required. The readings differ on a ``BaseMetaCommand`` with no
+    ``ArgumentAssignmentList``; one that assigns only some of the base's
+    arguments is valid under both, as the list, when given, needs only
+    one ``ArgumentAssignment``.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open base-assignments:reject``); the reading
+    above is ``base-assignments:optional``, which
+    ``base-assignments:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 25. .. _reading-contradictory-25:
 
     **Inheriting a** ``CommandContainer`` (`contradictory 25`_). tcs-xtce:
@@ -7553,6 +7568,16 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * - ``base-assignments``
+     - ``reject``
+     - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
+       as unsupported (`contradictory 24`_).
+   * -
+     - ``optional``
+     - It is taken: the derived meta-command assigns none of its bases'
+       arguments. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``BaseMetaCommandType``, whose
+       ``ArgumentAssignmentList`` has ``minOccurs="0"``.
    * - ``base-type``
      - ``reject``
      - A type is rejected where it inherits from its ``baseType`` differently

@@ -3892,8 +3892,12 @@ if the BaseContainer is explicitly set&quot;), the command's container is
 its own entries alone, though it keeps the base meta-command's
 arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base:yamcs</span></tt> makes
 it extend the base meta-command's container anyway, as Yamcs reads
-it. A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> and no
-<tt class="docutils literal">CommandContainer</tt> is its base's container. The container
+it. A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is
+taken only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:optional</span></tt>, as
+XTCE's schema and its annotation disagree on whether the list is
+required (see <a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). A meta-command with a
+<tt class="docutils literal">BaseMetaCommand</tt> and no <tt class="docutils literal">CommandContainer</tt> is its base's
+container. The container
 may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils literal">ArrayArgumentRefEntry</tt>,
 <tt class="docutils literal">ParameterRefEntry</tt>, <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">FixedValueEntry</tt> (of any size; as XTCE says, a value larger than
@@ -6949,8 +6953,18 @@ of. A <tt class="docutils literal">CommandContainer</tt> of a meta-command witho
 <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema: it may be left
-out.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema, whose
+<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>: it may be left out,
+and the derived meta-command then assigns none of its bases'
+arguments. The annotation of <tt class="docutils literal">BaseMetaCommandType</tt> calls the list
+required. The readings differ on a <tt class="docutils literal">BaseMetaCommand</tt> with no
+<tt class="docutils literal">ArgumentAssignmentList</tt>; one that assigns only some of the base's
+arguments is valid under both, as the list, when given, needs only
+one <tt class="docutils literal">ArgumentAssignment</tt>.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">base-assignments:optional</span></tt>, which
+<tt class="docutils literal"><span class="pre">base-assignments:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-25"><strong>Inheriting a</strong> <tt class="docutils literal">CommandContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>). tcs-xtce:
 a meta-command without a <tt class="docutils literal">CommandContainer</tt> has its base's, and a
@@ -7471,6 +7485,18 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
 Parameters, and an algorithm's inputs, are read as before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">optional</tt></td>
+<td>It is taken: the derived meta-command assigns none of its bases'
+arguments. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">BaseMetaCommandType</tt>, whose
+<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

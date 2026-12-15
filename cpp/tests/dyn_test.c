@@ -75,13 +75,14 @@ static unsigned char *slurp(const char *path, size_t *len)
 	return b;
 }
 
-/** Reads the --resolve-open readings the demo mission is read with, one
- * a line in demo-resolve-open.txt, as the Makefile reads them: lines
- * starting with # and empty lines left out, the rest joined with commas.
+/** Reads the --resolve-open readings a mission is read with, one a line
+ * in a file, as the Makefile reads them: lines starting with # and empty
+ * lines left out, the rest joined with commas.
  *
- * @param dir  The directory of the demo mission's files.
- * @return     The readings, to free, or NULL. */
-static char *demo_readings(const char *dir)
+ * @param dir   The directory of the demo mission's files.
+ * @param name  The file there, such as demo-resolve-open.txt.
+ * @return      The readings, to free, or NULL. */
+static char *readings_of(const char *dir, const char *name)
 {
 	char path[4096];
 	size_t len, i, o = 0;
@@ -89,7 +90,7 @@ static char *demo_readings(const char *dir)
 	char *out;
 	int start = 1, skip = 0;
 
-	snprintf(path, sizeof path, "%s/demo-resolve-open.txt", dir);
+	snprintf(path, sizeof path, "%s/%s", dir, name);
 	text = slurp(path, &len);
 	if (text == NULL)
 		return NULL;
@@ -2908,7 +2909,7 @@ static void check_blocks(const xtce_dyn_mission *m, xtce_dyn_node cmd)
  * @param dir  The directory of the demo mission's files. */
 static void run_commanding(const char *dir)
 {
-	char path[4096], msg[128];
+	char path[4096], msg[128], *readings;
 	size_t len, i = 99;
 	unsigned char *doc;
 	xtce_bytes_ref docs[1];
@@ -2924,15 +2925,16 @@ static void run_commanding(const char *dir)
 	if (doc == NULL)
 		return;
 	docs[0] = XTCE_REF(doc, len);
-	/* Its enumerations can hold values no label lists, which decoding
-	 * refuses, as tcs-xtce 0 read them by default. */
-	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-					       "unlisted-enum:runtime-error",
-					       &m, NULL),
+	readings = readings_of(dir, "commanding-resolve-open.txt");
+	check(readings != NULL, "commanding.xtce's readings");
+	if (readings == NULL ||
+	    !ok(xtce_dyn_mission_read_resolved(docs, 1, readings, &m, NULL),
 		NULL, "read commanding.xtce")) {
+		free(readings);
 		free(doc);
 		return;
 	}
+	free(readings);
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd", &cmd,
 				     NULL, 0, NULL),
 	       m, "the meta-command")) {
@@ -3017,7 +3019,7 @@ int main(int argc, char **argv)
 	if (doc == NULL)
 		return 1;
 	docs[0] = XTCE_REF(doc, len);
-	readings = demo_readings(argv[1]);
+	readings = readings_of(argv[1], "demo-resolve-open.txt");
 	check(readings != NULL, "the demo's readings");
 	if (readings == NULL)
 		return 1;

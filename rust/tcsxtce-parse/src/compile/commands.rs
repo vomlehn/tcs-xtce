@@ -936,6 +936,22 @@ impl<'a> Compiler<'a> {
         let ak = |n: &str| arg_key_of(&scope, n, &where_);
         if let Some(bmc) = &mc.base_meta_command {
             let bkey = self.mc_key(&bmc.meta_command_ref, path)?;
+            if bmc.argument_assignment_list.is_none()
+                && self.resolve.is("base-assignments", "reject")
+            {
+                return crate::resolve::rejected(
+                    "base-assignments",
+                    &where_,
+                    &format!(
+                        "its BaseMetaCommand, {}, has no \
+                         ArgumentAssignmentList, which the schema lets it \
+                         leave out but the annotation of \
+                         BaseMetaCommandType calls required (contradictory \
+                         24)",
+                        qname(&bkey)
+                    ),
+                );
+            }
             base_key = Some(bkey.clone());
             let b = self.tc_node(&bkey)?;
             if b.get(&self.recs).error.is_some() {
