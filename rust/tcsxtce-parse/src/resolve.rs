@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 138] = [
+pub const ISSUES: [Issue; 139] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -614,6 +614,10 @@ pub const ISSUES: [Issue; 138] = [
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
     was("spline-order", &["reject", "local"], &["local"], &[]),
+    // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
+    // 7): refused, or an offset into the array, the dimension holding
+    // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
+    was("starting-index", &["reject", "offset"], &["offset"], &[]),
     // A stream fed from two places (undefined 84): refused, the only
     // reading, as nothing says how their bytes would combine.
     issue("stream-sources", &["reject"], &[]),
@@ -1604,7 +1608,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 51] = [
+    const OLD_DEFAULTS: [(&str, &str); 52] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1649,6 +1653,7 @@ mod tests {
         ("segment-order", "msb-first"),
         ("sending-inheritance", "inherit"),
         ("spline-order", "local"),
+        ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
         ("sync-check", "consecutive"),

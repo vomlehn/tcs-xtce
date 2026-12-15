@@ -27,6 +27,7 @@ repeat-count:xtce
 rounding:yamcs
 segment-order:msb-first
 spline-order:local
+starting-index:offset
 string-bit-order:per-byte
 string-sizes:schema
 transform-check:before

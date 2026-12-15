@@ -13,8 +13,9 @@ use tcsxtce_parse::model::{
 };
 use xtce::{
     aggregate, aggregate_mission, array, array_mission, assert_loop,
-    assert_refused_as, command, compile, dim, dynamic_with, field_vt, first,
-    fixed, invalid, last_vt, mission, unsupported, COUNT_THEN_ARRAY,
+    assert_refused_as, assert_rejected, assert_rejects, command, compile, dim,
+    dynamic_with, field_vt, first, fixed, invalid, last_vt, mission,
+    unsupported, COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -501,6 +502,20 @@ fn array_fixed_dimensions_multiply() {
     let m = compile(&array_mission(&dims, ARRAY_ONLY, "U8", "U16"));
     assert_count(&array(field_named(&m, "Arr").vt()).count, 6);
     assert_eq!(first(&m).max_bytes, 12);
+}
+
+#[test]
+fn array_starting_index_other_than_zero_is_rejected() {
+    // Ambiguous 7: 2 to 4 holds 3 elements from index 2, or 5 with the
+    // first 2 absent.
+    let from = |start: i64| {
+        let dims = dim(&fixed(0), &fixed(1)) + &dim(&fixed(start), &fixed(4));
+        array_mission(&dims, ARRAY_ONLY, "U8", "U16")
+    };
+    assert_rejects(&from(2), &from(0), "starting-index:reject");
+    let by_n = dim(&dynamic_with("N", "1", "0"), &fixed(4));
+    let by_n = array_mission(&by_n, COUNT_THEN_ARRAY, "Small", "U16");
+    assert_rejected(&by_n, "starting-index:reject");
 }
 
 #[test]

@@ -3080,7 +3080,9 @@ arrays is a list of lists), and values whose size another field
 gives, which every element then has. Each dimension's <tt class="docutils literal">StartingIndex</tt>
 and <tt class="docutils literal">EndingIndex</tt> is a <tt class="docutils literal">FixedValue</tt> or a <tt class="docutils literal">DynamicValue</tt>, in any
 number of dimensions; the dimension's size is <tt class="docutils literal">EndingIndex -
-StartingIndex + 1</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>), and one below 0 fails decoding
+StartingIndex + 1</tt> (under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">starting-index:offset</span></tt>
+where an array type's <tt class="docutils literal">StartingIndex</tt> isn't 0: see
+<a class="reference internal" href="#reading-ambiguous-7">reading-ambiguous-7</a>), and one below 0 fails decoding
 and encoding with <tt class="docutils literal">BadSize</tt> (see Arrays whose layout several values
 give under <a class="reference internal" href="#limitations">Limitations</a>). <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">ArrayArgumentRefEntry</tt> (or a plain <tt class="docutils literal">ParameterRefEntry</tt> or
@@ -6565,9 +6567,24 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 above is <tt class="docutils literal"><span class="pre">spline-order:local</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). tcs-xtce takes a
-dimension to be <tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1 long, indexed
-from <tt class="docutils literal">StartingIndex</tt>.</p>
+<li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). The schema says
+&quot;Indexes are zero based&quot; (XTCE 1.3 schema, <tt class="docutils literal">DimensionType</tt>, line
+3423), but since XTCE 1.2 an array type's own dimensions may start at
+another index, and nothing says whether the dimension then holds
+<tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1 elements, indexed from
+<tt class="docutils literal">StartingIndex</tt>, or <tt class="docutils literal">EndingIndex</tt> + 1 with the first ones absent.
+The two agree where every dimension of the type starts at 0. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">starting-index:offset</span></tt>, tcs-xtce 0's reading,
+tcs-xtce's own, which follows the schema's word <tt class="docutils literal">StartingIndex</tt>,
+the dimension is <tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1 long, indexed
+from <tt class="docutils literal">StartingIndex</tt>. An entry's <tt class="docutils literal">DimensionList</tt>, which gives part
+of an array, is in the type's indexes under it.</p>
+<p>By default tcs-xtce refuses an array type with a dimension whose
+<tt class="docutils literal">StartingIndex</tt> isn't a <tt class="docutils literal">FixedValue</tt> of 0 as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">starting-index:reject</span></tt>), one another value gives
+among them, as that value may not be 0; the reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">starting-index:offset</span></tt>, which <tt class="docutils literal"><span class="pre">starting-index:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-ambiguous-8"><strong>Boolean values written in a document</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>). tcs-xtce
 accepts both <tt class="docutils literal">xs:boolean</tt>'s values and the type's <tt class="docutils literal">oneStringValue</tt>
@@ -8970,6 +8987,18 @@ point and those after it (or as many before it as the end of the
 points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
 starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
+<tt class="docutils literal">FixedValue</tt> of 0 is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">offset</tt></td>
+<td>The dimension holds <tt class="docutils literal">EndingIndex</tt> - <tt class="docutils literal">StartingIndex</tt> + 1
+elements, indexed from <tt class="docutils literal">StartingIndex</tt>. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, after the
+schema's word <tt class="docutils literal">StartingIndex</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">stream-sources</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -1949,7 +1949,26 @@ impl Compiler<'_> {
                 })
                 .collect(),
         };
+        let from_zero = |s: &IntValueRef<'_>| match s {
+            IntValueRef::P(v) => {
+                matches!(v.choice, x::IntegerValueChoice::FixedValue(0))
+            }
+            IntValueRef::A(v) => matches!(v.choice, AIV::FixedValue(0)),
+        };
         let enc = self.dimensions(elem, &dims, path, where_)?;
+        if self.resolve.is("starting-index", "reject")
+            && !dims.iter().all(|(s, _)| from_zero(s))
+        {
+            return crate::resolve::rejected(
+                "starting-index",
+                where_,
+                "a Dimension whose StartingIndex isn't a FixedValue of 0, \
+                 and XTCE doesn't say whether the dimension then holds \
+                 EndingIndex - StartingIndex + 1 elements, indexed from \
+                 StartingIndex, or EndingIndex + 1, the first ones absent \
+                 (ambiguous 7)",
+            );
+        }
         Ok(VType::new(
             &qname(key),
             t.name(),

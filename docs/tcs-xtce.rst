@@ -2745,7 +2745,9 @@ Arrays
    gives, which every element then has. Each dimension's ``StartingIndex``
    and ``EndingIndex`` is a ``FixedValue`` or a ``DynamicValue``, in any
    number of dimensions; the dimension's size is ``EndingIndex -
-   StartingIndex + 1`` (`ambiguous 7`_), and one below 0 fails decoding
+   StartingIndex + 1`` (under ``--resolve-open starting-index:offset``
+   where an array type's ``StartingIndex`` isn't 0: see
+   `reading-ambiguous-7`_), and one below 0 fails decoding
    and encoding with ``BadSize`` (see Arrays whose layout several values
    give under `Limitations`_). ``ArrayParameterRefEntry`` and
    ``ArrayArgumentRefEntry`` (or a plain ``ParameterRefEntry`` or
@@ -6405,9 +6407,25 @@ Types and encodings
    ``all:tcsxtce-0`` give too.
 7. .. _reading-ambiguous-7:
 
-   **An array's** ``StartingIndex`` (`ambiguous 7`_). tcs-xtce takes a
-   dimension to be ``EndingIndex`` - ``StartingIndex`` + 1 long, indexed
-   from ``StartingIndex``.
+   **An array's** ``StartingIndex`` (`ambiguous 7`_). The schema says
+   "Indexes are zero based" (XTCE 1.3 schema, ``DimensionType``, line
+   3423), but since XTCE 1.2 an array type's own dimensions may start at
+   another index, and nothing says whether the dimension then holds
+   ``EndingIndex`` - ``StartingIndex`` + 1 elements, indexed from
+   ``StartingIndex``, or ``EndingIndex`` + 1 with the first ones absent.
+   The two agree where every dimension of the type starts at 0. Under
+   ``--resolve-open starting-index:offset``, tcs-xtce 0's reading,
+   tcs-xtce's own, which follows the schema's word ``StartingIndex``,
+   the dimension is ``EndingIndex`` - ``StartingIndex`` + 1 long, indexed
+   from ``StartingIndex``. An entry's ``DimensionList``, which gives part
+   of an array, is in the type's indexes under it.
+
+   By default tcs-xtce refuses an array type with a dimension whose
+   ``StartingIndex`` isn't a ``FixedValue`` of 0 as unsupported
+   (``--resolve-open starting-index:reject``), one another value gives
+   among them, as that value may not be 0; the reading of tcs-xtce 0 is
+   ``starting-index:offset``, which ``starting-index:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give too.
 8. .. _reading-ambiguous-8:
 
    **Boolean values written in a document** (`ambiguous 8`_). tcs-xtce
@@ -8848,6 +8866,16 @@ The issues, each with its resolutions, the default first:
        points needs), and a point's own ``order`` covers the segment that
        starts at it. It was the default before 1.0; ``tcsxtce-0`` takes
        it. Source: tcs-xtce's own.
+   * - ``starting-index``
+     - ``reject``
+     - An array type with a dimension whose ``StartingIndex`` isn't a
+       ``FixedValue`` of 0 is refused as unsupported (`ambiguous 7`_).
+   * -
+     - ``offset``
+     - The dimension holds ``EndingIndex`` - ``StartingIndex`` + 1
+       elements, indexed from ``StartingIndex``. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, after the
+       schema's word ``StartingIndex``.
    * - ``stream-sources``
      - ``reject``
      - A stream fed from two places, through a ``StreamRef`` or a
