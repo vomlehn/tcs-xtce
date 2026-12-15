@@ -8514,9 +8514,8 @@ where the issue's readings would give it different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
-``reject`` refuses. No resolution is named ``refuse``: a refusal when
-the document is read is ``reject``, and a failure while decoding or
-encoding is ``runtime-error``.
+``reject`` refuses. A refusal when the document is read is ``reject``,
+and a failure while decoding or encoding is ``runtime-error``.
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -8533,13 +8532,6 @@ version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
 that say so.
 
-A resolution that a published version named otherwise is an error that
-gives its new name: ``partial-byte-order:xtce`` is now
-``partial-byte-order:reject``; ``charset-byte-order:refuse`` and
-``fixed-value-short:refuse`` are now ``reject``; and
-``overlap:refuse``, ``valid-range:refuse`` and ``unlisted-enum:refuse``
-are now ``runtime-error``.
-
 The generated code has the resolutions built in, and its header comment
 names those that aren't the defaults and those a ``tcsxtce-<major>``
 chose, each of those followed by the resolution it gave, as in
@@ -8555,18 +8547,10 @@ Python, ``Mission(docs, resolve_open=[...])``.
 No resolution, default or not, goes against a clear statement of XTCE
 or of the Element Description that the other documents don't
 contradict: each reads a point that is undefined or ambiguous, or where
-the documents contradict each other. Those named for another
-implementation (``yamcs``) are its reading of such a point. No
-resolution copies another implementation's departure from a clear
-statement of XTCE: each reads a point XTCE leaves open.
-``--match-implementation`` copies those, on request (`Matching other
-implementations: --match-implementation`_), and the resolutions of
-tcs-xtce 0.8 that did so are errors that say which of its values does
-so now: ``bit-order:ignore`` is ``bit-order:yamcs`` or
-``bit-order:spp``; ``utf-byte-order:none`` is ``utf-byte-order:spp``;
-``container-size:none`` is ``container-size:yamcs``; and
-``partial-byte-order:yamcs``, ``utf-byte-order:yamcs`` and
-``name-path:yamcs`` keep their names.
+the documents contradict each other. No resolution copies another
+implementation's departure from a clear statement of XTCE: each reads a
+point XTCE leaves open. ``--match-implementation`` copies those, on
+request (`Matching other implementations: --match-implementation`_).
 
 The issues, each with its resolutions, the default first:
 

@@ -8338,9 +8338,8 @@ where the issue's readings would give it different results: a document
 that never reaches the gap is read as every reading reads it. Where that
 depends on data seen only at run time, <tt class="docutils literal">reject</tt> refuses the construct
 that could make them differ. The table below gives what each issue's
-<tt class="docutils literal">reject</tt> refuses. No resolution is named <tt class="docutils literal">refuse</tt>: a refusal when
-the document is read is <tt class="docutils literal">reject</tt>, and a failure while decoding or
-encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
+<tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
+and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -8355,12 +8354,6 @@ differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</sp
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
 that say so.</p>
-<p>A resolution that a published version named otherwise is an error that
-gives its new name: <tt class="docutils literal"><span class="pre">partial-byte-order:xtce</span></tt> is now
-<tt class="docutils literal"><span class="pre">partial-byte-order:reject</span></tt>; <tt class="docutils literal"><span class="pre">charset-byte-order:refuse</span></tt> and
-<tt class="docutils literal"><span class="pre">fixed-value-short:refuse</span></tt> are now <tt class="docutils literal">reject</tt>; and
-<tt class="docutils literal">overlap:refuse</tt>, <tt class="docutils literal"><span class="pre">valid-range:refuse</span></tt> and <tt class="docutils literal"><span class="pre">unlisted-enum:refuse</span></tt>
-are now <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
 <p>The generated code has the resolutions built in, and its header comment
 names those that aren't the defaults and those a <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>
 chose, each of those followed by the resolution it gave, as in
@@ -8375,18 +8368,10 @@ Python, <tt class="docutils literal">Mission(docs, <span class="pre">resolve_ope
 <p>No resolution, default or not, goes against a clear statement of XTCE
 or of the Element Description that the other documents don't
 contradict: each reads a point that is undefined or ambiguous, or where
-the documents contradict each other. Those named for another
-implementation (<tt class="docutils literal">yamcs</tt>) are its reading of such a point. No
-resolution copies another implementation's departure from a clear
-statement of XTCE: each reads a point XTCE leaves open.
-<tt class="docutils literal"><span class="pre">--match-implementation</span></tt> copies those, on request (<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other
-implementations: --match-implementation</a>), and the resolutions of
-tcs-xtce 0.8 that did so are errors that say which of its values does
-so now: <tt class="docutils literal"><span class="pre">bit-order:ignore</span></tt> is <tt class="docutils literal"><span class="pre">bit-order:yamcs</span></tt> or
-<tt class="docutils literal"><span class="pre">bit-order:spp</span></tt>; <tt class="docutils literal"><span class="pre">utf-byte-order:none</span></tt> is <tt class="docutils literal"><span class="pre">utf-byte-order:spp</span></tt>;
-<tt class="docutils literal"><span class="pre">container-size:none</span></tt> is <tt class="docutils literal"><span class="pre">container-size:yamcs</span></tt>; and
-<tt class="docutils literal"><span class="pre">partial-byte-order:yamcs</span></tt>, <tt class="docutils literal"><span class="pre">utf-byte-order:yamcs</span></tt> and
-<tt class="docutils literal"><span class="pre">name-path:yamcs</span></tt> keep their names.</p>
+the documents contradict each other. No resolution copies another
+implementation's departure from a clear statement of XTCE: each reads a
+point XTCE leaves open. <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> copies those, on
+request (<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
 <p>The issues, each with its resolutions, the default first:</p>
 <table border="1" class="docutils">
 <caption>The open issues and their resolutions</caption>

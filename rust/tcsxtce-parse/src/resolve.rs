@@ -26,9 +26,6 @@ pub struct Issue {
     /// Where `reject` became the default in 1.0, the list holds major
     /// version 0's other default alone.
     pub versions: &'static [&'static str],
-    /// Resolution names a published tcs-xtce took that were renamed,
-    /// each with its new name.
-    pub renamed: &'static [(&'static str, &'static str)],
 }
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
@@ -38,8 +35,6 @@ pub struct Issue {
 ///
 /// * `tag`         - The issue's tag.
 /// * `resolutions` - Its resolutions, the default first.
-/// * `renamed`     - Published resolution names since renamed, each
-///                   with its new name.
 ///
 /// # Returns
 ///
@@ -47,14 +42,12 @@ pub struct Issue {
 const fn issue(
     tag: &'static str,
     resolutions: &'static [&'static str],
-    renamed: &'static [(&'static str, &'static str)],
 ) -> Issue {
     Issue {
         tag,
         resolutions,
         since: 0,
         versions: std::slice::from_ref(&resolutions[0]),
-        renamed,
     }
 }
 
@@ -67,8 +60,6 @@ const fn issue(
 /// * `resolutions` - Its resolutions, the default, `reject`, first.
 /// * `versions`    - The resolution every tcs-xtce before 1.0 took by
 ///                   default, the one `tcsxtce-0` gives.
-/// * `renamed`     - Published resolution names since renamed, each
-///                   with its new name.
 ///
 /// # Returns
 ///
@@ -77,22 +68,14 @@ const fn was(
     tag: &'static str,
     resolutions: &'static [&'static str],
     versions: &'static [&'static str],
-    renamed: &'static [(&'static str, &'static str)],
 ) -> Issue {
     Issue {
         tag,
         resolutions,
         since: 0,
         versions,
-        renamed,
     }
 }
-
-/// A refusal published as `refuse`, now `reject`.
-const REFUSE_REJECT: &[(&str, &str)] = &[("refuse", "reject")];
-
-/// A run-time failure published as `refuse`, now `runtime-error`.
-const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
@@ -106,19 +89,17 @@ pub const ISSUES: [Issue; 167] = [
         "absent-compare",
         &["reject", "absent-lowest", "false"],
         &["absent-lowest"],
-        &[],
     ),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
     // as any member, which --match-implementation aggregate-array:yamcs
     // gives too.
-    issue("aggregate-array", &["reject", "allow"], &[]),
+    issue("aggregate-array", &["reject", "allow"]),
     was(
         "alarm-bounds",
         &["reject", "bound-in-alarm", "bound-normal"],
         &["bound-in-alarm"],
-        &[],
     ),
     // Whether a run of samples that minViolations or minConformance
     // counts carries across a change of context (contradictory 83):
@@ -128,24 +109,17 @@ pub const ISSUES: [Issue; 167] = [
         "alarm-context-count",
         &["reject", "one-count"],
         &["one-count"],
-        &[],
     ),
     was(
         "alarm-disabled",
         &["reject", "chosen", "reached"],
         &["chosen"],
-        &[],
     ),
     // An alarm with ranges of more than one kind, or with ranges, labels or
     // patterns and also AlarmConditions or a CustomAlarm (undefined 41):
     // refused, or the most severe level any of them gives, as tcs-xtce 0
     // read it.
-    was(
-        "alarm-kinds",
-        &["reject", "most-severe"],
-        &["most-severe"],
-        &[],
-    ),
+    was("alarm-kinds", &["reject", "most-severe"], &["most-severe"]),
     // An alarm with minViolations or minConformance above 1 that can raise
     // more than one level (undefined 44): refused, or each sample in alarm
     // setting the level at once once it is raised, up or down, as
@@ -154,30 +128,23 @@ pub const ISSUES: [Issue; 167] = [
         "alarm-level-change",
         &["reject", "immediate"],
         &["immediate"],
-        &[],
     ),
     // Whether a string alarm's matchPattern matches the whole string or
     // a part of it (undefined 40): refused where the two differ, or the
     // whole, as tcs-xtce 0 read it, or a part.
-    was(
-        "alarm-match",
-        &["reject", "whole", "search"],
-        &["whole"],
-        &[],
-    ),
+    was("alarm-match", &["reject", "whole", "search"], &["whole"]),
     was(
         "alarm-nesting",
         &["reject", "most-severe"],
         &["most-severe"],
-        &[],
     ),
     // An alarm of a value in an array that reads an element of that array
     // by index (undefined 82): refused, the only reading.
-    issue("alarm-own-array", &["reject"], &[]),
+    issue("alarm-own-array", &["reject"]),
     // A string alarm's matchPattern outside the syntax tcs-xtce reads
     // (undefined 40): refused, the only reading so far.
-    issue("alarm-pattern", &["reject"], &[]),
-    was("algorithm-names", &["reject", "share"], &["share"], &[]),
+    issue("alarm-pattern", &["reject"]),
+    was("algorithm-names", &["reject", "share"], &["share"]),
     // The value of an algorithm's output of other than a float type
     // (undefined 48): refused, the double the algorithm computes, as
     // tcs-xtce 0 gave it, or a value of the output parameter's type.
@@ -185,19 +152,13 @@ pub const ISSUES: [Issue; 167] = [
         "algorithm-output",
         &["reject", "double", "typed"],
         &["double"],
-        &[],
     ),
-    issue(
-        "algorithm-scope",
-        &["reject", "mission", "space-system"],
-        &[],
-    ),
-    issue("alias-refs", &["reject", "namespace"], &[]),
+    issue("algorithm-scope", &["reject", "mission", "space-system"]),
+    issue("alias-refs", &["reject", "namespace"]),
     was(
         "argument-calibrated",
         &["reject", "as-parameter", "flag-inverted"],
         &["as-parameter"],
-        &[],
     ),
     // An argument a concrete meta-command sends that has no initialValue and
     // that no assignment fixes (undefined 37): refused, or sent as zero (or
@@ -205,7 +166,7 @@ pub const ISSUES: [Issue; 167] = [
     // refused to pack it, which the pin tcsxtce-0 still does. A
     // runtime-error reading, which needs a record of which values were
     // set, is planned.
-    was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
+    was("argument-no-value", &["reject", "zero"], &["zero"]),
     // Which dimension of an array of more than one varies fastest
     // (contradictory 50): refused, or the last, as the schema says and
     // tcs-xtce 0 read it, or the first, as the Element Description allows
@@ -214,35 +175,27 @@ pub const ISSUES: [Issue; 167] = [
         "array-order",
         &["reject", "row-major", "column-major"],
         &["row-major"],
-        &[],
     ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
-    was(
-        "base-assignments",
-        &["reject", "optional"],
-        &["optional"],
-        &[],
-    ),
+    was("base-assignments", &["reject", "optional"], &["optional"]),
     was(
         "base-type-merge",
         &["reject", "table-rules", "replace-or-merge"],
         &["table-rules"],
-        &[],
     ),
     // BCD and packed BCD whose size isn't whole 4-bit groups (undefined
     // 11): refused, the only reading so far.
-    issue("bcd-bits", &["reject"], &[]),
+    issue("bcd-bits", &["reject"]),
     // BCD and packed BCD that aren't whole bytes (undefined 11): refused,
     // or a size of 4-bit groups, each holding a digit.
-    issue("bcd-size", &["reject", "nibbles"], &[]),
+    issue("bcd-size", &["reject", "nibbles"]),
     // Binary data of a fixed size that isn't whole bytes (undefined 5):
     // refused, or held right-aligned, as tcs-xtce 0 read it.
     was(
         "binary-partial",
         &["reject", "right-aligned"],
         &["right-aligned"],
-        &[],
     ),
     // What bitOrder leastSignificantBitFirst reverses in a value of more
     // than a byte that is whole bytes (ambiguous 2): refused where the
@@ -252,24 +205,23 @@ pub const ISSUES: [Issue; 167] = [
         "bit-order-scope",
         &["reject", "per-byte", "whole-value"],
         &["per-byte"],
-        &[],
     ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
-    issue("block-names", &["reject", "separate"], &[]),
+    issue("block-names", &["reject", "separate"]),
     // A BlockMetaCommand's step that names another BlockMetaCommand
     // (undefined 60): refused, or the step replaced by that block's
     // steps.
-    issue("block-nesting", &["reject", "expand"], &[]),
+    issue("block-nesting", &["reject", "expand"]),
     // A BlockMetaCommand's step that names an abstract meta-command
     // (undefined 60): refused, the only reading, as an abstract
     // meta-command isn't instantiated.
-    issue("block-step-abstract", &["reject"], &[]),
+    issue("block-step-abstract", &["reject"]),
     // A BlockMetaCommand's step that gives a value to an argument an
     // ArgumentAssignment fixes (undefined 60): refused, or the step's
     // value taking its place.
-    issue("block-step-override", &["reject", "step"], &[]),
+    issue("block-step-override", &["reject", "step"]),
     // Where a BlockMetaCommand's step's argument values come from
     // (undefined 60): refused where the step leaves one to an
     // ArgumentAssignment or an initialValue; taken from any of them, as
@@ -278,52 +230,43 @@ pub const ISSUES: [Issue; 167] = [
         "block-step-values",
         &["reject", "any-source", "step-only"],
         &["any-source"],
-        &[],
     ),
     was(
         "boolean-strings",
         &["reject", "capitalized", "lowercase"],
         &["capitalized"],
-        &[],
     ),
     // A boolean value written in a document (ambiguous 8): refused where
     // it is an xs:boolean and not one of the type's strings, or the other
     // way round, or the two give it different values; or either form
     // taken, as tcs-xtce 0 read it.
-    was("boolean-values", &["reject", "either"], &["either"], &[]),
+    was("boolean-values", &["reject", "either"], &["either"]),
     // How long a month and a year are, in a time's units or an
     // xs:duration (incomplete 4): refused, or the Gregorian calendar's
     // mean month and year, as tcs-xtce 0 read them.
-    was("calendar-units", &["reject", "mean"], &["mean"], &[]),
+    was("calendar-units", &["reject", "mean"], &["mean"]),
     was(
         "calibrated-rounding",
         &["reject", "half-up", "half-away"],
         &["half-up"],
-        &[],
     ),
     was(
         "calibration-precision",
         &["reject", "libm", "correctly-rounded"],
         &["libm"],
-        &[],
     ),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
-    was("calibrator-this", &["reject", "raw"], &["raw"], &[]),
+    was("calibrator-this", &["reject", "raw"], &["raw"]),
     // A change per second's spanOfInterestInSamples (contradictory 71):
     // refused, or waited for, as the schema says and tcs-xtce 0 read it.
     // The Element Description's reading, which ignores it, needs
     // spanOfInterestInSeconds, which tcs-xtce doesn't implement.
-    was(
-        "change-rate-span",
-        &["reject", "samples"],
-        &["samples"],
-        &[],
-    ),
+    was("change-rate-span", &["reject", "samples"], &["samples"]),
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
-    issue("change-rate-text", &["reject"], &[]),
+    issue("change-rate-text", &["reject"]),
     // Whether a ChangeAlarmRanges compares the signed change or its
     // absolute value (contradictory 27): refused unless every range is
     // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
@@ -332,48 +275,46 @@ pub const ISSUES: [Issue; 167] = [
         "change-sign",
         &["reject", "signed", "absolute"],
         &["signed"],
-        &[],
     ),
     was(
         "charset-byte-order",
         &["reject", "charset-wins", "attribute-wins"],
         &["charset-wins"],
-        REFUSE_REJECT,
     ),
     // A check on a field in a transformed container whose size varies
     // that covers bytes after the container (undefined 32): refused, the
     // only reading so far.
-    issue("check-after-transform", &["reject"], &[]),
+    issue("check-after-transform", &["reject"]),
     // A criterion on a checksum field (undefined 31): refused, or read on
     // the value the check computes, once the checks are verified or
     // written.
-    issue("check-criteria", &["reject", "computed"], &[]),
+    issue("check-criteria", &["reject", "computed"]),
     // A checksum field that isn't an uncalibrated unsigned binary integer
     // in whole bytes, most significant bit first (undefined 75): refused,
     // or the check held in the field's raw bits.
-    issue("check-field", &["reject", "raw-bits"], &[]),
+    issue("check-field", &["reject", "raw-bits"]),
     // A check from outside a transformed container, on a field inside it,
     // that covers the container's bytes (undefined 74): refused, the only
     // reading so far.
-    issue("check-into-transform", &["reject"], &[]),
-    was("check-size", &["reject", "low-bits"], &["low-bits"], &[]),
+    issue("check-into-transform", &["reject"]),
+    was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
     // where the field isn't its last bitsFromReference bits; or up to
     // the field, as tcs-xtce 0 read it.
-    was("check-span", &["reject", "to-field"], &["to-field"], &[]),
+    was("check-span", &["reject", "to-field"], &["to-field"]),
     // A checksum field as an input of a transform algorithm or checksum
     // (undefined 88): refused, or the value received, with encoding
     // refused at run time.
-    issue("checksum-input", &["reject", "received"], &[]),
+    issue("checksum-input", &["reject", "received"]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
     // the only reading.
-    issue("command-base-check-transform", &["reject"], &[]),
+    issue("command-base-check-transform", &["reject"]),
     // A CommandContainer of a meta-command with a BaseMetaCommand that
     // extends a container other than its BaseMetaCommand's (contradictory
     // 80): refused, or the container it names taken as its only base.
-    issue("command-base-other", &["reject", "named"], &[]),
+    issue("command-base-other", &["reject", "named"]),
     // Which way the calibrator of an argument type, or of a parameter type
     // in a CommandMetaData, runs (contradictory 57):
     // refused unless it is its own inverse, from the raw value to the
@@ -383,42 +324,31 @@ pub const ISSUES: [Issue; 167] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
-        &[],
     ),
     was(
         "command-container-base",
         &["reject", "no-extend", "extend"],
         &["no-extend"],
-        &[],
     ),
     // A CommandContainerSet container that extends a meta-command's
     // CommandContainer (contradictory 23): refused, or that container's
     // argument entries taken as the command's that includes the
     // CommandContainerSet container, by name.
-    issue(
-        "command-container-extend",
-        &["reject", "own-arguments"],
-        &[],
-    ),
+    issue("command-container-extend", &["reject", "own-arguments"]),
     // A RestrictionCriteria in commanding with a criterion other than an ==
     // comparison with a constant (undefined 38): refused, or the field
     // checked against it, as tcs-xtce 0 read it.
-    was(
-        "command-criteria",
-        &["reject", "checked"],
-        &["checked"],
-        &[],
-    ),
+    was("command-criteria", &["reject", "checked"], &["checked"]),
     // A NextContainer in a CommandContainer's RestrictionCriteria
     // (contradictory 18): refused, the only reading.
-    issue("command-next-container", &["reject"], &[]),
+    issue("command-next-container", &["reject"]),
     // A comparison of two values of different kinds (undefined 79):
     // refused, the only reading so far.
-    issue("compare-kinds", &["reject"], &[]),
-    issue("compare-range", &["reject", "truncate"], &[]),
+    issue("compare-kinds", &["reject"]),
+    issue("compare-range", &["reject", "truncate"]),
     // A comparison of a whole array or aggregate (undefined 77): refused,
     // or == and != with a value written as a JSON initialValue is.
-    issue("compare-whole", &["reject", "json-equal"], &[]),
+    issue("compare-whole", &["reject", "json-equal"]),
     // The operator ~ (contradictory 30), a "Bitwise not operation" whose
     // result "can only be 0 or 1": refused, or the 64-bit complement, as
     // tcs-xtce 0 read it, or a logical not, 1 for 0 and 0 otherwise.
@@ -426,7 +356,6 @@ pub const ISSUES: [Issue; 167] = [
         "complement",
         &["reject", "bitwise", "logical"],
         &["bitwise"],
-        &[],
     ),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
@@ -436,13 +365,11 @@ pub const ISSUES: [Issue; 167] = [
         "context-alarms",
         &["reject", "first-active", "most-severe", "fall-through"],
         &["first-active"],
-        &[],
     ),
     was(
         "crc-direction",
         &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
-        &[],
     ),
     // Which of the containers derived from one, or the meta-commands
     // derived from one, a packet is when the criteria of more than one
@@ -454,43 +381,40 @@ pub const ISSUES: [Issue; 167] = [
         "derived-match",
         &["reject", "first", "runtime-error", "most-derived"],
         &["first"],
-        &[],
     ),
     // A ContainerRefEntry to an abstract container others derive from
     // (contradictory 22): refused, or the abstract container's entries
     // and the first derived container in document order whose criteria
     // hold, or every derived container whose criteria hold, laid over one
     // another; the abstract container alone where none does.
-    issue("dynamic-match", &["reject", "first", "overlay"], &[]),
+    issue("dynamic-match", &["reject", "first", "overlay"]),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
-    issue("encoding-check", &["reject"], &[]),
+    issue("encoding-check", &["reject"]),
     // A type with a data encoding of another kind, such as an integer
     // with a FloatDataEncoding (undefined 65): refused, the only reading.
-    issue("encoding-kind", &["reject"], &[]),
+    issue("encoding-kind", &["reject"]),
     // A Parity ErrorDetectCorrect in a data encoding (contradictory
     // 14): refused, the only reading.
-    issue("encoding-parity", &["reject"], &[]),
-    issue("end-not-last", &["reject", "fit"], &[]),
-    issue("end-self-sized", &["reject", "after-previous"], &[]),
-    issue("end-unsized-container", &["reject", "packet-end"], &[]),
+    issue("encoding-parity", &["reject"]),
+    issue("end-not-last", &["reject", "fit"]),
+    issue("end-self-sized", &["reject", "after-previous"]),
+    issue("end-unsized-container", &["reject", "packet-end"]),
     // A calibrator on an enumerated or boolean type (undefined 16):
     // refused, the only reading.
-    issue("enum-calibrator", &["reject"], &[]),
+    issue("enum-calibrator", &["reject"]),
     was(
         "enum-number",
         &["reject", "label-first", "label", "value-first"],
         &["label-first"],
-        &[],
     ),
-    issue("enum-order", &["reject", "first-value"], &[]),
-    issue("enum-overlap", &["reject", "first"], &[]),
-    issue("external-algorithms", &["reject", "name"], &[]),
+    issue("enum-order", &["reject", "first-value"]),
+    issue("enum-overlap", &["reject", "first"]),
+    issue("external-algorithms", &["reject", "name"]),
     was(
         "fixed-string",
         &["reject", "field", "zero-terminated"],
         &["field"],
-        &[],
     ),
     // Whether decoding checks a FixedValueEntry (undefined 10): refused,
     // or not checked, as tcs-xtce 0 read it, or a packet whose bits
@@ -499,107 +423,93 @@ pub const ISSUES: [Issue; 167] = [
         "fixed-value-check",
         &["reject", "ignore", "check"],
         &["ignore"],
-        &[],
     ),
     was(
         "fixed-value-short",
         &["reject", "zero-extend"],
         &["zero-extend"],
-        REFUSE_REJECT,
     ),
     was(
         "float-compare",
         &["reject", "double", "encoded"],
         &["double"],
-        &[],
     ),
     // A float format's size that no XTCE document lays out, such as a
     // 16-bit MILSTD_1750A (contradictory 6): refused, the only reading.
-    issue("float-format-size", &["reject"], &[]),
+    issue("float-format-size", &["reject"]),
     // A float size the 1.3 schema says is only valid for other formats,
     // such as a 16-bit TI or a 128-bit IBM float (contradictory 6):
     // refused, or taken as the Green Book, which lists every size for
     // every format, allows.
-    issue("float-size", &["reject", "any-listed-size"], &[]),
+    issue("float-size", &["reject", "any-listed-size"]),
     // A CommandContainer of a meta-command without a BaseMetaCommand that
     // extends another meta-command's CommandContainer (undefined 73):
     // refused, or its arguments taken as the extending meta-command's.
-    issue(
-        "foreign-command-container",
-        &["reject", "own-arguments"],
-        &[],
-    ),
+    issue("foreign-command-container", &["reject", "own-arguments"]),
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused; or, for a derived container's
     // criteria on its own entries (contradictory 17) only, those entries
     // decoded first and the criteria tested then. An IncludeCondition,
     // an IndirectParameterRefEntry and a lookup's criteria are refused
     // under both.
-    issue("forward-condition", &["reject", "decode-then-test"], &[]),
+    issue("forward-condition", &["reject", "decode-then-test"]),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm decoded after the algorithm runs (undefined 85): refused,
     // the only reading, as it has no value yet.
-    issue("hook-input-order", &["reject"], &[]),
+    issue("hook-input-order", &["reject"]),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],
         &["checked"],
-        &[],
     ),
     // A boolean that chooses an IndirectParameterRefEntry (undefined 33):
     // refused, or its oneStringValue or zeroStringValue as the name.
-    issue("indirect-boolean", &["reject", "string"], &[]),
+    issue("indirect-boolean", &["reject", "string"]),
     // An IndirectParameterRefEntry that chooses a checksum field
     // (undefined 76): refused, the only reading so far.
-    issue("indirect-checksum", &["reject"], &[]),
+    issue("indirect-checksum", &["reject"]),
     // A SizeInBits on a concrete container that others derive from
     // (ambiguous 9): refused, or one size its packet and theirs share.
-    issue("inherited-size", &["reject", "shared"], &[]),
+    issue("inherited-size", &["reject", "shared"]),
     // An array initialValue whose count another value gives (undefined
     // 62): refused, or cut or filled out to the count that value has when
     // the initial values are set, or kept whole where encoding computes
     // the count.
-    issue("initial-array-count", &["reject", "current"], &[]),
+    issue("initial-array-count", &["reject", "current"]),
     // A binary initialValue shorter than its size (incomplete 2): refused,
     // or padded with zeros at the front.
-    issue("initial-binary-short", &["reject", "pad"], &[]),
+    issue("initial-binary-short", &["reject", "pad"]),
     // A binary initialValue whose size another value gives (incomplete
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
-    issue("initial-binary-size", &["reject", "current"], &[]),
+    issue("initial-binary-size", &["reject", "current"]),
     was(
         "instance-zero",
         &["reject", "last", "first-in-packet"],
         &["last"],
-        &[],
     ),
     // An integer constant with a 0x, 0o or 0b prefix (contradictory 46),
     // which XTCE 1.1 and 1.2 allow and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
-    was(
-        "integer-prefix",
-        &["reject", "prefixed"],
-        &["prefixed"],
-        &[],
-    ),
+    was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
-    issue("interlock-scope", &["reject", "defining", "issuing"], &[]),
+    issue("interlock-scope", &["reject", "defining", "issuing"]),
     // How the JSON initialValue of an array of several dimensions is
     // laid out (ambiguous 18): refused, or arrays inside arrays, the
     // first dimension outermost, as Yamcs reads it.
-    issue("json-dimensions", &["reject", "nested"], &[]),
+    issue("json-dimensions", &["reject", "nested"]),
     // A form of an array's or an aggregate's JSON initialValue that Yamcs
     // reads and the strict reading refuses (undefined 53): a boolean as
     // one of its type's strings, a number spelling an enumeration's
     // label, or an array of another size than its type's. Refused as
     // unsupported, or as invalid by the strict reading, tcs-xtce 0's;
     // --match-implementation json-initial:yamcs reads them.
-    was("json-initial", &["reject", "strict"], &["strict"], &[]),
+    was("json-initial", &["reject", "strict"], &["strict"]),
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
-    issue("last-array-entry", &["reject"], &[]),
+    issue("last-array-entry", &["reject"]),
     // A message whose container has a BaseContainer (contradictory 60):
     // refused where the readings differ, or with the base's entries, as
     // tcs-xtce 0 read it.
@@ -607,18 +517,16 @@ pub const ISSUES: [Issue; 167] = [
         "message-container",
         &["reject", "with-base"],
         &["with-base"],
-        &[],
     ),
     // What a MetaCommandRef imports (undefined 61): refused where the
     // meta-command's references would name something else from the
     // referring SpaceSystem, or a second name for the meta-command,
     // compiled once where it is defined, as tcs-xtce 0 read it.
-    was("meta-command-ref", &["reject", "alias"], &["alias"], &[]),
+    was("meta-command-ref", &["reject", "alias"], &["alias"]),
     was(
         "min-conformance",
         &["reject", "one", "min-violations"],
         &["one"],
-        &[],
     ),
     // Fields of different bitOrder that may share a byte (undefined 2):
     // refused, or the byte's bits numbered one way for all of them, as
@@ -627,7 +535,6 @@ pub const ISSUES: [Issue; 167] = [
         "mixed-bit-order",
         &["reject", "share-octet"],
         &["share-octet"],
-        &[],
     ),
     // The sign of the operator %'s result (contradictory 30): refused
     // where the operands may be of different signs, or floored, taking
@@ -636,7 +543,6 @@ pub const ISSUES: [Issue; 167] = [
         "modulo-sign",
         &["reject", "floored", "truncated"],
         &["floored"],
-        &[],
     ),
     was(
         "multi-range-outside",
@@ -644,7 +550,6 @@ pub const ISSUES: [Issue; 167] = [
             "reject", "watch", "warning", "distress", "critical", "severe",
         ],
         &["watch"],
-        &[],
     ),
     // Which characters a name may hold (contradictory 32): refused where
     // the schema allows one the specification's text doesn't, or the
@@ -653,50 +558,42 @@ pub const ISSUES: [Issue; 167] = [
         "name-characters",
         &["reject", "permissive"],
         &["permissive"],
-        &[],
     ),
-    was(
-        "name-scope",
-        &["reject", "upward", "local"],
-        &["upward"],
-        &[],
-    ),
-    issue("negative-size", &["reject", "rest-of-packet"], &[]),
+    was("name-scope", &["reject", "upward", "local"], &["upward"]),
+    issue("negative-size", &["reject", "rest-of-packet"]),
     // A nextEntry location for an entry whose size only decoding it tells
     // (undefined 55): refused, or read after the entry before it.
-    issue("next-self-sized", &["reject", "after-previous"], &[]),
+    issue("next-self-sized", &["reject", "after-previous"]),
     // A type without a data encoding that a packet lays out
     // (incomplete 3): refused, the only reading.
-    issue("no-encoding", &["reject"], &[]),
+    issue("no-encoding", &["reject"]),
     // An integer or float type held as a string (undefined 19): refused,
     // or text in the lexical forms of xs:integer and xs:double.
-    issue("number-text", &["reject", "decimal-text"], &[]),
+    issue("number-text", &["reject", "decimal-text"]),
     // An xs:dateTime value of a time whose ReferenceTime is an OffsetFrom
     // (undefined 15): refused, the only reading so far.
-    issue("offset-from-value", &["reject"], &[]),
+    issue("offset-from-value", &["reject"]),
     // A MathOperation operand that is a string, binary data, an array
     // or an aggregate (undefined 56): refused, the only reading.
-    issue("operand-kind", &["reject"], &[]),
+    issue("operand-kind", &["reject"]),
     // <, <=, > and >= on a boolean, a string or binary data (undefined
     // 78): refused, or in their natural orders.
-    issue("order-kinds", &["reject", "natural"], &[]),
+    issue("order-kinds", &["reject", "natural"]),
     was(
         "overlap",
         &["reject", "overwrite", "runtime-error"],
         &["overwrite"],
-        REFUSE_RUNTIME,
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
     // in another SpaceSystem (undefined 69): refused, or the parameter
     // found under its own name in the ParameterRef's SpaceSystem too.
-    issue("parameter-set-ref", &["reject", "alias"], &[]),
+    issue("parameter-set-ref", &["reject", "alias"]),
     // How a meta-command's parameters to set combine with its base's
     // (contradictory 75): refused where both give some, or as the
     // specification or the Element Description says.
     issue(
         "parameter-to-set-inheritance",
         &["reject", "base-first-all", "own-first-replace"],
-        &[],
     ),
     // A leastSignificantBitFirst value of more than a byte that isn't
     // whole bytes (undefined 3): refused, its bits sent least significant
@@ -705,58 +602,41 @@ pub const ISSUES: [Issue; 167] = [
     issue(
         "partial-bit-order",
         &["reject", "whole-value", "octet-groups"],
-        &[],
     ),
     // Binary data of more than a byte that isn't whole bytes, with
     // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
     // reading.
-    issue("partial-bit-order-binary", &["reject"], &[]),
-    issue(
-        "partial-byte-order",
-        &["reject", "padded-bytes-reversed"],
-        &[("xtce", "reject")],
-    ),
+    issue("partial-bit-order-binary", &["reject"]),
+    issue("partial-byte-order", &["reject", "padded-bytes-reversed"]),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
-    was(
-        "progress-stage",
-        &["reject", "as-given"],
-        &["as-given"],
-        &[],
-    ),
-    was(
-        "range-form",
-        &["reject", "outside", "inside"],
-        &["outside"],
-        &[],
-    ),
+    was("progress-stage", &["reject", "as-given"], &["as-given"]),
+    was("range-form", &["reject", "outside", "inside"], &["outside"]),
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
-    issue("raw-text", &["reject", "number"], &[]),
+    issue("raw-text", &["reject", "number"]),
     was(
         "repeat-count",
         &["reject", "count-all", "count-extra"],
         &["count-all"],
-        &[],
     ),
     // A repeated parameter's or argument's initialValue (undefined 64):
     // refused, or every copy starting with it.
-    issue("repeat-initial", &["reject", "each"], &[]),
+    issue("repeat-initial", &["reject", "each"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
-    issue("repeated-check", &["reject", "each-copy"], &[]),
+    issue("repeated-check", &["reject", "each-copy"]),
     // A RepeatEntry on a checksum field (undefined 31): refused, the only
     // reading so far.
-    issue("repeated-check-field", &["reject"], &[]),
+    issue("repeated-check-field", &["reject"]),
     // A string type's restrictionPattern (undefined 18): refused, or the
     // string alarms' pattern syntax matching the whole string or a part.
-    issue("restriction-pattern", &["reject", "whole", "search"], &[]),
+    issue("restriction-pattern", &["reject", "whole", "search"]),
     was(
         "segment-order",
         &["reject", "msb-first", "lsb-first"],
         &["msb-first"],
-        &[],
     ),
     // Which parts of a value the repeats of a segment entry with an order
     // attribute are (undefined 87): refused, or numbered up from the
@@ -765,11 +645,10 @@ pub const ISSUES: [Issue; 167] = [
         "segment-repeat-order",
         &["reject", "count-up", "same"],
         &["count-up"],
-        &[],
     ),
     // A checksum field split into ParameterSegmentRefEntry segments
     // (undefined 83): refused, or its bits end at the first segment.
-    issue("segmented-check", &["reject", "first-segment"], &[]),
+    issue("segmented-check", &["reject", "first-segment"]),
     // A meta-command whose base gives transmission constraints, an Interlock
     // or alarm suspensions (undefined 57): refused, or inherited as the
     // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
@@ -778,19 +657,14 @@ pub const ISSUES: [Issue; 167] = [
     // refused as unsupported, or that SpaceSystem, counted as a node of
     // the tree searched. tcs-xtce 0 left it unresolved, an issue in the
     // document, which the pin tcsxtce-0 still gives.
-    issue("self-name", &["reject", "includes-self"], &[]),
-    was(
-        "sending-inheritance",
-        &["reject", "inherit"],
-        &["inherit"],
-        &[],
-    ),
+    issue("self-name", &["reject", "includes-self"]),
+    was("sending-inheritance", &["reject", "inherit"], &["inherit"]),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
-    issue("short-flag", &["reject"], &[]),
+    issue("short-flag", &["reject"]),
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
-    issue("signed-one-bit", &["reject", "twos", "arithmetic"], &[]),
+    issue("signed-one-bit", &["reject", "twos", "arithmetic"]),
     // Whether a base meta-command's DefaultSignificance adds to a derived
     // one's (contradictory 74): refused where more than one is on the
     // chain of bases, or the nearest overriding the others, as the
@@ -802,13 +676,12 @@ pub const ISSUES: [Issue; 167] = [
         "significance-inheritance",
         &["reject", "override", "additive"],
         &["override"],
-        &[],
     ),
     // A size or count from a value with an IncludeCondition (undefined
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
-    issue("size-absent", &["reject", "runtime-error"], &[]),
-    issue("size-range", &["reject", "characters"], &[]),
+    issue("size-absent", &["reject", "runtime-error"]),
+    issue("size-range", &["reject", "characters"]),
     // Whether a string's byteOrder lays out its size tag (undefined 4):
     // refused for a tag of more than a byte with leastSignificantByteFirst,
     // or most significant byte first whatever byteOrder says, as tcs-xtce
@@ -817,51 +690,36 @@ pub const ISSUES: [Issue; 167] = [
         "size-tag-byte-order",
         &["reject", "most-significant-first", "as-declared"],
         &["most-significant-first"],
-        &[],
     ),
     // What a string's size tag counts (undefined 12): refused where its
     // character set has characters of more than one byte, or bytes, as
     // tcs-xtce 0 read it.
-    was("size-tag-unit", &["reject", "bytes"], &["bytes"], &[]),
+    was("size-tag-unit", &["reject", "bytes"], &["bytes"]),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
-    issue("size-value", &["reject", "whole-number"], &[]),
+    issue("size-value", &["reject", "whole-number"]),
     // Which SpaceSystem an inherited Significance without
     // spaceSystemAtRisk puts at risk (undefined 54): refused where the
     // base is in another SpaceSystem, or the base's or the derived
     // command's.
-    issue(
-        "space-system-at-risk",
-        &["reject", "defining", "issuing"],
-        &[],
-    ),
+    issue("space-system-at-risk", &["reject", "defining", "issuing"]),
     // A spline calibrator's order above 1, or points' orders that differ
     // (ambiguous 6): refused, or each segment drawn through the point it
     // starts at and those after it, as tcs-xtce 0 read it.
-    was(
-        "spline-order",
-        &["reject", "per-segment"],
-        &["per-segment"],
-        &[],
-    ),
+    was("spline-order", &["reject", "per-segment"], &["per-segment"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
-    was("starting-index", &["reject", "offset"], &["offset"], &[]),
+    was("starting-index", &["reject", "offset"], &["offset"]),
     // A stream fed from two places (undefined 84): refused, the only
     // reading, as nothing says how their bytes would combine.
-    issue("stream-sources", &["reject"], &[]),
+    issue("stream-sources", &["reject"]),
     // A string or binary encoding with bitOrder leastSignificantBitFirst
     // (undefined 4): refused, or each byte's bits reversed, the size
     // tag's as an integer, as tcs-xtce 0 read it.
-    was(
-        "string-bit-order",
-        &["reject", "per-byte"],
-        &["per-byte"],
-        &[],
-    ),
-    issue("string-escapes", &["reject", "full-escapes"], &[]),
+    was("string-bit-order", &["reject", "per-byte"], &["per-byte"]),
+    issue("string-escapes", &["reject", "full-escapes"]),
     // Whether a string's sizes count its size tag or terminator
     // (undefined 12): refused where a string has either, or counted inside
     // its fixed size, maxSizeInBits and the size another value gives, as
@@ -870,98 +728,87 @@ pub const ISSUES: [Issue; 167] = [
         "string-size-includes",
         &["reject", "counted-in"],
         &["counted-in"],
-        &[],
     ),
     was(
         "string-sizes",
         &["reject", "tag-or-terminator"],
         &["tag-or-terminator"],
-        &[],
     ),
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
-    issue("subset-initial", &["reject", "indices"], &[]),
+    issue("subset-initial", &["reject", "indices"]),
     // How a fixed frame stream's Verify and Check states go to Lock
     // (ambiguous 10): refused where checkToLockGoodFrames is above 1 or
     // verifyToLockGoodFrames above 0; or, as tcs-xtce 0 read it, that
     // many good markers in a row, Search's counting toward Verify's, a
     // miss in Verify or Check going back to Search.
-    was(
-        "sync-check",
-        &["reject", "consecutive"],
-        &["consecutive"],
-        &[],
-    ),
+    was("sync-check", &["reject", "consecutive"], &["consecutive"]),
     // A reference path with a step that is a SpaceSystem's alias rather
     // than its name (undefined 70), which XTCE doesn't say a path may
     // use: refused as unsupported, as tcs-xtce 0 did, or, as the Green
     // Book's note says aliases are not visible to references, naming
     // nothing, so unresolved.
-    issue("system-alias-path", &["reject", "not-visible"], &[]),
+    issue("system-alias-path", &["reject", "not-visible"]),
     // A container reference or BaseContainer in telemetry that names a
     // meta-command's CommandContainer (contradictory 23): refused, the
     // only reading so far.
-    issue("telemetry-command-container", &["reject"], &[]),
+    issue("telemetry-command-container", &["reject"]),
     // A time type without an Encoding (contradictory 12): refused as
     // unsupported where a packet lays it out, as tcs-xtce 0 did, or, as
     // the schema's annotation says, an issue in the document wherever it
     // is.
-    issue("time-no-encoding", &["reject", "invalid"], &[]),
+    issue("time-no-encoding", &["reject", "invalid"]),
     // What number an absolute time is as a MathOperation's operand
     // (undefined 56): refused, or its seconds since its own type's
     // reference time.
-    issue("time-operand", &["reject", "type-epoch"], &[]),
+    issue("time-operand", &["reject", "type-epoch"]),
     // A time held as binary data whose transform algorithms give seconds,
     // with units, a scale or an offset (undefined 15): refused, or the
     // seconds scaled and offset after the transform.
-    issue("time-scale-order", &["reject", "after-transform"], &[]),
+    issue("time-scale-order", &["reject", "after-transform"]),
     // A time held as text, or as binary data without a transform, with
     // units, a scale or an offset (undefined 15 and 19): refused, the only
     // reading.
-    issue("time-text-scale", &["reject"], &[]),
+    issue("time-text-scale", &["reject"]),
     // A date and time without a time zone, for a time counted from a
     // TAI, J2000 or GPS epoch (undefined 17): refused, or read as UTC.
-    issue("time-zone", &["reject", "utc"], &[]),
+    issue("time-zone", &["reject", "utc"]),
     // Transformed binary data with bitOrder
     // leastSignificantBitFirst (undefined 30): refused, the only reading.
-    issue("transform-bit-order", &["reject"], &[]),
+    issue("transform-bit-order", &["reject"]),
     // Transformed binary data that isn't whole bytes (undefined 30):
     // refused, the only reading.
-    issue("transform-bits", &["reject"], &[]),
+    issue("transform-bits", &["reject"]),
     // An ErrorDetectCorrect check of a transformed container (undefined
     // 27): refused, or its bytes before the transform, as tcs-xtce 0
     // read it by default.
-    was("transform-check", &["reject", "before"], &["before"], &[]),
+    was("transform-check", &["reject", "before"], &["before"]),
     // A transformed container whose SizeInBits isn't whole bytes, or an
     // included one without a SizeInBits (undefined 30): refused, the only
     // reading so far.
-    issue("transform-size", &["reject"], &[]),
+    issue("transform-size", &["reject"]),
     // Transformed data that may not start on a byte boundary (undefined
     // 30): refused, the only reading so far.
-    issue("transform-start", &["reject"], &[]),
+    issue("transform-start", &["reject"]),
     was(
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
-        REFUSE_RUNTIME,
     ),
     was(
         "unused-bits",
         &["reject", "unchecked", "must-be-zero"],
         &["unchecked"],
-        &[],
     ),
     was(
         "utf-byte-order",
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
-        &[],
     ),
     was(
         "valid-range",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
-        REFUSE_RUNTIME,
     ),
     // Which value a calibrated type's ValidRange applies to
     // (contradictory 35): refused, or the calibrated value, as tcs-xtce 0
@@ -970,7 +817,6 @@ pub const ISSUES: [Issue; 167] = [
         "valid-range-domain",
         &["reject", "calibrated", "raw"],
         &["calibrated"],
-        &[],
     ),
     // How an argument type's ValidRangeSet inherits its base type's
     // (contradictory 81): refused where both have one, or replacing it,
@@ -979,7 +825,6 @@ pub const ISSUES: [Issue; 167] = [
         "valid-range-inheritance",
         &["reject", "intersect", "override", "prepend"],
         &["override"],
-        &[],
     ),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
@@ -992,18 +837,17 @@ pub const ISSUES: [Issue; 167] = [
             "base-first-complete",
             "own-first-complete",
         ],
-        &[],
     ),
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
-    issue("wide-calibration", &["reject", "double"], &[]),
+    issue("wide-calibration", &["reject", "double"]),
     // An xi:include in a SpaceSystem, which the Green Book (4.2.4-4.2.5)
     // and the 1.3 schema (line 172) make available without saying which
     // of XInclude's features apply (incomplete 5): refused, or XInclude
     // 1.0's parse="xml" of a local file. tcs-xtce 0 refused it as an
     // element the schema doesn't allow, which the pin tcsxtce-0 still
     // gives.
-    issue("xinclude", &["reject", "xml"], &[]),
+    issue("xinclude", &["reject", "xml"]),
 ];
 
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
@@ -1089,17 +933,6 @@ pub const DEPARTURES: [Departure; 11] = [
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
     },
-];
-
-/// The `--resolve-open` choices of tcs-xtce 0.8 that copied a departure,
-/// each with the `--match-implementation` value that does so now.
-const MOVED: [(&str, &str); 6] = [
-    ("bit-order:ignore", "bit-order:yamcs or bit-order:spp"),
-    ("partial-byte-order:yamcs", "partial-byte-order:yamcs"),
-    ("utf-byte-order:yamcs", "utf-byte-order:yamcs"),
-    ("utf-byte-order:none", "utf-byte-order:spp"),
-    ("container-size:none", "container-size:yamcs"),
-    ("name-path:yamcs", "name-path:yamcs"),
 ];
 
 /// The issues whose resolution does what a departure's implementation
@@ -1392,7 +1225,7 @@ impl Resolutions {
     /// # Errors
     ///
     /// Invalid, if an item isn't one of those forms, names an unknown
-    /// issue or resolution, a renamed resolution, or a version that is
+    /// issue or resolution, or a version that is
     /// newer than this tcs-xtce, has a minor number, or predates the
     /// issue.
     pub fn parse<'s, I>(texts: I) -> Result<Self, Error>
@@ -1503,18 +1336,11 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if either is unknown or renamed, naming the ones that
+    /// Invalid, if either is unknown, naming the ones that
     /// are; if `all` names anything but a version; or if the version is
     /// one [`Resolutions::parse`] refuses.
     pub fn set(&mut self, issue: &str, resolution: &str) -> Result<(), Error> {
         let item = format!("{issue}:{resolution}");
-        if let Some((_, now)) = MOVED.iter().find(|(old, _)| *old == item) {
-            return Err(invalid(format!(
-                "{item} departs from XTCE, so it is no longer a resolution \
-                 of something XTCE leaves open: give \
-                 --match-implementation {now} instead"
-            )));
-        }
         if let Some(d) = DEPARTURES.iter().find(|d| d.tag == issue) {
             if !ISSUES.iter().any(|is| is.tag == issue) {
                 return Err(invalid(format!(
@@ -1554,13 +1380,6 @@ impl Resolutions {
             return self.pin(i, major, &item);
         }
         let is = &ISSUES[i];
-        if let Some((_, new)) =
-            is.renamed.iter().find(|(old, _)| *old == resolution)
-        {
-            return Err(invalid(format!(
-                "{issue}:{resolution} was renamed {issue}:{new}; give that"
-            )));
-        }
         let Some(r) = is.resolutions.iter().find(|r| **r == resolution) else {
             return Err(invalid(format!(
                 "{issue} has no resolution '{resolution}'; its resolutions \
@@ -1866,15 +1685,11 @@ mod tests {
     fn every_issue_rejects_and_its_versions_fit() {
         for is in ISSUES {
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
-            assert!(!is.resolutions.contains(&"refuse"), "{}", is.tag);
             assert_eq!(is.resolutions[0], "reject", "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
             assert!(is.since <= running_major());
             for v in is.versions {
                 assert!(is.resolutions.contains(v), "{}", is.tag);
-            }
-            for (_, new) in is.renamed {
-                assert!(is.resolutions.contains(new), "{}", is.tag);
             }
         }
     }
@@ -1934,16 +1749,6 @@ mod tests {
         for (is, (_, res)) in ISSUES.iter().zip(&table) {
             assert_eq!(is.resolutions, res.as_slice(), "{}", is.tag);
         }
-    }
-
-    #[test]
-    fn renamed_names_say_their_new_names() {
-        let m = refused("overlap:refuse");
-        assert!(m.contains("renamed overlap:runtime-error"), "{m}");
-        let m = refused("partial-byte-order:xtce");
-        assert!(m.contains("renamed partial-byte-order:reject"), "{m}");
-        let m = refused("fixed-value-short:refuse");
-        assert!(m.contains("renamed fixed-value-short:reject"), "{m}");
     }
 
     #[test]
@@ -2178,14 +1983,7 @@ mod tests {
     }
 
     #[test]
-    fn moved_resolutions_point_to_the_new_flag() {
-        for (old, now) in MOVED {
-            let m = refused(old);
-            assert!(
-                m.contains(&format!("give --match-implementation {now}")),
-                "{old}: {m}"
-            );
-        }
+    fn departures_given_to_resolve_open_point_to_match_implementation() {
         let m = refused("bit-order:yamcs");
         assert!(m.contains("give it to --match-implementation"), "{m}");
     }

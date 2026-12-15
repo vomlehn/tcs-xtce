@@ -290,7 +290,7 @@ fn resolve_open() {
             "-",
             "--lang",
             lang,
-            "--resolve-open=overlap=refuse",
+            "--resolve-open=overlap=reject",
         ]);
         assert_eq!(status, 2);
         assert!(err.contains("is not issue:resolution"), "{err}");

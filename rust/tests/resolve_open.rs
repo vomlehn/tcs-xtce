@@ -274,7 +274,7 @@ fn u(bits: u32) -> String {
 fn parse_errors_say_what_is_wrong() {
     // That items parse, and a later one wins, is resolve.rs's own test.
     for (bad, says) in [
-        ("overlap=refuse", "is not issue:resolution"),
+        ("overlap=reject", "is not issue:resolution"),
         ("nope:x", "no issue 'nope'"),
         ("overlap:maybe", "has no resolution 'maybe'"),
     ] {
