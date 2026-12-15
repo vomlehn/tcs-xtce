@@ -3843,9 +3843,11 @@ Segments
    array. A repeated segment located from the end of its container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
-   value the repeats of an entry with an ``order`` are; here an
-   ``order`` of N numbers its first repeat, and the rest are N + 1 and
-   on, so no other entry of the value may have those orders. The demo's
+   value the repeats of an entry with an ``order`` are; by default such
+   an entry is refused, and under ``--resolve-open
+   segment-repeat-order:count-up`` an ``order`` of N numbers its first
+   repeat, and the rest are N + 1 and on, so no other entry of the value
+   may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
    segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and two
    segments of ``Section`` 4 bits apart. In ``EndSegs``, two 4-bit
@@ -5951,6 +5953,26 @@ Containers and streams
     ``CustomStream`` decode into a stream of its own, a copy of the other
     with another name, so that each stream has one source.
 
+87. .. _reading-undefined-87:
+
+    **The repeats of a segment entry with an order** (`undefined 87`_).
+    By default tcs-xtce refuses as unsupported a parameter's segment
+    entry with an ``order`` attribute that a ``RepeatEntry`` repeats a
+    fixed number of times, more than once (``--resolve-open
+    segment-repeat-order:reject``); a container's or stream's segments,
+    and a parameter's under an ``IncludeCondition`` or repeated a number
+    of times another value gives, are fields of their own, which the
+    ``order`` only names, so the readings don't differ for them. Under
+    ``segment-repeat-order:count-up``, tcs-xtce 0's reading, an
+    ``order`` of N numbers the entry's first repeat, and the rest are
+    N + 1 and on, so no other entry of the value may have those orders;
+    ``segment-repeat-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+    too. Under ``segment-repeat-order:same`` every repeat is the part
+    numbered N, the repeats one after another in the order the packet
+    holds them, so another entry may have the order N + 1. Both are
+    tcs-xtce's own readings; the fields are named N, N + 1 and on under
+    either.
+
 Commands
 ~~~~~~~~
 
@@ -7813,6 +7835,7 @@ Alarms, algorithms and names
 .. _undefined 84: xtce-issues.html#undefined-84
 .. _undefined 85: xtce-issues.html#undefined-85
 .. _undefined 86: xtce-issues.html#undefined-86
+.. _undefined 87: xtce-issues.html#undefined-87
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9322,6 +9345,20 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lsb-first``
      - It holds its least significant bits.
+   * - ``segment-repeat-order``
+     - ``reject``
+     - A parameter's segment entry with an ``order`` that a
+       ``RepeatEntry`` repeats a fixed number of times, more than once, is
+       refused as unsupported (`undefined 87`_).
+   * -
+     - ``count-up``
+     - The repeats are the parts numbered up from the ``order``. Source:
+       tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
+   * -
+     - ``same``
+     - Every repeat is the part the ``order`` numbers, the repeats one
+       after another in packet order. Source: tcs-xtce's own.
    * - ``segmented-check``
      - ``reject``
      - A check whose field is split into ``ParameterSegmentRefEntry``

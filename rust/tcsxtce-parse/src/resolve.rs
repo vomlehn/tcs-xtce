@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 155] = [
+pub const ISSUES: [Issue; 156] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -661,6 +661,15 @@ pub const ISSUES: [Issue; 155] = [
         "segment-order",
         &["reject", "msb-first", "lsb-first"],
         &["msb-first"],
+        &[],
+    ),
+    // Which parts of a value the repeats of a segment entry with an order
+    // attribute are (undefined 87): refused, or numbered up from the
+    // order, as tcs-xtce 0 read it, or all at the order, in packet order.
+    was(
+        "segment-repeat-order",
+        &["reject", "count-up", "same"],
+        &["count-up"],
         &[],
     ),
     // A checksum field split into ParameterSegmentRefEntry segments
@@ -1739,7 +1748,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 67] = [
+    const OLD_DEFAULTS: [(&str, &str); 68] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1793,6 +1802,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
         ("size-tag-unit", "bytes"),
         ("spline-order", "local"),

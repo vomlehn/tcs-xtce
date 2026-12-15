@@ -35,7 +35,9 @@ use crate::model::{
 use crate::names::{snake, Namer};
 
 /// One segment of a value an entry list holds in segments: the segment,
-/// its order attribute, and which segment of the value it is.
+/// its order attribute (under `--resolve-open
+/// segment-repeat-order:count-up`, plus which repeat of its entry it
+/// is), and which segment of the value it is.
 type Part = (Mut<Segment>, Option<i64>, i64);
 
 /// A value still incomplete in an entry list: its name, its Local, the
@@ -1080,14 +1082,15 @@ impl<'a> Compiler<'a> {
                 segs,
                 cond,
                 scope,
-                e.order(),
+                e.order().map(|o| (o, 0)),
             );
         };
         let (count, gap) = self.repeat_values(rp, path, where_)?;
         if let (IntValue::Int(c), IntValue::Int(0)) = (&count, &gap) {
             let mut out = Vec::new();
+            self.refuse_segment_repeat_order(e, *c, cond, where_)?;
             for i in 0..*c {
-                let order = e.order().map(|o| o + i);
+                let order = e.order().map(|o| (o, i));
                 out.extend(
                     self.one_segment(
                         e, path, where_, segs, cond, scope, order,
@@ -1108,6 +1111,50 @@ impl<'a> Compiler<'a> {
             local: lc,
             assembled: 0,
         })])
+    }
+
+    /// Refuses, under `--resolve-open segment-repeat-order:reject`, a
+    /// parameter's segment entry repeated more than once with an order
+    /// attribute, whose repeats XTCE doesn't say which parts of the value
+    /// are (undefined 87). Other segments are fields of their own, which
+    /// the order only names.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `count`  - How many times it is repeated.
+    /// * `cond`   - Whether the entry has an IncludeCondition.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for such an entry.
+    fn refuse_segment_repeat_order(
+        &self,
+        e: SegRef<'_>,
+        count: i64,
+        cond: bool,
+        where_: &str,
+    ) -> Result<()> {
+        let (Some(o), Some(p)) = (e.order(), e.parameter_ref()) else {
+            return Ok(());
+        };
+        if count < 2
+            || cond
+            || !self.resolve.is("segment-repeat-order", "reject")
+        {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "segment-repeat-order",
+            where_,
+            &format!(
+                "a segment entry of {p} with order=\"{o}\" is repeated \
+                 {count} times, and XTCE doesn't say which parts of the \
+                 value the repeats are (undefined 87): give each segment an \
+                 entry and an order of its own"
+            ),
+        )
     }
 
     /// Notes a ContainerSegmentRefEntry, once, for
@@ -1257,8 +1304,9 @@ impl<'a> Compiler<'a> {
     /// * `segs`   - The entry list's incomplete parameters and counts.
     /// * `cond`   - Whether the entry has an IncludeCondition.
     /// * `scope`  - The values read so far; grows.
-    /// * `order`  - Which part of the thing it is a segment of, from the order
-    ///              attribute, or `None`.
+    /// * `order`  - Which part of the thing it is a segment of: the order
+    ///              attribute and which repeat of its entry it is, from
+    ///              0; or `None`, without an order attribute.
     ///
     /// # Returns
     ///
@@ -1278,13 +1326,18 @@ impl<'a> Compiler<'a> {
         segs: &mut Segs,
         cond: bool,
         scope: &mut Vec<Shared<Local>>,
-        order: Option<i64>,
+        order: Option<(i64, i64)>,
     ) -> Result<Vec<Item>> {
         let bits = e.size_in_bits();
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
         segs.counts.insert(r.clone(), k0 + 1);
-        let k = order.unwrap_or(k0);
+        // Repeats count up from the order for names, and under count-up
+        // for assembling too; under same, all take the order, in packet
+        // order.
+        let k = order.map_or(k0, |(o, i)| o + i);
+        let same = self.resolve.is("segment-repeat-order", "same");
+        let order = order.map(|(o, i)| if same { o } else { o + i });
         if let (Some(pref), false) = (e.parameter_ref(), cond) {
             let gi = match segs.groups.iter().position(|g| g.0 == r) {
                 Some(i) => i,
@@ -1335,7 +1388,7 @@ impl<'a> Compiler<'a> {
                 }
                 let parts = segs.groups.remove(gi).3;
                 let lsb = self.resolve.is("segment-order", "lsb-first");
-                assemble(&parts, where_, &r, lsb, &mut self.recs)?;
+                assemble(&parts, where_, &r, lsb, same, &mut self.recs)?;
                 scope.push(local);
                 return Ok(vec![
                     Item::Segment(seg),
@@ -3891,6 +3944,9 @@ fn is_int_text(s: &str) -> bool {
 /// * `where_` - What they are in, for error messages.
 /// * `r`      - What they are segments of, for error messages.
 /// * `lsb`    - Whether the first is the least significant.
+/// * `same`   - Whether the repeats of an entry share its order, as
+///              `--resolve-open segment-repeat-order:same` reads them
+///              (undefined 87), taken in packet order.
 /// * `recs`   - The records of the model.
 ///
 /// # Errors
@@ -3902,20 +3958,24 @@ fn assemble(
     where_: &str,
     r: &str,
     lsb: bool,
+    same: bool,
     recs: &mut Records,
 ) -> Result<()> {
+    // Under same, a repeat is told apart by its place among its entry's
+    // repeats, which counts up from the order.
+    let rank = |p: &Part| (p.1, if same { p.2 } else { 0 });
     let orders: Vec<Option<i64>> = parts.iter().map(|p| p.1).collect();
     let mut ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
         parts.iter().map(|p| p.0).collect()
     } else {
         let mut seen = std::collections::HashSet::new();
-        if orders.iter().any(|o| o.is_none() || !seen.insert(*o)) {
+        if parts.iter().any(|p| p.1.is_none() || !seen.insert(rank(p))) {
             return invalid(format!(
                 "{where_}: segments of {r} whose order is missing or repeated"
             ));
         }
         let mut sorted: Vec<&Part> = parts.iter().collect();
-        sorted.sort_by_key(|p| p.1);
+        sorted.sort_by_key(|p| rank(p));
         sorted.into_iter().map(|p| p.0).collect()
     };
     if lsb {
