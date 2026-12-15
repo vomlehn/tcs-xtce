@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 165] = [
+pub const ISSUES: [Issue; 166] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -352,6 +352,10 @@ pub const ISSUES: [Issue; 165] = [
     // where the field isn't its last bitsFromReference bits; or up to
     // the field, as tcs-xtce 0 read it.
     was("check-span", &["reject", "to-field"], &["to-field"], &[]),
+    // A checksum field as an input of a transform algorithm or checksum
+    // (undefined 88): refused, or the value received, with encoding
+    // refused at run time.
+    issue("checksum-input", &["reject", "received"], &[]),
     was("command-base", &["reject", "xtce", "yamcs"], &["xtce"], &[]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,

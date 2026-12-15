@@ -3518,6 +3518,20 @@ impl<'m> PythonEmitter<'m> {
             self.patch(c.get(recs), 2, false, &place);
         }
         self.after_checks(ns, &checked, &place);
+        if let Some(c) = n.encode_missing {
+            // A checksum field an algorithm takes as an input has no value
+            // until the packet is written (--resolve-open
+            // checksum-input:received): encoding raises Missing, naming
+            // it, in place of the body.
+            self.out.truncate(body);
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Missing\", {})",
+                    pstr(&cx.local(&c).name)
+                ),
+                2,
+            );
+        }
         if self.out.len() == body {
             // A packet without entries, such as a meta-command without a
             // command container, writes nothing.

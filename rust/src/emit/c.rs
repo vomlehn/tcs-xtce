@@ -6460,6 +6460,7 @@ impl<'m> CEmitter<'m> {
         );
         self.line("(void)p;", 1);
         self.line("(void)w;", 1);
+        let body = self.out.len();
         for l in kept_raws(ns, recs) {
             self.declare_raw(l, 1);
         }
@@ -6586,6 +6587,20 @@ impl<'m> CEmitter<'m> {
         }
         self.after_checks(ns, &checked, &place);
         self.line("return 0;", 1);
+        if let Some(c) = n.encode_missing {
+            // A checksum field an algorithm takes as an input has no value
+            // until the packet is written (--resolve-open
+            // checksum-input:received): encoding fails with
+            // XTCE_PK_MISSING, naming it, in place of the body.
+            self.out.truncate(body);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(w->err, XTCE_PK_MISSING, {}, NULL);",
+                    cs(&cx.local(&c).name)
+                ),
+                1,
+            );
+        }
         self.line("}", 0);
         self.encode(&t);
         self.batch(&t, &n.key);

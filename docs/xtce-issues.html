@@ -1008,6 +1008,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-87">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-88">88</a></td>
+<td>A checksum field as an algorithm's input</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-88">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4464,6 +4469,47 @@ NameReference.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-86">undefined 86 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-88-a-checksum-field-as-an-algorithm-s-input">
+<span id="undefined-88"></span><h3>Undefined 88: A checksum field as an algorithm's input</h3>
+<p>The <tt class="docutils literal">InputSet</tt> of a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, or of a type's
+or a container's <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> and
+<tt class="docutils literal">ToBinaryTransformAlgorithm</tt>, may name a checksum field of the packet:
+the parameter a <tt class="docutils literal">Checksum</tt>, <tt class="docutils literal">CRC</tt>, <tt class="docutils literal">Parity</tt> or <tt class="docutils literal">XOR</tt> puts its
+check in. Decoding has the field's value, as received, when the
+algorithm runs; encoding computes it only once the packet is written,
+after the algorithm has run. Nothing says whether the input is the
+checksum received or the one about to be computed, nor what it is when
+encoding.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.6.3, &quot;InputAlgorithm&quot;,
+p. 11: &quot;These inputs may be named Parameter Instances or constants&quot;,
+nothing on a checksum field.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InputAlgorithmType</tt> (line 2586), its <tt class="docutils literal">InputSet</tt>
+(line 2593): &quot;the list of parameters that should be made available as
+input arguments to the algorithm&quot;; <tt class="docutils literal">ChecksumType</tt>'s
+<tt class="docutils literal">InputAlgorithm</tt> (lines 2493 and 2495), &quot;Assumed to return the
+computed checksum&quot;, and its <tt class="docutils literal">parameterRef</tt> (lines 2541 and 2543),
+&quot;the parameter that contains the value of this computed checksum ...
+verify (telemetry) or create (telecommand)&quot;; the transforms of a
+parameter type's encoding (lines 3868 and 3873) and of a container
+(lines 3907 and 3912), with nothing on a checksum field as an input.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.3, &quot;InputAlgorithm&quot;, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 2451), its
+<tt class="docutils literal">InputSet</tt> (line 2458); <tt class="docutils literal">ChecksumType</tt> (line 2378), its
+<tt class="docutils literal">InputAlgorithm</tt> (lines 2383 and 2385), &quot;Assumed to return the
+computed checksum&quot;, without a <tt class="docutils literal">parameterRef</tt>; transforms (lines 3707
+and 3712).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.3, &quot;InputAlgorithm&quot;, p. 13.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 1484), its
+<tt class="docutils literal">InputSet</tt> (line 1491); transforms (lines 2290 and 2295).</li>
+<li>660.1-G-2: not addressed; 9.3.2.2, &quot;The Parameters&quot;, p. 9-6: &quot;The
+CheckSum is calculated by the system and inserted into the
+EntryList&quot;, nothing on it as an input.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-88">undefined 88 in the manual</a>.</p>
 </div>
 </div>
 </div>

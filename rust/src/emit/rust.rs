@@ -3719,6 +3719,31 @@ impl<'m> RustEmitter<'m> {
         }
     }
 
+    /// Replaces the body of a packet's `encode_into` with a failure, for a
+    /// packet with a checksum field that an algorithm takes as an input,
+    /// which has no value until the packet is written (`--resolve-open
+    /// checksum-input:received`): encoding it fails with Missing, naming
+    /// the field.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`    - The packet.
+    /// * `body` - Where the body starts in the output.
+    fn encode_missing(&mut self, n: &Node, body: usize) {
+        let Some(c) = n.encode_missing else {
+            return;
+        };
+        self.out.truncate(body);
+        self.line("let _ = w;", 2);
+        self.line(
+            &format!(
+                "Err(PacketError::Missing {{ field: {} }})",
+                rstr(&self.cx.local(&c).name)
+            ),
+            2,
+        );
+    }
+
     /// Writes statements failing with NoAlgorithm unless each of some hooks
     /// is set.
     ///
@@ -4759,6 +4784,7 @@ impl<'m> RustEmitter<'m> {
             "fn encode_into(&self, w: &mut BitWriter<'_>) -> Result<()> {",
             1,
         );
+        let body = self.out.len();
         self.need_hooks(&n.hooks, 2);
         let names: HashMap<Shared<Local>, String> = n
             .fields
@@ -4882,6 +4908,7 @@ impl<'m> RustEmitter<'m> {
             self.line("let _ = w;", 2);
         }
         self.line("Ok(())", 2);
+        self.encode_missing(n, body);
         self.line("}", 1);
         self.line("}", 0);
         self.blank();

@@ -2718,12 +2718,13 @@ Inputs of checksums and transforms
    An input of a ``Checksum``'s ``InputAlgorithm``, or of a
    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
    that the packet decodes after the algorithm runs is an issue
-   (`undefined 85`_). One there is otherwise no value of when its hook
-   runs is refused as unsupported: one the packet doesn't hold (a
-   parameter in a command), and a checksum field, which encoding computes
-   only once the packet is written. XTCE doesn't say what value such an
-   input has (see Custom algorithms, under `Supported XTCE`_); give an
-   input decoded before the algorithm runs, or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
+   (`undefined 85`_), and so is a checksum field, which encoding computes
+   only once the packet is written (`undefined 88`_). One there is
+   otherwise no value of when its hook runs, one the packet doesn't hold
+   (a parameter in a command), is refused as unsupported. XTCE doesn't
+   say what value such an input has (see Custom algorithms, under
+   `Supported XTCE`_); give an input decoded before the algorithm runs,
+   or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
    that doesn't yet pass inputs, their ``InputSet`` is refused as well:
    a checksum checked where its container ends (a container with an
    ``IncludeCondition``, a repeated one, or one with transform
@@ -4556,8 +4557,9 @@ Custom algorithms
    * a container's transform runs as its bytes are, so its inputs are
      values decoded before the container;
    * a checksum's hook runs once the packet is decoded, or when encoding
-     once it is written, so its inputs may be any of the packet's values,
-     but not a checksum field, which encoding computes only after.
+     once it is written, so its inputs may be any of the packet's values;
+     a checksum field, which encoding computes only after, is an issue
+     (`undefined 88`_).
 
    Each ``Constant`` is its text. An input decoded after the hook runs is
    refused (`undefined 85`_), and so is one there is otherwise no value
@@ -6219,6 +6221,24 @@ Containers and streams
     holds them, so another entry may have the order N + 1. Both are
     tcs-xtce's own readings; the fields are named N, N + 1 and on under
     either.
+
+88. .. _reading-undefined-88:
+
+    **A checksum field as an algorithm's input** (`undefined 88`_). A
+    checksum field's value is computed only once the packet is written,
+    after any transform algorithm or checksum that takes it as an input
+    has run, and XTCE doesn't say whether such an input is the checksum
+    received or the one about to be computed. By default tcs-xtce
+    refuses a ``Checksum``'s ``InputAlgorithm``, or a
+    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
+    given a checksum field of the packet as an input, as unsupported
+    (``--resolve-open checksum-input:reject``); ``checksum-input:tcsxtce-0``
+    and ``all:tcsxtce-0`` give that too, as tcs-xtce 0 refused it. Under
+    ``checksum-input:received``, decoding gives the algorithm the value
+    received, and encoding the packet fails with ``Missing``, naming the
+    field, in the generated code of every language and in the run-time
+    codec, as there is no value to give it before the packet is written.
+    It is tcs-xtce's own reading.
 
 Commands
 ~~~~~~~~
@@ -8282,6 +8302,7 @@ Alarms, algorithms and names
 .. _undefined 85: xtce-issues.html#undefined-85
 .. _undefined 86: xtce-issues.html#undefined-86
 .. _undefined 87: xtce-issues.html#undefined-87
+.. _undefined 88: xtce-issues.html#undefined-88
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9016,6 +9037,17 @@ The issues, each with its resolutions, the default first:
        start to ``bitsFromReference`` bits before the end. Source:
        tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``checksum-input``
+     - ``reject``
+     - A checksum's or transform's algorithm given a checksum field of the
+       packet as an input is refused as unsupported, as XTCE doesn't say
+       whether the input is the checksum received or the one about to be
+       computed (`undefined 88`_).
+   * -
+     - ``received``
+     - The input is the checksum received when decoding; encoding the
+       packet fails with ``Missing``, naming the field. Source: tcs-xtce's
+       own.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command

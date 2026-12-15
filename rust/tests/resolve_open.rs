@@ -2865,6 +2865,52 @@ fn size_tag_byte_order() {
     assert!(m.contains("not whole bytes"), "{m}");
 }
 
+#[test]
+fn checksum_input_received() {
+    // Undefined 88: checksum field B is the input of its own custom
+    // checksum, Echo, which gives it back. Decoding gives Echo the value
+    // received; encoding, which computes B only once the packet is
+    // written, fails with Missing, naming B.
+    let doc = container(
+        &u(8),
+        r#"<Parameter name="A" parameterTypeRef="U8"/>
+            <Parameter name="B" parameterTypeRef="U8"/>"#,
+        r#"<ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="B"/>"#,
+        r#"<BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="custom" parameterRef="B">
+            <InputAlgorithm name="Echo"><InputSet>
+            <InputParameterInstanceRef parameterRef="B" inputName="b"/>
+            </InputSet></InputAlgorithm></Checksum>
+            </ErrorDetectCorrect></BinaryEncoding>"#,
+    );
+    let m = refused(&doc, "checksum-input:reject");
+    assert!(m.contains("(undefined 88)"), "{m}");
+    let flags = "checksum-input:received";
+    let script = r#"sat.HOOKS.update(echo=lambda d, start, end, b: b)
+p = sat.P.decode(bytes.fromhex("0509"))
+print(vals(p))
+print(attempt(lambda: p.to_bytes()))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["[5]", "error Missing"]);
+    }
+    let m = generated(&doc, flags);
+    let rs = rust::emit(&m, "test.xtce", true);
+    assert!(
+        rs.contains(r#"Err(PacketError::Missing { field: "B" })"#),
+        "{rs}"
+    );
+    let cs = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(
+        cs.contains(r#"return xtce_pk_fail(w->err, XTCE_PK_MISSING, "B""#),
+        "{cs}"
+    );
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+}
+
 /// A container P of A, a 16-bit integer held as text after an 8-bit size
 /// tag, which gives the size in bits of the binary data D after it; and
 /// C, a float held as text, ended by a zero byte, present when A is more

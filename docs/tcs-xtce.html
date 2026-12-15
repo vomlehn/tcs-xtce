@@ -3054,12 +3054,13 @@ An aggregate member's array may take only one dimension's
 <dd>An input of a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, or of a
 <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>,
 that the packet decodes after the algorithm runs is an issue
-(<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). One there is otherwise no value of when its hook
-runs is refused as unsupported: one the packet doesn't hold (a
-parameter in a command), and a checksum field, which encoding computes
-only once the packet is written. XTCE doesn't say what value such an
-input has (see Custom algorithms, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); give an
-input decoded before the algorithm runs, or a <tt class="docutils literal">Constant</tt>. Where tcs-xtce makes a check or a transform in a way
+(<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>), and so is a checksum field, which encoding computes
+only once the packet is written (<a class="reference external" href="xtce-issues.html#undefined-88">undefined 88</a>). One there is
+otherwise no value of when its hook runs, one the packet doesn't hold
+(a parameter in a command), is refused as unsupported. XTCE doesn't
+say what value such an input has (see Custom algorithms, under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>); give an input decoded before the algorithm runs,
+or a <tt class="docutils literal">Constant</tt>. Where tcs-xtce makes a check or a transform in a way
 that doesn't yet pass inputs, their <tt class="docutils literal">InputSet</tt> is refused as well:
 a checksum checked where its container ends (a container with an
 <tt class="docutils literal">IncludeCondition</tt>, a repeated one, or one with transform
@@ -4838,8 +4839,9 @@ before that argument;</li>
 <li>a container's transform runs as its bytes are, so its inputs are
 values decoded before the container;</li>
 <li>a checksum's hook runs once the packet is decoded, or when encoding
-once it is written, so its inputs may be any of the packet's values,
-but not a checksum field, which encoding computes only after.</li>
+once it is written, so its inputs may be any of the packet's values;
+a checksum field, which encoding computes only after, is an issue
+(<a class="reference external" href="xtce-issues.html#undefined-88">undefined 88</a>).</li>
 </ul>
 <p class="last">Each <tt class="docutils literal">Constant</tt> is its text. An input decoded after the hook runs is
 refused (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>), and so is one there is otherwise no value
@@ -6410,6 +6412,22 @@ numbered N, the repeats one after another in the order the packet
 holds them, so another entry may have the order N + 1. Both are
 tcs-xtce's own readings; the fields are named N, N + 1 and on under
 either.</p>
+</li>
+<li><p id="reading-undefined-88"><strong>A checksum field as an algorithm's input</strong> (<a class="reference external" href="xtce-issues.html#undefined-88">undefined 88</a>). A
+checksum field's value is computed only once the packet is written,
+after any transform algorithm or checksum that takes it as an input
+has run, and XTCE doesn't say whether such an input is the checksum
+received or the one about to be computed. By default tcs-xtce
+refuses a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, or a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>,
+given a checksum field of the packet as an input, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">checksum-input:reject</span></tt>); <tt class="docutils literal"><span class="pre">checksum-input:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give that too, as tcs-xtce 0 refused it. Under
+<tt class="docutils literal"><span class="pre">checksum-input:received</span></tt>, decoding gives the algorithm the value
+received, and encoding the packet fails with <tt class="docutils literal">Missing</tt>, naming the
+field, in the generated code of every language and in the run-time
+codec, as there is no value to give it before the packet is written.
+It is tcs-xtce's own reading.</p>
 </li>
 </ol>
 </div>
@@ -8944,6 +8962,19 @@ after the start up to the field; with <tt class="docutils literal"><span class="
 start to <tt class="docutils literal">bitsFromReference</tt> bits before the end. Source:
 tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">checksum-input</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A checksum's or transform's algorithm given a checksum field of the
+packet as an input is refused as unsupported, as XTCE doesn't say
+whether the input is the checksum received or the one about to be
+computed (<a class="reference external" href="xtce-issues.html#undefined-88">undefined 88</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">received</tt></td>
+<td>The input is the checksum received when decoding; encoding the
+packet fails with <tt class="docutils literal">Missing</tt>, naming the field. Source: tcs-xtce's
+own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

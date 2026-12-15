@@ -3970,7 +3970,8 @@ impl Compiler<'_> {
     /// Unsupported, if an input is decoded after the function is called
     /// (undefined 85, `--resolve-open hook-input-order:reject`), isn't
     /// in the packet before then, is a checksum field, which encoding
-    /// computes only once the packet is written, or is refused as
+    /// computes only once the packet is written (undefined 88,
+    /// `--resolve-open checksum-input:reject`), or is refused as
     /// [`Compiler::hook_inputs`] refuses it.
     #[allow(clippy::too_many_arguments)]
     pub fn bytes_hook_inputs(
@@ -4014,14 +4015,24 @@ impl Compiler<'_> {
                      Constant"
                 ));
             };
-            if local.get(&self.recs).computed() {
-                return unsupported(format!(
-                    "{where_}: {runs}, and its input {pkey} is a checksum \
-                     field, whose value encoding computes only once the \
-                     packet is written, after the algorithm has run (see \
-                     Limitations in the manual): give an input that isn't \
-                     a checksum field"
-                ));
+            // A checksum field as an input (undefined 88): refused, or
+            // the value received, with encoding refused at run time (see
+            // computed_inputs).
+            if local.get(&self.recs).computed()
+                && !self.resolve.is("checksum-input", "received")
+            {
+                return crate::resolve::rejected(
+                    "checksum-input",
+                    where_,
+                    &format!(
+                        "{runs}, and its input {pkey} is a checksum field, \
+                         whose value encoding computes only once the packet \
+                         is written, after the algorithm has run, and XTCE \
+                         doesn't say whether the input is the checksum \
+                         received or the one about to be computed \
+                         (undefined 88)"
+                    ),
+                );
             }
         }
         self.hook_inputs(hook, inputs, path, scope, where_, arg_key, None)

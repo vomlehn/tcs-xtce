@@ -3574,6 +3574,13 @@ pub struct Node {
     /// first, each replacing a base's for the same parameter. Not part of
     /// the canonical text.
     pub suspensions: Vec<AlarmSuspension>,
+    /// Under `--resolve-open checksum-input:received`, a checksum field
+    /// of the packet that a transform algorithm or checksum is given as
+    /// an input, the first found: it has no value until the packet is
+    /// written, after the algorithm has run, so encoding the packet fails
+    /// with `Missing`, naming it, and decoding gives the value received.
+    /// Not part of the canonical text.
+    pub encode_missing: Option<Shared<Local>>,
     /// While compiling: whether it is being built, to find loops.
     pub building: bool,
     /// Whether it is a Message, which is tried after the containers
