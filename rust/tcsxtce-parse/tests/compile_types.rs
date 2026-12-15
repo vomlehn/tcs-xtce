@@ -2124,10 +2124,11 @@ fn a_json_object_gives_members_and_leaves_the_rest_theirs() {
 }
 
 #[test]
-fn calendar_units_rejects_months_and_years() {
-    // XTCE leaves the length of a month and a year to the system
-    // (incomplete 4): calendar-units:mean takes the Gregorian calendar's
-    // mean ones.
+fn calendar_units_rejects_days_months_and_years() {
+    // XTCE leaves the length of a day, a month and a year to the system,
+    // warning of leap seconds and leap days (incomplete 4):
+    // calendar-units:mean takes a day of 86,400 seconds and the Gregorian
+    // calendar's mean month and year.
     let time = |units: &str, extra: &str| {
         xtce::typed(
             &format!(
@@ -2138,10 +2139,10 @@ fn calendar_units_rejects_months_and_years() {
             "R",
         )
     };
-    for units in ["months", "years"] {
+    for units in ["days", "months", "years"] {
         xtce::assert_rejects(
             &time(units, ""),
-            &time("days", ""),
+            &time("hours", ""),
             "calendar-units:reject",
         );
         let got = xtce::resolved(&time(units, ""), "calendar-units:reject")
@@ -2150,11 +2151,11 @@ fn calendar_units_rejects_months_and_years() {
         assert!(got.contains("its other resolution, mean"), "{got}");
     }
     // An xs:duration's years or months.
-    for d in ["P1Y", "P2M", "P1Y2M3DT10H30M", "-P1M"] {
+    for d in ["P1Y", "P2M", "P1Y2M3DT10H30M", "-P1M", "P3D", "-P1DT1S"] {
         let extra = format!(r#"initialValue="{d}""#);
         xtce::assert_rejects(
             &time("seconds", &extra),
-            &time("seconds", r#"initialValue="P3DT10H30M""#),
+            &time("seconds", r#"initialValue="PT10H30M""#),
             "calendar-units:reject",
         );
     }
@@ -2168,11 +2169,19 @@ fn calendar_units_rejects_months_and_years() {
         "R",
     );
     xtce::assert_rejected(&alarm, "calendar-units:reject");
-    // Under mean a month is 2,629,746 seconds, a year 365.2425 days.
+    // Under mean a month is 2,629,746 seconds, a year 365.2425 days, and
+    // a day 86,400 seconds.
     let m = compile_with(
-        &[&time("months", r#"initialValue="P1Y1M""#)],
+        &[&time("months", r#"initialValue="P1Y1M1D""#)],
         &Options::resolving("calendar-units:mean"),
     );
     let vt = xtce::field_vt(&m, 0);
-    assert_eq!(vt.initial, Some(Lit::Float(31556952.0 + 2629746.0)));
+    let want = 31556952.0 + 2629746.0 + 86400.0;
+    assert_eq!(vt.initial, Some(Lit::Float(want)));
+    let got =
+        xtce::resolved(&time("days", ""), "calendar-units:reject").unwrap_err();
+    assert!(
+        got.contains("a day of a leap second, 86,401 seconds"),
+        "{got}"
+    );
 }

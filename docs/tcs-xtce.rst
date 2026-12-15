@@ -6728,24 +6728,29 @@ Types and encodings
    layout given to such a value would be invented.
 4. .. _reading-incomplete-4:
 
-   **How long a month and a year are** (`incomplete 4`_). Under
-   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a month
-   is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
-   its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
-   a time type's ``Encoding`` ``units``, the ``timeUnits`` of a time
-   type's ``StaticAlarmRanges`` and ``ChangePerSecondAlarmRanges``, and
-   the years and months of an ``xs:duration`` that gives a relative
-   time's value (an ``initialValue``, or a value a comparison or an
-   assignment gives). Leap seconds and leap days are left out of them,
-   as they are of a day, 86,400 seconds.
+   **How long a day, a month and a year are** (`incomplete 4`_). Under
+   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a day is
+   86,400 seconds, the Gregorian calendar's day, which has no leap
+   seconds; a month is the Gregorian calendar's mean month, 2,629,746
+   seconds; and a year its mean year, 365.2425 days, 31,556,952 seconds,
+   wherever they are: a time type's ``Encoding`` ``units``, the
+   ``timeUnits`` of a time type's ``StaticAlarmRanges`` and
+   ``ChangePerSecondAlarmRanges``, and the years, months and days of an
+   ``xs:duration`` that gives a relative time's value (an
+   ``initialValue``, or a value a comparison or an assignment gives).
+   Leap seconds and leap days are left out of them.
 
-   By default tcs-xtce refuses as unsupported each of those in months or
-   years (``--resolve-open calendar-units:reject``). The reading of
+   By default tcs-xtce refuses as unsupported each of those in days,
+   months or years (``--resolve-open calendar-units:reject``), as the
+   schema's ``TimeUnitsType`` says "It is best practice to avoid days,
+   months, and years due to ambiguity involving leap seconds and leap
+   days" (XTCE 1.3 schema, line 5628): a day with a leap second is
+   86,401 seconds long. The reading of
    tcs-xtce 0 is ``calendar-units:mean``, which
    ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
    ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
-   and passed on as written, so tcs-xtce takes years and months in them
-   under every reading.
+   and passed on as written, so tcs-xtce takes years, months and days in
+   them under every reading.
 
    Two other readings are possible, and may be added if a document needs
    them: calendar arithmetic, which adds a duration to a date as the
@@ -8801,14 +8806,15 @@ The issues, each with its resolutions, the default first:
        read in the order the mark gives.
    * - ``calendar-units``
      - ``reject``
-     - A time encoded in ``months`` or ``years``, alarm ranges in them, or
-       an ``xs:duration`` with years or months, is rejected, as XTCE leaves
-       their length to the system (`incomplete 4`_).
+     - A time encoded in ``days``, ``months`` or ``years``, alarm ranges
+       in them, or an ``xs:duration`` with years, months or days, is
+       rejected, as XTCE leaves their length to the system, warning of
+       leap seconds and leap days (`incomplete 4`_).
    * -
      - ``mean``
-     - The Gregorian calendar's mean month, 2,629,746 seconds, and year,
-       365.2425 days. Source: tcs-xtce's own. It was the default before
-       1.0; ``tcsxtce-0`` takes it.
+     - A day of 86,400 seconds, and the Gregorian calendar's mean month,
+       2,629,746 seconds, and year, 365.2425 days. Source: tcs-xtce's
+       own. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a

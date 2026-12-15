@@ -1890,7 +1890,7 @@ fn time_literal(
         let Some((neg, parts, secs)) = xs_duration(s) else {
             return Ok(None);
         };
-        for (p, units) in parts.iter().zip(["years", "months"]) {
+        for (p, units) in parts.iter().zip(["years", "months", "days"]) {
             if p.is_some() {
                 super::types::check_calendar_unit(
                     vx.resolve,

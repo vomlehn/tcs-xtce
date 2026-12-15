@@ -1042,7 +1042,7 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-3">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#incomplete-4">4</a></td>
-<td>How long a month and a year are</td>
+<td>How long a day, a month and a year are</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-4">reading</a></td>
 </tr>
@@ -4564,15 +4564,17 @@ XTCE&quot;.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-3">incomplete 3 in the manual</a>.</p>
 </div>
-<div class="section" id="incomplete-4-how-long-a-month-and-a-year-are">
-<span id="incomplete-4"></span><h3>Incomplete 4: How long a month and a year are</h3>
+<div class="section" id="incomplete-4-how-long-a-day-a-month-and-a-year-are">
+<span id="incomplete-4"></span><h3>Incomplete 4: How long a day, a month and a year are</h3>
 <p>A time's units, and the <tt class="docutils literal">timeUnits</tt> of a time's alarm ranges, may be
-<tt class="docutils literal">months</tt> and <tt class="docutils literal">years</tt>, and a relative time's value, an
-<tt class="docutils literal">xs:duration</tt>, may count years and months. The schema says how long
-neither is: it asks only that &quot;the system should document how the leaps
-are handled&quot;. A month may be a calendar month, whose length depends on
-the date it is counted from, as XML Schema's own arithmetic on durations
-has it; a mean month; or a fixed one, such as 30 days; likewise a year.</p>
+<tt class="docutils literal">days</tt>, <tt class="docutils literal">months</tt> and <tt class="docutils literal">years</tt>, and a relative time's value, an
+<tt class="docutils literal">xs:duration</tt>, may count years, months and days. The schema says how
+long none is: it warns of &quot;ambiguity involving leap seconds and leap
+days&quot;, and asks only that &quot;the system should document how the leaps are
+handled&quot;. A day may be 86,400 seconds, or 86,401 where it has a leap
+second. A month may be a calendar month, whose length depends on the
+date it is counted from, as XML Schema's own arithmetic on durations has
+it; a mean month; or a fixed one, such as 30 days; likewise a year.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>

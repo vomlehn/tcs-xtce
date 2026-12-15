@@ -535,7 +535,7 @@ number leads to the issue itself.
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-3>`__
    * - `4 <incomplete 4_>`__
-     - How long a month and a year are
+     - How long a day, a month and a year are
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-4>`__
    * - `5 <incomplete 5_>`__
@@ -4384,16 +4384,18 @@ tcs-xtce's reading: `incomplete 3 in the manual
 
 .. _incomplete 4:
 
-Incomplete 4: How long a month and a year are
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Incomplete 4: How long a day, a month and a year are
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A time's units, and the ``timeUnits`` of a time's alarm ranges, may be
-``months`` and ``years``, and a relative time's value, an
-``xs:duration``, may count years and months. The schema says how long
-neither is: it asks only that "the system should document how the leaps
-are handled". A month may be a calendar month, whose length depends on
-the date it is counted from, as XML Schema's own arithmetic on durations
-has it; a mean month; or a fixed one, such as 30 days; likewise a year.
+``days``, ``months`` and ``years``, and a relative time's value, an
+``xs:duration``, may count years, months and days. The schema says how
+long none is: it warns of "ambiguity involving leap seconds and leap
+days", and asks only that "the system should document how the leaps are
+handled". A day may be 86,400 seconds, or 86,401 where it has a leap
+second. A month may be a calendar month, whose length depends on the
+date it is counted from, as XML Schema's own arithmetic on durations has
+it; a mean month; or a fixed one, such as 30 days; likewise a year.
 
 Locations:
 
