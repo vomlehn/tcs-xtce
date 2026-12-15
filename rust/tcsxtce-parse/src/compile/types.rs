@@ -28,7 +28,7 @@ use crate::model::{
     invalid, unsupported, AggregateEnc, ArrayEnc, Band, BinaryEnc, CalCase,
     Calibrator, ContextCal, Count, Direct, DynSize, Encoding, EnumLabel, Expr,
     FloatEnc, InputSetDef, InputSetElem, IntEnc, Key, Lit, LookupList, MathOp,
-    Member, MemberFill, Num, Order, Polynomial, Result, Spline, Step,
+    Member, MemberFill, Num, Order, OutForm, Polynomial, Result, Spline, Step,
     StringEnc, VType, ValueRef, XformEnc,
 };
 use crate::model::{MAX_FIELD_BITS, MAX_INT_BITS};
@@ -1386,6 +1386,251 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Lists an enumeration's labels, each with the values it names: under
+    /// `--resolve-open enum-overlap:first` each keeps only what no earlier
+    /// label has (undefined 20).
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type, an enumeration.
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The labels, in the order listed.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if two labels share a value, or under `enum-overlap:first`
+    /// a label has no value of its own.
+    fn enum_labels(&self, t: &XType, where_: &str) -> Result<Vec<EnumLabel>> {
+        let mut labels = Vec::new();
+        let mut names = Namer::default();
+        // Nothing says which label a raw value in two ranges has
+        // (undefined 20): refused, or the first listed, each later
+        // range keeping only what no earlier one has.
+        let first = self.resolve.is("enum-overlap", "first");
+        let mut taken: Vec<(i64, i64)> = Vec::new();
+        // Each value attribute so far, and its label.
+        let mut values: Vec<(i64, &str)> = Vec::new();
+        for ev in &t.enumeration_list().expect("an enumeration").enumeration {
+            let hi = ev.max_value.unwrap_or(ev.value);
+            let pieces = if first {
+                if let Some((_, l)) =
+                    values.iter().find(|(v, _)| *v == ev.value)
+                {
+                    return invalid(format!(
+                        "{where_}: labels {} and {} both have value {}, \
+                         but XTCE says that values cannot be duplicated",
+                        repr(l),
+                        repr(&ev.label),
+                        ev.value
+                    ));
+                }
+                let pieces = uncovered((ev.value, hi), &taken);
+                if pieces.is_empty() {
+                    return invalid(format!(
+                        "{where_}: every value of label {}, {} to {}, is \
+                         an earlier label's, so with --resolve-open \
+                         enum-overlap:first it has none; remove it or \
+                         change its range",
+                        repr(&ev.label),
+                        ev.value,
+                        hi
+                    ));
+                }
+                taken.push((ev.value.min(hi), ev.value.max(hi)));
+                values.push((ev.value, &ev.label));
+                pieces
+            } else {
+                vec![(ev.value, hi)]
+            };
+            for (lo, hi) in pieces {
+                labels.push(EnumLabel {
+                    label: ev.label.clone(),
+                    ident: names.take(&[&upper(&ev.label)]),
+                    value: lo,
+                    max_value: hi,
+                });
+            }
+        }
+        check_label_overlap(&labels, where_)?;
+        Ok(labels)
+    }
+
+    /// Says what an algorithm's output becomes of the double the algorithm
+    /// computes, as `--resolve-open algorithm-output` says (undefined 48):
+    /// the double itself, or a value of its parameter's type.
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey`   - The output parameter's key.
+    /// * `where_` - What the algorithm is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// What the output becomes.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `algorithm-output:reject` for a parameter that
+    /// isn't of a float type; under `typed` for one of a type no number
+    /// becomes, for an integer or enumeration under `rounding:reject`, and
+    /// for an integer whose range a 128-bit integer doesn't hold. Invalid
+    /// or Unsupported, for a type that doesn't compile.
+    pub fn output_form(&mut self, pkey: &Key, where_: &str) -> Result<OutForm> {
+        let reading = self.resolve.get("algorithm-output");
+        if reading == "double" {
+            return Ok(OutForm::Double);
+        }
+        let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
+        let tkey = self.resolve_type(
+            &p.parameter_type_ref,
+            &ppath,
+            TypeTable::Param,
+            "parameter type",
+        )?;
+        let t = self.inherited(&tkey, TypeTable::Param, &[])?;
+        let kind = t.kind();
+        if kind == "FloatParameterType" {
+            return Ok(OutForm::Double);
+        }
+        let what = match kind {
+            "IntegerParameterType" => "an integer",
+            "EnumeratedParameterType" => "an enumerated",
+            "BooleanParameterType" => "a boolean",
+            "StringParameterType" => "a string",
+            "BinaryParameterType" => "a binary",
+            "AbsoluteTimeParameterType" => "an absolute time",
+            "RelativeTimeParameterType" => "a relative time",
+            "ArrayParameterType" => "an array",
+            _ => "an aggregate",
+        };
+        let out = format!(
+            "its output parameter {} is of {what} type, {}",
+            qname(pkey),
+            qname(&tkey)
+        );
+        if reading == "reject" {
+            return rejected(
+                "algorithm-output",
+                where_,
+                &format!(
+                    "{out}, and XTCE doesn't say how the double an algorithm \
+                     computes becomes a value of any but a float type \
+                     (undefined 48)"
+                ),
+            );
+        }
+        match kind {
+            "BooleanParameterType" => return Ok(OutForm::Bool),
+            "IntegerParameterType" | "EnumeratedParameterType" => {}
+            _ => {
+                return unsupported(format!(
+                    "{where_}: {out}; --resolve-open algorithm-output:typed \
+                     makes the double an algorithm computes a value of a \
+                     float, integer, enumerated or boolean type only, as \
+                     nothing makes a number a value of this one: give the \
+                     parameter one of those types, or take the double as \
+                     it is with algorithm-output:double"
+                ))
+            }
+        }
+        if self.resolve.is("rounding", "reject") {
+            return rejected(
+                "rounding",
+                where_,
+                &format!(
+                    "{out}, so --resolve-open algorithm-output:typed rounds \
+                     the double the algorithm computes, which one reading \
+                     rounds towards zero and another half away from zero \
+                     (undefined 14)"
+                ),
+            );
+        }
+        let half_away = self.resolve.is("rounding", "half-away");
+        if kind == "EnumeratedParameterType" {
+            let tw = format!("type {}", qname(&tkey));
+            let labels = self.enum_labels(&t, &tw)?;
+            return Ok(OutForm::Enum { labels, half_away });
+        }
+        let (lo, hi) = self.output_range(&t, &tkey)?;
+        if lo.to_i128().is_none() || hi.to_i128().is_none() {
+            return unsupported(format!(
+                "{where_}: {out}, whose values reach beyond what a 128-bit \
+                 signed integer holds, in which tcs-xtce gives an \
+                 algorithm's integer output, a limitation of its own: give \
+                 the type a range of its own (a ValidRange) inside -2^127 \
+                 to 2^127 - 1, or take the double as it is with \
+                 --resolve-open algorithm-output:double"
+            ));
+        }
+        Ok(OutForm::Int {
+            lo: f64_at_least(&lo),
+            hi: f64_at_most(&hi),
+            half_away,
+        })
+    }
+
+    /// Gives the integers an algorithm's output of an integer type may be,
+    /// under `--resolve-open algorithm-output:typed`: those its integer
+    /// encoding holds, or, where it is calibrated, held as text or has no
+    /// encoding, those of its own size (default 32 bits) and signedness
+    /// (default signed), as a calibrated value is; within its ValidRange
+    /// where that applies to the value it has once calibrated.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The XTCE type, with what it inherits.
+    /// * `tkey` - Its key.
+    ///
+    /// # Returns
+    ///
+    /// The least and the greatest.
+    ///
+    /// # Errors
+    ///
+    /// What compiling the type, where it has an encoding, gives.
+    fn output_range(
+        &mut self,
+        t: &XType,
+        tkey: &Key,
+    ) -> Result<(BigInt, BigInt)> {
+        let own = |size: Option<i64>, signed: Option<bool>| {
+            let one = BigInt::from(1);
+            let bits = size.unwrap_or(32).max(1) as u32;
+            if signed == Some(false) {
+                (BigInt::zero(), (&one << bits) - 1)
+            } else {
+                (-(&one << (bits - 1)), (&one << (bits - 1)) - 1)
+            }
+        };
+        let (size, signed) = t.int_size();
+        let ((mut lo, mut hi), valid) = if t.data_encoding().is_some() {
+            // The type's checks, and its ValidRange as the readings of
+            // contradictory 35 apply it, are those of the type compiled.
+            let vt = self.vtype(tkey, TypeTable::Param)?;
+            let range = match (&vt.enc, &vt.calibrator) {
+                (Encoding::Int(e), None) => int_range(e),
+                _ => own(size, signed),
+            };
+            (range, vt.valid.clone())
+        } else {
+            (own(size, signed), bands(t, None))
+        };
+        // A parameter type has one ValidRange.
+        for b in &valid {
+            let (blo, bhi) = band_ints(b);
+            if let Some(v) = blo {
+                lo = lo.max(v);
+            }
+            if let Some(v) = bhi {
+                hi = hi.min(v);
+            }
+        }
+        Ok((lo, hi))
+    }
+
     /// Compiles a parameter or argument type, without its alarm.
     ///
     /// # Arguments
@@ -1665,57 +1910,8 @@ impl Compiler<'_> {
             }
         }
         if vt.kind == "enum" {
-            let mut names = Namer::default();
-            // Nothing says which label a raw value in two ranges has
-            // (undefined 20): refused, or the first listed, each later
-            // range keeping only what no earlier one has.
-            let first = self.resolve.is("enum-overlap", "first");
-            let mut taken: Vec<(i64, i64)> = Vec::new();
-            // Each value attribute so far, and its label.
-            let mut values: Vec<(i64, &str)> = Vec::new();
-            for ev in &t.enumeration_list().expect("an enumeration").enumeration
-            {
-                let hi = ev.max_value.unwrap_or(ev.value);
-                let pieces = if first {
-                    if let Some((_, l)) =
-                        values.iter().find(|(v, _)| *v == ev.value)
-                    {
-                        return invalid(format!(
-                            "{where_}: labels {} and {} both have value {}, \
-                             but XTCE says that values cannot be duplicated",
-                            repr(l),
-                            repr(&ev.label),
-                            ev.value
-                        ));
-                    }
-                    let pieces = uncovered((ev.value, hi), &taken);
-                    if pieces.is_empty() {
-                        return invalid(format!(
-                            "{where_}: every value of label {}, {} to {}, is \
-                             an earlier label's, so with --resolve-open \
-                             enum-overlap:first it has none; remove it or \
-                             change its range",
-                            repr(&ev.label),
-                            ev.value,
-                            hi
-                        ));
-                    }
-                    taken.push((ev.value.min(hi), ev.value.max(hi)));
-                    values.push((ev.value, &ev.label));
-                    pieces
-                } else {
-                    vec![(ev.value, hi)]
-                };
-                for (lo, hi) in pieces {
-                    vt.labels.push(EnumLabel {
-                        label: ev.label.clone(),
-                        ident: names.take(&[&upper(&ev.label)]),
-                        value: lo,
-                        max_value: hi,
-                    });
-                }
-            }
-            check_enum_values(&vt, &where_)?;
+            vt.labels = self.enum_labels(&t, &where_)?;
+            check_wide_labels(&vt, &where_)?;
             super::alarms::check_alarm_labels(&t, &vt, &where_)?;
         }
         if vt.kind == "bool" {
@@ -5240,23 +5436,56 @@ fn uncovered(range: (i64, i64), taken: &[(i64, i64)]) -> Vec<(i64, i64)> {
     left
 }
 
-/// Checks an enumeration's labels' values: XTCE says that "values cannot
-/// be duplicated", so no two labels' values (or ranges, with a maxValue)
-/// may overlap; and on an integer encoding of more than 64 bits, the
-/// values must be in the type a wide integer of that encoding has: for an
-/// unsigned encoding, none may be negative.
+/// Gives the least double not below an integer, which a whole double is at
+/// least exactly when it is at least the integer.
 ///
 /// # Arguments
 ///
-/// * `vt`     - The enumeration's compiled type, with its labels.
-/// * `where_` - What it is, for error messages.
+/// * `v` - The integer.
+///
+/// # Returns
+///
+/// The double.
+fn f64_at_least(v: &BigInt) -> f64 {
+    let f = v.to_f64().unwrap_or(f64::INFINITY);
+    match BigInt::from_f64(f) {
+        Some(b) if &b < v => f.next_up(),
+        _ => f,
+    }
+}
+
+/// Gives the greatest double not above an integer, which a whole double is
+/// at most exactly when it is at most the integer.
+///
+/// # Arguments
+///
+/// * `v` - The integer.
+///
+/// # Returns
+///
+/// The double.
+fn f64_at_most(v: &BigInt) -> f64 {
+    let f = v.to_f64().unwrap_or(f64::NEG_INFINITY);
+    match BigInt::from_f64(f) {
+        Some(b) if &b > v => f.next_down(),
+        _ => f,
+    }
+}
+
+/// Checks an enumeration's labels' values: XTCE says that "values cannot
+/// be duplicated", so no two labels' values (or ranges, with a maxValue)
+/// may overlap.
+///
+/// # Arguments
+///
+/// * `labels` - The labels.
+/// * `where_` - What the enumeration is, for error messages.
 ///
 /// # Errors
 ///
-/// Unsupported, if two labels share a value, or a label's value is
-/// negative and the encoding unsigned.
-fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
-    let mut labels: Vec<_> = vt.labels.iter().collect();
+/// Invalid, if two labels share a value.
+fn check_label_overlap(labels: &[EnumLabel], where_: &str) -> Result<()> {
+    let mut labels: Vec<_> = labels.iter().collect();
     // Stable, so labels of one value keep their order, as in Python.
     labels.sort_by_key(|lab| lab.value);
     // The label with the highest value so far, which any later one that
@@ -5279,6 +5508,22 @@ fn check_enum_values(vt: &VType, where_: &str) -> Result<()> {
             top = Some((&lab.label, hi));
         }
     }
+    Ok(())
+}
+
+/// Checks that, on an integer encoding of more than 64 bits, an
+/// enumeration's values are in the type a wide integer of that encoding
+/// has: for an unsigned encoding, none may be negative.
+///
+/// # Arguments
+///
+/// * `vt`     - The enumeration's compiled type, with its labels.
+/// * `where_` - What it is, for error messages.
+///
+/// # Errors
+///
+/// Invalid, if a label's value is negative and the encoding unsigned.
+fn check_wide_labels(vt: &VType, where_: &str) -> Result<()> {
     if !vt.wide() || vt.signed() {
         return Ok(());
     }

@@ -4270,7 +4270,16 @@ Algorithms
    or being, or deriving from, the container of an
    ``OnContainerUpdateTrigger``, and holds every input.
    ``algorithms()`` lists each output, by the output parameter's name, as
-   a double, or none when an input is absent. The demo's ``Derive``
+   a double, or none when an input is absent. An output of other than a
+   float type is refused unless ``--resolve-open algorithm-output`` says
+   what it is (see `reading-undefined-48`_); under
+   ``algorithm-output:typed`` an integer, enumerated or boolean output is
+   a value of its type, and one its type doesn't hold fails alone, as
+   ``OutOfRange`` or ``InvalidValue``: in Rust a ``pk::Derived``; in C an
+   ``xtce_pk_output`` whose ``form`` says which of ``value``,
+   ``integer`` and ``label`` holds it, and whose ``error`` says why it
+   failed; in Python an ``int``, a label, a ``bool``, or the
+   ``PacketError``, returned, not raised. The demo's ``Derive``
    packet triggers ``SpeedToKph`` by ``DrSpeed`` and ``Ratio`` by its
    container (``Ratio``'s ``DrB`` may be absent), and the test tools
    print the outputs: ``... | derived: dr_speed_kph=36.0, dr_ratio=1.5``.
@@ -6456,7 +6465,45 @@ Alarms, algorithms and names
 48. .. _reading-undefined-48:
 
     **A computed value for an integer or enumeration** (`undefined 48`_).
-    tcs-xtce gives every algorithm's output as a double.
+    An algorithm computes a double. Under ``--resolve-open
+    algorithm-output:double``, tcs-xtce's own reading, every output is
+    that double, whatever its parameter's type. Under
+    ``algorithm-output:typed`` an output takes its parameter's type, as
+    an output parameter is "a parameter that will be updated by this
+    algorithm" (XTCE 1.3 schema, ``OutputParameterRefType``, line 2721;
+    XTCE 1.3 specification, 6.1.2.6.4, p. 11: the outputs "are named
+    ParameterRefs") and the Element Description's pseudo-parameters are
+    "session parameters (variables) associated with an algorithm used to
+    produce them" (660.1-G-2, 5.11, p. 5-30):
+
+    * an integer's is the double rounded as ``--resolve-open rounding``
+      says: towards zero under ``rounding:yamcs``, as that reading takes
+      a value no calibrator gives, and half away from zero under
+      ``rounding:half-away``. One its type doesn't hold fails with
+      ``OutOfRange``, and has no value; it is not wrapped. Its type holds
+      what its integer encoding holds, or, where it is calibrated, held as
+      text or has no encoding, what its own ``sizeInBits`` (default 32)
+      and ``signed`` (default true) hold, as a calibrated value is
+      rounded into; and only what its ``ValidRange`` holds, where that
+      applies to the value once calibrated (`contradictory 35`_);
+    * an enumeration's is the double rounded the same way, named by the
+      label that lists it, and fails with ``InvalidValue`` when none does;
+    * a boolean's is true for any value but 0, as the logical operators
+      take an operand and as a boolean's integer encoding takes a raw
+      value.
+
+    A string, binary data, a time, an array or an aggregate is refused
+    as unsupported under ``typed``, as nothing makes a number one, and so
+    is an integer whose range a 128-bit signed integer doesn't hold, a
+    limitation of tcs-xtce's own.
+
+    By default tcs-xtce refuses as unsupported an algorithm whose output
+    parameter isn't of a float type (``--resolve-open
+    algorithm-output:reject``). The reading of tcs-xtce 0 is
+    ``algorithm-output:double``, which ``algorithm-output:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too. Under ``typed``, ``rounding:reject``
+    refuses an integer or enumerated output, as the readings of
+    `undefined 14`_ round it differently.
 49. .. _reading-undefined-49:
 
     **Comparing floats** (`undefined 49`_). tcs-xtce compares the decoded
@@ -8432,6 +8479,20 @@ The issues, each with its resolutions, the default first:
      - Every definition of an algorithm's name is one algorithm, whose one
        function serves them all (`ambiguous 15`_). It was the default before
        1.0; ``tcsxtce-0`` takes it.
+   * - ``algorithm-output``
+     - ``reject``
+     - An algorithm whose output parameter isn't of a float type is refused
+       as unsupported (`undefined 48`_).
+   * -
+     - ``double``
+     - Every output is the double the algorithm computes. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
+   * -
+     - ``typed``
+     - An output takes its parameter's type: an integer or enumeration the
+       double rounded as ``rounding`` says, a run-time error outside the
+       type's range or labels, a boolean true unless 0; other types are
+       refused.
    * - ``algorithm-scope``
      - ``reject``
      - Algorithms of one name in two SpaceSystems are refused as unsupported

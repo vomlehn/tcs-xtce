@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 160] = [
+pub const ISSUES: [Issue; 161] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -166,6 +166,15 @@ pub const ISSUES: [Issue; 160] = [
     // (undefined 40): refused, the only reading so far.
     issue("alarm-pattern", &["reject"], &[]),
     was("algorithm-names", &["reject", "share"], &["share"], &[]),
+    // The value of an algorithm's output of other than a float type
+    // (undefined 48): refused, the double the algorithm computes, as
+    // tcs-xtce 0 gave it, or a value of the output parameter's type.
+    was(
+        "algorithm-output",
+        &["reject", "double", "typed"],
+        &["double"],
+        &[],
+    ),
     issue(
         "algorithm-scope",
         &["reject", "mission", "space-system"],
@@ -1862,7 +1871,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 70] = [
+    const OLD_DEFAULTS: [(&str, &str); 71] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1871,6 +1880,7 @@ mod tests {
         ("alarm-match", "whole"),
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
+        ("algorithm-output", "double"),
         ("argument-calibrated", "schema"),
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),

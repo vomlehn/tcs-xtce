@@ -1,0 +1,316 @@
+//! Tests of `--resolve-open algorithm-output` (undefined 48): an
+//! algorithm's output of an integer, enumerated or boolean type refused,
+//! given as the double the algorithm computes, or made a value of its
+//! type, in the generated Rust, Python and C and in the run-time codec.
+//! The Makefile generates the Rust of `tests/mission/algorithm-output.xtce`
+//! rounding towards zero (`rounding:yamcs`) and half away from zero
+//! (`rounding:half-away`); its C and Python are generated here.
+
+mod support;
+
+#[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
+mod xtce;
+
+#[path = "mission/algorithm_output_trunc.rs"]
+mod trunc;
+
+#[path = "mission/algorithm_output_half_away.rs"]
+mod half_away;
+
+use std::process::Command;
+use tcsxtce::packet::Packet;
+use tcsxtce_parse::dynxtce::{self, Resolutions};
+
+/// The readings the mission is read with besides `rounding`: its
+/// outputs typed, and Ranged's ValidRange read as tcs-xtce 0 read it
+/// (contradictory 34).
+const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error";
+
+/// The values of X each test decodes.
+const XS: [u8; 5] = [1, 5, 10, 101, 255];
+
+/// What the outputs are for each of [`XS`], rounding towards zero:
+/// AoSmall, X / 2 - 3, in -64 to 63; AoRanged, X / 2, in 0 to 50; AoMode,
+/// X / 4, OFF for 0 and ON for 1 to 2; AoFlag, X - 1, true unless 0; and
+/// AoHalf, X / 2, a double.
+const TRUNC: [&str; 5] = [
+    "ao_small=-2, ao_ranged=0, ao_mode=OFF, ao_flag=false, ao_half=0.5",
+    "ao_small=0, ao_ranged=2, ao_mode=ON, ao_flag=true, ao_half=2.5",
+    "ao_small=2, ao_ranged=5, ao_mode=ON, ao_flag=true, ao_half=5.0",
+    "ao_small=47, ao_ranged=50, ao_mode=error(InvalidValue), ao_flag=true, \
+     ao_half=50.5",
+    "ao_small=error(OutOfRange), ao_ranged=error(OutOfRange), \
+     ao_mode=error(InvalidValue), ao_flag=true, ao_half=127.5",
+];
+
+/// What the outputs are for each of [`XS`], rounding half away from zero.
+const HALF_AWAY: [&str; 5] = [
+    "ao_small=-3, ao_ranged=1, ao_mode=OFF, ao_flag=false, ao_half=0.5",
+    "ao_small=-1, ao_ranged=3, ao_mode=ON, ao_flag=true, ao_half=2.5",
+    "ao_small=2, ao_ranged=5, ao_mode=error(InvalidValue), ao_flag=true, \
+     ao_half=5.0",
+    "ao_small=48, ao_ranged=error(OutOfRange), ao_mode=error(InvalidValue), \
+     ao_flag=true, ao_half=50.5",
+    "ao_small=error(OutOfRange), ao_ranged=error(OutOfRange), \
+     ao_mode=error(InvalidValue), ao_flag=true, ao_half=127.5",
+];
+
+/// What the outputs are for each of [`XS`] under
+/// `algorithm-output:double`: the doubles the algorithms compute.
+const DOUBLE: [&str; 5] = [
+    "ao_small=-2.5, ao_ranged=0.5, ao_mode=0.25, ao_flag=0.0, ao_half=0.5",
+    "ao_small=-0.5, ao_ranged=2.5, ao_mode=1.25, ao_flag=4.0, ao_half=2.5",
+    "ao_small=2.0, ao_ranged=5.0, ao_mode=2.5, ao_flag=9.0, ao_half=5.0",
+    "ao_small=47.5, ao_ranged=50.5, ao_mode=25.25, ao_flag=100.0, \
+     ao_half=50.5",
+    "ao_small=124.5, ao_ranged=127.5, ao_mode=63.75, ao_flag=254.0, \
+     ao_half=127.5",
+];
+
+/// The mission's text.
+///
+/// # Returns
+///
+/// The document.
+fn document() -> String {
+    let path = support::top().join("tests/mission/algorithm-output.xtce");
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// Runs tcs-xtce on the mission, writing the code to standard output.
+///
+/// # Arguments
+///
+/// * `lang`     - The language: `c` or `python`.
+/// * `readings` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The code.
+///
+/// # Panics
+///
+/// If tcs-xtce fails.
+fn generate(lang: &str, readings: &str) -> String {
+    let mission = support::top().join("tests/mission/algorithm-output.xtce");
+    let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
+        .arg(&mission)
+        .args(["-", "--lang", lang, "--resolve-open", readings])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{lang} {readings}: {err}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// Reads the mission into the run-time codec and gives its outputs for
+/// each of [`XS`].
+///
+/// # Arguments
+///
+/// * `readings` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// Each packet's outputs, as `name=value` joined by commas.
+///
+/// # Panics
+///
+/// If the mission can't be read or a packet unpacked.
+fn runtime(readings: &str) -> Vec<String> {
+    let r = Resolutions::parse([readings]).unwrap();
+    let m = dynxtce::Mission::read_from_with([document().as_bytes()], &r)
+        .unwrap_or_else(|e| panic!("{readings}: {e}"));
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    XS.iter()
+        .map(|x| {
+            m.unpack(p, &[*x], &mut scratch).unwrap();
+            let mut got = Vec::new();
+            m.derived(&scratch, |n, d| got.push(format!("{n}={d}")))
+                .unwrap();
+            got.join(", ")
+        })
+        .collect()
+}
+
+/// Gives the outputs, in the generated Python, of each of [`XS`].
+///
+/// # Arguments
+///
+/// * `readings` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// Each packet's outputs, as `name=value` joined by commas, or `None` if
+/// there is no `python3`.
+fn in_python(readings: &str) -> Option<Vec<String>> {
+    let script = format!(
+        r#"import sat
+pk = sat.pk
+
+
+def text(v):
+    if isinstance(v, pk.PacketError):
+        return f"error({{v.kind}})"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(v)
+
+
+for x in {XS:?}:
+    outs = sat.P.decode(bytes([x])).algorithms()
+    print(", ".join(f"{{n}}={{text(v)}}" for n, v in outs))
+"#
+    );
+    let code = generate("python", readings);
+    let out = support::run_python(&code, &script)?;
+    Some(out.lines().map(String::from).collect())
+}
+
+#[test]
+fn the_generated_rust_gives_outputs_of_their_types() {
+    for (x, (t, h)) in XS.iter().zip(TRUNC.iter().zip(HALF_AWAY)) {
+        let got = trunc::P::decode(&[*x]).unwrap().algorithms();
+        assert_eq!(got.to_string(), *t, "{x}, rounding:yamcs");
+        let got = half_away::P::decode(&[*x]).unwrap().algorithms();
+        assert_eq!(got.to_string(), h, "{x}, rounding:half-away");
+    }
+}
+
+#[test]
+fn the_runtime_codec_gives_outputs_of_their_types() {
+    let yamcs: &'static str =
+        Box::leak(format!("{TYPED},rounding:yamcs").into());
+    assert_eq!(runtime(yamcs), TRUNC);
+    let half: &'static str =
+        Box::leak(format!("{TYPED},rounding:half-away").into());
+    assert_eq!(runtime(half), HALF_AWAY);
+    assert_eq!(runtime("algorithm-output:double"), DOUBLE);
+}
+
+#[test]
+fn the_generated_python_gives_outputs_of_their_types() {
+    for (rounding, want) in [("yamcs", TRUNC), ("half-away", HALF_AWAY)] {
+        let readings = format!("{TYPED},rounding:{rounding}");
+        if let Some(got) = in_python(&readings) {
+            assert_eq!(got, want, "rounding:{rounding}");
+        }
+    }
+    if let Some(got) = in_python("algorithm-output:double") {
+        assert_eq!(got, DOUBLE);
+    }
+}
+
+#[test]
+fn the_generated_c_compiles_as_c_and_cxx() {
+    if !support::have_cc() {
+        return;
+    }
+    for readings in [
+        format!("{TYPED},rounding:yamcs"),
+        format!("{TYPED},rounding:half-away"),
+        "algorithm-output:double".to_string(),
+    ] {
+        let code = generate("c", &readings);
+        for call in [
+            "xtce_pk_output_int(",
+            "xtce_pk_output_enum(",
+            "xtce_pk_output_bool(",
+        ] {
+            let typed = readings.starts_with("algorithm-output:typed");
+            assert_eq!(code.contains(call), typed, "{readings}: {call}");
+        }
+        support::assert_compiles(&code, &["c", "c++"]);
+    }
+}
+
+/// Reads a document into the run-time codec, which must refuse it.
+///
+/// # Arguments
+///
+/// * `text`     - The document.
+/// * `readings` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// Why it is refused.
+///
+/// # Panics
+///
+/// If it is read, or refused other than as unsupported.
+fn refused(text: &str, readings: &str) -> String {
+    let r = Resolutions::parse([readings]).unwrap();
+    match dynxtce::Mission::read_from_with([text.as_bytes()], &r) {
+        Ok(_) => panic!("{readings}: read"),
+        Err(e) => {
+            let m = e.to_string();
+            assert!(m.contains("unsupported"), "{readings}: {m}");
+            m
+        }
+    }
+}
+
+#[test]
+fn outputs_of_other_than_float_types_are_refused_by_default() {
+    let doc = document();
+    let why = refused(&doc, "valid-range:runtime-error");
+    for alg in ["MakeSmall", "MakeRanged", "MakeMode", "MakeFlag"] {
+        assert!(why.contains(alg), "{alg}: {why}");
+    }
+    assert!(!why.contains("MakeHalf"), "{why}");
+    assert!(why.contains("algorithm-output:reject rejects it"), "{why}");
+    assert!(why.contains("(undefined 48)"), "{why}");
+    assert!(
+        why.contains("its output parameter /Sat/AoMode is of an enumerated"),
+        "{why}"
+    );
+    xtce::assert_default_rejects(&doc, "algorithm-output");
+    match xtce::try_compile_with(
+        &[&doc],
+        &xtce::Options::resolving("algorithm-output:tcsxtce-0"),
+    ) {
+        Ok(_) => {}
+        Err(e) => panic!("algorithm-output:tcsxtce-0: {e}"),
+    }
+}
+
+#[test]
+fn typed_outputs_are_refused_without_a_rounding() {
+    let readings = "algorithm-output:typed,valid-range:runtime-error,\
+                    rounding:reject";
+    let why = refused(&document(), readings);
+    assert!(why.contains("rounding:reject rejects it"), "{why}");
+    assert!(why.contains("(undefined 14)"), "{why}");
+    for alg in ["MakeSmall", "MakeRanged", "MakeMode"] {
+        assert!(why.contains(alg), "{alg}: {why}");
+    }
+    // A boolean isn't rounded.
+    assert!(!why.contains("MakeFlag"), "{why}");
+}
+
+#[test]
+fn typed_outputs_of_types_no_number_becomes_are_refused() {
+    let doc = document().replace(
+        r#"<BooleanParameterType name="Flag"/>"#,
+        r#"<StringParameterType name="Flag"/>"#,
+    );
+    let why = refused(&doc, &format!("{TYPED},rounding:yamcs"));
+    assert!(
+        why.contains("its output parameter /Sat/AoFlag is of a string type"),
+        "{why}"
+    );
+    assert!(why.contains("algorithm-output:double"), "{why}");
+    assert!(!why.contains("MakeSmall"), "{why}");
+}
+
+#[test]
+fn an_integer_output_wider_than_128_bits_is_refused() {
+    let doc = document().replace(
+        r#"<IntegerParameterType name="Small" sizeInBits="7" signed="true"/>"#,
+        r#"<IntegerParameterType name="Small" sizeInBits="129"/>"#,
+    );
+    let why = refused(&doc, &format!("{TYPED},rounding:yamcs"));
+    assert!(why.contains("128-bit"), "{why}");
+    assert!(why.contains("MakeSmall"), "{why}");
+}

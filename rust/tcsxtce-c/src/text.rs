@@ -523,3 +523,93 @@ pub fn xtce_pk_describe_outputs(
     text::describe_outputs(&mut t, outputs);
     t.len
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::{XTCE_PK_INVALID_VALUE, XTCE_PK_OUT_OF_RANGE};
+    use crate::number::{XTCE_PK_ROUND_HALF_AWAY, XTCE_PK_ROUND_TRUNC};
+
+    /// Makes an output of a double the algorithm gave.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The double, or `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// The output, a float until made another form.
+    fn output(x: Option<f64>) -> xtce_pk_output {
+        xtce_pk_output {
+            name: Some(c"o".into()),
+            present: x.is_some(),
+            value: x.unwrap_or(0.0),
+            form: XTCE_PK_OUTPUT_FLOAT,
+            integer: xtce_i128::from(0),
+            label: None,
+            error: 0,
+        }
+    }
+
+    #[test]
+    fn outputs_take_their_types() {
+        // Undefined 48, under --resolve-open algorithm-output:typed.
+        let mut o = output(Some(-2.5));
+        xtce_pk_output_int(&mut o, -64.0, 63.0, XTCE_PK_ROUND_TRUNC);
+        assert_eq!((o.form, o.error), (XTCE_PK_OUTPUT_INT, 0));
+        assert_eq!(i128::from(o.integer), -2);
+        assert_eq!(o.value, -2.5, "the double the algorithm gave stays");
+        let mut o = output(Some(-2.5));
+        xtce_pk_output_int(&mut o, -64.0, 63.0, XTCE_PK_ROUND_HALF_AWAY);
+        assert_eq!(i128::from(o.integer), -3);
+        let mut o = output(Some(63.5));
+        xtce_pk_output_int(&mut o, -64.0, 63.0, XTCE_PK_ROUND_HALF_AWAY);
+        assert_eq!(o.error, XTCE_PK_OUT_OF_RANGE);
+        assert!(!o.present);
+        let labels = [
+            xtce_pk_label {
+                lo: 0,
+                hi: 0,
+                label: Some(c"OFF".into()),
+            },
+            xtce_pk_label {
+                lo: 1,
+                hi: 2,
+                label: Some(c"ON".into()),
+            },
+        ];
+        let mut o = output(Some(1.75));
+        xtce_pk_output_enum(&mut o, XTCE_PK_ROUND_TRUNC, (&labels[..]).into());
+        assert_eq!((o.form, o.error), (XTCE_PK_OUTPUT_ENUM, 0));
+        assert_eq!(i128::from(o.integer), 1);
+        assert_eq!(label_str(o.label), "ON");
+        let mut o = output(Some(3.0));
+        xtce_pk_output_enum(&mut o, XTCE_PK_ROUND_TRUNC, (&labels[..]).into());
+        assert_eq!(o.error, XTCE_PK_INVALID_VALUE);
+        for (x, b) in [(0.0, 0), (-1.0, 1), (0.25, 1)] {
+            let mut o = output(Some(x));
+            xtce_pk_output_bool(&mut o);
+            assert_eq!(
+                (o.form, i128::from(o.integer)),
+                (XTCE_PK_OUTPUT_BOOL, b)
+            );
+        }
+        let mut o = output(None);
+        xtce_pk_output_bool(&mut o);
+        assert!(!o.present && o.error == 0);
+        let mut all = [output(Some(-2.5)), output(Some(1.0)), output(None)];
+        xtce_pk_output_int(&mut all[0], -64.0, 63.0, XTCE_PK_ROUND_TRUNC);
+        xtce_pk_output_enum(
+            &mut all[1],
+            XTCE_PK_ROUND_TRUNC,
+            (&labels[..]).into(),
+        );
+        all[2].value = 64.0;
+        all[2].present = true;
+        xtce_pk_output_int(&mut all[2], -64.0, 63.0, XTCE_PK_ROUND_TRUNC);
+        let mut buf = [0u8; 64];
+        let n =
+            xtce_pk_describe_outputs((&all[..]).into(), (&mut buf[..]).into());
+        assert_eq!(&buf[..n], b"o=-2, o=ON, o=error(OutOfRange)");
+    }
+}

@@ -186,6 +186,17 @@ PICK_TOOL := $(TCS_XTCE) $(PICK) --source-name $(PICK)
 PICK_RES  := --resolve-open forward-condition:decode-then-test
 PICK_GEN  := rust/tests/mission/derived_first.rs \
              rust/tests/mission/derived_deepest.rs
+# A mission whose algorithms' outputs are of an integer, an enumerated and
+# a boolean type, which --resolve-open algorithm-output:typed makes values
+# of those types (undefined 48). Its Rust is generated rounding towards
+# zero (rounding:yamcs) and half away from zero, for
+# rust/tests/algorithm_output.rs to run; that test generates its C and
+# Python itself.
+AO       := tests/mission/algorithm-output.xtce
+# Ranged's ValidRange is read as tcs-xtce 0 read it (contradictory 34).
+AO_RES   := algorithm-output:typed,valid-range:runtime-error
+AO_GEN   := rust/tests/mission/algorithm_output_trunc.rs \
+            rust/tests/mission/algorithm_output_half_away.rs
 RUST_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool
 RUST_FIXED_PKT_TOOL := $(call release_dir,rust)/examples/packet_tool_fixed
 C_PKT_TOOL    := cpp/build/packet_tool
@@ -211,7 +222,7 @@ $(XSD):
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
-          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN)
+          $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -301,14 +312,23 @@ $(PICK_GEN) &: $(PICK) $(TCS_XTCE)
 		$(PICK_RES),derived-match:most-derived
 	@touch $(PICK_GEN)
 
+$(AO_GEN) &: $(AO) $(TCS_XTCE)
+	$(TCS_XTCE) $(AO) --source-name $(AO) \
+		rust/tests/mission/algorithm_output_trunc.rs --lang rust \
+		--resolve-open $(AO_RES),rounding:yamcs
+	$(TCS_XTCE) $(AO) --source-name $(AO) \
+		rust/tests/mission/algorithm_output_half_away.rs --lang rust \
+		--resolve-open $(AO_RES),rounding:half-away
+	@touch $(AO_GEN)
+
 .PHONY: packets
-packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN)
+packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      fmt-check
+      $(AO_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
@@ -734,7 +754,7 @@ fmt: $(TCS_XTCE) pyalign
 # include, so that it works in a fresh checkout.
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
-           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) pyalign
+           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

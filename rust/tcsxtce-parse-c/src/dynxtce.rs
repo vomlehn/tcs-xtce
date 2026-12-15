@@ -5457,3 +5457,33 @@ pub fn xtce_dyn_decode<'a>(
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outputs_reach_c_in_their_forms() {
+        // Undefined 48, under --resolve-open algorithm-output:typed.
+        let o = xtce_dyn_output::of(Derived::Float(2.5));
+        assert_eq!(
+            (o.present, o.form, o.value),
+            (true, XTCE_PK_OUTPUT_FLOAT, 2.5)
+        );
+        let o = xtce_dyn_output::of(Derived::Int(-3));
+        assert_eq!((o.form, i128::from(o.integer)), (XTCE_PK_OUTPUT_INT, -3));
+        let on = "ON";
+        let o = xtce_dyn_output::of(Derived::Enum(1, on));
+        assert_eq!((o.form, i128::from(o.integer)), (XTCE_PK_OUTPUT_ENUM, 1));
+        // The label borrows the output's.
+        assert_eq!((o.label.cast::<u8>(), o.label_len), (on.as_ptr(), 2));
+        let o = xtce_dyn_output::of(Derived::Bool(true));
+        assert_eq!((o.form, i128::from(o.integer)), (XTCE_PK_OUTPUT_BOOL, 1));
+        let o = xtce_dyn_output::of(Derived::Failed(OutputError::OutOfRange));
+        assert_eq!((o.present, o.error), (false, pk::XTCE_PK_OUT_OF_RANGE));
+        let o = xtce_dyn_output::of(Derived::Failed(OutputError::InvalidValue));
+        assert_eq!((o.present, o.error), (false, pk::XTCE_PK_INVALID_VALUE));
+        let o = xtce_dyn_output::of(Derived::Absent);
+        assert_eq!((o.present, o.error), (false, 0));
+    }
+}
