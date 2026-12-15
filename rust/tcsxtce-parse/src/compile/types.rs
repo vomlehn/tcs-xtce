@@ -1318,7 +1318,10 @@ impl Compiler<'_> {
     /// valid-range-domain` says (contradictory 35): the calibrated value,
     /// as the schema says, leaves the type as it is; the raw value, as
     /// the Element Description says, moves its ranges to `valid_raw`,
-    /// whatever its validRangeAppliesToCalibrated says.
+    /// whatever its validRangeAppliesToCalibrated says. The calibrated
+    /// value refuses a range marked validRangeAppliesToCalibrated="false",
+    /// which it would leave unchecked, unless a `tcsxtce-0` pin chose it,
+    /// as tcs-xtce 0 left it so.
     ///
     /// # Arguments
     ///
@@ -1329,7 +1332,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, under `valid-range-domain:reject`, the default, for a
-    /// type with both a calibrator and a ValidRange.
+    /// type with both a calibrator and a ValidRange; and under
+    /// `valid-range-domain:calibrated`, for one whose range is marked
+    /// validRangeAppliesToCalibrated="false".
     fn valid_domain(
         &self,
         t: &XType,
@@ -1355,7 +1360,27 @@ impl Compiler<'_> {
                 vt.valid_raw = bands(t, None);
                 Ok(())
             }
-            _ => Ok(()),
+            _ => {
+                let raw_only = t.valid_ranges().is_some_and(|v| {
+                    v.ranges()
+                        .iter()
+                        .any(|r| r.applies_to_calibrated == Some(false))
+                });
+                let pinned = self.resolve.pinned("valid-range-domain");
+                if raw_only && pinned != Some(0) {
+                    return unsupported(format!(
+                        "{where_}: its ValidRange (or ValidRangeSet) has \
+                         validRangeAppliesToCalibrated=\"false\", so it \
+                         applies to the raw value, but --resolve-open \
+                         valid-range-domain:calibrated checks ranges only \
+                         against the calibrated value and would never \
+                         check this one; give valid-range-domain:raw, \
+                         which checks it against the raw value, or remove \
+                         validRangeAppliesToCalibrated=\"false\""
+                    ));
+                }
+                Ok(())
+            }
         }
     }
 

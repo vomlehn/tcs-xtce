@@ -3148,10 +3148,12 @@ Rounding to an integer
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
    ``ValidRangeSet``) applies to the calibrated value under
-   ``--resolve-open valid-range-domain:calibrated``; with
-   ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
-   it is ignored. A size or count taken from it is bounded through the
-   calibrator. Under ``valid-range-domain:raw`` it applies to the raw
+   ``--resolve-open valid-range-domain:calibrated``, which refuses, as
+   unsupported, a calibrated type whose range or set has
+   ``validRangeAppliesToCalibrated="false"``, since it would never check
+   it (its ``tcsxtce-0`` pin ignores such a range, as tcs-xtce 0 did).
+   A size or count taken from it is bounded through the calibrator.
+   Under ``valid-range-domain:raw`` it applies to the raw
    value instead, whatever ``validRangeAppliesToCalibrated`` says:
    decoding checks the raw value read, and encoding the raw value the
    inverted calibrator gives, rounded as an integer encoding rounds it
@@ -7939,8 +7941,12 @@ Alarms, algorithms and names
     are the same. For a calibrated type, under ``--resolve-open
     valid-range-domain:calibrated``, tcs-xtce 0's reading, tcs-xtce
     follows the schema, whose ``validRangeAppliesToCalibrated`` defaults
-    to ``true``: a range applies to the calibrated value, and one marked
-    ``validRangeAppliesToCalibrated="false"`` is not checked. Under
+    to ``true``: a range applies to the calibrated value. A calibrated
+    type whose range is marked ``validRangeAppliesToCalibrated="false"``,
+    which this reading would never check, is refused as unsupported,
+    naming ``valid-range-domain:raw``, the reading that checks it; under
+    ``valid-range-domain:tcsxtce-0`` and ``all:tcsxtce-0`` such a range is
+    not checked, as tcs-xtce 0 left it. Under
     ``valid-range-domain:raw`` it follows the Element Description's
     4.3.2.4.4.2 (p. 4-86), "ValidRange occurs on the raw values, before
     Calibration", and 4.3.2.4.6.2 (p. 4-94), where
@@ -10093,10 +10099,11 @@ The issues, each with its resolutions, the default first:
        the calibrated value and to the raw value (`contradictory 35`_).
    * -
      - ``calibrated``
-     - The range applies to the calibrated value; with
-       ``validRangeAppliesToCalibrated="false"`` it is not checked.
-       Source: the schema. It was the default before 1.0; ``tcsxtce-0``
-       takes it.
+     - The range applies to the calibrated value; a calibrated type
+       whose range has ``validRangeAppliesToCalibrated="false"`` is
+       refused, as the range would never be checked. Source: the schema.
+       It was the default before 1.0; ``tcsxtce-0`` takes it, but leaves
+       such a range unchecked, as tcs-xtce 0 did.
    * -
      - ``raw``
      - The range applies to the raw value, whatever
