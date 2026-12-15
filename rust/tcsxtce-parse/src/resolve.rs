@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 142] = [
+pub const ISSUES: [Issue; 143] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -379,6 +379,15 @@ pub const ISSUES: [Issue; 142] = [
         "fixed-string",
         &["reject", "field", "zero"],
         &["field"],
+        &[],
+    ),
+    // Whether decoding checks a FixedValueEntry (undefined 10): refused,
+    // or not checked, as tcs-xtce 0 read it, or a packet whose bits
+    // differ from the value refused with InvalidValue.
+    was(
+        "fixed-value-check",
+        &["reject", "ignore", "check"],
+        &["ignore"],
         &[],
     ),
     was(
@@ -1627,7 +1636,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 55] = [
+    const OLD_DEFAULTS: [(&str, &str); 56] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1656,6 +1665,7 @@ mod tests {
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
+        ("fixed-value-check", "ignore"),
         ("fixed-value-short", "pad"),
         ("float-compare", "double"),
         ("included-assignment", "checked"),

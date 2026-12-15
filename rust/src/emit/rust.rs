@@ -25,21 +25,21 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
-    bytes_inputs, check_fields, check_unused, checks_hooks, checksum_mask,
-    copy_struct, doc_header, empty, eng_bounds, field_range, fixed_array, flt,
-    has_inputs, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_repr,
-    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, str_cap,
-    stream_algorithm, stream_doc, stream_fn, stream_inputs, stream_inputs_type,
-    string_spec, terms_hooks, tf, unscaled_time, validity_inputs, validity_of,
-    wire_region, Doc, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_RETURN,
-    MONITOR_PARAMS,
+    bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
+    checksum_mask, copy_struct, doc_header, empty, eng_bounds, field_range,
+    fixed_array, flt, has_inputs, header_lines, hex_items, hook_doc, ident,
+    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, lit_f64, lit_int,
+    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value,
+    member_sources, monitor_summary, notes, num_lit, num_str, ordering,
+    outward, patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refusal, region, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    validity_inputs, validity_of, wire_region, Doc, IntRole, IntWidth, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_RETURN, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -5940,8 +5940,20 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = rstr(at.where_);
+        // Each part read, and, under fixed-value-check:check, checked.
+        let check = check_fixed(self.cx.m);
+        let read = |b: i64, v: u64| {
+            if check {
+                format!(
+                    "if r.be({b}, {w})? != 0x{v:x} {{ return \
+                     Err(PacketError::InvalidValue {{ field: {w} }}); }}"
+                )
+            } else {
+                format!("r.be({b}, {w})?;")
+            }
+        };
         if !f.varies() {
-            self.line(&format!("r.be({}, {w})?;", f.bits), at.depth);
+            self.line(&read(f.bits, f.parts().next().unwrap().1), at.depth);
             return;
         }
         // Each repeat's bits are the entry's, not unused bits; the gaps
@@ -5960,8 +5972,8 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         self.line("if i != 0 {", d + 2);
         self.line(&format!("r.pad(gap, {w})?;"), d + 3);
         self.line("}", d + 2);
-        for (b, _) in f.parts() {
-            self.line(&format!("r.be({b}, {w})?;"), d + 2);
+        for (b, v) in f.parts() {
+            self.line(&read(b, v), d + 2);
         }
         self.line("}", d + 1);
         self.line("}", d);

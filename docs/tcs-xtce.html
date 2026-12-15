@@ -1253,7 +1253,9 @@ the demo's <tt class="docutils literal">Housekeeping</tt> has no <tt class="docu
 <p>Command structs hold the command's arguments, including those inherited
 from base meta-commands that are not assigned. They also hold any
 parameters the command container includes. <tt class="docutils literal">FixedValueEntry</tt> bits are
-written automatically and ignored when decoding.</p>
+written automatically; decoding ignores them under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">fixed-value-check:ignore</span></tt>, and refuses a packet whose bits differ under
+<tt class="docutils literal"><span class="pre">fixed-value-check:check</span></tt> (see <a class="reference internal" href="#reading-undefined-10">reading-undefined-10</a>).</p>
 <p>Field types:</p>
 <table border="1" class="docutils">
 <caption>Field types in each language</caption>
@@ -1886,7 +1888,9 @@ bound, or an array or binary value doesn't have it</td>
 <tr><td><tt class="docutils literal">InvalidValue</tt></td>
 <td>A field's bits are not a value of its encoding: a BCD digit above 9,
 a DEC reserved operand, or a digit above 9 for a check digit; or an
-enumerated value that no label lists (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>)</td>
+enumerated value that no label lists (<a class="reference external" href="xtce-issues.html#undefined-13">undefined 13</a>); or a
+<tt class="docutils literal">FixedValueEntry</tt>'s bits aren't its value, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">fixed-value-check:check</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">BadChecksum</tt></td>
 <td>A checksum field (see &quot;Error detection&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>)
@@ -5402,9 +5406,24 @@ too.</p>
 encodes one as a container holding only it, from bit 0, padded with
 zeros to whole octets.</p>
 </li>
-<li><p id="reading-undefined-10"><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered</strong> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>).
-tcs-xtce writes it big endian, most significant bit first, and doesn't
-check it when decoding.</p>
+<li><p id="reading-undefined-10"><strong>How a</strong> <tt class="docutils literal">FixedValueEntry</tt> <strong>is ordered, and whether it is
+checked</strong> (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>). tcs-xtce writes it big endian, most
+significant bit first, as the schema's &quot;The value provided should be
+in network byte order for encoding&quot; says (XTCE 1.3 schema,
+<tt class="docutils literal">ArgumentFixedValueEntryType</tt>, line 346).</p>
+<p>Nothing says whether decoding checks that a packet's bits hold the
+value. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-check:ignore</span></tt>, tcs-xtce
+0's reading, tcs-xtce's own, decoding reads the bits and ignores
+them. Under <tt class="docutils literal"><span class="pre">fixed-value-check:check</span></tt>, tcs-xtce's own, decoding
+refuses a packet whose bits differ from the value, each repeat's of a
+repeated entry, with <tt class="docutils literal">InvalidValue</tt>, in generated code and the
+run-time codec alike. The bits between repeats are checked only as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits</span></tt> says.</p>
+<p>By default tcs-xtce refuses a <tt class="docutils literal">FixedValueEntry</tt> as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">fixed-value-check:reject</span></tt>), as the readings differ
+on every packet that holds one; the reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">fixed-value-check:ignore</span></tt>, which <tt class="docutils literal"><span class="pre">fixed-value-check:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 </div>
@@ -8354,6 +8373,21 @@ string is written followed by zeros, as Yamcs writes it (<a class="reference ext
 <td>It ends at its first zero byte, as the schema's default
 <tt class="docutils literal">TerminationChar</tt>, <tt class="docutils literal">00</tt>, would make it, and a shorter string
 is written followed by a zero.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">fixed-value-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">FixedValueEntry</tt> is refused as unsupported, as XTCE doesn't say
+whether decoding checks it (<a class="reference external" href="xtce-issues.html#undefined-10">undefined 10</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>Decoding reads its bits and ignores them. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">check</tt></td>
+<td>Decoding refuses a packet whose bits differ from its value with
+<tt class="docutils literal">InvalidValue</tt>. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">fixed-value-short</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

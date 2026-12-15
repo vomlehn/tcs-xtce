@@ -24,10 +24,10 @@ use super::codec_plan::{
 };
 use super::common::{
     self, alarms_summary, algorithms_summary, bound_call, bound_check,
-    check_fields, check_unused, checks_hooks, checksum_mask, copy_struct,
-    doc_header, empty, eng_bounds, field_range, fixed_array, flt, header_lines,
-    hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
+    check_fields, check_fixed, check_unused, checks_hooks, checksum_mask,
+    copy_struct, doc_header, empty, eng_bounds, field_range, fixed_array, flt,
+    header_lines, hook_doc, ident, inputs, int_role, invertible, items_hooks,
+    late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
     member_sources, monitor_summary, notes, num_str, outward, patched_at,
     pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
     record_raws, region, resolved, rounding, scaled_time, seek_call,
@@ -4294,8 +4294,21 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = pstr(at.where_);
+        // Each part read, and, under fixed-value-check:check, checked.
+        let check = check_fixed(self.cx.m);
+        let read = |me: &mut Self, b: i64, v: u64, d: usize| {
+            if check {
+                me.line(&format!("if r.be({b}, {w}) != 0x{v:x}:"), d);
+                me.line(
+                    &format!("raise pk.PacketError(\"InvalidValue\", {w})"),
+                    d + 1,
+                );
+            } else {
+                me.line(&format!("r.be({b}, {w})"), d);
+            }
+        };
         if !f.varies() {
-            self.line(&format!("r.be({}, {w})", f.bits), at.depth);
+            read(self, f.bits, f.parts().next().unwrap().1, at.depth);
             return;
         }
         // Each repeat's bits are the entry's, not unused bits; the gaps
@@ -4312,8 +4325,8 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         self.line(&format!("for fixed_i in range({n}):"), d);
         self.line("if fixed_i:", d + 1);
         self.line(&format!("r.pad(fixed_gap, {w})"), d + 2);
-        for (b, _) in f.parts() {
-            self.line(&format!("r.be({b}, {w})"), d + 1);
+        for (b, v) in f.parts() {
+            read(self, b, v, d + 1);
         }
     }
 

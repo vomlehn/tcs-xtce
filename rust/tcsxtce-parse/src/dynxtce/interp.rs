@@ -3507,6 +3507,9 @@ pub struct Plan {
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:check` asks.
     pub check_unused: bool,
+    /// Whether decoding checks that a FixedValueEntry's bits are its
+    /// value, as `--resolve-open fixed-value-check:check` asks.
+    pub check_fixed: bool,
     /// How values are rounded, and which are refused, as `--resolve-open`
     /// chose.
     pub rules: Rules,
@@ -3635,6 +3638,7 @@ impl Plan {
             mismatch_ids: HashMap::new(),
             criteria_ids: HashMap::new(),
             check_unused: false,
+            check_fixed: false,
             rules: Rules::default(),
             size,
             templates: vec![Val::Bool(false); size],
@@ -4650,10 +4654,15 @@ impl Dec<'_, '_, '_> {
                                 .pad(gap, F)
                                 .map_err(at(self.plan, where_))?;
                         }
-                        for (b, _) in f.parts() {
-                            self.r
+                        for (b, v) in f.parts() {
+                            let got = self
+                                .r
                                 .be(b as u32, F)
                                 .map_err(at(self.plan, where_))?;
+                            if self.plan.check_fixed && got != v {
+                                let e = PacketError::InvalidValue { field: F };
+                                return Err(at(self.plan, where_)(e));
+                            }
                         }
                     }
                 }

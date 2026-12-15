@@ -842,7 +842,9 @@ are, in packet order:
 Command structs hold the command's arguments, including those inherited
 from base meta-commands that are not assigned. They also hold any
 parameters the command container includes. ``FixedValueEntry`` bits are
-written automatically and ignored when decoding.
+written automatically; decoding ignores them under ``--resolve-open
+fixed-value-check:ignore``, and refuses a packet whose bits differ under
+``fixed-value-check:check`` (see `reading-undefined-10`_).
 
 Field types:
 
@@ -1458,7 +1460,9 @@ formats the message.
    * - ``InvalidValue``
      - A field's bits are not a value of its encoding: a BCD digit above 9,
        a DEC reserved operand, or a digit above 9 for a check digit; or an
-       enumerated value that no label lists (`undefined 13`_)
+       enumerated value that no label lists (`undefined 13`_); or a
+       ``FixedValueEntry``'s bits aren't its value, under ``--resolve-open
+       fixed-value-check:check`` (`undefined 10`_)
    * - ``BadChecksum``
      - A checksum field (see "Error detection" under `Supported XTCE`_)
        doesn't match the data it checks
@@ -5151,9 +5155,26 @@ Bit layout
    zeros to whole octets.
 10. .. _reading-undefined-10:
 
-    **How a** ``FixedValueEntry`` **is ordered** (`undefined 10`_).
-    tcs-xtce writes it big endian, most significant bit first, and doesn't
-    check it when decoding.
+    **How a** ``FixedValueEntry`` **is ordered, and whether it is
+    checked** (`undefined 10`_). tcs-xtce writes it big endian, most
+    significant bit first, as the schema's "The value provided should be
+    in network byte order for encoding" says (XTCE 1.3 schema,
+    ``ArgumentFixedValueEntryType``, line 346).
+
+    Nothing says whether decoding checks that a packet's bits hold the
+    value. Under ``--resolve-open fixed-value-check:ignore``, tcs-xtce
+    0's reading, tcs-xtce's own, decoding reads the bits and ignores
+    them. Under ``fixed-value-check:check``, tcs-xtce's own, decoding
+    refuses a packet whose bits differ from the value, each repeat's of a
+    repeated entry, with ``InvalidValue``, in generated code and the
+    run-time codec alike. The bits between repeats are checked only as
+    ``--resolve-open unused-bits`` says.
+
+    By default tcs-xtce refuses a ``FixedValueEntry`` as unsupported
+    (``--resolve-open fixed-value-check:reject``), as the readings differ
+    on every packet that holds one; the reading of tcs-xtce 0 is
+    ``fixed-value-check:ignore``, which ``fixed-value-check:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
 
 Types and encodings
 ~~~~~~~~~~~~~~~~~~~
@@ -8350,6 +8371,18 @@ The issues, each with its resolutions, the default first:
      - It ends at its first zero byte, as the schema's default
        ``TerminationChar``, ``00``, would make it, and a shorter string
        is written followed by a zero.
+   * - ``fixed-value-check``
+     - ``reject``
+     - A ``FixedValueEntry`` is refused as unsupported, as XTCE doesn't say
+       whether decoding checks it (`undefined 10`_).
+   * -
+     - ``ignore``
+     - Decoding reads its bits and ignores them. It was the default
+       before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * -
+     - ``check``
+     - Decoding refuses a packet whose bits differ from its value with
+       ``InvalidValue``. Source: tcs-xtce's own.
    * - ``fixed-value-short``
      - ``reject``
      - A ``FixedValueEntry`` whose ``binaryValue`` has fewer bits than its

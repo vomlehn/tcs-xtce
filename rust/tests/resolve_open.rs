@@ -817,6 +817,62 @@ print(attempt(lambda: sat.C.decode(bytes.fromhex("02a51a50")).n))
 }
 
 #[test]
+fn fixed_value_check() {
+    // Undefined 10: whether decoding checks a FixedValueEntry's bits. C
+    // holds A, then A5; repeated_fixed's C, A5s N times.
+    let once = command_doc(
+        r#"<FixedValueEntry binaryValue="A5" sizeInBits="8"/>"#,
+        "",
+    );
+    let twice = repeated_fixed();
+    let cases = [
+        (
+            &once,
+            "print(sat.C.decode(bytes.fromhex(\"07a5\")).a)",
+            "07a4",
+        ),
+        (
+            &twice,
+            "print(sat.C.decode(bytes.fromhex(\"02a50a50\")).n)",
+            "02a50a40",
+        ),
+    ];
+    for (doc, good, bad) in cases {
+        let script = format!(
+            "{good}\ngot = attempt(lambda: sat.C.decode(bytes.fromhex(\
+             \"{bad}\")))\nprint(got if isinstance(got, str) else \
+             \"decoded\")\n"
+        );
+        for (flags, set) in [
+            ("fixed-value-check:ignore", "decoded"),
+            ("fixed-value-check:check", "error InvalidValue"),
+        ] {
+            if let Some(got) = in_python(doc, flags, &script) {
+                assert_eq!(got[1], set, "{flags}: {got:?}");
+            }
+            let m = runtime(doc, flags);
+            let got = unpacked_c(&m, &unhex(bad));
+            if flags.ends_with("ignore") {
+                got.unwrap();
+            } else {
+                let e = got.unwrap_err();
+                assert!(e.contains("not a value of its encoding"), "{e}");
+            }
+        }
+        let m = generated(doc, "fixed-value-check:check");
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let code = rust::emit(&m, "test.xtce", true);
+        assert!(code.contains("PacketError::InvalidValue"), "{code}");
+        let got = refused(doc, "fixed-value-check:reject");
+        assert!(got.contains("(undefined 10)"), "{got}");
+        assert_default_rejects(doc, "fixed-value-check");
+    }
+}
+
+#[test]
 fn unused_bits_at_the_end() {
     let doc = container(
         &u(4),

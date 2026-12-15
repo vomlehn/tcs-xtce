@@ -35,15 +35,15 @@ use super::codec_plan::{
 };
 use super::common::{
     binary_cap, bound_call, bound_check, bytes_inputs, chars_outside,
-    check_fields, check_unused, checks_hooks, checksum_mask, doc_header, empty,
-    eng_bounds, field_range, fixed_array, flt, has_inputs, header_lines,
-    hex_items, hook_doc, ident, inputs, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, leaf_calibrators, lit_f64, lit_int, lit_repr, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, patched_at,
-    pattern_name, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, region, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, str_cap,
+    check_fields, check_fixed, check_unused, checks_hooks, checksum_mask,
+    doc_header, empty, eng_bounds, field_range, fixed_array, flt, has_inputs,
+    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_repr,
+    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
+    patched_at, pattern_name, py_opt, raw_call, raw_what, raws_field,
+    raws_read, record_raws, refusal, region, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span, str_cap,
     stream_algorithm, stream_doc, stream_fn, stream_inputs, string_spec,
     terms_hooks, tf, unscaled_time, validity_inputs, validity_of, BoundCall,
     Doc, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
@@ -8853,13 +8853,28 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
 
     fn read_fixed(&mut self, at: &At<'_>, f: &'m Fixed) {
         let w = cs(at.where_);
-        let be = |b: i64| {
-            format!("XTCE_PK_TRY(xtce_pk_read_be(r, {b}, {w}, &pad));")
+        // Each part read, and, under fixed-value-check:check, checked.
+        let check = check_fixed(self.cx.m);
+        let read = |me: &mut Self, b: i64, v: u64, d: usize| {
+            me.line(
+                &format!("XTCE_PK_TRY(xtce_pk_read_be(r, {b}, {w}, &pad));"),
+                d,
+            );
+            if check {
+                me.line(
+                    &format!(
+                        "if (pad != UINT64_C(0x{v:x})) return \
+                         xtce_pk_fail(r->err, XTCE_PK_INVALID_VALUE, {w}, \
+                         NULL);"
+                    ),
+                    d,
+                );
+            }
         };
         if !f.varies() {
             self.line("{", at.depth);
             self.line("uint64_t pad;", at.depth + 1);
-            self.line(&be(f.bits), at.depth + 1);
+            read(self, f.bits, f.parts().next().unwrap().1, at.depth + 1);
             self.line("}", at.depth);
             return;
         }
@@ -8901,8 +8916,8 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
             ),
             d + 2,
         );
-        for (b, _) in f.parts() {
-            self.line(&be(b), d + 2);
+        for (b, v) in f.parts() {
+            read(self, b, v, d + 2);
         }
         self.line("}", d + 1);
         self.line("}", d);

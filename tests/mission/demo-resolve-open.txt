@@ -18,6 +18,7 @@ change-sign:signed
 check-size:low-bits
 command-calibrator:invert
 fixed-string:field
+fixed-value-check:ignore
 included-assignment:checked
 min-conformance:one
 mixed-bit-order:shared
