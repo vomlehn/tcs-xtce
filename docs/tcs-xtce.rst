@@ -4630,7 +4630,9 @@ Initial values
    data's hexadecimal digits and for a time in XTCE's form. An array's
    gives each of its elements; one of several dimensions is refused
    unless ``--resolve-open json-dimensions:nested`` reads it as arrays
-   inside arrays (`ambiguous 18`_). An aggregate's may leave members out,
+   inside arrays (`ambiguous 18`_). Forms Yamcs reads besides, such as a
+   boolean written ``"True"``, are refused unless ``--match-implementation
+   json-initial:yamcs`` reads them (see `reading-undefined-53`_). An aggregate's may leave members out,
    which then start with their own; a name the aggregate hasn't, or one
    given twice, is refused. A ``Member``'s own ``initialValue`` takes
    precedence over its aggregate type's JSON, and a parameter's or
@@ -5463,11 +5465,23 @@ Types and encodings
     Each member takes the first of these that gives it a value: the
     parameter's or argument's own JSON, the ``Member``'s own
     ``initialValue``, the aggregate type's JSON, the member type's
-    ``initialValue``. Yamcs, the one implementation found that reads
-    this JSON, agrees on missing and unknown members; it also takes a
-    boolean as the strings ``True`` and ``False``, a number as an
-    enumeration's label, and an array of any length, which tcs-xtce
-    refuses.
+    ``initialValue``, a reading of tcs-xtce's own, from the schema's
+    "JSON syntax". Yamcs, the one implementation found that reads this
+    JSON, agrees on missing and unknown members.
+
+    The readings differ on three forms that Yamcs reads and this one
+    refuses: a boolean written as one of its type's strings, such as
+    ``"True"``; a number whose digits spell one of an enumeration's
+    labels, such as ``7`` for the label ``7``; and an array whose fixed
+    dimension is given another number of elements. By default tcs-xtce
+    refuses them as unsupported (``--resolve-open json-initial:reject``).
+    ``json-initial:strict``, the reading above, tcs-xtce 0's, refuses
+    them as issues in the document, and ``json-initial:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give it too. ``--match-implementation
+    json-initial:yamcs`` reads them as Yamcs does (see `Matching other
+    implementations: --match-implementation`_). A string that is neither
+    of a boolean's strings, and a number that spells no label, are
+    refused under every reading.
 
 62. .. _reading-undefined-62:
 
@@ -9011,6 +9025,20 @@ The issues, each with its resolutions, the default first:
      - ``nested``
      - It is arrays inside arrays, the first dimension outermost, as
        Yamcs reads it.
+   * - ``json-initial``
+     - ``reject``
+     - A form of an array's or an aggregate's JSON ``initialValue`` that
+       Yamcs reads and a strict reading of JSON refuses is rejected
+       (`undefined 53`_): a boolean written as one of its type's strings,
+       a number that spells one of an enumeration's labels, or an array
+       of another size than its fixed one. ``--match-implementation
+       json-initial:yamcs`` reads it as Yamcs does.
+   * -
+     - ``strict``
+     - It is refused as an issue in the document: each element and
+       member is the JSON value of its kind, and an array gives one value
+       for each element. Source: tcs-xtce's own, from the schema's "JSON
+       syntax".
    * - ``last-array-entry``
      - ``reject``
      - A command's array entry with ``lastEntryForThisArrayInstance``
@@ -9895,6 +9923,27 @@ departure given two implementations that depart differently.
        are Yamcs's own and not copied. Without it, verifiers are combined
        as ``--resolve-open verifier-inheritance`` says
        (`reading-contradictory-66`_); the two can't both be given.
+   * - ``json-initial``
+     - ``yamcs``
+     - In an array's or an aggregate's JSON ``initialValue``, reads a
+       string that is a boolean type's ``oneStringValue`` or
+       ``zeroStringValue``, exactly or else ignoring case, as that value;
+       a number whose digits spell one of an enumeration's labels as that
+       label; and an array given another number of elements than a fixed
+       dimension has. Yamcs keeps such an array and refuses to send it;
+       here it starts empty, so that encoding it before the program sets
+       it fails (with ``BadSize`` in the generated code; the run-time
+       codec's ``Store`` holds its elements unset). Checked in Yamcs's
+       ``BooleanDataType.convertType``, ``EnumeratedDataType.convertType``,
+       ``ArrayDataType.toArray`` and
+       ``ArgumentTypeProcessor.checkAndGetArrayValue``, at Yamcs
+       5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+       leniencies there are not copied: it reads the JSON leniently (with
+       Gson), takes a number written as a string, ignores an aggregate
+       type's ``initialValue``, and takes a label it doesn't check.
+       Without it, ``--resolve-open json-initial`` says what becomes of
+       these forms (`reading-undefined-53`_); the two can't both be
+       given.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

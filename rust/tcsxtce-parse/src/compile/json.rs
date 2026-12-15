@@ -1,6 +1,9 @@
 //! The JSON that XTCE 1.3 gives an array's or an aggregate's initialValue
 //! in: read strictly as RFC 8259 defines it, with serde_json, and turned
-//! into a value of the type (undefined 53, ambiguous 18).
+//! into a value of the type (undefined 53, ambiguous 18). Where Yamcs
+//! takes a form the strict reading refuses, `--resolve-open
+//! json-initial` says whether it is refused as unsupported or as invalid,
+//! and `--match-implementation json-initial:yamcs` reads it as Yamcs does.
 
 use std::fmt;
 
@@ -202,6 +205,93 @@ pub fn compound_initial(
     value(vt, &v, base, &here, vx)
 }
 
+/// The issue, and the departure, of what Yamcs reads in an initialValue's
+/// JSON that the strict reading refuses (undefined 53).
+const ISSUE: &str = "json-initial";
+
+/// Says what becomes of a form of a JSON initialValue that Yamcs reads and
+/// the strict reading refuses: Yamcs's reading, under
+/// `--match-implementation json-initial:yamcs`; else a refusal, as
+/// unsupported under `--resolve-open json-initial:reject` and as invalid
+/// under `json-initial:strict`.
+///
+/// # Arguments
+///
+/// * `vx`     - The resolutions a value is read with.
+/// * `here`   - Names the value, for error messages.
+/// * `what`   - The form found, for the unsupported refusal.
+/// * `strict` - The invalid refusal's text.
+///
+/// # Returns
+///
+/// `Ok(())` if Yamcs's reading is to be taken.
+///
+/// # Errors
+///
+/// Unsupported or Invalid, as above.
+fn yamcs_form(
+    vx: ValueRules<'_>,
+    here: &str,
+    what: &str,
+    strict: String,
+) -> Result<()> {
+    if vx.resolve.departs(ISSUE).is_some() {
+        return Ok(());
+    }
+    if vx.resolve.is(ISSUE, "reject") {
+        return crate::resolve::rejected(
+            ISSUE,
+            here,
+            &format!(
+                "{what}, which Yamcs reads and a strict reading of XTCE's \
+                 \"JSON syntax\" refuses (undefined 53); \
+                 --match-implementation json-initial:yamcs reads it as \
+                 Yamcs does"
+            ),
+        );
+    }
+    invalid(strict)
+}
+
+/// Reads a string as a boolean type's oneStringValue or zeroStringValue,
+/// as Yamcs does: either exactly, the first first, or else ignoring case,
+/// character by character, as Java's `equalsIgnoreCase` does.
+///
+/// # Arguments
+///
+/// * `vt` - The boolean type.
+/// * `s`  - The string.
+///
+/// # Returns
+///
+/// The value it names, if it names one.
+fn bool_string(vt: &VType, s: &str) -> Option<bool> {
+    let fold = |a: &str, b: &str| {
+        // One character's case mapping, where it is one character.
+        let one = |m: &mut dyn Iterator<Item = char>| {
+            let c = m.next();
+            c.filter(|_| m.next().is_none())
+        };
+        a.chars().count() == b.chars().count()
+            && a.chars().zip(b.chars()).all(|(x, y)| {
+                x == y
+                    || one(&mut x.to_uppercase()) == one(&mut y.to_uppercase())
+                    || one(&mut x.to_lowercase()) == one(&mut y.to_lowercase())
+            })
+    };
+    if s == vt.one_string {
+        Some(true)
+    } else if s == vt.zero_string {
+        Some(false)
+    } else if fold(s, &vt.one_string) {
+        Some(true)
+    } else if fold(s, &vt.zero_string) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// Turns a JSON value into a value of a type.
 ///
 /// # Arguments
@@ -262,11 +352,55 @@ fn value(
         }
         ("float", _) => wrong("a number"),
         ("bool", Json::Bool(b)) => Ok(Lit::Bool(*b)),
+        // Yamcs reads a boolean as one of its type's strings, ignoring
+        // case.
+        ("bool", Json::Str(s)) if bool_string(vt, s).is_some() => {
+            yamcs_form(
+                vx,
+                here,
+                &format!(
+                    "found the string {}, one of boolean type {}'s strings \
+                     {} and {} ignoring case, where JSON has true or false",
+                    repr(s),
+                    vt.key,
+                    repr(&vt.one_string),
+                    repr(&vt.zero_string)
+                ),
+                format!(
+                    "{here}: found a string where bool type {} takes true \
+                     or false",
+                    vt.key
+                ),
+            )?;
+            Ok(Lit::Bool(bool_string(vt, s).expect("a string of the type")))
+        }
         ("bool", _) => wrong("true or false"),
         ("string", Json::Str(s)) => string_initial(vt, s, here),
         ("string", _) => wrong("a string"),
         ("enum", Json::Str(s)) => {
             scalar_initial(vt, InitialValue::Text(s), here, here, vx)
+        }
+        // Yamcs reads a number as the label its digits spell.
+        ("enum", Json::Int(i))
+            if vt.labels.iter().any(|l| l.label == i.to_string()) =>
+        {
+            let label = i.to_string();
+            yamcs_form(
+                vx,
+                here,
+                &format!(
+                    "found the number {label}, which spells a label of \
+                     enumerated type {}, where JSON has a string",
+                    vt.key
+                ),
+                format!(
+                    "{here}: found a number where enum type {} takes a \
+                     string, one of its labels",
+                    vt.key
+                ),
+            )?;
+            let l = vt.labels.iter().find(|l| l.label == label);
+            Ok(Lit::Int(l.expect("a label").value.into()))
         }
         ("enum", _) => wrong("a string, one of its labels"),
         (_, Json::Str(s)) => {
@@ -353,8 +487,15 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
         here,
         vx,
         seen: &mut seen,
+        sized: true,
     };
     elements(&mut cx, v, &shape, &mut at, &mut out)?;
+    if !cx.sized {
+        // Yamcs keeps such an array, and refuses to send it; it starts
+        // empty, so that encoding it before the program sets it fails
+        // with BadSize.
+        return Ok(Lit::Array(Vec::new()));
+    }
     if a.column_major {
         let sizes: Vec<usize> = shape
             .iter()
@@ -413,6 +554,9 @@ struct Dims<'a, 'v> {
     /// The size of the dimension another value gives, once one of its
     /// arrays has given it.
     seen: &'a mut Option<usize>,
+    /// False once a fixed dimension was given another number of elements,
+    /// which `--match-implementation json-initial:yamcs` reads.
+    sized: bool,
 }
 
 /// Reads the elements of one dimension of a JSON array, and those of the
@@ -429,7 +573,9 @@ struct Dims<'a, 'v> {
 ///
 /// # Errors
 ///
-/// Invalid, if a dimension has another number of elements, or an element
+/// Invalid, if a dimension has another number of elements, unless
+/// `--resolve-open json-initial:reject` refuses that as unsupported or
+/// `--match-implementation json-initial:yamcs` reads it; or if an element
 /// isn't a value of the type.
 fn elements(
     cx: &mut Dims<'_, '_>,
@@ -466,13 +612,32 @@ fn elements(
     };
     match want {
         Some(n) if items.len() as i64 != n => {
-            return invalid(format!(
-                "{}: an array of {} element{} where the array's dimension \
-                 has {n}: give one value for each element",
-                place(at),
+            let found = format!(
+                "an array of {} element{}",
                 items.len(),
                 if items.len() == 1 { "" } else { "s" },
-            ));
+            );
+            let strict = format!(
+                "{}: {found} where the array's dimension has {n}: give one \
+                 value for each element",
+                place(at),
+            );
+            if shape[0].is_none() {
+                return invalid(strict);
+            }
+            // Yamcs reads an array of any length, and then refuses to
+            // send one of another size than its type's.
+            yamcs_form(
+                cx.vx,
+                &place(at),
+                &format!(
+                    "found {found} where the array's dimension has {n}, \
+                     and an array of another size can't be encoded"
+                ),
+                strict,
+            )?;
+            // Its elements are still read, as Yamcs reads them.
+            cx.sized = false;
         }
         None => *cx.seen = Some(items.len()),
         _ => {}

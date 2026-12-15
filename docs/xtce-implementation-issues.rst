@@ -154,6 +154,20 @@ Arrays as aggregate members
    schema's annotation of ``MemberType`` doesn't (`contradictory 77
    <xtce-issues.html#contradictory-77>`__).
 
+JSON initial values
+   An array's or an aggregate's ``initialValue`` is read with Gson's
+   lenient JSON reader, and each element or member as text: a boolean
+   as one of its type's strings, ignoring case, so ``true`` only where
+   those are ``True`` and ``False``; a number as the label its digits
+   spell, unchecked, for an enumeration; and an array of any length,
+   which a command then refuses to send unless its size is fixed by
+   another argument. An aggregate type's ``initialValue``, and an array
+   parameter type's, are not read (``AggregateDataType.fromJson``,
+   ``ArrayDataType.toArray``, checked at Yamcs 5.14.3-SNAPSHOT). The
+   schema gives it in "JSON syntax", which has ``true`` and ``false`` and
+   numbers that aren't strings (`undefined 53
+   <xtce-issues.html#undefined-53>`__).
+
 An array member counted by another member
    Since Yamcs 5.11.9, in a command, an ``ArgumentInstanceRef`` that
    gives an array's size is looked up first among the members of the

@@ -478,6 +478,11 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
             _ => "Default::default()".into(),
         },
         (_, None) => "Default::default()".into(),
+        // An array of another size than its fixed one, which
+        // --match-implementation json-initial:yamcs starts empty.
+        (Encoding::Array(_), Some(Lit::Array(items))) if items.is_empty() => {
+            "Default::default()".into()
+        }
         (Encoding::Array(a), Some(Lit::Array(items))) => {
             let items: Vec<String> = items
                 .iter()

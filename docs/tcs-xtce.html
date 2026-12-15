@@ -4911,7 +4911,9 @@ JSON's escapes, not C's), for an enumeration's label, for binary
 data's hexadecimal digits and for a time in XTCE's form. An array's
 gives each of its elements; one of several dimensions is refused
 unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-dimensions:nested</span></tt> reads it as arrays
-inside arrays (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). An aggregate's may leave members out,
+inside arrays (<a class="reference external" href="xtce-issues.html#ambiguous-18">ambiguous 18</a>). Forms Yamcs reads besides, such as a
+boolean written <tt class="docutils literal">&quot;True&quot;</tt>, are refused unless <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads them (see <a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>). An aggregate's may leave members out,
 which then start with their own; a name the aggregate hasn't, or one
 given twice, is refused. A <tt class="docutils literal">Member</tt>'s own <tt class="docutils literal">initialValue</tt> takes
 precedence over its aggregate type's JSON, and a parameter's or
@@ -5665,7 +5667,7 @@ universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:c</span></tt> reads them as C does.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="52">
+<ol class="arabic" start="52">
 <li><p id="reading-undefined-52"><strong>A negative binary size</strong> (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses a
 <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> as unsupported, so that
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, and any other
@@ -5694,11 +5696,22 @@ type's; a name the aggregate hasn't, or one given twice, is refused.
 Each member takes the first of these that gives it a value: the
 parameter's or argument's own JSON, the <tt class="docutils literal">Member</tt>'s own
 <tt class="docutils literal">initialValue</tt>, the aggregate type's JSON, the member type's
-<tt class="docutils literal">initialValue</tt>. Yamcs, the one implementation found that reads
-this JSON, agrees on missing and unknown members; it also takes a
-boolean as the strings <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, a number as an
-enumeration's label, and an array of any length, which tcs-xtce
-refuses.</p>
+<tt class="docutils literal">initialValue</tt>, a reading of tcs-xtce's own, from the schema's
+&quot;JSON syntax&quot;. Yamcs, the one implementation found that reads this
+JSON, agrees on missing and unknown members.</p>
+<p>The readings differ on three forms that Yamcs reads and this one
+refuses: a boolean written as one of its type's strings, such as
+<tt class="docutils literal">&quot;True&quot;</tt>; a number whose digits spell one of an enumeration's
+labels, such as <tt class="docutils literal">7</tt> for the label <tt class="docutils literal">7</tt>; and an array whose fixed
+dimension is given another number of elements. By default tcs-xtce
+refuses them as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-initial:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">json-initial:strict</span></tt>, the reading above, tcs-xtce 0's, refuses
+them as issues in the document, and <tt class="docutils literal"><span class="pre">json-initial:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads them as Yamcs does (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other
+implementations: --match-implementation</a>). A string that is neither
+of a boolean's strings, and a number that spells no label, are
+refused under every reading.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="62">
@@ -9041,6 +9054,22 @@ or one array of every element (<a class="reference external" href="xtce-issues.h
 <td>It is arrays inside arrays, the first dimension outermost, as
 Yamcs reads it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">json-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A form of an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt> that
+Yamcs reads and a strict reading of JSON refuses is rejected
+(<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): a boolean written as one of its type's strings,
+a number that spells one of an enumeration's labels, or an array
+of another size than its fixed one. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">json-initial:yamcs</span></tt> reads it as Yamcs does.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">strict</tt></td>
+<td>It is refused as an issue in the document: each element and
+member is the JSON value of its kind, and an array gives one value
+for each element. Source: tcs-xtce's own, from the schema's &quot;JSON
+syntax&quot;.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">last-array-entry</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A command's array entry with <tt class="docutils literal">lastEntryForThisArrayInstance</tt>
@@ -10091,6 +10120,28 @@ command attributes and verifiers changed when the command is sent,
 are Yamcs's own and not copied. Without it, verifiers are combined
 as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> says
 (<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); the two can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">json-initial</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>In an array's or an aggregate's JSON <tt class="docutils literal">initialValue</tt>, reads a
+string that is a boolean type's <tt class="docutils literal">oneStringValue</tt> or
+<tt class="docutils literal">zeroStringValue</tt>, exactly or else ignoring case, as that value;
+a number whose digits spell one of an enumeration's labels as that
+label; and an array given another number of elements than a fixed
+dimension has. Yamcs keeps such an array and refuses to send it;
+here it starts empty, so that encoding it before the program sets
+it fails (with <tt class="docutils literal">BadSize</tt> in the generated code; the run-time
+codec's <tt class="docutils literal">Store</tt> holds its elements unset). Checked in Yamcs's
+<tt class="docutils literal">BooleanDataType.convertType</tt>, <tt class="docutils literal">EnumeratedDataType.convertType</tt>,
+<tt class="docutils literal">ArrayDataType.toArray</tt> and
+<tt class="docutils literal">ArgumentTypeProcessor.checkAndGetArrayValue</tt>, at Yamcs
+5.14.3-SNAPSHOT (commit 36b935a, December 2026). Yamcs's other
+leniencies there are not copied: it reads the JSON leniently (with
+Gson), takes a number written as a string, ignores an aggregate
+type's <tt class="docutils literal">initialValue</tt>, and takes a label it doesn't check.
+Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">json-initial</span></tt> says what becomes of
+these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
+given.</td>
 </tr>
 </tbody>
 </table>

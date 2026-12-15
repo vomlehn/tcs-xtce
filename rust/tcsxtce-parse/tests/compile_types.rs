@@ -1724,7 +1724,7 @@ fn json_values_take_json_forms() {
         ),
         (
             "B",
-            r#"[true, false, "True"]"#,
+            r#"[true, false, "yes"]"#,
             "found a string where bool type \
           /Sat/B takes true or false",
         ),
@@ -1804,6 +1804,145 @@ fn a_json_array_has_one_value_for_each_element() {
             + "</MetaCommandSet>"),
     );
     wrong(&text, "initial-array-count:reject rejects it", "dyn");
+}
+
+#[test]
+fn yamcs_json_forms_are_refused_or_read_on_request() {
+    // Yamcs reads a boolean as one of its type's strings, a number as the
+    // label its digits spell, and an array of any length; a strict reading
+    // of "JSON syntax" refuses each (undefined 53).
+    // An enumeration's 8 bits hold values no label lists.
+    const LABELS: &str = "unlisted-enum:accept";
+    let seven = JSON_TYPES.replace(r#"label="On""#, r#"label="7""#);
+    let types = |t: &str, elem: &str, dims: &[i64]| {
+        json_array(elem, dims, "").replace(JSON_TYPES, t)
+    };
+    let bools = |v: &[bool]| {
+        Some(Lit::Array(v.iter().map(|b| Lit::Bool(*b)).collect()))
+    };
+    let ints = |v: &[i64]| {
+        Some(Lit::Array(
+            v.iter().map(|i| Lit::Int(Int::from(*i))).collect(),
+        ))
+    };
+    let opts = Options {
+        matching: vec!["json-initial:yamcs"],
+        resolve: vec![LABELS],
+        current: true,
+        ..Options::default()
+    };
+    for (t, json, strict, yamcs) in [
+        (
+            types(JSON_TYPES, "B", &[2]),
+            r#"[true, "False", "True"]"#,
+            "found a string where bool type /Sat/B takes true or false",
+            bools(&[true, false, true]),
+        ),
+        (
+            types(&seven, "N", &[2]),
+            r#"["Off", 7, "Off"]"#,
+            "found a number where enum type /Sat/N takes a string",
+            ints(&[0, 1, 0]),
+        ),
+        // An array of another size starts empty, which encoding refuses,
+        // as Yamcs refuses to send it.
+        (
+            types(JSON_TYPES, "E", &[2]),
+            "[1, 2]",
+            "an array of 2 elements where the array's dimension has 3",
+            Some(Lit::Array(Vec::new())),
+        ),
+        (
+            types(JSON_TYPES, "E", &[2]),
+            "[1, 2, 3, 4]",
+            "an array of 4 elements where the array's dimension has 3",
+            Some(Lit::Array(Vec::new())),
+        ),
+    ] {
+        let text = go(&t, &format!(" initialValue='{json}'"));
+        match try_compile_with(&[&text], &Options::current(LABELS)) {
+            Err(e @ tcsxtce_parse::model::Error::Unsupported(_)) => {
+                let m = e.to_string();
+                for want in [
+                    "json-initial:reject rejects it",
+                    "(undefined 53)",
+                    "--match-implementation json-initial:yamcs",
+                    "its other resolution, strict",
+                ] {
+                    assert!(m.contains(want), "{json}: {m:?} lacks {want:?}");
+                }
+            }
+            other => panic!("{json}: {other:?}"),
+        }
+        for opts in [
+            Options::current("json-initial:strict,unlisted-enum:accept"),
+            Options::current("json-initial:tcsxtce-0,unlisted-enum:accept"),
+            Options::resolving(""),
+        ] {
+            match try_compile_with(&[&text], &opts) {
+                Err(e @ tcsxtce_parse::model::Error::Invalid(_)) => {
+                    let m = e.to_string();
+                    assert!(m.contains(strict), "{json}: {m:?}");
+                }
+                other => panic!("{json}: {opts:?}: {other:?}"),
+            }
+        }
+        let m = compile_with(&[&text], &opts);
+        let got = m.nodes[0].get(&m.recs).fields[0]
+            .1
+            .get(&m.recs)
+            .initial
+            .clone();
+        assert_eq!(got, yamcs, "{json}");
+    }
+    // The run-time codec's store starts with the array's elements unset,
+    // and refuses to pack them, as Yamcs refuses to send an array of
+    // another size, until the program sets them.
+    let text = go(&types(JSON_TYPES, "E", &[2]), " initialValue='[1, 2]'");
+    let mut r = opts.resolutions();
+    r.match_implementations(["json-initial:yamcs"]).unwrap();
+    let rt =
+        tcsxtce_parse::dynxtce::Mission::read_from_with([text.as_bytes()], &r)
+            .unwrap();
+    let cmd = rt.meta_command(rt.top(), "/Sat/Go").unwrap();
+    let mut store = rt.store();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+    let e = rt.pack(cmd, &store, &mut out).unwrap_err().to_string();
+    assert!(e.contains("has no value"), "{e}");
+    for i in 0..3 {
+        let slot = rt.entry(cmd, &format!("A[{i}]")).unwrap();
+        store
+            .set(slot, tcsxtce_parse::dynxtce::Datum::Int(i.into()))
+            .unwrap();
+    }
+    assert_eq!(rt.pack(cmd, &store, &mut out).unwrap(), [0, 1, 2]);
+    // Yamcs ignores case.
+    let text = go(
+        &types(JSON_TYPES, "B", &[2]),
+        r#" initialValue='["tRUE", "false", "FALSE"]'"#,
+    );
+    let m = compile_with(&[&text], &opts);
+    let got = m.nodes[0].get(&m.recs).fields[0]
+        .1
+        .get(&m.recs)
+        .initial
+        .clone();
+    assert_eq!(got, bools(&[true, false, false]));
+    // A string that isn't one of the type's strings, and a number that
+    // spells no label, are refused by every reading.
+    for (t, json) in [
+        (types(JSON_TYPES, "B", &[2]), r#"[true, "yes", true]"#),
+        (types(&seven, "N", &[2]), r#"["Off", 1, "Off"]"#),
+    ] {
+        let text = go(&t, &format!(" initialValue='{json}'"));
+        assert!(
+            matches!(
+                try_compile_with(&[&text], &opts),
+                Err(tcsxtce_parse::model::Error::Invalid(_))
+            ),
+            "{json}"
+        );
+    }
 }
 
 #[test]

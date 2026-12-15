@@ -505,6 +505,18 @@ but not the Element Description's Tables 4-1 and 4-2 for elements
 <dd>A <tt class="docutils literal">Member</tt> may be of an array type, laid out packed, with no
 alignment or padding, as the Element Description allows and the
 schema's annotation of <tt class="docutils literal">MemberType</tt> doesn't (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).</dd>
+<dt>JSON initial values</dt>
+<dd>An array's or an aggregate's <tt class="docutils literal">initialValue</tt> is read with Gson's
+lenient JSON reader, and each element or member as text: a boolean
+as one of its type's strings, ignoring case, so <tt class="docutils literal">true</tt> only where
+those are <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>; a number as the label its digits
+spell, unchecked, for an enumeration; and an array of any length,
+which a command then refuses to send unless its size is fixed by
+another argument. An aggregate type's <tt class="docutils literal">initialValue</tt>, and an array
+parameter type's, are not read (<tt class="docutils literal">AggregateDataType.fromJson</tt>,
+<tt class="docutils literal">ArrayDataType.toArray</tt>, checked at Yamcs 5.14.3-SNAPSHOT). The
+schema gives it in &quot;JSON syntax&quot;, which has <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> and
+numbers that aren't strings (<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>).</dd>
 <dt>An array member counted by another member</dt>
 <dd>Since Yamcs 5.11.9, in a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that
 gives an array's size is looked up first among the members of the
