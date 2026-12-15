@@ -201,7 +201,9 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if scopeToSpaceSystem names no SpaceSystem; Rejected, for
     /// an inherited one without it from another SpaceSystem, under
-    /// `--resolve-open interlock-scope:reject`, the default.
+    /// `--resolve-open interlock-scope:reject`, the default, and for a
+    /// verificationProgressPercentage at a stage other than queued or
+    /// executing, under `progress-stage:reject`, the default.
     fn interlock(&mut self, chain: &[Key]) -> Result<Option<Interlock>> {
         let key = &chain[0];
         let Some((k, il)) = chain.iter().find_map(|k| {
@@ -248,6 +250,25 @@ impl<'a> Compiler<'a> {
         let wait = il
             .verification_to_wait_for
             .unwrap_or(x::VerifierEnumerationType::Complete);
+        if il.verification_progress_percentage.is_some()
+            && !PERCENT_STAGES.contains(&wait)
+            && self.resolve.is("progress-stage", "reject")
+        {
+            return rejected(
+                "progress-stage",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "the Interlock of meta-command {} has a \
+                     verificationProgressPercentage with \
+                     verificationToWaitFor {}, which the schema says \
+                     applies only to queued or executing while the \
+                     Element Description sets no such limit \
+                     (contradictory 67)",
+                    qname(&k),
+                    wait.as_str()
+                ),
+            );
+        }
         if il.verification_progress_percentage.is_some()
             && !PERCENT_STAGES.contains(&wait)
         {

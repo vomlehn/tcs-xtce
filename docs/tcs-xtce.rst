@@ -3746,7 +3746,9 @@ Sending a command
    suspends, with the ``suspenseTime`` and the stage that starts it (see
    `reading-undefined-57`_). A ``verificationProgressPercentage`` given
    with a stage other than ``queued`` or ``executing``, which the schema
-   says it doesn't apply to, is reported as given, with a warning. The C
+   says it doesn't apply to, is reported as given, with a warning, under
+   ``--resolve-open progress-stage:warning`` (see `contradictory 67`_).
+   The C
    and Python bridges give the same.
 
 Block commands and imported meta-commands
@@ -6937,11 +6939,19 @@ Commands
 67. .. _reading-contradictory-67:
 
     ``verificationProgressPercentage`` **at other stages** (`contradictory
-    67`_). No reading needed: the attribute is an ``Interlock``'s, which
-    tcs-xtce reports as data and never acts on (see Sending a command
-    under `Supported XTCE`_). A ``verificationProgressPercentage`` with a
-    stage other than ``queued`` or ``executing`` is reported as given,
-    with a warning.
+    67`_). The attribute is an ``Interlock``'s, which tcs-xtce reports as
+    data and never acts on (see Sending a command under `Supported
+    XTCE`_). A ``verificationProgressPercentage`` with a stage other than
+    ``queued`` or ``executing`` is reported as given, with a warning, as
+    the Element Description allows (4.4.5.3.5.4, p. 4-174, whose example
+    pairs it with ``complete``); the schema says it applies only to
+    ``queued`` and ``executing``. The readings differ on an ``Interlock``,
+    a meta-command's own or inherited, with such a percentage.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open progress-stage:reject``); the reading
+    above is ``progress-stage:warning``, which
+    ``progress-stage:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 68. .. _reading-contradictory-68:
 
     **What a verifier's** ``ContainerRef`` **means** (`contradictory 68`_). No
@@ -8404,6 +8414,16 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - The derived command's come first, each replacing a base's for the
        same parameter, as the Element Description's Table 4-20 says.
+   * - ``progress-stage``
+     - ``reject``
+     - An ``Interlock`` with a ``verificationProgressPercentage`` and a
+       ``verificationToWaitFor`` other than ``queued`` or ``executing`` is
+       refused as unsupported (`contradictory 67`_).
+   * -
+     - ``warning``
+     - It is reported as given, with a warning. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: the Element Description
+       (4.4.5.3.5.4, p. 4-174).
    * - ``range-form``
      - ``reject``
      - An alarm range without a ``rangeForm`` is rejected.

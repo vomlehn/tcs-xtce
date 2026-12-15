@@ -1,9 +1,10 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
 //! that `--resolve-open` chooses: a base meta-command's argument
 //! assignments (`base-assignments`), criteria on a command's fields
-//! (`command-criteria`) and inheriting what a base gives about sending it
-//! (`sending-inheritance`): each default refusal, and each other reading's
-//! effect on the run-time codec.
+//! (`command-criteria`), an Interlock's progress percentage at other
+//! stages (`progress-stage`) and inheriting what a base gives about
+//! sending it (`sending-inheritance`): each default refusal, and each
+//! other reading's effect on the run-time codec.
 
 mod xtce;
 
@@ -223,4 +224,42 @@ fn inherited_sending_details_follow_sending_inheritance() {
     let m = runtime(&text, "sending-inheritance:inherit");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
+}
+
+/// An Interlock that waits for a stage with a progress percentage.
+///
+/// # Arguments
+///
+/// * `stage` - The stage, as verificationToWaitFor names it.
+///
+/// # Returns
+///
+/// Its XML.
+fn interlock(stage: &str) -> String {
+    format!(
+        r#"<Interlock scopeToSpaceSystem="/Sat"
+          verificationToWaitFor="{stage}"
+          verificationProgressPercentage="100"/>"#
+    )
+}
+
+#[test]
+fn progress_at_other_stages_follows_progress_stage() {
+    // Contradictory 67: the schema says verificationProgressPercentage
+    // applies only to queued or executing; the Element Description pairs
+    // it with complete.
+    let text = sending("", &interlock("complete"));
+    let fine = sending("", &interlock("executing"));
+    assert_rejects(&text, &fine, "progress-stage:reject");
+    let got = resolved(&text, "progress-stage:reject").unwrap_err();
+    assert!(got.contains("verificationToWaitFor complete"), "{got}");
+    assert!(got.contains("(contradictory 67)"), "{got}");
+    // warning: taken as given.
+    let m = runtime(&text, "progress-stage:warning");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    let il = m.interlock(d).unwrap();
+    assert_eq!(
+        (il.wait_for.as_str(), il.percent),
+        ("complete", Some(100.0))
+    );
 }

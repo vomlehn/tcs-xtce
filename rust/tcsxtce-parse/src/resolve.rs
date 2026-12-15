@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 129] = [
+pub const ISSUES: [Issue; 130] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -490,6 +490,10 @@ pub const ISSUES: [Issue; 129] = [
         &["reject", "specification", "green-book"],
         &[],
     ),
+    // An Interlock's verificationProgressPercentage with a stage other than
+    // queued or executing (contradictory 67): refused, or taken with a
+    // warning, as tcs-xtce 0 read it.
+    was("progress-stage", &["reject", "warning"], &["warning"], &[]),
     was(
         "range-form",
         &["reject", "outside", "inside"],
@@ -1550,7 +1554,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 46] = [
+    const OLD_DEFAULTS: [(&str, &str); 47] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1585,6 +1589,7 @@ mod tests {
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
+        ("progress-stage", "warning"),
         ("range-form", "outside"),
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),

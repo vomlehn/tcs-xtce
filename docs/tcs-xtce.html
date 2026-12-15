@@ -4033,7 +4033,9 @@ with its <tt class="docutils literal">NewValue</tt>, checked against the paramet
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> given
 with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
-says it doesn't apply to, is reported as given, with a warning. The C
+says it doesn't apply to, is reported as given, with a warning, under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:warning</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
+The C
 and Python bridges give the same.</dd>
 <dt>Block commands and imported meta-commands</dt>
 <dd>A <tt class="docutils literal">BlockMetaCommand</tt>, reported as data by the run-time codec:
@@ -6994,7 +6996,7 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="62">
+<ol class="arabic" start="62">
 <li><p id="reading-contradictory-62"><tt class="docutils literal">SystemName</tt> <strong>on an argument</strong> (<a class="reference external" href="xtce-issues.html#contradictory-62">contradictory 62</a>). tcs-xtce follows
 the schema, whose reader refuses a <tt class="docutils literal">SystemName</tt> on an argument.</p>
 </li>
@@ -7038,11 +7040,18 @@ transmission constraints come first, then each base's in turn, as
 its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
-67</a>). No reading needed: the attribute is an <tt class="docutils literal">Interlock</tt>'s, which
-tcs-xtce reports as data and never acts on (see Sending a command
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> with a
-stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is reported as given,
-with a warning.</p>
+67</a>). The attribute is an <tt class="docutils literal">Interlock</tt>'s, which tcs-xtce reports as
+data and never acts on (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> with a stage other than
+<tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is reported as given, with a warning, as
+the Element Description allows (4.4.5.3.5.4, p. 4-174, whose example
+pairs it with <tt class="docutils literal">complete</tt>); the schema says it applies only to
+<tt class="docutils literal">queued</tt> and <tt class="docutils literal">executing</tt>. The readings differ on an <tt class="docutils literal">Interlock</tt>,
+a meta-command's own or inherited, with such a percentage.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">progress-stage:warning</span></tt>, which
+<tt class="docutils literal"><span class="pre">progress-stage:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
 reading needed: tcs-xtce reports a verifier's container and its
@@ -8477,6 +8486,18 @@ them, all kept, as the specification and the schemas say.</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>The derived command's come first, each replacing a base's for the
 same parameter, as the Element Description's Table 4-20 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">Interlock</tt> with a <tt class="docutils literal">verificationProgressPercentage</tt> and a
+<tt class="docutils literal">verificationToWaitFor</tt> other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">warning</tt></td>
+<td>It is reported as given, with a warning. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description
+(4.4.5.3.5.4, p. 4-174).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">range-form</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
