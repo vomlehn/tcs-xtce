@@ -210,10 +210,11 @@ fn checksum_operand_doc() -> String {
 #[test]
 fn a_checksum_field_is_an_operand_as_received() {
     // Before, it was refused as unsupported. Decoding uses the value
-    // received, which a check that fails doesn't let through.
+    // received, which a check that fails doesn't let through. The
+    // ThisParameterOperand is Y's raw value (calibrator-this:raw).
     let m = Mission::read_from_with(
         [checksum_operand_doc().as_bytes()],
-        &Resolutions::default(),
+        &Resolutions::parse(["calibrator-this:raw"]).unwrap(),
     )
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());

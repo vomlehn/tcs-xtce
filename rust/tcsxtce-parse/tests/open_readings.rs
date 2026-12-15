@@ -18,62 +18,12 @@
 
 mod xtce;
 
-use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, SetError};
+use tcsxtce_parse::dynxtce::{Datum, SetError};
 use tcsxtce_parse::regex::{compile_pattern, compile_restriction};
-use xtce::{assert_reject_only, assert_rejected, resolved, runtime, typed};
-
-/// Decodes container P with the run-time codec and gives X's value.
-///
-/// # Arguments
-///
-/// * `m`    - The mission.
-/// * `data` - The packet.
-///
-/// # Returns
-///
-/// X's value as Debug text.
-///
-/// # Errors
-///
-/// The kind of error decoding gives.
-fn decoded(m: &Mission, data: &[u8]) -> Result<String, &'static str> {
-    let p = m.container(m.top(), "/Sat/P").unwrap();
-    let x = m.parameter(m.top(), "/Sat/X").unwrap();
-    let mut scratch = m.scratch();
-    m.unpack(p, data, &mut scratch).map_err(|e| match e {
-        tcsxtce_parse::dynxtce::RunError::Packet(p) => p.error.kind(),
-        e => panic!("{e}"),
-    })?;
-    let mut store = m.store();
-    store.commit(&scratch).unwrap();
-    Ok(format!("{:?}", store.get(x).unwrap()))
-}
-
-/// Encodes container P with the run-time codec, X set to a value.
-///
-/// # Arguments
-///
-/// * `m` - The mission.
-/// * `v` - X's value.
-///
-/// # Returns
-///
-/// The packet's bytes.
-///
-/// # Errors
-///
-/// Why X or the packet was refused, as text.
-fn encoded(m: &Mission, v: Datum<'_>) -> Result<Vec<u8>, String> {
-    let p = m.container(m.top(), "/Sat/P").unwrap();
-    let x = m.parameter(m.top(), "/Sat/X").unwrap();
-    let mut store = m.store();
-    store.set(x, v).map_err(|e| format!("set: {e:?}"))?;
-    let mut out = Buffer::with_capacity(64);
-    m.pack(p, &store, &mut out)
-        .map(|b| b.to_vec())
-        .map_err(|e| format!("pack: {e}"))
-}
+use xtce::{
+    assert_reject_only, assert_rejected, decoded, encoded, resolved, runtime,
+    typed,
+};
 
 /// A mission whose parameter X is a string of a 32-bit size tag and up to
 /// 8 bytes of UTF-8, with a restrictionPattern.

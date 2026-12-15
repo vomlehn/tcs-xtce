@@ -6174,7 +6174,17 @@ Types and encodings
 5. .. _reading-ambiguous-5:
 
    ``ThisParameterOperand`` **in a calibrator** (`ambiguous 5`_). tcs-xtce:
-   the raw value, the calibrator's input.
+   the raw value, the calibrator's input, a reading of tcs-xtce's own. It
+   is the only reasonable one: the calibrated value would be circular, as
+   the calibrator computes it, though the schema calls the operand "the
+   calibrator's value only" and says the raw value needs a
+   ``ParameterInstanceRefOperand`` (XTCE 1.3 schema,
+   ``MathOperationCalibratorType``, line 2866).
+
+   By default tcs-xtce refuses a document that relies on this point as
+   unsupported (``--resolve-open calibrator-this:reject``); the reading
+   above is ``calibrator-this:raw``, which ``calibrator-this:tcsxtce-0``
+   and ``all:tcsxtce-0`` give too.
 6. .. _reading-ambiguous-6:
 
    **Spline orders above 1** (`ambiguous 6`_). tcs-xtce interpolates each
@@ -7524,6 +7534,17 @@ The issues, each with its resolutions, the default first:
        with maturin's ``--features coremath-c``), and ``tcsxtce-parse``
        for the run-time codec. Code that needs it fails to build, link or
        import without it.
+   * - ``calibrator-this``
+     - ``reject``
+     - A ``MathOperationCalibrator`` that uses a ``ThisParameterOperand``
+       is refused as unsupported (`ambiguous 5`_).
+   * -
+     - ``raw``
+     - The operand is the raw value, the calibrator's input, the only
+       reasonable reading: the calibrated value would be circular, as the
+       calibrator computes it. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the schema's
+       "the calibrator's value only" names neither value.
    * - ``change-rate-text``
      - ``reject``
      - ``ChangePerSecondAlarmRanges`` on a time held as text is refused as

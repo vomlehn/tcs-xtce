@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 120] = [
+pub const ISSUES: [Issue; 121] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -197,6 +197,10 @@ pub const ISSUES: [Issue; 120] = [
         &["libm"],
         &[],
     ),
+    // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
+    // refused, or the raw value, the calibrator's input, as tcs-xtce 0
+    // read it; the calibrated value would be circular.
+    was("calibrator-this", &["reject", "raw"], &["raw"], &[]),
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"], &[]),
@@ -1478,7 +1482,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 37] = [
+    const OLD_DEFAULTS: [(&str, &str); 38] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1491,6 +1495,7 @@ mod tests {
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
+        ("calibrator-this", "raw"),
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("command-base", "xtce"),

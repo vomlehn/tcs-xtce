@@ -3423,8 +3423,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a spline has fewer than two points or two at the
-    /// same raw value, or a math operation is invalid.
+    /// Invalid, if a spline has fewer than two points or two at the same
+    /// raw value, or a math operation is invalid; unsupported, under
+    /// `calibrator-this:reject`, if a math operation uses a
+    /// ThisParameterOperand.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -3488,11 +3490,23 @@ impl Compiler<'_> {
                 }))
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
-                Ok(Calibrator::Math(self.math_operation(
-                    &calibrator_items(m),
-                    path,
-                    where_,
-                )?))
+                let items = calibrator_items(m);
+                if items.iter().any(|i| matches!(i, MItem::This))
+                    && self.resolve.is("calibrator-this", "reject")
+                {
+                    return rejected(
+                        "calibrator-this",
+                        where_,
+                        "a MathOperationCalibrator uses a \
+                         ThisParameterOperand, which the schema calls \
+                         \"the calibrator's value only\" while saying the \
+                         raw value needs a ParameterInstanceRefOperand; \
+                         the calibrated value can't be meant, as the \
+                         calibrator computes it, so the only reading is the \
+                         raw value (ambiguous 5)",
+                    );
+                }
+                Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
         }
     }

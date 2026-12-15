@@ -11,6 +11,7 @@ argument-calibrated:schema
 binary-partial:right-aligned
 boolean-strings:schema
 calibration-precision:libm
+calibrator-this:raw
 check-size:low-bits
 fixed-string:field
 included-assignment:checked
