@@ -7530,9 +7530,22 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
 </li>
-<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). tcs-xtce follows the
-XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt>: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>,
-<tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space, or an empty one, is an issue.</p>
+<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
+follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it
+goes: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space,
+or an empty one, is an issue. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">name-characters:permissive</span></tt>, tcs-xtce 0's reading, a name may hold
+any other character, as <tt class="docutils literal">NameType</tt> says.</p>
+<p>By default tcs-xtce refuses as unsupported a name with a character
+the schema allows and the specification's text doesn't
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-characters:reject</span></tt>): any but the letters of
+either case, digits, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> and <tt class="docutils literal">\</tt>. The reading of tcs-xtce
+0 is <tt class="docutils literal"><span class="pre">name-characters:permissive</span></tt>, which
+<tt class="docutils literal"><span class="pre">name-characters:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The specification's own set isn't offered as a reading: read
+literally, its &quot;numeric, a-z letters, underscores, hyphens, or
+backslashes&quot; refuses an uppercase letter, and so almost every
+document.</p>
 </li>
 <li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce follows
 the schema, <tt class="docutils literal">outside</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>
@@ -9011,6 +9024,18 @@ any value.</td>
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
 <td>It is at that level. Normal isn't offered, as the schema says
 such a value isn't normal.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">name-characters</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A name with a character other than a letter of either case, a
+digit, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> or <tt class="docutils literal">\</tt> is rejected, as the schema allows it
+and the specification's text doesn't (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">permissive</tt></td>
+<td>A name may hold any character but <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>,
+<tt class="docutils literal">/</tt> and white space. Source: the schema, <tt class="docutils literal">NameType</tt>. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

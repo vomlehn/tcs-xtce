@@ -2523,6 +2523,7 @@ impl Compiler<'_> {
         let mut members: Vec<Member> = Vec::new();
         for m in &ml.member {
             super::check_name(&m.name, where_)?;
+            super::check_name_characters(&self.resolve, &m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mt = self.vtype(&mkey, table)?;

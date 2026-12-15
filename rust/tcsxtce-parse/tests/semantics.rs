@@ -865,6 +865,60 @@ fn names_follow_the_schemas_name_type() {
 }
 
 #[test]
+fn name_characters_rejects_what_only_the_schema_allows() {
+    // The schema's NameType allows every character but those above; the
+    // specification's "Note on Names" only letters, digits, '_', '-' and
+    // '\' (contradictory 32).
+    let param = |name: &str| {
+        mission(
+            &format!(
+                r#"<ParameterTypeSet><IntegerParameterType name="T">
+                     <IntegerDataEncoding sizeInBits="8"/>
+                   </IntegerParameterType></ParameterTypeSet>
+                   <ParameterSet><Parameter name="{name}"
+                     parameterTypeRef="T"/></ParameterSet>"#
+            ),
+            "",
+        )
+    };
+    let fine = param(r"Az_09-\x");
+    for name in ["a%b", "caf\u{e9}", "a$b", "#1"] {
+        xtce::assert_rejects(&param(name), &fine, "name-characters:reject");
+        let got =
+            xtce::resolved(&param(name), "name-characters:reject").unwrap_err();
+        assert!(got.contains("(contradictory 32)"), "{got}");
+        assert!(got.contains("its other resolution, permissive"), "{got}");
+        let ok = xtce::resolved(&param(name), "name-characters:permissive");
+        assert_eq!(ok, Ok(()), "{name}");
+    }
+    // A SpaceSystem's, an argument's and a member's name alike.
+    let system = mission("", "").replace(r#"name="Sat""#, r#"name="S@t""#);
+    xtce::assert_rejected(&system, "name-characters:reject");
+    let argument = mission(
+        "",
+        r#"<ArgumentTypeSet><IntegerArgumentType name="A">
+             <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+           </ArgumentTypeSet><MetaCommandSet><MetaCommand name="Go">
+             <ArgumentList><Argument name="a+b" argumentTypeRef="A"/>
+             </ArgumentList></MetaCommand></MetaCommandSet>"#,
+    );
+    xtce::assert_rejected(&argument, "name-characters:reject");
+    let member = mission(
+        r#"<ParameterTypeSet><IntegerParameterType name="T">
+             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+           <AggregateParameterType name="G"><MemberList>
+             <Member name="m!" typeRef="T"/></MemberList>
+           </AggregateParameterType></ParameterTypeSet>
+           <ParameterSet><Parameter name="P" parameterTypeRef="G"/>
+           </ParameterSet><ContainerSet><SequenceContainer name="C">
+             <EntryList><ParameterRefEntry parameterRef="P"/></EntryList>
+           </SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    xtce::assert_rejected(&member, "name-characters:reject");
+}
+
+#[test]
 fn containers_share_one_namespace() {
     // The Element Description (3.3.2) puts a ContainerSet's, a
     // CommandContainerSet's and each MetaCommand's containers in one

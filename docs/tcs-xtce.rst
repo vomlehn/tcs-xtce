@@ -7464,9 +7464,24 @@ Alarms, algorithms and names
     the schema: a whole postfix expression.
 32. .. _reading-contradictory-32:
 
-    **What a name may hold** (`contradictory 32`_). tcs-xtce follows the
-    XTCE 1.2 and 1.3 schemas' ``NameType``: a name with ``.``, ``[``,
-    ``]``, ``:``, ``/`` or white space, or an empty one, is an issue.
+    **What a name may hold** (`contradictory 32`_). Every reading
+    follows the XTCE 1.2 and 1.3 schemas' ``NameType`` as far as it
+    goes: a name with ``.``, ``[``, ``]``, ``:``, ``/`` or white space,
+    or an empty one, is an issue. Under ``--resolve-open
+    name-characters:permissive``, tcs-xtce 0's reading, a name may hold
+    any other character, as ``NameType`` says.
+
+    By default tcs-xtce refuses as unsupported a name with a character
+    the schema allows and the specification's text doesn't
+    (``--resolve-open name-characters:reject``): any but the letters of
+    either case, digits, ``_``, ``-`` and ``\``. The reading of tcs-xtce
+    0 is ``name-characters:permissive``, which
+    ``name-characters:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    The specification's own set isn't offered as a reading: read
+    literally, its "numeric, a-z letters, underscores, hyphens, or
+    backslashes" refuses an uppercase letter, and so almost every
+    document.
 33. .. _reading-contradictory-33:
 
     **The default** ``rangeForm`` (`contradictory 33`_). tcs-xtce follows
@@ -8954,6 +8969,16 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * - ``name-characters``
+     - ``reject``
+     - A name with a character other than a letter of either case, a
+       digit, ``_``, ``-`` or ``\`` is rejected, as the schema allows it
+       and the specification's text doesn't (`contradictory 32`_).
+   * -
+     - ``permissive``
+     - A name may hold any character but ``.``, ``[``, ``]``, ``:``,
+       ``/`` and white space. Source: the schema, ``NameType``. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
    * - ``name-scope``
      - ``reject``
      - A name found only in an enclosing SpaceSystem is rejected.

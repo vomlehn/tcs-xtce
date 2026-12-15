@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 150] = [
+pub const ISSUES: [Issue; 151] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -548,6 +548,15 @@ pub const ISSUES: [Issue; 150] = [
             "reject", "watch", "warning", "distress", "critical", "severe",
         ],
         &["watch"],
+        &[],
+    ),
+    // Which characters a name may hold (contradictory 32): refused where
+    // the schema allows one the specification's text doesn't, or the
+    // schema's NameType, as tcs-xtce 0 read it.
+    was(
+        "name-characters",
+        &["reject", "permissive"],
+        &["permissive"],
         &[],
     ),
     was(
@@ -1706,7 +1715,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 63] = [
+    const OLD_DEFAULTS: [(&str, &str); 64] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1749,6 +1758,7 @@ mod tests {
         ("mixed-bit-order", "shared"),
         ("modulo-sign", "floored"),
         ("multi-range-outside", "watch"),
+        ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
         ("progress-stage", "warning"),
