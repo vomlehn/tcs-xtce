@@ -1,12 +1,17 @@
 //! Checks the readings of points XTCE leaves open about calibrators that
 //! `--resolve-open` chooses: a MathOperationCalibrator's
-//! ThisParameterOperand (`calibrator-this`) and a spline's order
-//! (`spline-order`): each default refusal, and each other reading's effect
-//! on the run-time codec.
+//! ThisParameterOperand (`calibrator-this`), a spline's order
+//! (`spline-order`) and which way a command's calibrator runs
+//! (`command-calibrator`): each default refusal, and each other reading's
+//! effect on the run-time codec.
 
 mod xtce;
 
-use xtce::{assert_rejects, decoded, resolved, runtime, typed};
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission};
+use xtce::{
+    assert_rejects, command, decoded, mission, resolved, runtime, typed,
+};
 
 /// A mission whose parameter X is a float held as an 8-bit unsigned
 /// integer, with a calibrator.
@@ -122,4 +127,167 @@ fn points_whose_orders_differ_follow_spline_order() {
     assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
     let m = runtime(&last, "spline-order:local");
     assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
+}
+
+/// A PolynomialCalibrator.
+///
+/// # Arguments
+///
+/// * `terms` - Each term's (coefficient, exponent).
+///
+/// # Returns
+///
+/// The calibrator.
+fn poly(terms: &[(f64, u32)]) -> String {
+    let t: String = terms
+        .iter()
+        .map(|(c, e)| format!(r#"<Term coefficient="{c}" exponent="{e}"/>"#))
+        .collect();
+    format!("<PolynomialCalibrator>{t}</PolynomialCalibrator>")
+}
+
+/// A mission with a meta-command C whose one argument, A, is held as an
+/// 8-bit unsigned integer, with a calibrator.
+///
+/// # Arguments
+///
+/// * `kind` - A's type's kind: `Float`, `Integer` or `RelativeTime`.
+/// * `cal`  - The DefaultCalibrator's content.
+///
+/// # Returns
+///
+/// The document.
+fn commanded(kind: &str, cal: &str) -> String {
+    let enc = format!(
+        r#"<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>{cal}
+           </DefaultCalibrator></IntegerDataEncoding>"#
+    );
+    let enc = if kind == "RelativeTime" {
+        format!("<Encoding>{enc}</Encoding>")
+    } else {
+        enc
+    };
+    let c = command(
+        "C",
+        r#"<Argument name="A" argumentTypeRef="AT"/>"#,
+        r#"<ArgumentRefEntry argumentRef="A"/>"#,
+    );
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet><{kind}ArgumentType name="AT">{enc}
+               </{kind}ArgumentType></ArgumentTypeSet>
+               <MetaCommandSet>{c}</MetaCommandSet>"#
+        ),
+    )
+}
+
+/// Encodes meta-command C with A set to a value.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `a` - A's value.
+///
+/// # Returns
+///
+/// The command's bytes.
+///
+/// # Errors
+///
+/// Why encoding failed, as text.
+fn sent(m: &Mission, a: Datum<'_>) -> Result<Vec<u8>, String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut store = m.store();
+    store.set(m.argument(c, "A").unwrap(), a).unwrap();
+    let mut out = Buffer::with_capacity(8);
+    m.pack(c, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// Decodes meta-command C and gives A's value.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The command's bytes.
+///
+/// # Returns
+///
+/// A's value as Debug text.
+///
+/// # Errors
+///
+/// Why decoding failed, as text.
+fn received(m: &Mission, data: &[u8]) -> Result<String, String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(c, data, &mut scratch).map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    Ok(format!(
+        "{:?}",
+        store.get(m.argument(c, "A").unwrap()).unwrap()
+    ))
+}
+
+#[test]
+fn a_calibrated_argument_follows_command_calibrator() {
+    // Contradictory 57: the schema maps a calibrator from the raw value to
+    // the engineering value, the Element Description the other way.
+    let linear = poly(&[(1.0, 0), (2.0, 1)]);
+    let text = commanded("Float", &linear);
+    let identity = commanded("Float", &poly(&[(1.0, 1)]));
+    assert_rejects(&text, &identity, "command-calibrator:reject");
+    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
+    assert!(got.contains("(contradictory 57)"), "{got}");
+    assert!(got.contains("invert, direct"), "{got}");
+    // invert: 1 + 2 * raw is 7 for raw 3.
+    let m = runtime(&text, "command-calibrator:invert");
+    assert_eq!(sent(&m, Datum::Float(7.0)), Ok(vec![3]));
+    assert_eq!(received(&m, &[3]), Ok("Float(7.0)".into()));
+    // direct: raw is 1 + 2 * 7.
+    let m = runtime(&text, "command-calibrator:direct");
+    assert_eq!(sent(&m, Datum::Float(7.0)), Ok(vec![15]));
+    assert_eq!(received(&m, &[15]), Ok("Float(7.0)".into()));
+}
+
+#[test]
+fn a_direct_calibrator_need_not_invert_to_encode() {
+    // direct evaluates the curve to encode, so a square encodes, and
+    // decoding, which inverts it, fails.
+    let square = commanded("Float", &poly(&[(1.0, 2)]));
+    let m = runtime(&square, "command-calibrator:direct");
+    assert_eq!(sent(&m, Datum::Float(3.0)), Ok(vec![9]));
+    let got = received(&m, &[9]).unwrap_err();
+    assert!(got.contains("invert"), "{got}");
+    let m = runtime(&square, "command-calibrator:invert");
+    let got = sent(&m, Datum::Float(3.0)).unwrap_err();
+    assert!(got.contains("invert"), "{got}");
+    assert_eq!(received(&m, &[9]), Ok("Float(81.0)".into()));
+}
+
+#[test]
+fn a_calibrator_that_is_its_own_inverse_is_read_either_way() {
+    // 10 - x is its own inverse: on an integer, both readings give the
+    // same bits; on a float, a zero's sign may differ.
+    let flip = poly(&[(10.0, 0), (-1.0, 1)]);
+    let int = commanded("Integer", &flip);
+    let float = commanded("Float", &flip);
+    assert_rejects(&float, &int, "command-calibrator:reject");
+    for reading in ["command-calibrator:invert", "command-calibrator:direct"] {
+        let m = runtime(&int, reading);
+        assert_eq!(sent(&m, Datum::Int(3)), Ok(vec![7]), "{reading}");
+        assert_eq!(received(&m, &[7]), Ok("Int(3)".into()), "{reading}");
+    }
+}
+
+#[test]
+fn a_calibrated_time_argument_is_not_read_directly() {
+    // tcs-xtce can't apply a time's scale to a curve read backwards.
+    let text = commanded("RelativeTime", &poly(&[(1.0, 0), (2.0, 1)]));
+    assert_eq!(resolved(&text, "command-calibrator:invert"), Ok(()));
+    let got = resolved(&text, "command-calibrator:direct").unwrap_err();
+    assert!(got.contains("give command-calibrator:invert"), "{got}");
 }

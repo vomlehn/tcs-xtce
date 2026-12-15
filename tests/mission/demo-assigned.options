@@ -29,6 +29,7 @@
 --resolve-open command-base-other:named
 --resolve-open segmented-check:first-segment
 --resolve-open calibrator-this:raw
+--resolve-open command-calibrator:direct
 --resolve-open alarm-bounds:green-book
 --resolve-open algorithm-names:share
 --resolve-open argument-calibrated:schema

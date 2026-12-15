@@ -416,6 +416,7 @@ pub fn leaf_calibrators(cal: Option<&Calibrator>) -> Vec<&Calibrator> {
             out
         }
         Some(c @ (Calibrator::Poly(_) | Calibrator::Spline(_))) => vec![c],
+        Some(Calibrator::Direct(d)) => leaf_calibrators(Some(&d.curve)),
         _ => Vec::new(),
     }
 }

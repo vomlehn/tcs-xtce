@@ -14,6 +14,7 @@ calibration-precision:libm
 calibrator-this:raw
 change-sign:signed
 check-size:low-bits
+command-calibrator:invert
 fixed-string:field
 included-assignment:checked
 min-conformance:one

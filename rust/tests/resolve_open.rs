@@ -1005,6 +1005,44 @@ fn command_base() {
 }
 
 #[test]
+fn command_calibrator() {
+    // Contradictory 57: y = 1 + 2x maps the raw value to the engineering
+    // value as the schema reads it, and the engineering value to the raw
+    // value as the Element Description does.
+    let doc = mission(
+        "",
+        r#"<ArgumentTypeSet><FloatArgumentType name="F">
+            <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+            <PolynomialCalibrator><Term coefficient="1" exponent="0"/>
+            <Term coefficient="2" exponent="1"/></PolynomialCalibrator>
+            </DefaultCalibrator></IntegerDataEncoding></FloatArgumentType>
+            </ArgumentTypeSet><MetaCommandSet><MetaCommand name="C">
+            <ArgumentList><Argument name="A" argumentTypeRef="F"/>
+            </ArgumentList><CommandContainer name="CC"><EntryList>
+            <ArgumentRefEntry argumentRef="A"/></EntryList>
+            </CommandContainer></MetaCommand></MetaCommandSet>"#,
+    );
+    let script = "b = sat.C(a=7.0).to_bytes()\nprint(b.hex())\n\
+                  print(sat.C.decode(b).a)\n";
+    for (flags, want) in [
+        ("command-calibrator:invert", "03"),
+        ("command-calibrator:direct", "0f"),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, [want, "7.0"], "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    let got = refused(&doc, "command-calibrator:reject");
+    assert!(got.contains("(contradictory 57)"), "{got}");
+    assert_default_rejects(&doc, "command-calibrator");
+}
+
+#[test]
 fn container_size_is_inherited() {
     // The Element Description's Table 4-19: Kid, without a
     // BinaryEncoding, gets Hdr's 32 bits, which size the whole packet.

@@ -2952,6 +2952,16 @@ Calibrators
    fails with ``NotInvertible``. Engineering values are rounded to a raw
    integer as "Rounding to an integer" below says.
 
+   An argument type's calibrator is refused by default, as XTCE's
+   documents disagree on which way it runs (`contradictory 57`_), unless
+   it is its own inverse. Under ``--resolve-open
+   command-calibrator:invert`` it runs from the raw value to the
+   engineering value, as above; under ``command-calibrator:direct`` it
+   runs from the engineering value to the raw value, so encoding
+   evaluates it, whatever its kind, and decoding inverts it, which works
+   for the calibrators above and fails with ``NotInvertible`` for others.
+   The assigned demo's ``SetScaled`` is read so.
+
    A spline of order above 1, or whose points' orders differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:local``, a
@@ -4865,6 +4875,11 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
+* Under ``--resolve-open command-calibrator:direct``, a time argument
+  type with a calibrator is refused as unsupported: its units, ``scale``
+  and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
+  them with a calibrator read from the engineering value to the raw
+  value. A calibrator that is its own inverse is read either way.
 
 
 XTCE extensions
@@ -6629,10 +6644,33 @@ Types and encodings
     (`incomplete 3`_).
 57. .. _reading-contradictory-57:
 
-    **Which way a command's calibrator runs** (`contradictory 57`_). tcs-xtce
-    follows the schema: a calibrator maps the raw value to the engineering
-    value, for arguments too, and encoding inverts it (see Calibrators under
-    `Supported XTCE`_).
+    **Which way a command's calibrator runs** (`contradictory 57`_).
+    tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
+    engineering value, for arguments too, and encoding inverts it (see
+    Calibrators under `Supported XTCE`_); its ``CalibratorType`` converts
+    "a source data type raw/uncalibrated value ... to an engineering
+    unit/calibrated value" (XTCE 1.3 schema, line 2815). This is
+    ``--resolve-open command-calibrator:invert``.
+    ``command-calibrator:direct`` follows the Element Description, whose
+    command calibrators "take values that are already in their proper
+    units and convert them to an encoding for uplink" (660.1-G-2,
+    4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
+    value to give the raw value, and decoding inverts it.
+
+    The two give the same bits only for a calibrator that is its own
+    inverse, on an argument held as an integer: a polynomial ``x``, or,
+    on an integer argument, ``a - x``, each exponent's term given at most
+    once; and a context calibrator whose every calibrator is one. Any
+    other calibrator, a linear one included, gives other bits: under
+    ``invert``, ``y = 1 + 2x`` sends 3 for 7, and under ``direct``, 15. On
+    a float argument, ``a - x`` gives a zero of either sign, and on an
+    argument held as a float, ``x`` may too. A time argument's calibrator
+    is refused under ``direct`` (see `Known limitations`_).
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open command-calibrator:reject``); the
+    reading of tcs-xtce 0 is ``command-calibrator:invert``, which
+    ``command-calibrator:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 77. .. _reading-contradictory-77:
 
@@ -7744,6 +7782,22 @@ The issues, each with its resolutions, the default first:
        `reading-contradictory-80`_). Source: the schema's type of
        ``BaseContainer``, which takes any container, and tcs-xtce's own
        for what it includes.
+   * - ``command-calibrator``
+     - ``reject``
+     - An argument type's calibrator is refused as unsupported
+       (`contradictory 57`_), unless it is its own inverse on an argument
+       held as an integer: a polynomial ``x``, or ``a - x`` on an
+       integer argument.
+   * -
+     - ``invert``
+     - It maps the raw value to the engineering value, and encoding
+       inverts it. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``CalibratorType``.
+   * -
+     - ``direct``
+     - It maps the engineering value to the raw value: encoding evaluates
+       it, and decoding inverts it. A time argument's is refused as
+       unsupported. Source: the Element Description (4.4.2.1, p. 4-160).
    * - ``command-next-container``
      - ``reject``
      - A ``NextContainer`` in a ``CommandContainer``'s ``RestrictionCriteria``

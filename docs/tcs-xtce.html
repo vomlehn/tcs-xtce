@@ -3275,6 +3275,15 @@ non-zero slope, and for linear splines whose calibrated values strictly
 increase or decrease. Other calibrators are decode-only: encoding them
 fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
 integer as &quot;Rounding to an integer&quot; below says.</p>
+<p>An argument type's calibrator is refused by default, as XTCE's
+documents disagree on which way it runs (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless
+it is its own inverse. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-calibrator:invert</span></tt> it runs from the raw value to the
+engineering value, as above; under <tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> it
+runs from the engineering value to the raw value, so encoding
+evaluates it, whatever its kind, and decoding inverts it, which works
+for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
+The assigned demo's <tt class="docutils literal">SetScaled</tt> is read so.</p>
 <p>A spline of order above 1, or whose points' orders differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
 (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:local</span></tt>, a
@@ -5140,6 +5149,11 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a time argument
+type with a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
+and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
+them with a calibrator read from the engineering value to the raw
+value. A calibrator that is its own inverse is read either way.</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
@@ -6730,7 +6744,7 @@ manual).</p>
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 </ol>
-<ol class="arabic simple" start="51">
+<ol class="arabic" start="51">
 <li><p id="reading-contradictory-51"><strong>Which types may have a</strong> <tt class="docutils literal">baseType</tt> (<a class="reference external" href="xtce-issues.html#contradictory-51">contradictory 51</a>). tcs-xtce
 follows the schema: a time type may have a <tt class="docutils literal">baseType</tt> of its own kind.</p>
 </li>
@@ -6757,10 +6771,31 @@ needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a cl
 parameter in a packet must have an encoding, whatever its data source
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
 </li>
-<li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>). tcs-xtce
-follows the schema: a calibrator maps the raw value to the engineering
-value, for arguments too, and encoding inverts it (see Calibrators under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>).
+tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
+engineering value, for arguments too, and encoding inverts it (see
+Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); its <tt class="docutils literal">CalibratorType</tt> converts
+&quot;a source data type raw/uncalibrated value ... to an engineering
+unit/calibrated value&quot; (XTCE 1.3 schema, line 2815). This is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:invert</span></tt>.
+<tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> follows the Element Description, whose
+command calibrators &quot;take values that are already in their proper
+units and convert them to an encoding for uplink&quot; (660.1-G-2,
+4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
+value to give the raw value, and decoding inverts it.</p>
+<p>The two give the same bits only for a calibrator that is its own
+inverse, on an argument held as an integer: a polynomial <tt class="docutils literal">x</tt>, or,
+on an integer argument, <tt class="docutils literal">a - x</tt>, each exponent's term given at most
+once; and a context calibrator whose every calibrator is one. Any
+other calibrator, a linear one included, gives other bits: under
+<tt class="docutils literal">invert</tt>, <tt class="docutils literal">y = 1 + 2x</tt> sends 3 for 7, and under <tt class="docutils literal">direct</tt>, 15. On
+a float argument, <tt class="docutils literal">a - x</tt> gives a zero of either sign, and on an
+argument held as a float, <tt class="docutils literal">x</tt> may too. A time argument's calibrator
+is refused under <tt class="docutils literal">direct</tt> (see <a class="reference internal" href="#known-limitations">Known limitations</a>).</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:reject</span></tt>); the
+reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">command-calibrator:invert</span></tt>, which
+<tt class="docutils literal"><span class="pre">command-calibrator:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="77">
@@ -7711,6 +7746,25 @@ whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is the
 <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>). Source: the schema's type of
 <tt class="docutils literal">BaseContainer</tt>, which takes any container, and tcs-xtce's own
 for what it includes.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-calibrator</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An argument type's calibrator is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless it is its own inverse on an argument
+held as an integer: a polynomial <tt class="docutils literal">x</tt>, or <tt class="docutils literal">a - x</tt> on an
+integer argument.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">invert</tt></td>
+<td>It maps the raw value to the engineering value, and encoding
+inverts it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">direct</tt></td>
+<td>It maps the engineering value to the raw value: encoding evaluates
+it, and decoding inverts it. A time argument's is refused as
+unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

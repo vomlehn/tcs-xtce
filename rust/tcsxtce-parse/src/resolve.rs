@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 125] = [
+pub const ISSUES: [Issue; 126] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -264,6 +264,16 @@ pub const ISSUES: [Issue; 125] = [
     // extends a container other than its BaseMetaCommand's (contradictory
     // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
+    // Which way an argument type's calibrator runs (contradictory 57):
+    // refused unless it is its own inverse, from the raw value to the
+    // engineering value, inverted to encode, as tcs-xtce 0 read it, or
+    // from the engineering value to the raw value.
+    was(
+        "command-calibrator",
+        &["reject", "invert", "direct"],
+        &["invert"],
+        &[],
+    ),
     // A NextContainer in a CommandContainer's RestrictionCriteria
     // (contradictory 18): refused, the only reading.
     issue("command-next-container", &["reject"], &[]),
@@ -1514,7 +1524,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 42] = [
+    const OLD_DEFAULTS: [(&str, &str); 43] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1534,6 +1544,7 @@ mod tests {
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("command-base", "xtce"),
+        ("command-calibrator", "invert"),
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
