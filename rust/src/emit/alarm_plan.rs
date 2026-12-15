@@ -9,64 +9,197 @@ use std::sync::Arc;
 use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, AlarmSite, ArrayEnc, Band,
-    Change, CustomAlarm, Dfa, Encoding, Hook, Input, Member, SiteStep, Term,
-    VType,
+    Change, CustomAlarm, Dfa, Encoding, Hook, Input, Member, Mission, SiteStep,
+    Term, VType,
 };
 
-/// Where a branch of an alarm's contexts stands among the others.
+use super::common::resolved;
+
+/// How an alarm's contexts are evaluated, as `--resolve-open
+/// context-alarms` reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextMode {
+    /// The first context whose criteria hold gives the level.
+    FirstActive,
+    /// The most severe level of all contexts whose criteria hold.
+    MostSevere,
+    /// The first context whose criteria hold and that raises a level,
+    /// going on to the next and then to the default while each raises
+    /// none.
+    FallThrough,
+}
+
+impl ContextMode {
+    /// Gives how a mission's alarms evaluate their contexts.
+    ///
+    /// # Arguments
+    ///
+    /// * `m` - The compiled mission.
+    ///
+    /// # Returns
+    ///
+    /// The mode.
+    pub fn of(m: &Mission) -> Self {
+        if resolved(m, "context-alarms:most-severe") {
+            ContextMode::MostSevere
+        } else if resolved(m, "context-alarms:fall-through") {
+            ContextMode::FallThrough
+        } else {
+            ContextMode::FirstActive
+        }
+    }
+}
+
+/// One step of the code that gives the level an alarm gives a value,
+/// which each language writes in its syntax. The code has `lv`, the
+/// level so far, and when monitoring `mv` and `mc`, the minViolations and
+/// minConformance of the definition whose level is given; `hit` says
+/// whether a context's criteria held, and `o` keeps the level (and `mv`
+/// and `mc`) before a context's definition is evaluated.
 #[derive(Debug, Clone, Copy)]
-pub enum Branch<'m> {
-    /// The first context, tested with its criteria.
-    First(&'m [Term]),
-    /// A later context, tested only when those before it don't match.
-    Next(&'m [Term]),
-    /// The default, when no context matches.
+pub enum Step<'m> {
+    /// Declares `hit`, false.
+    DeclareHit,
+    /// Opens a block run when the criteria hold.
+    If(&'m [Term]),
+    /// Closes the block before and opens one run when the criteria hold
+    /// and those of the blocks before didn't.
+    ElseIf(&'m [Term]),
+    /// Closes the block before and opens one run when none of those
+    /// before ran.
     Else,
-    /// The default of an alarm with no contexts, tested with nothing.
-    Only,
+    /// Opens a block run when `lv` is 0 and the criteria, if any, hold.
+    IfNoLevel(Option<&'m [Term]>),
+    /// Opens a block run when `hit` is false.
+    IfNoHit,
+    /// Closes a block.
+    End,
+    /// Keeps `lv` (and `mv` and `mc`) in `o`, and sets `lv` to 0 (and
+    /// `mv` and `mc` to 1, unless the definition that follows sets
+    /// them).
+    Save {
+        /// Whether `mv` and `mc` are reset.
+        reset: bool,
+    },
+    /// Puts back what `o` keeps when `lv` is no more severe than it and,
+    /// when monitoring, `hit` is set: the first context whose criteria
+    /// hold gives its own level (and `mv` and `mc`), and a later one only
+    /// a more severe level.
+    KeepMoreSevere,
+    /// Sets `hit`.
+    Hit,
+    /// Sets `mv` and `mc` to 1.
+    ResetPersist,
+    /// Raises `lv` (and sets `mv` and `mc`) as a definition says.
+    Def(&'m AlarmDef),
 }
 
-/// The branches of an alarm, in order: each context, then the default.
-#[derive(Debug, Clone)]
-pub struct Branches<'m> {
-    /// Each branch and the definition that applies in it.
-    pub arms: Vec<(Branch<'m>, &'m AlarmDef)>,
-    /// Whether the branches make a conditional that must be closed: the
-    /// alarm has contexts.
-    pub closed: bool,
-}
-
-/// Plans the branches of an alarm bound to a packet.
+/// Says whether a definition sets `mv` and `mc` when monitoring.
 ///
 /// # Arguments
 ///
-/// * `al` - The alarm.
+/// * `ad` - The definition.
 ///
 /// # Returns
 ///
-/// Its branches.
+/// Whether it does.
+fn persists(ad: &AlarmDef) -> bool {
+    (ad.min_violations, ad.min_conformance) != (1, 1)
+}
+
+/// Plans the code that gives the level an alarm bound to a packet gives
+/// a value, evaluating its contexts as `mode` says. The default applies
+/// when no context's criteria hold; under `MostSevere`, the first of
+/// the definitions giving the most severe level gives `mv` and `mc`, and
+/// under `FallThrough`, the last evaluated.
+///
+/// # Arguments
+///
+/// * `al`   - The alarm.
+/// * `mode` - How its contexts are evaluated.
+/// * `live` - Whether it is monitored, so that `mv` and `mc` matter.
+///
+/// # Returns
+///
+/// The steps, in order.
 ///
 /// # Panics
 ///
 /// If a context isn't bound to the packet, which a site's always is.
-pub fn branches(al: &Alarm) -> Branches<'_> {
-    let mut arms = Vec::new();
-    for (k, (ctx, ad)) in al.contexts.iter().enumerate() {
-        let AlarmContext::Bound(terms) = ctx else {
-            panic!("an alarm bound to the packet")
-        };
-        let b = if k == 0 {
-            Branch::First(terms)
-        } else {
-            Branch::Next(terms)
-        };
-        arms.push((b, ad));
+pub fn context_steps(
+    al: &Alarm,
+    mode: ContextMode,
+    live: bool,
+) -> Vec<Step<'_>> {
+    let ctxs: Vec<(&[Term], &AlarmDef)> = al
+        .contexts
+        .iter()
+        .map(|(ctx, ad)| {
+            let AlarmContext::Bound(terms) = ctx else {
+                panic!("an alarm bound to the packet")
+            };
+            (terms.as_slice(), ad)
+        })
+        .collect();
+    let mut out = Vec::new();
+    let reset = |ad: &AlarmDef| live && !persists(ad);
+    match mode {
+        _ if ctxs.is_empty() => out.extend(al.default.iter().map(Step::Def)),
+        ContextMode::FirstActive => {
+            for (k, (terms, ad)) in ctxs.iter().enumerate() {
+                out.push(if k == 0 {
+                    Step::If(terms)
+                } else {
+                    Step::ElseIf(terms)
+                });
+                out.push(Step::Def(ad));
+            }
+            if let Some(d) = &al.default {
+                out.push(Step::Else);
+                out.push(Step::Def(d));
+            }
+            out.push(Step::End);
+        }
+        ContextMode::MostSevere => {
+            // hit is read by a monitored alarm's KeepMoreSevere, and by
+            // the default; an alarm with neither has none, for C not to
+            // warn of a variable set and never read.
+            let hit = live || al.default.is_some();
+            if hit {
+                out.push(Step::DeclareHit);
+            }
+            for (terms, ad) in &ctxs {
+                out.push(Step::If(terms));
+                out.push(Step::Save { reset: reset(ad) });
+                out.push(Step::Def(ad));
+                out.push(Step::KeepMoreSevere);
+                if hit {
+                    out.push(Step::Hit);
+                }
+                out.push(Step::End);
+            }
+            if let Some(d) = &al.default {
+                out.push(Step::IfNoHit);
+                out.push(Step::Def(d));
+                out.push(Step::End);
+            }
+        }
+        ContextMode::FallThrough => {
+            let arms = ctxs
+                .iter()
+                .map(|(t, ad)| (Some(*t), *ad))
+                .chain(al.default.iter().map(|d| (None, d)));
+            for (terms, ad) in arms {
+                out.push(Step::IfNoLevel(terms));
+                if reset(ad) {
+                    out.push(Step::ResetPersist);
+                }
+                out.push(Step::Def(ad));
+                out.push(Step::End);
+            }
+        }
     }
-    let closed = !al.contexts.is_empty();
-    if let Some(def) = &al.default {
-        arms.push((if closed { Branch::Else } else { Branch::Only }, def));
-    }
-    Branches { arms, closed }
+    out
 }
 
 /// One thing that may raise the level an alarm definition gives a value,

@@ -518,8 +518,16 @@ fn alarm_def(
     }
 }
 
-/// Gives the level an alarm gives one value: that of the definition of
-/// the first context whose criteria hold, or of its default.
+/// Gives the level an alarm gives one value, from the definitions of its
+/// contexts whose criteria hold, as `--resolve-open context-alarms`
+/// reads them: the first's (`first-active`); the most severe level of
+/// any (`most-severe`); or the first's that raises a level, going on
+/// to the next and then to the default while each raises none
+/// (`fall-through`). The default applies when no context's criteria
+/// hold. A monitored value's minViolations and minConformance are those
+/// of the definition whose level is given: under `most-severe` the first
+/// of those giving the most severe level, and under `fall-through` the
+/// last one evaluated.
 ///
 /// # Arguments
 ///
@@ -537,20 +545,57 @@ fn level_of(
     x: &Val,
     vt: &VType,
     vals: &dyn Look,
-    live: Option<&mut Live<'_>>,
+    mut live: Option<&mut Live<'_>>,
 ) -> u8 {
-    let def = a
+    let rules = vals.rules();
+    let mut active = a
         .contexts
         .iter()
-        .find(|(c, _)| match c {
+        .filter(|(c, _)| match c {
             AlarmContext::Bound(t) => holds_all(t, vals),
             AlarmContext::Unbound(_) => false,
         })
         .map(|(_, d)| d)
-        .or(a.default.as_ref());
-    let mut lv = 0;
-    if let Some(d) = def {
-        alarm_def(d, x, vt, vals, live, &mut lv);
+        .peekable();
+    let none_active = active.peek().is_none();
+    // The level one definition gives, and the minViolations and
+    // minConformance it sets.
+    let mut one = |d: &AlarmDef| -> (u8, (u32, u32)) {
+        let mut lv = 0;
+        match live.as_deref_mut() {
+            Some(l) => {
+                (l.mv, l.mc) = (1, 1);
+                alarm_def(d, x, vt, vals, Some(&mut *l), &mut lv);
+                (lv, (l.mv, l.mc))
+            }
+            None => {
+                alarm_def(d, x, vt, vals, None, &mut lv);
+                (lv, (1, 1))
+            }
+        }
+    };
+    let mut got: Option<(u8, (u32, u32))> = None;
+    if rules.most_severe_contexts && !none_active {
+        for d in active {
+            let g = one(d);
+            if got.is_none_or(|(lv, _)| g.0 > lv) {
+                got = Some(g);
+            }
+        }
+    } else if rules.fall_through_contexts {
+        for d in active.chain(a.default.as_ref()) {
+            let g = one(d);
+            got = Some(g);
+            if g.0 > 0 {
+                break;
+            }
+        }
+    } else if let Some(d) = active.next().or(a.default.as_ref()) {
+        got = Some(one(d));
+    }
+    let (lv, persist) = got.unwrap_or((0, (1, 1)));
+    if let Some(l) = live {
+        (l.mv, l.mc) = persist;
     }
     lv
 }

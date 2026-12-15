@@ -4179,9 +4179,12 @@ after it (<tt class="docutils literal">dwell_end2</tt>). Only one of the choices
 <tt class="docutils literal">MAX_BYTES</tt> counts the largest of them.</p>
 </dd>
 <dt>Alarms</dt>
-<dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The first
-<tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds picks its definition,
-else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level is the most severe of
+<dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The
+<tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> holds pick a
+definition, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms</span></tt> reads them (the
+first, by default refused where the readings differ; see
+<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level a
+definition gives is the most severe of
 what the definition says (a definition with ranges, labels or
 patterns and also <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how
@@ -7618,6 +7621,41 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
+<ol class="arabic" start="82">
+<li><p id="reading-contradictory-82"><strong>Which of an alarm's contexts gives its level</strong> (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory
+82</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:first-active</span></tt>,
+tcs-xtce 0's reading, the first <tt class="docutils literal">ContextAlarm</tt> whose
+<tt class="docutils literal">ContextMatch</tt> holds gives the level, and the <tt class="docutils literal">DefaultAlarm</tt> only
+when none holds, as the Green Book's 4.3.2.3.2 (p. 4-46) says, &quot;The
+first context to evaluate to 'true' is used&quot;, and as the schema has
+the contexts processed &quot;in list order&quot;. Under
+<tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> the level is the most severe that any
+context whose <tt class="docutils literal">ContextMatch</tt> holds gives, as the Green Book's
+4.3.2.3.4 (p. 4-53) has them &quot;all ... evaluated to determine if they
+are active&quot;; the default applies only when none holds. Under
+<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, when a context whose
+<tt class="docutils literal">ContextMatch</tt> holds raises no level, the next such context is
+tried, and then the default, as the same 4.3.2.3.4 goes on: &quot;if none
+of them are active or in the alarm state, the default alarm should be
+considered next&quot;. A monitored parameter's <tt class="docutils literal">minViolations</tt> and
+<tt class="docutils literal">minConformance</tt> are those of the definition whose level is given:
+under <tt class="docutils literal"><span class="pre">most-severe</span></tt>, the first of those giving the most severe
+level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried.</p>
+<p>By default tcs-xtce refuses as unsupported an alarm the readings may
+give different levels (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:reject</span></tt>): one
+with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
+<tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
+nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
+<tt class="docutils literal">ContextMatch</tt> may hold at once. Two can't hold at once, and are
+accepted, when each compares the same parameter with a constant of
+the same kind, by <tt class="docutils literal">==</tt> with different constants or by <tt class="docutils literal">==</tt> and
+<tt class="docutils literal">!=</tt> with the same one, as contexts chosen by a mode do; tcs-xtce
+looks no further, so other criteria that exclude each other are
+refused too. The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
@@ -8395,6 +8433,32 @@ as XTCE gives no form for a value to compare it with (<a class="reference extern
 <td><tt class="docutils literal"><span class="pre">json-equal</span></tt></td>
 <td><tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a value written as a JSON <tt class="docutils literal">initialValue</tt> is:
 equal when every element and member is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, or with
+two <tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> may hold at
+once, is rejected, as the readings may give it different levels
+(<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-active</span></tt></td>
+<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds gives the level,
+else the default. Source: the Green Book, 4.3.2.3.2 (p. 4-46),
+and the schema's &quot;in list order&quot;. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
+<td>The most severe level of all contexts whose <tt class="docutils literal">ContextMatch</tt>
+holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
+4-53).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fall-through</span></tt></td>
+<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
+level gives it; when none does, the default. Source: the Green
+Book, 4.3.2.3.4 (p. 4-53).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

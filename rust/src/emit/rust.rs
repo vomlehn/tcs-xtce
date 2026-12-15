@@ -16,7 +16,9 @@ use tcsxtce_parse::model::{
     Stream, TailSeek, Term, Transform, VType, Watched, NARROW_MAX_BYTES,
 };
 
-use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::alarm_plan::{
+    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+};
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
     walk_write, At, Copies, CopyEntry, KeepAt, ReadCond, ReadItems, ReadValue,
@@ -5208,26 +5210,63 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
-        let br = branches(al);
-        let inner = if br.closed { 3 } else { 2 };
-        for (b, ad) in &br.arms {
-            match b {
-                Branch::First(t) | Branch::Next(t) => {
-                    let t: Vec<String> =
-                        t.iter().map(|c| cx.term(c, place)).collect();
-                    let kw = match b {
-                        Branch::First(_) => "if",
-                        _ => "} else if",
-                    };
-                    self.line(&format!("{kw} {} {{", conjunction(&t)), 2);
+        let mut depth = 2;
+        for step in context_steps(al, ContextMode::of(cx.m), live) {
+            let cond = |t: &[Term]| {
+                let t: Vec<String> =
+                    t.iter().map(|c| cx.term(c, place)).collect();
+                conjunction(&t)
+            };
+            match step {
+                Step::DeclareHit => self.line("let mut hit = false;", depth),
+                Step::If(t) => {
+                    self.line(&format!("if {} {{", cond(t)), depth);
+                    depth += 1;
                 }
-                Branch::Else => self.line("} else {", 2),
-                Branch::Only => {}
+                Step::ElseIf(t) => {
+                    self.line(&format!("}} else if {} {{", cond(t)), depth - 1)
+                }
+                Step::Else => self.line("} else {", depth - 1),
+                Step::IfNoLevel(t) => {
+                    let c = match t {
+                        Some(t) => format!("lv == 0 && ({})", cond(t)),
+                        None => "lv == 0".into(),
+                    };
+                    self.line(&format!("if {c} {{"), depth);
+                    depth += 1;
+                }
+                Step::IfNoHit => {
+                    self.line("if !hit {", depth);
+                    depth += 1;
+                }
+                Step::End => {
+                    depth -= 1;
+                    self.line("}", depth);
+                }
+                Step::Save { reset } => {
+                    if live {
+                        self.line("let o = (lv, mv, mc);", depth);
+                    } else {
+                        self.line("let o = lv;", depth);
+                    }
+                    self.line("lv = 0;", depth);
+                    if reset {
+                        self.line("(mv, mc) = (1, 1);", depth);
+                    }
+                }
+                Step::KeepMoreSevere => {
+                    if live {
+                        self.line("if hit && o.0 >= lv {", depth);
+                        self.line("(lv, mv, mc) = o;", depth + 1);
+                        self.line("}", depth);
+                    } else {
+                        self.line("lv = lv.max(o);", depth);
+                    }
+                }
+                Step::Hit => self.line("hit = true;", depth),
+                Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
+                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
             }
-            self.alarm_def(ad, vt, place, inner, live);
-        }
-        if br.closed {
-            self.line("}", 2);
         }
         if live {
             if al.history() != 0 {

@@ -27,7 +27,9 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::names::snake;
 
-use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::alarm_plan::{
+    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+};
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, At, Copies, KeepAt,
     ReadCond, ReadItems, ReadValue, Source, Store, WriteCond, WriteCopies,
@@ -6994,25 +6996,70 @@ impl<'m> CEmitter<'m> {
         self.line("(void)x;", 1);
         self.bind_raws(raws.0, raws.1, 1);
         let history = live.then(|| al.history());
-        let br = branches(al);
-        let inner = if br.closed { 2 } else { 1 };
-        for (b, ad) in &br.arms {
-            match b {
-                Branch::First(t) | Branch::Next(t) => {
-                    let cond = cx.terms(t, place);
-                    let kw = match b {
-                        Branch::First(_) => "if",
-                        _ => "} else if",
-                    };
-                    self.line(&format!("{kw} ({cond}) {{"), 1);
+        let mut depth = 1;
+        for step in context_steps(al, ContextMode::of(cx.m), live) {
+            match step {
+                Step::DeclareHit => self.line("bool hit = false;", depth),
+                Step::If(t) => {
+                    self.line(
+                        &format!("if ({}) {{", cx.terms(t, place)),
+                        depth,
+                    );
+                    depth += 1;
                 }
-                Branch::Else => self.line("} else {", 1),
-                Branch::Only => {}
+                Step::ElseIf(t) => self.line(
+                    &format!("}} else if ({}) {{", cx.terms(t, place)),
+                    depth - 1,
+                ),
+                Step::Else => self.line("} else {", depth - 1),
+                Step::IfNoLevel(t) => {
+                    let c = match t {
+                        Some(t) => {
+                            format!("lv == 0 && ({})", cx.terms(t, place))
+                        }
+                        None => "lv == 0".into(),
+                    };
+                    self.line(&format!("if ({c}) {{"), depth);
+                    depth += 1;
+                }
+                Step::IfNoHit => {
+                    self.line("if (!hit) {", depth);
+                    depth += 1;
+                }
+                Step::End => {
+                    depth -= 1;
+                    self.line("}", depth);
+                }
+                Step::Save { reset } => {
+                    self.line("int o = lv;", depth);
+                    if live {
+                        self.line("uint32_t omv = mv, omc = mc;", depth);
+                    }
+                    self.line("lv = 0;", depth);
+                    if reset {
+                        self.line("mv = 1;", depth);
+                        self.line("mc = 1;", depth);
+                    }
+                }
+                Step::KeepMoreSevere => {
+                    if live {
+                        self.line("if (hit && o >= lv) {", depth);
+                        self.line("lv = o;", depth + 1);
+                        self.line("mv = omv;", depth + 1);
+                        self.line("mc = omc;", depth + 1);
+                        self.line("}", depth);
+                    } else {
+                        self.line("if (o > lv)", depth);
+                        self.line("lv = o;", depth + 1);
+                    }
+                }
+                Step::Hit => self.line("hit = true;", depth),
+                Step::ResetPersist => {
+                    self.line("mv = 1;", depth);
+                    self.line("mc = 1;", depth);
+                }
+                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, history),
             }
-            self.alarm_def(ad, vt, place, inner, history);
-        }
-        if br.closed {
-            self.line("}", 1);
         }
         if live {
             let h = al.history();

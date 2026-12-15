@@ -3899,9 +3899,12 @@ Indirect entries
    ``MAX_BYTES`` counts the largest of them.
 
 Alarms
-   A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The first
-   ``ContextAlarm`` whose ``ContextMatch`` holds picks its definition,
-   else the ``DefaultAlarm`` applies; the level is the most severe of
+   A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The
+   ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
+   definition, as ``--resolve-open context-alarms`` reads them (the
+   first, by default refused where the readings differ; see
+   `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
+   definition gives is the most severe of
    what the definition says (a definition with ranges, labels or
    patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
    ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
@@ -7564,6 +7567,42 @@ Alarms, algorithms and names
     ``fixed-string:field``, which ``fixed-string:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 
+82. .. _reading-contradictory-82:
+
+    **Which of an alarm's contexts gives its level** (`contradictory
+    82`_). Under ``--resolve-open context-alarms:first-active``,
+    tcs-xtce 0's reading, the first ``ContextAlarm`` whose
+    ``ContextMatch`` holds gives the level, and the ``DefaultAlarm`` only
+    when none holds, as the Green Book's 4.3.2.3.2 (p. 4-46) says, "The
+    first context to evaluate to 'true' is used", and as the schema has
+    the contexts processed "in list order". Under
+    ``context-alarms:most-severe`` the level is the most severe that any
+    context whose ``ContextMatch`` holds gives, as the Green Book's
+    4.3.2.3.4 (p. 4-53) has them "all ... evaluated to determine if they
+    are active"; the default applies only when none holds. Under
+    ``context-alarms:fall-through``, when a context whose
+    ``ContextMatch`` holds raises no level, the next such context is
+    tried, and then the default, as the same 4.3.2.3.4 goes on: "if none
+    of them are active or in the alarm state, the default alarm should be
+    considered next". A monitored parameter's ``minViolations`` and
+    ``minConformance`` are those of the definition whose level is given:
+    under ``most-severe``, the first of those giving the most severe
+    level; under ``fall-through``, the last one tried.
+
+    By default tcs-xtce refuses as unsupported an alarm the readings may
+    give different levels (``--resolve-open context-alarms:reject``): one
+    with a ``ContextAlarm`` and a ``DefaultAlarm``, as
+    ``fall-through`` alone goes on to the default when the context raises
+    nothing, and one with two ``ContextAlarm`` elements whose
+    ``ContextMatch`` may hold at once. Two can't hold at once, and are
+    accepted, when each compares the same parameter with a constant of
+    the same kind, by ``==`` with different constants or by ``==`` and
+    ``!=`` with the same one, as contexts chosen by a mode do; tcs-xtce
+    looks no further, so other criteria that exclude each other are
+    refused too. The reading of tcs-xtce 0 is
+    ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
+
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
 .. _undefined 3: xtce-issues.html#undefined-3
@@ -7750,6 +7789,7 @@ Alarms, algorithms and names
 .. _contradictory 79: xtce-issues.html#contradictory-79
 .. _contradictory 80: xtce-issues.html#contradictory-80
 .. _contradictory 81: xtce-issues.html#contradictory-81
+.. _contradictory 82: xtce-issues.html#contradictory-82
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -8423,6 +8463,28 @@ The issues, each with its resolutions, the default first:
      - ``json-equal``
      - ``==`` and ``!=`` with a value written as a JSON ``initialValue`` is:
        equal when every element and member is.
+   * - ``context-alarms``
+     - ``reject``
+     - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
+       two ``ContextAlarm`` elements whose ``ContextMatch`` may hold at
+       once, is rejected, as the readings may give it different levels
+       (`contradictory 82`_).
+   * -
+     - ``first-active``
+     - The first context whose ``ContextMatch`` holds gives the level,
+       else the default. Source: the Green Book, 4.3.2.3.2 (p. 4-46),
+       and the schema's "in list order". It was the default before 1.0;
+       ``tcsxtce-0`` takes it.
+   * -
+     - ``most-severe``
+     - The most severe level of all contexts whose ``ContextMatch``
+       holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
+       4-53).
+   * -
+     - ``fall-through``
+     - The first context whose ``ContextMatch`` holds and that raises a
+       level gives it; when none does, the default. Source: the Green
+       Book, 4.3.2.3.4 (p. 4-53).
    * - ``crc-direction``
      - ``reject``
      - A CRC with both a ``direction`` and ``reflectData="true"`` is rejected;

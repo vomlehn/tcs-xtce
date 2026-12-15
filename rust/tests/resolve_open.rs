@@ -3238,3 +3238,217 @@ fn repeats_once_refused() {
         support::assert_compiles(&cs, &["c", "c++"]);
     }
 }
+
+/// A mission whose packet P holds M and X, bytes, X's alarm with
+/// contexts on M and a default, as `context_alarms` tests them.
+///
+/// # Arguments
+///
+/// * `contexts` - The ContextAlarm elements' XML.
+/// * `default`  - The DefaultAlarm's XML, or nothing for none.
+///
+/// # Returns
+///
+/// The document.
+fn context_doc(contexts: &str, default: &str) -> String {
+    container(
+        &format!(
+            r#"{}<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>{default}
+            <ContextAlarmList>{contexts}</ContextAlarmList>
+            </IntegerParameterType>"#,
+            u(8)
+        ),
+        r#"<Parameter name="M" parameterTypeRef="U8"/>
+           <Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="M"/>
+           <ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    )
+}
+
+/// A ContextAlarm raising a level for X inside a range, when M compares
+/// with 1 as an operator says.
+///
+/// # Arguments
+///
+/// * `op`    - The comparison operator, as XML writes it.
+/// * `attrs` - The ContextAlarm's attributes.
+/// * `level` - The range's element, such as `WarningRange`.
+/// * `lo`    - The range's minimum.
+/// * `hi`    - Its maximum.
+///
+/// # Returns
+///
+/// The XML.
+fn context_alarm(op: &str, attrs: &str, level: &str, lo: u8, hi: u8) -> String {
+    format!(
+        r#"<ContextAlarm {attrs}><StaticAlarmRanges rangeForm="inside">
+        <{level} minInclusive="{lo}" maxInclusive="{hi}"/>
+        </StaticAlarmRanges><ContextMatch><Comparison parameterRef="M"
+        comparisonOperator="{op}" value="1"/></ContextMatch>
+        </ContextAlarm>"#
+    )
+}
+
+/// Gives the level of X in each of some packets of a [`context_doc`]
+/// mission, with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `packets` - Each packet's M and X.
+/// * `live`    - Whether a monitor counting earlier samples gives them.
+///
+/// # Returns
+///
+/// Each level, as text.
+fn context_levels(
+    m: &dynxtce::Mission,
+    packets: &[[u8; 2]],
+    live: bool,
+) -> Vec<String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut monitor = m.monitor();
+    let mut out = Vec::new();
+    for (t, data) in packets.iter().enumerate() {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        let put = |_: &str, _: &[u32], l| out.push(format!("{l:?}"));
+        if live {
+            m.monitor_alarms(&scratch, &mut monitor, t as f64, put)
+        } else {
+            m.alarms(&scratch, put)
+        }
+        .unwrap();
+    }
+    out
+}
+
+#[test]
+fn context_alarms() {
+    // Contradictory 82: a warning when M == 1 and X is 10 to 20, a
+    // critical when M >= 1 and X is 15 to 30, and a watch by default
+    // when X is 0 to 5.
+    let both = context_alarm("==", "", "WarningRange", 10, 20)
+        + &context_alarm("&gt;=", "", "CriticalRange", 15, 30);
+    let watch = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+        <WatchRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges></DefaultAlarm>"#;
+    let doc = context_doc(&both, watch);
+    let packets = [[1, 12], [1, 17], [1, 25], [1, 3], [0, 3], [0, 12]];
+    let script = r#"for m, x in ((1, 12), (1, 17), (1, 25), (1, 3), (0, 3),
+                     (0, 12)):
+    (_, level), = sat.P.decode(bytes([m, x])).alarms()
+    print(level.name)
+"#;
+    for (flags, want) in [
+        (
+            "context-alarms:first-active",
+            ["WARNING", "WARNING", "NORMAL", "NORMAL", "WATCH", "NORMAL"],
+        ),
+        (
+            "context-alarms:most-severe",
+            [
+                "WARNING", "CRITICAL", "CRITICAL", "NORMAL", "WATCH", "NORMAL",
+            ],
+        ),
+        (
+            "context-alarms:fall-through",
+            ["WARNING", "WARNING", "CRITICAL", "WATCH", "WATCH", "NORMAL"],
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let cap = |s: &str| {
+            let (a, b) = s.split_at(1);
+            a.to_string() + &b.to_lowercase()
+        };
+        let want: Vec<String> =
+            want.iter().map(|w| format!("Some({})", cap(w))).collect();
+        let m = runtime(&doc, flags);
+        assert_eq!(context_levels(&m, &packets, false), want, "{flags}");
+        let g = generated(&doc, flags);
+        let rs = rust::emit(&g, "test.xtce", true);
+        let folds = flags.ends_with("most-severe");
+        assert_eq!(rs.contains("lv = lv.max(o);"), folds, "{flags}");
+        let falls = flags.ends_with("fall-through");
+        assert_eq!(rs.contains("if lv == 0 && ("), falls, "{flags}");
+        if have_cc() {
+            let cs = c::emit(&g, "test.xtce", None).unwrap();
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+    // The readings differ on both a context and a default, and on two
+    // contexts whose criteria may hold at once.
+    let why = refused(&doc, "context-alarms:reject");
+    assert!(why.contains("(contradictory 82)"), "{why}");
+    assert_default_rejects(&doc, "context-alarms");
+    let one = context_alarm("==", "", "WarningRange", 10, 20);
+    let why = refused(&context_doc(&one, watch), "context-alarms:reject");
+    assert!(why.contains("a ContextAlarm and a DefaultAlarm"), "{why}");
+    let why = refused(&context_doc(&both, ""), "context-alarms:reject");
+    assert!(why.contains("context alarms 1 and 2 may hold"), "{why}");
+    // Contexts on M == 1 and M == 2, or M == 1 and M != 1, can't both
+    // hold, and a context alone has no default to go on to.
+    let two = context_alarm("==", "", "WarningRange", 10, 20)
+        + &context_alarm("==", "", "CriticalRange", 15, 30)
+            .replace(r#"value="1""#, r#"value="2""#);
+    let not = context_alarm("==", "", "WarningRange", 10, 20)
+        + &context_alarm("!=", "", "CriticalRange", 15, 30);
+    for ok in [two, not, one] {
+        generated(&context_doc(&ok, ""), "context-alarms:reject");
+    }
+}
+
+#[test]
+fn context_alarms_keep_the_persistence_of_the_level_given() {
+    // Contradictory 82, monitored: under most-severe, the first context's
+    // warning needs two samples in a row, though the second context's,
+    // which raises nothing, would need one; under fall-through the
+    // first context raises nothing and the default's warning needs one,
+    // though the first's would need two.
+    let most =
+        context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20)
+            + &context_alarm("&gt;=", "", "CriticalRange", 30, 40);
+    let doc = context_doc(&most, "");
+    let m = runtime(&doc, "context-alarms:most-severe");
+    let want = ["Some(Normal)", "Some(Warning)"];
+    assert_eq!(context_levels(&m, &[[1, 12], [1, 12]], true), want);
+    let fall =
+        context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20);
+    let warn = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+        <WarningRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges></DefaultAlarm>"#;
+    let doc = context_doc(&fall, warn);
+    let m = runtime(&doc, "context-alarms:fall-through");
+    let want = ["Some(Warning)", "Some(Warning)"];
+    assert_eq!(context_levels(&m, &[[1, 3], [1, 3]], true), want);
+    let script = r#"m = sat.AlarmMonitor()
+for t in range(2):
+    (_, level), = sat.P.decode(bytes([1, 3])).monitor(m, float(t))
+    print(level.name)
+"#;
+    if let Some(got) = in_python(&doc, "context-alarms:fall-through", script) {
+        assert_eq!(got, ["WARNING", "WARNING"]);
+    }
+    let doc = context_doc(&most, "");
+    let script = r#"m = sat.AlarmMonitor()
+for t in range(2):
+    (_, level), = sat.P.decode(bytes([1, 12])).monitor(m, float(t))
+    print(level.name)
+"#;
+    if let Some(got) = in_python(&doc, "context-alarms:most-severe", script) {
+        assert_eq!(got, ["NORMAL", "WARNING"]);
+    }
+    if have_cc() {
+        for flags in
+            ["context-alarms:most-severe", "context-alarms:fall-through"]
+        {
+            let g = generated(&doc, flags);
+            let cs = c::emit(&g, "test.xtce", None).unwrap();
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}

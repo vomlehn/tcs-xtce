@@ -20,6 +20,7 @@ change-rate-span:samples
 change-sign:signed
 check-size:low-bits
 command-calibrator:invert
+context-alarms:first-active
 fixed-string:field
 fixed-value-check:ignore
 included-assignment:checked

@@ -16,7 +16,9 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::pyfmt;
 
-use super::alarm_plan::{branches, raises, site_plan, Branch, Raise, Walk};
+use super::alarm_plan::{
+    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+};
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, At, Copies,
     KeepAt, ReadCond, ReadItems, ReadValue, Source, WriteCond, WriteCopies,
@@ -3790,23 +3792,59 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
-        let br = branches(al);
-        let inner = if br.closed { 3 } else { 2 };
-        for (b, ad) in &br.arms {
-            match b {
-                Branch::First(t) | Branch::Next(t) => {
-                    let t: Vec<String> =
-                        t.iter().map(|c| cx.term(c, place)).collect();
-                    let kw = match b {
-                        Branch::First(_) => "if",
-                        _ => "elif",
-                    };
-                    self.line(&format!("{kw} {}:", and(&t)), 2);
+        let mut depth = 2;
+        for step in context_steps(al, ContextMode::of(cx.m), live) {
+            let cond = |t: &[Term]| {
+                let t: Vec<String> =
+                    t.iter().map(|c| cx.term(c, place)).collect();
+                and(&t)
+            };
+            match step {
+                Step::DeclareHit => self.line("hit = False", depth),
+                Step::If(t) => {
+                    self.line(&format!("if {}:", cond(t)), depth);
+                    depth += 1;
                 }
-                Branch::Else => self.line("else:", 2),
-                Branch::Only => {}
+                Step::ElseIf(t) => {
+                    self.line(&format!("elif {}:", cond(t)), depth - 1)
+                }
+                Step::Else => self.line("else:", depth - 1),
+                Step::IfNoLevel(t) => {
+                    let c = match t {
+                        Some(t) => format!("lv == 0 and ({})", cond(t)),
+                        None => "lv == 0".into(),
+                    };
+                    self.line(&format!("if {c}:"), depth);
+                    depth += 1;
+                }
+                Step::IfNoHit => {
+                    self.line("if not hit:", depth);
+                    depth += 1;
+                }
+                Step::End => depth -= 1,
+                Step::Save { reset } => {
+                    if live {
+                        self.line("o = (lv, mv, mc)", depth);
+                    } else {
+                        self.line("o = lv", depth);
+                    }
+                    self.line("lv = 0", depth);
+                    if reset {
+                        self.line("mv, mc = 1, 1", depth);
+                    }
+                }
+                Step::KeepMoreSevere => {
+                    if live {
+                        self.line("if hit and o[0] >= lv:", depth);
+                        self.line("lv, mv, mc = o", depth + 1);
+                    } else {
+                        self.line("lv = max(lv, o)", depth);
+                    }
+                }
+                Step::Hit => self.line("hit = True", depth),
+                Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
+                Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
             }
-            self.alarm_def(ad, kind, place, inner, live);
         }
         if live {
             if al.history() != 0 {

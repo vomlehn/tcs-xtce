@@ -1901,6 +1901,10 @@ impl Mission {
                 .resolve
                 .is("calibration-precision", "correctly-rounded"),
             absent_false: c.resolve.is("absent-compare", "false"),
+            most_severe_contexts: c.resolve.is("context-alarms", "most-severe"),
+            fall_through_contexts: c
+                .resolve
+                .is("context-alarms", "fall-through"),
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
