@@ -347,10 +347,25 @@ fn arguments_with_no_value_follow_argument_no_value() {
           </MetaCommand>"#,
     );
     assert_eq!(resolved(&assigned, "argument-no-value:reject"), Ok(()));
-    // zero: taken. The generated code sends zero; the run-time codec
-    // packs what the application sets, and refuses what it doesn't.
+    // zero: taken. The run-time codec, as the generated code does, packs
+    // what the application sets, and zero where it sets nothing.
     let m = runtime(&text, "argument-no-value:zero");
     assert_eq!(packed(&m, "/Sat/C", &[("K", 4)]), Ok(vec![4]));
-    let got = packed(&m, "/Sat/C", &[]).unwrap_err();
+    assert_eq!(packed(&m, "/Sat/C", &[]), Ok(vec![0]));
+    // An aggregate's member with no value is zero beside one with a value.
+    let m = runtime(&unset(&pair(""), ""), "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/C", &[]), Ok(vec![1, 0]));
+    // An argument a derived command assigns takes the assigned value, and
+    // one it leaves is zero.
+    let text = derived(
+        r#"<ArgumentAssignmentList><ArgumentAssignment argumentName="K"
+          argumentValue="7"/></ArgumentAssignmentList>"#,
+    );
+    let m = runtime(&text, "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/D", &[]), Ok(vec![7, 0]));
+    // The pin tcsxtce-0 reads it as zero, but its run-time codec refused
+    // to pack an argument the application didn't set, as the pin does.
+    let m = runtime(&text, "argument-no-value:tcsxtce-0");
+    let got = packed(&m, "/Sat/D", &[]).unwrap_err();
     assert!(got.contains("has no value"), "{got}");
 }

@@ -578,15 +578,15 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Writes a string's size tag in the writer's bit order, as
-    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte,
-    /// least significant bit first, has its 8-bit groups combined least
-    /// significant first when `little`.
+    /// [`BitReader::tag_ordered`] reads it: a tag of more than a byte has
+    /// its 8-bit groups combined least significant first when `little`.
     ///
     /// # Arguments
     ///
     /// * `bits`   - The tag's size in bits.
     /// * `little` - Whether such a tag's groups combine least significant
-    ///              first.
+    ///              first; most significant bit first, only for a tag of
+    ///              whole bytes.
     /// * `v`      - The tag's value.
     ///
     /// # Errors
@@ -599,7 +599,7 @@ impl<S: Sink> Writer<S> {
         little: bool,
         v: u64,
     ) -> Result<()> {
-        if self.lsb && bits > 8 && (little || !bits.is_multiple_of(8)) {
+        if bits > 8 && (little || (self.lsb && !bits.is_multiple_of(8))) {
             let order = if little {
                 ByteOrder::Little
             } else {
@@ -608,7 +608,8 @@ impl<S: Sink> Writer<S> {
             if bits > MAX_INT_BITS {
                 return Err(PacketError::BadSize { field: "size tag" });
             }
-            return self.wide(bits, true, order, &u128::from(v).to_le_bytes());
+            let le = u128::from(v).to_le_bytes();
+            return self.wide(bits, self.lsb, order, &le);
         }
         self.zeros(bits.saturating_sub(64) as usize)?;
         let bits = bits.min(64);

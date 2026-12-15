@@ -85,11 +85,14 @@ doesn't decode or encode; an exception a function raises is raised from
 the call of the codec that called it.
 
 ``Mission.verifiers(node)``, ``Mission.significance(node)``,
-``Mission.default_significance(node)``, ``Mission.constraints(node)``,
+``Mission.default_significance(node)``,
+``Mission.default_significances(node)``, ``Mission.constraints(node)``,
 ``Mission.interlock(node)``, ``Mission.parameters_to_set(node)`` and
 ``Mission.alarm_suspensions(node)`` give a meta-command's verifiers,
-significances, transmission constraints, Interlock (``None`` when it has
-none), parameters to set and alarm suspensions as data, which tcs-xtce
+significances (``default_significances`` a ``list`` of those that hold
+when no context's does, as ``--resolve-open significance-inheritance``
+reads inheritance), transmission constraints, Interlock (``None`` when it
+has none), parameters to set and alarm suspensions as data, which tcs-xtce
 checks and doesn't evaluate.  Each is a ``dict`` keyed by the Rust
 codec's field names:
 

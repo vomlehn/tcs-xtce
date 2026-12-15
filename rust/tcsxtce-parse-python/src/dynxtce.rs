@@ -1889,6 +1889,38 @@ impl Mission {
             .transpose()
     }
 
+    /// Gives the significances a meta-command has when no context's
+    /// holds, as `--resolve-open significance-inheritance` reads
+    /// inheritance (contradictory 74): under `override`, the one
+    /// `default_significance` gives; under `additive`, every
+    /// DefaultSignificance on its chain of bases, its own first.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each significance, as `significance` gives each; none for a
+    /// container or a meta-command that has none.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn default_significances<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .default_significances(n)
+            .map(|s| commanding::significance(py, s))
+            .collect()
+    }
+
     /// Gives a meta-command's verifiers, as data: its bases' combined with
     /// its own as `--resolve-open verifier-inheritance` reads them, in the
     /// schema's order of stages. Evaluating them is the application's.

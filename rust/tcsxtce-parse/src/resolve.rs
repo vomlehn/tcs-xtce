@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 163] = [
+pub const ISSUES: [Issue; 166] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -126,18 +126,20 @@ pub const ISSUES: [Issue; 163] = [
         &["chosen"],
         &[],
     ),
-    // An alarm with ranges, labels or patterns and also AlarmConditions or
-    // a CustomAlarm (undefined 41): refused, or the most severe level any
-    // of them gives, as tcs-xtce 0 read it.
+    // An alarm with ranges of more than one kind, or with ranges, labels or
+    // patterns and also AlarmConditions or a CustomAlarm (undefined 41):
+    // refused, or the most severe level any of them gives, as tcs-xtce 0
+    // read it.
     was(
         "alarm-kinds",
         &["reject", "most-severe"],
         &["most-severe"],
         &[],
     ),
-    // An alarm with minViolations above 1 that can raise more than one
-    // level (undefined 44): refused, or each sample in alarm setting the
-    // level at once once it is raised, as tcs-xtce 0 read it.
+    // An alarm with minViolations or minConformance above 1 that can raise
+    // more than one level (undefined 44): refused, or each sample in alarm
+    // setting the level at once once it is raised, up or down, as
+    // tcs-xtce 0 read it.
     was(
         "alarm-level-change",
         &["reject", "immediate"],
@@ -189,8 +191,10 @@ pub const ISSUES: [Issue; 163] = [
     ),
     // An argument a concrete meta-command sends that has no initialValue and
     // that no assignment fixes (undefined 37): refused, or sent as zero (or
-    // empty) by the generated code, as tcs-xtce 0 read it. A runtime-error
-    // reading, which needs a record of which values were set, is planned.
+    // empty), as tcs-xtce 0's generated code read it; its run-time codec
+    // refused to pack it, which the pin tcsxtce-0 still does. A
+    // runtime-error reading, which needs a record of which values were
+    // set, is planned.
     was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
     // Which dimension of an array of more than one varies fastest
     // (contradictory 50): refused, or the last, as the schema says and
@@ -348,6 +352,10 @@ pub const ISSUES: [Issue; 163] = [
     // where the field isn't its last bitsFromReference bits; or up to
     // the field, as tcs-xtce 0 read it.
     was("check-span", &["reject", "to-field"], &["to-field"], &[]),
+    // A checksum field as an input of a transform algorithm or checksum
+    // (undefined 88): refused, or the value received, with encoding
+    // refused at run time.
+    issue("checksum-input", &["reject", "received"], &[]),
     was("command-base", &["reject", "xtce", "yamcs"], &["xtce"], &[]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
@@ -357,7 +365,8 @@ pub const ISSUES: [Issue; 163] = [
     // extends a container other than its BaseMetaCommand's (contradictory
     // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
-    // Which way an argument type's calibrator runs (contradictory 57):
+    // Which way the calibrator of an argument type, or of a parameter type
+    // in a CommandMetaData, runs (contradictory 57):
     // refused unless it is its own inverse, from the raw value to the
     // engineering value, inverted to encode, as tcs-xtce 0 read it, or
     // from the engineering value to the raw value.
@@ -754,11 +763,34 @@ pub const ISSUES: [Issue; 163] = [
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"], &[]),
+    // Whether a base meta-command's DefaultSignificance adds to a derived
+    // one's (contradictory 74): refused where more than one is on the
+    // chain of bases, or the nearest overriding the others, as the
+    // Element Description's Table 4-20 says and tcs-xtce 0's
+    // default_significance read it, or every one holding, as the
+    // specification's text may mean. Every significance on the chain is
+    // reported under each.
+    was(
+        "significance-inheritance",
+        &["reject", "override", "additive"],
+        &["override"],
+        &[],
+    ),
     // A size or count from a value with an IncludeCondition (undefined
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"], &[]),
     issue("size-range", &["reject", "characters"], &[]),
+    // Whether a string's byteOrder lays out its size tag (undefined 4):
+    // refused for a tag of more than a byte with leastSignificantByteFirst,
+    // or most significant byte first whatever byteOrder says, as tcs-xtce
+    // 0 read it, or as byteOrder says.
+    was(
+        "size-tag-byte-order",
+        &["reject", "most-significant-first", "as-declared"],
+        &["most-significant-first"],
+        &[],
+    ),
     // What a string's size tag counts (undefined 12): refused where its
     // character set has characters of more than one byte, or bytes, as
     // tcs-xtce 0 read it.
@@ -1891,7 +1923,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 73] = [
+    const OLD_DEFAULTS: [(&str, &str); 75] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1952,6 +1984,8 @@ mod tests {
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
+        ("significance-inheritance", "override"),
+        ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
         ("spline-order", "local"),
         ("starting-index", "offset"),

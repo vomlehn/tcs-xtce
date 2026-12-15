@@ -9,8 +9,14 @@
 
 mod xtce;
 
+use std::sync::{Arc, Mutex};
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{
+    Algorithm, Datum, Mission, Resolutions, RunError,
+};
 use xtce::{
-    assert_reject_only, assert_unsupported, command, compile, mission, resolved,
+    assert_reject_only, assert_rejected, assert_unsupported, command, compile,
+    mission, resolved,
 };
 
 /// An InputSet with one input, parameter A's value.
@@ -114,12 +120,78 @@ fn on_a_checksum() {
         </InputSet>"#,
     ));
     // B, the checksum field itself, is computed only after the algorithm
-    // has run when encoding.
-    assert_unsupported(
-        &doc(LATER),
-        "its input /Sat/B is a checksum field, whose value encoding \
-         computes only once the packet is written",
+    // has run when encoding (undefined 88).
+    let got = resolved(&doc(LATER), "checksum-input:reject").unwrap_err();
+    assert!(
+        got.contains("is a checksum field, whose value encoding computes")
+            && got.contains("(undefined 88)")
+            && got.contains("--resolve-open checksum-input:reject"),
+        "{got}"
     );
+    assert_rejected(&doc(LATER), "checksum-input:reject");
+    assert_eq!(resolved(&doc(LATER), "checksum-input:received"), Ok(()));
+}
+
+/// A container P of A, checksum field B, whose custom checksum Echo is
+/// given B as its input `b`, and C.
+const ECHO: &str = r#"
+    <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/></ParameterSet>
+    <ContainerSet><SequenceContainer name="P">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="custom" parameterRef="B">
+          <InputAlgorithm name="Echo"><InputSet>
+            <InputParameterInstanceRef parameterRef="B" inputName="b"/>
+          </InputSet></InputAlgorithm></Checksum>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="A"/>
+        <ParameterRefEntry parameterRef="B"/>
+        <ParameterRefEntry parameterRef="C"/></EntryList>
+    </SequenceContainer></ContainerSet>"#;
+
+#[test]
+fn a_checksum_field_input_is_the_value_received() {
+    // Under checksum-input:received, the run-time codec gives Echo the
+    // checksum received, and refuses to encode the packet, whose checksum
+    // has no value until it is written.
+    let text = mission(ECHO, "");
+    let r = Resolutions::parse([xtce::TCSXTCE_0, "checksum-input:received"])
+        .unwrap();
+    let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let keep = seen.clone();
+    m.set_algorithm(
+        "Echo",
+        Algorithm::checksum_in(move |i, _, _, _| {
+            let b = i.named("b");
+            keep.lock().unwrap().push(format!("{b:?}"));
+            match b {
+                Some(Datum::Int(v)) => v as u64,
+                _ => 0,
+            }
+        }),
+    )
+    .unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(p, &[5, 9, 1], &mut scratch);
+    assert_eq!(*seen.lock().unwrap(), ["Some(Int(9))"]);
+    assert_eq!(got.unwrap(), p);
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let b = m.parameter(m.top(), "/Sat/B").unwrap();
+    assert_eq!(store.get(b), Some(Datum::Int(9)));
+    let mut out = Buffer::with_capacity(8);
+    let e = m.pack(p, &store, &mut out).unwrap_err();
+    let RunError::Packet(e) = e else {
+        panic!("{e}");
+    };
+    assert_eq!(e.error.kind(), "Missing");
+    assert_eq!(m.field_name(&e), "B");
 }
 
 #[test]

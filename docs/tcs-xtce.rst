@@ -2586,7 +2586,10 @@ Strings and binary
    is that long. A size tag of more than a byte, least significant bit
    first, that isn't whole bytes (``--resolve-open lsb-partial``), or
    that is read as one value (``bit-order-scope:whole-value``), is at
-   most 128 bits. Binary data of a fixed size may be any number of bits
+   most 128 bits, and so is one laid out least significant byte first
+   (``size-tag-byte-order:as-declared``), which must also be whole bytes
+   when it is most significant bit first, as XTCE gives no layout for
+   such an integer either (`undefined 3`_). Binary data of a fixed size may be any number of bits
    (``--resolve-open binary-partial:right-aligned``); a size another
    value gives is in whole bytes. A string held as binary data must be
    whole bytes: one that isn't is refused as unsupported, as its text
@@ -2715,12 +2718,13 @@ Inputs of checksums and transforms
    An input of a ``Checksum``'s ``InputAlgorithm``, or of a
    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
    that the packet decodes after the algorithm runs is an issue
-   (`undefined 85`_). One there is otherwise no value of when its hook
-   runs is refused as unsupported: one the packet doesn't hold (a
-   parameter in a command), and a checksum field, which encoding computes
-   only once the packet is written. XTCE doesn't say what value such an
-   input has (see Custom algorithms, under `Supported XTCE`_); give an
-   input decoded before the algorithm runs, or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
+   (`undefined 85`_), and so is a checksum field, which encoding computes
+   only once the packet is written (`undefined 88`_). One there is
+   otherwise no value of when its hook runs, one the packet doesn't hold
+   (a parameter in a command), is refused as unsupported. XTCE doesn't
+   say what value such an input has (see Custom algorithms, under
+   `Supported XTCE`_); give an input decoded before the algorithm runs,
+   or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
    that doesn't yet pass inputs, their ``InputSet`` is refused as well:
    a checksum checked where its container ends (a container with an
    ``IncludeCondition``, a repeated one, or one with transform
@@ -3057,8 +3061,9 @@ Calibrators
    fails with ``NotInvertible``. Engineering values are rounded to a raw
    integer as "Rounding to an integer" below says.
 
-   An argument type's calibrator is refused by default, as XTCE's
-   documents disagree on which way it runs (`contradictory 57`_), unless
+   The calibrator of an argument type, or of a parameter type in a
+   ``CommandMetaData``, is refused by default, as XTCE's documents
+   disagree on which way it runs (`contradictory 57`_), unless
    it is its own inverse. Under ``--resolve-open
    command-calibrator:invert`` it runs from the raw value to the
    engineering value, as above; under ``command-calibrator:direct`` it
@@ -3841,8 +3846,10 @@ Verifiers and significance
    significance along the chain of base meta-commands, its own first,
    with its context's condition, ``reasonForWarning``,
    ``consequenceLevel`` (see `reading-contradictory-63`_) and the
-   SpaceSystem at risk (see `reading-undefined-54`_), and
-   ``Mission::default_significance`` the one that holds by default (see
+   SpaceSystem at risk (see `reading-undefined-54`_),
+   ``Mission::default_significance`` the one that holds by default, and
+   ``Mission::default_significances`` those that do as ``--resolve-open
+   significance-inheritance`` reads inheritance (see
    `reading-contradictory-74`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
    duration as its ``xs:duration``. A parameter, container or
@@ -3856,10 +3863,12 @@ Verifiers and significance
    ``constantName``, its value as written). Such an algorithm's
    ``ExternalAlgorithmSet`` must agree with any other algorithm's of the
    same name, as an ``AlgorithmSet``'s must (see
-   `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier`` and
-   ``xtce_dyn_significance``, with ``xtce_dyn_verifier_condition_input``
-   and ``xtce_dyn_verifier_window_input`` for the inputs) and the Python
-   one (``verifiers`` and ``significance``) give the same.
+   `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier``,
+   ``xtce_dyn_significance`` and ``xtce_dyn_default_significance_at``,
+   with ``xtce_dyn_verifier_condition_input`` and
+   ``xtce_dyn_verifier_window_input`` for the inputs) and the Python one
+   (``verifiers``, ``significance`` and ``default_significances``) give
+   the same.
 
 Sending a command
    A meta-command's ``TransmissionConstraintList``, ``Interlock``,
@@ -4016,10 +4025,11 @@ Alarms
    first, by default refused where the readings differ; see
    `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
    definition gives is the most severe of
-   what the definition says (a definition with ranges, labels or
-   patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
-   ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
-   kinds of alarm combine; see `undefined 41`_):
+   what the definition says (a definition with ranges of more than one
+   kind, or with ranges, labels or patterns and also ``AlarmConditions``
+   or a ``CustomAlarm``, only under ``--resolve-open
+   alarm-kinds:most-severe``, as XTCE doesn't say how kinds of alarm
+   combine; see `undefined 41`_):
 
    * ``StaticAlarmRanges`` of integers, floats and relative times (with
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
@@ -4132,10 +4142,11 @@ Alarms
      a row are in alarm; ``minConformance``: it is cleared only once that
      many in a row are not. In between, the last level raised stands.
      Once raised, each sample in alarm sets its level at once, higher or
-     lower; an alarm with ``minViolations`` above 1 that can raise more
-     than one level is refused by default, as XTCE doesn't say whether
-     the count applies again at each change of level (`undefined 44`_),
-     and read so under ``--resolve-open alarm-level-change:immediate``.
+     lower; an alarm with ``minViolations`` or ``minConformance`` above 1
+     that can raise more than one level is refused by default, as XTCE
+     doesn't say whether the count applies again at each change of
+     level, up or down (`undefined 44`_), and read so under
+     ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
      changed since the sample ``spanOfInterestInSamples`` before it,
      per sample or (``changePerSecond``, the default) per second between
@@ -4546,8 +4557,9 @@ Custom algorithms
    * a container's transform runs as its bytes are, so its inputs are
      values decoded before the container;
    * a checksum's hook runs once the packet is decoded, or when encoding
-     once it is written, so its inputs may be any of the packet's values,
-     but not a checksum field, which encoding computes only after.
+     once it is written, so its inputs may be any of the packet's values;
+     a checksum field, which encoding computes only after, is an issue
+     (`undefined 88`_).
 
    Each ``Constant`` is its text. An input decoded after the hook runs is
    refused (`undefined 85`_), and so is one there is otherwise no value
@@ -5082,8 +5094,9 @@ Known limitations
   ``CommandContainer`` is refused as unsupported where a command repeats
   it: tcs-xtce doesn't yet place that container's arguments in each
   copy.
-* Under ``--resolve-open command-calibrator:direct``, a time argument
-  type with a calibrator is refused as unsupported: its units, ``scale``
+* Under ``--resolve-open command-calibrator:direct``, a command's time
+  type, an argument type or a ``CommandMetaData``'s parameter type, with
+  a calibrator is refused as unsupported: its units, ``scale``
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
@@ -5272,6 +5285,26 @@ Bit layout
    document says a string's or binary data's bytes are numbers.
    ``leastSignificantByteFirst`` makes ``UTF-16`` and ``UTF-32`` little
    endian after their byte order mark.
+
+   Nor does XTCE say whether a string's ``byteOrder`` lays out its size
+   tag. By default tcs-xtce refuses a string with ``byteOrder``
+   ``leastSignificantByteFirst`` whose size tag is more than a byte as
+   unsupported (``--resolve-open size-tag-byte-order:reject``), the only
+   case where the readings differ.
+   ``size-tag-byte-order:most-significant-first`` lays the tag out most
+   significant byte first whatever ``byteOrder`` says, as tcs-xtce 0
+   did; ``size-tag-byte-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+   too. ``size-tag-byte-order:as-declared`` lays it out as ``byteOrder``
+   says, as an unsigned integer of the encoding's ``bitOrder`` and
+   ``byteOrder``: a 16-bit tag of 1 before ``A`` is sent ``01 00 41``,
+   rather than ``00 01 41``. Least significant bit first too, the tag's
+   bits are then one string, least significant first, whatever
+   ``bit-order-scope`` says and whichever reading ``lsb-partial`` gives,
+   as each of their readings lays out such a value so. A tag that isn't whole bytes, most
+   significant bit first, is refused as unsupported under
+   ``as-declared``, as XTCE gives no layout for such an integer either
+   (`undefined 3`_; see `Limitations`_). The generated code of every
+   language and the run-time codec read the tag alike.
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). By
@@ -5954,10 +5987,16 @@ Containers and streams
     empty) in the generated code, which sends it so (see Initial values
     under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
     says that an argument with no value is sent, nor that a command
-    can't be sent without one. The run-time codec, whose ``Store``
-    starts with no value where nothing gives one, refuses to pack such
-    an argument with ``Unset`` until it is set, as it did before the
-    issue had a reading. The readings differ on an argument a concrete
+    can't be sent without one. The run-time codec's ``Store`` starts
+    such an argument zero (or empty) too, and packs it so: each of its
+    values outside an array, an array no element of which is set being
+    packed empty, as the generated code starts it. Packing checks that
+    zero as it checks any value, so one its type doesn't allow, such as
+    a zero outside its valid range, fails as such a value does.
+    ``argument-no-value:tcsxtce-0`` and ``all:tcsxtce-0`` give the
+    reading too, but there the run-time codec refuses to pack such an
+    argument with ``Unset`` until it is set, as tcs-xtce 0 did. The
+    readings differ on an argument a concrete
     meta-command sends, which the application sets, that has no
     starting value: neither its own ``initialValue`` nor its type's
     (for an aggregate, each member's; for an array whose count another
@@ -6182,6 +6221,24 @@ Containers and streams
     holds them, so another entry may have the order N + 1. Both are
     tcs-xtce's own readings; the fields are named N, N + 1 and on under
     either.
+
+88. .. _reading-undefined-88:
+
+    **A checksum field as an algorithm's input** (`undefined 88`_). A
+    checksum field's value is computed only once the packet is written,
+    after any transform algorithm or checksum that takes it as an input
+    has run, and XTCE doesn't say whether such an input is the checksum
+    received or the one about to be computed. By default tcs-xtce
+    refuses a ``Checksum``'s ``InputAlgorithm``, or a
+    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
+    given a checksum field of the packet as an input, as unsupported
+    (``--resolve-open checksum-input:reject``); ``checksum-input:tcsxtce-0``
+    and ``all:tcsxtce-0`` give that too, as tcs-xtce 0 refused it. Under
+    ``checksum-input:received``, decoding gives the algorithm the value
+    received, and encoding the packet fails with ``Missing``, naming the
+    field, in the generated code of every language and in the run-time
+    codec, as there is no value to give it before the packet is written.
+    It is tcs-xtce's own reading.
 
 Commands
 ~~~~~~~~
@@ -6415,8 +6472,10 @@ Alarms, algorithms and names
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
     most severe level any of them gives, a reading of tcs-xtce's own,
     extending the rule XTCE gives within ``AlarmConditions`` and within
-    ``AlarmMultiRanges``. The readings differ on an alarm with ranges --
-    static, change or multi-ranges, an enumeration's labels or
+    ``AlarmMultiRanges``. The readings differ on an alarm with ranges of
+    more than one kind -- static, change or multi-ranges, such as static
+    ranges with change ranges -- where one kind's alone may give the
+    level; and on one with ranges -- those, an enumeration's labels or
     ``defaultAlarmLevel``, a string's patterns -- and also
     ``AlarmConditions`` or a ``CustomAlarm``, which may instead replace
     the ranges.
@@ -6449,8 +6508,10 @@ Alarms, algorithms and names
     tcs-xtce's own; each parameter has one state, which all its contexts
     share, each with its own counts. The readings differ on an alarm with
     ``minViolations`` above 1 that can raise more than one level, where
-    the count may apply again at each change of level; a ``CustomAlarm``
-    may give any level.
+    the count may apply again at each change of level, and on one with
+    ``minConformance`` above 1 that can, where it may apply when the
+    level goes down to another that isn't normal, rather than only when
+    the alarm clears; a ``CustomAlarm`` may give any level.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open alarm-level-change:reject``); the
@@ -7387,7 +7448,12 @@ Types and encodings
     command calibrators "take values that are already in their proper
     units and convert them to an encoding for uplink" (660.1-G-2,
     4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
-    value to give the raw value, and decoding inverts it.
+    value to give the raw value, and decoding inverts it. The issue, and
+    each reading, covers the calibrators of a command's types: an
+    argument type's, and a parameter type's in a ``CommandMetaData``'s
+    ``ParameterTypeSet``, as the Element Description's text on command
+    calibrators covers both. A ``TelemetryMetaData``'s parameter types
+    are always read as the schema says, whatever packet uses them.
 
     The two give the same bits only for a calibrator that is its own
     inverse, on an argument held as an integer: a polynomial ``x``, or,
@@ -7786,6 +7852,25 @@ Commands
     read either way. ``Mission::default_significance`` gives the Element
     Description's reading of the default: the command's own
     ``DefaultSignificance``, else its nearest base's.
+    ``Mission::default_significances`` gives the defaults as
+    ``--resolve-open significance-inheritance`` reads them: under
+    ``override``, the Element Description's reading, that one alone;
+    under ``additive``, the specification's, every
+    ``DefaultSignificance`` on the chain, the command's own first. The C
+    bridge (``xtce_dyn_default_significance_count`` and
+    ``xtce_dyn_default_significance_at``, which give each one's place
+    among ``xtce_dyn_significance``'s), the C++ wrapper and the Python
+    bridge (``default_significances``) give the same. No order of the
+    levels is needed, which XTCE doesn't give (`contradictory 63`_);
+    deciding what several defaults mean together is the application's.
+
+    By default tcs-xtce refuses a meta-command with more than one
+    ``DefaultSignificance`` on its chain of bases as unsupported
+    (``--resolve-open significance-inheritance:reject``), where the
+    readings differ; ``significance-inheritance:override``, the reading
+    of tcs-xtce 0's ``default_significance``, is what
+    ``significance-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give.
+    Every significance is reported under each reading.
 75. .. _reading-contradictory-75:
 
     **Where a base meta-command's parameters to set go**
@@ -8217,6 +8302,7 @@ Alarms, algorithms and names
 .. _undefined 85: xtce-issues.html#undefined-85
 .. _undefined 86: xtce-issues.html#undefined-86
 .. _undefined 87: xtce-issues.html#undefined-87
+.. _undefined 88: xtce-issues.html#undefined-88
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -8480,9 +8566,11 @@ The issues, each with its resolutions, the default first:
        or not its own does: no later context, nor the default, applies.
    * - ``alarm-kinds``
      - ``reject``
-     - An alarm with ranges, labels or patterns and also
-       ``AlarmConditions`` or a ``CustomAlarm`` is refused as unsupported
-       (`undefined 41`_).
+     - An alarm with ranges of more than one kind, of
+       ``StaticAlarmRanges``, ``ChangeAlarmRanges``,
+       ``ChangePerSecondAlarmRanges`` and ``AlarmMultiRanges``, or with
+       ranges, labels or patterns and also ``AlarmConditions`` or a
+       ``CustomAlarm``, is refused as unsupported (`undefined 41`_).
    * -
      - ``most-severe``
      - The alarm's level is the most severe that any of its kinds gives.
@@ -8491,12 +8579,14 @@ The issues, each with its resolutions, the default first:
        ``AlarmConditions`` and within ``AlarmMultiRanges``.
    * - ``alarm-level-change``
      - ``reject``
-     - An alarm with ``minViolations`` above 1 that can raise more than one
-       level is refused as unsupported (`undefined 44`_).
+     - An alarm with ``minViolations`` or ``minConformance`` above 1 that
+       can raise more than one level is refused as unsupported
+       (`undefined 44`_).
    * -
      - ``immediate``
      - Once the alarm is raised, each sample in alarm sets its level at
-       once, higher or lower, without counting ``minViolations`` again. It
+       once, higher or lower, without counting ``minViolations`` again;
+       ``minConformance`` counts only on the way back to normal. It
        was the default before 1.0; ``tcsxtce-0`` takes it. Source:
        tcs-xtce's own.
    * - ``alarm-match``
@@ -8614,10 +8704,11 @@ The issues, each with its resolutions, the default first:
        unsupported, with those derived from it (`undefined 37`_).
    * -
      - ``zero``
-     - The generated code sends such an argument as zero (or empty)
-       until the application sets it; the run-time codec refuses to pack
-       it with ``Unset`` until it is set. It was the default before 1.0;
-       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XTCE never says
+     - The generated code and the run-time codec send such an argument
+       as zero (or empty) until the application sets it. It was the
+       default before 1.0; ``tcsxtce-0`` takes it, though the run-time
+       codec then refuses to pack the argument with ``Unset`` until it is
+       set, as tcs-xtce 0's did. Source: tcs-xtce's own, as XTCE never says
        what such an argument is sent as. A ``runtime-error`` reading is
        planned (see `reading-undefined-37`_).
    * - ``array-order``
@@ -8946,6 +9037,17 @@ The issues, each with its resolutions, the default first:
        start to ``bitsFromReference`` bits before the end. Source:
        tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``checksum-input``
+     - ``reject``
+     - A checksum's or transform's algorithm given a checksum field of the
+       packet as an input is refused as unsupported, as XTCE doesn't say
+       whether the input is the checksum received or the one about to be
+       computed (`undefined 88`_).
+   * -
+     - ``received``
+     - The input is the checksum received when decoding; encoding the
+       packet fails with ``Missing``, naming the field. Source: tcs-xtce's
+       own.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command
@@ -8983,10 +9085,11 @@ The issues, each with its resolutions, the default first:
        for what it includes.
    * - ``command-calibrator``
      - ``reject``
-     - An argument type's calibrator is refused as unsupported
-       (`contradictory 57`_), unless it is its own inverse on an argument
+     - The calibrator of an argument type, or of a parameter type in a
+       ``CommandMetaData``, is refused as unsupported
+       (`contradictory 57`_), unless it is its own inverse on a value
        held as an integer: a polynomial ``x``, or ``a - x`` on an
-       integer argument.
+       integer value.
    * -
      - ``invert``
      - It maps the raw value to the engineering value, and encoding
@@ -9895,6 +9998,24 @@ The issues, each with its resolutions, the default first:
        under ``twos``; sign-magnitude and ones' complement read either bit
        as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
        with ``OutOfRange``.
+   * - ``significance-inheritance``
+     - ``reject``
+     - A meta-command with more than one ``DefaultSignificance`` on its
+       chain of base meta-commands, its own included, is refused as
+       unsupported, with those derived from it (`contradictory 74`_).
+   * -
+     - ``override``
+     - The nearest ``DefaultSignificance``, the command's own, else its
+       nearest base's, overrides the others: ``default_significances``
+       gives it alone. It was the default before 1.0, as
+       ``default_significance`` read it; ``tcsxtce-0`` takes it. Source:
+       the Element Description's Table 4-20.
+   * -
+     - ``additive``
+     - Every ``DefaultSignificance`` on the chain holds:
+       ``default_significances`` gives each, the command's own first.
+       Source: the specification's text (6.1.3.2.5), "MetaCommands will
+       also inherit any Significance defined in the Base MetaCommand".
    * - ``size-absent``
      - ``reject``
      - A size, count or index from a value with an ``IncludeCondition`` is
@@ -9915,6 +10036,23 @@ The issues, each with its resolutions, the default first:
        bytes) a value may have: decoding and encoding both refuse one
        with fewer or more with ``OutOfRange``, and an ``initialValue``
        outside it is refused.
+   * - ``size-tag-byte-order``
+     - ``reject``
+     - A string with ``byteOrder`` ``leastSignificantByteFirst`` whose
+       size tag is more than a byte is refused as unsupported
+       (`undefined 4`_).
+   * -
+     - ``most-significant-first``
+     - The size tag is laid out most significant byte first, whatever
+       ``byteOrder`` says. It was the default before 1.0; ``tcsxtce-0``
+       takes it. Source: tcs-xtce's own.
+   * -
+     - ``as-declared``
+     - The size tag is laid out as ``byteOrder`` says, as an unsigned
+       integer of the string encoding's ``bitOrder`` and ``byteOrder``;
+       one not whole bytes, most significant bit first, is refused as
+       unsupported. Source: the schema's ``DataEncodingType``, whose
+       ``byteOrder`` "Describes the endianness of the encoded value".
    * - ``size-tag-unit``
      - ``reject``
      - A string with a ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or

@@ -986,7 +986,18 @@ impl Compiler<'_> {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();
         }
         if self.resolve.is("alarm-kinds", "reject") {
-            reject_alarm_kinds(&d, where_)?;
+            // The kinds of range the alarm has, as written.
+            let kinds: Vec<&str> = [
+                (a.static_ranges.is_some(), "StaticAlarmRanges"),
+                (a.change.is_some(), "ChangeAlarmRanges"),
+                (a.change_per_second.is_some(), "ChangePerSecondAlarmRanges"),
+                (a.multi.is_some(), "AlarmMultiRanges"),
+            ]
+            .iter()
+            .filter(|(has, _)| *has)
+            .map(|(_, name)| *name)
+            .collect();
+            reject_alarm_kinds(&d, &kinds, where_)?;
         }
         if self.resolve.is("alarm-level-change", "reject") {
             reject_level_change(&d, where_)?;
@@ -996,21 +1007,42 @@ impl Compiler<'_> {
 }
 
 /// Rejects, as `alarm-kinds:reject` asks, an alarm whose kinds the
-/// readings of undefined 41 combine differently: one with ranges --
-/// static, change or multi-ranges, an enumeration's labels or default
-/// level, a string's patterns -- and also AlarmConditions or a
-/// CustomAlarm, which may give the most severe level of either or replace
-/// the ranges.
+/// readings of undefined 41 combine differently: one with ranges of more
+/// than one kind -- static, change or multi-ranges -- which may give the
+/// most severe level of any or one kind's alone; or one with ranges --
+/// those, an enumeration's labels or default level, a string's patterns
+/// -- and also AlarmConditions or a CustomAlarm, which may give the most
+/// severe level of either or replace the ranges.
 ///
 /// # Arguments
 ///
 /// * `d`      - The compiled alarm.
+/// * `kinds`  - The kinds of range it has, named as XTCE names them.
 /// * `where_` - What it is of, for the message.
 ///
 /// # Errors
 ///
 /// Unsupported, if it is rejected.
-fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
+fn reject_alarm_kinds(
+    d: &AlarmDef,
+    kinds: &[&str],
+    where_: &str,
+) -> Result<()> {
+    if let [first, rest @ ..] = kinds {
+        if !rest.is_empty() {
+            return rejected(
+                "alarm-kinds",
+                where_,
+                &format!(
+                    "an alarm has ranges of more than one kind, {first} \
+                     and {}, and XTCE doesn't say how kinds of alarm \
+                     combine: the most severe level any of them gives, or \
+                     one kind's alone (undefined 41)",
+                    rest.join(" and ")
+                ),
+            );
+        }
+    }
     let ranges = !d.bands.is_empty()
         || d.change.is_some()
         || !d.labels.is_empty()
@@ -1038,8 +1070,9 @@ fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
 
 /// Rejects, as `alarm-level-change:reject` asks, an alarm whose level
 /// the readings of undefined 44 change differently: one with
-/// minViolations above 1 that can raise more than one level, as the
-/// count may apply again at each change of level, or not.
+/// minViolations or minConformance above 1 that can raise more than one
+/// level, as the count may apply again at each change of level, up or
+/// down, or not.
 ///
 /// # Arguments
 ///
@@ -1050,7 +1083,7 @@ fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
 ///
 /// Unsupported, if it is rejected.
 fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
-    if d.min_violations <= 1 {
+    if d.min_violations <= 1 && d.min_conformance <= 1 {
         return Ok(());
     }
     let mut levels: Vec<i64> = d
@@ -1070,15 +1103,20 @@ fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
     if levels.len() < 2 && d.custom.is_none() {
         return Ok(());
     }
+    // The count that applies again, as the first above 1: minViolations
+    // to go up a level, minConformance to come down one.
+    let (name, n, way) = if d.min_violations > 1 {
+        ("minViolations", d.min_violations, "raise")
+    } else {
+        ("minConformance", d.min_conformance, "lower")
+    };
     rejected(
         "alarm-level-change",
         where_,
         &format!(
-            "an alarm with minViolations {} can raise more than one level, \
-             and XTCE doesn't say whether that many samples in a row are \
-             needed again to change from one level to another (undefined \
-             44)",
-            d.min_violations
+            "an alarm with {name} {n} can raise more than one level, and \
+             XTCE doesn't say whether that many samples in a row are needed \
+             again to {way} it from one level to another (undefined 44)"
         ),
     )
 }

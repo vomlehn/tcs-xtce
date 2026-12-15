@@ -1970,19 +1970,23 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a string's size tag, in its bit order, as [`BitReader::tag`]
-    /// does, but with the 8-bit groups of a tag of more than a byte,
-    /// least significant bit first, combined least significant first when
-    /// `little`, which makes the tag's bits one string, least significant
+    /// does, but with the 8-bit groups of a tag of more than a byte
+    /// combined least significant first when `little`: least significant
+    /// bit first, that makes the tag's bits one string, least significant
     /// first (`--resolve-open lsb-partial:whole-value` for a tag that
-    /// isn't whole bytes, `bit-order-scope:whole-value` for one that is),
-    /// and else most significant first (`lsb-partial:groups`,
+    /// isn't whole bytes, `bit-order-scope:whole-value` for one that is,
+    /// or `size-tag-byte-order:as-declared` with leastSignificantByteFirst);
+    /// most significant bit first, it makes a tag of whole bytes little
+    /// endian (`size-tag-byte-order:as-declared`). Otherwise they combine
+    /// most significant first (`lsb-partial:groups`,
     /// `bit-order-scope:per-byte`).
     ///
     /// # Arguments
     ///
     /// * `bits`   - The tag's size in bits, at least 1.
     /// * `little` - Whether such a tag's groups combine least significant
-    ///              first.
+    ///              first; most significant bit first, only for a tag of
+    ///              whole bytes.
     /// * `field`  - The string's name, for errors.
     ///
     /// # Returns
@@ -2000,13 +2004,13 @@ impl<'a> BitReader<'a> {
         little: bool,
         field: &'static str,
     ) -> Result<u64> {
-        if self.lsb && bits > 8 && (little || !bits.is_multiple_of(8)) {
+        if bits > 8 && (little || (self.lsb && !bits.is_multiple_of(8))) {
             let order = if little {
                 ByteOrder::Little
             } else {
                 ByteOrder::Big
             };
-            let v = self.wide(bits, true, order, field)?;
+            let v = self.wide(bits, self.lsb, order, field)?;
             return u64::try_from(v)
                 .map_err(|_| PacketError::TooLong { field });
         }

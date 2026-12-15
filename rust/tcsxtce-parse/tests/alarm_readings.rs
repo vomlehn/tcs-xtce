@@ -1,9 +1,10 @@
 //! Checks the readings of points XTCE leaves open about alarms that
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
-//! minViolations when the level changes (`alarm-level-change`), the
-//! sign of a change alarm's change (`change-sign`) and whether a string
-//! alarm's pattern matches the whole string (`alarm-match`): each default
-//! refusal, and each other reading's effect on the run-time codec.
+//! minViolations and minConformance when the level changes
+//! (`alarm-level-change`), the sign of a change alarm's change
+//! (`change-sign`) and whether a string alarm's pattern matches the whole
+//! string (`alarm-match`): each default refusal, and each other reading's
+//! effect on the run-time codec.
 
 mod xtce;
 
@@ -89,6 +90,36 @@ fn ranges_with_alarm_conditions_follow_alarm_kinds() {
     assert_eq!(levels(&m, &[5, 12, 15]), want);
 }
 
+/// ChangeAlarmRanges that raise critical on a rise of 5 or more from the
+/// sample before.
+const CHANGE_CRITICAL: &str = r#"<ChangeAlarmRanges
+    changeType="changePerSample" spanOfInterestInSamples="1"
+    rangeForm="inside"><CriticalRange minInclusive="5"/>
+    </ChangeAlarmRanges>"#;
+
+#[test]
+fn ranges_of_two_kinds_follow_alarm_kinds() {
+    // Undefined 41 covers ranges of different kinds on one alarm too.
+    let text = alarmed("", &format!("{WARNING}{CHANGE_CRITICAL}"));
+    let alone = alarmed("", CHANGE_CRITICAL);
+    assert_rejects(&text, &alone, "alarm-kinds:reject");
+    assert_eq!(
+        resolved(&alarmed("", WARNING), "alarm-kinds:reject"),
+        Ok(())
+    );
+    let got = resolved(&text, "alarm-kinds:reject").unwrap_err();
+    assert!(
+        got.contains("StaticAlarmRanges and ChangeAlarmRanges"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 41)"), "{got}");
+    // most-severe: the static warning, and the change's critical on the
+    // rise from 5 to 12.
+    let m = runtime(&text, "alarm-kinds:most-severe");
+    let want = ["Some(Normal)", "Some(Critical)", "Some(Warning)"];
+    assert_eq!(levels(&m, &[5, 12, 13]), want);
+}
+
 /// A warning range from 10 to 20 and a critical one from 15 to 20, inside.
 const TWO_LEVELS: &str = r#"<StaticAlarmRanges rangeForm="inside">
     <WarningRange minInclusive="10" maxInclusive="20"/>
@@ -117,6 +148,29 @@ fn min_violations_with_two_levels_follow_alarm_level_change() {
         "Some(Warning)",
     ];
     assert_eq!(levels(&m, &[12, 12, 17, 12]), want);
+}
+
+#[test]
+fn min_conformance_with_two_levels_follows_alarm_level_change() {
+    // Undefined 44: nor whether minConformance counts when the level goes
+    // down to another level that isn't normal.
+    let text = alarmed(r#"minConformance="2""#, TWO_LEVELS);
+    let one = alarmed(r#"minConformance="2""#, WARNING);
+    assert_rejects(&text, &one, "alarm-level-change:reject");
+    let got = resolved(&text, "alarm-level-change:reject").unwrap_err();
+    assert!(got.contains("minConformance 2"), "{got}");
+    assert!(got.contains("to lower it"), "{got}");
+    assert!(got.contains("(undefined 44)"), "{got}");
+    // immediate: the sample at warning after critical lowers the level at
+    // once; minConformance counts only on the way back to normal.
+    let m = runtime(&text, "alarm-level-change:immediate");
+    let want = [
+        "Some(Critical)",
+        "Some(Warning)",
+        "Some(Warning)",
+        "Some(Normal)",
+    ];
+    assert_eq!(levels(&m, &[17, 12, 5, 5]), want);
 }
 
 /// ChangeAlarmRanges on the change from the sample before, with a

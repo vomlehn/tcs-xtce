@@ -1937,8 +1937,10 @@ impl Store {
 }
 
 impl Mission {
-    /// Makes a store for the mission's slots, none of them with a value,
-    /// with all the storage packing them needs.
+    /// Makes a store for the mission's slots, with all the storage
+    /// packing them needs: each with its initialValue, if it has one;
+    /// under `--resolve-open argument-no-value:zero`, an argument's with
+    /// none with zero, or empty; and any other with no value.
     ///
     /// # Returns
     ///
@@ -1994,6 +1996,13 @@ impl Mission {
             store
                 .set(slot, d)
                 .expect("an initialValue the parser checked");
+        }
+        // Under argument-no-value:zero, an argument with no initialValue
+        // starts with its storage's zero, or empty, as the generated code
+        // starts it; packing checks it as it checks any value.
+        for &i in &self.slot_zeros {
+            let x = store.values.take(i as i64);
+            store.values.put(i as i64, x);
         }
         store
     }

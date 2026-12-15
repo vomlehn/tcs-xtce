@@ -880,6 +880,37 @@ struct SlotEntry {
     alias: Option<Vec<Step>>,
 }
 
+/// Finds the slots a store starts with zero, or empty, under
+/// `--resolve-open argument-no-value:zero`, as the generated code starts
+/// the fields they hold: each scalar slot of an argument that has no
+/// initialValue. An array's elements are left out: an array no element
+/// of which is set packs empty, as the generated code starts it.
+///
+/// # Arguments
+///
+/// * `args`  - The arguments.
+/// * `slots` - The slots.
+///
+/// # Returns
+///
+/// The slots' places, in order.
+fn zero_slots(args: &[Owner], slots: &[SlotEntry]) -> Vec<usize> {
+    let mut out: Vec<usize> = args
+        .iter()
+        .filter_map(|a| a.slots.as_ref().ok())
+        .flatten()
+        .copied()
+        .filter(|&i| {
+            let s = &slots[i];
+            s.initial.is_none()
+                && !s.steps.iter().any(|st| matches!(st, Step::Index(_)))
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// A parameter or argument, with its slots or why it has none.
 #[derive(Debug, Clone)]
 struct Owner {
@@ -925,6 +956,15 @@ pub struct Mission {
     slot_templates: Vec<interp::Val>,
     /// Each slot's initialValue, which a store starts with.
     slot_initials: Vec<Option<Lit>>,
+    /// Whether every DefaultSignificance on a meta-command's chain of
+    /// bases holds, as `--resolve-open significance-inheritance:additive`
+    /// reads contradictory 74, rather than the nearest alone.
+    additive_significance: bool,
+    /// The slots a store starts with zero, or empty, as the generated
+    /// code starts them: under `--resolve-open argument-no-value:zero`,
+    /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
+    /// outside an array, that has no initialValue (undefined 37).
+    slot_zeros: Vec<usize>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -1970,6 +2010,16 @@ impl Mission {
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
+        // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
+        // run-time codec refused to pack such an argument, which the pin
+        // still does.
+        let zero = c.resolve.is("argument-no-value", "zero")
+            && c.resolve.pinned("argument-no-value").is_none();
+        let slot_zeros = if zero {
+            zero_slots(&args, &slots)
+        } else {
+            Vec::new()
+        };
         let slot_raw_types: Vec<Arc<VType>> = slot_types
             .iter()
             .map(|t| Arc::new(interp::raw_type(t)))
@@ -2064,6 +2114,10 @@ impl Mission {
             plan,
             slot_templates,
             slot_initials,
+            slot_zeros,
+            additive_significance: c
+                .resolve
+                .is("significance-inheritance", "additive"),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),
@@ -3435,8 +3489,10 @@ impl Mission {
     /// Gives the significance a meta-command has when no context's holds,
     /// as the Green Book reads inheritance: its own DefaultSignificance,
     /// else its nearest base's. The specifications' text may instead mean
-    /// that a base's adds to its own (contradictory 74);
-    /// [`Mission::significance`] gives them all.
+    /// that a base's adds to its own (contradictory 74), which
+    /// [`Mission::default_significances`] gives under `--resolve-open
+    /// significance-inheritance:additive`; [`Mission::significance`]
+    /// gives every significance, its contexts' too.
     ///
     /// # Arguments
     ///
@@ -3452,6 +3508,42 @@ impl Mission {
     /// If the handle is another mission's.
     pub fn default_significance(&self, node: NodeId) -> Option<&Significance> {
         self.significance(node).iter().find(|s| s.context.is_none())
+    }
+
+    /// Gives the significances a meta-command has when no context's holds,
+    /// as `--resolve-open significance-inheritance` reads inheritance
+    /// (contradictory 74): under `override`, its own DefaultSignificance,
+    /// else its nearest base's, as [`Mission::default_significance`] gives
+    /// it; under `additive`, every DefaultSignificance on its chain of
+    /// bases, its own first; under `reject`, which refuses a meta-command
+    /// with more than one, the one it has. It doesn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's handle, which must be this
+    ///            mission's.
+    ///
+    /// # Returns
+    ///
+    /// The significances, in the order of [`Mission::significance`]; none
+    /// for a container or a meta-command that has none.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn default_significances(
+        &self,
+        node: NodeId,
+    ) -> impl Iterator<Item = &Significance> {
+        let most = if self.additive_significance {
+            usize::MAX
+        } else {
+            1
+        };
+        self.significance(node)
+            .iter()
+            .filter(|s| s.context.is_none())
+            .take(most)
     }
 
     /// Gives a meta-command's verifiers, as data: its bases' combined with

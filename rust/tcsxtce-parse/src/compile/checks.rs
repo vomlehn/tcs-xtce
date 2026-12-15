@@ -749,7 +749,15 @@ impl<'a> Compiler<'a> {
         stale_checks(node, &all, where_, &self.recs)?;
         let fields: Vec<Shared<Local>> =
             all.iter().map(|c| c.get(&self.recs).local).collect();
-        computed_inputs(node, &all, &fields, where_, &self.recs)?;
+        let missing = computed_inputs(
+            node,
+            &all,
+            &fields,
+            where_,
+            &self.resolve,
+            &self.recs,
+        )?;
+        node.get_mut(&mut self.recs).encode_missing = missing;
         self.checksum_criteria(node, &fields, where_)?;
         let order: Vec<Shared<Local>> =
             walk(&node.all_items(&self.recs), true, &self.recs)
@@ -1478,28 +1486,40 @@ fn of_type<'r>(vt: &'r VType, out: &mut Vec<&'r Input>) {
     }
 }
 
-/// Refuses an input of a transform algorithm or a custom checksum that is
-/// a checksum field of the packet: encoding computes its value only once
-/// the packet is written, after the algorithm has run.
+/// Finds an input of a transform algorithm or a custom checksum that is
+/// a checksum field of the packet, whose value encoding computes only once
+/// the packet is written, after the algorithm has run, and XTCE doesn't
+/// say whether such an input is the value received or the one about to be
+/// computed (undefined 88): refused, or, under `--resolve-open
+/// checksum-input:received`, the value received when decoding, with
+/// encoding refused at run time.
 ///
 /// # Arguments
 ///
-/// * `node`   - The packet.
-/// * `checks` - Its checks.
-/// * `fields` - Their fields.
-/// * `where_` - What the packet is, for error messages.
-/// * `recs`   - The records of the model.
+/// * `node`    - The packet.
+/// * `checks`  - Its checks.
+/// * `fields`  - Their fields.
+/// * `where_`  - What the packet is, for error messages.
+/// * `resolve` - The resolutions of the open issues.
+/// * `recs`    - The records of the model.
+///
+/// # Returns
+///
+/// Under `received`, the first such field, which encoding the packet
+/// fails on; else `None`.
 ///
 /// # Errors
 ///
-/// Unsupported, naming the field, for such an input.
+/// Unsupported, naming the field, for such an input under
+/// `checksum-input:reject`.
 fn computed_inputs(
     node: &Shared<Node>,
     checks: &[Shared<Check>],
     fields: &[Shared<Local>],
     where_: &str,
+    resolve: &crate::resolve::Resolutions,
     recs: &Records,
-) -> Result<()> {
+) -> Result<Option<Shared<Local>>> {
     let mut inputs: Vec<&Input> = Vec::new();
     for it in walk(&node.all_items(recs), true, recs) {
         match &it {
@@ -1517,16 +1537,24 @@ fn computed_inputs(
     for i in inputs {
         if let Input::Value(l, ..) = i {
             if fields.iter().any(|f| f.same(l)) {
-                return unsupported(format!(
-                    "{where_}: a transform algorithm or checksum is given \
-                     checksum field {} as an input, whose value encoding \
-                     computes only once the packet is written, after the \
-                     algorithm has run (see Limitations in the manual): \
-                     give an input that isn't a checksum field",
-                    l.get(recs).name
-                ));
+                if resolve.is("checksum-input", "received") {
+                    return Ok(Some(*l));
+                }
+                return crate::resolve::rejected(
+                    "checksum-input",
+                    where_,
+                    &format!(
+                        "a transform algorithm or checksum is given \
+                         checksum field {} as an input, whose value encoding \
+                         computes only once the packet is written, after the \
+                         algorithm has run, and XTCE doesn't say whether the \
+                         input is the checksum received or the one about to \
+                         be computed (undefined 88)",
+                        l.get(recs).name
+                    ),
+                );
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
