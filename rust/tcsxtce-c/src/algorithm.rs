@@ -198,7 +198,7 @@ pub fn xtce_pk_alarm_update(
 /// True, or false when there is no such sample, or no change can be
 /// worked out (no time between them, or a percentage of 0).
 #[ffi_export]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 pub fn xtce_pk_alarm_change(
     s: &xtce_pk_alarm_state,
     values: c_slice::Ref<'_, f64>,

@@ -582,17 +582,19 @@ fn derive_enum<'py>(
 ///
 /// # Arguments
 ///
-/// * `x` - The double, or None when the output has none.
+/// * `x`    - The double, or None when the output has none.
+/// * `name` - The output's name.
 ///
 /// # Returns
 ///
-/// The bool, or None when `x` is None.
+/// The bool; None when `x` is None; or the `PacketError` `InvalidValue`,
+/// returned, not raised, when `x` is NaN.
 #[pyfunction]
-fn derive_bool(x: Option<f64>) -> Option<bool> {
-    match pk::derive_bool(x) {
-        pk::Derived::Bool(b) => Some(b),
-        _ => None,
-    }
+fn derive_bool<'py>(
+    x: Option<f64>,
+    name: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    derived_py(name.py(), pk::derive_bool(x), name)
 }
 
 /// Writes algorithm outputs as every runtime describes them.

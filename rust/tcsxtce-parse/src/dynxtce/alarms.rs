@@ -7,6 +7,7 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
@@ -779,10 +780,6 @@ pub(crate) fn levels(
     }
 }
 
-/// The most outputs of a CustomAlgorithm the codec gathers on the stack;
-/// one with more gathers them on the heap.
-const OUTPUTS: usize = 32;
-
 /// Makes the double an algorithm gave what its output becomes, as
 /// `--resolve-open algorithm-output` says (undefined 48).
 ///
@@ -825,38 +822,34 @@ pub(crate) fn derive(form: &OutForm, x: Option<f64>) -> pk::Derived<'_> {
 ///
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
+/// * `room` - Where a CustomAlgorithm's function writes its outputs, room
+///            for as many as the mission's largest gives, made at setup.
 /// * `f`    - Called with each output's name and value: `Absent` when an
 ///            input is absent or a custom algorithm's function isn't set or
 ///            gives none.
 pub(crate) fn outputs(
     n: &Node,
     vals: &dyn Look,
+    room: &Mutex<Vec<f64>>,
     f: &mut dyn FnMut(&str, pk::Derived<'_>),
 ) {
+    // A function that panicked while the room was locked leaves the lock
+    // poisoned, but nothing a later call reads: each is given its outputs
+    // zeroed.
+    let mut room = room.lock().unwrap_or_else(PoisonError::into_inner);
     for alg in &n.algorithms {
         let v = match (&alg.hook, &alg.expr) {
             (Some(h), _) => {
                 let h = h.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
                 let i = alg.index.max(0) as usize;
-                match vals.hooks().get(h) {
-                    Ok(Algorithm::Outputs(g)) if k <= OUTPUTS => {
-                        let mut out = [0.0; OUTPUTS];
-                        interp::with_inputs(h, &alg.inputs, vals, |x| {
-                            g(x, &mut out[..k])
-                        })
-                        .ok()
-                        .filter(|ok| *ok)
-                        .and_then(|_| out.get(i).copied())
-                    }
-                    Ok(Algorithm::Outputs(g)) => {
-                        let mut out = vec![0.0; k];
-                        interp::with_inputs(h, &alg.inputs, vals, |x| {
-                            g(x, &mut out)
-                        })
-                        .ok()
-                        .filter(|ok| *ok)
-                        .and_then(|_| out.get(i).copied())
+                match (vals.hooks().get(h), room.get_mut(..k)) {
+                    (Ok(Algorithm::Outputs(g)), Some(out)) => {
+                        out.fill(0.0);
+                        interp::with_inputs(h, &alg.inputs, vals, |x| g(x, out))
+                            .ok()
+                            .filter(|ok| *ok)
+                            .and_then(|_| out.get(i).copied())
                     }
                     _ => None,
                 }

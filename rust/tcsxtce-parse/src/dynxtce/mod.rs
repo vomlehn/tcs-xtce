@@ -988,6 +988,10 @@ pub struct Mission {
     /// qualified name, its kind, its hook's name in the generated code,
     /// and whether its function must be given its inputs.
     hooks: Vec<(String, String, String, bool)>,
+    /// The most values any of its functions gives, which every scratch
+    /// has room for, so that evaluating a CustomAlgorithm's outputs
+    /// allocates nothing.
+    most_outputs: usize,
     /// The parameters whose alarms an alarm monitor keeps.
     monitored: alarms::Monitored,
     /// The sync patterns and masks its streams' deframers borrow.
@@ -1971,6 +1975,12 @@ impl Mission {
         if opts.dynamic_allocations {
             plan.set_lean(field);
         }
+        let most_outputs = c
+            .hook_order
+            .iter()
+            .map(|h| usize::try_from(h.get(&c.recs).outputs).unwrap_or(0))
+            .max()
+            .unwrap_or(0);
         let mut hooks: Vec<(String, String, String, bool)> = c
             .hook_order
             .iter()
@@ -2141,6 +2151,7 @@ impl Mission {
             fixed_checks: Vec::new(),
             computed_slots: Vec::new(),
             hooks,
+            most_outputs,
             monitored,
             patterns,
             unbounded,

@@ -1679,7 +1679,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, for conditions or CustomAlarm inputs that can't be
     /// evaluated or that read the field a member's or element's alarm is
     /// in; Cycle, if compiling a criterion finds a loop.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the alarm and its packet's values
     fn bind_alarm(
         &mut self,
         n: &Shared<Node>,
@@ -2436,7 +2436,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Cycle, if compiling an input finds a loop.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // an algorithm and its packet's values
     fn custom_algorithm(
         &mut self,
         n: &Shared<Node>,

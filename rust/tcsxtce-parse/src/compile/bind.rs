@@ -1744,7 +1744,6 @@ impl Compiler<'_> {
     ///
     /// Invalid, if the type reference doesn't resolve or a value is wrong;
     /// Unsupported, if the type isn't supported.
-    #[allow(clippy::type_complexity)]
     pub fn param_parts(
         &mut self,
         pkey: &Key,

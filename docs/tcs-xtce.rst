@@ -4907,6 +4907,14 @@ Medium priority
      core; cost: small.
 
 Low priority
+   * ``--resolve-open alarm-context-count:count-per-context``, a reading
+     of `contradictory 83`_ in which each alarm definition counts only
+     the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
+     each context alarm a state of its own. It waits on a decision:
+     whether a context's run pauses or starts again while another context
+     applies. Until then, ``alarm-context-count:reject`` refuses an alarm
+     the readings differ on and ``one-count`` keeps one count per
+     parameter. Evidence: none; not core; cost: small.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -6562,7 +6570,8 @@ Alarms, algorithms and names
       label that lists it, and fails with ``InvalidValue`` when none does;
     * a boolean's is true for any value but 0, as the logical operators
       take an operand and as a boolean's integer encoding takes a raw
-      value.
+      value; NaN, which is no number, fails with ``InvalidValue``, and
+      has no value.
 
     A string, binary data, a time, an array or an aggregate is refused
     as unsupported under ``typed``, as nothing makes a number one, and so
@@ -8252,6 +8261,30 @@ Alarms, algorithms and names
     refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+83. .. _reading-contradictory-83:
+
+    **Whether a run of alarm samples crosses a change of context**
+    (`contradictory 83`_). Under ``--resolve-open
+    alarm-context-count:one-count``, tcs-xtce 0's reading, the run-time
+    codec and the generated code keep one count of samples in a row per
+    parameter, shared by every alarm definition: a run that one context
+    began goes on when another context, or the default, judges the next
+    sample, against the ``minViolations`` and ``minConformance`` of the
+    definition whose level is given. That follows the Green Book's
+    4.3.2.3.3.1 (p. 4-49): "the number of successive violations that must
+    occur before the Parameter is in the alarm state". Its 4.3.2.3.4 (p.
+    4-53) gives each context alarm a state of its own instead: "if none
+    of them are active or in the alarm state"; that reading is not built
+    yet (see `Not implemented`_).
+
+    By default tcs-xtce refuses as unsupported a parameter type whose
+    alarm has more than one definition (two or more ``ContextAlarm``
+    elements, or a ``ContextAlarm`` and a ``DefaultAlarm``) where any of
+    them has ``minViolations`` or ``minConformance`` above 1, as only
+    there do the readings differ (``--resolve-open
+    alarm-context-count:reject``). The reading of tcs-xtce 0 is
+    ``alarm-context-count:one-count``, which
+    ``alarm-context-count:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 .. _undefined 1: xtce-issues.html#undefined-1
 .. _undefined 2: xtce-issues.html#undefined-2
@@ -8446,6 +8479,7 @@ Alarms, algorithms and names
 .. _contradictory 80: xtce-issues.html#contradictory-80
 .. _contradictory 81: xtce-issues.html#contradictory-81
 .. _contradictory 82: xtce-issues.html#contradictory-82
+.. _contradictory 83: xtce-issues.html#contradictory-83
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -8577,6 +8611,18 @@ The issues, each with its resolutions, the default first:
      - ``yamcs``
      - The bounds are the normal values', as Yamcs reads them: an
        inclusive bound is normal, an exclusive one in alarm.
+   * - ``alarm-context-count``
+     - ``reject``
+     - An alarm with more than one definition (``ContextAlarm`` or
+       ``DefaultAlarm``), one of them with ``minViolations`` or
+       ``minConformance`` above 1, is refused as unsupported, as whether
+       a run of samples crosses a change of context is read both ways
+       (`contradictory 83`_).
+   * -
+     - ``one-count``
+     - One count of samples in a row per parameter, shared by every
+       definition. Source: the Green Book, 4.3.2.3.3.1 (p. 4-49). It was
+       the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``alarm-disabled``
      - ``reject``
      - A disabled context alarm followed by another context alarm, or in a type

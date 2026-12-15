@@ -4271,3 +4271,46 @@ for t in range(2):
         }
     }
 }
+
+#[test]
+fn alarm_context_counts() {
+    // Contradictory 83: whether a run of samples counted towards
+    // minViolations or minConformance carries across a change of
+    // context. The readings differ only where an alarm has more than one
+    // definition and one of them counts more than one sample.
+    let flags = "context-alarms:first-active,alarm-context-count:reject";
+    let kept = "context-alarms:first-active,alarm-context-count:one-count";
+    let counted =
+        context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20);
+    let conform =
+        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
+    let plain = context_alarm("==", "", "WarningRange", 10, 20);
+    let other = context_alarm("!=", "", "CriticalRange", 15, 30);
+    let warn = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+        <WarningRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges></DefaultAlarm>"#;
+    let counted_default =
+        warn.replace("<DefaultAlarm>", r#"<DefaultAlarm minViolations="2">"#);
+    for doc in [
+        context_doc(&(counted.clone() + &other), ""),
+        context_doc(&counted, warn),
+        context_doc(&(plain.clone() + &conform), ""),
+        context_doc(&plain, &counted_default),
+    ] {
+        let why = refused(&doc, flags);
+        assert!(why.contains("(contradictory 83)"), "{why}");
+        let offer = "give alarm-context-count its other resolution, one-count";
+        assert!(why.contains(offer), "{why}");
+        generated(&doc, kept);
+        assert_default_rejects(&doc, "alarm-context-count");
+    }
+    // One definition, or several that each count one sample, are read
+    // alike.
+    for ok in [
+        context_doc(&counted, ""),
+        context_doc(&(plain.clone() + &other), ""),
+        context_doc(&plain, warn),
+    ] {
+        generated(&ok, flags);
+    }
+}

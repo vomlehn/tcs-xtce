@@ -930,7 +930,7 @@ impl<S: Sink> Writer<S> {
     /// # Errors
     ///
     /// Those of [`checksum`] and of [`Writer::patch_transformed_value`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // what generated code passes
     pub fn patch_transformed_checksum(
         &mut self,
         spec: &Checksum,
@@ -978,7 +978,7 @@ impl<S: Sink> Writer<S> {
     /// the buffer can't hold `plain` and what the transform makes after
     /// the packet; and `InvalidValue`, `TooLong` or `BadSize` as for
     /// [`Writer::transform`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // what generated code passes
     pub fn patch_transformed_value<F>(
         &mut self,
         v: u64,
@@ -1180,7 +1180,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// The errors of computing the checksum (see [`checksum`]), and
     /// `NoSpace` if the buffer can't hold the field.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // what generated code passes
     pub fn patch_checksum(
         &mut self,
         spec: &Checksum,
@@ -1269,7 +1269,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// The errors of computing the checksum (see [`checksum`]), and
     /// `NoSpace` if the buffer can't hold the segment.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // what generated code passes
     pub fn patch_checksum_part(
         &mut self,
         spec: &Checksum,

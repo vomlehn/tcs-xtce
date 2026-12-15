@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 166] = [
+pub const ISSUES: [Issue; 167] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -118,6 +118,16 @@ pub const ISSUES: [Issue; 166] = [
         "alarm-bounds",
         &["reject", "green-book", "yamcs"],
         &["green-book"],
+        &[],
+    ),
+    // Whether a run of samples that minViolations or minConformance
+    // counts carries across a change of context (contradictory 83):
+    // refused where the readings may differ, or one count per parameter,
+    // shared by every alarm definition, as tcs-xtce 0 kept it.
+    was(
+        "alarm-context-count",
+        &["reject", "one-count"],
+        &["one-count"],
         &[],
     ),
     was(
@@ -1924,9 +1934,10 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 75] = [
+    const OLD_DEFAULTS: [(&str, &str); 76] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
+        ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
         ("alarm-kinds", "most-severe"),
         ("alarm-level-change", "immediate"),

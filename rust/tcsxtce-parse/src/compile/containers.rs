@@ -1082,7 +1082,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, for a command's base with checks or transform
     /// algorithms (undefined 81); otherwise as [`Compiler::tm_items`] and
     /// [`Compiler::match_`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a chain and the packet's context
     fn chain_items(
         &mut self,
         chain: &[(Key, &'a x::SequenceContainerType, Key)],
@@ -1205,7 +1205,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::check`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the checks and where they apply
     pub fn included_edc(
         &mut self,
         be: Bin<'a>,
@@ -1273,7 +1273,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if a repeated segment has a Count that isn't positive,
     /// or a segment is invalid.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     pub fn segment(
         &mut self,
         e: SegRef<'_>,
@@ -1528,7 +1528,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if a parameter's segments have more bits than its
     /// encoding, or a raw segment is too big.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     fn one_segment(
         &mut self,
         e: SegRef<'_>,
@@ -2206,7 +2206,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if the entry's size varies in a way values decoded
     /// before it don't give, or the container is an included one whose
     /// size varies.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub fn end_seek(
         &mut self,
         es: &EndSeek,
@@ -2385,7 +2385,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::end_seek`]'s, or `sized`'s.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub fn end_place(
         &mut self,
         out: &mut Vec<Item>,
@@ -2430,7 +2430,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::end_seek`]'s.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub fn end_indirect(
         &mut self,
         out: &mut Vec<Item>,
@@ -2624,7 +2624,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its entries can't be the members of an aggregate.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a copy and the packet's context
     pub fn repeated_container(
         &mut self,
         ckey: &Key,
@@ -3160,7 +3160,7 @@ impl<'a> Compiler<'a> {
     /// Invalid, if they have an entry located from the end of the packet,
     /// which every copy would place on the same bits, or an assignment
     /// fixes a size or count at a value no copy could have.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // an aggregate's parts and context
     pub fn aggregate_of(
         &mut self,
         items: &[Item],
@@ -3665,7 +3665,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if its SizeInBits isn't a number of whole bytes, the
     /// packet's comes from another value, or an included container has
     /// none.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a transform and its context
     pub fn wrap_transform(
         &mut self,
         bin: Bin<'a>,

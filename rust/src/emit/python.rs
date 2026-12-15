@@ -92,7 +92,7 @@ fn derive(alg: &Algorithm, x: &str) -> String {
                 ls.join(", ")
             )
         }
-        OutForm::Bool => format!("pk.derive_bool({x})"),
+        OutForm::Bool => format!("pk.derive_bool({x}, {name})"),
     }
 }
 

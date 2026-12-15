@@ -5178,6 +5178,14 @@ core; cost: small.</li>
 </dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>, a reading
+of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a> in which each alarm definition counts only
+the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
+each context alarm a state of its own. It waits on a decision:
+whether a context's run pauses or starts again while another context
+applies. Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses an alarm
+the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
+parameter. Evidence: none; not core; cost: small.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -6726,7 +6734,8 @@ applies to the value once calibrated (<a class="reference external" href="xtce-i
 label that lists it, and fails with <tt class="docutils literal">InvalidValue</tt> when none does;</li>
 <li>a boolean's is true for any value but 0, as the logical operators
 take an operand and as a boolean's integer encoding takes a raw
-value.</li>
+value; NaN, which is no number, fails with <tt class="docutils literal">InvalidValue</tt>, and
+has no value.</li>
 </ul>
 <p>A string, binary data, a time, an array or an aggregate is refused
 as unsupported under <tt class="docutils literal">typed</tt>, as nothing makes a number one, and so
@@ -8275,6 +8284,28 @@ refused too. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+<li><p id="reading-contradictory-83"><strong>Whether a run of alarm samples crosses a change of context</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-context-count:one-count</span></tt>, tcs-xtce 0's reading, the run-time
+codec and the generated code keep one count of samples in a row per
+parameter, shared by every alarm definition: a run that one context
+began goes on when another context, or the default, judges the next
+sample, against the <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> of the
+definition whose level is given. That follows the Green Book's
+4.3.2.3.3.1 (p. 4-49): &quot;the number of successive violations that must
+occur before the Parameter is in the alarm state&quot;. Its 4.3.2.3.4 (p.
+4-53) gives each context alarm a state of its own instead: &quot;if none
+of them are active or in the alarm state&quot;; that reading is not built
+yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>By default tcs-xtce refuses as unsupported a parameter type whose
+alarm has more than one definition (two or more <tt class="docutils literal">ContextAlarm</tt>
+elements, or a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>) where any of
+them has <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> above 1, as only
+there do the readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-context-count:reject</span></tt>). The reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">alarm-context-count:one-count</span></tt>, which
+<tt class="docutils literal"><span class="pre">alarm-context-count:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -8412,6 +8443,20 @@ was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxt
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>The bounds are the normal values', as Yamcs reads them: an
 inclusive bound is normal, an exclusive one in alarm.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-context-count</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with more than one definition (<tt class="docutils literal">ContextAlarm</tt> or
+<tt class="docutils literal">DefaultAlarm</tt>), one of them with <tt class="docutils literal">minViolations</tt> or
+<tt class="docutils literal">minConformance</tt> above 1, is refused as unsupported, as whether
+a run of samples crosses a change of context is read both ways
+(<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">one-count</span></tt></td>
+<td>One count of samples in a row per parameter, shared by every
+definition. Source: the Green Book, 4.3.2.3.3.1 (p. 4-49). It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-disabled</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

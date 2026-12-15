@@ -912,6 +912,11 @@ pub struct Scratch {
     wholes: Values,
     /// The whole values the packet sets.
     touched_wholes: Vec<usize>,
+    /// Room for a CustomAlgorithm's outputs, as many as the mission's
+    /// largest gives, made with the scratch so that evaluating them
+    /// allocates nothing; locked while one is evaluated, as
+    /// [`Mission::derived`] is given the scratch shared.
+    outputs: Mutex<Vec<f64>>,
 }
 
 /// Gives the number of slots a value of a type has.
@@ -2023,6 +2028,7 @@ impl Mission {
             last: None,
             wholes: Values::like(&self.whole_templates),
             touched_wholes: Vec::with_capacity(self.whole_templates.len()),
+            outputs: Mutex::new(vec![0.0; self.most_outputs]),
         }
     }
 
@@ -2689,6 +2695,7 @@ impl Mission {
             alarms::outputs(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
+                &scratch.outputs,
                 &mut f,
             );
         }
