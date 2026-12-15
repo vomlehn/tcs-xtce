@@ -46,11 +46,11 @@ check_tcs_xtce() {
 	check_output tcs-xtce "--help" "usage: tcs-xtce" --help
 	check tcs-xtce "parses a document into C" \
 		"$files/string.xtce" "$files/string.h" --lang c \
-		--resolve-open string-size-includes:inside
+		--resolve-open string-size-includes:counted-in
 	check_file tcs-xtce "wrote the C header" "$files/string.h"
 	check tcs-xtce "parses a document into Python" \
 		"$files/string.xtce" "$files/string.py" --lang python \
-		--resolve-open string-size-includes:inside
+		--resolve-open string-size-includes:counted-in
 	check_file tcs-xtce "wrote the Python module" "$files/string.py"
 	check_refusal tcs-xtce "refuses a reference to nothing" \
 		"unresolved parameter reference 'Txet'" \

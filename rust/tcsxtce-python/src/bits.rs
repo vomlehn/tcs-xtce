@@ -356,7 +356,7 @@ impl Reader {
     }
 
     /// Checks the bits that no entry occupies, for `--resolve-open
-    /// unused-bits:check`.
+    /// unused-bits:must-be-zero`.
     ///
     /// # Arguments
     ///
@@ -586,7 +586,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation little-endian:yamcs`.
+    /// `--match-implementation partial-byte-order:yamcs`.
     ///
     /// # Arguments
     ///
@@ -611,7 +611,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open little-endian:spp`.
+    /// `--resolve-open partial-byte-order:padded-bytes-reversed`.
     ///
     /// # Arguments
     ///
@@ -836,7 +836,7 @@ impl Reader {
 
     /// Counts the bytes from the current position to the end of the
     /// packet, for binary data that takes the rest of it (the Yamcs
-    /// reading of a SizeInBits of -1, `negative-size:yamcs`).
+    /// reading of a SizeInBits of -1, `negative-size:rest-of-packet`).
     ///
     /// # Arguments
     ///

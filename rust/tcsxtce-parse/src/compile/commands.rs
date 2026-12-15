@@ -257,7 +257,8 @@ pub(super) fn base_check_transform<T>(
 }
 
 /// Why a CommandContainer without a BaseContainer, of a meta-command with
-/// a BaseMetaCommand, is rejected under `--resolve-open command-base:reject`.
+/// a BaseMetaCommand, is rejected under `--resolve-open
+/// command-container-base:reject`.
 const COMMAND_BASE_WHY: &str = "its CommandContainer has no BaseContainer, \
     and whether it extends its BaseMetaCommand's container then is read both \
     ways (contradictory 25)";
@@ -1025,15 +1026,16 @@ impl<'a> Compiler<'a> {
             .is_some_and(|cc| cc.base_container.is_none());
         if base.is_some()
             && unbased
-            && self.resolve.is("command-base", "reject")
+            && self.resolve.is("command-container-base", "reject")
         {
             return crate::resolve::rejected(
-                "command-base",
+                "command-container-base",
                 &where_,
                 COMMAND_BASE_WHY,
             );
         }
-        let detached = unbased && self.resolve.is("command-base", "xtce");
+        let detached =
+            unbased && self.resolve.is("command-container-base", "no-extend");
         if base.is_some() && detached {
             // Its CommandContainer is "only inherited if the BaseContainer
             // is explicitly set" (Element Description, 4.4.5.2.3.4): its
@@ -1125,7 +1127,7 @@ impl<'a> Compiler<'a> {
                     node.get_mut(&mut self.recs).criteria.extend(terms);
                 }
             }
-            // With command-base:yamcs, a CommandContainer without a
+            // With command-container-base:extend, a CommandContainer without a
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             super::refuse_own_ancillary(
@@ -2194,15 +2196,15 @@ impl<'a> Compiler<'a> {
         }
         if bkey.is_some() && cc.base_container.is_none() {
             // Read as the meta-command's own packet is (contradictory 25).
-            match self.resolve.get("command-base") {
+            match self.resolve.get("command-container-base") {
                 "reject" => {
                     return crate::resolve::rejected(
-                        "command-base",
+                        "command-container-base",
                         &what,
                         COMMAND_BASE_WHY,
                     )
                 }
-                "xtce" => bkey = None,
+                "no-extend" => bkey = None,
                 _ => {}
             }
         }
@@ -2219,7 +2221,7 @@ impl<'a> Compiler<'a> {
                 );
             }
             (CcBase::None, Some(bk)) => {
-                // Under command-base:yamcs, its BaseMetaCommand's.
+                // Under command-container-base:extend, its BaseMetaCommand's.
                 inner.extend(
                     self.mc_include(bk, where_, values, &stack, false)?,
                 );

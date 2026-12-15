@@ -1942,12 +1942,12 @@ impl Mission {
             &c.recs,
             &c.node_at,
         );
-        plan.check_unused = c.resolve.is("unused-bits", "check");
+        plan.check_unused = c.resolve.is("unused-bits", "must-be-zero");
         plan.check_fixed = c.resolve.is("fixed-value-check", "check");
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));
         plan.rules = interp::Rules {
-            half_away: c.resolve.is("rounding", "half-away"),
+            half_away: c.resolve.is("calibrated-rounding", "half-away"),
             accept_out_of_range: c.resolve.is("valid-range", "accept"),
             accept_unlisted: c.resolve.is("unlisted-enum", "accept"),
             correctly_rounded: c

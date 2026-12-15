@@ -136,31 +136,32 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # A small mission whose copies of an included container an argument
 # assignment fixes, generated with --resolve-open included-assignment:fixed;
 # with overlap:runtime-error too, so that a seek may only go ahead; and
-# negative-size:yamcs, for binary data of size -1; size-range:characters,
-# for a string of 2 to 4 characters; restriction-pattern:whole, for a
-# string its restrictionPattern must match; signed-one-bit:arithmetic, for
-# 1-bit signed integers; bcd-size:nibbles, for BCD of 12 bits;
-# wide-calibration:double, for a calibrated integer of 128 bits;
-# float-size:green-book, for 128-bit IBM and 16-bit TI floats;
-# number-text:xsd, for numbers held as text; lsb-partial:groups, for
-# least significant bit first values of 12 bits; little-endian:spp, for
-# a little-endian integer of 70 bits; time-scale-order:after-transform, for
-# a transformed time with a scale and offset; size-value:whole, for a size
-# from a float; and size-absent:runtime-error, for a size from an argument
-# with an IncludeCondition; and more, each described in the mission. The
-# readings tcs-xtce 0 took by default for the other issues it reaches,
-# which reject would refuse, are named too: alarm-bounds:green-book to
-# segment-order:msb-first. It copies Yamcs's departures
-# aggregate-array:yamcs and member-reference:yamcs, for an aggregate
-# member that is an array counted by the member before it. The options
-# are in ASG_OPTS, one to a line, which the tests read too.
+# negative-size:rest-of-packet, for binary data of size -1;
+# size-range:characters, for a string of 2 to 4 characters;
+# restriction-pattern:whole, for a string its restrictionPattern must match;
+# signed-one-bit:arithmetic, for 1-bit signed integers; bcd-size:nibbles, for
+# BCD of 12 bits; wide-calibration:double, for a calibrated integer of 128 bits;
+# float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;
+# number-text:decimal-text, for numbers held as text;
+# partial-bit-order:octet-groups, for least significant bit first values of 12
+# bits; partial-byte-order:padded-bytes-reversed, for a little-endian integer of
+# 70 bits; time-scale-order:after-transform, for a transformed time with a scale
+# and offset; size-value:whole-number, for a size from a float; and
+# size-absent:runtime-error, for a size from an argument with an
+# IncludeCondition; and more, each described in the mission. The readings
+# tcs-xtce 0 took by default for the other issues it reaches, which reject would
+# refuse, are named too: alarm-bounds:bound-in-alarm to segment-order:msb-first.
+# It copies Yamcs's departures aggregate-array:yamcs and member-reference:yamcs,
+# for an aggregate member that is an array counted by the member before it. The
+# options are in ASG_OPTS, one to a line, which the tests read too.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_OPTS := tests/mission/demo-assigned.options
 ASG_RES  := $(strip $(file <$(ASG_OPTS)))
 ASG_PKT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_RES)
 # The same, but reading a comparison with an absent value as
-# absent-compare:optional does, for the generated Rust to be run with it.
-ASG_ORES := $(subst absent-compare:false,absent-compare:optional,$(ASG_RES))
+# absent-compare:absent-lowest does, for the generated Rust to be run with it.
+ASG_ORES := $(subst absent-compare:false,absent-compare:absent-lowest, \
+            $(ASG_RES))
 ASG_OPT  := $(TCS_XTCE) $(ASG) --source-name $(ASG) $(ASG_ORES)
 ASG_GEN  := rust/tests/mission/demo_assigned.rs \
             rust/tests/mission/demo_assigned_optional.rs \
@@ -173,7 +174,7 @@ ASG_GEN  := rust/tests/mission/demo_assigned.rs \
 # C and Python are generated in rust/tests/next_entry.rs. NEXT_RES names
 # the readings tcs-xtce 0 took by default for the issues it reaches.
 NEXT     := tests/mission/next-entry.xtce
-NEXT_RES := overlap:overwrite,unused-bits:ignore
+NEXT_RES := overlap:overwrite,unused-bits:unchecked
 NEXT_ERR := tests/mission/next-entry.stderr
 NEXT_GEN := rust/tests/mission/next_entry.rs
 # A mission of containers derived from one whose criteria may hold
@@ -189,7 +190,7 @@ PICK_GEN  := rust/tests/mission/derived_first.rs \
 # A mission whose algorithms' outputs are of an integer, an enumerated and
 # a boolean type, which --resolve-open algorithm-output:typed makes values
 # of those types (undefined 48). Its Rust is generated rounding towards
-# zero (rounding:yamcs) and half away from zero, for
+# zero (calibrated-rounding:half-up) and half away from zero, for
 # rust/tests/algorithm_output.rs to run; that test generates its C and
 # Python itself.
 AO       := tests/mission/algorithm-output.xtce
@@ -321,10 +322,10 @@ $(PICK_GEN) &: $(PICK) $(TCS_XTCE)
 $(AO_GEN) &: $(AO) $(TCS_XTCE)
 	$(TCS_XTCE) $(AO) --source-name $(AO) \
 		rust/tests/mission/algorithm_output_trunc.rs --lang rust \
-		--resolve-open $(AO_RES),rounding:yamcs
+		--resolve-open $(AO_RES),calibrated-rounding:half-up
 	$(TCS_XTCE) $(AO) --source-name $(AO) \
 		rust/tests/mission/algorithm_output_half_away.rs --lang rust \
-		--resolve-open $(AO_RES),rounding:half-away
+		--resolve-open $(AO_RES),calibrated-rounding:half-away
 	@touch $(AO_GEN)
 
 $(OVER_GEN): $(OVER) $(TCS_XTCE)

@@ -35,7 +35,7 @@ RT_LIBS := $(RT_LIB) -lm -Wl,--gc-sections
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/simple-string/$(XML) \
            --source-name examples/simple-string/$(XML) \
-           --resolve-open string-size-includes:inside
+           --resolve-open string-size-includes:counted-in
 
 .PHONY: all
 all: run lto

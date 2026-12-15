@@ -108,7 +108,7 @@ fn a_spline_of_order_above_1_follows_spline_order() {
     assert!(got.contains("(ambiguous 6)"), "{got}");
     // local: the polynomial through the segment's first point and those
     // after it, here the three points, x squared.
-    let m = runtime(&text, "spline-order:local");
+    let m = runtime(&text, "spline-order:per-segment");
     assert_eq!(decoded(&m, &[1]), Ok("Float(1.0)".into()));
     assert_eq!(decoded(&m, &[3]), Ok("Float(9.0)".into()));
 }
@@ -124,10 +124,10 @@ fn points_whose_orders_differ_follow_spline_order() {
     let got = resolved(&last, "spline-order:reject").unwrap_err();
     assert!(got.contains("points' orders differ"), "{got}");
     // local: a point's order covers the segment that starts at it.
-    let m = runtime(&steps, "spline-order:local");
+    let m = runtime(&steps, "spline-order:per-segment");
     assert_eq!(decoded(&m, &[1]), Ok("Float(0.0)".into()));
     assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
-    let m = runtime(&last, "spline-order:local");
+    let m = runtime(&last, "spline-order:per-segment");
     assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
 }
 

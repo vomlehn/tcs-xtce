@@ -1035,11 +1035,11 @@ fn an_argument_compares_raw_by_default_on_request() {
         m.pack(go, &store, &mut out).unwrap().to_vec()
     };
     // Calibrated by default: engineering 50 is raw 5.
-    assert_eq!(sent("argument-calibrated:schema", 50), [5, 7]);
-    assert_eq!(sent("argument-calibrated:schema", 500), [50]);
+    assert_eq!(sent("argument-calibrated:as-parameter", 50), [5, 7]);
+    assert_eq!(sent("argument-calibrated:as-parameter", 500), [50]);
     // Raw by default: raw 50 is engineering 500.
-    assert_eq!(sent("argument-calibrated:green-book", 500), [50, 7]);
-    assert_eq!(sent("argument-calibrated:green-book", 50), [5]);
+    assert_eq!(sent("argument-calibrated:flag-inverted", 500), [50, 7]);
+    assert_eq!(sent("argument-calibrated:flag-inverted", 50), [5]);
 }
 
 #[test]

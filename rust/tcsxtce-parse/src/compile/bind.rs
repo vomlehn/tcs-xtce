@@ -465,7 +465,7 @@ impl Compiler<'_> {
         }
         let mut count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        if self.resolve.is("repeat-count", "green-book") {
+        if self.resolve.is("repeat-count", "count-extra") {
             // "the original entry + (the original entry × repeat count)"
             // (Element Description, 5.3.3).
             count = match count {
@@ -1638,7 +1638,7 @@ impl Compiler<'_> {
 
     /// Checks that a value can give a size or count, as `--resolve-open
     /// size-value` says: an integer always; a float or an enumeration (by
-    /// its integer value) only under `size-value:whole`, as XTCE doesn't
+    /// its integer value) only under `size-value:whole-number`, as XTCE doesn't
     /// say what a size that isn't a whole number is (undefined 71); and
     /// nothing else, a time included.
     ///

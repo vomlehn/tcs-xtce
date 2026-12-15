@@ -341,16 +341,16 @@ fn orders() {
     for (attrs, reject) in [
         (
             r#"sizeInBits="12" byteOrder="leastSignificantByteFirst""#,
-            "little-endian:reject",
+            "partial-byte-order:reject",
         ),
         (
             r#"sizeInBits="9" bitOrder="leastSignificantBitFirst""#,
-            "lsb-partial:reject",
+            "partial-bit-order:reject",
         ),
         (
             r#"sizeInBits="13" bitOrder="leastSignificantBitFirst"
             byteOrder="leastSignificantByteFirst""#,
-            "lsb-partial:reject",
+            "partial-bit-order:reject",
         ),
     ] {
         let got = unsupported(&typed(&int_type(attrs, ""), "T"));
@@ -437,7 +437,7 @@ fn float_formats() {
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
     // Sizes the schema gives only other formats (contradictory 6) take
-    // float-size:green-book.
+    // float-size:any-listed-size.
     for (kind, size) in [
         ("IEEE754_1985", 16),
         ("IEEE754", 80),
@@ -446,7 +446,11 @@ fn float_formats() {
     ] {
         let doc = typed(&float(kind, size), "T");
         assert_rejected(&doc, "float-size:reject");
-        assert_eq!(resolved(&doc, "float-size:green-book"), Ok(()), "{kind}");
+        assert_eq!(
+            resolved(&doc, "float-size:any-listed-size"),
+            Ok(()),
+            "{kind}"
+        );
     }
     // Pairs no document lays out are refused whatever the option.
     for (kind, size) in [
@@ -456,7 +460,7 @@ fn float_formats() {
         ("IEEE754", 40),
     ] {
         let doc = typed(&float(kind, size), "T");
-        let got = resolved(&doc, "float-size:green-book").unwrap_err();
+        let got = resolved(&doc, "float-size:any-listed-size").unwrap_err();
         assert!(
             got.contains(&format!("{kind} has no {size}-bit format"))
                 && got.contains("(contradictory 6)"),
@@ -1592,8 +1596,16 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         ("", false, false, false),
     ] {
         assert_eq!(reflects(attrs, "crc-direction:cancel"), cancel, "{attrs}");
-        assert_eq!(reflects(attrs, "crc-direction:same"), same, "{attrs}");
-        assert_eq!(reflects(attrs, "crc-direction:override"), over, "{attrs}");
+        assert_eq!(
+            reflects(attrs, "crc-direction:reflect-once"),
+            same,
+            "{attrs}"
+        );
+        assert_eq!(
+            reflects(attrs, "crc-direction:direction-wins"),
+            over,
+            "{attrs}"
+        );
     }
 }
 

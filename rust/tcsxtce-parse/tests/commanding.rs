@@ -389,11 +389,11 @@ fn complete_verifiers_of_both_are_refused_unless_read_on_request() {
         "Complete:Shared",
         "Complete:B",
     ];
-    assert_eq!(order("verifier-inheritance:schema"), appended);
-    assert_eq!(order("verifier-inheritance:specification"), appended);
+    assert_eq!(order("verifier-inheritance:base-first-all"), appended);
+    assert_eq!(order("verifier-inheritance:base-first-complete"), appended);
     // Its own first; the base's of the same name is overridden.
     assert_eq!(
-        order("verifier-inheritance:green-book"),
+        order("verifier-inheritance:own-first-complete"),
         ["Complete:Shared", "Complete:B", "Complete:A"]
     );
 }
@@ -410,11 +410,17 @@ fn execution_verifiers_of_both_follow_the_reading() {
         names(&m, c)
     };
     assert_eq!(
-        order("verifier-inheritance:schema"),
+        order("verifier-inheritance:base-first-all"),
         ["Execution:A", "Execution:B"]
     );
-    assert_eq!(order("verifier-inheritance:specification"), ["Execution:B"]);
-    assert_eq!(order("verifier-inheritance:green-book"), ["Execution:B"]);
+    assert_eq!(
+        order("verifier-inheritance:base-first-complete"),
+        ["Execution:B"]
+    );
+    assert_eq!(
+        order("verifier-inheritance:own-first-complete"),
+        ["Execution:B"]
+    );
 }
 
 /// Reads `Cmd`'s verifiers with `--match-implementation
@@ -530,7 +536,7 @@ fn yamcs_keeps_the_first_verifier_of_each_stage_from_the_root_down() {
 #[test]
 fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     let mut resolve =
-        Resolutions::parse(["verifier-inheritance:schema"]).unwrap();
+        Resolutions::parse(["verifier-inheritance:base-first-all"]).unwrap();
     let e = resolve
         .match_implementations(["verifier-inheritance:yamcs"])
         .unwrap_err()
@@ -1017,10 +1023,10 @@ fn an_inherited_interlock_scope_is_read_on_request() {
 
 #[test]
 fn a_percentage_for_another_stage_is_warned_of() {
-    // Contradictory 67: under progress-stage:warning.
+    // Contradictory 67: under progress-stage:as-given.
     let cmd = r#"<Interlock scopeToSpaceSystem="/Sat"
         verificationProgressPercentage="100"/>"#;
-    let (m, c) = read(&doc("", cmd), &["progress-stage:warning"]).unwrap();
+    let (m, c) = read(&doc("", cmd), &["progress-stage:as-given"]).unwrap();
     assert_eq!(m.interlock(c).unwrap().percent, Some(100.0));
     let w = m.warnings().join("\n");
     assert!(w.contains("applies only to queued or executing"), "{w}");
@@ -1051,7 +1057,7 @@ fn parameters_to_set_follow_the_reading() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        order("specification"),
+        order("base-first-all"),
         [
             "/Sat/Base:/Sat/T",
             "/Sat/Sub/Cmd:/Sat/T",
@@ -1059,7 +1065,7 @@ fn parameters_to_set_follow_the_reading() {
         ]
     );
     assert_eq!(
-        order("green-book"),
+        order("own-first-replace"),
         ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
     );
     // One alone needs no reading.

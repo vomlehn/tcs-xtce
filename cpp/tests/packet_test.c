@@ -211,8 +211,8 @@ static int run_orders(void) {
 }
 
 /** Checks the runtime's three ways of rounding a value to an integer,
- * which --resolve-open rounding chooses among: half away from zero; half
- * up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
+ * which --resolve-open calibrated-rounding chooses among: half away from zero;
+ * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
  * do; and towards zero, as a Java cast does. */
 static void test_rounding(void) {
 	double v = 0;

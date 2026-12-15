@@ -467,7 +467,7 @@ impl<'a> Compiler<'a> {
         }
         if self
             .resolve
-            .is("parameter-to-set-inheritance", "specification")
+            .is("parameter-to-set-inheritance", "base-first-all")
         {
             // "New Parameters to Set are appended to the Base Command
             // list": the root's first.
@@ -475,7 +475,7 @@ impl<'a> Compiler<'a> {
         }
         if self
             .resolve
-            .is("parameter-to-set-inheritance", "green-book")
+            .is("parameter-to-set-inheritance", "own-first-replace")
         {
             // The derived command's first, each replacing a base's for
             // the same parameter.

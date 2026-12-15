@@ -214,13 +214,13 @@ fn a_signed_checksum_field_is_rejected_by_default() {
     let got = resolved(&text, "").unwrap_err();
     assert!(got.contains("(undefined 75)"), "{got}");
     assert!(got.contains("check-field:reject rejects it"), "{got}");
-    assert!(got.contains("its other resolution, raw"), "{got}");
+    assert!(got.contains("its other resolution, raw-bits"), "{got}");
 }
 
 #[test]
 fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
     // A is F0, so K's raw bits are F0, which as two's complement is -16.
-    let m = runtime(&xored("", "S8"), "check-field:raw");
+    let m = runtime(&xored("", "S8"), "check-field:raw-bits");
     assert_eq!(
         decoded(&m, &[0xf0, 0xf0], &["A", "K"]),
         Ok(vec!["Int(240)".into(), "Int(240)".into()])
@@ -241,7 +241,7 @@ fn a_calibrated_checksum_field_holds_the_check_in_its_raw_bits() {
           <Term coefficient="1" exponent="0"/>
           <Term coefficient="2" exponent="1"/></PolynomialCalibrator>
           </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>"#;
-    let m = runtime(&xored(cal, "Cal"), "check-field:raw");
+    let m = runtime(&xored(cal, "Cal"), "check-field:raw-bits");
     assert_eq!(
         decoded(&m, &[0x12, 0x12], &["A"]),
         Ok(vec!["Int(18)".into()])
@@ -258,11 +258,12 @@ fn a_raw_checksum_field_must_be_most_significant_bit_first() {
     let lsb = r#"<IntegerParameterType name="L8" signed="false">
           <IntegerDataEncoding sizeInBits="8"
           bitOrder="leastSignificantBitFirst"/></IntegerParameterType>"#;
-    let got = resolved(&xored(lsb, "L8"), "check-field:raw").unwrap_err();
+    let got = resolved(&xored(lsb, "L8"), "check-field:raw-bits").unwrap_err();
     assert!(got.contains("see Limitations"), "{got}");
     let float = r#"<FloatParameterType name="F32"><FloatDataEncoding
           sizeInBits="32"/></FloatParameterType>"#;
-    let got = resolved(&xored(float, "F32"), "check-field:raw").unwrap_err();
+    let got =
+        resolved(&xored(float, "F32"), "check-field:raw-bits").unwrap_err();
     assert!(got.contains("no IntegerDataEncoding"), "{got}");
 }
 
@@ -484,7 +485,7 @@ fn absent_pair(op: &str) -> String {
 fn comparing_a_value_that_may_be_absent_is_rejected_by_default() {
     let got = resolved(&absent_pair("&lt;"), "").unwrap_err();
     assert!(got.contains("(undefined 34)"), "{got}");
-    assert!(got.contains("optional, false"), "{got}");
+    assert!(got.contains("absent-lowest, false"), "{got}");
 }
 
 #[test]
@@ -495,13 +496,18 @@ fn an_absent_value_is_below_any_or_compares_false() {
         // B absent: below A, so B < A holds; with false, it doesn't.
         (
             "&lt;",
-            "optional",
+            "absent-lowest",
             &[0u8, 5, 7][..],
             ["absent", "Int(5)", "Int(7)"],
         ),
         ("&lt;", "false", &[0, 5, 7], ["absent", "Int(5)", "absent"]),
-        // B != A holds with optional, and is false with false.
-        ("!=", "optional", &[0, 5, 7], ["absent", "Int(5)", "Int(7)"]),
+        // B != A holds with absent-lowest, and is false with false.
+        (
+            "!=",
+            "absent-lowest",
+            &[0, 5, 7],
+            ["absent", "Int(5)", "Int(7)"],
+        ),
         ("!=", "false", &[0, 5, 7], ["absent", "Int(5)", "absent"]),
         // B there: compared as any value is.
         (
@@ -512,7 +518,7 @@ fn an_absent_value_is_below_any_or_compares_false() {
         ),
         (
             "&lt;",
-            "optional",
+            "absent-lowest",
             &[1, 9, 5],
             ["Int(9)", "Int(5)", "absent"],
         ),
@@ -555,7 +561,7 @@ fn absent_constant(op: &str) -> String {
 
 #[test]
 fn comparing_a_value_that_may_be_absent_with_a_constant_is_rejected() {
-    // Undefined 34: by default; tcs-xtce 0 read it as optional does.
+    // Undefined 34: by default; tcs-xtce 0 read it as absent-lowest does.
     let text = absent_constant("&lt;");
     xtce::assert_rejected(&text, "absent-compare:reject");
     let got = resolved(&text, "absent-compare:reject").unwrap_err();
@@ -575,14 +581,14 @@ fn an_absent_value_compared_with_a_constant_is_below_it_or_false() {
     let names = ["B", "C"];
     let some = |v: &[&str]| Ok(v.iter().map(|s| s.to_string()).collect());
     for (op, reading, data, want) in [
-        // B absent: below 5 under optional and the tcs-xtce 0 pin, and
+        // B absent: below 5 under absent-lowest and the tcs-xtce 0 pin, and
         // != it; false under false, != too.
-        ("&lt;", "optional", &[0u8, 7][..], ["absent", "Int(7)"]),
+        ("&lt;", "absent-lowest", &[0u8, 7][..], ["absent", "Int(7)"]),
         ("&lt;", "tcsxtce-0", &[0, 7], ["absent", "Int(7)"]),
         ("&lt;", "false", &[0], ["absent", "absent"]),
-        ("!=", "optional", &[0, 7], ["absent", "Int(7)"]),
+        ("!=", "absent-lowest", &[0, 7], ["absent", "Int(7)"]),
         ("!=", "false", &[0], ["absent", "absent"]),
-        ("==", "optional", &[0], ["absent", "absent"]),
+        ("==", "absent-lowest", &[0], ["absent", "absent"]),
         ("&gt;", "false", &[0], ["absent", "absent"]),
         // B there: compared as any value is.
         ("&lt;", "false", &[1, 4, 7], ["Int(4)", "Int(7)"]),
@@ -596,7 +602,7 @@ fn an_absent_value_compared_with_a_constant_is_below_it_or_false() {
 
 #[test]
 fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
-    // tcs-xtce 0 read a comparison with a constant as optional does, but
+    // tcs-xtce 0 read a comparison with a constant as absent-lowest does, but
     // refused a value that may be absent compared with another value.
     for pin in ["absent-compare:tcsxtce-0", "all:tcsxtce-0"] {
         let got =
@@ -604,7 +610,7 @@ fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
                 .unwrap_err()
                 .to_string();
         assert!(got.contains("absent-compare:tcsxtce-0 rejects it"), "{got}");
-        assert!(got.contains("optional, false"), "{got}");
+        assert!(got.contains("absent-lowest, false"), "{got}");
         assert_eq!(
             try_compile_with(
                 &[&absent_constant("&lt;")],

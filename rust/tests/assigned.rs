@@ -1,12 +1,12 @@
 //! Tests of the codecs generated from `tests/mission/demo-assigned.xtce`
 //! with `--resolve-open included-assignment:fixed`: every copy of an
 //! included container that an argument assignment fixes is written by the
-//! codec, and has no field; and with `negative-size:yamcs`, which reads
-//! binary data of size -1 as Yamcs does.
+//! codec, and has no field; and with `negative-size:rest-of-packet`, which
+//! reads binary data of size -1 as Yamcs does.
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;
-/// The same codecs, generated with `absent-compare:optional` in place of
+/// The same codecs, generated with `absent-compare:absent-lowest` in place of
 /// `absent-compare:false`.
 #[path = "mission/demo_assigned_optional.rs"]
 mod demo_assigned_optional;
@@ -355,7 +355,7 @@ fn a_calibrated_integer_of_128_bits_is_calibrated_in_doubles() {
 
 #[test]
 fn floats_of_sizes_the_green_book_lists() {
-    // float-size:green-book: a 128-bit IBM float, its low half's
+    // float-size:any-listed-size: a 128-bit IBM float, its low half's
     // characteristic 14 below its high half's, and a 16-bit TI one.
     let p = SetFloats { ibm: 1.0, ti: 1.5 };
     let want = [
@@ -367,8 +367,8 @@ fn floats_of_sizes_the_green_book_lists() {
 
 #[test]
 fn numbers_held_as_text() {
-    // number-text:xsd: an 8-bit size tag, then "-12"; then "1.5E0" and its
-    // terminator.
+    // number-text:decimal-text: an 8-bit size tag, then "-12"; then "1.5E0" and
+    // its terminator.
     let p = SetText {
         count: -12,
         gain: 1.5,
@@ -398,8 +398,8 @@ fn numbers_held_as_text() {
 
 #[test]
 fn least_significant_bit_first_groups() {
-    // lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
-    // least significant bit first; so is the string's 12-bit size tag, 2,
+    // partial-bit-order:octet-groups: 0x123 is the group 0x12 then the group 3,
+    // each least significant bit first; so is the string's 12-bit size tag, 2,
     // before "AB", each byte least significant bit first.
     let p = SetLsb {
         level: 0x123,
@@ -414,7 +414,7 @@ fn least_significant_bit_first_groups() {
 
 #[test]
 fn little_endian_as_space_packet_parser_reads_it() {
-    // little-endian:spp: the 70 bits read big endian are
+    // partial-byte-order:padded-bytes-reversed: the 70 bits read big endian are
     // 0x01020304050607083f, whose 9 bytes reversed are the value.
     let p = SetSpp {
         wide: 0x003f_0807_0605_0403_0201,
@@ -495,7 +495,7 @@ fn starting_indexes_and_dimensions_from_arguments() {
 
 #[test]
 fn a_size_from_a_float() {
-    // size-value:whole: 2.0 is 2 bytes; 2.5 isn't a size.
+    // size-value:whole-number: 2.0 is 2 bytes; 2.5 isn't a size.
     let p = SetSized {
         size: 2.0,
         data_: vec![0xab, 0xcd],
@@ -611,7 +611,7 @@ fn yamcs_count_from_an_enclosing_aggregate() {
 
 #[test]
 fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
-    // check-field:raw: RawSum's raw bits are the XOR of RawData.
+    // check-field:raw-bits: RawSum's raw bits are the XOR of RawData.
     let p = Raw { raw_data: 0xf0 };
     assert_eq!(p.to_bytes().unwrap(), [0xf0, 0xf0]);
     assert_eq!(Raw::decode(&[0xf0, 0xf0]).unwrap(), p);
@@ -837,7 +837,7 @@ fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
 
 #[test]
 fn an_absent_value_is_below_any_other() {
-    // absent-compare:optional: AbsOpt absent is below AbsRef, and differs
+    // absent-compare:absent-lowest: AbsOpt absent is below AbsRef, and differs
     // from it and from the constant 9.
     use demo_assigned_optional::Absent;
     let none = Absent {

@@ -334,7 +334,7 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Writes a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation little-endian:yamcs`: bit `i` of the value
+    /// `--match-implementation partial-byte-order:yamcs`: bit `i` of the value
     /// is bit `p + i` of the packet, counted from the least significant
     /// end of each byte.
     ///

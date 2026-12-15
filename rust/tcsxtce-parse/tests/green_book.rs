@@ -128,7 +128,7 @@ fn base_type_inheritance() {
     );
     assert_eq!(m.warnings().len(), 2, "{:?}", m.warnings());
     // As Yamcs reads it: C's own 8 bits, and F only B.
-    let m = read(&doc, "base-type:yamcs");
+    let m = read(&doc, "base-type-merge:replace-or-merge");
     assert_eq!(
         decoded(&m, &[0xff, 0x02], &["X", "Y"]),
         [
@@ -158,7 +158,7 @@ fn base_type_calibrators_and_missing_encodings() {
         decoded(&m, &[0x03], &["X"]),
         [format!("{:?}", Datum::Int(6))]
     );
-    let m = read(&doc, "base-type:yamcs");
+    let m = read(&doc, "base-type-merge:replace-or-merge");
     assert_eq!(
         decoded(&m, &[0x00, 0x03], &["X"]),
         [format!("{:?}", Datum::Int(6))]
@@ -176,7 +176,7 @@ fn base_type_calibrators_and_missing_encodings() {
         "{}",
         refusal(&bare, "")
     );
-    assert_eq!(refusal(&bare, "base-type:yamcs"), "");
+    assert_eq!(refusal(&bare, "base-type-merge:replace-or-merge"), "");
 }
 
 /// Gives the alarm level of the one parameter of a decoded packet of P.
@@ -225,7 +225,7 @@ fn inclusive_alarm_bounds() {
         (-20.0, "Some(Critical)", "Some(Warning)"),
     ];
     let gb = read(&doc, "");
-    let yamcs = read(&doc, "alarm-bounds:yamcs");
+    let yamcs = read(&doc, "alarm-bounds:bound-normal");
     for (x, want, want_yamcs) in cases {
         assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
         assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");
@@ -297,7 +297,7 @@ fn a_command_container_without_a_base_container() {
     ));
     assert_eq!(packed(&read(&doc, ""), "/Sat/Ping"), [0xaa]);
     // As Yamcs reads it, Ping still extends Cmd's container.
-    let m = read(&doc, "command-base:yamcs");
+    let m = read(&doc, "command-container-base:extend");
     assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
 }
 
@@ -471,18 +471,18 @@ fn repeat_counts() {
     let fixed = doc("<FixedValue>2</FixedValue>");
     let data = [1, 2, 3, 4];
     assert_eq!(again(&read(&fixed, ""), &data), [1, 2, 3]);
-    let gb = read(&fixed, "repeat-count:green-book");
+    let gb = read(&fixed, "repeat-count:count-extra");
     assert_eq!(again(&gb, &data), [1, 2, 3, 4]);
     let dynamic =
         doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
            </DynamicValue>"#);
     assert_eq!(again(&read(&dynamic, ""), &[2, 7, 8, 9]), [2, 7, 8]);
-    let gb = read(&dynamic, "repeat-count:green-book");
+    let gb = read(&dynamic, "repeat-count:count-extra");
     assert_eq!(again(&gb, &[2, 7, 8, 9]), [2, 7, 8, 9]);
     // A Count of 0 isn't positive, or is no RepeatEntry.
     let zero = doc("<FixedValue>0</FixedValue>");
     assert!(refusal(&zero, "").contains("is not positive"));
-    let gb = read(&zero, "repeat-count:green-book");
+    let gb = read(&zero, "repeat-count:count-extra");
     assert_eq!(again(&gb, &[1, 2, 3]), [1, 2]);
 }
 
@@ -502,7 +502,7 @@ fn repeated_segments_count_as_other_repeats() {
         )
     };
     assert_eq!(again(&read(&doc(2), ""), &[0xab]), [0xab]);
-    let gb = read(&doc(1), "repeat-count:green-book");
+    let gb = read(&doc(1), "repeat-count:count-extra");
     assert_eq!(again(&gb, &[0xab]), [0xab]);
     // Read as XTCE 1.3, a Count of 1 is one segment, half of X.
     assert_ne!(again(&read(&doc(1), ""), &[0xab]), [0xab]);
@@ -550,7 +550,7 @@ fn instance_zero() {
     );
     let data = [1, 2, 0xaa, 0xbb];
     assert_eq!(again(&read(&doc, ""), &data), data);
-    let first = read(&doc, "instance-zero:first");
+    let first = read(&doc, "instance-zero:first-in-packet");
     assert_eq!(again(&first, &data), [1, 2, 0xaa]);
 }
 
@@ -666,7 +666,7 @@ fn rounding() {
     // into an integer encoding without a calibrator towards zero; or half
     // away from zero everywhere.
     let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
     assert_eq!(decoded_c(&yamcs, 5), int(3));
@@ -684,7 +684,7 @@ fn rounding() {
     // A negative calibrated value of an unsigned type is 0, as Yamcs
     // makes it, or out of range: raw -7 is -3.5.
     let yamcs = read(&rounded_doc("false"), "");
-    let away = read(&rounded_doc("false"), "rounding:half-away");
+    let away = read(&rounded_doc("false"), "calibrated-rounding:half-away");
     assert_eq!(decoded_c(&yamcs, 0xf9), int(0));
     let got = decoded_c(&away, 0xf9);
     assert!(got.contains("outside its valid range"), "{got}");
@@ -712,7 +712,7 @@ fn lone_f(m: &Mission, f: f64) -> u8 {
 #[test]
 fn rounding_is_each_missions_own() {
     let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
     // A lone value is rounded as its mission says, whatever was packed
     // last.
     for _ in 0..2 {
@@ -780,7 +780,7 @@ fn reject_takes_only_documents_the_readings_agree_on() {
     </MetaCommandSet>"#
     ));
     let alone = commands(&format!("{CMD}</MetaCommandSet>"));
-    assert_rejects(&ping, &alone, "command-base:reject");
+    assert_rejects(&ping, &alone, "command-container-base:reject");
     // A name found only in an enclosing SpaceSystem (contradictory 29).
     assert_rejects(&nested("X"), &nested("../X"), "name-scope:reject");
     // Any RepeatEntry (contradictory 15).

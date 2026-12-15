@@ -343,7 +343,7 @@ fn a_count_from_a_discrete_lookup_under_the_green_book() {
           <ParameterRefEntry parameterRef="C"/>
         </EntryList></SequenceContainer>"#,
     );
-    let m = runtime(&doc, "repeat-count:green-book");
+    let m = runtime(&doc, "repeat-count:count-extra");
     let data = [0, 1, 2, 3, 9];
     assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
     let m = runtime(&doc, "");

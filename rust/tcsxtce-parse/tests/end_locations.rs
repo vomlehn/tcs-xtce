@@ -271,7 +271,7 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
     // S, a terminated string, is read as tcs-xtce 0 read it.
     let opts = Options {
         resolve: Resolutions::parse([
-            "end-unsized-container:packet-end,string-size-includes:inside",
+            "end-unsized-container:packet-end,string-size-includes:counted-in",
         ])
         .unwrap(),
         ..Options::default()

@@ -1,7 +1,7 @@
-//! How a type inherits from its `baseType`, as `--resolve-open base-type`
+//! How a type inherits from its `baseType`, as `--resolve-open base-type-merge`
 //! chooses: as the Element Description's Tables 4-1 and 4-2 say
-//! (`green-book`), or as Yamcs reads it (`yamcs`). The Python parser's
-//! `inherited` does the same.
+//! (`table-rules`), or as Yamcs reads it (`replace-or-merge`). The Python
+//! parser's `inherited` does the same.
 
 use crate::generated as x;
 
@@ -806,7 +806,7 @@ fn green_book(
 ///
 /// * `t`    - The type, as written.
 /// * `base` - Its base type, with what it inherits filled in.
-/// * `out`  - The type inherited by the base-type reading, whose
+/// * `out`  - The type inherited by the base-type-merge reading, whose
 ///            ValidRangeSet becomes those overlaps, where both the type and
 ///            its base type have a ValidRangeSet.
 ///
@@ -952,7 +952,7 @@ fn float_overlap(
 ///
 /// * `t`    - The type, as written.
 /// * `base` - Its base type, with what it inherits filled in.
-/// * `out`  - The type inherited by the base-type reading, whose
+/// * `out`  - The type inherited by the base-type-merge reading, whose
 ///            ValidRangeSet becomes the type's ranges, then the base's,
 ///            where both have a ValidRangeSet.
 ///

@@ -631,7 +631,7 @@ class DynamicTest(unittest.TestCase):
         doc = (MISSION / "algorithm-output.xtce").read_bytes()
         m = Mission([doc],
                     resolve_open=["algorithm-output:typed",
-                                  "rounding:half-away",
+                                  "calibrated-rounding:half-away",
                                   "valid-range:runtime-error"])
         p = m.container(m.top, "/Sat/P")
         scratch = m.scratch()
@@ -945,7 +945,7 @@ class RefusedExtensionsTest(unittest.TestCase):
                 '<SizeInBits><FixedValue>-1</FixedValue></SizeInBits>'
                 '</BinaryDataEncoding></BinaryParameterType>')
         self.refused(one_packet_doc(types=blob, l_type="Blob"),
-                     "SizeInBits of -1", "negative-size:yamcs")
+                     "SizeInBits of -1", "negative-size:rest-of-packet")
 
     def test_array_member(self):
         types = ('<ArrayParameterType name="Pair" arrayTypeRef="U8">'

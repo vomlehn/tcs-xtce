@@ -1331,7 +1331,7 @@ fn filled(fl: &crate::model::MemberFill, at: Inner<'_>) -> pk::Result<i64> {
 /// # Arguments
 ///
 /// * `x` - The value: an integer, or under `--resolve-open
-///         size-value:whole` a float or an enumeration.
+///         size-value:whole-number` a float or an enumeration.
 ///
 /// # Returns
 ///
@@ -1609,11 +1609,12 @@ fn put_rounded(
 }
 
 /// Says how a value of a type is rounded to an integer in the packet
-/// being decoded or encoded: with `rounding:yamcs`, the default, half up
-/// (negatives made 0 for an unsigned integer) through a calibrator, as
-/// Yamcs's `NumericCalibratorProc` does, and towards zero without one,
-/// as its `ArgumentTypeProcessor` does; with `rounding:half-away`, half
-/// away from zero.
+/// being decoded or encoded: with `calibrated-rounding:half-up`, and with
+/// `reject`, the default, which refuses a type whose values the readings
+/// round differently, half up (negatives made 0 for an unsigned integer)
+/// through a calibrator, as Yamcs's `NumericCalibratorProc` does, and
+/// towards zero without one, as its `ArgumentTypeProcessor` does; with
+/// `calibrated-rounding:half-away`, half away from zero.
 ///
 /// # Arguments
 ///
@@ -1641,7 +1642,7 @@ fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
     /// Whether values are rounded to integers half away from zero, as
-    /// `rounding:half-away` asks, rather than as Yamcs does (see
+    /// `calibrated-rounding:half-away` asks, rather than as Yamcs does (see
     /// `round_mode`).
     pub half_away: bool,
     /// Whether decoding takes a value outside its type's valid ranges,
@@ -1947,7 +1948,7 @@ fn read_plain(
                 return Ok(());
             }
             if matches!(vt.kind.as_str(), "int" | "float") {
-                // A number held as text (number-text:xsd).
+                // A number held as text (number-text:decimal-text).
                 pk::read_string_into(
                     r,
                     &sp,
@@ -3376,7 +3377,7 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
     }
     let Some(v) = v else {
         // Absent: false, as absent-compare:false asks, or less than any
-        // value, as absent-compare:optional and tcsxtce-0 ask.
+        // value, as absent-compare:absent-lowest and tcsxtce-0 ask.
         return Ok(!vals.rules().absent_false
             && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
@@ -3710,7 +3711,7 @@ pub struct Plan {
     /// `container: criterion`, for a Mismatch.
     criteria_ids: HashMap<String, Vec<u32>>,
     /// Whether decoding checks that the bits no entry occupies are zero,
-    /// as `--resolve-open unused-bits:check` asks.
+    /// as `--resolve-open unused-bits:must-be-zero` asks.
     pub check_unused: bool,
     /// Whether decoding checks that a FixedValueEntry's bits are its
     /// value, as `--resolve-open fixed-value-check:check` asks.
@@ -6610,7 +6611,7 @@ fn write_plain(
             }
         }
         (Encoding::String(e), Val::Int(_) | Val::Float(_)) => {
-            // A number held as text (number-text:xsd).
+            // A number held as text (number-text:decimal-text).
             let sp = match &e.dyn_ {
                 Some(d) => spec(e).sized(size_of(d, vals, inner)?),
                 None => spec(e),

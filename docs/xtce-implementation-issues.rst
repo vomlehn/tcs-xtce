@@ -292,7 +292,7 @@ Binary data of size ``-1``
    <xtce-issues.html#undefined-52>`__); ``pus.xml``'s ``EmbeddedTcType``,
    used by ``pus19.xml``, also carries ``Yamcs:EmbeddedTc`` (see
    `Yamcs's extensions <xtce-extensions.html#yamcs>`__).
-   ``--resolve-open negative-size:yamcs`` reads them as Yamcs does, but
+   ``--resolve-open negative-size:rest-of-packet`` reads them as Yamcs does, but
    for ``Yamcs:EmbeddedTc``.
 
 ``yamcs/strings-cmd.xml``

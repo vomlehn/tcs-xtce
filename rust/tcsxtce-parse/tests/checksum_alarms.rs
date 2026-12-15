@@ -72,7 +72,7 @@ fn read(text: &str) -> Mission {
     // The checksum field has values after it, so where its bits stop is
     // read as up to it.
     let r = Resolutions::parse([
-        "range-form:outside,alarm-bounds:green-book,check-span:to-field",
+        "range-form:outside,alarm-bounds:bound-in-alarm,check-span:to-field",
     ])
     .unwrap();
     let mut m = Mission::read_from_with([text.as_bytes()], &r).unwrap();

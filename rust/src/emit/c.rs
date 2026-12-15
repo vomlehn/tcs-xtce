@@ -3027,7 +3027,8 @@ impl<'m> CEmitter<'m> {
                     None => e.raw.to_string(),
                 };
                 // Without a size, the algorithm takes or makes what it
-                // will of the rest of the packet (negative-size:yamcs).
+                // will of the rest of the packet
+                // (negative-size:rest-of-packet).
                 let has = tf(!e.rest);
                 let kept = self.keep_wire_start("r", depth);
                 let bound = cx.bound_hook(
@@ -3065,7 +3066,8 @@ impl<'m> CEmitter<'m> {
                 match &e.dyn_ {
                     Some(dy) => self.size_dyn(dy, "r->err", f, r, d, "n"),
                     None => {
-                        // The rest of the packet (negative-size:yamcs).
+                        // The rest of the packet
+                        // (negative-size:rest-of-packet).
                         self.line("size_t n;", d);
                         self.line(
                             &format!(
@@ -3264,7 +3266,8 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements reading a number held as text
-    /// (`--resolve-open number-text:xsd`): the string, then its number.
+    /// (`--resolve-open number-text:decimal-text`): the string, then its
+    /// number.
     ///
     /// # Arguments
     ///
@@ -3737,7 +3740,7 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements writing a number as text
-    /// (`--resolve-open number-text:xsd`): its text, then the string.
+    /// (`--resolve-open number-text:decimal-text`): its text, then the string.
     ///
     /// # Arguments
     ///
@@ -4121,7 +4124,8 @@ impl<'m> CEmitter<'m> {
                     None => e.raw.to_string(),
                 };
                 // Without a size, the algorithm takes or makes what it
-                // will of the rest of the packet (negative-size:yamcs).
+                // will of the rest of the packet
+                // (negative-size:rest-of-packet).
                 let has = tf(!e.rest);
                 let kept = self.keep_wire_start("w", depth);
                 let bound = cx.bound_hook(
@@ -4335,7 +4339,8 @@ impl<'m> CEmitter<'m> {
                 );
             }
             Encoding::Binary(e) if e.rest => {
-                // All of it, which ends the packet (negative-size:yamcs).
+                // All of it, which ends the packet
+                // (negative-size:rest-of-packet).
                 let (data, n) = bin();
                 self.line(&too_long(&n, e.bits / 8), depth);
                 self.line(
@@ -8826,7 +8831,7 @@ impl<'m> CEmitter<'m> {
 
     /// Writes the statement setting `*used` to the bytes a decoded packet
     /// took, checking the bits after its last entry with `--resolve-open
-    /// unused-bits:check`.
+    /// unused-bits:must-be-zero`.
     ///
     /// # Arguments
     ///

@@ -788,7 +788,7 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
         <ParameterRefEntry parameterRef="A"/></EntryList>
       </CommandContainer></CommandContainerSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:xtce");
+    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
     for name in ["Pair", "Pair[0].A"] {
         let e = m.entry_slots(cmd, name).unwrap_err();
@@ -880,7 +880,7 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
         </SequenceContainer>
       </ContainerSet>
     </TelemetryMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:xtce");
+    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let e = m.entry_slots(p, "Pair").unwrap_err();
     assert_eq!(
@@ -1087,7 +1087,7 @@ fn requires_messages_show_floats_and_text() {
     let doc = SHOWN.replace("@T@", std::str::from_utf8(OK).unwrap());
     let m = read_with(
         &doc,
-        "fixed-string:field,included-assignment:checked,repeat-count:xtce",
+        "fixed-string:field,included-assignment:checked,repeat-count:count-all",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1573,7 +1573,8 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 
 /// The `--resolve-open` readings [`INCLUDES`] is read with: tcs-xtce 0's
 /// for the issues it reaches.
-const INCLUDES_READINGS: &str = "valid-range:runtime-error,repeat-count:xtce,\
+const INCLUDES_READINGS: &str =
+    "valid-range:runtime-error,repeat-count:count-all,\
     base-assignments:optional,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names

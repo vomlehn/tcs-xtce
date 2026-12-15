@@ -41,7 +41,7 @@ fn generate(lang: &str) -> (String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
         .arg(&mission)
         .args(["-", "--lang", lang])
-        .args(["--resolve-open", "overlap:overwrite,unused-bits:ignore"])
+        .args(["--resolve-open", "overlap:overwrite,unused-bits:unchecked"])
         .output()
         .unwrap();
     let err = String::from_utf8(out.stderr).unwrap();

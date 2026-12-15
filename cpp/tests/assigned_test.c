@@ -1,7 +1,7 @@
 /* Tests of the codecs generated from tests/mission/demo-assigned.xtce
  * with --resolve-open included-assignment:fixed: every copy of an included
  * container that an argument assignment fixes is written by the codec, and
- * has no member; with negative-size:yamcs, which reads binary data of
+ * has no member; with negative-size:rest-of-packet, which reads binary data of
  * size -1 as Yamcs does; and with the other resolutions and departures the
  * Makefile lists, each tested here.  The Makefile builds this file both as
  * C and as C++.
@@ -203,7 +203,7 @@ static size_t count(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
 	return 1 + n;
 }
 
-/** Checks binary data of size -1 with negative-size:yamcs: the rest of
+/** Checks binary data of size -1 with negative-size:rest-of-packet: the rest of
  * the packet, or what a decoding algorithm takes of it. */
 static void rest_of_packet(void) {
 	static const uint8_t rest[] = {9, 1, 2, 3};
@@ -400,7 +400,7 @@ static void wide_calibration(void) {
 }
 
 /** Checks a 128-bit IBM float and a 16-bit TI one under
- * float-size:green-book: IBM's low half has a characteristic 14 below its
+ * float-size:any-listed-size: IBM's low half has a characteristic 14 below its
  * high half's, and TI's 1.5 is exponent 0, mantissa 0x400. */
 static void float_sizes(void) {
 	uint8_t buf[asg_SetFloats_MAX_BYTES];
@@ -430,7 +430,7 @@ static int text_decode(const char* data, size_t n) {
 	return asg_SetText_decode(&back, (const uint8_t*)data, n, &err);
 }
 
-/** Checks numbers held as text under number-text:xsd: an integer in
+/** Checks numbers held as text under number-text:decimal-text: an integer in
  * xs:integer's form after an 8-bit size tag, and a float in xs:double's
  * form ended by a zero byte, each written in canonical form. */
 static void number_text(void) {
@@ -462,10 +462,10 @@ static void number_text(void) {
 	CHECK(text_decode("\x02" "121E400", 9) == XTCE_PK_OUT_OF_RANGE);
 }
 
-/** Checks a 12-bit integer and a 12-bit size tag under lsb-partial:groups:
- * 0x123 is the group 0x12 then the group 3, each least significant bit
- * first, and the tag 2 is the group 0 then the group 2; "AB" follows, each
- * byte least significant bit first. */
+/** Checks a 12-bit integer and a 12-bit size tag under
+ * partial-bit-order:octet-groups: 0x123 is the group 0x12 then the group 3,
+ * each least significant bit first, and the tag 2 is the group 0 then the group
+ * 2; "AB" follows, each byte least significant bit first. */
 static void lsb_groups(void) {
 	uint8_t buf[asg_SetLsb_MAX_BYTES];
 	const uint8_t want[] = {0x48, 0xc0, 0x00, 0x48, 0x24, 0x20};
@@ -485,9 +485,9 @@ static void lsb_groups(void) {
 	      && memcmp(back.name_.data, "AB", 2) == 0);
 }
 
-/** Checks a 70-bit little-endian integer under little-endian:spp: read big
- * endian, its bits are 0x01020304050607083f, whose 9 bytes reversed are
- * the value. */
+/** Checks a 70-bit little-endian integer under
+ * partial-byte-order:padded-bytes-reversed: read big endian, its bits are
+ * 0x01020304050607083f, whose 9 bytes reversed are the value. */
 static void spp_wide(void) {
 	uint8_t buf[asg_SetSpp_MAX_BYTES];
 	const uint8_t want[] = {0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20,
@@ -591,8 +591,8 @@ static void dynamic_dims(void) {
 	      == XTCE_PK_BAD_SIZE);
 }
 
-/** Checks a size from a float under size-value:whole: 2.0 is 2 bytes, and
- * 2.5 isn't a size. */
+/** Checks a size from a float under size-value:whole-number: 2.0 is 2 bytes,
+ * and 2.5 isn't a size. */
 static void float_sized(void) {
 	uint8_t buf[asg_SetSized_MAX_BYTES];
 	const uint8_t want[] = {0x40, 0, 0, 0, 0xab, 0xcd};
@@ -711,7 +711,7 @@ static void yamcs_group(void) {
 	      == XTCE_PK_BAD_SIZE);
 }
 
-/** Checks a signed checksum field, whose raw bits check-field:raw takes as
+/** Checks a signed checksum field, whose raw bits check-field:raw-bits takes as
  * the XOR of RawData. */
 static void raw_check(void) {
 	static uint8_t buf[asg_Raw_MAX_BYTES];

@@ -165,7 +165,7 @@ fn made<B>(f: impl for<'a> FnOnce(Out<'a, Option<B>>) -> xtce_dyn_result) -> B {
 }
 
 /// Reads a mission, its strings' sizes counting what is inside them
-/// (`--resolve-open string-size-includes:inside`), as [`LARGE`]'s
+/// (`--resolve-open string-size-includes:counted-in`), as [`LARGE`]'s
 /// terminated string needs.
 ///
 /// # Arguments
@@ -176,7 +176,7 @@ fn made<B>(f: impl for<'a> FnOnce(Out<'a, Option<B>>) -> xtce_dyn_result) -> B {
 ///
 /// The mission.
 fn read(text: &[u8]) -> repr_c::Box<xtce_dyn_mission> {
-    read_resolved(text, c"string-size-includes:inside")
+    read_resolved(text, c"string-size-includes:counted-in")
 }
 
 /// Reads a mission, resolving what XTCE leaves open as `--resolve-open`

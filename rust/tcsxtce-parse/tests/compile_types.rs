@@ -366,7 +366,7 @@ fn fixed_value_repeated_as_an_argument_says() {
 
 #[test]
 fn fixed_value_repeated_with_green_book_counts() {
-    // repeat-count:green-book counts the repeats after the first, for a
+    // repeat-count:count-extra counts the repeats after the first, for a
     // FixedValueEntry as for any entry.
     let count = |opts: &Options| {
         let m = compile_with(&[&beat("<FixedValue>2</FixedValue>")], opts);
@@ -377,7 +377,7 @@ fn fixed_value_repeated_with_green_book_counts() {
             .count()
     };
     assert_eq!(count(&Options::default()), 2);
-    assert_eq!(count(&Options::resolving("repeat-count:green-book")), 3);
+    assert_eq!(count(&Options::resolving("repeat-count:count-extra")), 3);
 }
 
 #[test]
@@ -513,7 +513,7 @@ fn binary_data_not_whole_bytes() {
     }
     assert_reject_only(
         &unsupported(&one_param(&bin(lsb, "12", "Binary"), "T")),
-        "lsb-partial-binary",
+        "partial-bit-order-binary",
     );
 }
 
@@ -1594,9 +1594,9 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
 #[test]
 fn all_of_cs_escapes_are_read_on_request() {
     // XTCE's "etc." leaves open which escapes a string value may have
-    // (undefined 23); string-escapes:c reads all of C's, an octal or
+    // (undefined 23); string-escapes:full-escapes reads all of C's, an octal or
     // hexadecimal one a code unit of the string's character set.
-    let opts = Options::resolving("string-escapes:c");
+    let opts = Options::resolving("string-escapes:full-escapes");
     let got = |value: &str, charset: &str| {
         let t = STRING_T
             .replace(

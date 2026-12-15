@@ -6,15 +6,15 @@
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
 //! as text (`number-text`), a least significant bit first value that isn't
-//! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
+//! whole bytes (`partial-bit-order`), what bitOrder reverses in one that is
 //! (`bit-order-scope`), a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
 //! (`binary-partial`), fields of different bitOrder in one byte
 //! (`mixed-bit-order`) and a little-endian value of more than 64
-//! bits read as space_packet_parser does (`little-endian:spp`): each
-//! default refusal, and each other reading's effect on the run-time codec.
-//! Points with no reading to choose are checked to be refused, naming
-//! their issue.
+//! bits read as space_packet_parser does
+//! (`partial-byte-order:padded-bytes-reversed`): each default refusal, and each
+//! other reading's effect on the run-time codec. Points with no reading to
+//! choose are checked to be refused, naming their issue.
 
 mod xtce;
 
@@ -406,7 +406,7 @@ fn counted(s: &str) -> Vec<u8> {
 
 #[test]
 fn an_integer_held_as_text_is_an_xsd_integer() {
-    let m = runtime(&int_text(), "number-text:xsd");
+    let m = runtime(&int_text(), "number-text:decimal-text");
     assert_eq!(decoded(&m, &counted("-12")), Ok("Int(-12)".into()));
     assert_eq!(decoded(&m, &counted("+007")), Ok("Int(7)".into()));
     assert_eq!(decoded(&m, &counted("-32768")), Ok("Int(-32768)".into()));
@@ -428,7 +428,7 @@ fn an_integer_held_as_text_is_an_xsd_integer() {
 
 #[test]
 fn a_float_held_as_text_is_an_xsd_double() {
-    let m = runtime(&float_text(), "number-text:xsd");
+    let m = runtime(&float_text(), "number-text:decimal-text");
     for (s, want) in [
         ("1.5", "Float(1.5)"),
         ("-.5E1", "Float(-5.0)"),
@@ -553,7 +553,7 @@ fn lsb12(order: &str) -> String {
 fn a_partial_least_significant_bit_first_value_is_rejected_by_default() {
     for order in ["mostSignificantByteFirst", "leastSignificantByteFirst"] {
         let text = lsb12(order);
-        assert_rejected(&text, "lsb-partial:reject");
+        assert_rejected(&text, "partial-bit-order:reject");
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("undefined 3"), "{got}");
     }
@@ -573,10 +573,10 @@ fn a_partial_least_significant_bit_first_value_is_laid_out_as_chosen() {
     let msb = "mostSignificantByteFirst";
     let lsb = "leastSignificantByteFirst";
     for (order, resolve, want) in [
-        (msb, "lsb-partial:whole-value", [0xc4, 0x80]),
-        (lsb, "lsb-partial:whole-value", [0xc4, 0x80]),
-        (msb, "lsb-partial:groups", [0x48, 0xc0]),
-        (lsb, "lsb-partial:groups", [0xc4, 0x80]),
+        (msb, "partial-bit-order:whole-value", [0xc4, 0x80]),
+        (lsb, "partial-bit-order:whole-value", [0xc4, 0x80]),
+        (msb, "partial-bit-order:octet-groups", [0x48, 0xc0]),
+        (lsb, "partial-bit-order:octet-groups", [0xc4, 0x80]),
     ] {
         let m = runtime(&lsb12(order), resolve);
         let why = format!("{order} {resolve}");
@@ -605,13 +605,13 @@ fn lsb_tagged() -> String {
 #[test]
 fn a_partial_least_significant_bit_first_size_tag_follows_lsb_partial() {
     let text = lsb_tagged();
-    assert_rejected(&text, "lsb-partial:reject");
+    assert_rejected(&text, "partial-bit-order:reject");
     // The tag, 1, is 0000 0000 0001: reversed as a whole, 1000 0000 0000;
     // in groups, 0000 0000 then 1000. "A", 0100 0001, is sent reversed,
     // 1000 0010.
     for (resolve, want) in [
-        ("lsb-partial:whole-value", [0x80, 0x08, 0x20]),
-        ("lsb-partial:groups", [0x00, 0x88, 0x20]),
+        ("partial-bit-order:whole-value", [0x80, 0x08, 0x20]),
+        ("partial-bit-order:octet-groups", [0x00, 0x88, 0x20]),
     ] {
         let m = runtime(&text, resolve);
         assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
@@ -777,7 +777,12 @@ fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
     for (a, gap, x, res) in [
         (4, 0, 4, "mixed-bit-order:reject"),
         (2, 2, 4, "mixed-bit-order:reject"),
-        (4, 0, 12, "mixed-bit-order:reject,lsb-partial:groups"),
+        (
+            4,
+            0,
+            12,
+            "mixed-bit-order:reject,partial-bit-order:octet-groups",
+        ),
     ] {
         let text = mixed(a, "", gap, x);
         let got = resolved(&text, res).unwrap_err();
@@ -793,7 +798,7 @@ fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
     }
     // shared numbers the byte's bits one way, from its most significant:
     // A, 5, is 0101, then X, 3, least significant bit first, 1100.
-    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:shared");
+    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:share-octet");
     assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
 }
 
@@ -835,7 +840,10 @@ fn le70(bit_order: &str) -> String {
 fn space_packet_parsers_layout_takes_more_than_64_bits() {
     // Read big endian, the 70 bits are 0x01020304050607083f; space_packet_
     // parser reverses their 9 bytes, padded at the most significant end.
-    let m = runtime(&le70("mostSignificantBitFirst"), "little-endian:spp");
+    let m = runtime(
+        &le70("mostSignificantBitFirst"),
+        "partial-byte-order:padded-bytes-reversed",
+    );
     let want = [0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc];
     let v: i128 = 0x3f_0807_0605_0403_0201;
     assert_eq!(decoded(&m, &want), Ok(format!("Int({v})")));
@@ -849,8 +857,13 @@ fn space_packet_parsers_layout_needs_its_bit_order() {
     // space_packet_parser ignores bitOrder: a least significant bit first
     // value is read its way only with its departure chosen too.
     let text = le70("leastSignificantBitFirst");
-    for resolve in ["little-endian:spp", "little-endian:spp,lsb-partial:groups"]
-    {
+    for resolve in [
+        "partial-byte-order:padded-bytes-reversed",
+        concat!(
+            "partial-byte-order:padded-bytes-reversed,",
+            "partial-bit-order:octet-groups"
+        ),
+    ] {
         let got = resolved(&text, resolve).unwrap_err();
         assert!(
             got.contains("--match-implementation bit-order:spp"),

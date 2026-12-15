@@ -722,7 +722,7 @@ code (``#![forbid(unsafe_code)]``):
   called from every thread that packs or unpacks with the mission at
   once. The codec hands one to the tcsxtce runtime, which takes plain
   function pointers, through a slot of the calling thread's own.
-- **Rounding**, which ``--resolve-open rounding`` chooses, is the
+- **Rounding**, which ``--resolve-open calibrated-rounding`` chooses, is the
   mission's plan's, which each packing, unpacking and lone value's
   encoding or decoding puts in the storage it uses, beside the
   functions: no thread holds it, so one thread can use missions that

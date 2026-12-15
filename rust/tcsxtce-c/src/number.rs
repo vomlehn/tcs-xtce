@@ -154,7 +154,7 @@ pub fn xtce_pk_to_signed(raw: u64, bits: c_uint, enc: c_int) -> i64 {
 }
 
 /// Reads a signed integer type's value held as text, in the lexical form
-/// of `xs:integer` (`--resolve-open number-text:xsd`).
+/// of `xs:integer` (`--resolve-open number-text:decimal-text`).
 ///
 /// # Arguments
 ///
@@ -208,7 +208,7 @@ pub fn xtce_pk_uint_from_text(
 }
 
 /// Reads a float type's value held as text, in the lexical form of
-/// `xs:double` (`--resolve-open number-text:xsd`).
+/// `xs:double` (`--resolve-open number-text:decimal-text`).
 ///
 /// # Arguments
 ///

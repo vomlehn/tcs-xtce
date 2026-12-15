@@ -46,7 +46,7 @@ struct Bounds {
 
 /// Converts one alarm range to a band. Outside, an inclusive bound is on
 /// the side in alarm, as the Element Description's example
-/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:yamcs` puts it on the
+/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:bound-normal` puts it on the
 /// normal side.
 ///
 /// # Arguments
@@ -70,7 +70,7 @@ fn band(
     let lo = r.min_inclusive.or(r.min_exclusive);
     let hi = r.max_inclusive.or(r.max_exclusive);
     // The band's bounds are the normal values'.
-    let alarm_side = !inside && res.is("alarm-bounds", "green-book");
+    let alarm_side = !inside && res.is("alarm-bounds", "bound-in-alarm");
     Band {
         level,
         lo: lo.map(|v| Num::Float(v * unit)),

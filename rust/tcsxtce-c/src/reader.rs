@@ -1060,7 +1060,7 @@ pub fn xtce_pk_read_tag<'a>(
 
 /// Counts the bytes from the current position to the end of the packet,
 /// for binary data that takes the rest of it (the Yamcs reading of a
-/// SizeInBits of -1, `--resolve-open negative-size:yamcs`).
+/// SizeInBits of -1, `--resolve-open negative-size:rest-of-packet`).
 ///
 /// # Arguments
 ///

@@ -3,7 +3,7 @@ yamcs/BogusSAT-1.xml: schema invalid; rejected by the binding
 yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
   digest da4c0fa02dac76749bb8f5abc316751a
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
-  not compiled: 89:4: meta-command /VariableBinaryTest/Command1: data is binary data of size -1, which --resolve-open negative-size:yamcs reads as the rest of the packet, but an entry follows it: make it the packet's last entry, or give it a size
+  not compiled: 89:4: meta-command /VariableBinaryTest/Command1: data is binary data of size -1, which --resolve-open negative-size:rest-of-packet reads as the rest of the packet, but an entry follows it: make it the packet's last entry, or give it a size
   digest 5202e1a10e6c6019564ec93ef3453cf8
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported

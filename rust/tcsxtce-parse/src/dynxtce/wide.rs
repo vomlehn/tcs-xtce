@@ -241,7 +241,8 @@ pub struct Wide<'a> {
     /// Its byte order.
     pub order: ByteOrder<'a>,
     /// Whether it is little endian as space_packet_parser reads it
-    /// (`--resolve-open little-endian:spp`), which `order` doesn't say.
+    /// (`--resolve-open partial-byte-order:padded-bytes-reversed`), which
+    /// `order` doesn't say.
     pub spp: bool,
     /// Its integer encoding.
     pub enc: IntEncoding,

@@ -1,4 +1,4 @@
-//! Numbers held as text, as `--resolve-open number-text:xsd` reads an
+//! Numbers held as text, as `--resolve-open number-text:decimal-text` reads an
 //! integer or float type with a StringDataEncoding (undefined 19): the
 //! text is in the lexical form of XML Schema 1.0's `xs:integer` or
 //! `xs:double`, all of it, with no space around it, and is written in
