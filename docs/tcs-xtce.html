@@ -5058,6 +5058,17 @@ time stamp format is matched so, relies on it. Until then,
 <tt class="docutils literal"><span class="pre">dynamic-match:reject</span></tt> refuses such an entry and
 <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> takes the first match. Evidence: none;
 core; cost: medium (about a week).</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:decode-then-test</span></tt>, decided and
+not built yet (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>, <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>): a derived
+container whose <tt class="docutils literal">RestrictionCriteria</tt> compare its own entries has
+those entries decoded first, and then its criteria tested; where
+they don't hold, the next derived container is tried from the same
+place. Source: the Green Book, 5.8.3 (p. 5-29) and its example in
+4.3.4.9.3 (p. 4-151). Until then, <tt class="docutils literal"><span class="pre">forward-condition:reject</span></tt>
+refuses it. Evidence: none; core; cost: large (about 3 days or
+more: a derived container's entries decoded and then dropped when
+its criteria fail, in the run-time codec and in each generated
+language, the same machinery <tt class="docutils literal"><span class="pre">derived-match:most-derived</span></tt> needs).</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-match:most-derived</span></tt>, decided and not built
 yet (<a class="reference external" href="xtce-issues.html#undefined-24">undefined 24</a>, <a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>): where the criteria of more
 than one container or meta-command derived from one hold, the packet
@@ -7346,8 +7357,11 @@ schema says, with no gap after the last repeat.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-17">contradictory 17</a>). tcs-xtce follows the specification: criteria
-are on the base's values, and the Element Description's container is
-unsupported.</p>
+are on the base's values, and the Element Description's container,
+whose criteria compare an entry of its own, is refused as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>; see
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Its reading, <tt class="docutils literal"><span class="pre">decode-then-test</span></tt>, is
+decided and not built yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 <li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
 packet: decoding the base never picks such a container, so it must be
@@ -7459,11 +7473,17 @@ tcs-xtce follows the schema: an abstract container is never a packet.</p>
 <li><p id="reading-contradictory-79"><strong>A condition on a value that comes later</strong> (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>).
 tcs-xtce refuses a criterion, an <tt class="docutils literal">IncludeCondition</tt> or an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> on a value the telemetry packet decodes
-after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>, its
-only resolution), citing the Green Book (5.8.4): no reading is
-reasonable, as the value isn't known when the condition is. A value the
-packet doesn't hold at all is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>).</p>
+after it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:reject</span></tt>,
+its only resolution so far), citing the Green Book (5.8.4). For an
+<tt class="docutils literal">IncludeCondition</tt> or an <tt class="docutils literal">IndirectParameterRefEntry</tt> no reading is
+reasonable, as the value isn't known when the condition is. For a
+derived container's <tt class="docutils literal">RestrictionCriteria</tt> on its own entries, one
+is: <tt class="docutils literal"><span class="pre">decode-then-test</span></tt>, decided and not built yet, decodes the
+derived container's entries first, then tests its criteria, as the
+Green Book's 5.8.3 (p. 5-29: unqualified references &quot;first refer to
+the entries in that container&quot;) and its example in 4.3.4.9.3 (p.
+4-151) read them (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A value the packet doesn't
+hold at all is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
 </div>
@@ -9014,9 +9034,11 @@ one it hasn't is an issue (see <a class="reference internal" href="#reading-unde
 <td><tt class="docutils literal">reject</tt></td>
 <td>A criterion, <tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> on
 a value the telemetry packet decodes after it is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution, as no reading is
-reasonable: the Green Book says such a reference can't be made, and
-the value isn't known when the condition is.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution built: for an
+<tt class="docutils literal">IncludeCondition</tt> or <tt class="docutils literal">IndirectParameterRefEntry</tt> no reading is
+reasonable, as the value isn't known when the condition is; for a
+derived container's criteria on its own entries,
+<tt class="docutils literal"><span class="pre">decode-then-test</span></tt> is decided and not built yet.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

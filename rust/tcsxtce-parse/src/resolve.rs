@@ -486,7 +486,9 @@ pub const ISSUES: [Issue; 159] = [
         &[],
     ),
     // A criterion or IncludeCondition on a value the packet decodes after
-    // it (contradictory 79): refused, the only reading so far.
+    // it (contradictory 79): refused, the only reading built so far;
+    // decode-then-test, for a derived container's criteria on its own
+    // entries (contradictory 17), is decided and not built.
     issue("forward-condition", &["reject"], &[]),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm decoded after the algorithm runs (undefined 85): refused,

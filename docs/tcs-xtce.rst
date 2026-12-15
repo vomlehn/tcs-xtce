@@ -4784,6 +4784,17 @@ Medium priority
      ``dynamic-match:reject`` refuses such an entry and
      ``dynamic-match:first`` takes the first match. Evidence: none;
      core; cost: medium (about a week).
+   * ``--resolve-open forward-condition:decode-then-test``, decided and
+     not built yet (`contradictory 17`_, `contradictory 79`_): a derived
+     container whose ``RestrictionCriteria`` compare its own entries has
+     those entries decoded first, and then its criteria tested; where
+     they don't hold, the next derived container is tried from the same
+     place. Source: the Green Book, 5.8.3 (p. 5-29) and its example in
+     4.3.4.9.3 (p. 4-151). Until then, ``forward-condition:reject``
+     refuses it. Evidence: none; core; cost: large (about 3 days or
+     more: a derived container's entries decoded and then dropped when
+     its criteria fail, in the run-time codec and in each generated
+     language, the same machinery ``derived-match:most-derived`` needs).
    * ``--resolve-open derived-match:most-derived``, decided and not built
      yet (`undefined 24`_, `undefined 36`_): where the criteria of more
      than one container or meta-command derived from one hold, the packet
@@ -7248,8 +7259,11 @@ Containers and streams
 
     **Criteria on a derived container's own entries**
     (`contradictory 17`_). tcs-xtce follows the specification: criteria
-    are on the base's values, and the Element Description's container is
-    unsupported.
+    are on the base's values, and the Element Description's container,
+    whose criteria compare an entry of its own, is refused as unsupported
+    (``--resolve-open forward-condition:reject``; see
+    `reading-contradictory-79`_). Its reading, ``decode-then-test``, is
+    decided and not built yet (see `Not implemented`_).
 18. .. _reading-contradictory-18:
 
     ``NextContainer`` (`contradictory 18`_). tcs-xtce can't see the next
@@ -7375,11 +7389,17 @@ Containers and streams
     **A condition on a value that comes later** (`contradictory 79`_).
     tcs-xtce refuses a criterion, an ``IncludeCondition`` or an
     ``IndirectParameterRefEntry`` on a value the telemetry packet decodes
-    after it as unsupported (``--resolve-open forward-condition:reject``, its
-    only resolution), citing the Green Book (5.8.4): no reading is
-    reasonable, as the value isn't known when the condition is. A value the
-    packet doesn't hold at all is refused as unsupported (see `Not
-    implemented`_).
+    after it as unsupported (``--resolve-open forward-condition:reject``,
+    its only resolution so far), citing the Green Book (5.8.4). For an
+    ``IncludeCondition`` or an ``IndirectParameterRefEntry`` no reading is
+    reasonable, as the value isn't known when the condition is. For a
+    derived container's ``RestrictionCriteria`` on its own entries, one
+    is: ``decode-then-test``, decided and not built yet, decodes the
+    derived container's entries first, then tests its criteria, as the
+    Green Book's 5.8.3 (p. 5-29: unqualified references "first refer to
+    the entries in that container") and its example in 4.3.4.9.3 (p.
+    4-151) read them (see `Not implemented`_). A value the packet doesn't
+    hold at all is refused as unsupported (see `Not implemented`_).
 
 Commands
 ~~~~~~~~
@@ -9004,9 +9024,11 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A criterion, ``IncludeCondition`` or ``IndirectParameterRefEntry`` on
        a value the telemetry packet decodes after it is refused as unsupported
-       (`contradictory 79`_). It is the only resolution, as no reading is
-       reasonable: the Green Book says such a reference can't be made, and
-       the value isn't known when the condition is.
+       (`contradictory 79`_). It is the only resolution built: for an
+       ``IncludeCondition`` or ``IndirectParameterRefEntry`` no reading is
+       reasonable, as the value isn't known when the condition is; for a
+       derived container's criteria on its own entries,
+       ``decode-then-test`` is decided and not built yet.
    * - ``hook-input-order``
      - ``reject``
      - An input of a checksum's or transform's algorithm that the packet
