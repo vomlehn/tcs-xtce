@@ -142,8 +142,8 @@ PKT_GEN  := $(PKT_RUST) $(PKT_CPP) $(PKT_PY)
 # 1-bit signed integers; bcd-size:nibbles, for BCD of 12 bits;
 # wide-calibration:double, for a calibrated integer of 128 bits;
 # float-size:green-book, for 128-bit IBM and 16-bit TI floats;
-# number-text:xsd, for numbers held as text; lsb-partial:groups, for
-# least significant bit first values of 12 bits; little-endian:spp, for
+# number-text:xsd, for numbers held as text; partial-bit-order:groups, for
+# least significant bit first values of 12 bits; partial-byte-order:spp, for
 # a little-endian integer of 70 bits; time-scale-order:after-transform, for
 # a transformed time with a scale and offset; size-value:whole, for a size
 # from a float; and size-absent:runtime-error, for a size from an argument
@@ -189,7 +189,7 @@ PICK_GEN  := rust/tests/mission/derived_first.rs \
 # A mission whose algorithms' outputs are of an integer, an enumerated and
 # a boolean type, which --resolve-open algorithm-output:typed makes values
 # of those types (undefined 48). Its Rust is generated rounding towards
-# zero (rounding:yamcs) and half away from zero, for
+# zero (calibrated-rounding:yamcs) and half away from zero, for
 # rust/tests/algorithm_output.rs to run; that test generates its C and
 # Python itself.
 AO       := tests/mission/algorithm-output.xtce
@@ -321,10 +321,10 @@ $(PICK_GEN) &: $(PICK) $(TCS_XTCE)
 $(AO_GEN) &: $(AO) $(TCS_XTCE)
 	$(TCS_XTCE) $(AO) --source-name $(AO) \
 		rust/tests/mission/algorithm_output_trunc.rs --lang rust \
-		--resolve-open $(AO_RES),rounding:yamcs
+		--resolve-open $(AO_RES),calibrated-rounding:yamcs
 	$(TCS_XTCE) $(AO) --source-name $(AO) \
 		rust/tests/mission/algorithm_output_half_away.rs --lang rust \
-		--resolve-open $(AO_RES),rounding:half-away
+		--resolve-open $(AO_RES),calibrated-rounding:half-away
 	@touch $(AO_GEN)
 
 $(OVER_GEN): $(OVER) $(TCS_XTCE)

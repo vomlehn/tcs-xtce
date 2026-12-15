@@ -128,7 +128,7 @@ fn base_type_inheritance() {
     );
     assert_eq!(m.warnings().len(), 2, "{:?}", m.warnings());
     // As Yamcs reads it: C's own 8 bits, and F only B.
-    let m = read(&doc, "base-type:yamcs");
+    let m = read(&doc, "base-type-merge:yamcs");
     assert_eq!(
         decoded(&m, &[0xff, 0x02], &["X", "Y"]),
         [
@@ -158,7 +158,7 @@ fn base_type_calibrators_and_missing_encodings() {
         decoded(&m, &[0x03], &["X"]),
         [format!("{:?}", Datum::Int(6))]
     );
-    let m = read(&doc, "base-type:yamcs");
+    let m = read(&doc, "base-type-merge:yamcs");
     assert_eq!(
         decoded(&m, &[0x00, 0x03], &["X"]),
         [format!("{:?}", Datum::Int(6))]
@@ -176,7 +176,7 @@ fn base_type_calibrators_and_missing_encodings() {
         "{}",
         refusal(&bare, "")
     );
-    assert_eq!(refusal(&bare, "base-type:yamcs"), "");
+    assert_eq!(refusal(&bare, "base-type-merge:yamcs"), "");
 }
 
 /// Gives the alarm level of the one parameter of a decoded packet of P.
@@ -297,7 +297,7 @@ fn a_command_container_without_a_base_container() {
     ));
     assert_eq!(packed(&read(&doc, ""), "/Sat/Ping"), [0xaa]);
     // As Yamcs reads it, Ping still extends Cmd's container.
-    let m = read(&doc, "command-base:yamcs");
+    let m = read(&doc, "command-container-base:yamcs");
     assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
 }
 
@@ -666,7 +666,7 @@ fn rounding() {
     // into an integer encoding without a calibrator towards zero; or half
     // away from zero everywhere.
     let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
     assert_eq!(decoded_c(&yamcs, 5), int(3));
@@ -684,7 +684,7 @@ fn rounding() {
     // A negative calibrated value of an unsigned type is 0, as Yamcs
     // makes it, or out of range: raw -7 is -3.5.
     let yamcs = read(&rounded_doc("false"), "");
-    let away = read(&rounded_doc("false"), "rounding:half-away");
+    let away = read(&rounded_doc("false"), "calibrated-rounding:half-away");
     assert_eq!(decoded_c(&yamcs, 0xf9), int(0));
     let got = decoded_c(&away, 0xf9);
     assert!(got.contains("outside its valid range"), "{got}");
@@ -712,7 +712,7 @@ fn lone_f(m: &Mission, f: f64) -> u8 {
 #[test]
 fn rounding_is_each_missions_own() {
     let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "rounding:half-away");
+    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
     // A lone value is rounded as its mission says, whatever was packed
     // last.
     for _ in 0..2 {
@@ -780,7 +780,7 @@ fn reject_takes_only_documents_the_readings_agree_on() {
     </MetaCommandSet>"#
     ));
     let alone = commands(&format!("{CMD}</MetaCommandSet>"));
-    assert_rejects(&ping, &alone, "command-base:reject");
+    assert_rejects(&ping, &alone, "command-container-base:reject");
     // A name found only in an enclosing SpaceSystem (contradictory 29).
     assert_rejects(&nested("X"), &nested("../X"), "name-scope:reject");
     // Any RepeatEntry (contradictory 15).

@@ -65,7 +65,7 @@ fn byte_order_mark_rejects_a_little_endian_marked_string() {
     assert_rejects_types(
         &string_t(r#"encoding="UTF-16" byteOrder="leastSignificantByteFirst""#),
         &string_t(r#"encoding="UTF-16" byteOrder="mostSignificantByteFirst""#),
-        "byte-order-mark:reject",
+        "utf-byte-order:reject",
     );
 }
 
@@ -206,7 +206,7 @@ fn base_type_rejects_what_the_two_inheritances_differ_on() {
         r#"{base}<IntegerParameterType name="T" baseType="B"
         initialValue="1"/>"#
     );
-    assert_rejects_types(&partial, &whole, "base-type:reject");
+    assert_rejects_types(&partial, &whole, "base-type-merge:reject");
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn calibrated(terms: &[(f64, u32)]) -> String {
 fn rounding_rejects_only_values_the_readings_round_apart() {
     // Half up, or half away from zero (undefined 14): alike but for
     // negative values.
-    let reject = "rounding:reject";
+    let reject = "calibrated-rounding:reject";
     assert_rejects_types(
         &calibrated(&[(-10.0, 0), (1.0, 1)]),
         &calibrated(&[(10.0, 0), (1.0, 1)]),

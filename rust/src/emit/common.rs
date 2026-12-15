@@ -518,11 +518,11 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
 }
 
 /// Says how a value of a type is rounded to an integer, as
-/// `--resolve-open rounding` chose for the mission: with `rounding:yamcs`,
-/// the default, half up with negatives made 0 for an unsigned integer
-/// through a calibrator, as Yamcs's `NumericCalibratorProc` does, and
-/// towards zero without one, as its `ArgumentTypeProcessor` does; with
-/// `rounding:half-away`, half away from zero.
+/// `--resolve-open calibrated-rounding` chose for the mission: with
+/// `calibrated-rounding:yamcs`, the default, half up with negatives made 0 for
+/// an unsigned integer through a calibrator, as Yamcs's `NumericCalibratorProc`
+/// does, and towards zero without one, as its `ArgumentTypeProcessor` does;
+/// with `calibrated-rounding:half-away`, half away from zero.
 ///
 /// # Arguments
 ///
@@ -533,7 +533,7 @@ pub fn raw_call(e: &impl RawEnc) -> RawCall {
 ///
 /// How.
 pub fn rounding(vt: &VType, mission: &Mission) -> Rounding {
-    if resolved(mission, "rounding:half-away") {
+    if resolved(mission, "calibrated-rounding:half-away") {
         return Rounding::HalfAway;
     }
     if vt.calibrator.is_some() {
@@ -2297,21 +2297,25 @@ mod tests {
 
     #[test]
     fn option_lists_break_only_after_commas() {
-        let items: Vec<String> = ["little-endian:spp", "float-size:green-book"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let items: Vec<String> =
+            ["partial-byte-order:spp", "float-size:green-book"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
         let got = wrap_list("Read with --resolve-open=", &items, 50);
         assert_eq!(
             got,
             [
-                "Read with --resolve-open=little-endian:spp,",
+                "Read with --resolve-open=partial-byte-order:spp,",
                 "float-size:green-book"
             ]
         );
         assert_eq!(
             got.concat(),
-            "Read with --resolve-open=little-endian:spp,float-size:green-book"
+            concat!(
+                "Read with --resolve-open=partial-byte-order:spp,",
+                "float-size:green-book"
+            )
         );
     }
 

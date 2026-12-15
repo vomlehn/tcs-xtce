@@ -631,7 +631,7 @@ class DynamicTest(unittest.TestCase):
         doc = (MISSION / "algorithm-output.xtce").read_bytes()
         m = Mission([doc],
                     resolve_open=["algorithm-output:typed",
-                                  "rounding:half-away",
+                                  "calibrated-rounding:half-away",
                                   "valid-range:runtime-error"])
         p = m.container(m.top, "/Sat/P")
         scratch = m.scratch()

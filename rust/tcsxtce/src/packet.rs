@@ -1137,7 +1137,7 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation little-endian:yamcs`: bit `i` of the value
+    /// `--match-implementation partial-byte-order:yamcs`: bit `i` of the value
     /// is bit `p + i` of the packet counted from the least significant end
     /// of each byte, as C bit fields are on a little-endian machine.
     ///
@@ -1166,7 +1166,7 @@ impl<'a> BitReader<'a> {
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open little-endian:spp`: the field as a big-endian bit
+    /// `--resolve-open partial-byte-order:spp`: the field as a big-endian bit
     /// string, then its bytes, padded to whole bytes, reversed.
     ///
     /// # Arguments
@@ -1993,12 +1993,12 @@ impl<'a> BitReader<'a> {
     /// does, but with the 8-bit groups of a tag of more than a byte
     /// combined least significant first when `little`: least significant
     /// bit first, that makes the tag's bits one string, least significant
-    /// first (`--resolve-open lsb-partial:whole-value` for a tag that
+    /// first (`--resolve-open partial-bit-order:whole-value` for a tag that
     /// isn't whole bytes, `bit-order-scope:whole-value` for one that is,
     /// or `size-tag-byte-order:as-declared` with leastSignificantByteFirst);
     /// most significant bit first, it makes a tag of whole bytes little
     /// endian (`size-tag-byte-order:as-declared`). Otherwise they combine
-    /// most significant first (`lsb-partial:groups`,
+    /// most significant first (`partial-bit-order:groups`,
     /// `bit-order-scope:per-byte`).
     ///
     /// # Arguments
@@ -3089,7 +3089,7 @@ pub fn wide_int_to_f64(raw: u128, bits: u32, enc: IntEncoding) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Rounding {
-    /// Half away from zero, tcs-xtce's `rounding:half-away`.
+    /// Half away from zero, tcs-xtce's `calibrated-rounding:half-away`.
     HalfAway,
     /// Half up, towards +infinity, with negatives made 0 for an unsigned
     /// integer, as Java's `Math.round` and Yamcs's calibrators do.
@@ -5110,7 +5110,7 @@ pub enum Charset {
     /// UTF-32, with a byte order mark, written little endian.
     Utf32BomLe,
     /// UTF-16 as Java reads and writes it, for `--match-implementation
-    /// byte-order-mark:yamcs`: written big endian after a byte order mark,
+    /// utf-byte-order:yamcs`: written big endian after a byte order mark,
     /// read in the order a mark gives, or big endian without one.
     Utf16Java,
     /// UTF-32 as Java reads and writes it: written big endian with no
@@ -7680,8 +7680,8 @@ pub fn write_derived<W: fmt::Write + ?Sized>(
 /// * `lo`   - The least integer of the type, as the least double that
 ///            isn't below it, which an integer of the type is exactly.
 /// * `hi`   - The greatest, as the greatest double that isn't above it.
-/// * `mode` - How the double is rounded, as `--resolve-open rounding`
-///            says.
+/// * `mode` - How the double is rounded, as `--resolve-open
+///            calibrated-rounding` says.
 ///
 /// # Returns
 ///
@@ -7712,8 +7712,8 @@ pub fn derive_int(
 /// # Arguments
 ///
 /// * `x`      - The double, or `None` when the output has no value.
-/// * `mode`   - How the double is rounded, as `--resolve-open rounding`
-///              says.
+/// * `mode`   - How the double is rounded, as `--resolve-open
+///              calibrated-rounding` says.
 /// * `labels` - Each label's first value, last value and name, in the
 ///              order the enumeration lists them.
 ///
@@ -8456,10 +8456,10 @@ mod tests {
     }
 
     /// space_packet_parser's little-endian layout, for `--resolve-open
-    /// little-endian:spp`, gives the values it gave for tests/interop's
+    /// partial-byte-order:spp`, gives the values it gave for tests/interop's
     /// orders.xtce (space_packet_parser 6.2.0).
     /// Yamcs's little-endian layout, for `--match-implementation
-    /// little-endian:yamcs`, gives the values Yamcs 5.14.1 gave for
+    /// partial-byte-order:yamcs`, gives the values Yamcs 5.14.1 gave for
     /// tests/interop's orders.xtce, and writes them back as they were.
     #[test]
     fn yamcs_little_endian() {

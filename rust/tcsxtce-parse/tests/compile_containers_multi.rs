@@ -180,7 +180,8 @@ fn lists_are_prefixed() {
     let labels: Vec<_> =
         field_vt(&m, 0).labels.iter().map(|l| &l.label).collect();
     assert_eq!(labels, ["B", "A"]);
-    let m = compile_with(&[&text], &Options::resolving("base-type:yamcs"));
+    let m =
+        compile_with(&[&text], &Options::resolving("base-type-merge:yamcs"));
     let labels: Vec<_> =
         field_vt(&m, 0).labels.iter().map(|l| &l.label).collect();
     assert_eq!(labels, ["B"]);

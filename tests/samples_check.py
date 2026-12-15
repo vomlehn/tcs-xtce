@@ -384,10 +384,10 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = ["alarm-bounds:yamcs", "base-type:yamcs",
-                  "byte-order-mark:big-endian", "command-base:yamcs",
+YAMCS_READINGS = ["alarm-bounds:yamcs", "base-type-merge:yamcs",
+                  "utf-byte-order:big-endian", "command-container-base:yamcs",
                   "fixed-value-short:reject", "negative-size:yamcs",
-                  "rounding:yamcs"]
+                  "calibrated-rounding:yamcs"]
 
 
 def local(msg: str, paths: list[Path]) -> str:

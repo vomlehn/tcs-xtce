@@ -1609,11 +1609,11 @@ fn put_rounded(
 }
 
 /// Says how a value of a type is rounded to an integer in the packet
-/// being decoded or encoded: with `rounding:yamcs`, the default, half up
-/// (negatives made 0 for an unsigned integer) through a calibrator, as
+/// being decoded or encoded: with `calibrated-rounding:yamcs`, the default,
+/// half up (negatives made 0 for an unsigned integer) through a calibrator, as
 /// Yamcs's `NumericCalibratorProc` does, and towards zero without one,
-/// as its `ArgumentTypeProcessor` does; with `rounding:half-away`, half
-/// away from zero.
+/// as its `ArgumentTypeProcessor` does; with `calibrated-rounding:half-away`,
+/// half away from zero.
 ///
 /// # Arguments
 ///
@@ -1641,7 +1641,7 @@ fn round_mode(vt: &VType, vals: &dyn Look) -> pk::Rounding {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
     /// Whether values are rounded to integers half away from zero, as
-    /// `rounding:half-away` asks, rather than as Yamcs does (see
+    /// `calibrated-rounding:half-away` asks, rather than as Yamcs does (see
     /// `round_mode`).
     pub half_away: bool,
     /// Whether decoding takes a value outside its type's valid ranges,

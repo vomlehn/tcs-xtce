@@ -586,7 +586,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation little-endian:yamcs`.
+    /// `--match-implementation partial-byte-order:yamcs`.
     ///
     /// # Arguments
     ///
@@ -611,7 +611,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open little-endian:spp`.
+    /// `--resolve-open partial-byte-order:spp`.
     ///
     /// # Arguments
     ///

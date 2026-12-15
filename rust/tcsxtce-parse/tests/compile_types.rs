@@ -513,7 +513,7 @@ fn binary_data_not_whole_bytes() {
     }
     assert_reject_only(
         &unsupported(&one_param(&bin(lsb, "12", "Binary"), "T")),
-        "lsb-partial-binary",
+        "partial-bit-order-binary",
     );
 }
 

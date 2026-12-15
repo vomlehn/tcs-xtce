@@ -462,10 +462,10 @@ static void number_text(void) {
 	CHECK(text_decode("\x02" "121E400", 9) == XTCE_PK_OUT_OF_RANGE);
 }
 
-/** Checks a 12-bit integer and a 12-bit size tag under lsb-partial:groups:
- * 0x123 is the group 0x12 then the group 3, each least significant bit
- * first, and the tag 2 is the group 0 then the group 2; "AB" follows, each
- * byte least significant bit first. */
+/** Checks a 12-bit integer and a 12-bit size tag under
+ * partial-bit-order:groups: 0x123 is the group 0x12 then the group 3, each
+ * least significant bit first, and the tag 2 is the group 0 then the group 2;
+ * "AB" follows, each byte least significant bit first. */
 static void lsb_groups(void) {
 	uint8_t buf[asg_SetLsb_MAX_BYTES];
 	const uint8_t want[] = {0x48, 0xc0, 0x00, 0x48, 0x24, 0x20};
@@ -485,7 +485,7 @@ static void lsb_groups(void) {
 	      && memcmp(back.name_.data, "AB", 2) == 0);
 }
 
-/** Checks a 70-bit little-endian integer under little-endian:spp: read big
+/** Checks a 70-bit little-endian integer under partial-byte-order:spp: read big
  * endian, its bits are 0x01020304050607083f, whose 9 bytes reversed are
  * the value. */
 static void spp_wide(void) {

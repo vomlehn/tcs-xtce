@@ -341,16 +341,16 @@ fn orders() {
     for (attrs, reject) in [
         (
             r#"sizeInBits="12" byteOrder="leastSignificantByteFirst""#,
-            "little-endian:reject",
+            "partial-byte-order:reject",
         ),
         (
             r#"sizeInBits="9" bitOrder="leastSignificantBitFirst""#,
-            "lsb-partial:reject",
+            "partial-bit-order:reject",
         ),
         (
             r#"sizeInBits="13" bitOrder="leastSignificantBitFirst"
             byteOrder="leastSignificantByteFirst""#,
-            "lsb-partial:reject",
+            "partial-bit-order:reject",
         ),
     ] {
         let got = unsupported(&typed(&int_type(attrs, ""), "T"));

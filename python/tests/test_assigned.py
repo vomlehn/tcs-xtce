@@ -530,8 +530,8 @@ class AssignedTest(unittest.TestCase):
             self.assertEqual(e.exception.kind, kind, bad)
 
     def test_least_significant_bit_first_groups(self):
-        # lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
-        # least significant bit first; so is the 12-bit size tag 2, before
+        # partial-bit-order:groups: 0x123 is the group 0x12 then the group 3,
+        # each least significant bit first; so is the 12-bit size tag 2, before
         # "AB", each byte least significant bit first.
         p = asg.SetLsb(level=0x123, pad=0, name_="AB", pad2=0)
         want = bytes([0x48, 0xc0, 0x00, 0x48, 0x24, 0x20])
@@ -539,7 +539,7 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.SetLsb.decode(want), p)
 
     def test_little_endian_as_space_packet_parser_reads_it(self):
-        # little-endian:spp: read big endian, the 70 bits are
+        # partial-byte-order:spp: read big endian, the 70 bits are
         # 0x01020304050607083f, whose 9 bytes reversed are the value.
         p = asg.SetSpp(wide=0x3f0807060504030201, spare=0)
         want = bytes([4, 8, 0xc, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc])

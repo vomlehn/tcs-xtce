@@ -449,10 +449,11 @@ fn interop_13(doc: &str) -> String {
 
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
-const YAMCS: &str = "fixed-value-short:reject,base-type:yamcs,\
-                     alarm-bounds:yamcs,command-base:yamcs,rounding:yamcs,\
+const YAMCS: &str = "fixed-value-short:reject,base-type-merge:yamcs,\
+                     alarm-bounds:yamcs,command-container-base:yamcs,\
+                     calibrated-rounding:yamcs,\
                      element-namespace:yamcs,bit-order:yamcs,\
-                     little-endian:yamcs,byte-order-mark:yamcs,\
+                     partial-byte-order:yamcs,utf-byte-order:yamcs,\
                      container-size:yamcs,name-path:yamcs";
 
 #[test]
@@ -474,7 +475,14 @@ fn space_packet_parser() {
     for doc in ["orders", "aligned"] {
         let text = msb_only(&interop_13(doc));
         let orders = ["BeMsb", "LeMsb"];
-        check_interop(&text, doc, "little-endian:spp", "spp", &orders, false);
+        check_interop(
+            &text,
+            doc,
+            "partial-byte-order:spp",
+            "spp",
+            &orders,
+            false,
+        );
     }
 }
 
@@ -484,7 +492,7 @@ fn space_packet_parser_with_its_departures() {
     // significant bit first.
     for doc in ["orders", "aligned"] {
         let orders = ["BeMsb", "BeLsb", "LeMsb", "LeLsb"];
-        let flags = "little-endian:spp,bit-order:spp";
+        let flags = "partial-byte-order:spp,bit-order:spp";
         check_interop(&interop_13(doc), doc, flags, "spp", &orders, false);
     }
 }
@@ -502,7 +510,7 @@ fn spp_layout_needs_most_significant_bit_first() {
         r#"<ParameterRefEntry parameterRef="A"/>"#,
         "",
     );
-    let got = refused(&doc, "little-endian:spp");
+    let got = refused(&doc, "partial-byte-order:spp");
     assert!(got.contains("which ignores bitOrder"), "{got}");
 }
 
@@ -546,9 +554,9 @@ fn byte_order_mark() {
         ("", "UTF-16", "", "04feff0041"),
         ("", "UTF-32", "", "080000feff00000041"),
         ("", "UTF-16", le, "04fffe4100"),
-        ("byte-order-mark:big-endian", "UTF-16", le, "04feff0041"),
+        ("utf-byte-order:big-endian", "UTF-16", le, "04feff0041"),
         (
-            "byte-order-mark:big-endian",
+            "utf-byte-order:big-endian",
             "UTF-32",
             le,
             "080000feff00000041",
@@ -582,10 +590,10 @@ fn byte_order_mark_departures() {
     // UTF-16 writes a mark, its UTF-32 none, and either reads a string
     // without one big endian; space_packet_parser's has no mark at all.
     for (flags, cs, wire) in [
-        ("byte-order-mark:yamcs", "UTF-16", "04feff0041"),
-        ("byte-order-mark:yamcs", "UTF-32", "0400000041"),
-        ("byte-order-mark:spp", "UTF-16", "020041"),
-        ("byte-order-mark:spp", "UTF-32", "0400000041"),
+        ("utf-byte-order:yamcs", "UTF-16", "04feff0041"),
+        ("utf-byte-order:yamcs", "UTF-32", "0400000041"),
+        ("utf-byte-order:spp", "UTF-16", "020041"),
+        ("utf-byte-order:spp", "UTF-32", "0400000041"),
     ] {
         let plain = if cs == "UTF-16" {
             "020041"
@@ -1079,7 +1087,7 @@ print(sat.P(x=1, y=sat.F.B).to_bytes().hex())
 print(p.x, p.y.name)
 print(hasattr(sat.F, "A"))
 "#;
-    if let Some(got) = in_python(&doc, "base-type:yamcs", script) {
+    if let Some(got) = in_python(&doc, "base-type-merge:yamcs", script) {
         assert_eq!(got, ["255 B", "False"]);
     }
 }
@@ -1111,7 +1119,7 @@ fn base_type_calibrators() {
         m.warnings
     );
     let script = "print(sat.P.decode(bytes.fromhex(\"0003\")).x)\n";
-    if let Some(got) = in_python(&doc, "base-type:yamcs", script) {
+    if let Some(got) = in_python(&doc, "base-type-merge:yamcs", script) {
         assert_eq!(got, ["6"]);
     }
     // A type may not give an encoding its base type hasn't got.
@@ -1124,7 +1132,7 @@ fn base_type_calibrators() {
     );
     let got = refused(&bare, "");
     assert!(got.contains("its base type has none"), "{got}");
-    generated(&bare, "base-type:yamcs");
+    generated(&bare, "base-type-merge:yamcs");
 }
 
 #[test]
@@ -1268,7 +1276,8 @@ fn command_base() {
     // set" (Element Description, 4.4.5.2.3.4); as Yamcs reads it, it is
     // inherited anyway.
     let script = "print(sat.Ping().to_bytes().hex())\n";
-    for (flags, wire) in [("", "aa"), ("command-base:yamcs", "01aa")] {
+    for (flags, wire) in [("", "aa"), ("command-container-base:yamcs", "01aa")]
+    {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, [wire], "{flags}");
         }
@@ -2183,7 +2192,7 @@ for f in (2.5, -2.5):
     for (flags, want, negative) in [
         ("", ["3", "-2", "0", "0602", "06fe"], "0"),
         (
-            "rounding:half-away",
+            "calibrated-rounding:half-away",
             ["3", "-3", "-1", "0603", "06fd"],
             "error OutOfRange",
         ),
@@ -2204,7 +2213,11 @@ fn rounding_in_rust_and_c() {
     let all = ["HalfAway", "HalfUp", "Trunc"];
     for (flags, rs_names, c_names) in [
         ("", &["HalfUp", "Trunc"][..], &["HALF_UP", "TRUNC"][..]),
-        ("rounding:half-away", &["HalfAway"][..], &["HALF_AWAY"][..]),
+        (
+            "calibrated-rounding:half-away",
+            &["HalfAway"][..],
+            &["HALF_AWAY"][..],
+        ),
     ] {
         let m = generated(&doc, flags);
         let rs = rust::emit(&m, "test.xtce", true);
@@ -2902,7 +2915,7 @@ fn lsb_partial_whole_value() {
             <ParameterRefEntry parameterRef="B"/>"#,
         "",
     );
-    let flags = "lsb-partial:whole-value";
+    let flags = "partial-bit-order:whole-value";
     let hex = "c4880082";
     let script = format!(
         r#"p = sat.P.decode(bytes.fromhex("{hex}"))
@@ -3956,7 +3969,11 @@ fn binary_data_least_significant_bit_first() {
         r#"<ParameterRefEntry parameterRef="D"/>"#,
         "",
     );
-    for flags in ["", "lsb-partial:whole-value", "lsb-partial:groups"] {
+    for flags in [
+        "",
+        "partial-bit-order:whole-value",
+        "partial-bit-order:groups",
+    ] {
         let got = refused(&doc, flags);
         assert!(got.contains("(undefined 3)"), "{flags}: {got}");
     }

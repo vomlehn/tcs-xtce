@@ -218,13 +218,13 @@ pub enum Order {
     /// Each whole byte's significance, from an XTCE byte order list.
     List(Vec<i64>),
     /// Little endian as Yamcs lays it out, for `--match-implementation
-    /// little-endian:yamcs`: bit `i` of the value is bit `p + i` of the
+    /// partial-byte-order:yamcs`: bit `i` of the value is bit `p + i` of the
     /// packet, counted from the least significant end of each byte, as C
     /// bit fields are on a little-endian machine: `"le-yamcs"`.
     LeYamcs,
     /// Little endian, for a value of more than a byte that isn't whole
     /// bytes, as space_packet_parser reads it, for `--resolve-open
-    /// little-endian:spp`: the field read as a big-endian bit string, then
+    /// partial-byte-order:spp`: the field read as a big-endian bit string, then
     /// its bytes, padded to whole bytes, reversed: `"le-spp"`.
     LeSpp,
 }
@@ -614,7 +614,7 @@ pub struct StringEnc {
     pub lsb: bool,
     /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first, as
-    /// `--resolve-open lsb-partial:whole-value` reads one that isn't
+    /// `--resolve-open partial-bit-order:whole-value` reads one that isn't
     /// whole bytes and `bit-order-scope:whole-value` one that is, rather
     /// than most significant first.
     pub tag_little: bool,
@@ -3199,9 +3199,10 @@ pub enum OutForm {
         lo: f64,
         /// The greatest, as the greatest double that isn't above it.
         hi: f64,
-        /// Whether it is rounded half away from zero, as `rounding:half-away`
-        /// says; towards zero otherwise, as `rounding:yamcs` says of a value
-        /// that no calibrator gives.
+        /// Whether it is rounded half away from zero, as
+        /// `calibrated-rounding:half-away` says; towards zero otherwise, as
+        /// `calibrated-rounding:yamcs` says of a value that no calibrator
+        /// gives.
         half_away: bool,
     },
     /// An enumeration's value: rounded, then named by the first label that

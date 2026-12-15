@@ -39,10 +39,10 @@
      text, which the resolution number-text:xsd (also in the Makefile)
      reads in the lexical forms of xs:integer and xs:double. SetLsb sends
      a 12-bit integer and a string with a 12-bit size tag, least
-     significant bit first, which the resolution lsb-partial:groups (also
+     significant bit first, which the resolution partial-bit-order:groups (also
      in the Makefile) lays out as a group of 8 bits, the most significant,
      then one of 4. SetSpp sends a 70-bit little-endian integer, which the
-     resolution little-endian:spp (also in the Makefile) lays out as
+     resolution partial-byte-order:spp (also in the Makefile) lays out as
      space_packet_parser reads it. SetTime sends a time held as one byte,
      which algorithms Untick and Tick transform, then scaled by 2 and
      offset by 10 minutes, as the resolution time-scale-order:after-transform

@@ -3,8 +3,8 @@
 //! given as the double the algorithm computes, or made a value of its
 //! type, in the generated Rust, Python and C and in the run-time codec.
 //! The Makefile generates the Rust of `tests/mission/algorithm-output.xtce`
-//! rounding towards zero (`rounding:yamcs`) and half away from zero
-//! (`rounding:half-away`); its C and Python are generated here.
+//! rounding towards zero (`calibrated-rounding:yamcs`) and half away from zero
+//! (`calibrated-rounding:half-away`); its C and Python are generated here.
 
 mod support;
 
@@ -21,7 +21,7 @@ use std::process::Command;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
 
-/// The readings the mission is read with besides `rounding`: its
+/// The readings the mission is read with besides `calibrated-rounding`: its
 /// outputs typed, and Ranged's ValidRange read as tcs-xtce 0 read it
 /// (contradictory 34).
 const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error";
@@ -177,19 +177,19 @@ for x in {XS:?}:
 fn the_generated_rust_gives_outputs_of_their_types() {
     for (x, (t, h)) in XS.iter().zip(TRUNC.iter().zip(HALF_AWAY)) {
         let got = trunc::P::decode(&[*x]).unwrap().algorithms();
-        assert_eq!(got.to_string(), *t, "{x}, rounding:yamcs");
+        assert_eq!(got.to_string(), *t, "{x}, calibrated-rounding:yamcs");
         let got = half_away::P::decode(&[*x]).unwrap().algorithms();
-        assert_eq!(got.to_string(), h, "{x}, rounding:half-away");
+        assert_eq!(got.to_string(), h, "{x}, calibrated-rounding:half-away");
     }
 }
 
 #[test]
 fn the_runtime_codec_gives_outputs_of_their_types() {
     let yamcs: &'static str =
-        Box::leak(format!("{TYPED},rounding:yamcs").into());
+        Box::leak(format!("{TYPED},calibrated-rounding:yamcs").into());
     assert_eq!(runtime(&document(), yamcs), TRUNC);
     let half: &'static str =
-        Box::leak(format!("{TYPED},rounding:half-away").into());
+        Box::leak(format!("{TYPED},calibrated-rounding:half-away").into());
     assert_eq!(runtime(&document(), half), HALF_AWAY);
     assert_eq!(runtime(&document(), "algorithm-output:double"), DOUBLE);
 }
@@ -197,9 +197,9 @@ fn the_runtime_codec_gives_outputs_of_their_types() {
 #[test]
 fn the_generated_python_gives_outputs_of_their_types() {
     for (rounding, want) in [("yamcs", TRUNC), ("half-away", HALF_AWAY)] {
-        let readings = format!("{TYPED},rounding:{rounding}");
+        let readings = format!("{TYPED},calibrated-rounding:{rounding}");
         if let Some(got) = in_python(&document(), &readings) {
-            assert_eq!(got, want, "rounding:{rounding}");
+            assert_eq!(got, want, "calibrated-rounding:{rounding}");
         }
     }
     if let Some(got) = in_python(&document(), "algorithm-output:double") {
@@ -213,8 +213,8 @@ fn the_generated_c_compiles_as_c_and_cxx() {
         return;
     }
     for readings in [
-        format!("{TYPED},rounding:yamcs"),
-        format!("{TYPED},rounding:half-away"),
+        format!("{TYPED},calibrated-rounding:yamcs"),
+        format!("{TYPED},calibrated-rounding:half-away"),
         "algorithm-output:double".to_string(),
     ] {
         let code = generate(&document(), "c", &readings);
@@ -283,9 +283,12 @@ fn outputs_of_other_than_float_types_are_refused_by_default() {
 #[test]
 fn typed_outputs_are_refused_without_a_rounding() {
     let readings = "algorithm-output:typed,valid-range:runtime-error,\
-                    rounding:reject";
+                    calibrated-rounding:reject";
     let why = refused(&document(), readings);
-    assert!(why.contains("rounding:reject rejects it"), "{why}");
+    assert!(
+        why.contains("calibrated-rounding:reject rejects it"),
+        "{why}"
+    );
     assert!(why.contains("(undefined 14)"), "{why}");
     for alg in ["MakeSmall", "MakeRanged", "MakeMode"] {
         assert!(why.contains(alg), "{alg}: {why}");
@@ -300,7 +303,7 @@ fn typed_outputs_of_types_no_number_becomes_are_refused() {
         r#"<BooleanParameterType name="Flag"/>"#,
         r#"<StringParameterType name="Flag"/>"#,
     );
-    let why = refused(&doc, &format!("{TYPED},rounding:yamcs"));
+    let why = refused(&doc, &format!("{TYPED},calibrated-rounding:yamcs"));
     assert!(
         why.contains("its output parameter /Sat/AoFlag is of a string type"),
         "{why}"
@@ -315,7 +318,7 @@ fn an_integer_output_wider_than_128_bits_is_refused() {
         r#"<IntegerParameterType name="Small" sizeInBits="7" signed="true"/>"#,
         r#"<IntegerParameterType name="Small" sizeInBits="129"/>"#,
     );
-    let why = refused(&doc, &format!("{TYPED},rounding:yamcs"));
+    let why = refused(&doc, &format!("{TYPED},calibrated-rounding:yamcs"));
     assert!(why.contains("128-bit"), "{why}");
     assert!(why.contains("MakeSmall"), "{why}");
 }
@@ -365,7 +368,7 @@ fn nan_trunc() -> Vec<String> {
 
 #[test]
 fn a_nan_boolean_output_fails() {
-    let readings = format!("{TYPED},rounding:yamcs");
+    let readings = format!("{TYPED},calibrated-rounding:yamcs");
     let want = nan_trunc();
     assert!(want[0].contains("ao_flag=error(InvalidValue)"), "{want:?}");
     assert_eq!(runtime(&nan_document(), &readings), want);

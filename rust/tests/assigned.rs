@@ -398,7 +398,7 @@ fn numbers_held_as_text() {
 
 #[test]
 fn least_significant_bit_first_groups() {
-    // lsb-partial:groups: 0x123 is the group 0x12 then the group 3, each
+    // partial-bit-order:groups: 0x123 is the group 0x12 then the group 3, each
     // least significant bit first; so is the string's 12-bit size tag, 2,
     // before "AB", each byte least significant bit first.
     let p = SetLsb {
@@ -414,7 +414,7 @@ fn least_significant_bit_first_groups() {
 
 #[test]
 fn little_endian_as_space_packet_parser_reads_it() {
-    // little-endian:spp: the 70 bits read big endian are
+    // partial-byte-order:spp: the 70 bits read big endian are
     // 0x01020304050607083f, whose 9 bytes reversed are the value.
     let p = SetSpp {
         wide: 0x003f_0807_0605_0403_0201,

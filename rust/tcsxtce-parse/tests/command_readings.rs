@@ -151,16 +151,16 @@ fn unbased_included() -> String {
 #[test]
 fn an_included_container_without_a_base_container_is_read_as_its_own() {
     // Contradictory 25. Before, I always held Base's container before
-    // D's, whatever command-base said: under xtce, the default, D's
+    // D's, whatever command-container-base said: under xtce, the default, D's
     // container is its own entries alone.
-    let m = runtime(&unbased_included(), "command-base:xtce");
+    let m = runtime(&unbased_included(), "command-container-base:xtce");
     assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
-    let m = runtime(&unbased_included(), "command-base:yamcs");
+    let m = runtime(&unbased_included(), "command-container-base:yamcs");
     assert_eq!(
         round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
         [9, 1, 2]
     );
-    assert_rejected(&unbased_included(), "command-base:reject");
+    assert_rejected(&unbased_included(), "command-container-base:reject");
 }
 
 #[test]

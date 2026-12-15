@@ -225,7 +225,7 @@ pub const ISSUES: [Issue; 167] = [
         &[],
     ),
     was(
-        "base-type",
+        "base-type-merge",
         &["reject", "green-book", "yamcs"],
         &["green-book"],
         &[],
@@ -291,16 +291,16 @@ pub const ISSUES: [Issue; 167] = [
     // way round, or the two give it different values; or either form
     // taken, as tcs-xtce 0 read it.
     was("boolean-values", &["reject", "either"], &["either"], &[]),
-    was(
-        "byte-order-mark",
-        &["reject", "xtce", "big-endian"],
-        &["xtce"],
-        &[],
-    ),
     // How long a month and a year are, in a time's units or an
     // xs:duration (incomplete 4): refused, or the Gregorian calendar's
     // mean month and year, as tcs-xtce 0 read them.
     was("calendar-units", &["reject", "mean"], &["mean"], &[]),
+    was(
+        "calibrated-rounding",
+        &["reject", "yamcs", "half-away"],
+        &["yamcs"],
+        &[],
+    ),
     was(
         "calibration-precision",
         &["reject", "libm", "correctly-rounded"],
@@ -366,7 +366,6 @@ pub const ISSUES: [Issue; 167] = [
     // (undefined 88): refused, or the value received, with encoding
     // refused at run time.
     issue("checksum-input", &["reject", "received"], &[]),
-    was("command-base", &["reject", "xtce", "yamcs"], &["xtce"], &[]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
     // the only reading.
@@ -384,6 +383,12 @@ pub const ISSUES: [Issue; 167] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
+        &[],
+    ),
+    was(
+        "command-container-base",
+        &["reject", "xtce", "yamcs"],
+        &["xtce"],
         &[],
     ),
     // A CommandContainerSet container that extends a meta-command's
@@ -595,16 +600,6 @@ pub const ISSUES: [Issue; 167] = [
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"], &[]),
-    issue("little-endian", &["reject", "spp"], &[("xtce", "reject")]),
-    // A leastSignificantBitFirst value of more than a byte that isn't
-    // whole bytes (undefined 3): refused, its bits sent least significant
-    // first as one string, or groups of 8 bits from its start, each
-    // least significant bit first, ordered as byteOrder says.
-    issue("lsb-partial", &["reject", "whole-value", "groups"], &[]),
-    // Binary data of more than a byte that isn't whole bytes, with
-    // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
-    // reading.
-    issue("lsb-partial-binary", &["reject"], &[]),
     // A message whose container has a BaseContainer (contradictory 60):
     // refused where the readings differ, or with the base's entries, as
     // tcs-xtce 0 read it.
@@ -698,6 +693,24 @@ pub const ISSUES: [Issue; 167] = [
         &["reject", "specification", "green-book"],
         &[],
     ),
+    // A leastSignificantBitFirst value of more than a byte that isn't
+    // whole bytes (undefined 3): refused, its bits sent least significant
+    // first as one string, or groups of 8 bits from its start, each
+    // least significant bit first, ordered as byteOrder says.
+    issue(
+        "partial-bit-order",
+        &["reject", "whole-value", "groups"],
+        &[],
+    ),
+    // Binary data of more than a byte that isn't whole bytes, with
+    // bitOrder leastSignificantBitFirst (undefined 3): refused, the only
+    // reading.
+    issue("partial-bit-order-binary", &["reject"], &[]),
+    issue(
+        "partial-byte-order",
+        &["reject", "spp"],
+        &[("xtce", "reject")],
+    ),
     // An Interlock's verificationProgressPercentage with a stage other than
     // queued or executing (contradictory 67): refused, or taken with a
     // warning, as tcs-xtce 0 read it.
@@ -729,12 +742,6 @@ pub const ISSUES: [Issue; 167] = [
     // A string type's restrictionPattern (undefined 18): refused, or the
     // string alarms' pattern syntax matching the whole string or a part.
     issue("restriction-pattern", &["reject", "whole", "search"], &[]),
-    was(
-        "rounding",
-        &["reject", "yamcs", "half-away"],
-        &["yamcs"],
-        &[],
-    ),
     was(
         "segment-order",
         &["reject", "msb-first", "lsb-first"],
@@ -925,6 +932,12 @@ pub const ISSUES: [Issue; 167] = [
         &[],
     ),
     was(
+        "utf-byte-order",
+        &["reject", "xtce", "big-endian"],
+        &["xtce"],
+        &[],
+    ),
+    was(
         "valid-range",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
@@ -999,12 +1012,12 @@ pub const DEPARTURES: [Departure; 11] = [
         statement: "every encoding's bitOrder says which bit is sent first",
     },
     Departure {
-        tag: "little-endian",
+        tag: "partial-byte-order",
         implementations: &[("yamcs", "c-bit-field")],
         statement: "byteOrder orders a value's bytes, and bitOrder its bits",
     },
     Departure {
-        tag: "byte-order-mark",
+        tag: "utf-byte-order",
         implementations: &[("yamcs", "java"), ("spp", "none")],
         statement: "UTF-16 and UTF-32 are prepended with a byte order mark",
     },
@@ -1057,9 +1070,9 @@ pub const DEPARTURES: [Departure; 11] = [
 /// each with the `--match-implementation` value that does so now.
 const MOVED: [(&str, &str); 6] = [
     ("bit-order:ignore", "bit-order:yamcs or bit-order:spp"),
-    ("little-endian:yamcs", "little-endian:yamcs"),
-    ("byte-order-mark:yamcs", "byte-order-mark:yamcs"),
-    ("byte-order-mark:none", "byte-order-mark:spp"),
+    ("partial-byte-order:yamcs", "partial-byte-order:yamcs"),
+    ("utf-byte-order:yamcs", "utf-byte-order:yamcs"),
+    ("utf-byte-order:none", "utf-byte-order:spp"),
     ("container-size:none", "container-size:yamcs"),
     ("name-path:yamcs", "name-path:yamcs"),
 ];
@@ -1812,12 +1825,12 @@ mod tests {
     #[test]
     fn parses_and_refuses() {
         let r = Resolutions::parse([
-            "overlap:runtime-error, base-type:yamcs",
-            "base-type:reject",
+            "overlap:runtime-error, base-type-merge:yamcs",
+            "base-type-merge:reject",
         ])
         .unwrap();
         assert_eq!(r.changed(), ["overlap:runtime-error"]);
-        assert_eq!(r.get("rounding"), "reject");
+        assert_eq!(r.get("calibrated-rounding"), "reject");
         assert!(r.is("overlap", "runtime-error"));
         for bad in ["overlap=reject", "nope:x", "overlap:maybe"] {
             refused(bad);
@@ -1902,8 +1915,8 @@ mod tests {
     fn renamed_names_say_their_new_names() {
         let m = refused("overlap:refuse");
         assert!(m.contains("renamed overlap:runtime-error"), "{m}");
-        let m = refused("little-endian:xtce");
-        assert!(m.contains("renamed little-endian:reject"), "{m}");
+        let m = refused("partial-byte-order:xtce");
+        assert!(m.contains("renamed partial-byte-order:reject"), "{m}");
         let m = refused("fixed-value-short:refuse");
         assert!(m.contains("renamed fixed-value-short:reject"), "{m}");
     }
@@ -1919,15 +1932,24 @@ mod tests {
         assert!(named.contains(&pinned));
         assert!(named.contains(&"overlap:runtime-error".into()));
         assert!(r.changed().contains(&"overlap:runtime-error".into()));
-        let r = Resolutions::parse(["rounding:half-away,rounding:tcsxtce-0"])
-            .unwrap();
-        assert_eq!(r.get("rounding"), "yamcs");
-        assert_eq!(r.named(), ["rounding:tcsxtce-0 (yamcs)"]);
-        let m = refused("rounding:tcsxtce-0.9");
+        let r = Resolutions::parse([
+            "calibrated-rounding:half-away,calibrated-rounding:tcsxtce-0",
+        ])
+        .unwrap();
+        assert_eq!(r.get("calibrated-rounding"), "yamcs");
+        assert_eq!(r.named(), ["calibrated-rounding:tcsxtce-0 (yamcs)"]);
+        let m = refused("calibrated-rounding:tcsxtce-0.9");
         assert!(m.contains("minor version"), "{m}");
-        let m = refused(&format!("rounding:tcsxtce-{}", running_major() + 1));
+        let m = refused(&format!(
+            "calibrated-rounding:tcsxtce-{}",
+            running_major() + 1
+        ));
         assert!(m.contains("newer than this one"), "{m}");
-        for bad in ["rounding:tcsxtce-", "rounding:tcsxtce-x", "all:reject"] {
+        for bad in [
+            "calibrated-rounding:tcsxtce-",
+            "calibrated-rounding:tcsxtce-x",
+            "all:reject",
+        ] {
             refused(bad);
         }
     }
@@ -1949,14 +1971,14 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("base-assignments", "optional"),
-        ("base-type", "green-book"),
+        ("base-type-merge", "green-book"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "schema"),
         ("boolean-values", "either"),
-        ("byte-order-mark", "xtce"),
         ("calendar-units", "mean"),
+        ("calibrated-rounding", "yamcs"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
         ("change-rate-span", "samples"),
@@ -1964,8 +1986,8 @@ mod tests {
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
-        ("command-base", "xtce"),
         ("command-calibrator", "invert"),
+        ("command-container-base", "xtce"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
         ("context-alarms", "first-active"),
@@ -1992,7 +2014,6 @@ mod tests {
         ("progress-stage", "warning"),
         ("range-form", "outside"),
         ("repeat-count", "xtce"),
-        ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
@@ -2008,6 +2029,7 @@ mod tests {
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),
         ("unused-bits", "ignore"),
+        ("utf-byte-order", "xtce"),
         ("valid-range", "runtime-error"),
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
@@ -2106,17 +2128,21 @@ mod tests {
     fn match_errors_say_what_is_wrong() {
         for (resolve, bad, says) in [
             ("", "bit-order", "is not departure:implementation"),
-            ("", "rounding:yamcs", "something XTCE leaves open"),
+            (
+                "",
+                "calibrated-rounding:yamcs",
+                "something XTCE leaves open",
+            ),
             ("", "nothing:yamcs", "no departure 'nothing'"),
             ("", "name-path:spp", "its implementations are yamcs"),
             (
                 "",
-                "byte-order-mark:yamcs,byte-order-mark:spp",
+                "utf-byte-order:yamcs,utf-byte-order:spp",
                 "depart differently",
             ),
             (
-                "little-endian:spp",
-                "little-endian:yamcs",
+                "partial-byte-order:spp",
+                "partial-byte-order:yamcs",
                 "given to --resolve-open too",
             ),
         ] {

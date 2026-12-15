@@ -2,9 +2,9 @@
 <!-- Algorithms whose outputs are of an integer, an enumerated and a
      boolean type, which the reading algorithm-output:typed of
      undefined 48 makes values of those types. The Makefile generates its Rust
-     twice, with rounding:half-away and with rounding:yamcs, for
-     rust/tests/algorithm_output.rs to run; that test generates its C and
-     Python too.
+     twice, with calibrated-rounding:half-away and with
+     calibrated-rounding:yamcs, for rust/tests/algorithm_output.rs to run;
+     that test generates its C and Python too.
 
      Packet P holds X, a byte. AoSmall, X / 2 - 3, is of a 7-bit signed
      type without an encoding, -64 to 63; AoRanged, X / 2, of an 8-bit
