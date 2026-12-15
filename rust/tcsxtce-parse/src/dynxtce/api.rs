@@ -1036,7 +1036,7 @@ fn write_scalar_path(
                 return Ok(());
             }
             let i = at / each;
-            for k in 0..e.rank() {
+            for k in e.doc_dims() {
                 write!(f, "[{}]", e.xtce_index(i, k))?;
             }
             write_scalar_path(&e.elem, at % each, f)

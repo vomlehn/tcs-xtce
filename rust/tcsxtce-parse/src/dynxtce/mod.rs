@@ -1120,6 +1120,7 @@ fn same_shape(own: &VType, bound: &VType) -> bool {
             counts
                 && a.sizes == b.sizes
                 && a.starts == b.starts
+                && a.column_major == b.column_major
                 && same_shape(&a.elem, &b.elem)
         }
         (Encoding::Aggregate(_) | Encoding::Array(_), _)
@@ -1363,7 +1364,7 @@ fn expand(
             for place in 0..a.max_count().max(0) as usize {
                 let mut st = steps.to_vec();
                 let mut p = path.to_string();
-                for k in 0..a.rank() {
+                for k in a.doc_dims() {
                     let at = a.xtce_index(place, k);
                     st.push(Step::Index(at));
                     p.push_str(&format!("[{at}]"));

@@ -84,7 +84,7 @@ pub(crate) fn scalars(
             let total: i64 = fixed_shape(a)?.iter().product();
             for place in 0..total.max(0) as usize {
                 let mut p = path.to_string();
-                for k in 0..a.rank() {
+                for k in a.doc_dims() {
                     p.push_str(&format!("[{}]", a.xtce_index(place, k)));
                 }
                 scalars(&p, &a.elem, out)?;

@@ -2115,13 +2115,39 @@ impl Compiler<'_> {
         if dims.is_empty() {
             return invalid(format!("{where_}: array without dimensions"));
         }
+        // Which dimension varies fastest (contradictory 50): the last, as
+        // the schema says, or the first, by agreement, as the Element
+        // Description allows; listed last first then (see ArrayEnc).
+        let column_major = dims.len() > 1
+            && match self.resolve.get("array-order") {
+                "reject" => {
+                    return rejected(
+                        "array-order",
+                        where_,
+                        &format!(
+                            "an array of {} dimensions, whose elements are \
+                             in row-major order (the last dimension's index \
+                             changing fastest) as the schema says, or in \
+                             column-major order as the Element Description \
+                             allows by agreement (contradictory 50)",
+                            dims.len()
+                        ),
+                    );
+                }
+                res => res == "column-major",
+            };
+        let order: Vec<&(IntValueRef<'_>, IntValueRef<'_>)> = if column_major {
+            dims.iter().rev().collect()
+        } else {
+            dims.iter().collect()
+        };
         let mut fixed: i64 = 1;
         let mut dyns: Vec<DynSize> = Vec::new();
         let mut starts = Vec::new();
         let mut sizes = Vec::new();
         let mut all_sizes = Vec::new();
         let mut dyn_start = false;
-        for (s, e) in dims {
+        for (s, e) in order {
             let start =
                 self.int_value(*s, path, "array StartingIndex", where_)?;
             let end = self.int_value(*e, path, "array EndingIndex", where_)?;
@@ -2184,6 +2210,7 @@ impl Compiler<'_> {
             shape,
             sizes: all_sizes,
             irregular,
+            column_major,
         })
     }
 

@@ -6871,6 +6871,19 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth,
                     );
+                    if array.column_major {
+                        // The dimensions are listed last first.
+                        for j in 0..dims / 2 {
+                            let (a, b) = (rank + j, rank + dims - 1 - j);
+                            self.line(
+                                &format!(
+                                    "{{ unsigned t = ix[{a}]; ix[{a}] = \
+                                     ix[{b}]; ix[{b}] = t; }}"
+                                ),
+                                depth,
+                            );
+                        }
+                    }
                     k = format!("({k}) * {most} + i{d}");
                     // A pointer to the element keeps the lines short.
                     self.line(

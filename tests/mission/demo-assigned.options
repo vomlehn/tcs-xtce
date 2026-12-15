@@ -46,5 +46,6 @@
 --resolve-open boolean-values:either
 --resolve-open size-tag-unit:bytes
 --resolve-open string-size-includes:inside
+--resolve-open array-order:row-major
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs

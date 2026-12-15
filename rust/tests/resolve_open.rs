@@ -935,6 +935,56 @@ print(attempt(lambda: sat.C.decode(bytes.fromhex(\"07\"))))
 }
 
 #[test]
+fn array_order() {
+    // Contradictory 50 in generated code: X is 2 by 3, its elements
+    // alarmed above 2; the 9 is the packet's 3rd element, [0][2] in row
+    // order and [0][1] in column order.
+    let two = format!(
+        "{}{}",
+        xtce::dim(&xtce::fixed(0), &xtce::fixed(1)),
+        xtce::dim(&xtce::fixed(0), &xtce::fixed(2))
+    );
+    let doc = container(
+        &format!(
+            r#"<IntegerParameterType name="E" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+                <StaticAlarmRanges><WarningRange minInclusive="0"
+                maxInclusive="2"/></StaticAlarmRanges></DefaultAlarm>
+                </IntegerParameterType><ArrayParameterType name="A"
+                arrayTypeRef="E"><DimensionList>{two}</DimensionList>
+                </ArrayParameterType>"#
+        ),
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"p = sat.P.decode(bytes([1, 1, 9, 1, 1, 1]))
+print(list(p.x))
+for (where, level) in p.alarms():
+    print(where, level.name)
+"#;
+    for (flags, at) in [
+        ("array-order:row-major", "x[0][2] WARNING"),
+        ("array-order:column-major", "x[0][1] WARNING"),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got[0], "[1, 1, 9, 1, 1, 1]", "{flags}");
+            let warned: Vec<_> =
+                got.iter().filter(|l| l.ends_with("WARNING")).collect();
+            assert_eq!(warned, [at], "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let code = c::emit(&m, "test.xtce", None).unwrap();
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+    }
+    let got = refused(&doc, "array-order:reject");
+    assert!(got.contains("(contradictory 50)"), "{got}");
+    assert_default_rejects(&doc, "array-order");
+}
+
+#[test]
 fn unused_bits_at_the_end() {
     let doc = container(
         &u(4),

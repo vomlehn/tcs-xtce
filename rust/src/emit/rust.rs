@@ -5052,12 +5052,12 @@ impl<'m> RustEmitter<'m> {
                 }
                 Walk::Elements {
                     d,
+                    array,
                     sizes,
                     starts,
                     dims,
                     rank,
                     most,
-                    ..
                 } => {
                     let list = |v: &[u32]| {
                         v.iter()
@@ -5084,6 +5084,13 @@ impl<'m> RustEmitter<'m> {
                         ),
                         depth,
                     );
+                    if array.column_major {
+                        // The dimensions are listed last first.
+                        self.line(
+                            &format!("ix[{rank}..{}].reverse();", rank + dims),
+                            depth,
+                        );
+                    }
                     if live {
                         self.line(
                             &format!("let k{} = {k} * {most} + i{d};", d + 1),

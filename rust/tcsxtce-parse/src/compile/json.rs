@@ -301,7 +301,7 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
     let Encoding::Array(a) = &vt.enc else {
         unreachable!("an array type's encoding is an array's")
     };
-    let shape: Vec<Option<i64>> = match &a.count {
+    let mut shape: Vec<Option<i64>> = match &a.count {
         Count::Int(_) if a.shape.len() > 1 => {
             a.shape.iter().map(|n| Some(*n)).collect()
         }
@@ -327,6 +327,11 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
             }
         }
     };
+    if a.column_major {
+        // Its dimensions are listed last first; the JSON nests them in
+        // the document's order.
+        shape.reverse();
+    }
     if shape.len() > 1 && vx.resolve.is("json-dimensions", "reject") {
         return crate::resolve::rejected(
             "json-dimensions",
@@ -350,7 +355,51 @@ fn array(vt: &VType, v: &Json, here: &str, vx: ValueRules<'_>) -> Result<Lit> {
         seen: &mut seen,
     };
     elements(&mut cx, v, &shape, &mut at, &mut out)?;
+    if a.column_major {
+        let sizes: Vec<usize> = shape
+            .iter()
+            .map(|s| s.map_or(seen.unwrap_or(0), |n| n as usize))
+            .collect();
+        out = column_order(out, &sizes);
+    }
     Ok(Lit::Array(out))
+}
+
+/// Puts the elements of an array, read with the document's last
+/// dimension varying fastest, in the order an array laid out with its
+/// first dimension fastest holds them.
+///
+/// # Arguments
+///
+/// * `rows`  - The elements, the last dimension fastest.
+/// * `sizes` - Each dimension's size, in the document's order.
+///
+/// # Returns
+///
+/// The elements, the first dimension fastest.
+fn column_order(rows: Vec<Lit>, sizes: &[usize]) -> Vec<Lit> {
+    let mut placed: Vec<(usize, Lit)> = rows
+        .into_iter()
+        .enumerate()
+        .map(|(row, x)| {
+            // The row-major place's indices, last first, give the
+            // column-major place.
+            let (mut rest, mut at, mut stride) = (row, 0, 1);
+            let mut strides = vec![0; sizes.len()];
+            for (k, s) in sizes.iter().enumerate() {
+                strides[k] = stride;
+                stride *= s;
+            }
+            for k in (0..sizes.len()).rev() {
+                let s = sizes[k].max(1);
+                at += (rest % s) * strides[k];
+                rest /= s;
+            }
+            (at, x)
+        })
+        .collect();
+    placed.sort_by_key(|(at, _)| *at);
+    placed.into_iter().map(|(_, x)| x).collect()
 }
 
 /// What reading the elements of an array's dimensions keeps.

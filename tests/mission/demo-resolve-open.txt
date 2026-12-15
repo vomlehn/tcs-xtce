@@ -9,6 +9,7 @@ alarm-bounds:green-book
 algorithm-names:share
 argument-calibrated:schema
 argument-no-value:zero
+array-order:row-major
 binary-partial:right-aligned
 boolean-strings:schema
 boolean-values:either

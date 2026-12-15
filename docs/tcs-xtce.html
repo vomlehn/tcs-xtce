@@ -1408,7 +1408,9 @@ has exactly the number of elements its type gives, including for a
 fixed count, which decoding always fills.</p>
 <p>An array entry with a <tt class="docutils literal">DimensionList</tt> carries a subset of the array:
 the elements from each dimension's <tt class="docutils literal">StartingIndex</tt> to its
-<tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest. Its
+<tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest (the
+first under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">array-order:column-major</span></tt>; see
+<a class="reference internal" href="#reading-contradictory-50">reading-contradictory-50</a>). Its
 field holds just those elements. In the demo, <tt class="docutils literal">MatrixMiddle</tt>'s
 <tt class="docutils literal">Matrix</tt> is rows 1..2 and columns 1..2 of a 3×4 array, so 4 elements,
 and <tt class="docutils literal">Fill</tt>'s <tt class="docutils literal">Slots</tt> are elements 2 to <tt class="docutils literal">Last</tt> of 6.</p>
@@ -4240,9 +4242,11 @@ Generated code names values as its fields are named
 (<tt class="docutils literal">attitude.roll</tt>, <tt class="docutils literal"><span class="pre">grid[2][5]</span></tt>); the run-time codec names them by
 their XTCE names, as its slots are (<tt class="docutils literal">Attitude.Roll</tt>, <tt class="docutils literal"><span class="pre">Grid[2][5]</span></tt>,
 <tt class="docutils literal"><span class="pre">Recs[3].Temp</span></tt>). The indices are XTCE's: each dimension's from its
-<tt class="docutils literal">StartingIndex</tt>, the last dimension's changing fastest, in generated
-code as in the codec, though a generated array's elements are a flat
-list from 0.</p>
+<tt class="docutils literal">StartingIndex</tt>, listed in the document's order, in generated code
+as in the codec, though a generated array's elements are a flat list
+from 0, in the order the packet holds them: the last dimension's
+changing fastest, or the first's under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">array-order:column-major</span></tt>.</p>
 <table border="1" class="docutils">
 <caption>An alarm entry in each language</caption>
 <colgroup>
@@ -6838,9 +6842,28 @@ schema's ten.</p>
 arithmetic: 60.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="50">
-<li><p id="reading-contradictory-50"><strong>The order of an array's elements</strong> (<a class="reference external" href="xtce-issues.html#contradictory-50">contradictory 50</a>). tcs-xtce follows
-the schema: the last dimension changes fastest.</p>
+<ol class="arabic" start="50">
+<li><p id="reading-contradictory-50"><strong>The order of an array's elements</strong> (<a class="reference external" href="xtce-issues.html#contradictory-50">contradictory 50</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">array-order:row-major</span></tt>, tcs-xtce 0's reading,
+tcs-xtce follows the schema's <tt class="docutils literal">DimensionListType</tt> (XTCE 1.3 schema,
+line 3449): the last dimension changes fastest. Under
+<tt class="docutils literal"><span class="pre">array-order:column-major</span></tt> it lays out every array of more than one
+dimension as the Element Description allows by agreement (4.3.4.8.9.1,
+p. 4-146: &quot;It is up to the implementations that exchange the data to
+designate whether the definitions refer to row major order or column
+major order&quot;): the first dimension changes fastest. The reading holds
+for the whole mission, in generated code and the run-time codec alike:
+where the elements lie in a packet, which element an index in a
+criterion, a <tt class="docutils literal">DimensionList</tt> subset or a <tt class="docutils literal">DynamicValue</tt> names, how a
+nested JSON <tt class="docutils literal">initialValue</tt> is laid out, and the indices that name an
+element in the run-time codec's slots and in alarm entries, which stay
+in the document's order. A generated array's elements stay a flat list
+in the order the packet holds them.</p>
+<p>By default tcs-xtce refuses an array of more than one dimension as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">array-order:reject</span></tt>), the case the
+readings differ on; the reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">array-order:row-major</span></tt>, which <tt class="docutils literal"><span class="pre">array-order:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 </div>
@@ -7799,6 +7822,23 @@ it with <tt class="docutils literal">Unset</tt> until it is set. It was the defa
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XTCE never says
 what such an argument is sent as. A <tt class="docutils literal"><span class="pre">runtime-error</span></tt> reading is
 planned (see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">array-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An array of more than one dimension is rejected, as the schema
+lays its elements out row by row and the Element Description lets
+the parties agree on column by column (<a class="reference external" href="xtce-issues.html#contradictory-50">contradictory 50</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">row-major</span></tt></td>
+<td>The last dimension changes fastest. Source: the schema. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">column-major</span></tt></td>
+<td>The first dimension changes fastest, for every array of the
+mission. Source: the Green Book, 4.3.4.8.9.1 (p. 4-146), &quot;by
+agreement&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

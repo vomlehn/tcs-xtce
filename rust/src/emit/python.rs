@@ -3662,6 +3662,7 @@ impl<'m> PythonEmitter<'m> {
                 }
                 Walk::Elements {
                     d,
+                    array,
                     sizes,
                     starts,
                     dims,
@@ -3686,6 +3687,10 @@ impl<'m> PythonEmitter<'m> {
                         ),
                         depth,
                     );
+                    if array.column_major {
+                        // The dimensions are listed last first.
+                        self.line(&format!("ix{d} = ix{d}[::-1]"), depth);
+                    }
                     ix = if ix == "()" {
                         format!("ix{d}")
                     } else {

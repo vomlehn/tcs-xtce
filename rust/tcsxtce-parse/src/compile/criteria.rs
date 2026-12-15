@@ -540,6 +540,10 @@ pub fn walk_members(
                         e.dims
                     ));
                 }
+                if e.column_major {
+                    // Its dimensions are listed last first.
+                    index.reverse();
+                }
                 let varies = matches!(e.count, crate::model::Count::Dyn(_));
                 let (mut flat, mut stride, mut need, mut per) = (0, 0, 0, 1);
                 for ((i, start), size) in

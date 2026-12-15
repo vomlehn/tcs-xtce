@@ -660,6 +660,10 @@ fn visit(
                     &starts[..dims],
                     &mut at.index[rank..rank + dims],
                 );
+                if e.column_major {
+                    // The dimensions are listed last first.
+                    at.index[rank..rank + dims].reverse();
+                }
                 at.rank = rank + dims;
                 at.state = state * most + i;
                 visit(x, &e.elem, rest, at, leaf);

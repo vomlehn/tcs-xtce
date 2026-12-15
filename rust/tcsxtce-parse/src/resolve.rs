@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 145] = [
+pub const ISSUES: [Issue; 146] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -168,6 +168,16 @@ pub const ISSUES: [Issue; 145] = [
     // empty) by the generated code, as tcs-xtce 0 read it. A runtime-error
     // reading, which needs a record of which values were set, is planned.
     was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
+    // Which dimension of an array of more than one varies fastest
+    // (contradictory 50): refused, or the last, as the schema says and
+    // tcs-xtce 0 read it, or the first, as the Element Description allows
+    // by agreement.
+    was(
+        "array-order",
+        &["reject", "row-major", "column-major"],
+        &["row-major"],
+        &[],
+    ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was(
@@ -1654,7 +1664,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 58] = [
+    const OLD_DEFAULTS: [(&str, &str); 59] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1664,6 +1674,7 @@ mod tests {
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
         ("argument-no-value", "zero"),
+        ("array-order", "row-major"),
         ("base-assignments", "optional"),
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),

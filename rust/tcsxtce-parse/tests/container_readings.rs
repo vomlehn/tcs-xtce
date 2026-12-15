@@ -8,8 +8,8 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Datum;
 use xtce::{
-    assert_invalid, assert_rejected, mission, resolved, round_trip, runtime,
-    U8_ARG,
+    assert_default_rejects, assert_invalid, assert_rejected, assert_rejects,
+    dim, fixed, mission, resolved, round_trip, runtime, U8_ARG,
 };
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
@@ -426,4 +426,122 @@ fn a_chosen_indirect_entry_without_its_copies_is_refused() {
     store.set(e, Datum::Enum(0)).unwrap();
     let mut out = Buffer::with_capacity(64);
     assert!(m.pack(got, &store, &mut out).is_err());
+}
+
+/// A mission whose parameter X is an array of 8-bit elements, held by
+/// abstract container P, from which R and Q derive: R needs one of X's
+/// elements to be 4, Q the same element to be 2.
+///
+/// # Arguments
+///
+/// * `dims`  - The array type's Dimension elements.
+/// * `index` - The indices of the element Q's criterion compares.
+/// * `init`  - X's initialValue, or nothing for none.
+///
+/// # Returns
+///
+/// The document.
+fn grid(dims: &str, index: &str, init: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="U8"
+                 signed="false"><IntegerDataEncoding sizeInBits="8"/>
+               </IntegerParameterType><ArrayParameterType name="A"
+                 arrayTypeRef="U8"><DimensionList>{dims}</DimensionList>
+               </ArrayParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="X" parameterTypeRef="A"
+                 {init}/></ParameterSet>
+               <ContainerSet><SequenceContainer name="P" abstract="true">
+                 <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+               </SequenceContainer><SequenceContainer name="R"><EntryList/>
+                 <BaseContainer containerRef="P"><RestrictionCriteria>
+                 <Comparison parameterRef="X{index}" value="4"/>
+                 </RestrictionCriteria></BaseContainer></SequenceContainer>
+               <SequenceContainer name="Q"><EntryList/>
+                 <BaseContainer containerRef="P"><RestrictionCriteria>
+                 <Comparison parameterRef="X{index}" value="2"/>
+                 </RestrictionCriteria></BaseContainer></SequenceContainer>
+               </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_multi_dimensional_array_follows_array_order() {
+    // Contradictory 50: X is 2 by 3, its elements 1 to 6 in the packet.
+    let two = dim(&fixed(0), &fixed(1)) + &dim(&fixed(0), &fixed(2));
+    let text = grid(&two, "[1][0]", "");
+    let flat = grid(&dim(&fixed(0), &fixed(5)), "[1]", "");
+    assert_rejects(&text, &flat, "array-order:reject");
+    assert_default_rejects(&text, "array-order");
+    let data = [1u8, 2, 3, 4, 5, 6];
+    for (reading, at10, at01, node) in [
+        // The last index fastest: [1][0] is the 4th, [0][1] the 2nd.
+        ("array-order:row-major", 4, 2, "/Sat/R"),
+        // The first fastest: [1][0] is the 2nd, so Q matches; [0][1] the
+        // 3rd.
+        ("array-order:column-major", 2, 3, "/Sat/Q"),
+    ] {
+        let m = runtime(&text, reading);
+        let top = m.top();
+        let p = m.container(top, "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        let got = m.unpack(p, &data, &mut scratch).unwrap();
+        assert_eq!(m.path_of_node(got), node, "{reading}");
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        let slot = |n: &str| m.parameter(top, n).unwrap();
+        assert_eq!(
+            store.get(slot("/Sat/X[1][0]")),
+            Some(Datum::Int(at10)),
+            "{reading}"
+        );
+        assert_eq!(
+            store.get(slot("/Sat/X[0][1]")),
+            Some(Datum::Int(at01)),
+            "{reading}"
+        );
+    }
+    // An initialValue nests the dimensions in the document's order: in
+    // column order, [[1, 2, 3], [4, 5, 6]] is laid out 1 4 2 5 3 6.
+    let init = r#"initialValue="[[1, 2, 3], [4, 5, 6]]""#;
+    let text = grid(&two, "[1][0]", init);
+    let m = runtime(&text, "array-order:column-major,json-dimensions:nested");
+    let top = m.top();
+    let p = m.container(top, "/Sat/R").unwrap();
+    let store = m.store();
+    let mut out = Buffer::with_capacity(8);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), &[1, 4, 2, 5, 3, 6]);
+}
+
+#[test]
+fn an_alarm_names_an_element_in_array_order() {
+    // Contradictory 50: the run-time codec's alarms give an element's
+    // indices in the document's order, the 3rd element being [0][2] in
+    // row order and [0][1] in column order.
+    let two = dim(&fixed(0), &fixed(1)) + &dim(&fixed(0), &fixed(2));
+    let text = grid(&two, "[0][0]", "").replace(
+        r#"<IntegerDataEncoding sizeInBits="8"/>"#,
+        r#"<IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+           <StaticAlarmRanges><WarningRange minInclusive="0"
+           maxInclusive="5"/></StaticAlarmRanges></DefaultAlarm>"#,
+    );
+    for (reading, want) in [
+        ("array-order:row-major", vec![0, 2]),
+        ("array-order:column-major", vec![0, 1]),
+    ] {
+        let m = runtime(&text, reading);
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        m.unpack(p, &[4, 1, 9, 1, 1, 1], &mut scratch).unwrap();
+        let mut warned = Vec::new();
+        m.alarms(&scratch, |_, ix, level| {
+            if format!("{level:?}").contains("Warning") {
+                warned.push(ix.to_vec());
+            }
+        })
+        .unwrap();
+        assert_eq!(warned, [want], "{reading}");
+    }
 }
