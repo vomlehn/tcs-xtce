@@ -3600,8 +3600,12 @@ Commands
    its own entries alone, though it keeps the base meta-command's
    arguments and assignments; ``--resolve-open command-base:yamcs`` makes
    it extend the base meta-command's container anyway, as Yamcs reads
-   it. A meta-command with a ``BaseMetaCommand`` and no
-   ``CommandContainer`` is its base's container. The container
+   it. A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is
+   taken only under ``--resolve-open base-assignments:optional``, as
+   XTCE's schema and its annotation disagree on whether the list is
+   required (see `contradictory 24`_). A meta-command with a
+   ``BaseMetaCommand`` and no ``CommandContainer`` is its base's
+   container. The container
    may hold ``ArgumentRefEntry``, ``ArrayArgumentRefEntry``,
    ``ParameterRefEntry``, ``ArrayParameterRefEntry`` and
    ``FixedValueEntry`` (of any size; as XTCE says, a value larger than
@@ -3635,7 +3639,10 @@ Commands
    ``BaseContainer``'s, ANDs fix their values, as argument assignments
    do, unless in an included container with an ``IncludeCondition``,
    where they are checked; other comparisons are checked, and encoding
-   and decoding fail with ``Mismatch`` when they don't hold. A ``SizeInBits`` pads a command, or an
+   and decoding fail with ``Mismatch`` when they don't hold (only under
+   ``--resolve-open command-criteria:checked``, as XTCE doesn't say what
+   is sent for them; see `undefined 38`_). A ``SizeInBits`` pads a
+   command, or an
    included container, as in telemetry. The demo's ``Stamp`` includes
    ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
    7, which encoding writes, and is padded to 16 bytes. A repeated container
@@ -3739,7 +3746,9 @@ Sending a command
    suspends, with the ``suspenseTime`` and the stage that starts it (see
    `reading-undefined-57`_). A ``verificationProgressPercentage`` given
    with a stage other than ``queued`` or ``executing``, which the schema
-   says it doesn't apply to, is reported as given, with a warning. The C
+   says it doesn't apply to, is reported as given, with a warning, under
+   ``--resolve-open progress-stage:warning`` (see `contradictory 67`_).
+   The C
    and Python bridges give the same.
 
 Block commands and imported meta-commands
@@ -5609,7 +5618,30 @@ Containers and streams
     tcs-xtce: a field starts with its ``initialValue``, the argument's own
     taking precedence over its type's, as XTCE says, and is sent so until
     the application sets it; one with no ``initialValue`` starts zero (or
-    empty) (see Initial values under `Supported XTCE`_).
+    empty) in the generated code, which sends it so (see Initial values
+    under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
+    says that an argument with no value is sent, nor that a command
+    can't be sent without one. The run-time codec, whose ``Store``
+    starts with no value where nothing gives one, refuses to pack such
+    an argument with ``Unset`` until it is set, as it did before the
+    issue had a reading. The readings differ on an argument a concrete
+    meta-command sends, which the application sets, that has no
+    starting value: neither its own ``initialValue`` nor its type's
+    (for an aggregate, each member's; for an array whose count another
+    value gives, its own), and that no ``ArgumentAssignment`` or ``==``
+    criterion fixes. An array of a fixed size whose elements have no
+    starting value starts empty, which encoding refuses whatever the
+    reading, and so isn't refused.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open argument-no-value:reject``), with the
+    meta-command and those derived from it; the reading above is
+    ``argument-no-value:zero``, which ``argument-no-value:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too. A third reading, ``runtime-error``, is
+    planned: encoding, in the generated code as in the run-time codec,
+    would fail for an argument the application never set. It needs a
+    record, in each language, of which values were set, and isn't built
+    yet.
 38. .. _reading-undefined-38:
 
     **Criteria other than** ``==`` **on a command** (`undefined 38`_).
@@ -5618,7 +5650,19 @@ Containers and streams
     ``BaseContainer`` is a base meta-command's container or a
     ``CommandContainerSet`` or telemetry container that a command extends
     or includes; other criteria leave the value a field, which decoding and
-    encoding check.
+    encoding check, a reading of tcs-xtce's own: the Element Description
+    (4.4.5.2.4.8, p. 4-168) has the system work out values that make the
+    criteria true, which for anything but an ``==`` with a constant is no
+    one value. The readings differ on any other criterion: another
+    operator, an ``==`` on a member or element, on a raw value or with
+    another value, ``ORedConditions``, a ``BooleanExpression`` or a
+    ``CustomAlgorithm``; one on a checksum field is read as
+    ``check-criteria`` says.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open command-criteria:reject``); the reading
+    above is ``command-criteria:checked``, which
+    ``command-criteria:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 39. .. _reading-undefined-39:
 
     **Assignments in an included container** (`undefined 39`_). tcs-xtce
@@ -5806,7 +5850,24 @@ Commands
     4-20: a meta-command's transmission constraints come first, then each
     base's in turn; its ``Interlock`` replaces its bases', and it has its
     nearest base's when it gives none; and its alarm suspensions come
-    first, each replacing a base's for the same parameter.
+    first, each replacing a base's for the same parameter. Source: the
+    Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
+    the specification and the schema say nothing. The readings differ on
+    a meta-command any of whose bases gives a
+    ``TransmissionConstraintList``, an ``Interlock`` or
+    ``ParametersToSuspendAlarmsOnSet``, which another reading may leave
+    out or combine otherwise.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open sending-inheritance:reject``); the
+    reading above is ``sending-inheritance:inherit``, which
+    ``sending-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give too. It
+    governs these three alone: a base's significances are reported as
+    `reading-contradictory-74`_ says, its verifiers combine as
+    ``--resolve-open verifier-inheritance`` (or ``--match-implementation
+    verifier-inheritance:yamcs``) says, and its parameters to set as
+    ``parameter-to-set-inheritance`` says, none of them under
+    ``sending-inheritance``.
 58. .. _reading-undefined-58:
 
     **Which SpaceSystem an inherited Interlock holds back**
@@ -6824,8 +6885,19 @@ Commands
 24. .. _reading-contradictory-24:
 
     **Whether** ``ArgumentAssignmentList`` **is required**
-    (`contradictory 24`_). tcs-xtce follows the schema: it may be left
-    out.
+    (`contradictory 24`_). tcs-xtce follows the schema, whose
+    ``ArgumentAssignmentList`` has ``minOccurs="0"``: it may be left out,
+    and the derived meta-command then assigns none of its bases'
+    arguments. The annotation of ``BaseMetaCommandType`` calls the list
+    required. The readings differ on a ``BaseMetaCommand`` with no
+    ``ArgumentAssignmentList``; one that assigns only some of the base's
+    arguments is valid under both, as the list, when given, needs only
+    one ``ArgumentAssignment``.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open base-assignments:reject``); the reading
+    above is ``base-assignments:optional``, which
+    ``base-assignments:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 25. .. _reading-contradictory-25:
 
     **Inheriting a** ``CommandContainer`` (`contradictory 25`_). tcs-xtce:
@@ -6890,11 +6962,19 @@ Commands
 67. .. _reading-contradictory-67:
 
     ``verificationProgressPercentage`` **at other stages** (`contradictory
-    67`_). No reading needed: the attribute is an ``Interlock``'s, which
-    tcs-xtce reports as data and never acts on (see Sending a command
-    under `Supported XTCE`_). A ``verificationProgressPercentage`` with a
-    stage other than ``queued`` or ``executing`` is reported as given,
-    with a warning.
+    67`_). The attribute is an ``Interlock``'s, which tcs-xtce reports as
+    data and never acts on (see Sending a command under `Supported
+    XTCE`_). A ``verificationProgressPercentage`` with a stage other than
+    ``queued`` or ``executing`` is reported as given, with a warning, as
+    the Element Description allows (4.4.5.3.5.4, p. 4-174, whose example
+    pairs it with ``complete``); the schema says it applies only to
+    ``queued`` and ``executing``. The readings differ on an ``Interlock``,
+    a meta-command's own or inherited, with such a percentage.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open progress-stage:reject``); the reading
+    above is ``progress-stage:warning``, which
+    ``progress-stage:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 68. .. _reading-contradictory-68:
 
     **What a verifier's** ``ContainerRef`` **means** (`contradictory 68`_). No
@@ -7538,6 +7618,30 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * - ``argument-no-value``
+     - ``reject``
+     - A concrete meta-command that sends an argument with no starting
+       value, its own ``initialValue`` or its type's, that no
+       ``ArgumentAssignment`` or ``==`` criterion fixes, is refused as
+       unsupported, with those derived from it (`undefined 37`_).
+   * -
+     - ``zero``
+     - The generated code sends such an argument as zero (or empty)
+       until the application sets it; the run-time codec refuses to pack
+       it with ``Unset`` until it is set. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XTCE never says
+       what such an argument is sent as. A ``runtime-error`` reading is
+       planned (see `reading-undefined-37`_).
+   * - ``base-assignments``
+     - ``reject``
+     - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused
+       as unsupported (`contradictory 24`_).
+   * -
+     - ``optional``
+     - It is taken: the derived meta-command assigns none of its bases'
+       arguments. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the schema's ``BaseMetaCommandType``, whose
+       ``ArgumentAssignmentList`` has ``minOccurs="0"``.
    * - ``base-type``
      - ``reject``
      - A type is rejected where it inherits from its ``baseType`` differently
@@ -7798,6 +7902,18 @@ The issues, each with its resolutions, the default first:
      - It maps the engineering value to the raw value: encoding evaluates
        it, and decoding inverts it. A time argument's is refused as
        unsupported. Source: the Element Description (4.4.2.1, p. 4-160).
+   * - ``command-criteria``
+     - ``reject``
+     - A ``RestrictionCriteria`` in commanding with a criterion other than
+       an ``==`` comparison of a value with a constant is refused as
+       unsupported (`undefined 38`_).
+   * -
+     - ``checked``
+     - Such a criterion leaves the value a field, which the application
+       sets and decoding and encoding check. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as the Element
+       Description (4.4.5.2.4.8, p. 4-168) has the system work out a value
+       that makes it true.
    * - ``command-next-container``
      - ``reject``
      - A ``NextContainer`` in a ``CommandContainer``'s ``RestrictionCriteria``
@@ -8335,6 +8451,16 @@ The issues, each with its resolutions, the default first:
      - ``green-book``
      - The derived command's come first, each replacing a base's for the
        same parameter, as the Element Description's Table 4-20 says.
+   * - ``progress-stage``
+     - ``reject``
+     - An ``Interlock`` with a ``verificationProgressPercentage`` and a
+       ``verificationToWaitFor`` other than ``queued`` or ``executing`` is
+       refused as unsupported (`contradictory 67`_).
+   * -
+     - ``warning``
+     - It is reported as given, with a warning. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: the Element Description
+       (4.4.5.3.5.4, p. 4-174).
    * - ``range-form``
      - ``reject``
      - An alarm range without a ``rangeForm`` is rejected.
@@ -8444,6 +8570,20 @@ The issues, each with its resolutions, the default first:
      - It covers the bits up to the field's first segment, and the value
        goes in the segments as any segmented value does (see
        `reading-undefined-83`_).
+   * - ``sending-inheritance``
+     - ``reject``
+     - A meta-command whose base gives a ``TransmissionConstraintList``,
+       an ``Interlock`` or ``ParametersToSuspendAlarmsOnSet`` is refused
+       as unsupported (`undefined 57`_). Significances, verifiers and
+       parameters to set have issues of their own.
+   * -
+     - ``inherit``
+     - Its transmission constraints come first, then each base's; its
+       ``Interlock`` replaces its bases', or is its nearest base's; its
+       alarm suspensions come first, each replacing a base's for the same
+       parameter. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
+       4-164 and 4-165).
    * - ``short-flag``
      - ``reject``
      - A ``VariableFrameStream``'s flag of fewer than 2 bits is refused as

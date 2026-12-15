@@ -1,0 +1,356 @@
+//! Checks the readings of points XTCE leaves open about meta-commands
+//! that `--resolve-open` chooses: an argument with no value
+//! (`argument-no-value`), a base meta-command's argument assignments
+//! (`base-assignments`), criteria on a command's fields
+//! (`command-criteria`), an Interlock's progress percentage at other
+//! stages (`progress-stage`) and inheriting what a base gives about
+//! sending it (`sending-inheritance`): each default refusal, and each
+//! other reading's effect on the run-time codec.
+
+mod xtce;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{Datum, Mission};
+use xtce::{assert_rejects, mission, resolved, runtime, U8_ARG};
+
+/// Makes a document of commands, with the 8-bit argument type U8.
+///
+/// # Arguments
+///
+/// * `commands` - The MetaCommandSet's content.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn commands(commands: &str) -> String {
+    mission(
+        "",
+        &format!("{U8_ARG}<MetaCommandSet>{commands}</MetaCommandSet>"),
+    )
+}
+
+/// An abstract meta-command Base, placing arguments K and L, and D,
+/// extending it.
+///
+/// # Arguments
+///
+/// * `base` - What D's BaseMetaCommand holds.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn derived(base: &str) -> String {
+    commands(&format!(
+        r#"<MetaCommand name="Base" abstract="true"><ArgumentList>
+          <Argument name="K" argumentTypeRef="U8"/>
+          <Argument name="L" argumentTypeRef="U8"/></ArgumentList>
+          <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/>
+          <ArgumentRefEntry argumentRef="L"/></EntryList>
+          </CommandContainer></MetaCommand>
+        <MetaCommand name="D">
+          <BaseMetaCommand metaCommandRef="Base">{base}</BaseMetaCommand>
+          <CommandContainer name="DC"><EntryList/>
+          <BaseContainer containerRef="BaseC"/></CommandContainer>
+          </MetaCommand>"#
+    ))
+}
+
+/// Packs a meta-command with the run-time codec, some of its values set
+/// first.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `path` - The meta-command's path.
+/// * `args` - Each value's name, as the command's entries name it, and
+///            what it is set to.
+///
+/// # Returns
+///
+/// The packet.
+///
+/// # Errors
+///
+/// What packing says, as text.
+fn packed(
+    m: &Mission,
+    path: &str,
+    args: &[(&str, i128)],
+) -> Result<Vec<u8>, String> {
+    let c = m.meta_command(m.top(), path).unwrap();
+    let mut store = m.store();
+    for (name, v) in args {
+        let a = m.entry(c, name).unwrap();
+        store.set(a, Datum::Int(*v)).unwrap();
+    }
+    let mut out = Buffer::with_capacity(64);
+    m.pack(c, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// Commands whose criteria compare a parameter with a constant: Head, of
+/// a CommandContainerSet, placing parameter K, Body, extending it when K
+/// compares with 3, and C, whose container extends Body.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator, as XML writes it.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn criteria(op: &str) -> String {
+    mission(
+        r#"<ParameterTypeSet><IntegerParameterType name="P8"
+          signed="false"><IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType></ParameterTypeSet><ParameterSet>
+          <Parameter name="K" parameterTypeRef="P8"/></ParameterSet>"#,
+        &format!(
+            r#"<MetaCommandSet><MetaCommand name="C">
+              <CommandContainer name="CC"><EntryList/>
+              <BaseContainer containerRef="Body"/></CommandContainer>
+              </MetaCommand></MetaCommandSet>
+            <CommandContainerSet>
+              <CommandContainer name="Head"><EntryList>
+              <ParameterRefEntry parameterRef="K"/></EntryList>
+              </CommandContainer>
+              <CommandContainer name="Body"><EntryList/>
+              <BaseContainer containerRef="Head"><RestrictionCriteria>
+              <Comparison parameterRef="K" value="3"
+                comparisonOperator="{op}"/></RestrictionCriteria>
+              </BaseContainer></CommandContainer>
+            </CommandContainerSet>"#
+        ),
+    )
+}
+
+#[test]
+fn command_criteria_other_than_equal_follow_command_criteria() {
+    // Undefined 38: an == with a constant fixes the value; for != nothing
+    // says what is sent.
+    let text = criteria("!=");
+    assert_rejects(&text, &criteria("=="), "command-criteria:reject");
+    let got = resolved(&text, "command-criteria:reject").unwrap_err();
+    assert!(got.contains("has '/Sat/K != 3'"), "{got}");
+    assert!(got.contains("(undefined 38)"), "{got}");
+    // checked: the value the application gives is sent, and checked.
+    let m = runtime(&text, "command-criteria:checked");
+    assert_eq!(packed(&m, "/Sat/C", &[("K", 4)]), Ok(vec![4]));
+    assert!(packed(&m, "/Sat/C", &[("K", 3)]).is_err());
+}
+
+#[test]
+fn base_without_assignments_follows_base_assignments() {
+    // Contradictory 24: the schema lets a BaseMetaCommand leave its
+    // ArgumentAssignmentList out; its annotation calls it required.
+    let some = r#"<ArgumentAssignmentList><ArgumentAssignment
+        argumentName="K" argumentValue="1"/></ArgumentAssignmentList>"#;
+    let text = derived("");
+    assert_rejects(&text, &derived(some), "base-assignments:reject");
+    let got = resolved(&text, "base-assignments:reject").unwrap_err();
+    assert!(got.contains("BaseMetaCommand, /Sat/Base, has no"), "{got}");
+    assert!(got.contains("(contradictory 24)"), "{got}");
+    // optional: D is Base with nothing assigned.
+    let m = runtime(&text, "base-assignments:optional");
+    assert_eq!(packed(&m, "/Sat/D", &[("K", 4), ("L", 5)]), Ok(vec![4, 5]));
+}
+
+/// Commands whose base gives something about sending them: telemetry
+/// parameter P; Base, abstract, placing K and giving `base`; and D,
+/// extending it, assigning K 1 and giving `own`.
+///
+/// # Arguments
+///
+/// * `base` - What Base gives after its CommandContainer.
+/// * `own`  - What D gives after its CommandContainer.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sending(base: &str, own: &str) -> String {
+    mission(
+        r#"<ParameterTypeSet><IntegerParameterType name="P8"
+          signed="false"><IntegerDataEncoding sizeInBits="8"/>
+          </IntegerParameterType></ParameterTypeSet><ParameterSet>
+          <Parameter name="P" parameterTypeRef="P8"/></ParameterSet>"#,
+        &format!(
+            r#"{U8_ARG}<MetaCommandSet>
+            <MetaCommand name="Base" abstract="true"><ArgumentList>
+              <Argument name="K" argumentTypeRef="U8"/></ArgumentList>
+              <CommandContainer name="BaseC"><EntryList>
+              <ArgumentRefEntry argumentRef="K"/></EntryList>
+              </CommandContainer>{base}</MetaCommand>
+            <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base">
+              <ArgumentAssignmentList><ArgumentAssignment argumentName="K"
+              argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
+              <CommandContainer name="DC"><EntryList/>
+              <BaseContainer containerRef="BaseC"/></CommandContainer>
+              {own}</MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// An Interlock on SpaceSystem Sat.
+const INTERLOCK: &str = r#"<Interlock scopeToSpaceSystem="/Sat"/>"#;
+
+#[test]
+fn inherited_sending_details_follow_sending_inheritance() {
+    // Undefined 57: only the Element Description's Table 4-20 says how a
+    // derived meta-command inherits its base's transmission constraints,
+    // Interlock and alarm suspensions.
+    let text = sending(INTERLOCK, "");
+    assert_rejects(
+        &text,
+        &sending("", INTERLOCK),
+        "sending-inheritance:reject",
+    );
+    let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
+    assert!(got.contains("/Sat/Base gives an Interlock"), "{got}");
+    assert!(got.contains("(undefined 57)"), "{got}");
+    for base in [
+        r#"<TransmissionConstraintList><TransmissionConstraint>
+          <Comparison parameterRef="P" value="1"/></TransmissionConstraint>
+          </TransmissionConstraintList>"#,
+        r#"<ParametersToSuspendAlarmsOnSet><ParameterToSuspendAlarmsOn
+          parameterRef="P" suspenseTime="PT1S"/>
+          </ParametersToSuspendAlarmsOnSet>"#,
+    ] {
+        let got = resolved(&sending(base, ""), "sending-inheritance:reject");
+        let got = got.unwrap_err();
+        assert!(got.contains("(undefined 57)"), "{got}");
+    }
+    // inherit: D has Base's Interlock.
+    let m = runtime(&text, "sending-inheritance:inherit");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
+}
+
+/// An Interlock that waits for a stage with a progress percentage.
+///
+/// # Arguments
+///
+/// * `stage` - The stage, as verificationToWaitFor names it.
+///
+/// # Returns
+///
+/// Its XML.
+fn interlock(stage: &str) -> String {
+    format!(
+        r#"<Interlock scopeToSpaceSystem="/Sat"
+          verificationToWaitFor="{stage}"
+          verificationProgressPercentage="100"/>"#
+    )
+}
+
+#[test]
+fn progress_at_other_stages_follows_progress_stage() {
+    // Contradictory 67: the schema says verificationProgressPercentage
+    // applies only to queued or executing; the Element Description pairs
+    // it with complete.
+    let text = sending("", &interlock("complete"));
+    let fine = sending("", &interlock("executing"));
+    assert_rejects(&text, &fine, "progress-stage:reject");
+    let got = resolved(&text, "progress-stage:reject").unwrap_err();
+    assert!(got.contains("verificationToWaitFor complete"), "{got}");
+    assert!(got.contains("(contradictory 67)"), "{got}");
+    // warning: taken as given.
+    let m = runtime(&text, "progress-stage:warning");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    let il = m.interlock(d).unwrap();
+    assert_eq!(
+        (il.wait_for.as_str(), il.percent),
+        ("complete", Some(100.0))
+    );
+}
+
+/// A command C sending argument K of type T.
+///
+/// # Arguments
+///
+/// * `types` - The ArgumentTypeSet's content, which gives T.
+/// * `attrs` - K's attributes after its type.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn unset(types: &str, attrs: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>{types}</ArgumentTypeSet><MetaCommandSet>
+            <MetaCommand name="C"><ArgumentList>
+              <Argument name="K" argumentTypeRef="T" {attrs}/></ArgumentList>
+              <CommandContainer name="CC"><EntryList>
+              <ArgumentRefEntry argumentRef="K"/></EntryList>
+              </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// An 8-bit integer argument type T.
+const T8: &str = r#"<IntegerArgumentType name="T">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>"#;
+
+/// An aggregate argument type T of members A, starting 1, and B, of
+/// type U8.
+///
+/// # Arguments
+///
+/// * `b` - B's attributes after its type.
+///
+/// # Returns
+///
+/// The types' XML.
+fn pair(b: &str) -> String {
+    format!(
+        r#"<IntegerArgumentType name="U8"><IntegerDataEncoding
+          sizeInBits="8"/></IntegerArgumentType>
+        <AggregateArgumentType name="T"><MemberList>
+          <Member name="A" typeRef="U8" initialValue="1"/>
+          <Member name="B" typeRef="U8" {b}/></MemberList>
+        </AggregateArgumentType>"#
+    )
+}
+
+#[test]
+fn arguments_with_no_value_follow_argument_no_value() {
+    // Undefined 37: nothing says what an argument nobody sets is sent as.
+    let text = unset(T8, "");
+    let fine = unset(T8, r#"initialValue="2""#);
+    assert_rejects(&text, &fine, "argument-no-value:reject");
+    let got = resolved(&text, "argument-no-value:reject").unwrap_err();
+    assert!(
+        got.contains("sends argument /Sat/C#K with no value"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 37)"), "{got}");
+    // An aggregate's member with no value; all of them with one.
+    assert_rejects(
+        &unset(&pair(""), ""),
+        &unset(&pair(r#"initialValue="3""#), ""),
+        "argument-no-value:reject",
+    );
+    // One an assignment fixes.
+    let assigned = commands(
+        r#"<MetaCommand name="Base" abstract="true"><ArgumentList>
+          <Argument name="K" argumentTypeRef="U8"/></ArgumentList>
+          <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/></EntryList>
+          </CommandContainer></MetaCommand>
+        <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base">
+          <ArgumentAssignmentList><ArgumentAssignment argumentName="K"
+          argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
+          <CommandContainer name="DC"><EntryList/>
+          <BaseContainer containerRef="BaseC"/></CommandContainer>
+          </MetaCommand>"#,
+    );
+    assert_eq!(resolved(&assigned, "argument-no-value:reject"), Ok(()));
+    // zero: taken. The generated code sends zero; the run-time codec
+    // packs what the application sets, and refuses what it doesn't.
+    let m = runtime(&text, "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/C", &[("K", 4)]), Ok(vec![4]));
+    let got = packed(&m, "/Sat/C", &[]).unwrap_err();
+    assert!(got.contains("has no value"), "{got}");
+}

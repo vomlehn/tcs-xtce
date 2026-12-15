@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 126] = [
+pub const ISSUES: [Issue; 131] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -161,6 +161,19 @@ pub const ISSUES: [Issue; 126] = [
         "argument-calibrated",
         &["reject", "schema", "green-book"],
         &["schema"],
+        &[],
+    ),
+    // An argument a concrete meta-command sends that has no initialValue and
+    // that no assignment fixes (undefined 37): refused, or sent as zero (or
+    // empty) by the generated code, as tcs-xtce 0 read it. A runtime-error
+    // reading, which needs a record of which values were set, is planned.
+    was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
+    // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
+    // refused, or taken, the list being optional, as tcs-xtce 0 read it.
+    was(
+        "base-assignments",
+        &["reject", "optional"],
+        &["optional"],
         &[],
     ),
     was(
@@ -272,6 +285,15 @@ pub const ISSUES: [Issue; 126] = [
         "command-calibrator",
         &["reject", "invert", "direct"],
         &["invert"],
+        &[],
+    ),
+    // A RestrictionCriteria in commanding with a criterion other than an ==
+    // comparison with a constant (undefined 38): refused, or the field
+    // checked against it, as tcs-xtce 0 read it.
+    was(
+        "command-criteria",
+        &["reject", "checked"],
+        &["checked"],
         &[],
     ),
     // A NextContainer in a CommandContainer's RestrictionCriteria
@@ -473,6 +495,10 @@ pub const ISSUES: [Issue; 126] = [
         &["reject", "specification", "green-book"],
         &[],
     ),
+    // An Interlock's verificationProgressPercentage with a stage other than
+    // queued or executing (contradictory 67): refused, or taken with a
+    // warning, as tcs-xtce 0 read it.
+    was("progress-stage", &["reject", "warning"], &["warning"], &[]),
     was(
         "range-form",
         &["reject", "outside", "inside"],
@@ -515,6 +541,15 @@ pub const ISSUES: [Issue; 126] = [
     // A checksum field split into ParameterSegmentRefEntry segments
     // (undefined 83): refused, or its bits end at the first segment.
     issue("segmented-check", &["reject", "first-segment"], &[]),
+    // A meta-command whose base gives transmission constraints, an Interlock
+    // or alarm suspensions (undefined 57): refused, or inherited as the
+    // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
+    was(
+        "sending-inheritance",
+        &["reject", "inherit"],
+        &["inherit"],
+        &[],
+    ),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"], &[]),
@@ -1524,7 +1559,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 43] = [
+    const OLD_DEFAULTS: [(&str, &str); 48] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1533,6 +1568,8 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
+        ("argument-no-value", "zero"),
+        ("base-assignments", "optional"),
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
@@ -1545,6 +1582,7 @@ mod tests {
         ("check-size", "low-bits"),
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
+        ("command-criteria", "checked"),
         ("crc-direction", "cancel"),
         ("enum-number", "label-first"),
         ("fixed-string", "field"),
@@ -1557,10 +1595,12 @@ mod tests {
         ("multi-range-outside", "watch"),
         ("name-scope", "upward"),
         ("overlap", "overwrite"),
+        ("progress-stage", "warning"),
         ("range-form", "outside"),
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("sending-inheritance", "inherit"),
         ("spline-order", "local"),
         ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),

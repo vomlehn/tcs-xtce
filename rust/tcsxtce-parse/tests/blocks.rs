@@ -124,7 +124,9 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
     )
 }
 
-/// Reads a document, resolving open issues as given.
+/// Reads a document, resolving open issues as given, and an argument
+/// with no value, such as `Valve`'s `State`, as tcs-xtce 0 read it
+/// (`argument-no-value:zero`).
 ///
 /// # Arguments
 ///
@@ -140,7 +142,11 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
     let opts = Options {
-        resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
+        resolve: Resolutions::parse(
+            std::iter::once("argument-no-value:zero")
+                .chain(resolve.iter().copied()),
+        )
+        .unwrap(),
         ..Options::default()
     };
     Mission::read_from_opts([text.as_bytes()], &opts).map_err(|e| e.to_string())

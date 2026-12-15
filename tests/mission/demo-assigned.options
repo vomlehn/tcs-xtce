@@ -40,5 +40,7 @@
 --resolve-open valid-range:runtime-error
 --resolve-open segment-order:msb-first
 --resolve-open transform-check:before
+--resolve-open base-assignments:optional
+--resolve-open argument-no-value:zero
 --match-implementation aggregate-array:yamcs
 --match-implementation member-reference:yamcs

@@ -8,6 +8,7 @@ absent-compare:optional
 alarm-bounds:green-book
 algorithm-names:share
 argument-calibrated:schema
+argument-no-value:zero
 binary-partial:right-aligned
 boolean-strings:schema
 calibration-precision:libm

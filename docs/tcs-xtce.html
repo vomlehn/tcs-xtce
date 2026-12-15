@@ -3892,8 +3892,12 @@ if the BaseContainer is explicitly set&quot;), the command's container is
 its own entries alone, though it keeps the base meta-command's
 arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base:yamcs</span></tt> makes
 it extend the base meta-command's container anyway, as Yamcs reads
-it. A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> and no
-<tt class="docutils literal">CommandContainer</tt> is its base's container. The container
+it. A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is
+taken only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:optional</span></tt>, as
+XTCE's schema and its annotation disagree on whether the list is
+required (see <a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). A meta-command with a
+<tt class="docutils literal">BaseMetaCommand</tt> and no <tt class="docutils literal">CommandContainer</tt> is its base's
+container. The container
 may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils literal">ArrayArgumentRefEntry</tt>,
 <tt class="docutils literal">ParameterRefEntry</tt>, <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">FixedValueEntry</tt> (of any size; as XTCE says, a value larger than
@@ -3926,7 +3930,10 @@ make the expressions true&quot;: the <tt class="docutils literal">==</tt> compar
 <tt class="docutils literal">BaseContainer</tt>'s, ANDs fix their values, as argument assignments
 do, unless in an included container with an <tt class="docutils literal">IncludeCondition</tt>,
 where they are checked; other comparisons are checked, and encoding
-and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don't hold. A <tt class="docutils literal">SizeInBits</tt> pads a command, or an
+and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don't hold (only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-criteria:checked</span></tt>, as XTCE doesn't say what
+is sent for them; see <a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>). A <tt class="docutils literal">SizeInBits</tt> pads a
+command, or an
 included container, as in telemetry. The demo's <tt class="docutils literal">Stamp</tt> includes
 <tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> with a <tt class="docutils literal">TrailerKind</tt> of
 7, which encoding writes, and is padded to 16 bytes. A repeated container
@@ -4026,7 +4033,9 @@ with its <tt class="docutils literal">NewValue</tt>, checked against the paramet
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> given
 with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
-says it doesn't apply to, is reported as given, with a warning. The C
+says it doesn't apply to, is reported as given, with a warning, under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:warning</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
+The C
 and Python bridges give the same.</dd>
 <dt>Block commands and imported meta-commands</dt>
 <dd>A <tt class="docutils literal">BlockMetaCommand</tt>, reported as data by the run-time codec:
@@ -5824,7 +5833,29 @@ with neither matches any packet its base matches.</p>
 tcs-xtce: a field starts with its <tt class="docutils literal">initialValue</tt>, the argument's own
 taking precedence over its type's, as XTCE says, and is sent so until
 the application sets it; one with no <tt class="docutils literal">initialValue</tt> starts zero (or
-empty) (see Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+empty) in the generated code, which sends it so (see Initial values
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own: XTCE never
+says that an argument with no value is sent, nor that a command
+can't be sent without one. The run-time codec, whose <tt class="docutils literal">Store</tt>
+starts with no value where nothing gives one, refuses to pack such
+an argument with <tt class="docutils literal">Unset</tt> until it is set, as it did before the
+issue had a reading. The readings differ on an argument a concrete
+meta-command sends, which the application sets, that has no
+starting value: neither its own <tt class="docutils literal">initialValue</tt> nor its type's
+(for an aggregate, each member's; for an array whose count another
+value gives, its own), and that no <tt class="docutils literal">ArgumentAssignment</tt> or <tt class="docutils literal">==</tt>
+criterion fixes. An array of a fixed size whose elements have no
+starting value starts empty, which encoding refuses whatever the
+reading, and so isn't refused.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-no-value:reject</span></tt>), with the
+meta-command and those derived from it; the reading above is
+<tt class="docutils literal"><span class="pre">argument-no-value:zero</span></tt>, which <tt class="docutils literal"><span class="pre">argument-no-value:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A third reading, <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, is
+planned: encoding, in the generated code as in the run-time codec,
+would fail for an argument the application never set. It needs a
+record, in each language, of which values were set, and isn't built
+yet.</p>
 </li>
 <li><p id="reading-undefined-38"><strong>Criteria other than</strong> <tt class="docutils literal">==</tt> <strong>on a command</strong> (<a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>).
 tcs-xtce: an <tt class="docutils literal">==</tt> comparison with a constant that a
@@ -5832,7 +5863,18 @@ tcs-xtce: an <tt class="docutils literal">==</tt> comparison with a constant tha
 <tt class="docutils literal">BaseContainer</tt> is a base meta-command's container or a
 <tt class="docutils literal">CommandContainerSet</tt> or telemetry container that a command extends
 or includes; other criteria leave the value a field, which decoding and
-encoding check.</p>
+encoding check, a reading of tcs-xtce's own: the Element Description
+(4.4.5.2.4.8, p. 4-168) has the system work out values that make the
+criteria true, which for anything but an <tt class="docutils literal">==</tt> with a constant is no
+one value. The readings differ on any other criterion: another
+operator, an <tt class="docutils literal">==</tt> on a member or element, on a raw value or with
+another value, <tt class="docutils literal">ORedConditions</tt>, a <tt class="docutils literal">BooleanExpression</tt> or a
+<tt class="docutils literal">CustomAlgorithm</tt>; one on a checksum field is read as
+<tt class="docutils literal"><span class="pre">check-criteria</span></tt> says.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-criteria:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">command-criteria:checked</span></tt>, which
+<tt class="docutils literal"><span class="pre">command-criteria:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-39"><strong>Assignments in an included container</strong> (<a class="reference external" href="xtce-issues.html#undefined-39">undefined 39</a>). tcs-xtce
 reads what XTCE leaves unstated so:</p>
@@ -6004,13 +6046,29 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 the same SpaceSystem needs neither.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="57">
+<ol class="arabic" start="57">
 <li><p id="reading-undefined-57"><strong>Inheriting constraints, an Interlock and alarm suspensions</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). tcs-xtce follows the Element Description's Table
 4-20: a meta-command's transmission constraints come first, then each
 base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bases', and it has its
 nearest base's when it gives none; and its alarm suspensions come
-first, each replacing a base's for the same parameter.</p>
+first, each replacing a base's for the same parameter. Source: the
+Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
+the specification and the schema say nothing. The readings differ on
+a meta-command any of whose bases gives a
+<tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
+<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
+out or combine otherwise.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance:reject</span></tt>); the
+reading above is <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt>, which
+<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. It
+governs these three alone: a base's significances are reported as
+<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a> says, its verifiers combine as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
+<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says, none of them under
+<tt class="docutils literal"><span class="pre">sending-inheritance</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
@@ -6935,8 +6993,18 @@ of. A <tt class="docutils literal">CommandContainer</tt> of a meta-command witho
 <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>.</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema: it may be left
-out.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema, whose
+<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>: it may be left out,
+and the derived meta-command then assigns none of its bases'
+arguments. The annotation of <tt class="docutils literal">BaseMetaCommandType</tt> calls the list
+required. The readings differ on a <tt class="docutils literal">BaseMetaCommand</tt> with no
+<tt class="docutils literal">ArgumentAssignmentList</tt>; one that assigns only some of the base's
+arguments is valid under both, as the list, when given, needs only
+one <tt class="docutils literal">ArgumentAssignment</tt>.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">base-assignments:optional</span></tt>, which
+<tt class="docutils literal"><span class="pre">base-assignments:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-25"><strong>Inheriting a</strong> <tt class="docutils literal">CommandContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>). tcs-xtce:
 a meta-command without a <tt class="docutils literal">CommandContainer</tt> has its base's, and a
@@ -6950,7 +7018,7 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="62">
+<ol class="arabic" start="62">
 <li><p id="reading-contradictory-62"><tt class="docutils literal">SystemName</tt> <strong>on an argument</strong> (<a class="reference external" href="xtce-issues.html#contradictory-62">contradictory 62</a>). tcs-xtce follows
 the schema, whose reader refuses a <tt class="docutils literal">SystemName</tt> on an argument.</p>
 </li>
@@ -6994,11 +7062,18 @@ transmission constraints come first, then each base's in turn, as
 its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
-67</a>). No reading needed: the attribute is an <tt class="docutils literal">Interlock</tt>'s, which
-tcs-xtce reports as data and never acts on (see Sending a command
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> with a
-stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is reported as given,
-with a warning.</p>
+67</a>). The attribute is an <tt class="docutils literal">Interlock</tt>'s, which tcs-xtce reports as
+data and never acts on (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> with a stage other than
+<tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is reported as given, with a warning, as
+the Element Description allows (4.4.5.3.5.4, p. 4-174, whose example
+pairs it with <tt class="docutils literal">complete</tt>); the schema says it applies only to
+<tt class="docutils literal">queued</tt> and <tt class="docutils literal">executing</tt>. The readings differ on an <tt class="docutils literal">Interlock</tt>,
+a meta-command's own or inherited, with such a percentage.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:reject</span></tt>); the reading
+above is <tt class="docutils literal"><span class="pre">progress-stage:warning</span></tt>, which
+<tt class="docutils literal"><span class="pre">progress-stage:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
 reading needed: tcs-xtce reports a verifier's container and its
@@ -7458,6 +7533,34 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 Element Description (3.4.3.2.6) says of command parameters.
 Parameters, and an algorithm's inputs, are read as before.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A concrete meta-command that sends an argument with no starting
+value, its own <tt class="docutils literal">initialValue</tt> or its type's, that no
+<tt class="docutils literal">ArgumentAssignment</tt> or <tt class="docutils literal">==</tt> criterion fixes, is refused as
+unsupported, with those derived from it (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>The generated code sends such an argument as zero (or empty)
+until the application sets it; the run-time codec refuses to pack
+it with <tt class="docutils literal">Unset</tt> until it is set. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XTCE never says
+what such an argument is sent as. A <tt class="docutils literal"><span class="pre">runtime-error</span></tt> reading is
+planned (see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">optional</tt></td>
+<td>It is taken: the derived meta-command assigns none of its bases'
+arguments. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the schema's <tt class="docutils literal">BaseMetaCommandType</tt>, whose
+<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-type</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A type is rejected where it inherits from its <tt class="docutils literal">baseType</tt> differently
@@ -7765,6 +7868,20 @@ Source: the schema's <tt class="docutils literal">CalibratorType</tt>.</td>
 <td>It maps the engineering value to the raw value: encoding evaluates
 it, and decoding inverts it. A time argument's is refused as
 unsupported. Source: the Element Description (4.4.2.1, p. 4-160).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-criteria</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">RestrictionCriteria</tt> in commanding with a criterion other than
+an <tt class="docutils literal">==</tt> comparison of a value with a constant is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">checked</tt></td>
+<td>Such a criterion leaves the value a field, which the application
+sets and decoding and encoding check. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the Element
+Description (4.4.5.2.4.8, p. 4-168) has the system work out a value
+that makes it true.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8408,6 +8525,18 @@ them, all kept, as the specification and the schemas say.</td>
 <td>The derived command's come first, each replacing a base's for the
 same parameter, as the Element Description's Table 4-20 says.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">progress-stage</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">Interlock</tt> with a <tt class="docutils literal">verificationProgressPercentage</tt> and a
+<tt class="docutils literal">verificationToWaitFor</tt> other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt> is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">warning</tt></td>
+<td>It is reported as given, with a warning. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description
+(4.4.5.3.5.4, p. 4-174).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">range-form</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is rejected.</td>
@@ -8540,6 +8669,22 @@ the field's places the bits it covers run up to (<a class="reference external" h
 <td>It covers the bits up to the field's first segment, and the value
 goes in the segments as any segmented value does (see
 <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command whose base gives a <tt class="docutils literal">TransmissionConstraintList</tt>,
+an <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). Significances, verifiers and
+parameters to set have issues of their own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">inherit</tt></td>
+<td>Its transmission constraints come first, then each base's; its
+<tt class="docutils literal">Interlock</tt> replaces its bases', or is its nearest base's; its
+alarm suspensions come first, each replacing a base's for the same
+parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
+4-164 and 4-165).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
