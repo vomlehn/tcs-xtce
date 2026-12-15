@@ -4214,7 +4214,9 @@ normal.</li>
 type's labels is an error in the documents, as XTCE asks for that
 check (see below).</li>
 <li><tt class="docutils literal">StringAlarmList</tt>: the level of the first <tt class="docutils literal">matchPattern</tt> that the
-whole string matches, else <tt class="docutils literal">defaultAlarmLevel</tt>. Patterns use
+whole string matches (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:whole</span></tt>), or a
+part of it (<tt class="docutils literal"><span class="pre">alarm-match:search</span></tt>), else <tt class="docutils literal">defaultAlarmLevel</tt> (see
+<a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>). Patterns use
 Python's syntax (as Java's mostly does), without backreferences or
 lookarounds; <tt class="docutils literal">\d</tt>, <tt class="docutils literal">\w</tt> and <tt class="docutils literal">\s</tt> are ASCII. The generator
 compiles each to an automaton, so no runtime needs a regular
@@ -6304,11 +6306,31 @@ entries, as a base's do in telemetry.</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic" start="40">
 <li><p id="reading-undefined-40"><strong>The regular expressions of string alarms</strong> (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>).
-tcs-xtce: Python's syntax, matching the whole string, without
-backreferences, lookarounds and other assertions, POSIX and Unicode
-classes, a class inside a class, class operations, and flags other
-than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start, which are rejected, naming what was found
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
+tcs-xtce: Python's syntax, without backreferences, lookarounds and
+other assertions, POSIX and Unicode classes, a class inside a class,
+class operations, and flags other than <tt class="docutils literal"><span class="pre">(?i)</span></tt> at the start, which
+are rejected, naming what was found (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-pattern:reject</span></tt>, its only resolution).</p>
+<p>Whether a pattern must match the whole string or may match a part of
+it is read two ways. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:whole</span></tt>,
+tcs-xtce 0's reading, tcs-xtce's own, as XML Schema's patterns are
+read, the whole string must match. Under <tt class="docutils literal"><span class="pre">alarm-match:search</span></tt> a
+part of it may, as Python's <tt class="docutils literal">re.search</tt> finds one: the pattern may
+start anywhere unless it begins with <tt class="docutils literal">^</tt>, and end anywhere unless it
+ends with <tt class="docutils literal">$</tt>, which also matches before a newline that ends the
+string, as <tt class="docutils literal"><span class="pre">restriction-pattern:search</span></tt> reads a
+<tt class="docutils literal">restrictionPattern</tt>. The Element Description's example supports
+it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
+&quot;strings that start with 'REDALERT'&quot; has a critical alarm with
+<tt class="docutils literal"><span class="pre">matchPattern=&quot;SHIELDS</span> DOWN TO&quot;</tt>, which can be raised only if a
+pattern may match a part of the string.</p>
+<p>By default tcs-xtce refuses as unsupported a string alarm whose
+<tt class="docutils literal">matchPattern</tt> matches some string in part and not as a whole
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-match:reject</span></tt>), which it finds by comparing
+the two automata: nearly every pattern does, even <tt class="docutils literal">^ERR$</tt>, which
+under <tt class="docutils literal">search</tt> also matches <tt class="docutils literal">&quot;ERR\n&quot;</tt>; <tt class="docutils literal">[\s\S]*</tt> doesn't. The
+reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">alarm-match:whole</span></tt>, which
+<tt class="docutils literal"><span class="pre">alarm-match:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
 most severe level any of them gives, a reading of tcs-xtce's own,
@@ -7762,6 +7784,23 @@ level is refused as unsupported (<a class="reference external" href="xtce-issues
 once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again. It
 was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
 tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-match</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string alarm's <tt class="docutils literal">matchPattern</tt> that matches some string in part
+and not as a whole is refused as unsupported, as XTCE doesn't say
+which a pattern must match (<a class="reference external" href="xtce-issues.html#undefined-40">undefined 40</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">whole</tt></td>
+<td>The whole string must match. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XML Schema
+reads a pattern.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">search</tt></td>
+<td>A part of the string may match, as Python's <tt class="docutils literal">re.search</tt> finds
+one. Source: the Green Book's example, 4.3.2.4.2.9.4 (p. 4-74).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-nesting</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -1168,6 +1168,42 @@ fn alarm_bounds() {
 }
 
 #[test]
+fn alarm_match() {
+    // Undefined 40: a matchPattern matches the whole string, or a part
+    // of it, as the Element Description's example (4.3.2.4.2.9.4, p.
+    // 4-74) needs for "SHIELDS DOWN TO" in a string starting "REDALERT".
+    let doc = container(
+        r#"<StringParameterType name="ST"><StringDataEncoding><SizeInBits>
+            <Fixed><FixedValue>32</FixedValue></Fixed></SizeInBits>
+            </StringDataEncoding><DefaultAlarm><StringAlarmList>
+            <StringAlarm alarmLevel="critical" matchPattern="ERR"/>
+            </StringAlarmList></DefaultAlarm></StringParameterType>"#,
+        r#"<Parameter name="S" parameterTypeRef="ST"/>"#,
+        r#"<ParameterRefEntry parameterRef="S"/>"#,
+        "",
+    );
+    let why = refused(&doc, "alarm-match:reject");
+    assert!(why.contains("(undefined 40)"), "{why}");
+    assert_default_rejects(&doc, "alarm-match");
+    let script = r#"for s in (b"ERR ", b" ERR"):
+    ((_, level),) = sat.P.decode(s).alarms()
+    print(level.name)
+"#;
+    for (flags, want) in [
+        ("alarm-match:whole", ["NORMAL", "NORMAL"]),
+        ("alarm-match:search", ["CRITICAL", "CRITICAL"]),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        if have_cc() {
+            let g = generated(&doc, flags);
+            assert_compiles(&c::emit(&g, "test.xtce", None).unwrap(), &["c"]);
+        }
+    }
+}
+
+#[test]
 fn change_sign() {
     // Contradictory 27: a change alarm's range of 5 and up, inside, holds
     // a fall of 7 only as an absolute value.

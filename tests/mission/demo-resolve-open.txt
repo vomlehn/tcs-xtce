@@ -6,6 +6,7 @@
 # language that read the mission with the run-time codec, read this file.
 absent-compare:optional
 alarm-bounds:green-book
+alarm-match:whole
 algorithm-names:share
 argument-calibrated:schema
 argument-no-value:zero

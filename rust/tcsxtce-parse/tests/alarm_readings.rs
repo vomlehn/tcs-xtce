@@ -1,8 +1,9 @@
 //! Checks the readings of points XTCE leaves open about alarms that
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
-//! minViolations when the level changes (`alarm-level-change`) and the
-//! sign of a change alarm's change (`change-sign`): each default refusal,
-//! and each other reading's effect on the run-time codec.
+//! minViolations when the level changes (`alarm-level-change`), the
+//! sign of a change alarm's change (`change-sign`) and whether a string
+//! alarm's pattern matches the whole string (`alarm-match`): each default
+//! refusal, and each other reading's effect on the run-time codec.
 
 mod xtce;
 
@@ -167,4 +168,72 @@ fn change_alarms_follow_change_sign() {
     let got = resolved(&fall, "change-sign:absolute").unwrap_err();
     assert!(got.contains("give change-sign:signed"), "{got}");
     assert!(got.contains("(contradictory 27)"), "{got}");
+}
+
+/// A mission whose parameter X is a string of 4 bytes with a critical
+/// string alarm.
+///
+/// # Arguments
+///
+/// * `pattern` - The alarm's matchPattern.
+///
+/// # Returns
+///
+/// The document.
+fn patterned(pattern: &str) -> String {
+    typed(
+        &format!(
+            r#"<StringParameterType name="ST"><StringDataEncoding>
+                 <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
+                 </SizeInBits></StringDataEncoding>
+               <DefaultAlarm><StringAlarmList><StringAlarm
+                 alarmLevel="critical" matchPattern="{pattern}"/>
+               </StringAlarmList></DefaultAlarm></StringParameterType>"#
+        ),
+        "ST",
+    )
+}
+
+/// Gives X's alarm level in each of some packets.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `packets` - The packets.
+///
+/// # Returns
+///
+/// Each level, as text.
+fn string_levels(m: &Mission, packets: &[&[u8]]) -> Vec<String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut out = Vec::new();
+    for data in packets {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        m.alarms(&scratch, |_, _, l| out.push(format!("{l:?}")))
+            .unwrap();
+    }
+    out
+}
+
+#[test]
+fn string_patterns_follow_alarm_match() {
+    // Undefined 40: nothing says whether a matchPattern matches the whole
+    // string or a part of it. They agree where the two automata take the
+    // same strings, as [\s\S]* does, and differ on an anchored pattern:
+    // a searched $ also matches before a newline that ends the string.
+    let reject = "alarm-match:reject";
+    assert_rejects(&patterned("ERR"), &patterned(r"[\s\S]*"), reject);
+    for bad in ["^ERR", "ERR$", "^ERR.$", "(?i)ok"] {
+        let got = resolved(&patterned(bad), reject).unwrap_err();
+        assert!(got.contains("(undefined 40)"), "{bad}: {got}");
+    }
+    // whole: " ERR" and "ERR " don't match "ERR"; search: both do.
+    let packets: [&[u8]; 3] = [b"ERR ", b" ERR", b"OK  "];
+    let m = runtime(&patterned("ERR"), "alarm-match:whole");
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Normal)"];
+    assert_eq!(string_levels(&m, &packets), want);
+    let m = runtime(&patterned("ERR"), "alarm-match:search");
+    let want = ["Some(Critical)", "Some(Critical)", "Some(Normal)"];
+    assert_eq!(string_levels(&m, &packets), want);
 }
