@@ -6159,10 +6159,16 @@ the application sets it; one with no <tt class="docutils literal">initialValue</
 empty) in the generated code, which sends it so (see Initial values
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own: XTCE never
 says that an argument with no value is sent, nor that a command
-can't be sent without one. The run-time codec, whose <tt class="docutils literal">Store</tt>
-starts with no value where nothing gives one, refuses to pack such
-an argument with <tt class="docutils literal">Unset</tt> until it is set, as it did before the
-issue had a reading. The readings differ on an argument a concrete
+can't be sent without one. The run-time codec's <tt class="docutils literal">Store</tt> starts
+such an argument zero (or empty) too, and packs it so: each of its
+values outside an array, an array no element of which is set being
+packed empty, as the generated code starts it. Packing checks that
+zero as it checks any value, so one its type doesn't allow, such as
+a zero outside its valid range, fails as such a value does.
+<tt class="docutils literal"><span class="pre">argument-no-value:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give the
+reading too, but there the run-time codec refuses to pack such an
+argument with <tt class="docutils literal">Unset</tt> until it is set, as tcs-xtce 0 did. The
+readings differ on an argument a concrete
 meta-command sends, which the application sets, that has no
 starting value: neither its own <tt class="docutils literal">initialValue</tt> nor its type's
 (for an aggregate, each member's; for an array whose count another
@@ -8484,10 +8490,11 @@ unsupported, with those derived from it (<a class="reference external" href="xtc
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">zero</tt></td>
-<td>The generated code sends such an argument as zero (or empty)
-until the application sets it; the run-time codec refuses to pack
-it with <tt class="docutils literal">Unset</tt> until it is set. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XTCE never says
+<td>The generated code and the run-time codec send such an argument
+as zero (or empty) until the application sets it. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though the run-time
+codec then refuses to pack the argument with <tt class="docutils literal">Unset</tt> until it is
+set, as tcs-xtce 0's did. Source: tcs-xtce's own, as XTCE never says
 what such an argument is sent as. A <tt class="docutils literal"><span class="pre">runtime-error</span></tt> reading is
 planned (see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</td>
 </tr>

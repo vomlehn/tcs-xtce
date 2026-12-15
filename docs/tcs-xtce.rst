@@ -5954,10 +5954,16 @@ Containers and streams
     empty) in the generated code, which sends it so (see Initial values
     under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
     says that an argument with no value is sent, nor that a command
-    can't be sent without one. The run-time codec, whose ``Store``
-    starts with no value where nothing gives one, refuses to pack such
-    an argument with ``Unset`` until it is set, as it did before the
-    issue had a reading. The readings differ on an argument a concrete
+    can't be sent without one. The run-time codec's ``Store`` starts
+    such an argument zero (or empty) too, and packs it so: each of its
+    values outside an array, an array no element of which is set being
+    packed empty, as the generated code starts it. Packing checks that
+    zero as it checks any value, so one its type doesn't allow, such as
+    a zero outside its valid range, fails as such a value does.
+    ``argument-no-value:tcsxtce-0`` and ``all:tcsxtce-0`` give the
+    reading too, but there the run-time codec refuses to pack such an
+    argument with ``Unset`` until it is set, as tcs-xtce 0 did. The
+    readings differ on an argument a concrete
     meta-command sends, which the application sets, that has no
     starting value: neither its own ``initialValue`` nor its type's
     (for an aggregate, each member's; for an array whose count another
@@ -8614,10 +8620,11 @@ The issues, each with its resolutions, the default first:
        unsupported, with those derived from it (`undefined 37`_).
    * -
      - ``zero``
-     - The generated code sends such an argument as zero (or empty)
-       until the application sets it; the run-time codec refuses to pack
-       it with ``Unset`` until it is set. It was the default before 1.0;
-       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XTCE never says
+     - The generated code and the run-time codec send such an argument
+       as zero (or empty) until the application sets it. It was the
+       default before 1.0; ``tcsxtce-0`` takes it, though the run-time
+       codec then refuses to pack the argument with ``Unset`` until it is
+       set, as tcs-xtce 0's did. Source: tcs-xtce's own, as XTCE never says
        what such an argument is sent as. A ``runtime-error`` reading is
        planned (see `reading-undefined-37`_).
    * - ``array-order``

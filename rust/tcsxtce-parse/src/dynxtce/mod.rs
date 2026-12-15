@@ -880,6 +880,37 @@ struct SlotEntry {
     alias: Option<Vec<Step>>,
 }
 
+/// Finds the slots a store starts with zero, or empty, under
+/// `--resolve-open argument-no-value:zero`, as the generated code starts
+/// the fields they hold: each scalar slot of an argument that has no
+/// initialValue. An array's elements are left out: an array no element
+/// of which is set packs empty, as the generated code starts it.
+///
+/// # Arguments
+///
+/// * `args`  - The arguments.
+/// * `slots` - The slots.
+///
+/// # Returns
+///
+/// The slots' places, in order.
+fn zero_slots(args: &[Owner], slots: &[SlotEntry]) -> Vec<usize> {
+    let mut out: Vec<usize> = args
+        .iter()
+        .filter_map(|a| a.slots.as_ref().ok())
+        .flatten()
+        .copied()
+        .filter(|&i| {
+            let s = &slots[i];
+            s.initial.is_none()
+                && !s.steps.iter().any(|st| matches!(st, Step::Index(_)))
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// A parameter or argument, with its slots or why it has none.
 #[derive(Debug, Clone)]
 struct Owner {
@@ -925,6 +956,11 @@ pub struct Mission {
     slot_templates: Vec<interp::Val>,
     /// Each slot's initialValue, which a store starts with.
     slot_initials: Vec<Option<Lit>>,
+    /// The slots a store starts with zero, or empty, as the generated
+    /// code starts them: under `--resolve-open argument-no-value:zero`,
+    /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
+    /// outside an array, that has no initialValue (undefined 37).
+    slot_zeros: Vec<usize>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -1970,6 +2006,16 @@ impl Mission {
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
+        // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
+        // run-time codec refused to pack such an argument, which the pin
+        // still does.
+        let zero = c.resolve.is("argument-no-value", "zero")
+            && c.resolve.pinned("argument-no-value").is_none();
+        let slot_zeros = if zero {
+            zero_slots(&args, &slots)
+        } else {
+            Vec::new()
+        };
         let slot_raw_types: Vec<Arc<VType>> = slot_types
             .iter()
             .map(|t| Arc::new(interp::raw_type(t)))
@@ -2064,6 +2110,7 @@ impl Mission {
             plan,
             slot_templates,
             slot_initials,
+            slot_zeros,
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),
