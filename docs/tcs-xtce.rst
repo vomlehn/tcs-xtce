@@ -5884,8 +5884,7 @@ Commands
     (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
     ``MetaCommandRef``, which is followed to the meta-command it imports;
     one naming an abstract meta-command or a ``BlockMetaCommand`` is an
-    issue. A step value for an argument an ``ArgumentAssignment`` fixes is
-    an issue. The step's values are checked against the arguments' types,
+    issue. The step's values are checked against the arguments' types,
     and two for one argument are an issue.
 
     *Where a step's argument values come from.* The schema says a block
@@ -5909,6 +5908,21 @@ Commands
     (``--resolve-open block-step-values:reject``); the reading of
     tcs-xtce 0 is ``block-step-values:any-source``, which
     ``block-step-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    *A step value for an argument an* ``ArgumentAssignment`` *fixes.*
+    Neither document says whether a step may give one. By default
+    tcs-xtce refuses such a step as unsupported (``--resolve-open
+    block-step-override:reject``); tcs-xtce 0 refused it too, as an issue
+    in the document.
+    Under ``block-step-override:step``, a reading of tcs-xtce's own, the
+    step's value takes the assignment's place: it is reported among the
+    step's values, checked against the argument's type, and the step
+    sends it. The run-time codec's ``pack`` still writes what the
+    assignment fixes, so an application that sends such a step must
+    encode that value itself. Under ``block-step-values:step-only``, a
+    step gives every argument its value, those an assignment fixes too,
+    so a step of a meta-command with assignments is read only under
+    ``block-step-override:step``.
 
 61. .. _reading-undefined-61:
 
@@ -7738,6 +7752,15 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``block-step-override``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that gives a value to an argument an
+       ``ArgumentAssignment`` fixes is refused as unsupported
+       (`undefined 60`_).
+   * -
+     - ``step``
+     - The step's value takes the assignment's place. Source: tcs-xtce's
+       own, as neither the schema nor the Element Description says.
    * - ``block-step-values``
      - ``reject``
      - A ``BlockMetaCommand``'s step that leaves an argument's value to an

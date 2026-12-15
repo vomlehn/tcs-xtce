@@ -4339,7 +4339,9 @@ pub struct BlockStep {
     pub command: Vec<String>,
     /// The step's own argument values, as `(argument, value)` in the
     /// order written; the meta-command's ArgumentAssignments and initial
-    /// values give the others.
+    /// values give the others. Under `--resolve-open
+    /// block-step-override:step`, one may be for an argument an
+    /// ArgumentAssignment fixes, and takes the assignment's place.
     pub arguments: Vec<(String, String)>,
 }
 

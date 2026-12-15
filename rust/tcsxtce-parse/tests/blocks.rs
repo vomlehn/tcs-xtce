@@ -332,9 +332,26 @@ fn a_step_gives_a_value_to_every_argument_left_open() {
 }
 
 #[test]
-fn a_step_may_not_give_a_value_an_assignment_fixes() {
-    let e = refused(&doc(&block("B", &step("Set", &[("Op", "1")])), ""));
-    assert!(e.contains("already assigns its argument 'Op'"), "{e}");
+fn a_step_value_for_an_assigned_argument_is_rejected_by_default() {
+    // Undefined 60: Set assigns Op 7.
+    let bad = doc(&block("B", &step("Set", &[("Op", "1")])), "");
+    let fine = doc(&block("B", &step("Set", &[("Level", "1")])), "");
+    assert_rejects(&bad, &fine, "block-step-override:reject");
+    let got = resolved(&bad, "block-step-override:reject").unwrap_err();
+    assert!(got.contains("already assigns the value '7'"), "{got}");
+    assert!(got.contains("(undefined 60)"), "{got}");
+}
+
+#[test]
+fn under_step_a_step_value_takes_an_assignments_place() {
+    let bad = doc(&block("B", &step("Set", &[("Op", "1")])), "");
+    let m = read(&bad, &["block-step-override:step"]).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
+    // The value is checked against the argument's type all the same.
+    let wide = doc(&block("B", &step("Set", &[("Op", "300")])), "");
+    let e = refused_under(&wide, &["block-step-override:step"]);
+    assert!(e.contains("argument 'Op'"), "{e}");
 }
 
 #[test]

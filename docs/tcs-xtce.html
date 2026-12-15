@@ -6084,8 +6084,7 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). A step names a concrete <tt class="docutils literal">MetaCommand</tt>, or a
 <tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports;
 one naming an abstract meta-command or a <tt class="docutils literal">BlockMetaCommand</tt> is an
-issue. A step value for an argument an <tt class="docutils literal">ArgumentAssignment</tt> fixes is
-an issue. The step's values are checked against the arguments' types,
+issue. The step's values are checked against the arguments' types,
 and two for one argument are an issue.</p>
 <p><em>Where a step's argument values come from.</em> The schema says a block
 &quot;contains argument values fully specified&quot; (XTCE 1.3 schema,
@@ -6107,6 +6106,20 @@ anywhere is an issue under both.</p>
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-step-values:reject</span></tt>); the reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">block-step-values:any-source</span></tt>, which
 <tt class="docutils literal"><span class="pre">block-step-values:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p><em>A step value for an argument an</em> <tt class="docutils literal">ArgumentAssignment</tt> <em>fixes.</em>
+Neither document says whether a step may give one. By default
+tcs-xtce refuses such a step as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">block-step-override:reject</span></tt>); tcs-xtce 0 refused it too, as an issue
+in the document.
+Under <tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>, a reading of tcs-xtce's own, the
+step's value takes the assignment's place: it is reported among the
+step's values, checked against the argument's type, and the step
+sends it. The run-time codec's <tt class="docutils literal">pack</tt> still writes what the
+assignment fixes, so an application that sends such a step must
+encode that value itself. Under <tt class="docutils literal"><span class="pre">block-step-values:step-only</span></tt>, a
+step gives every argument its value, those an assignment fixes too,
+so a step of a meta-command with assignments is read only under
+<tt class="docutils literal"><span class="pre">block-step-override:step</span></tt>.</p>
 </li>
 <li><p id="reading-undefined-61"><strong>What a MetaCommandRef imports</strong> (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>). A
 <tt class="docutils literal">MetaCommandRef</tt> gives the meta-command it names a second name, its
@@ -7667,6 +7680,17 @@ SpaceSystem is rejected, as XTCE may give them one set of names
 <td><tt class="docutils literal">separate</tt></td>
 <td>Their names are kept apart; a step or reference with the name
 means the meta-command.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">block-step-override</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that gives a value to an argument an
+<tt class="docutils literal">ArgumentAssignment</tt> fixes is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">step</tt></td>
+<td>The step's value takes the assignment's place. Source: tcs-xtce's
+own, as neither the schema nor the Element Description says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-step-values</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -7,8 +7,9 @@
 //! abstract meta-command is refused. Every argument of the step's
 //! meta-command needs a value: from the step, or, as `--resolve-open
 //! block-step-values:any-source` reads it, from an ArgumentAssignment of
-//! the meta-command or its bases, or its initialValue; a step may not
-//! give one an ArgumentAssignment fixes (undefined 60).
+//! the meta-command or its bases, or its initialValue; a step's value
+//! for one an ArgumentAssignment fixes is refused, or, under
+//! `block-step-override:step`, replaces it (undefined 60).
 
 use crate::model::{Block, BlockStep};
 use crate::pyfmt::repr;
@@ -33,8 +34,10 @@ impl Compiler<'_> {
     ///
     /// Invalid, if a step names something other than a concrete
     /// meta-command, or its arguments are wrong (see the module's
-    /// description); Unsupported, if a step's meta-command is, or the
-    /// BlockMetaCommand holds AncillaryData kept for tcs-xtce.
+    /// description); Unsupported, if a step's meta-command is, the
+    /// BlockMetaCommand holds AncillaryData kept for tcs-xtce, or a step
+    /// relies on a point of undefined 60 its `--resolve-open` issue
+    /// rejects.
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
         let (path, b) = self.blocks.get(key).unwrap().clone();
         super::refuse_own_ancillary(
@@ -62,16 +65,23 @@ impl Compiler<'_> {
             {
                 let name = &a.argument_name;
                 self.check_argument(&scope, name, &a.argument_value, &here)?;
-                if let Some((_, _, v)) = fixed.iter().find(|f| f.1 == *name) {
-                    return invalid(format!(
-                        "{here}: the meta-command {} already assigns its \
-                         argument {} the value {} in an ArgumentAssignment, \
-                         so the step may not give it one: remove it from the \
-                         step",
-                        qname(&command),
-                        repr(name),
-                        repr(v)
-                    ));
+                let assigned = fixed.iter().find(|f| f.1 == *name);
+                if let (Some((_, _, v)), "reject") =
+                    (assigned, self.resolve.get("block-step-override"))
+                {
+                    return rejected(
+                        "block-step-override",
+                        &here,
+                        &format!(
+                            "it gives the argument {} a value, which the \
+                             meta-command {} already assigns the value {} \
+                             in an ArgumentAssignment, and XTCE doesn't say \
+                             whether a step may give another (undefined 60)",
+                            repr(name),
+                            qname(&command),
+                            repr(v)
+                        ),
+                    );
                 }
                 if arguments.iter().any(|(n, _)| n == name) {
                     return invalid(format!(
