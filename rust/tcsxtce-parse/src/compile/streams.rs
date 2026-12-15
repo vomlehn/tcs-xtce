@@ -424,13 +424,8 @@ impl Compiler<'_> {
                     let tf = target.get(&self.recs).feeder;
                     if let Some(tf) = tf.filter(|f| !f.same(st)) {
                         let tk = target.get(&self.recs).key.clone();
-                        return unsupported(format!(
-                            "{where_}: decodes into {tk}, which {} feeds \
-                             too; tcs-xtce takes a stream's bytes from one \
-                             place only. Have it decode into a stream of its \
-                             own instead, a copy of {tk} with another name",
-                            tf.get(&self.recs).key
-                        ));
+                        let fk = tf.get(&self.recs).key.clone();
+                        return two_sources(&where_, &tk, &key, &fk);
                     }
                     if target.same(st) {
                         return Err(Error::Cycle(format!(
@@ -442,6 +437,14 @@ impl Compiler<'_> {
                     let source =
                         self.find_stream(streams, &refs.path, e, &where_)?;
                     if !source.same(st) {
+                        // Another CustomStream may decode into this one
+                        // already: two sources too, whichever comes first.
+                        let sf = st.get(&self.recs).feeder;
+                        if let Some(sf) = sf.filter(|f| !f.same(&source)) {
+                            let fk = sf.get(&self.recs).key.clone();
+                            let ek = source.get(&self.recs).key.clone();
+                            return two_sources(&where_, &key, &ek, &fk);
+                        }
                         st.get_mut(&mut self.recs).feeder = Some(source);
                     }
                 }
@@ -516,6 +519,43 @@ impl Compiler<'_> {
             self.place(&key, super::mission::stream_at(s))
         })
     }
+}
+
+/// Refuses a stream fed from two places, which XTCE gives no meaning
+/// (undefined 84): `--resolve-open stream-sources:reject`, its only
+/// resolution.
+///
+/// # Arguments
+///
+/// * `where_` - The stream whose link found it, for the message.
+/// * `fed`    - The stream fed twice.
+/// * `one`    - One stream that feeds it.
+/// * `other`  - The other.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and the workaround.
+fn two_sources<T>(
+    where_: &str,
+    fed: &str,
+    one: &str,
+    other: &str,
+) -> Result<T> {
+    crate::resolve::rejected(
+        "stream-sources",
+        where_,
+        &format!(
+            "stream {fed} is fed by both {one} and {other}, and XTCE \
+             doesn't say how the bytes of two sources would combine \
+             (undefined 84); a CustomStream may decode into a stream of its \
+             own instead, a copy of {fed} with another name, so that each \
+             stream has one source"
+        ),
+    )
 }
 
 /// Gives a stream with the Python's defaults.

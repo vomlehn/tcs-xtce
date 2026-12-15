@@ -4856,13 +4856,6 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
-* A stream takes its bytes from one place only. A stream that a
-  ``CustomStream`` decodes into and that another stream also feeds,
-  through its ``StreamRef`` or a second ``CustomStream``'s
-  ``decodedStreamRef``, is refused as unsupported, as are the streams it
-  feeds: two paths to one stream, which isn't a loop. To work around
-  it, have the ``CustomStream`` decode into a stream of its own, a copy
-  of the other with another name, so that each stream has one source.
 
 
 XTCE extensions
@@ -5756,6 +5749,18 @@ Containers and streams
     unsupported (``--resolve-open segment-order:reject``); the reading above is
     ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
+
+84. .. _reading-undefined-84:
+
+    **A stream fed from two places** (`undefined 84`_). tcs-xtce refuses
+    a stream that two others feed, through a ``StreamRef``, a
+    ``CustomStream``'s ``decodedStreamRef`` or its ``encodedStreamRef``,
+    as unsupported (``--resolve-open stream-sources:reject``, its only
+    resolution), and the streams it feeds with it; two paths to one
+    stream aren't a loop. No reading is reasonable, as nothing says how
+    the bytes of two sources would combine. To work around it, have the
+    ``CustomStream`` decode into a stream of its own, a copy of the other
+    with another name, so that each stream has one source.
 
 Commands
 ~~~~~~~~
@@ -7059,6 +7064,7 @@ Alarms, algorithms and names
 .. _undefined 81: xtce-issues.html#undefined-81
 .. _undefined 82: xtce-issues.html#undefined-82
 .. _undefined 83: xtce-issues.html#undefined-83
+.. _undefined 84: xtce-issues.html#undefined-84
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -8302,6 +8308,12 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``stream-sources``
+     - ``reject``
+     - A stream fed from two places, through a ``StreamRef`` or a
+       ``CustomStream``, is refused as unsupported, with the streams it
+       feeds (`undefined 84`_). It is the only resolution, as no reading
+       is reasonable (see `reading-undefined-84`_).
    * - ``string-bit-order``
      - ``reject``
      - A string or binary encoding whose ``bitOrder`` is
