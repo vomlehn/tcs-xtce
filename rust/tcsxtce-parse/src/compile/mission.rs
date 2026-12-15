@@ -344,6 +344,77 @@ fn chosen_locals(items: &[Item], recs: &Records) -> Vec<Shared<Local>> {
     out
 }
 
+/// Gives the values of a packet that the application sets: those its
+/// inheritance doesn't fix, that aren't checksums and that encoding
+/// doesn't compute from others' sizes.
+///
+/// # Arguments
+///
+/// * `n`    - The packet, its `fixed` and `derived` values already found.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The values, in the order of the packet.
+fn set_values(n: &Shared<Node>, recs: &Records) -> Vec<Shared<Local>> {
+    let nb = n.get(recs);
+    walk(&n.packet_items(recs), true, recs)
+        .into_iter()
+        .filter_map(|it| match it {
+            Item::Value(v) => Some(v.local),
+            _ => None,
+        })
+        .filter(|lc| {
+            !nb.fixed.0.iter().any(|e| e.0.same(lc))
+                && !lc.get(recs).computed()
+                && !nb.derived.0.iter().any(|e| e.0.same(lc))
+        })
+        .collect()
+}
+
+/// Says whether encoding a value that nothing has set sends something
+/// the document never gave it, as tcs-xtce 0 read undefined 37: a scalar
+/// with no starting value is sent as zero, or empty, and so is an array
+/// whose count another value gives; an array of a fixed size whose
+/// elements have no starting value starts empty, which encoding refuses
+/// whatever the reading.
+///
+/// # Arguments
+///
+/// * `vt`      - The value's type.
+/// * `initial` - The value it starts with, if any.
+///
+/// # Returns
+///
+/// Whether some part of it is sent without a value.
+fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
+    match &vt.enc {
+        Encoding::Aggregate(a) => {
+            a.members.iter().enumerate().any(|(i, m)| {
+                // The aggregate's own value gives the member's, where it
+                // gives one, as the run-time codec's slots start.
+                let mi = match initial {
+                    Some(Lit::Aggregate(v)) => {
+                        v.get(i).and_then(Option::as_ref)
+                    }
+                    _ => m.initial.as_ref(),
+                };
+                m.fixed.is_none() && unvalued(&m.vtype, mi)
+            })
+        }
+        Encoding::Array(a) => match (initial, &a.count) {
+            (Some(Lit::Array(v)), _) => {
+                v.iter().any(|e| unvalued(&a.elem, Some(e)))
+            }
+            (Some(_), _) => false,
+            (None, Count::Int(_)) => super::fit::starting(&a.elem)
+                .is_some_and(|e| unvalued(&a.elem, Some(&e))),
+            (None, Count::Dyn(_)) => true,
+        },
+        _ => initial.is_none(),
+    }
+}
+
 /// Finds the values of a packet that encoding computes: each one, with
 /// the value whose size or count it gives and that DynSize.
 ///
@@ -723,6 +794,11 @@ impl<'a> Compiler<'a> {
                 self.place_assignments(&n);
             }
         }
+        if self.resolve.is("argument-no-value", "reject") {
+            for n in self.order.clone() {
+                self.reject_unvalued(&n);
+            }
+        }
         for key in self.messages.keys().to_vec() {
             self.msg_node(&key)?;
         }
@@ -1056,14 +1132,74 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// Completes a concrete packet: the values its inheritance fixes, the
-    /// sizes derived from others, its fields and their names, its largest
-    /// size and the hooks it calls.
+    /// Rejects, as `--resolve-open argument-no-value:reject` asks, a
+    /// concrete meta-command that sends an argument the application may
+    /// leave unset with no value the document gives: no initialValue, its
+    /// own or its type's, and no assignment or `==` criterion fixing it,
+    /// which the readings of undefined 37 send as zero or refuse. The
+    /// meta-command fails, and so does each command derived from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node, which is left alone unless it is a concrete
+    ///         meta-command that compiled.
+    fn reject_unvalued(&mut self, n: &Shared<Node>) {
+        let nb = n.get(&self.recs);
+        if nb.kind != "tc" || nb.abstract_ || nb.error.is_some() {
+            return;
+        }
+        let fixed = self.fixed_of(n);
+        n.get_mut(&mut self.recs).fixed = fixed;
+        let derived = derived_sizes(n, &self.recs);
+        n.get_mut(&mut self.recs).derived = derived;
+        let unset = set_values(n, &self.recs).into_iter().find(|lc| {
+            let l = lc.get(&self.recs);
+            let argument = l.key.rsplit_once('#').is_some_and(|(owner, _)| {
+                self.mcs.keys().iter().any(|k| qname(k) == owner)
+            });
+            argument && unvalued(l.vt(), l.initial.as_ref())
+        });
+        let Some(lc) = unset else {
+            return;
+        };
+        let key = n.get(&self.recs).key.clone();
+        let Err(e) = crate::resolve::rejected::<()>(
+            "argument-no-value",
+            &format!("meta-command {key}"),
+            &format!(
+                "it sends argument {} with no value when the application \
+                 sets none: neither it nor its type has an initialValue, \
+                 and no ArgumentAssignment fixes it, and XTCE doesn't say \
+                 whether it is then sent as zero or the command can't be \
+                 sent (undefined 37)",
+                lc.get(&self.recs).key
+            ),
+        ) else {
+            return;
+        };
+        n.get_mut(&mut self.recs).error = Some(e.message().to_string());
+        let why = format!("base meta-command {key} is not supported");
+        for d in n.descendants(&self.recs) {
+            let db = d.get_mut(&mut self.recs);
+            if db.error.is_none() {
+                db.error = Some(why.clone());
+            }
+        }
+    }
+
+    /// Finds the values a packet's inheritance fixes: those its criteria
+    /// compare with `==` with a constant, and those an included
+    /// meta-command's argument assignments fix, as
+    /// `--resolve-open included-assignment` reads them.
     ///
     /// # Arguments
     ///
     /// * `n` - The packet.
-    fn finish(&mut self, n: &Shared<Node>) {
+    ///
+    /// # Returns
+    ///
+    /// Each value fixed, with its value.
+    fn fixed_of(&self, n: &Shared<Node>) -> Dict<Shared<Local>, Lit> {
         let mut fixed: Dict<Shared<Local>, Lit> = Dict::default();
         let has = |f: &Dict<Shared<Local>, Lit>, l: &Shared<Local>| {
             f.0.iter().any(|e| e.0.same(l))
@@ -1089,27 +1225,6 @@ impl<'a> Compiler<'a> {
         // has it; with included-assignment:fixed, those inside one too,
         // which encoding writes only when its condition holds.
         let conds = self.resolve.is("included-assignment", "fixed");
-        if self.resolve.is("included-assignment", "reject") {
-            // The readings differ for a value fixed in a conditional copy.
-            let all = walk(&n.all_items(&self.recs), false, &self.recs);
-            let optional = all.iter().any(|it| match it {
-                Item::Require(r) if r.fixes => r.criteria.iter().any(|c| {
-                    matches!(c, Term::Criterion(c)
-                        if c.get(&self.recs).local.get(&self.recs).optional)
-                }),
-                _ => false,
-            });
-            if optional {
-                let key = n.get(&self.recs).key.clone();
-                if let Err(Error::Invalid(m)) = crate::resolve::rejected::<()>(
-                    "included-assignment",
-                    &key,
-                    INCLUDED_ASSIGNMENT,
-                ) {
-                    self.invalid.push(m.into());
-                }
-            }
-        }
         let items = if conds {
             walk(&n.all_items(&self.recs), false, &self.recs)
         } else {
@@ -1135,25 +1250,44 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        fixed
+    }
+
+    /// Completes a concrete packet: the values its inheritance fixes, the
+    /// sizes derived from others, its fields and their names, its largest
+    /// size and the hooks it calls.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    fn finish(&mut self, n: &Shared<Node>) {
+        if self.resolve.is("included-assignment", "reject") {
+            // The readings differ for a value fixed in a conditional copy.
+            let all = walk(&n.all_items(&self.recs), false, &self.recs);
+            let optional = all.iter().any(|it| match it {
+                Item::Require(r) if r.fixes => r.criteria.iter().any(|c| {
+                    matches!(c, Term::Criterion(c)
+                        if c.get(&self.recs).local.get(&self.recs).optional)
+                }),
+                _ => false,
+            });
+            if optional {
+                let key = n.get(&self.recs).key.clone();
+                if let Err(Error::Invalid(m)) = crate::resolve::rejected::<()>(
+                    "included-assignment",
+                    &key,
+                    INCLUDED_ASSIGNMENT,
+                ) {
+                    self.invalid.push(m.into());
+                }
+            }
+        }
+        let fixed = self.fixed_of(n);
         n.get_mut(&mut self.recs).fixed = fixed;
         let derived = derived_sizes(n, &self.recs);
         n.get_mut(&mut self.recs).derived = derived;
         let all = n.packet_items(&self.recs);
-        let values: Vec<Shared<Local>> = {
-            let nb = n.get(&self.recs);
-            walk(&all, true, &self.recs)
-                .into_iter()
-                .filter_map(|it| match it {
-                    Item::Value(v) => Some(v.local),
-                    _ => None,
-                })
-                .filter(|lc| {
-                    !nb.fixed.0.iter().any(|e| e.0.same(lc))
-                        && !lc.get(&self.recs).computed()
-                        && !nb.derived.0.iter().any(|e| e.0.same(lc))
-                })
-                .collect()
-        };
+        let values = set_values(n, &self.recs);
         // The values an IndirectParameterRefEntry can select are named
         // last, so the packet's own keep their names.
         let chosen = chosen_locals(&all, &self.recs);

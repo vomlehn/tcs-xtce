@@ -1,6 +1,7 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
-//! that `--resolve-open` chooses: a base meta-command's argument
-//! assignments (`base-assignments`), criteria on a command's fields
+//! that `--resolve-open` chooses: an argument with no value
+//! (`argument-no-value`), a base meta-command's argument assignments
+//! (`base-assignments`), criteria on a command's fields
 //! (`command-criteria`), an Interlock's progress percentage at other
 //! stages (`progress-stage`) and inheriting what a base gives about
 //! sending it (`sending-inheritance`): each default refusal, and each
@@ -262,4 +263,94 @@ fn progress_at_other_stages_follows_progress_stage() {
         (il.wait_for.as_str(), il.percent),
         ("complete", Some(100.0))
     );
+}
+
+/// A command C sending argument K of type T.
+///
+/// # Arguments
+///
+/// * `types` - The ArgumentTypeSet's content, which gives T.
+/// * `attrs` - K's attributes after its type.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn unset(types: &str, attrs: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ArgumentTypeSet>{types}</ArgumentTypeSet><MetaCommandSet>
+            <MetaCommand name="C"><ArgumentList>
+              <Argument name="K" argumentTypeRef="T" {attrs}/></ArgumentList>
+              <CommandContainer name="CC"><EntryList>
+              <ArgumentRefEntry argumentRef="K"/></EntryList>
+              </CommandContainer></MetaCommand></MetaCommandSet>"#
+        ),
+    )
+}
+
+/// An 8-bit integer argument type T.
+const T8: &str = r#"<IntegerArgumentType name="T">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>"#;
+
+/// An aggregate argument type T of members A, starting 1, and B, of
+/// type U8.
+///
+/// # Arguments
+///
+/// * `b` - B's attributes after its type.
+///
+/// # Returns
+///
+/// The types' XML.
+fn pair(b: &str) -> String {
+    format!(
+        r#"<IntegerArgumentType name="U8"><IntegerDataEncoding
+          sizeInBits="8"/></IntegerArgumentType>
+        <AggregateArgumentType name="T"><MemberList>
+          <Member name="A" typeRef="U8" initialValue="1"/>
+          <Member name="B" typeRef="U8" {b}/></MemberList>
+        </AggregateArgumentType>"#
+    )
+}
+
+#[test]
+fn arguments_with_no_value_follow_argument_no_value() {
+    // Undefined 37: nothing says what an argument nobody sets is sent as.
+    let text = unset(T8, "");
+    let fine = unset(T8, r#"initialValue="2""#);
+    assert_rejects(&text, &fine, "argument-no-value:reject");
+    let got = resolved(&text, "argument-no-value:reject").unwrap_err();
+    assert!(
+        got.contains("sends argument /Sat/C#K with no value"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 37)"), "{got}");
+    // An aggregate's member with no value; all of them with one.
+    assert_rejects(
+        &unset(&pair(""), ""),
+        &unset(&pair(r#"initialValue="3""#), ""),
+        "argument-no-value:reject",
+    );
+    // One an assignment fixes.
+    let assigned = commands(
+        r#"<MetaCommand name="Base" abstract="true"><ArgumentList>
+          <Argument name="K" argumentTypeRef="U8"/></ArgumentList>
+          <CommandContainer name="BaseC"><EntryList>
+          <ArgumentRefEntry argumentRef="K"/></EntryList>
+          </CommandContainer></MetaCommand>
+        <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base">
+          <ArgumentAssignmentList><ArgumentAssignment argumentName="K"
+          argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
+          <CommandContainer name="DC"><EntryList/>
+          <BaseContainer containerRef="BaseC"/></CommandContainer>
+          </MetaCommand>"#,
+    );
+    assert_eq!(resolved(&assigned, "argument-no-value:reject"), Ok(()));
+    // zero: taken. The generated code sends zero; the run-time codec
+    // packs what the application sets, and refuses what it doesn't.
+    let m = runtime(&text, "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/C", &[("K", 4)]), Ok(vec![4]));
+    let got = packed(&m, "/Sat/C", &[]).unwrap_err();
+    assert!(got.contains("has no value"), "{got}");
 }

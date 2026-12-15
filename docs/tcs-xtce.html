@@ -5833,7 +5833,29 @@ with neither matches any packet its base matches.</p>
 tcs-xtce: a field starts with its <tt class="docutils literal">initialValue</tt>, the argument's own
 taking precedence over its type's, as XTCE says, and is sent so until
 the application sets it; one with no <tt class="docutils literal">initialValue</tt> starts zero (or
-empty) (see Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+empty) in the generated code, which sends it so (see Initial values
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own: XTCE never
+says that an argument with no value is sent, nor that a command
+can't be sent without one. The run-time codec, whose <tt class="docutils literal">Store</tt>
+starts with no value where nothing gives one, refuses to pack such
+an argument with <tt class="docutils literal">Unset</tt> until it is set, as it did before the
+issue had a reading. The readings differ on an argument a concrete
+meta-command sends, which the application sets, that has no
+starting value: neither its own <tt class="docutils literal">initialValue</tt> nor its type's
+(for an aggregate, each member's; for an array whose count another
+value gives, its own), and that no <tt class="docutils literal">ArgumentAssignment</tt> or <tt class="docutils literal">==</tt>
+criterion fixes. An array of a fixed size whose elements have no
+starting value starts empty, which encoding refuses whatever the
+reading, and so isn't refused.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-no-value:reject</span></tt>), with the
+meta-command and those derived from it; the reading above is
+<tt class="docutils literal"><span class="pre">argument-no-value:zero</span></tt>, which <tt class="docutils literal"><span class="pre">argument-no-value:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A third reading, <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, is
+planned: encoding, in the generated code as in the run-time codec,
+would fail for an argument the application never set. It needs a
+record, in each language, of which values were set, and isn't built
+yet.</p>
 </li>
 <li><p id="reading-undefined-38"><strong>Criteria other than</strong> <tt class="docutils literal">==</tt> <strong>on a command</strong> (<a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>).
 tcs-xtce: an <tt class="docutils literal">==</tt> comparison with a constant that a
@@ -7510,6 +7532,22 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
 Element Description (3.4.3.2.6) says of command parameters.
 Parameters, and an algorithm's inputs, are read as before.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A concrete meta-command that sends an argument with no starting
+value, its own <tt class="docutils literal">initialValue</tt> or its type's, that no
+<tt class="docutils literal">ArgumentAssignment</tt> or <tt class="docutils literal">==</tt> criterion fixes, is refused as
+unsupported, with those derived from it (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>The generated code sends such an argument as zero (or empty)
+until the application sets it; the run-time codec refuses to pack
+it with <tt class="docutils literal">Unset</tt> until it is set. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as XTCE never says
+what such an argument is sent as. A <tt class="docutils literal"><span class="pre">runtime-error</span></tt> reading is
+planned (see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

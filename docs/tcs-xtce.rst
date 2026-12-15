@@ -5618,7 +5618,30 @@ Containers and streams
     tcs-xtce: a field starts with its ``initialValue``, the argument's own
     taking precedence over its type's, as XTCE says, and is sent so until
     the application sets it; one with no ``initialValue`` starts zero (or
-    empty) (see Initial values under `Supported XTCE`_).
+    empty) in the generated code, which sends it so (see Initial values
+    under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
+    says that an argument with no value is sent, nor that a command
+    can't be sent without one. The run-time codec, whose ``Store``
+    starts with no value where nothing gives one, refuses to pack such
+    an argument with ``Unset`` until it is set, as it did before the
+    issue had a reading. The readings differ on an argument a concrete
+    meta-command sends, which the application sets, that has no
+    starting value: neither its own ``initialValue`` nor its type's
+    (for an aggregate, each member's; for an array whose count another
+    value gives, its own), and that no ``ArgumentAssignment`` or ``==``
+    criterion fixes. An array of a fixed size whose elements have no
+    starting value starts empty, which encoding refuses whatever the
+    reading, and so isn't refused.
+
+    By default tcs-xtce refuses a document that relies on this point as
+    unsupported (``--resolve-open argument-no-value:reject``), with the
+    meta-command and those derived from it; the reading above is
+    ``argument-no-value:zero``, which ``argument-no-value:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too. A third reading, ``runtime-error``, is
+    planned: encoding, in the generated code as in the run-time codec,
+    would fail for an argument the application never set. It needs a
+    record, in each language, of which values were set, and isn't built
+    yet.
 38. .. _reading-undefined-38:
 
     **Criteria other than** ``==`` **on a command** (`undefined 38`_).
@@ -7595,6 +7618,20 @@ The issues, each with its resolutions, the default first:
        ``useCalibratedValue="false"`` and its raw value otherwise, as the
        Element Description (3.4.3.2.6) says of command parameters.
        Parameters, and an algorithm's inputs, are read as before.
+   * - ``argument-no-value``
+     - ``reject``
+     - A concrete meta-command that sends an argument with no starting
+       value, its own ``initialValue`` or its type's, that no
+       ``ArgumentAssignment`` or ``==`` criterion fixes, is refused as
+       unsupported, with those derived from it (`undefined 37`_).
+   * -
+     - ``zero``
+     - The generated code sends such an argument as zero (or empty)
+       until the application sets it; the run-time codec refuses to pack
+       it with ``Unset`` until it is set. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, as XTCE never says
+       what such an argument is sent as. A ``runtime-error`` reading is
+       planned (see `reading-undefined-37`_).
    * - ``base-assignments``
      - ``reject``
      - A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is refused

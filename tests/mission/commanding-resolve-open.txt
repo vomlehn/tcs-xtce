@@ -5,6 +5,7 @@
 # with # are comments. The tests of every language that read it, and the
 # Rust tests of rust/tcsxtce-parse/tests/commanding.rs, which read
 # documents like it, read this file.
+argument-no-value:zero
 base-assignments:optional
 sending-inheritance:inherit
 unlisted-enum:runtime-error

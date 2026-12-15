@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 130] = [
+pub const ISSUES: [Issue; 131] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -163,6 +163,11 @@ pub const ISSUES: [Issue; 130] = [
         &["schema"],
         &[],
     ),
+    // An argument a concrete meta-command sends that has no initialValue and
+    // that no assignment fixes (undefined 37): refused, or sent as zero (or
+    // empty) by the generated code, as tcs-xtce 0 read it. A runtime-error
+    // reading, which needs a record of which values were set, is planned.
+    was("argument-no-value", &["reject", "zero"], &["zero"], &[]),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was(
@@ -1554,7 +1559,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 47] = [
+    const OLD_DEFAULTS: [(&str, &str); 48] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1563,6 +1568,7 @@ mod tests {
         ("alarm-nesting", "most-severe"),
         ("algorithm-names", "share"),
         ("argument-calibrated", "schema"),
+        ("argument-no-value", "zero"),
         ("base-assignments", "optional"),
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),

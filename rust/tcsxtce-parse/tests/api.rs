@@ -1574,7 +1574,7 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 /// The `--resolve-open` readings [`INCLUDES`] is read with: tcs-xtce 0's
 /// for the issues it reaches.
 const INCLUDES_READINGS: &str = "valid-range:runtime-error,repeat-count:xtce,\
-    base-assignments:optional";
+    base-assignments:optional,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same
