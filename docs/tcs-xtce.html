@@ -1336,8 +1336,8 @@ without the prefix and any <tt class="docutils literal">_t</tt> (<tt class="docu
 member, named like packet fields (snake_case, with a trailing <tt class="docutils literal">_</tt> for
 reserved names). Members are encoded one after another in the order of
 the <tt class="docutils literal">MemberList</tt> and may have any supported type, including other
-aggregates, and arrays with <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">aggregate-array:yamcs</span></tt>. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
+aggregates, and arrays with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt> or
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt>. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
 <tt class="docutils literal">PartialEq</tt> and <tt class="docutils literal">Default</tt>. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -2612,7 +2612,7 @@ Line, LineCount times
 <p>An array's dimension has one size for all its elements (see &quot;Arrays&quot;
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so lines of different lengths can't be one
 array, and an aggregate member can't be an array without
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> (see &quot;Aggregates&quot;), so
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt> (see &quot;Aggregates&quot;), so
 each line is a copy of a container,
 <tt class="docutils literal">Line</tt>, holding <tt class="docutils literal">WordCount</tt> and the array <tt class="docutils literal">Words</tt>, which
 <tt class="docutils literal">Paragraph</tt> repeats <tt class="docutils literal">LineCount</tt> times:</p>
@@ -3052,7 +3052,8 @@ the aggregate: the demo's <tt class="docutils literal">ScaledPair</tt> has a <tt
 the XTCE 1.2 and 1.3 schemas says &quot;References to an array data type
 is currently not supported&quot;, though the schemas accept such a member
 and the Element Description allows one (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>);
-tcs-xtce refuses one as unsupported, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
+tcs-xtce refuses one as unsupported by default, and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">aggregate-array:allow</span></tt> or <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, packed. With
 <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too, a command's array may be counted by
 a member before it of its aggregate, or of an aggregate around that,
@@ -7220,11 +7221,17 @@ reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">command-
 </ol>
 <ol class="arabic simple" start="77">
 <li><p id="reading-contradictory-77"><strong>An aggregate member that is an array</strong> (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).
-tcs-xtce follows the schema's annotation, and refuses such a member as
-unsupported, naming the issue. <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, and as the Element
-Description allows: packed, with no alignment or padding, as any
-member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). Its size may come from a parameter or
+By default tcs-xtce refuses such a member as unsupported, naming the
+issue (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:reject</span></tt>), as the schema's
+annotation of <tt class="docutils literal">MemberType</tt> says it is &quot;not supported&quot;; tcs-xtce 0
+refused it too, and <tt class="docutils literal"><span class="pre">aggregate-array:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give that. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt>
+lays it out as the Element Description allows (660.1-G-2,
+4.3.2.4.11.2, p. 4-110): packed, with no alignment or padding, as any
+member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">aggregate-array:yamcs</span></tt> does the same, as Yamcs does; as the two
+agree, both may be given, though <tt class="docutils literal"><span class="pre">aggregate-array:reject</span></tt> given
+with it is refused as giving the issue twice. Its size may come from a parameter or
 argument decoded before the aggregate, as any member's may; from
 another member of the same aggregate, or of one around it, only with
 <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
@@ -7911,6 +7918,17 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An aggregate's member of an array type is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">allow</tt></td>
+<td>It is laid out packed, with no alignment or padding, as any
+member, as <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> lays
+it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10029,7 +10047,8 @@ documents' parameters.</td>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>Lays out an aggregate's member of an array type, packed, with no
-alignment or padding, as Yamcs does. Without it, such a member is
+alignment or padding, as Yamcs does, and as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">aggregate-array:allow</span></tt> does too. Without either, such a member is
 refused as unsupported, as <tt class="docutils literal">MemberType</tt>'s documentation says it
 is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).</td>
 </tr>
@@ -10038,8 +10057,9 @@ is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.ht
 <td>In a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that gives the count of an
 array in an aggregate, naming a member of an aggregate around the
 array, is read as that member of each value of the aggregate, as
-Yamcs does since 5.11.9 (with <tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, as only an
-array member has such a count): the aggregates are searched
+Yamcs does since 5.11.9 (with <tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, or
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt>, as only an array member
+has such a count): the aggregates are searched
 innermost first, and a member found is used even if an argument
 has the same name. A member given must match its array's length;
 one left out (<tt class="docutils literal">None</tt>, or its <tt class="docutils literal">has_</tt> flag false in C) is filled

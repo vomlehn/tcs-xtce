@@ -915,8 +915,8 @@ without the prefix and any ``_t`` (``demo_int16_list6``,
 member, named like packet fields (snake_case, with a trailing ``_`` for
 reserved names). Members are encoded one after another in the order of
 the ``MemberList`` and may have any supported type, including other
-aggregates, and arrays with ``--match-implementation
-aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
+aggregates, and arrays with ``--resolve-open aggregate-array:allow`` or
+``--match-implementation aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
 ``PartialEq`` and ``Default``. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -2225,7 +2225,7 @@ words:
 An array's dimension has one size for all its elements (see "Arrays"
 under `Supported XTCE`_), so lines of different lengths can't be one
 array, and an aggregate member can't be an array without
-``--match-implementation aggregate-array:yamcs`` (see "Aggregates"), so
+``--resolve-open aggregate-array:allow`` (see "Aggregates"), so
 each line is a copy of a container,
 ``Line``, holding ``WordCount`` and the array ``Words``, which
 ``Paragraph`` repeats ``LineCount`` times:
@@ -2716,7 +2716,8 @@ Aggregates
    the XTCE 1.2 and 1.3 schemas says "References to an array data type
    is currently not supported", though the schemas accept such a member
    and the Element Description allows one (`contradictory 77`_);
-   tcs-xtce refuses one as unsupported, and ``--match-implementation
+   tcs-xtce refuses one as unsupported by default, and ``--resolve-open
+   aggregate-array:allow`` or ``--match-implementation
    aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
    ``member-reference:yamcs`` too, a command's array may be counted by
    a member before it of its aggregate, or of an aggregate around that,
@@ -7120,11 +7121,17 @@ Types and encodings
 77. .. _reading-contradictory-77:
 
     **An aggregate member that is an array** (`contradictory 77`_).
-    tcs-xtce follows the schema's annotation, and refuses such a member as
-    unsupported, naming the issue. ``--match-implementation
-    aggregate-array:yamcs`` lays it out as Yamcs does, and as the Element
-    Description allows: packed, with no alignment or padding, as any
-    member (`ambiguous 4`_). Its size may come from a parameter or
+    By default tcs-xtce refuses such a member as unsupported, naming the
+    issue (``--resolve-open aggregate-array:reject``), as the schema's
+    annotation of ``MemberType`` says it is "not supported"; tcs-xtce 0
+    refused it too, and ``aggregate-array:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give that. ``--resolve-open aggregate-array:allow``
+    lays it out as the Element Description allows (660.1-G-2,
+    4.3.2.4.11.2, p. 4-110): packed, with no alignment or padding, as any
+    member (`ambiguous 4`_). ``--match-implementation
+    aggregate-array:yamcs`` does the same, as Yamcs does; as the two
+    agree, both may be given, though ``aggregate-array:reject`` given
+    with it is refused as giving the issue twice. Its size may come from a parameter or
     argument decoded before the aggregate, as any member's may; from
     another member of the same aggregate, or of one around it, only with
     ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
@@ -8061,6 +8068,15 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``aggregate-array``
+     - ``reject``
+     - An aggregate's member of an array type is refused as unsupported
+       (`contradictory 77`_). ``tcsxtce-0`` takes it.
+   * -
+     - ``allow``
+     - It is laid out packed, with no alignment or padding, as any
+       member, as ``--match-implementation aggregate-array:yamcs`` lays
+       it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.
    * - ``alarm-bounds``
      - ``reject``
      - An alarm range of the outside form with a bound is rejected; an inside
@@ -9837,7 +9853,8 @@ departure given two implementations that depart differently.
    * - ``aggregate-array``
      - ``yamcs``
      - Lays out an aggregate's member of an array type, packed, with no
-       alignment or padding, as Yamcs does. Without it, such a member is
+       alignment or padding, as Yamcs does, and as ``--resolve-open
+       aggregate-array:allow`` does too. Without either, such a member is
        refused as unsupported, as ``MemberType``'s documentation says it
        is "not supported" (`contradictory 77`_).
    * - ``member-reference``
@@ -9845,8 +9862,9 @@ departure given two implementations that depart differently.
      - In a command, an ``ArgumentInstanceRef`` that gives the count of an
        array in an aggregate, naming a member of an aggregate around the
        array, is read as that member of each value of the aggregate, as
-       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, as only an
-       array member has such a count): the aggregates are searched
+       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, or
+       ``--resolve-open aggregate-array:allow``, as only an array member
+       has such a count): the aggregates are searched
        innermost first, and a member found is used even if an argument
        has the same name. A member given must match its array's length;
        one left out (``None``, or its ``has_`` flag false in C) is filled

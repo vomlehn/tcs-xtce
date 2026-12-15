@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 156] = [
+pub const ISSUES: [Issue; 157] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -108,6 +108,12 @@ pub const ISSUES: [Issue; 156] = [
         &["optional"],
         &[],
     ),
+    // An aggregate's member of an array type, which the schema allows
+    // and MemberType's documentation says is "not supported"
+    // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
+    // as any member, which --match-implementation aggregate-array:yamcs
+    // gives too.
+    issue("aggregate-array", &["reject", "allow"], &[]),
     was(
         "alarm-bounds",
         &["reject", "green-book", "yamcs"],
@@ -946,6 +952,12 @@ const MOVED: [(&str, &str); 6] = [
     ("name-path:yamcs", "name-path:yamcs"),
 ];
 
+/// The issues whose resolution does what a departure's implementation
+/// does, so that `--resolve-open` and `--match-implementation` may both
+/// give them: each the tag, the resolution and the implementation.
+const AGREEING: [(&str, &str, &str); 1] =
+    [("aggregate-array", "allow", "yamcs")];
+
 /// Makes a `--match-implementation` error.
 ///
 /// # Arguments
@@ -1426,7 +1438,11 @@ impl Resolutions {
             )));
         };
         if let Some(j) = ISSUES.iter().position(|is| is.tag == tag) {
-            if self.given[j] {
+            // A resolution that does what the implementation does agrees
+            // with it.
+            let agrees =
+                AGREEING.iter().any(|a| *a == (tag, self.chosen[j], *name));
+            if self.given[j] && !agrees {
                 return Err(invalid_match(format!(
                     "{tag} is given to --resolve-open too: give it to one \
                      of them"

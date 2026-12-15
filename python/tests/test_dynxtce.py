@@ -928,7 +928,7 @@ class RefusedExtensionsTest(unittest.TestCase):
                  '<MemberList><Member name="V" typeRef="Pair"/></MemberList>'
                  '</AggregateParameterType>')
         doc = one_packet_doc(types=types, l_type="H")
-        self.refused(doc, "member V of array type", "(contradictory 77)")
+        self.refused(doc, "member V is of array type", "(contradictory 77)")
         # Yamcs lays it out packed.
         m = Mission([doc], match_implementation=["aggregate-array:yamcs"])
         self.assertIsNotNone(m.top)

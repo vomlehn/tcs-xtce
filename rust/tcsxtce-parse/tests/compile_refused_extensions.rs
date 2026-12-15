@@ -300,10 +300,11 @@ fn array_member() {
     );
     assert_unsupported(
         &text,
-        "member V of array type /Sat/Pair, which the schema allows but \
-         MemberType's documentation says is \"not supported\" \
+        "member V is of array type /Sat/Pair, which the schema allows \
+         but MemberType's documentation says is \"not supported\" \
          (contradictory 77): make the member not an array, or give \
-         --match-implementation aggregate-array:yamcs",
+         --resolve-open aggregate-array:allow or --match-implementation \
+         aggregate-array:yamcs",
     );
 }
 

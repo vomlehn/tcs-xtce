@@ -2579,20 +2579,27 @@ impl Compiler<'_> {
                 ));
             }
             if matches!(mt.enc, Encoding::Array(_))
+                && self.resolve.is("aggregate-array", "reject")
                 && self.resolve.departs("aggregate-array").is_none()
             {
                 // XTCE's MemberType: "References to an array data type is
                 // currently not supported", though the schema allows one
                 // (contradictory 77).
-                return unsupported(format!(
-                    "{where_}: member {} of array type {}, which the schema \
-                     allows but MemberType's documentation says is \"not \
-                     supported\" (contradictory 77): make the member not an \
-                     array, or give --match-implementation \
-                     aggregate-array:yamcs to lay it out as Yamcs does",
-                    m.name,
-                    qname(&mkey)
-                ));
+                return crate::resolve::rejected(
+                    "aggregate-array",
+                    where_,
+                    &format!(
+                        "member {} is of array type {}, which the schema \
+                         allows but MemberType's documentation says is \
+                         \"not supported\" (contradictory 77): make the \
+                         member not an array, or give --resolve-open \
+                         aggregate-array:allow or --match-implementation \
+                         aggregate-array:yamcs to lay it out packed, as \
+                         Yamcs does",
+                        m.name,
+                        qname(&mkey)
+                    ),
+                );
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.

@@ -2759,27 +2759,44 @@ fn aggregate_array() {
     let got = refused(&doc, "");
     assert!(
         got.contains("(contradictory 77)")
+            && got.contains("--resolve-open aggregate-array:allow")
             && got.contains("--match-implementation aggregate-array:yamcs"),
         "{got}"
     );
-    // Packed, as Yamcs lays it out.
-    let flags = "aggregate-array:yamcs";
-    let script = r#"p = sat.P.decode(bytes([1, 2, 3]))
+    assert!(got.contains("its other resolution, allow"), "{got}");
+    // aggregate-array:reject given with the departure is refused; allow,
+    // which agrees with it, is not.
+    let both = |flag: &str| {
+        let mut r = Resolutions::parse([flag]).unwrap();
+        r.match_implementations(["aggregate-array:yamcs"])
+            .map_err(|e| e.to_string())
+    };
+    let got = both("aggregate-array:reject").unwrap_err();
+    assert!(got.contains("given to --resolve-open too"), "{got}");
+    both("aggregate-array:allow").unwrap();
+    // Packed, as Yamcs lays it out, under either or both.
+    for flags in [
+        "aggregate-array:yamcs",
+        "aggregate-array:allow",
+        "aggregate-array:allow,aggregate-array:yamcs",
+    ] {
+        let script = r#"p = sat.P.decode(bytes([1, 2, 3]))
 print(p.hdr.k, p.hdr.v)
 print(p.to_bytes().hex())
 "#;
-    if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(got, ["1 [2, 3]", "010203"]);
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, ["1 [2, 3]", "010203"], "{flags}");
+        }
+        let m = generated(&doc, flags);
+        if have_cc() {
+            assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+        }
+        rust::emit(&m, "test.xtce", true);
+        let rm = runtime(&doc, flags);
+        let names = ["/Sat/Hdr.V[1]".to_string()];
+        let got = unpacked(&rm, "/Sat/P", &[1, 2, 3], &names, debug);
+        assert_eq!(got, Ok(vec!["Int(3)".into()]), "{flags}");
     }
-    let m = generated(&doc, flags);
-    if have_cc() {
-        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
-    }
-    rust::emit(&m, "test.xtce", true);
-    let rm = runtime(&doc, flags);
-    let names = ["/Sat/Hdr.V[1]".to_string()];
-    let got = unpacked(&rm, "/Sat/P", &[1, 2, 3], &names, debug);
-    assert_eq!(got, Ok(vec!["Int(3)".into()]));
 }
 
 /// Yamcs's test document array-in-array-arg.xml, in XTCE 1.3's namespace:
