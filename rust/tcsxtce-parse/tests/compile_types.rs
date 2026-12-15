@@ -976,6 +976,59 @@ fn values_in_xtces_forms() {
     }
 }
 
+#[test]
+fn prefixed_integers_follow_integer_prefix() {
+    // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", and
+    // XTCE 1.1 and 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
+    // refuses a prefixed integer, as a value, a raw value or an
+    // enumeration's number; prefixed, as all:tcsxtce-0 gives, reads it.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    for (flags, refused) in [
+        ("integer-prefix:reject", true),
+        ("integer-prefix:prefixed", false),
+        ("integer-prefix:tcsxtce-0", false),
+    ] {
+        let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+        c.resolve = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+        let mut value = |t: &str, v: &str, raw: bool| {
+            let key = vec!["Sat".to_string(), t.to_string()];
+            let vt = c.vtype(&key, TypeTable::Param).unwrap();
+            let vx = ValueRules {
+                leap: &c.leap,
+                resolve: &c.resolve,
+            };
+            literal(&vt, v, raw, "here", vx)
+        };
+        for (t, v, raw) in [
+            ("U8", "0x07", false),
+            ("U8", "0XaB", true),
+            ("U8", "0o17", false),
+            ("U8", "0B101", false),
+            ("E", "0x1", false),
+        ] {
+            match value(t, v, raw) {
+                Err(e) if refused => assert!(
+                    e.message().contains(&format!(
+                        "here: integer '{v}' has a {} prefix",
+                        &v[..2]
+                    )) && e.message().contains("integer-prefix:reject"),
+                    "{flags} {t} {v}: {e}"
+                ),
+                Err(e) => panic!("{flags} {t} {v}: {e}"),
+                Ok(got) if refused => panic!("{flags} {t} {v}: gave {got:?}"),
+                Ok(_) => {}
+            }
+        }
+        // Base 10, and text that isn't an integer at all, are read alike.
+        assert_eq!(value("U8", "+07", false), Ok(Lit::Int(Int::from(7))));
+        assert!(value("U8", "0o8", false)
+            .unwrap_err()
+            .message()
+            .contains("does not fit int type"));
+    }
+}
+
 /// Compiles a container P whose second entry, B, has a location.
 ///
 /// # Arguments
@@ -2071,10 +2124,11 @@ fn a_json_object_gives_members_and_leaves_the_rest_theirs() {
 }
 
 #[test]
-fn calendar_units_rejects_months_and_years() {
-    // XTCE leaves the length of a month and a year to the system
-    // (incomplete 4): calendar-units:mean takes the Gregorian calendar's
-    // mean ones.
+fn calendar_units_rejects_days_months_and_years() {
+    // XTCE leaves the length of a day, a month and a year to the system,
+    // warning of leap seconds and leap days (incomplete 4):
+    // calendar-units:mean takes a day of 86,400 seconds and the Gregorian
+    // calendar's mean month and year.
     let time = |units: &str, extra: &str| {
         xtce::typed(
             &format!(
@@ -2085,10 +2139,10 @@ fn calendar_units_rejects_months_and_years() {
             "R",
         )
     };
-    for units in ["months", "years"] {
+    for units in ["days", "months", "years"] {
         xtce::assert_rejects(
             &time(units, ""),
-            &time("days", ""),
+            &time("hours", ""),
             "calendar-units:reject",
         );
         let got = xtce::resolved(&time(units, ""), "calendar-units:reject")
@@ -2097,11 +2151,11 @@ fn calendar_units_rejects_months_and_years() {
         assert!(got.contains("its other resolution, mean"), "{got}");
     }
     // An xs:duration's years or months.
-    for d in ["P1Y", "P2M", "P1Y2M3DT10H30M", "-P1M"] {
+    for d in ["P1Y", "P2M", "P1Y2M3DT10H30M", "-P1M", "P3D", "-P1DT1S"] {
         let extra = format!(r#"initialValue="{d}""#);
         xtce::assert_rejects(
             &time("seconds", &extra),
-            &time("seconds", r#"initialValue="P3DT10H30M""#),
+            &time("seconds", r#"initialValue="PT10H30M""#),
             "calendar-units:reject",
         );
     }
@@ -2115,11 +2169,19 @@ fn calendar_units_rejects_months_and_years() {
         "R",
     );
     xtce::assert_rejected(&alarm, "calendar-units:reject");
-    // Under mean a month is 2,629,746 seconds, a year 365.2425 days.
+    // Under mean a month is 2,629,746 seconds, a year 365.2425 days, and
+    // a day 86,400 seconds.
     let m = compile_with(
-        &[&time("months", r#"initialValue="P1Y1M""#)],
+        &[&time("months", r#"initialValue="P1Y1M1D""#)],
         &Options::resolving("calendar-units:mean"),
     );
     let vt = xtce::field_vt(&m, 0);
-    assert_eq!(vt.initial, Some(Lit::Float(31556952.0 + 2629746.0)));
+    let want = 31556952.0 + 2629746.0 + 86400.0;
+    assert_eq!(vt.initial, Some(Lit::Float(want)));
+    let got =
+        xtce::resolved(&time("days", ""), "calendar-units:reject").unwrap_err();
+    assert!(
+        got.contains("a day of a leap second, 86,401 seconds"),
+        "{got}"
+    );
 }

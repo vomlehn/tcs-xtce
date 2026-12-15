@@ -348,6 +348,25 @@ impl Compiler<'_> {
                 ),
             );
         }
+        // Nor does XTCE say whether the marker Search found counts toward
+        // verifyToLockGoodFrames, or what a missed marker in Verify does
+        // (ambiguous 10): the readings differ wherever Verify needs a
+        // good frame, which is wherever verifyToLockGoodFrames is above 0.
+        if out.verify > 0 && self.resolve.is("sync-check", "reject") {
+            return crate::resolve::rejected(
+                "sync-check",
+                &where_,
+                &format!(
+                    "a SyncStrategy with verifyToLockGoodFrames=\"{v}\" \
+                     (4 when not given), and XTCE's state machine stays in \
+                     Verify \"until a specified number of successive good \
+                     sync markers are found\" without saying whether the \
+                     marker Search found is one of them, or what a missed \
+                     marker in Verify does (ambiguous 10)",
+                    v = out.verify
+                ),
+            );
+        }
         if let Some(a) = auto_invert {
             out.invert_after = a
                 .bad_frames_to_auto_invert

@@ -360,7 +360,8 @@ fn a_check_of_more_than_one_frame_is_rejected() {
         stream_mission(&format!(
             r#"<FixedFrameStream name="S" frameLengthInBits="64">
             <ContainerRef containerRef="F"/>
-            <SyncStrategy checkToLockGoodFrames="{check}">
+            <SyncStrategy checkToLockGoodFrames="{check}"
+            verifyToLockGoodFrames="0">
             <SyncPattern pattern="1ACF" patternLengthInBits="16"/>
             </SyncStrategy></FixedFrameStream>"#
         ))
@@ -368,6 +369,30 @@ fn a_check_of_more_than_one_frame_is_rejected() {
     assert_rejects(&doc(2), &doc(1), "sync-check:reject");
     let m = compile(&doc(2));
     assert_eq!(only(&m).check, 2);
+}
+
+#[test]
+fn a_verify_of_one_frame_or_more_is_rejected() {
+    // Ambiguous 10: whether Search's marker counts toward
+    // verifyToLockGoodFrames, and what a miss in Verify does. With 0,
+    // every reading locks on Search's marker.
+    let doc = |verify: &str| {
+        stream_mission(&format!(
+            r#"<FixedFrameStream name="S" frameLengthInBits="64">
+            <ContainerRef containerRef="F"/>
+            <SyncStrategy {verify}>
+            <SyncPattern pattern="1ACF" patternLengthInBits="16"/>
+            </SyncStrategy></FixedFrameStream>"#
+        ))
+    };
+    let fine = doc(r#"verifyToLockGoodFrames="0""#);
+    for bad in ["", r#"verifyToLockGoodFrames="1""#] {
+        assert_rejects(&doc(bad), &fine, "sync-check:reject");
+        let got = resolved(&doc(bad), "sync-check:reject").unwrap_err();
+        assert!(got.contains("what a missed marker in Verify"), "{got}");
+    }
+    assert_eq!(resolved(&doc(""), "sync-check:consecutive"), Ok(()));
+    assert_eq!(only(&compile(&doc(""))).verify, 4);
 }
 
 #[test]

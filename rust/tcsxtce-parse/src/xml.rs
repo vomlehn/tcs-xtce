@@ -1229,6 +1229,7 @@ enum Token<'a> {
 
 /// What [`Reader::next_event`] reads inside the root element.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Event<'a> {
     /// A start tag; the element is open until its [`Event::End`].
     Start(Tag<'a>),

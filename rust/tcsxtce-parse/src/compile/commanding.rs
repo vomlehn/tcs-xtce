@@ -1098,7 +1098,7 @@ pub(super) fn check_value(
         )?;
     } else {
         let form = raw_form(vt, &p.parameter, here)?;
-        raw_literal(vt, &form, v, here)?;
+        raw_literal(vt, &form, v, here, &c.resolve)?;
     }
     Ok(())
 }

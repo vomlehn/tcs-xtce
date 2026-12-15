@@ -374,6 +374,30 @@ fn a_calibrated_valid_range_follows_valid_range_domain() {
     assert_eq!(out(received(&m, &[3])), "outside");
 }
 
+#[test]
+fn a_raw_only_valid_range_is_refused_under_calibrated() {
+    // valid-range-domain:calibrated checks a range against the
+    // calibrated value only, so one marked validRangeAppliesToCalibrated
+    // "false" would never be checked: it is refused, naming the reading
+    // that checks it. tcs-xtce 0 left it unchecked, and so its pin does.
+    let text = ranged(true).replace(
+        "<ValidRangeSet>",
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
+    );
+    let got = resolved(&text, "valid-range-domain:calibrated").unwrap_err();
+    assert!(got.contains("give valid-range-domain:raw"), "{got}");
+    assert!(got.contains("unsupported"), "{got}");
+    assert_eq!(resolved(&text, "valid-range-domain:raw"), Ok(()));
+    assert_eq!(resolved(&text, "valid-range-domain:tcsxtce-0"), Ok(()));
+    // Without a calibrator the raw value is the calibrated one, and the
+    // range is checked.
+    let plain = ranged(false).replace(
+        "<ValidRangeSet>",
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
+    );
+    assert_eq!(resolved(&plain, "valid-range-domain:calibrated"), Ok(()));
+}
+
 /// A MathOperationCalibrator giving the raw value modulo a constant.
 ///
 /// # Arguments

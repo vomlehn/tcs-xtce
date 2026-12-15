@@ -690,8 +690,8 @@ fn a_repeat_count_of_zero_is_refused() {
 
 #[test]
 fn a_check_wider_than_its_field_is_refused_on_request() {
-    // Undefined 26: check-size:reject refuses it; low-bits, which
-    // tcsxtce-0 gives, cuts it to the field.
+    // Undefined 26: check-size:reject refuses it, and tcsxtce-0 too, as
+    // tcs-xtce 0 did; low-bits cuts it to the field.
     let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
              name="Sat"><TelemetryMetaData>
            <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
@@ -723,7 +723,18 @@ fn a_check_wider_than_its_field_is_refused_on_request() {
         ),
         "{msg}"
     );
-    assert_eq!(refusal(text), "");
+    let pinned = refusal(text);
+    assert!(
+        pinned.contains("check-size:tcsxtce-0 rejects it"),
+        "{pinned}"
+    );
+    let low = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "all:tcsxtce-0",
+        "check-size:low-bits",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with([text.as_bytes()], &low).unwrap();
+    assert_eq!(m.unsupported().join("\n"), "");
 }
 
 #[test]

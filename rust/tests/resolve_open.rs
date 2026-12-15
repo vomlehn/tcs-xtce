@@ -2324,6 +2324,53 @@ fn modulo_sign() {
     }
 }
 
+#[test]
+fn complement() {
+    // Contradictory 30: ~ is a "Bitwise not operation" whose result "can
+    // only be 0 or 1". bitwise gives the 64-bit complement, logical 1 for
+    // 0 and 0 otherwise: raw 0 is -1 or 1, raw 5 is -6 or 0.
+    let cal = r#"<MathOperationCalibrator><ThisParameterOperand/>
+        <Operator>~</Operator></MathOperationCalibrator>"#;
+    let doc = calibrated_doc(cal);
+    let why = refused(&doc, "complement:reject");
+    assert!(why.contains("(contradictory 30)"), "{why}");
+    assert!(why.contains("complement:reject rejects it"), "{why}");
+    assert_default_rejects(&doc, "complement");
+    for (flags, want, rs, cs) in [
+        (
+            "complement:bitwise",
+            ["-1", "-6"],
+            "MathOperator::BitNot",
+            "XTCE_PK_OP_BIT_NOT",
+        ),
+        (
+            "complement:logical",
+            ["1", "0"],
+            "MathOperator::Not",
+            "XTCE_PK_OP_NOT,",
+        ),
+    ] {
+        let script = "for r in (0, 5):\n    \
+                      print(int(sat.P.decode(bytes([r])).x))\n";
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let g = generated(&doc, flags);
+        assert!(rust::emit(&g, "test.xtce", true).contains(rs), "{flags}");
+        let code = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(code.contains(cs), "{flags}");
+        if have_cc() {
+            assert_compiles(&code, &["c", "c++"]);
+        }
+        let m = runtime(&doc, flags);
+        let x = ["/Sat/X".to_string()];
+        for (raw, want) in [0u8, 5].into_iter().zip(want) {
+            let got = unpacked(&m, "/Sat/P", &[raw], &x, debug).unwrap();
+            assert_eq!(got, [format!("Float({want}.0)")], "{flags}");
+        }
+    }
+}
+
 /// A container P of an aggregate H, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than

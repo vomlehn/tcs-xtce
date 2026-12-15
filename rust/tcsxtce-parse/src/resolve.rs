@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 161] = [
+pub const ISSUES: [Issue; 163] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -395,6 +395,15 @@ pub const ISSUES: [Issue; 161] = [
     // A comparison of a whole array or aggregate (undefined 77): refused,
     // or == and != with a value written as a JSON initialValue is.
     issue("compare-whole", &["reject", "json-equal"], &[]),
+    // The operator ~ (contradictory 30), a "Bitwise not operation" whose
+    // result "can only be 0 or 1": refused, or the 64-bit complement, as
+    // tcs-xtce 0 read it, or a logical not, 1 for 0 and 0 otherwise.
+    was(
+        "complement",
+        &["reject", "bitwise", "logical"],
+        &["bitwise"],
+        &[],
+    ),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or
@@ -537,6 +546,15 @@ pub const ISSUES: [Issue; 161] = [
         "instance-zero",
         &["reject", "last", "first"],
         &["last"],
+        &[],
+    ),
+    // An integer constant with a 0x, 0o or 0b prefix (contradictory 46),
+    // which XTCE 1.1 and 1.2 allow and XTCE 1.3, "base 10 form", doesn't:
+    // refused, or read in the prefix's base, as tcs-xtce 0 read it.
+    was(
+        "integer-prefix",
+        &["reject", "prefixed"],
+        &["prefixed"],
         &[],
     ),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
@@ -793,9 +811,11 @@ pub const ISSUES: [Issue; 161] = [
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
-    // How a fixed frame stream's Check state goes back to Lock
-    // (ambiguous 10): refused where checkToLockGoodFrames is above 1, or
-    // that many good markers in a row, as tcs-xtce 0 read it.
+    // How a fixed frame stream's Verify and Check states go to Lock
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1 or
+    // verifyToLockGoodFrames above 0; or, as tcs-xtce 0 read it, that
+    // many good markers in a row, Search's counting toward Verify's, a
+    // miss in Verify or Check going back to Search.
     was(
         "sync-check",
         &["reject", "consecutive"],
@@ -878,10 +898,10 @@ pub const ISSUES: [Issue; 161] = [
     ),
     // How an argument type's ValidRangeSet inherits its base type's
     // (contradictory 81): refused where both have one, or replacing it,
-    // as tcs-xtce 0 read it, or put before it.
+    // as tcs-xtce 0 read it, put before it, or bounded by it.
     was(
         "valid-range-inheritance",
-        &["reject", "override", "prepend"],
+        &["reject", "intersect", "override", "prepend"],
         &["override"],
         &[],
     ),
@@ -1871,7 +1891,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 71] = [
+    const OLD_DEFAULTS: [(&str, &str); 73] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1903,6 +1923,7 @@ mod tests {
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
         ("command-criteria", "checked"),
+        ("complement", "bitwise"),
         ("context-alarms", "first-active"),
         ("crc-direction", "cancel"),
         ("derived-match", "first"),
@@ -1913,6 +1934,7 @@ mod tests {
         ("float-compare", "double"),
         ("included-assignment", "checked"),
         ("instance-zero", "last"),
+        ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
         ("meta-command-ref", "alias"),

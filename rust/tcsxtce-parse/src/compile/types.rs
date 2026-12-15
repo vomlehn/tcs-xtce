@@ -66,41 +66,52 @@ pub fn time_unit(units: &str) -> f64 {
     }
 }
 
-/// Refuses, under `--resolve-open calendar-units:reject`, months or
-/// years, whose length XTCE leaves to "the system" (incomplete 4):
-/// `mean` takes the Gregorian calendar's mean month and year, as
-/// [`time_unit`] gives them.
+/// Refuses, under `--resolve-open calendar-units:reject`, days, months
+/// or years, whose length XTCE leaves to "the system", warning of leap
+/// seconds and leap days (incomplete 4): `mean` takes the Gregorian
+/// calendar's day, mean month and mean year, as [`time_unit`] gives them.
 ///
 /// # Arguments
 ///
 /// * `resolve` - How what XTCE leaves open is resolved.
-/// * `units`   - The units, as the schema spells them, or `"months"` or
-///               `"years"` for those parts of an `xs:duration`.
+/// * `units`   - The units, as the schema spells them, or `"days"`,
+///               `"months"` or `"years"` for those parts of an
+///               `xs:duration`.
 /// * `where_`  - What has them, for the message.
 /// * `what`    - What gives the units, for the message.
 ///
 /// # Errors
 ///
-/// Unsupported, under `calendar-units:reject`, for months or years.
+/// Unsupported, under `calendar-units:reject`, for days, months or years.
 pub fn check_calendar_unit(
     resolve: &crate::resolve::Resolutions,
     units: &str,
     where_: &str,
     what: &str,
 ) -> Result<()> {
-    if matches!(units, "months" | "years")
+    if matches!(units, "days" | "months" | "years")
         && resolve.is("calendar-units", "reject")
     {
+        let (may, mean) = if units == "days" {
+            (
+                "a day of a leap second, 86,401 seconds, or a fixed one",
+                "a day of 86,400 seconds",
+            )
+        } else {
+            (
+                "a calendar month or year from some date, or a mean or \
+                 fixed one",
+                "the Gregorian calendar's mean month and year",
+            )
+        };
         return crate::resolve::rejected(
             "calendar-units",
             where_,
             &format!(
                 "{what} in {units}, whose length in seconds XTCE leaves to \
-                 the system, which may take a calendar month or year from \
-                 some date, or a mean or fixed one (incomplete 4): give \
-                 the time in days or smaller units, or give \
-                 calendar-units:mean to take the Gregorian calendar's mean \
-                 month and year"
+                 the system, warning of leap seconds and leap days, which \
+                 may take {may} (incomplete 4): give the time in hours or \
+                 smaller units, or give calendar-units:mean to take {mean}"
             ),
         );
     }
@@ -1318,7 +1329,10 @@ impl Compiler<'_> {
     /// valid-range-domain` says (contradictory 35): the calibrated value,
     /// as the schema says, leaves the type as it is; the raw value, as
     /// the Element Description says, moves its ranges to `valid_raw`,
-    /// whatever its validRangeAppliesToCalibrated says.
+    /// whatever its validRangeAppliesToCalibrated says. The calibrated
+    /// value refuses a range marked validRangeAppliesToCalibrated="false",
+    /// which it would leave unchecked, unless a `tcsxtce-0` pin chose it,
+    /// as tcs-xtce 0 left it so.
     ///
     /// # Arguments
     ///
@@ -1329,7 +1343,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, under `valid-range-domain:reject`, the default, for a
-    /// type with both a calibrator and a ValidRange.
+    /// type with both a calibrator and a ValidRange; and under
+    /// `valid-range-domain:calibrated`, for one whose range is marked
+    /// validRangeAppliesToCalibrated="false".
     fn valid_domain(
         &self,
         t: &XType,
@@ -1355,7 +1371,27 @@ impl Compiler<'_> {
                 vt.valid_raw = bands(t, None);
                 Ok(())
             }
-            _ => Ok(()),
+            _ => {
+                let raw_only = t.valid_ranges().is_some_and(|v| {
+                    v.ranges()
+                        .iter()
+                        .any(|r| r.applies_to_calibrated == Some(false))
+                });
+                let pinned = self.resolve.pinned("valid-range-domain");
+                if raw_only && pinned != Some(0) {
+                    return unsupported(format!(
+                        "{where_}: its ValidRange (or ValidRangeSet) has \
+                         validRangeAppliesToCalibrated=\"false\", so it \
+                         applies to the raw value, but --resolve-open \
+                         valid-range-domain:calibrated checks ranges only \
+                         against the calibrated value and would never \
+                         check this one; give valid-range-domain:raw, \
+                         which checks it against the raw value, or remove \
+                         validRangeAppliesToCalibrated=\"false\""
+                    ));
+                }
+                Ok(())
+            }
         }
     }
 
@@ -2034,11 +2070,11 @@ impl Compiler<'_> {
         }
         let mut out = out?;
         // Contradictory 81: an argument type's ValidRanges override its
-        // base type's, or come before them.
+        // base type's, come before them, or are bounded by them.
         let ranges = self.resolve.get("valid-range-inheritance");
         if ranges != "override" {
-            let mut prepended = out.clone();
-            if super::inherit::prepend_valid_ranges(&t, &base, &mut prepended) {
+            let mut merged = out.clone();
+            if super::inherit::prepend_valid_ranges(&t, &base, &mut merged) {
                 if ranges == "reject" {
                     return rejected(
                         "valid-range-inheritance",
@@ -2046,13 +2082,33 @@ impl Compiler<'_> {
                         &format!(
                             "both it and its baseType {} have a \
                              ValidRangeSet, whose ranges replace the base \
-                             type's by one reading and come before them by \
-                             another (contradictory 81)",
+                             type's by one reading, come before them by \
+                             another and are bounded by them by a third \
+                             (contradictory 81)",
                             qname(&bkey)
                         ),
                     );
                 }
-                out = prepended;
+                if ranges == "intersect" {
+                    merged = out.clone();
+                    let left = super::inherit::intersect_valid_ranges(
+                        &t,
+                        &base,
+                        &mut merged,
+                    );
+                    if !left {
+                        return invalid(format!(
+                            "{where_}: none of its ValidRangeSet's ranges \
+                             overlaps any of its baseType {}'s, so under \
+                             --resolve-open valid-range-inheritance:intersect, \
+                             which bounds its ranges by its base type's, no \
+                             value would be valid; widen a range so that the \
+                             two overlap",
+                            qname(&bkey)
+                        ));
+                    }
+                }
+                out = merged;
             }
         }
         for w in notes.warnings {
@@ -3398,16 +3454,14 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
-                if let (Some(c), true) =
-                    (&cal, self.resolve.is("modulo-sign", "reject"))
-                {
+                if let Some(c) = &cal {
                     // An unsigned or BCD raw value is at least zero.
                     let signed = matches!(
                         kind,
                         "twosComplement" | "signMagnitude" | "onesComplement"
                     );
                     let raw = if signed { Sign::Unknown } else { Sign::NonNeg };
-                    reject_modulo_cal(c, raw, where_)?;
+                    reject_open_operators_cal(c, raw, &self.resolve, where_)?;
                 }
                 Ok((
                     Encoding::Int(IntEnc {
@@ -3478,10 +3532,13 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
-                if let (Some(c), true) =
-                    (&cal, self.resolve.is("modulo-sign", "reject"))
-                {
-                    reject_modulo_cal(c, Sign::Unknown, where_)?;
+                if let Some(c) = &cal {
+                    reject_open_operators_cal(
+                        c,
+                        Sign::Unknown,
+                        &self.resolve,
+                        where_,
+                    )?;
                 }
                 Ok((
                     Encoding::Float(FloatEnc {
@@ -4404,6 +4461,15 @@ impl Compiler<'_> {
                         }
                         _ if MATH_UNARY.contains(&op) => {
                             let args = pop(&mut stack, 1, op)?;
+                            // ~ read as a logical not is ! (contradictory
+                            // 30).
+                            let op = if op == "~"
+                                && self.resolve.is("complement", "logical")
+                            {
+                                "!"
+                            } else {
+                                op
+                            };
                             stack.push(Expr::Op(op.into(), args));
                         }
                         _ => {
@@ -4672,36 +4738,105 @@ pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`] does, a `%` in any MathOperation of a
-/// calibrator, a context calibrator's cases and default among them.
+/// Refuses a `~`, under `--resolve-open complement:reject`: the schema
+/// calls it a "Bitwise not operation" whose result "can only be 0 or 1"
+/// (contradictory 30), and the bitwise complement and a logical not
+/// differ on every operand but -1.
 ///
 /// # Arguments
 ///
-/// * `cal`    - The calibrator.
-/// * `raw`    - The sign of the raw value it calibrates.
-/// * `where_` - What it belongs to, for the message.
+/// * `e`      - The expression tree.
+/// * `where_` - What the expression is in, for the message.
 ///
 /// # Errors
 ///
-/// As [`reject_modulo`]'s.
-pub fn reject_modulo_cal(
-    cal: &Calibrator,
+/// Unsupported, naming `complement`, for a `~`.
+pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_complement(x, where_)?;
+    }
+    if op != "~" {
+        return Ok(());
+    }
+    rejected(
+        "complement",
+        where_,
+        "MathOperation operator ~, which the schema calls a \"Bitwise not \
+         operation\" and says \"The result of this can only be 0 or 1\" \
+         (contradictory 30): a bitwise complement gives -1 for 0, and a \
+         result of only 0 or 1 is a logical not",
+    )
+}
+
+/// Refuses, as [`reject_modulo`] and [`reject_complement`] do under
+/// `--resolve-open modulo-sign:reject` and `complement:reject`, the
+/// operators of a MathOperation whose readings differ.
+///
+/// # Arguments
+///
+/// * `e`       - The expression tree.
+/// * `raw`     - The sign of the raw value, which `Raw` stands for.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// As [`reject_modulo`]'s and [`reject_complement`]'s.
+pub fn reject_open_operators(
+    e: &Expr,
     raw: Sign,
+    resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<()> {
+    if resolve.is("modulo-sign", "reject") {
+        reject_modulo(e, raw, where_)?;
+    }
+    if resolve.is("complement", "reject") {
+        reject_complement(e, where_)?;
+    }
+    Ok(())
+}
+
+/// Refuses, as [`reject_open_operators`] does, the operators in any
+/// MathOperation of a calibrator, a context calibrator's cases and
+/// default among them.
+///
+/// # Arguments
+///
+/// * `cal`     - The calibrator.
+/// * `raw`     - The sign of the raw value it calibrates.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - What it belongs to, for the message.
+///
+/// # Errors
+///
+/// As [`reject_open_operators`]'s.
+pub fn reject_open_operators_cal(
+    cal: &Calibrator,
+    raw: Sign,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<()> {
+    let again =
+        |k: &Calibrator| reject_open_operators_cal(k, raw, resolve, where_);
     match cal {
-        Calibrator::Math(m) => reject_modulo(&m.expr, raw, where_),
+        Calibrator::Math(m) => {
+            reject_open_operators(&m.expr, raw, resolve, where_)
+        }
         Calibrator::Context(c) => {
             for case in &c.cases {
                 let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) = case;
-                reject_modulo_cal(k, raw, where_)?;
+                again(k)?;
             }
             match &c.default {
-                Some(d) => reject_modulo_cal(d, raw, where_),
+                Some(d) => again(d),
                 None => Ok(()),
             }
         }
-        Calibrator::Direct(d) => reject_modulo_cal(&d.curve, raw, where_),
+        Calibrator::Direct(d) => again(&d.curve),
         _ => Ok(()),
     }
 }

@@ -1262,7 +1262,9 @@ counted separately.</p>
 restriction criterion or argument assignment, or a <tt class="docutils literal">FixedValueEntry</tt>.
 A summary at the end names the packets that would be whole bytes
 smaller, and the integer types that have no <tt class="docutils literal">ValidRange</tt> and so could
-not be checked. Containers and meta-commands with unsupported
+not be checked. A size report refuses what generating code refuses,
+so that it never describes a packet the code would not have; with
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, containers and meta-commands with unsupported
 constructs are listed rather than analysed. Savings for packets whose
 entries are placed with <tt class="docutils literal">LocationInContainerInBits</tt> assume the layout
 is repacked.</p>
@@ -3095,9 +3097,9 @@ encoding where its base type has none is refused. A time type's
 <tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type:yamcs</span></tt> inherits as Yamcs does instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
 issues: --resolve-open</a>). An integer or float argument type's
-<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it or
-comes before it as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-inheritance</span></tt> says
-(see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
+<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it, comes
+before it or is bounded by it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-inheritance</span></tt> says (see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
 &quot;values cannot be duplicated&quot;, so two entries of one value, or whose
 <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
@@ -3424,13 +3426,19 @@ which give 1 or 0 (<tt class="docutils literal">!</tt> takes one operand);</li>
 <li>the bitwise <tt class="docutils literal">&lt;&lt; &gt;&gt; &amp; | xor</tt> and <tt class="docutils literal">~</tt> (which takes one operand) on
 64-bit two's complement integers: the operands are truncated to
 integers, the result is NaN when one has no 64-bit value or a shift
-is outside 0 to 63, <tt class="docutils literal">&gt;&gt;</tt> is arithmetic, and <tt class="docutils literal">&lt;&lt;</tt> wraps;</li>
+is outside 0 to 63, <tt class="docutils literal">&gt;&gt;</tt> is arithmetic, and <tt class="docutils literal">&lt;&lt;</tt> wraps; <tt class="docutils literal">~</tt> is
+read so under <tt class="docutils literal"><span class="pre">--resolve-open</span> complement:bitwise</tt>, and as <tt class="docutils literal">!</tt>
+under <tt class="docutils literal">complement:logical</tt> (see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>);</li>
 <li><tt class="docutils literal">swap</tt>, <tt class="docutils literal">drop</tt>, <tt class="docutils literal">dup</tt> and <tt class="docutils literal">over</tt>, which rearrange the stack.</li>
 </ul>
 <p>A <tt class="docutils literal">ContextCalibratorList</tt> picks the calibrator of the first
 <tt class="docutils literal">ContextCalibrator</tt> whose <tt class="docutils literal">ContextMatch</tt> holds, on values decoded
 before this one, and the <tt class="docutils literal">DefaultCalibrator</tt> (or none) when none
-does. Encoding evaluates the same criteria on the packet's fields and
+does. Where several hold, the first is used, as the schema says of
+<tt class="docutils literal">ContextCalibratorList</tt>: &quot;The first in the list to match takes
+precedence&quot; (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
+nothing open here, so it is not one of the issues <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+resolves. Encoding evaluates the same criteria on the packet's fields and
 inverts the calibrator they pick, failing with <tt class="docutils literal">NotInvertible</tt> only
 if that one can't be inverted. In the demo, <tt class="docutils literal">Calibrated</tt> picks by
 <tt class="docutils literal">CalMode</tt> and <tt class="docutils literal">CalFlag</tt>, and <tt class="docutils literal">Derived</tt> has math operations on
@@ -3460,10 +3468,12 @@ Rounding means a value may not survive encoding: in the demo,
 <tt class="docutils literal">RecordCount</tt> is <tt class="docutils literal"><span class="pre">-4</span> + raw / 2</tt>, so 1 encodes as raw 10 but raw 9
 decodes as 1 too. The type's <tt class="docutils literal">ValidRange</tt> (an argument type's
 <tt class="docutils literal">ValidRangeSet</tt>) applies to the calibrated value under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-domain:calibrated</span></tt>; with
-<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>, on the range or on the set,
-it is ignored. A size or count taken from it is bounded through the
-calibrator. Under <tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt> it applies to the raw
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-domain:calibrated</span></tt>, which refuses, as
+unsupported, a calibrated type whose range or set has
+<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>, since it would never check
+it (its <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin ignores such a range, as tcs-xtce 0 did).
+A size or count taken from it is bounded through the calibrator.
+Under <tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt> it applies to the raw
 value instead, whatever <tt class="docutils literal">validRangeAppliesToCalibrated</tt> says:
 decoding checks the raw value read, and encoding the raw value the
 inverted calibrator gives, rounded as an integer encoding rounds it
@@ -3840,11 +3850,13 @@ shows (<tt class="docutils literal">RawMode</tt> is <tt class="docutils literal"
 Encoding such a label writes <tt class="docutils literal">value</tt>.</p>
 <p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
 <tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
-an <tt class="docutils literal">xs:integer</tt> in base 10, or, as the Element Description
-recommends (3.4.3.2.6), one of the forms of the schema's
+an <tt class="docutils literal">xs:integer</tt> in base 10, or, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">integer-prefix:prefixed</span></tt> and as the Element Description recommends
+(3.4.3.2.6), one of the forms of the schema's
 <tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
 <tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
-(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too; an
+(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too (see
+<a class="reference internal" href="#reading-contradictory-46">reading-contradictory-46</a>); an
 enumeration one of its labels, or, as the Green Book's examples have
 it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
@@ -4866,9 +4878,11 @@ first, and always after the frame before), and then locks;
 in Lock it gives each frame whose pattern it found, and a missed
 pattern sends it to Check, where <tt class="docutils literal">checkToLockGoodFrames</tt> good
 patterns in a row lock it again (the missed frame isn't given) and a
-missed one sends it back to Search; a <tt class="docutils literal">checkToLockGoodFrames</tt> above
-1 is read so only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt> (see
-<a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). With <tt class="docutils literal">AutoInvert</tt>, searching
+missed one sends it back to Search. That is read so only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt>, which also counts the
+pattern Search found toward Verify's frames, and sends a miss in
+Verify back to Search, for a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1 or a
+<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0 (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). With <tt class="docutils literal">AutoInvert</tt>, searching
 <tt class="docutils literal">badFramesToAutoInvert</tt> frames' worth of bits in vain inverts the
 bits. The demo's <tt class="docutils literal">Downlink</tt> has 128-bit frames led by the CCSDS
 sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern
@@ -5998,8 +6012,10 @@ or smaller than its value as unsupported (<tt class="docutils literal"><span cla
 bits in the field: a smaller value with zeros above it, and a larger
 one cut to the field's size, as CRC tools hold a truncated CRC, and
 a decoded field is checked against those bits of the value computed.
-<tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too; tcs-xtce 0
-refused a larger value. It is tcs-xtce's own reading.</p>
+It is tcs-xtce's own reading. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give tcs-xtce 0's behaviour exactly: <tt class="docutils literal"><span class="pre">low-bits</span></tt>
+for a smaller value, and a refusal, as unsupported, of a larger one,
+as tcs-xtce 0 refused it; <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> takes it.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -6863,23 +6879,28 @@ naming the issue, a container or command that lays one out
 type a data encoding. No reasonable reading exists, as any size or
 layout given to such a value would be invented.</p>
 </li>
-<li><p id="reading-incomplete-4"><strong>How long a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a month
-is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
-its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
-a time type's <tt class="docutils literal">Encoding</tt> <tt class="docutils literal">units</tt>, the <tt class="docutils literal">timeUnits</tt> of a time
-type's <tt class="docutils literal">StaticAlarmRanges</tt> and <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, and
-the years and months of an <tt class="docutils literal">xs:duration</tt> that gives a relative
-time's value (an <tt class="docutils literal">initialValue</tt>, or a value a comparison or an
-assignment gives). Leap seconds and leap days are left out of them,
-as they are of a day, 86,400 seconds.</p>
-<p>By default tcs-xtce refuses as unsupported each of those in months or
-years (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:reject</span></tt>). The reading of
+<li><p id="reading-incomplete-4"><strong>How long a day, a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a day is
+86,400 seconds, the Gregorian calendar's day, which has no leap
+seconds; a month is the Gregorian calendar's mean month, 2,629,746
+seconds; and a year its mean year, 365.2425 days, 31,556,952 seconds,
+wherever they are: a time type's <tt class="docutils literal">Encoding</tt> <tt class="docutils literal">units</tt>, the
+<tt class="docutils literal">timeUnits</tt> of a time type's <tt class="docutils literal">StaticAlarmRanges</tt> and
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, and the years, months and days of an
+<tt class="docutils literal">xs:duration</tt> that gives a relative time's value (an
+<tt class="docutils literal">initialValue</tt>, or a value a comparison or an assignment gives).
+Leap seconds and leap days are left out of them.</p>
+<p>By default tcs-xtce refuses as unsupported each of those in days,
+months or years (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:reject</span></tt>), as the
+schema's <tt class="docutils literal">TimeUnitsType</tt> says &quot;It is best practice to avoid days,
+months, and years due to ambiguity involving leap seconds and leap
+days&quot; (XTCE 1.3 schema, line 5628): a day with a leap second is
+86,401 seconds long. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">calendar-units:mean</span></tt>, which
 <tt class="docutils literal"><span class="pre">calendar-units:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A
 <tt class="docutils literal">CheckWindow</tt>'s times, also <tt class="docutils literal">xs:duration</tt> values, are only checked
-and passed on as written, so tcs-xtce takes years and months in them
-under every reading.</p>
+and passed on as written, so tcs-xtce takes years, months and days in
+them under every reading.</p>
 <p>Two other readings are possible, and may be added if a document needs
 them: calendar arithmetic, which adds a duration to a date as the
 Green Book's pointer to <tt class="docutils literal">javax.xml.datatype</tt> suggests, and so needs
@@ -7067,8 +7088,14 @@ packet is padded to the size when no derived container matches, and
 each derived container's packet is padded to it too, its entries
 having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
-<li><p id="reading-ambiguous-10"><strong>The Check state</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). tcs-xtce goes back to Search
-on a miss in Check or Verify, and the marker found in Search counts.</p>
+<li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
+<tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a
+specified number of successive good sync markers are found&quot; (XTCE 1.3
+schema, line 3076), <tt class="docutils literal">verifyToLockGoodFrames</tt>, 4 by default, but
+doesn't say whether the marker Search found is one of them, or what a
+missed marker in Verify does. The readings differ wherever Verify
+needs a good frame: wherever <tt class="docutils literal">verifyToLockGoodFrames</tt> is above 0.
+With 0, every reading locks on the marker Search found.</p>
 <p>The schema's <tt class="docutils literal">SyncStrategyType</tt> has Check go back to Lock &quot;if the
 next sync marker is where it's expected within a specified number of
 frames&quot; (XTCE 1.3 schema, line 3076): one good marker within
@@ -7077,11 +7104,15 @@ that many good frames. The two agree where <tt class="docutils literal">checkToL
 is 1, its default. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt>,
 tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
 name, Check needs <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, and
-a miss sends it back to Search. One good marker within the frames
-isn't offered yet.</p>
-<p>By default tcs-xtce refuses a <tt class="docutils literal">SyncStrategy</tt> with a
-<tt class="docutils literal">checkToLockGoodFrames</tt> above 1 as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">sync-check:reject</span></tt>); the reading of tcs-xtce 0 is
+a miss sends it back to Search. Verify, too, needs good markers in a
+row, the marker Search found being the first of them, so that a
+<tt class="docutils literal">verifyToLockGoodFrames</tt> of 1 locks on it; and a miss in Verify
+sends it back to Search, which looks again from the bit after that
+marker. One good marker within the frames isn't offered yet.</p>
+<p>By default tcs-xtce refuses as unsupported a fixed frame stream's
+<tt class="docutils literal">SyncStrategy</tt> with a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1, or a
+<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0, given or by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:reject</span></tt>); the reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">sync-check:consecutive</span></tt>, which <tt class="docutils literal"><span class="pre">sync-check:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -7495,7 +7526,15 @@ types inherit as parameter types do. Under
 <tt class="docutils literal"><span class="pre">valid-range-inheritance:prepend</span></tt> its ranges come before its base
 type's, and a value is valid in any of them, as the same 4.4.4.2 says
 of the <tt class="docutils literal">ValidRangeSet</tt>: &quot;Child items are to be prefixed to any
-parent content&quot;. The schema says nothing of it. Either way a type
+parent content&quot;. Under <tt class="docutils literal"><span class="pre">valid-range-inheritance:intersect</span></tt> its
+ranges further bound its base type's, as the XTCE 1.1 schema's
+annotation of an argument type's <tt class="docutils literal">ValidRangeSet</tt> says, &quot;Used to
+further bound argument values inside the ValidRange for the overall
+Data Type&quot; (XTCE 1.1 schema, lines 903 and 925): a value is valid
+where it lies in one of the type's ranges and in one of its base
+type's, and a type none of whose ranges overlaps any of its base
+type's is refused as invalid, as no value would be valid. The XTCE
+1.3 schema says nothing of it. In every reading a type
 whose <tt class="docutils literal">ValidRangeSet</tt> has no ranges has its base type's, and its
 <tt class="docutils literal">validRangeAppliesToCalibrated</tt> is its base type's.</p>
 <p>By default tcs-xtce refuses as unsupported an argument type that has
@@ -7901,7 +7940,7 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 give too.</p>
 </li>
 <li><p id="reading-contradictory-30"><strong>The math operators</strong> (<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). tcs-xtce: <tt class="docutils literal">!</tt> and
-<tt class="docutils literal">~</tt> take one operand, <tt class="docutils literal">~</tt> gives the 64-bit complement, <tt class="docutils literal">over</tt>
+<tt class="docutils literal">~</tt> take one operand, <tt class="docutils literal">~</tt> is read as <tt class="docutils literal">complement</tt> says, <tt class="docutils literal">over</tt>
 follows its notation, and <tt class="docutils literal">div</tt> takes two operands (see Calibrators
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). The operators' number of operands and
 <tt class="docutils literal">over</tt> have each no reasonable reading but one, so they have no
@@ -7930,6 +7969,20 @@ or a signed or float raw value, may be of either sign, so a <tt class="docutils 
 one is refused. A <tt class="docutils literal">%</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,
 which tcs-xtce reports and doesn't compute, isn't. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">modulo-sign:floored</span></tt>, which <tt class="docutils literal"><span class="pre">modulo-sign:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p><tt class="docutils literal">~</tt> is read two ways too. The schema calls it a &quot;Bitwise not
+operation&quot; and says &quot;The result of this can only be 0 or 1&quot; (XTCE
+1.3 schema, <tt class="docutils literal">MathOperatorsType</tt>, line 5244), though a bitwise
+complement is 0 or 1 only for -1 and -2. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+complement:bitwise</tt>, tcs-xtce 0's reading, <tt class="docutils literal">~</tt> gives the 64-bit
+two's complement of its operand truncated to an integer: <tt class="docutils literal">~0</tt> is
+-1, <tt class="docutils literal">~5</tt> is -6. Under <tt class="docutils literal">complement:logical</tt> it gives 1 for 0 and
+0 otherwise, as <tt class="docutils literal">!</tt> does. By default tcs-xtce refuses as
+unsupported every <tt class="docutils literal">~</tt> in a calibrator or a <tt class="docutils literal">MathAlgorithm</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> complement:reject</tt>), as the readings differ on
+every operand but -1; one in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,
+which tcs-xtce reports and doesn't compute, isn't. The reading of
+tcs-xtce 0 is <tt class="docutils literal">complement:bitwise</tt>, which <tt class="docutils literal"><span class="pre">complement:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
@@ -7974,8 +8027,12 @@ value</strong> (<a class="reference external" href="xtce-issues.html#contradicto
 are the same. For a calibrated type, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">valid-range-domain:calibrated</span></tt>, tcs-xtce 0's reading, tcs-xtce
 follows the schema, whose <tt class="docutils literal">validRangeAppliesToCalibrated</tt> defaults
-to <tt class="docutils literal">true</tt>: a range applies to the calibrated value, and one marked
-<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> is not checked. Under
+to <tt class="docutils literal">true</tt>: a range applies to the calibrated value. A calibrated
+type whose range is marked <tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>,
+which this reading would never check, is refused as unsupported,
+naming <tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt>, the reading that checks it; under
+<tt class="docutils literal"><span class="pre">valid-range-domain:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> such a range is
+not checked, as tcs-xtce 0 left it. Under
 <tt class="docutils literal"><span class="pre">valid-range-domain:raw</span></tt> it follows the Element Description's
 4.3.2.4.4.2 (p. 4-86), &quot;ValidRange occurs on the raw values, before
 Calibration&quot;, and 4.3.2.4.6.2 (p. 4-94), where
@@ -8008,14 +8065,24 @@ above is <tt class="docutils literal"><span class="pre">argument-calibrated:sche
 <tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="46">
+<ol class="arabic" start="46">
 <li><p id="reading-contradictory-46"><strong>Integer constants in a comparison</strong> (<a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>). tcs-xtce
-takes an integer as an <tt class="docutils literal">xs:integer</tt> in base 10, or, as the Element
-Description recommends (3.4.3.2.6), one of the forms of the schema's
+takes an integer as an <tt class="docutils literal">xs:integer</tt> in base 10, as XTCE 1.3 says:
+&quot;For integer types it is base 10 form&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">ComparisonType</tt>, line 4686). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">integer-prefix:prefixed</span></tt>, tcs-xtce 0's reading, it also takes, as
+XTCE 1.1 and 1.2 did and the Element Description recommends
+(3.4.3.2.6), one of the forms of the schema's
 <tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
 <tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
-(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too (see
-Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), in a comparison's <tt class="docutils literal">value</tt>, an argument's
+assignment and an <tt class="docutils literal">initialValue</tt> alike (see Criteria under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<p>By default tcs-xtce refuses as unsupported an integer written with a
+<tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix, in either case (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">integer-prefix:reject</span></tt>); the reading of tcs-xtce 0 is
+<tt class="docutils literal"><span class="pre">integer-prefix:prefixed</span></tt>, which <tt class="docutils literal"><span class="pre">integer-prefix:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 </ol>
 <ol class="arabic" start="69">
@@ -8644,15 +8711,16 @@ read in the order the mark gives.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calendar-units</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A time encoded in <tt class="docutils literal">months</tt> or <tt class="docutils literal">years</tt>, alarm ranges in them, or
-an <tt class="docutils literal">xs:duration</tt> with years or months, is rejected, as XTCE leaves
-their length to the system (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>).</td>
+<td>A time encoded in <tt class="docutils literal">days</tt>, <tt class="docutils literal">months</tt> or <tt class="docutils literal">years</tt>, alarm ranges
+in them, or an <tt class="docutils literal">xs:duration</tt> with years, months or days, is
+rejected, as XTCE leaves their length to the system, warning of
+leap seconds and leap days (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">mean</tt></td>
-<td>The Gregorian calendar's mean month, 2,629,746 seconds, and year,
-365.2425 days. Source: tcs-xtce's own. It was the default before
-1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>A day of 86,400 seconds, and the Gregorian calendar's mean month,
+2,629,746 seconds, and year, 365.2425 days. Source: tcs-xtce's
+own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8791,7 +8859,8 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 <td>The field holds the value's low bits: a smaller value with zeros
 above it, a larger one cut to the field's size, as CRC tools hold
 a truncated CRC. It was the default before 1.0, for a smaller
-value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it for a smaller value, and refuses a
+larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8935,6 +9004,23 @@ as XTCE gives no form for a value to compare it with (<a class="reference extern
 <td><tt class="docutils literal"><span class="pre">json-equal</span></tt></td>
 <td><tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a value written as a JSON <tt class="docutils literal">initialValue</tt> is:
 equal when every element and member is.</td>
+</tr>
+<tr><td><tt class="docutils literal">complement</tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A MathOperation's <tt class="docutils literal">~</tt> is refused as unsupported, as the schema
+calls it a bitwise not whose result &quot;can only be 0 or 1&quot;
+(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">bitwise</tt></td>
+<td><tt class="docutils literal">~</tt> gives the 64-bit two's complement of its operand, truncated
+to an integer. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">logical</tt></td>
+<td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
+schema, &quot;The result of this can only be 0 or 1&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9367,6 +9453,20 @@ than once before it is rejected.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">first</tt></td>
 <td>It is the first in the packet, as the schema has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An integer constant written with a <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix
+is refused as unsupported, as XTCE 1.3 says an integer &quot;is base 10
+form&quot; and XTCE 1.1 and 1.2 allowed the prefixes
+(<a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">prefixed</tt></td>
+<td>The prefix gives the integer's base: 16, 8 or 2. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the XTCE 1.1
+and 1.2 schemas' <tt class="docutils literal">ComparisonType</tt>, and the Element Description,
+3.4.3.2.6.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">interlock-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10075,14 +10175,17 @@ indices; where another value gives its size, as many as
 <tr><td><tt class="docutils literal"><span class="pre">sync-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A fixed frame stream's <tt class="docutils literal">SyncStrategy</tt> with a
-<tt class="docutils literal">checkToLockGoodFrames</tt> above 1 is refused as unsupported
+<tt class="docutils literal">checkToLockGoodFrames</tt> above 1, or a <tt class="docutils literal">verifyToLockGoodFrames</tt>
+above 0 (4 by default), is refused as unsupported
 (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">consecutive</tt></td>
-<td>Check locks again after <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a
-row. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: tcs-xtce's own, after the attribute's name.</td>
+<td>Verify and Check lock after <tt class="docutils literal">verifyToLockGoodFrames</tt> and
+<tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, the marker Search
+found counting toward Verify's; a miss in either goes back to
+Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, after the attributes' names.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">system-alias-path</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -10256,10 +10359,11 @@ the calibrated value and to the raw value (<a class="reference external" href="x
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">calibrated</tt></td>
-<td>The range applies to the calibrated value; with
-<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> it is not checked.
-Source: the schema. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
-takes it.</td>
+<td>The range applies to the calibrated value; a calibrated type
+whose range has <tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt> is
+refused, as the range would never be checked. Source: the schema.
+It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, but leaves
+such a range unchecked, as tcs-xtce 0 did.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">raw</tt></td>
@@ -10272,8 +10376,19 @@ value as its encoding rounds it. Source: the Green Book, 4.3.2.4.4.2
 <td><tt class="docutils literal">reject</tt></td>
 <td>An integer or float argument type with a <tt class="docutils literal">ValidRangeSet</tt>, whose
 base type has one with ranges, is rejected, as its ranges replace
-its base type's by one reading and come before them by another
-(<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>).</td>
+its base type's by one reading, come before them by another and
+bound them by a third (<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">intersect</tt></td>
+<td>Its ranges further bound its base type's: a value is valid where it
+lies in one of its ranges and in one of its base type's; a type
+none of whose ranges overlaps any of its base type's is refused as
+invalid. Source: the XTCE 1.1 schema, the annotation of
+<tt class="docutils literal">IntegerArgumentType</tt>'s and <tt class="docutils literal">FloatArgumentType</tt>'s
+<tt class="docutils literal">ValidRangeSet</tt> (lines 903 and 925), &quot;Used to further bound
+argument values inside the ValidRange for the overall Data
+Type&quot;.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">override</tt></td>

@@ -851,7 +851,9 @@ counted separately.
 restriction criterion or argument assignment, or a ``FixedValueEntry``.
 A summary at the end names the packets that would be whole bytes
 smaller, and the integer types that have no ``ValidRange`` and so could
-not be checked. Containers and meta-commands with unsupported
+not be checked. A size report refuses what generating code refuses,
+so that it never describes a packet the code would not have; with
+``--skip-unsupported``, containers and meta-commands with unsupported
 constructs are listed rather than analysed. Savings for packets whose
 entries are placed with ``LocationInContainerInBits`` assume the layout
 is repacked.
@@ -2761,9 +2763,9 @@ Parameter and argument types
    ``Encoding`` is likewise its base type's. ``--resolve-open
    base-type:yamcs`` inherits as Yamcs does instead (see `Resolving open
    issues: --resolve-open`_). An integer or float argument type's
-   ``ValidRangeSet``, where its base type has one too, replaces it or
-   comes before it as ``--resolve-open valid-range-inheritance`` says
-   (see `reading-contradictory-81`_).
+   ``ValidRangeSet``, where its base type has one too, replaces it, comes
+   before it or is bounded by it as ``--resolve-open
+   valid-range-inheritance`` says (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated", so two entries of one value, or whose
@@ -3108,13 +3110,19 @@ Calibrators
    * the bitwise ``<< >> & | xor`` and ``~`` (which takes one operand) on
      64-bit two's complement integers: the operands are truncated to
      integers, the result is NaN when one has no 64-bit value or a shift
-     is outside 0 to 63, ``>>`` is arithmetic, and ``<<`` wraps;
+     is outside 0 to 63, ``>>`` is arithmetic, and ``<<`` wraps; ``~`` is
+     read so under ``--resolve-open complement:bitwise``, and as ``!``
+     under ``complement:logical`` (see `reading-contradictory-30`_);
    * ``swap``, ``drop``, ``dup`` and ``over``, which rearrange the stack.
 
    A ``ContextCalibratorList`` picks the calibrator of the first
    ``ContextCalibrator`` whose ``ContextMatch`` holds, on values decoded
    before this one, and the ``DefaultCalibrator`` (or none) when none
-   does. Encoding evaluates the same criteria on the packet's fields and
+   does. Where several hold, the first is used, as the schema says of
+   ``ContextCalibratorList``: "The first in the list to match takes
+   precedence" (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
+   nothing open here, so it is not one of the issues ``--resolve-open``
+   resolves. Encoding evaluates the same criteria on the packet's fields and
    inverts the calibrator they pick, failing with ``NotInvertible`` only
    if that one can't be inverted. In the demo, ``Calibrated`` picks by
    ``CalMode`` and ``CalFlag``, and ``Derived`` has math operations on
@@ -3146,10 +3154,12 @@ Rounding to an integer
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
    ``ValidRangeSet``) applies to the calibrated value under
-   ``--resolve-open valid-range-domain:calibrated``; with
-   ``validRangeAppliesToCalibrated="false"``, on the range or on the set,
-   it is ignored. A size or count taken from it is bounded through the
-   calibrator. Under ``valid-range-domain:raw`` it applies to the raw
+   ``--resolve-open valid-range-domain:calibrated``, which refuses, as
+   unsupported, a calibrated type whose range or set has
+   ``validRangeAppliesToCalibrated="false"``, since it would never check
+   it (its ``tcsxtce-0`` pin ignores such a range, as tcs-xtce 0 did).
+   A size or count taken from it is bounded through the calibrator.
+   Under ``valid-range-domain:raw`` it applies to the raw
    value instead, whatever ``validRangeAppliesToCalibrated`` says:
    decoding checks the raw value read, and encoding the raw value the
    inverted calibrator gives, rounded as an integer encoding rounds it
@@ -3546,11 +3556,13 @@ Criteria
 
    A comparison's ``value``, like an ``ArgumentAssignment``'s
    ``argumentValue``, is in the form XTCE gives its kind: an integer is
-   an ``xs:integer`` in base 10, or, as the Element Description
-   recommends (3.4.3.2.6), one of the forms of the schema's
+   an ``xs:integer`` in base 10, or, under ``--resolve-open
+   integer-prefix:prefixed`` and as the Element Description recommends
+   (3.4.3.2.6), one of the forms of the schema's
    ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
    ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
-   (``-0x1F`` is refused), as an ``initialValue`` may be too; an
+   (``-0x1F`` is refused), as an ``initialValue`` may be too (see
+   `reading-contradictory-46`_); an
    enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
@@ -4586,9 +4598,11 @@ Streams
    in Lock it gives each frame whose pattern it found, and a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
-   missed one sends it back to Search; a ``checkToLockGoodFrames`` above
-   1 is read so only under ``--resolve-open sync-check:consecutive`` (see
-   `reading-ambiguous-10`_). With ``AutoInvert``, searching
+   missed one sends it back to Search. That is read so only under
+   ``--resolve-open sync-check:consecutive``, which also counts the
+   pattern Search found toward Verify's frames, and sends a miss in
+   Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
+   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_). With ``AutoInvert``, searching
    ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
    bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
    sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
@@ -5781,8 +5795,10 @@ Containers and streams
     bits in the field: a smaller value with zeros above it, and a larger
     one cut to the field's size, as CRC tools hold a truncated CRC, and
     a decoded field is checked against those bits of the value computed.
-    ``check-size:tcsxtce-0`` and ``all:tcsxtce-0`` give it too; tcs-xtce 0
-    refused a larger value. It is tcs-xtce's own reading.
+    It is tcs-xtce's own reading. ``check-size:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give tcs-xtce 0's behaviour exactly: ``low-bits``
+    for a smaller value, and a refusal, as unsupported, of a larger one,
+    as tcs-xtce 0 refused it; ``check-size:low-bits`` takes it.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -6712,24 +6728,29 @@ Types and encodings
    layout given to such a value would be invented.
 4. .. _reading-incomplete-4:
 
-   **How long a month and a year are** (`incomplete 4`_). Under
-   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a month
-   is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
-   its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
-   a time type's ``Encoding`` ``units``, the ``timeUnits`` of a time
-   type's ``StaticAlarmRanges`` and ``ChangePerSecondAlarmRanges``, and
-   the years and months of an ``xs:duration`` that gives a relative
-   time's value (an ``initialValue``, or a value a comparison or an
-   assignment gives). Leap seconds and leap days are left out of them,
-   as they are of a day, 86,400 seconds.
+   **How long a day, a month and a year are** (`incomplete 4`_). Under
+   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a day is
+   86,400 seconds, the Gregorian calendar's day, which has no leap
+   seconds; a month is the Gregorian calendar's mean month, 2,629,746
+   seconds; and a year its mean year, 365.2425 days, 31,556,952 seconds,
+   wherever they are: a time type's ``Encoding`` ``units``, the
+   ``timeUnits`` of a time type's ``StaticAlarmRanges`` and
+   ``ChangePerSecondAlarmRanges``, and the years, months and days of an
+   ``xs:duration`` that gives a relative time's value (an
+   ``initialValue``, or a value a comparison or an assignment gives).
+   Leap seconds and leap days are left out of them.
 
-   By default tcs-xtce refuses as unsupported each of those in months or
-   years (``--resolve-open calendar-units:reject``). The reading of
+   By default tcs-xtce refuses as unsupported each of those in days,
+   months or years (``--resolve-open calendar-units:reject``), as the
+   schema's ``TimeUnitsType`` says "It is best practice to avoid days,
+   months, and years due to ambiguity involving leap seconds and leap
+   days" (XTCE 1.3 schema, line 5628): a day with a leap second is
+   86,401 seconds long. The reading of
    tcs-xtce 0 is ``calendar-units:mean``, which
    ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
    ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
-   and passed on as written, so tcs-xtce takes years and months in them
-   under every reading.
+   and passed on as written, so tcs-xtce takes years, months and days in
+   them under every reading.
 
    Two other readings are possible, and may be added if a document needs
    them: calendar arithmetic, which adds a duration to a date as the
@@ -6932,8 +6953,14 @@ Containers and streams
    having to fit (see Containers under `Supported XTCE`_).
 10. .. _reading-ambiguous-10:
 
-    **The Check state** (`ambiguous 10`_). tcs-xtce goes back to Search
-    on a miss in Check or Verify, and the marker found in Search counts.
+    **The Verify and Check states** (`ambiguous 10`_). The schema's
+    ``SyncStrategyType`` has the state machine stay in Verify "until a
+    specified number of successive good sync markers are found" (XTCE 1.3
+    schema, line 3076), ``verifyToLockGoodFrames``, 4 by default, but
+    doesn't say whether the marker Search found is one of them, or what a
+    missed marker in Verify does. The readings differ wherever Verify
+    needs a good frame: wherever ``verifyToLockGoodFrames`` is above 0.
+    With 0, every reading locks on the marker Search found.
 
     The schema's ``SyncStrategyType`` has Check go back to Lock "if the
     next sync marker is where it's expected within a specified number of
@@ -6943,12 +6970,16 @@ Containers and streams
     is 1, its default. Under ``--resolve-open sync-check:consecutive``,
     tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
     name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
-    a miss sends it back to Search. One good marker within the frames
-    isn't offered yet.
+    a miss sends it back to Search. Verify, too, needs good markers in a
+    row, the marker Search found being the first of them, so that a
+    ``verifyToLockGoodFrames`` of 1 locks on it; and a miss in Verify
+    sends it back to Search, which looks again from the bit after that
+    marker. One good marker within the frames isn't offered yet.
 
-    By default tcs-xtce refuses a ``SyncStrategy`` with a
-    ``checkToLockGoodFrames`` above 1 as unsupported (``--resolve-open
-    sync-check:reject``); the reading of tcs-xtce 0 is
+    By default tcs-xtce refuses as unsupported a fixed frame stream's
+    ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, or a
+    ``verifyToLockGoodFrames`` above 0, given or by default
+    (``--resolve-open sync-check:reject``); the reading of tcs-xtce 0 is
     ``sync-check:consecutive``, which ``sync-check:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 11. .. _reading-ambiguous-11:
@@ -7403,7 +7434,15 @@ Types and encodings
     ``valid-range-inheritance:prepend`` its ranges come before its base
     type's, and a value is valid in any of them, as the same 4.4.4.2 says
     of the ``ValidRangeSet``: "Child items are to be prefixed to any
-    parent content". The schema says nothing of it. Either way a type
+    parent content". Under ``valid-range-inheritance:intersect`` its
+    ranges further bound its base type's, as the XTCE 1.1 schema's
+    annotation of an argument type's ``ValidRangeSet`` says, "Used to
+    further bound argument values inside the ValidRange for the overall
+    Data Type" (XTCE 1.1 schema, lines 903 and 925): a value is valid
+    where it lies in one of the type's ranges and in one of its base
+    type's, and a type none of whose ranges overlaps any of its base
+    type's is refused as invalid, as no value would be valid. The XTCE
+    1.3 schema says nothing of it. In every reading a type
     whose ``ValidRangeSet`` has no ranges has its base type's, and its
     ``validRangeAppliesToCalibrated`` is its base type's.
 
@@ -7851,7 +7890,7 @@ Alarms, algorithms and names
 30. .. _reading-contradictory-30:
 
     **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
-    ``~`` take one operand, ``~`` gives the 64-bit complement, ``over``
+    ``~`` take one operand, ``~`` is read as ``complement`` says, ``over``
     follows its notation, and ``div`` takes two operands (see Calibrators
     under `Supported XTCE`_). The operators' number of operands and
     ``over`` have each no reasonable reading but one, so they have no
@@ -7882,6 +7921,21 @@ Alarms, algorithms and names
     one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
     which tcs-xtce reports and doesn't compute, isn't. The reading of
     tcs-xtce 0 is ``modulo-sign:floored``, which ``modulo-sign:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
+
+    ``~`` is read two ways too. The schema calls it a "Bitwise not
+    operation" and says "The result of this can only be 0 or 1" (XTCE
+    1.3 schema, ``MathOperatorsType``, line 5244), though a bitwise
+    complement is 0 or 1 only for -1 and -2. Under ``--resolve-open
+    complement:bitwise``, tcs-xtce 0's reading, ``~`` gives the 64-bit
+    two's complement of its operand truncated to an integer: ``~0`` is
+    -1, ``~5`` is -6. Under ``complement:logical`` it gives 1 for 0 and
+    0 otherwise, as ``!`` does. By default tcs-xtce refuses as
+    unsupported every ``~`` in a calibrator or a ``MathAlgorithm``
+    (``--resolve-open complement:reject``), as the readings differ on
+    every operand but -1; one in a ``ParameterToSet``'s ``Derivation``,
+    which tcs-xtce reports and doesn't compute, isn't. The reading of
+    tcs-xtce 0 is ``complement:bitwise``, which ``complement:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
 31. .. _reading-contradictory-31:
 
@@ -7935,8 +7989,12 @@ Alarms, algorithms and names
     are the same. For a calibrated type, under ``--resolve-open
     valid-range-domain:calibrated``, tcs-xtce 0's reading, tcs-xtce
     follows the schema, whose ``validRangeAppliesToCalibrated`` defaults
-    to ``true``: a range applies to the calibrated value, and one marked
-    ``validRangeAppliesToCalibrated="false"`` is not checked. Under
+    to ``true``: a range applies to the calibrated value. A calibrated
+    type whose range is marked ``validRangeAppliesToCalibrated="false"``,
+    which this reading would never check, is refused as unsupported,
+    naming ``valid-range-domain:raw``, the reading that checks it; under
+    ``valid-range-domain:tcsxtce-0`` and ``all:tcsxtce-0`` such a range is
+    not checked, as tcs-xtce 0 left it. Under
     ``valid-range-domain:raw`` it follows the Element Description's
     4.3.2.4.4.2 (p. 4-86), "ValidRange occurs on the raw values, before
     Calibration", and 4.3.2.4.6.2 (p. 4-94), where
@@ -7973,12 +8031,23 @@ Alarms, algorithms and names
 46. .. _reading-contradictory-46:
 
     **Integer constants in a comparison** (`contradictory 46`_). tcs-xtce
-    takes an integer as an ``xs:integer`` in base 10, or, as the Element
-    Description recommends (3.4.3.2.6), one of the forms of the schema's
+    takes an integer as an ``xs:integer`` in base 10, as XTCE 1.3 says:
+    "For integer types it is base 10 form" (XTCE 1.3 schema,
+    ``ComparisonType``, line 4686). Under ``--resolve-open
+    integer-prefix:prefixed``, tcs-xtce 0's reading, it also takes, as
+    XTCE 1.1 and 1.2 did and the Element Description recommends
+    (3.4.3.2.6), one of the forms of the schema's
     ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
     ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
-    (``-0x1F`` is refused), as an ``initialValue`` may be too (see
-    Criteria under `Supported XTCE`_).
+    (``-0x1F`` is refused), in a comparison's ``value``, an argument's
+    assignment and an ``initialValue`` alike (see Criteria under
+    `Supported XTCE`_).
+
+    By default tcs-xtce refuses as unsupported an integer written with a
+    ``0x``, ``0o`` or ``0b`` prefix, in either case (``--resolve-open
+    integer-prefix:reject``); the reading of tcs-xtce 0 is
+    ``integer-prefix:prefixed``, which ``integer-prefix:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
 
 69. .. _reading-contradictory-69:
 
@@ -8737,14 +8806,15 @@ The issues, each with its resolutions, the default first:
        read in the order the mark gives.
    * - ``calendar-units``
      - ``reject``
-     - A time encoded in ``months`` or ``years``, alarm ranges in them, or
-       an ``xs:duration`` with years or months, is rejected, as XTCE leaves
-       their length to the system (`incomplete 4`_).
+     - A time encoded in ``days``, ``months`` or ``years``, alarm ranges
+       in them, or an ``xs:duration`` with years, months or days, is
+       rejected, as XTCE leaves their length to the system, warning of
+       leap seconds and leap days (`incomplete 4`_).
    * -
      - ``mean``
-     - The Gregorian calendar's mean month, 2,629,746 seconds, and year,
-       365.2425 days. Source: tcs-xtce's own. It was the default before
-       1.0; ``tcsxtce-0`` takes it.
+     - A day of 86,400 seconds, and the Gregorian calendar's mean month,
+       2,629,746 seconds, and year, 365.2425 days. Source: tcs-xtce's
+       own. It was the default before 1.0; ``tcsxtce-0`` takes it.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a
@@ -8861,7 +8931,8 @@ The issues, each with its resolutions, the default first:
      - The field holds the value's low bits: a smaller value with zeros
        above it, a larger one cut to the field's size, as CRC tools hold
        a truncated CRC. It was the default before 1.0, for a smaller
-       value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+       value; ``tcsxtce-0`` takes it for a smaller value, and refuses a
+       larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.
    * - ``check-span``
      - ``reject``
      - An error check with ``reference="start"`` whose field may have bits
@@ -8984,6 +9055,20 @@ The issues, each with its resolutions, the default first:
      - ``json-equal``
      - ``==`` and ``!=`` with a value written as a JSON ``initialValue`` is:
        equal when every element and member is.
+   * - ``complement``
+     - ``reject``
+     - A MathOperation's ``~`` is refused as unsupported, as the schema
+       calls it a bitwise not whose result "can only be 0 or 1"
+       (`contradictory 30`_).
+   * -
+     - ``bitwise``
+     - ``~`` gives the 64-bit two's complement of its operand, truncated
+       to an integer. It was the default before 1.0; ``tcsxtce-0`` takes
+       it. Source: the schema, "Bitwise not operation".
+   * -
+     - ``logical``
+     - ``~`` gives 1 for 0 and 0 otherwise, as ``!`` does. Source: the
+       schema, "The result of this can only be 0 or 1".
    * - ``context-alarms``
      - ``reject``
      - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with
@@ -9346,6 +9431,18 @@ The issues, each with its resolutions, the default first:
    * -
      - ``first``
      - It is the first in the packet, as the schema has it.
+   * - ``integer-prefix``
+     - ``reject``
+     - An integer constant written with a ``0x``, ``0o`` or ``0b`` prefix
+       is refused as unsupported, as XTCE 1.3 says an integer "is base 10
+       form" and XTCE 1.1 and 1.2 allowed the prefixes
+       (`contradictory 46`_).
+   * -
+     - ``prefixed``
+     - The prefix gives the integer's base: 16, 8 or 2. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: the XTCE 1.1
+       and 1.2 schemas' ``ComparisonType``, and the Element Description,
+       3.4.3.2.6.
    * - ``interlock-scope``
      - ``reject``
      - A meta-command that inherits an ``Interlock`` without
@@ -9937,13 +10034,16 @@ The issues, each with its resolutions, the default first:
    * - ``sync-check``
      - ``reject``
      - A fixed frame stream's ``SyncStrategy`` with a
-       ``checkToLockGoodFrames`` above 1 is refused as unsupported
+       ``checkToLockGoodFrames`` above 1, or a ``verifyToLockGoodFrames``
+       above 0 (4 by default), is refused as unsupported
        (`ambiguous 10`_).
    * -
      - ``consecutive``
-     - Check locks again after ``checkToLockGoodFrames`` good markers in a
-       row. It was the default before 1.0; ``tcsxtce-0`` takes it.
-       Source: tcs-xtce's own, after the attribute's name.
+     - Verify and Check lock after ``verifyToLockGoodFrames`` and
+       ``checkToLockGoodFrames`` good markers in a row, the marker Search
+       found counting toward Verify's; a miss in either goes back to
+       Search. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, after the attributes' names.
    * - ``system-alias-path``
      - ``reject``
      - A reference whose path uses a SpaceSystem's alias as a step is
@@ -10088,10 +10188,11 @@ The issues, each with its resolutions, the default first:
        the calibrated value and to the raw value (`contradictory 35`_).
    * -
      - ``calibrated``
-     - The range applies to the calibrated value; with
-       ``validRangeAppliesToCalibrated="false"`` it is not checked.
-       Source: the schema. It was the default before 1.0; ``tcsxtce-0``
-       takes it.
+     - The range applies to the calibrated value; a calibrated type
+       whose range has ``validRangeAppliesToCalibrated="false"`` is
+       refused, as the range would never be checked. Source: the schema.
+       It was the default before 1.0; ``tcsxtce-0`` takes it, but leaves
+       such a range unchecked, as tcs-xtce 0 did.
    * -
      - ``raw``
      - The range applies to the raw value, whatever
@@ -10102,8 +10203,18 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An integer or float argument type with a ``ValidRangeSet``, whose
        base type has one with ranges, is rejected, as its ranges replace
-       its base type's by one reading and come before them by another
-       (`contradictory 81`_).
+       its base type's by one reading, come before them by another and
+       bound them by a third (`contradictory 81`_).
+   * -
+     - ``intersect``
+     - Its ranges further bound its base type's: a value is valid where it
+       lies in one of its ranges and in one of its base type's; a type
+       none of whose ranges overlaps any of its base type's is refused as
+       invalid. Source: the XTCE 1.1 schema, the annotation of
+       ``IntegerArgumentType``'s and ``FloatArgumentType``'s
+       ``ValidRangeSet`` (lines 903 and 925), "Used to further bound
+       argument values inside the ValidRange for the overall Data
+       Type".
    * -
      - ``override``
      - Its ranges replace its base type's. Source: the Green Book, Table

@@ -43,6 +43,7 @@ starting-index:offset
 string-bit-order:per-byte
 string-size-includes:inside
 string-sizes:schema
+sync-check:consecutive
 transform-check:before
 unlisted-enum:runtime-error
 unused-bits:ignore
