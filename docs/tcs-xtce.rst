@@ -4590,9 +4590,11 @@ Streams
    in Lock it gives each frame whose pattern it found, and a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
-   missed one sends it back to Search; a ``checkToLockGoodFrames`` above
-   1 is read so only under ``--resolve-open sync-check:consecutive`` (see
-   `reading-ambiguous-10`_). With ``AutoInvert``, searching
+   missed one sends it back to Search. That is read so only under
+   ``--resolve-open sync-check:consecutive``, which also counts the
+   pattern Search found toward Verify's frames, and sends a miss in
+   Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
+   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_). With ``AutoInvert``, searching
    ``badFramesToAutoInvert`` frames' worth of bits in vain inverts the
    bits. The demo's ``Downlink`` has 128-bit frames led by the CCSDS
    sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
@@ -6938,8 +6940,14 @@ Containers and streams
    having to fit (see Containers under `Supported XTCE`_).
 10. .. _reading-ambiguous-10:
 
-    **The Check state** (`ambiguous 10`_). tcs-xtce goes back to Search
-    on a miss in Check or Verify, and the marker found in Search counts.
+    **The Verify and Check states** (`ambiguous 10`_). The schema's
+    ``SyncStrategyType`` has the state machine stay in Verify "until a
+    specified number of successive good sync markers are found" (XTCE 1.3
+    schema, line 3076), ``verifyToLockGoodFrames``, 4 by default, but
+    doesn't say whether the marker Search found is one of them, or what a
+    missed marker in Verify does. The readings differ wherever Verify
+    needs a good frame: wherever ``verifyToLockGoodFrames`` is above 0.
+    With 0, every reading locks on the marker Search found.
 
     The schema's ``SyncStrategyType`` has Check go back to Lock "if the
     next sync marker is where it's expected within a specified number of
@@ -6949,12 +6957,16 @@ Containers and streams
     is 1, its default. Under ``--resolve-open sync-check:consecutive``,
     tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
     name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
-    a miss sends it back to Search. One good marker within the frames
-    isn't offered yet.
+    a miss sends it back to Search. Verify, too, needs good markers in a
+    row, the marker Search found being the first of them, so that a
+    ``verifyToLockGoodFrames`` of 1 locks on it; and a miss in Verify
+    sends it back to Search, which looks again from the bit after that
+    marker. One good marker within the frames isn't offered yet.
 
-    By default tcs-xtce refuses a ``SyncStrategy`` with a
-    ``checkToLockGoodFrames`` above 1 as unsupported (``--resolve-open
-    sync-check:reject``); the reading of tcs-xtce 0 is
+    By default tcs-xtce refuses as unsupported a fixed frame stream's
+    ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, or a
+    ``verifyToLockGoodFrames`` above 0, given or by default
+    (``--resolve-open sync-check:reject``); the reading of tcs-xtce 0 is
     ``sync-check:consecutive``, which ``sync-check:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 11. .. _reading-ambiguous-11:
@@ -9948,13 +9960,16 @@ The issues, each with its resolutions, the default first:
    * - ``sync-check``
      - ``reject``
      - A fixed frame stream's ``SyncStrategy`` with a
-       ``checkToLockGoodFrames`` above 1 is refused as unsupported
+       ``checkToLockGoodFrames`` above 1, or a ``verifyToLockGoodFrames``
+       above 0 (4 by default), is refused as unsupported
        (`ambiguous 10`_).
    * -
      - ``consecutive``
-     - Check locks again after ``checkToLockGoodFrames`` good markers in a
-       row. It was the default before 1.0; ``tcsxtce-0`` takes it.
-       Source: tcs-xtce's own, after the attribute's name.
+     - Verify and Check lock after ``verifyToLockGoodFrames`` and
+       ``checkToLockGoodFrames`` good markers in a row, the marker Search
+       found counting toward Verify's; a miss in either goes back to
+       Search. It was the default before 1.0; ``tcsxtce-0`` takes it.
+       Source: tcs-xtce's own, after the attributes' names.
    * - ``system-alias-path``
      - ``reject``
      - A reference whose path uses a SpaceSystem's alias as a step is

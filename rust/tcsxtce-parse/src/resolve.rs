@@ -793,9 +793,11 @@ pub const ISSUES: [Issue; 161] = [
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"], &[]),
-    // How a fixed frame stream's Check state goes back to Lock
-    // (ambiguous 10): refused where checkToLockGoodFrames is above 1, or
-    // that many good markers in a row, as tcs-xtce 0 read it.
+    // How a fixed frame stream's Verify and Check states go to Lock
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1 or
+    // verifyToLockGoodFrames above 0; or, as tcs-xtce 0 read it, that
+    // many good markers in a row, Search's counting toward Verify's, a
+    // miss in Verify or Check going back to Search.
     was(
         "sync-check",
         &["reject", "consecutive"],
