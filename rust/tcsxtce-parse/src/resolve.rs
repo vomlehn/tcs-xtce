@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 140] = [
+pub const ISSUES: [Issue; 142] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -602,6 +602,10 @@ pub const ISSUES: [Issue; 140] = [
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"], &[]),
     issue("size-range", &["reject", "characters"], &[]),
+    // What a string's size tag counts (undefined 12): refused where its
+    // character set has characters of more than one byte, or bytes, as
+    // tcs-xtce 0 read it.
+    was("size-tag-unit", &["reject", "bytes"], &["bytes"], &[]),
     // A size or count from a value that isn't an integer (undefined 71):
     // refused, or taken when it is a whole number, decoding and encoding
     // failing with BadSize otherwise.
@@ -636,6 +640,16 @@ pub const ISSUES: [Issue; 140] = [
         &[],
     ),
     issue("string-escapes", &["reject", "c"], &[]),
+    // Whether a string's sizes count its size tag or terminator
+    // (undefined 12): refused where a string has either, or counted inside
+    // its fixed size, maxSizeInBits and the size another value gives, as
+    // tcs-xtce 0 read it.
+    was(
+        "string-size-includes",
+        &["reject", "inside"],
+        &["inside"],
+        &[],
+    ),
     was("string-sizes", &["reject", "schema"], &["schema"], &[]),
     // The initialValue of an array entry that holds part of the array
     // (undefined 66): refused, or the elements at the part's indices.
@@ -1613,7 +1627,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 53] = [
+    const OLD_DEFAULTS: [(&str, &str); 55] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1658,9 +1672,11 @@ mod tests {
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
         ("sending-inheritance", "inherit"),
+        ("size-tag-unit", "bytes"),
         ("spline-order", "local"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
+        ("string-size-includes", "inside"),
         ("string-sizes", "schema"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),

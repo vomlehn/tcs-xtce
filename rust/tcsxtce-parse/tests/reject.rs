@@ -88,6 +88,45 @@ fn fixed_string_rejects_a_string_with_no_end_marked() {
 }
 
 #[test]
+fn size_tag_unit_rejects_a_tag_where_characters_may_be_wider() {
+    // Bytes or characters, which differ where a character may take more
+    // than one byte (undefined 12).
+    for wide in ["UTF-8", "UTF-16BE", "UTF-32"] {
+        assert_rejects_types(
+            &string_t(&format!(r#"encoding="{wide}""#)),
+            &string_t(r#"encoding="ISO-8859-1""#),
+            "size-tag-unit:reject",
+        );
+    }
+}
+
+#[test]
+fn string_size_includes_rejects_a_size_with_a_tag_or_terminator() {
+    // Whether a string's sizes count its size tag or terminator
+    // (undefined 12).
+    let fixed = |end: &str| {
+        format!(
+            r#"<StringParameterType name="T"><StringDataEncoding
+            encoding="US-ASCII"><SizeInBits><Fixed><FixedValue>32</FixedValue>
+            </Fixed>{end}</SizeInBits></StringDataEncoding>
+            </StringParameterType>"#
+        )
+    };
+    let terminated = r#"<StringParameterType name="T"><StringDataEncoding
+        encoding="US-ASCII"><Variable maxSizeInBits="64">
+        <TerminationChar>00</TerminationChar></Variable>
+        </StringDataEncoding></StringParameterType>"#;
+    for bad in [
+        fixed("<TerminationChar>00</TerminationChar>"),
+        fixed(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#),
+        string_t(r#"encoding="US-ASCII""#),
+        terminated.to_string(),
+    ] {
+        assert_rejects_types(&bad, &fixed(""), "string-size-includes:reject");
+    }
+}
+
+#[test]
 fn boolean_strings_rejects_where_a_default_string_is_needed() {
     // True and False, or true and false (contradictory 39).
     let held = |attrs: &str| {

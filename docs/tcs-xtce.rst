@@ -3096,7 +3096,10 @@ Strings
    * either of these within a size that another field gives
      (``Variable`` with a ``DynamicValue``).
 
-   Sizes must be whole code units, and size tags count bytes. The
+   Sizes must be whole code units. A size tag counts bytes, and the tag
+   and terminator count in the string's sizes, under ``--resolve-open
+   size-tag-unit:bytes`` and ``string-size-includes:inside`` (see
+   `reading-undefined-12`_). The
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
    units, and ``00`` stands for a zero code unit, so it is ``0000`` in
@@ -5174,8 +5177,34 @@ Types and encodings
 12. .. _reading-undefined-12:
 
     **What a string's size tag counts, and what its sizes include**
-    (`undefined 12`_). tcs-xtce: a tag counts bytes, and the tag and the
-    terminator are inside the fixed size and inside ``maxSizeInBits``.
+    (`undefined 12`_). The schema's ``LeadingSize`` gives "the size of the
+    string contents" without a unit, and its ``Fixed`` size and
+    ``maxSizeInBits`` don't say whether they count the size tag or the
+    terminator (XTCE 1.3 schema, ``SizeInBitsType``, lines 4232 and 4245;
+    ``VariableStringType``, line 4330); nor does the Element Description
+    (660.1-G-2, 4.3.2.2.5.5.4 and 4.3.2.2.5.5.6, pp. 4-28 and 4-29).
+
+    *What a size tag counts.* Bytes and characters agree in
+    ``US-ASCII``, ``ISO-8859-1`` and ``Windows-1252``, whose characters
+    are a byte each. Under ``--resolve-open size-tag-unit:bytes``,
+    tcs-xtce 0's reading, tcs-xtce's own, the tag counts the bytes of the
+    string, a byte order mark's among them. A tag that counts characters
+    may be offered later. By default tcs-xtce refuses a string with a
+    ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or ``UTF-32``, in either
+    byte order, as unsupported (``--resolve-open size-tag-unit:reject``);
+    ``size-tag-unit:tcsxtce-0`` and ``all:tcsxtce-0`` give ``bytes``.
+
+    *What a string's sizes include.* Under ``--resolve-open
+    string-size-includes:inside``, tcs-xtce 0's reading, tcs-xtce's own,
+    the size tag and the terminator are inside the fixed size, inside
+    ``maxSizeInBits`` and inside a size that a ``DynamicValue`` or
+    ``DiscreteLookupList`` gives. By default tcs-xtce refuses a string
+    with a ``LeadingSize`` or a ``TerminationChar`` as unsupported
+    (``--resolve-open string-size-includes:reject``), as every such string
+    has a fixed size or a ``maxSizeInBits`` that may or may not count it;
+    a fixed string with neither fills its size, whichever the reading.
+    ``string-size-includes:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    ``inside``.
 13. .. _reading-undefined-13:
 
     **Values that a boolean or enumeration doesn't list**
@@ -8868,6 +8897,15 @@ The issues, each with its resolutions, the default first:
        bytes) a value may have: decoding and encoding both refuse one
        with fewer or more with ``OutOfRange``, and an ``initialValue``
        outside it is refused.
+   * - ``size-tag-unit``
+     - ``reject``
+     - A string with a ``LeadingSize`` in ``UTF-8``, ``UTF-16`` or
+       ``UTF-32``, whose characters may take more than one byte, is
+       refused as unsupported (`undefined 12`_).
+   * -
+     - ``bytes``
+     - The size tag counts bytes. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``size-value``
      - ``reject``
      - A size, count or index from a float or an enumeration is refused
@@ -8943,6 +8981,16 @@ The issues, each with its resolutions, the default first:
        ``\xC3\xA9`` is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
        row must be text in that set; ``\u`` with four hexadecimal digits
        and ``\U`` with eight give a character.
+   * - ``string-size-includes``
+     - ``reject``
+     - A string with a ``LeadingSize`` or a ``TerminationChar`` is refused
+       as unsupported, as its fixed size or ``maxSizeInBits`` may count
+       them or not (`undefined 12`_).
+   * -
+     - ``inside``
+     - The size tag and the terminator count in the fixed size, in
+       ``maxSizeInBits`` and in a size another value gives. It was the
+       default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``string-sizes``
      - ``reject``
      - A fixed string with both a ``LeadingSize`` and a fixed size is refused as

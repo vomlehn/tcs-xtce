@@ -30,9 +30,12 @@ RT_LIB  := $(TOP)/cpp/build/libtcsxtce.a
 # Linked with --gc-sections, which leaves out what the program doesn't
 # call: most of the library.
 RT_LIBS := $(RT_LIB) -lm -Wl,--gc-sections
+# Whether String8Type's fixed size counts its terminator is a point XTCE
+# leaves open (undefined 12): it does, as tcs-xtce 0 read it by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/simple-string/$(XML) \
-           --source-name examples/simple-string/$(XML)
+           --source-name examples/simple-string/$(XML) \
+           --resolve-open string-size-includes:inside
 
 .PHONY: all
 all: run lto

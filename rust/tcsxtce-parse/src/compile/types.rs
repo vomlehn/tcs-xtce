@@ -3273,6 +3273,13 @@ impl Compiler<'_> {
                      size tag win (contradictory 7); give only one",
                 );
             }
+            let sized = format!("a fixed size of {bits} bits");
+            let ends = if f.leading_size.is_some() {
+                Some("LeadingSize")
+            } else {
+                f.termination_char.as_ref().map(|_| "TerminationChar")
+            };
+            self.string_sizes_count(&cs, &sized, ends, where_)?;
             if let Some(ls) = &f.leading_size {
                 let tag = ls
                     .size_in_bits_of_size_tag
@@ -3405,6 +3412,19 @@ impl Compiler<'_> {
             d.unit = 8;
         }
         let mx = size(max_size, "string", where_)?;
+        let sized = match &dyn_ {
+            Some(_) => format!(
+                "a maxSizeInBits of {mx} and a size from a DynamicValue or \
+                 DiscreteLookupList"
+            ),
+            None => format!("a maxSizeInBits of {mx}"),
+        };
+        let ends = if leading.is_some() {
+            "LeadingSize"
+        } else {
+            "TerminationChar"
+        };
+        self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -3415,6 +3435,71 @@ impl Compiler<'_> {
         }
         let t = term(term_char, &cs, where_)?;
         Ok(new(None, mx, Some(t), None, dyn_))
+    }
+
+    /// Refuses a string whose sizes the readings of undefined 12 take
+    /// differently, as `--resolve-open size-tag-unit:reject` and
+    /// `string-size-includes:reject` ask: a size tag in a character set
+    /// whose characters may take more than one byte, which may count bytes
+    /// or characters; and a size given with a size tag or terminator,
+    /// which may count them or not.
+    ///
+    /// # Arguments
+    ///
+    /// * `cs`     - The string's character set.
+    /// * `sized`  - Its sizes, for the message: "a fixed size of 32 bits".
+    /// * `ends`   - What ends it, `LeadingSize` or `TerminationChar`, or
+    ///              None for a string that fills its fixed size.
+    /// * `where_` - What it belongs to, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one of the two refuses it.
+    fn string_sizes_count(
+        &self,
+        cs: &str,
+        sized: &str,
+        ends: Option<&str>,
+        where_: &str,
+    ) -> Result<()> {
+        // UTF-8, UTF-16 and UTF-32 have characters of more than one byte;
+        // US-ASCII, ISO-8859-1 and Windows-1252 don't.
+        let wide = cs.starts_with("UTF");
+        let base = cs.split('/').next().unwrap_or(cs);
+        if ends == Some("LeadingSize")
+            && wide
+            && self.resolve.is("size-tag-unit", "reject")
+        {
+            return rejected(
+                "size-tag-unit",
+                where_,
+                &format!(
+                    "a LeadingSize string of {base}, whose characters may \
+                     take more than one byte each, and XTCE doesn't say \
+                     whether its size tag counts bytes or characters \
+                     (undefined 12)"
+                ),
+            );
+        }
+        if let (Some(e), true) =
+            (ends, self.resolve.is("string-size-includes", "reject"))
+        {
+            let what = if e == "LeadingSize" {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return rejected(
+                "string-size-includes",
+                where_,
+                &format!(
+                    "a string with {sized} and a {e}, and XTCE doesn't say \
+                     whether a string's size counts its {what} too \
+                     (undefined 12)"
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Compiles the encoding of binary data with transform algorithms,

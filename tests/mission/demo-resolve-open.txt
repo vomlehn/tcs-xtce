@@ -27,9 +27,11 @@ range-form:outside
 repeat-count:xtce
 rounding:yamcs
 segment-order:msb-first
+size-tag-unit:bytes
 spline-order:local
 starting-index:offset
 string-bit-order:per-byte
+string-size-includes:inside
 string-sizes:schema
 transform-check:before
 unlisted-enum:runtime-error

@@ -340,7 +340,10 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         Some("unlisted-enum:runtime-error"),
     ),
     (&["examples/housekeeping/housekeeping.xtce"], Some("")),
-    (&["examples/simple-string/simple_string.xtce"], Some("")),
+    (
+        &["examples/simple-string/simple_string.xtce"],
+        Some("string-size-includes:inside"),
+    ),
     (
         &[
             "examples/split-mission/pus.xtce",
@@ -349,10 +352,16 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         ],
         Some("unlisted-enum:runtime-error,valid-range:runtime-error"),
     ),
-    (&["examples/to-from/to_from.xtce"], Some("")),
+    (
+        &["examples/to-from/to_from.xtce"],
+        Some("size-tag-unit:bytes,string-size-includes:inside"),
+    ),
     (
         &["examples/variable-array/variable_array.xtce"],
-        Some("repeat-count:xtce,valid-range:runtime-error"),
+        Some(
+            "repeat-count:xtce,valid-range:runtime-error,\
+             size-tag-unit:bytes,string-size-includes:inside",
+        ),
     ),
 ];
 
