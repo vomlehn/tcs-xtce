@@ -6562,7 +6562,8 @@ Alarms, algorithms and names
       label that lists it, and fails with ``InvalidValue`` when none does;
     * a boolean's is true for any value but 0, as the logical operators
       take an operand and as a boolean's integer encoding takes a raw
-      value.
+      value; NaN, which is no number, fails with ``InvalidValue``, and
+      has no value.
 
     A string, binary data, a time, an array or an aggregate is refused
     as unsupported under ``typed``, as nothing makes a number one, and so

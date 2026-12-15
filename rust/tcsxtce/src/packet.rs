@@ -7599,7 +7599,8 @@ pub enum Derived<'a> {
     /// An enumerated parameter's output: its value, rounded, and the
     /// label that lists it.
     Enum(i64, &'a str),
-    /// A boolean parameter's output: true for any value but 0.
+    /// A boolean parameter's output: true for any value but 0 (and NaN,
+    /// which fails).
     Bool(bool),
     /// No value, as the double the algorithm gave isn't one of its
     /// parameter's type.
@@ -7746,7 +7747,7 @@ pub fn derive_enum<'a>(
 /// Makes the double an algorithm gave a value of its boolean parameter's
 /// type, as `algorithm-output:typed` does: true for any value but 0, as
 /// MathOperation's logical operators take an operand and an integer
-/// encoding a raw value.
+/// encoding a raw value; NaN, which is no number, is neither.
 ///
 /// # Arguments
 ///
@@ -7754,9 +7755,14 @@ pub fn derive_enum<'a>(
 ///
 /// # Returns
 ///
-/// `Bool`, or `Absent` when `x` is `None`.
+/// `Bool`; `Absent` when `x` is `None`; or `Failed(InvalidValue)` when it
+/// isn't a number.
 pub fn derive_bool(x: Option<f64>) -> Derived<'static> {
-    x.map_or(Derived::Absent, |x| Derived::Bool(x != 0.0))
+    match x {
+        None => Derived::Absent,
+        Some(x) if x.is_nan() => Derived::Failed(OutputError::InvalidValue),
+        Some(x) => Derived::Bool(x != 0.0),
+    }
 }
 
 /// The output of one MathAlgorithm or CustomAlgorithm.
@@ -8097,6 +8103,8 @@ mod tests {
         assert_eq!(derive_bool(Some(0.0)), Derived::Bool(false));
         assert_eq!(derive_bool(Some(-0.0)), Derived::Bool(false));
         assert_eq!(derive_bool(Some(0.25)), Derived::Bool(true));
+        assert_eq!(derive_bool(Some(f64::INFINITY)), Derived::Bool(true));
+        assert_eq!(derive_bool(Some(f64::NAN)), none);
         assert!(Derived::Float(1.0).present());
         assert!(!out.present() && !Derived::Absent.present());
         let mut o = Outputs::<3>::new();

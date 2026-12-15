@@ -3212,7 +3212,7 @@ pub enum OutForm {
         /// Whether it is rounded half away from zero, as for `Int`.
         half_away: bool,
     },
-    /// A boolean: true for any value but 0.
+    /// A boolean: true for any value but 0, and failing for NaN.
     Bool,
 }
 

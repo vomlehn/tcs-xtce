@@ -488,7 +488,7 @@ pub fn xtce_pk_output_enum(
 
 /// Makes the double of an output whose `present` and `value` are set a
 /// boolean, under `--resolve-open algorithm-output:typed`: true for any
-/// value but 0.
+/// value but 0, and refused as `XTCE_PK_INVALID_VALUE` if it is NaN.
 ///
 /// # Arguments
 ///

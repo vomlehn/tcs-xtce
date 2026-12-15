@@ -3660,7 +3660,7 @@ void xtce_pk_output_enum(xtce_pk_output* o, int mode,
 
 /** Makes the double of an output whose `present` and `value` are set a
  * boolean, under --resolve-open algorithm-output:typed: true for any
- * value but 0.
+ * value but 0, and refused as XTCE_PK_INVALID_VALUE if it is NaN.
  *
  * @param o  The output. */
 void xtce_pk_output_bool(xtce_pk_output* o);

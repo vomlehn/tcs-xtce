@@ -77,10 +77,11 @@ fn document() -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-/// Runs tcs-xtce on the mission, writing the code to standard output.
+/// Runs tcs-xtce on a mission, writing the code to standard output.
 ///
 /// # Arguments
 ///
+/// * `doc`      - The mission's text.
 /// * `lang`     - The language: `c` or `python`.
 /// * `readings` - The `--resolve-open` value.
 ///
@@ -91,8 +92,10 @@ fn document() -> String {
 /// # Panics
 ///
 /// If tcs-xtce fails.
-fn generate(lang: &str, readings: &str) -> String {
-    let mission = support::top().join("tests/mission/algorithm-output.xtce");
+fn generate(doc: &str, lang: &str, readings: &str) -> String {
+    let d = tempfile::tempdir().unwrap();
+    let mission = d.path().join("algorithm-output.xtce");
+    std::fs::write(&mission, doc).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
         .arg(&mission)
         .args(["-", "--lang", lang, "--resolve-open", readings])
@@ -103,11 +106,12 @@ fn generate(lang: &str, readings: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// Reads the mission into the run-time codec and gives its outputs for
+/// Reads a mission into the run-time codec and gives its outputs for
 /// each of [`XS`].
 ///
 /// # Arguments
 ///
+/// * `doc`      - The mission's text.
 /// * `readings` - The `--resolve-open` value.
 ///
 /// # Returns
@@ -117,9 +121,9 @@ fn generate(lang: &str, readings: &str) -> String {
 /// # Panics
 ///
 /// If the mission can't be read or a packet unpacked.
-fn runtime(readings: &str) -> Vec<String> {
+fn runtime(doc: &str, readings: &str) -> Vec<String> {
     let r = Resolutions::parse([readings]).unwrap();
-    let m = dynxtce::Mission::read_from_with([document().as_bytes()], &r)
+    let m = dynxtce::Mission::read_from_with([doc.as_bytes()], &r)
         .unwrap_or_else(|e| panic!("{readings}: {e}"));
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
@@ -138,13 +142,14 @@ fn runtime(readings: &str) -> Vec<String> {
 ///
 /// # Arguments
 ///
+/// * `doc`      - The mission's text.
 /// * `readings` - The `--resolve-open` value.
 ///
 /// # Returns
 ///
 /// Each packet's outputs, as `name=value` joined by commas, or `None` if
 /// there is no `python3`.
-fn in_python(readings: &str) -> Option<Vec<String>> {
+fn in_python(doc: &str, readings: &str) -> Option<Vec<String>> {
     let script = format!(
         r#"import sat
 pk = sat.pk
@@ -163,7 +168,7 @@ for x in {XS:?}:
     print(", ".join(f"{{n}}={{text(v)}}" for n, v in outs))
 "#
     );
-    let code = generate("python", readings);
+    let code = generate(doc, "python", readings);
     let out = support::run_python(&code, &script)?;
     Some(out.lines().map(String::from).collect())
 }
@@ -182,22 +187,22 @@ fn the_generated_rust_gives_outputs_of_their_types() {
 fn the_runtime_codec_gives_outputs_of_their_types() {
     let yamcs: &'static str =
         Box::leak(format!("{TYPED},rounding:yamcs").into());
-    assert_eq!(runtime(yamcs), TRUNC);
+    assert_eq!(runtime(&document(), yamcs), TRUNC);
     let half: &'static str =
         Box::leak(format!("{TYPED},rounding:half-away").into());
-    assert_eq!(runtime(half), HALF_AWAY);
-    assert_eq!(runtime("algorithm-output:double"), DOUBLE);
+    assert_eq!(runtime(&document(), half), HALF_AWAY);
+    assert_eq!(runtime(&document(), "algorithm-output:double"), DOUBLE);
 }
 
 #[test]
 fn the_generated_python_gives_outputs_of_their_types() {
     for (rounding, want) in [("yamcs", TRUNC), ("half-away", HALF_AWAY)] {
         let readings = format!("{TYPED},rounding:{rounding}");
-        if let Some(got) = in_python(&readings) {
+        if let Some(got) = in_python(&document(), &readings) {
             assert_eq!(got, want, "rounding:{rounding}");
         }
     }
-    if let Some(got) = in_python("algorithm-output:double") {
+    if let Some(got) = in_python(&document(), "algorithm-output:double") {
         assert_eq!(got, DOUBLE);
     }
 }
@@ -212,7 +217,7 @@ fn the_generated_c_compiles_as_c_and_cxx() {
         format!("{TYPED},rounding:half-away"),
         "algorithm-output:double".to_string(),
     ] {
-        let code = generate("c", &readings);
+        let code = generate(&document(), "c", &readings);
         for call in [
             "xtce_pk_output_int(",
             "xtce_pk_output_enum(",
@@ -313,4 +318,58 @@ fn an_integer_output_wider_than_128_bits_is_refused() {
     let why = refused(&doc, &format!("{TYPED},rounding:yamcs"));
     assert!(why.contains("128-bit"), "{why}");
     assert!(why.contains("MakeSmall"), "{why}");
+}
+
+/// The mission with AoFlag made (X - 1) / (X - 1): NaN, which is no
+/// number, where X is 1, and 1 elsewhere.
+///
+/// # Returns
+///
+/// The document.
+fn nan_document() -> String {
+    let flag = "<ParameterInstanceRefOperand parameterRef=\"X\"/>\
+                <ValueOperand>1</ValueOperand><Operator>-</Operator>";
+    let old = r#"<MathOperation outputParameterRef="AoFlag">"#;
+    let doc = document();
+    let at = doc.find(old).unwrap() + old.len();
+    let end = at + doc[at..].find("<TriggerSet>").unwrap();
+    format!(
+        "{}{flag}{flag}<Operator>/</Operator>{}",
+        &doc[..at],
+        &doc[end..]
+    )
+}
+
+/// The outputs of [`nan_document`], rounding towards zero, for each of
+/// [`XS`]: as [`TRUNC`], but AoFlag fails where X is 1.
+///
+/// # Returns
+///
+/// Each packet's outputs, as `name=value` joined by commas.
+fn nan_trunc() -> Vec<String> {
+    TRUNC
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let flag = if i == 0 {
+                "error(InvalidValue)"
+            } else {
+                "true"
+            };
+            let at = t.find("ao_flag=").unwrap() + "ao_flag=".len();
+            let end = at + t[at..].find(',').unwrap();
+            format!("{}{flag}{}", &t[..at], &t[end..])
+        })
+        .collect()
+}
+
+#[test]
+fn a_nan_boolean_output_fails() {
+    let readings = format!("{TYPED},rounding:yamcs");
+    let want = nan_trunc();
+    assert!(want[0].contains("ao_flag=error(InvalidValue)"), "{want:?}");
+    assert_eq!(runtime(&nan_document(), &readings), want);
+    if let Some(got) = in_python(&nan_document(), &readings) {
+        assert_eq!(got, want);
+    }
 }

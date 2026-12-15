@@ -6726,7 +6726,8 @@ applies to the value once calibrated (<a class="reference external" href="xtce-i
 label that lists it, and fails with <tt class="docutils literal">InvalidValue</tt> when none does;</li>
 <li>a boolean's is true for any value but 0, as the logical operators
 take an operand and as a boolean's integer encoding takes a raw
-value.</li>
+value; NaN, which is no number, fails with <tt class="docutils literal">InvalidValue</tt>, and
+has no value.</li>
 </ul>
 <p>A string, binary data, a time, an array or an aggregate is refused
 as unsupported under <tt class="docutils literal">typed</tt>, as nothing makes a number one, and so
