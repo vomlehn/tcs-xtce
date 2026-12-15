@@ -57,6 +57,9 @@ pub const XTCE_PK_NO_SPACE: c_int = 17;
 /// Not 18, which the run-time codec's C bridge gives a field with no
 /// value (`XTCE_DYN_PACKET_UNSET`).
 pub const XTCE_PK_AMBIGUOUS: c_int = 19;
+/// The derived containers whose criteria hold give different bits where
+/// `--resolve-open dynamic-match:overlay` lays them over one another.
+pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -161,6 +164,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::NoSpace { field } => (XTCE_PK_NO_SPACE, field, None),
         PacketError::Ambiguous { container } => {
             (XTCE_PK_AMBIGUOUS, container, None)
+        }
+        PacketError::BadOverlay { container } => {
+            (XTCE_PK_BAD_OVERLAY, container, None)
         }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
@@ -281,6 +287,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_UNUSED => c!("Unused"),
         XTCE_PK_NO_SPACE => c!("NoSpace"),
         XTCE_PK_AMBIGUOUS => c!("Ambiguous"),
+        XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         _ => c!("Unknown"),
     }
 }
@@ -318,6 +325,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
         XTCE_PK_UNUSED => PacketError::Unused { field },
         XTCE_PK_NO_SPACE => PacketError::NoSpace { field },
         XTCE_PK_AMBIGUOUS => PacketError::Ambiguous { container: field },
+        XTCE_PK_BAD_OVERLAY => PacketError::BadOverlay { container: field },
         _ => return None,
     })
 }
@@ -383,7 +391,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 19] = [
+        const MAPPED: [&str; 20] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -403,6 +411,7 @@ mod tests {
             "Unset",
             "NoSpace",
             "Ambiguous",
+            "BadOverlay",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

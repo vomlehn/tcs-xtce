@@ -491,6 +491,10 @@ enum {
 	 * hold, under --resolve-open derived-match:runtime-error.  Not 18,
 	 * which is XTCE_DYN_PACKET_UNSET. */
 	XTCE_PK_AMBIGUOUS = 19,
+	/* The derived containers whose criteria hold give different bits
+	 * where --resolve-open dynamic-match:overlay lays them over one
+	 * another, when encoding. */
+	XTCE_PK_BAD_OVERLAY = 20,
 };
 
 /* An error: what went wrong, and where. */
@@ -1529,7 +1533,7 @@ int xtce_pk_write_overlay_open(xtce_pk_writer* w, size_t start, size_t far,
  *               furthest laid so far ends.
  * @param saved  What xtce_pk_write_overlay_open saved.
  * @param f      The container the others derive from, for the error.
- * @return       0, XTCE_PK_AMBIGUOUS if the containers' bits disagree
+ * @return       0, XTCE_PK_BAD_OVERLAY if the containers' bits disagree
  *               where they overlap, or XTCE_PK_NO_SPACE. */
 int xtce_pk_write_overlay_close(xtce_pk_writer* w, size_t start,
 				size_t* far, xtce_bytes_ref saved,

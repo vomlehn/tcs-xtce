@@ -1062,7 +1062,7 @@ pub fn xtce_pk_write_overlay_open<'a>(
 ///
 /// # Returns
 ///
-/// 0, `XTCE_PK_AMBIGUOUS` if the containers' bits disagree where they
+/// 0, `XTCE_PK_BAD_OVERLAY` if the containers' bits disagree where they
 /// overlap, or `XTCE_PK_NO_SPACE`.
 #[ffi_export]
 pub fn xtce_pk_write_overlay_close<'a>(

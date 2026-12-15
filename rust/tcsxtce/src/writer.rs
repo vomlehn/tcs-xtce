@@ -1466,7 +1466,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `Ambiguous`, naming `container`, if a bit differs from one saved:
+    /// `BadOverlay`, naming `container`, if a bit differs from one saved:
     /// the containers' bits disagree where they overlap; `NoSpace`,
     /// naming [`PACKET`], if the buffer can't hold the bits saved.
     pub fn overlay_close(
@@ -1486,7 +1486,7 @@ impl<S: Sink> Writer<S> {
                 let at = (a + k) * 8;
                 let both = bit_range(at, start, shared);
                 if (*byte ^ was) & both != 0 {
-                    return Err(PacketError::Ambiguous { container });
+                    return Err(PacketError::BadOverlay { container });
                 }
                 let past = bit_range(at, end, far);
                 *byte = (*byte & !past) | (was & past);
@@ -1591,7 +1591,7 @@ mod tests {
         w.be(8, 0x13).unwrap();
         assert_eq!(
             w.overlay_close(0, far, &saved, "Abs"),
-            Err(PacketError::Ambiguous { container: "Abs" })
+            Err(PacketError::BadOverlay { container: "Abs" })
         );
         // A gap in the second, where the first has ones: its unused
         // bits are zeros, which differ too.

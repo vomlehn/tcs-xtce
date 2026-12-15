@@ -1721,7 +1721,7 @@ impl Writer {
     /// # Errors
     ///
     /// `RuntimeError` if the buffer is in use elsewhere, and
-    /// `PacketError` `Ambiguous` if the containers' bits disagree where
+    /// `PacketError` `BadOverlay` if the containers' bits disagree where
     /// they overlap.
     fn overlay_close(
         &mut self,
