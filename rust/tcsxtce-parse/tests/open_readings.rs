@@ -7,7 +7,8 @@
 //! size the schema gives only other formats (`float-size`), a number held
 //! as text (`number-text`), a least significant bit first value that isn't
 //! whole bytes (`lsb-partial`), what bitOrder reverses in one that is
-//! (`bit-order-scope`) and a little-endian value of more than 64
+//! (`bit-order-scope`), a least significant bit first string or binary
+//! data (`string-bit-order`) and a little-endian value of more than 64
 //! bits read as space_packet_parser does (`little-endian:spp`): each
 //! default refusal, and each other reading's effect on the run-time codec.
 //! Points with no reading to choose are checked to be refused, naming
@@ -664,6 +665,53 @@ fn a_partial_least_significant_bit_first_size_tag_follows_lsb_partial() {
         assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
         assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
     }
+}
+
+/// A mission whose parameter X is a 16-bit string or binary data, least
+/// significant bit first.
+///
+/// # Arguments
+///
+/// * `kind` - `String` or `Binary`.
+///
+/// # Returns
+///
+/// The document.
+fn lsb_bytes(kind: &str) -> String {
+    let size = if kind == "String" {
+        "<SizeInBits><Fixed><FixedValue>16</FixedValue></Fixed></SizeInBits>"
+    } else {
+        "<SizeInBits><FixedValue>16</FixedValue></SizeInBits>"
+    };
+    typed(
+        &format!(
+            r#"<{kind}ParameterType name="B"><{kind}DataEncoding
+                 bitOrder="leastSignificantBitFirst">{size}
+               </{kind}DataEncoding></{kind}ParameterType>"#
+        ),
+        "B",
+    )
+}
+
+#[test]
+fn least_significant_bit_first_bytes_follow_string_bit_order() {
+    // Undefined 4: XTCE describes bitOrder only for numbers.
+    for kind in ["String", "Binary"] {
+        let text = lsb_bytes(kind);
+        assert_rejected(&text, "string-bit-order:reject");
+        let got = resolved(&text, "string-bit-order:reject").unwrap_err();
+        assert!(got.contains("(undefined 4)"), "{kind}: {got}");
+        let msb = text.replace(r#"bitOrder="leastSignificantBitFirst""#, "");
+        assert_eq!(resolved(&msb, "string-bit-order:reject"), Ok(()));
+    }
+    // per-byte reverses each byte's bits: "AC", 0100 0001 0100 0011, is
+    // 1000 0010 1100 0010.
+    let m = runtime(&lsb_bytes("String"), "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &[0x82, 0xc2]), Ok(r#"Str("AC")"#.into()));
+    assert_eq!(encoded(&m, Datum::Str("AC")), Ok(vec![0x82, 0xc2]));
+    let m = runtime(&lsb_bytes("Binary"), "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &[0x80, 0x40]), Ok("Binary([1, 2])".into()));
+    assert_eq!(encoded(&m, Datum::Binary(&[1, 2])), Ok(vec![0x80, 0x40]));
 }
 
 #[test]

@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 115] = [
+pub const ISSUES: [Issue; 116] = [
     // A comparison of a value that may be absent with another value of
     // the packet (undefined 34): refused, absent below every value as
     // with a constant, or false.
@@ -472,6 +472,15 @@ pub const ISSUES: [Issue; 115] = [
     issue(
         "space-system-at-risk",
         &["reject", "defining", "issuing"],
+        &[],
+    ),
+    // A string or binary encoding with bitOrder leastSignificantBitFirst
+    // (undefined 4): refused, or each byte's bits reversed, the size
+    // tag's as an integer, as tcs-xtce 0 read it.
+    was(
+        "string-bit-order",
+        &["reject", "per-byte"],
+        &["per-byte"],
         &[],
     ),
     issue("string-escapes", &["reject", "c"], &[]),
@@ -1362,7 +1371,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 33] = [
+    const OLD_DEFAULTS: [(&str, &str); 34] = [
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
@@ -1391,6 +1400,7 @@ mod tests {
         ("repeat-count", "xtce"),
         ("rounding", "yamcs"),
         ("segment-order", "msb-first"),
+        ("string-bit-order", "per-byte"),
         ("string-sizes", "schema"),
         ("transform-check", "before"),
         ("unlisted-enum", "runtime-error"),

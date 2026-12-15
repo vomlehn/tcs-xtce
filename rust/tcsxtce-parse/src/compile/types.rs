@@ -2454,6 +2454,27 @@ impl Compiler<'_> {
         if e.bit_order() == Some(x::BitOrderType::LeastSignificantBitFirst)
             && self.resolve.departs("bit-order").is_none()
         {
+            let bytes = match &enc {
+                Encoding::String(_) => Some("a string encoding"),
+                Encoding::Binary(_) => Some("a binary encoding"),
+                _ => None,
+            };
+            if let Some(kind) = bytes {
+                if self.resolve.is("string-bit-order", "reject") {
+                    // XTCE describes bitOrder only for numbers (undefined
+                    // 4).
+                    return rejected(
+                        "string-bit-order",
+                        where_,
+                        &format!(
+                            "{kind} with bitOrder leastSignificantBitFirst, \
+                             but XTCE describes bitOrder only for numbers, \
+                             and doesn't say what it means for a string's \
+                             or binary data's bytes (undefined 4)"
+                        ),
+                    );
+                }
+            }
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
                 Encoding::String(s) => {

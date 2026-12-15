@@ -19,6 +19,7 @@ range-form:outside
 repeat-count:xtce
 rounding:yamcs
 segment-order:msb-first
+string-bit-order:per-byte
 string-sizes:schema
 transform-check:before
 unlisted-enum:runtime-error

@@ -3254,12 +3254,15 @@ read <tt class="docutils literal">leastSignificantBitFirst</tt> fields of more t
 differently, and Yamcs reads a little-endian field that isn't whole
 bytes starting on a byte boundary differently too (see <a class="reference internal" href="#where-xtce-is-undefined-incomplete-ambiguous-or-contradictory">Where XTCE
 is undefined, incomplete, ambiguous or contradictory</a>). String and binary
-encodings are bytes: a
-<tt class="docutils literal">leastSignificantBitFirst</tt> string or binary value is a group of 8
+encodings are bytes, and XTCE describes <tt class="docutils literal">bitOrder</tt> only for numbers
+(<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>), so by default tcs-xtce refuses a
+<tt class="docutils literal">leastSignificantBitFirst</tt> string or binary value. Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-bit-order:per-byte</span></tt> it is a group of 8
 bits per byte, first bit least significant, wherever it starts, and a
-string's size tag is an integer in that bit order (more than a byte and
-not whole bytes, it is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">lsb-partial</span></tt> says, and
-refused by default). The demo's <tt class="docutils literal">LsbBytes</tt> starts
+string's size tag is an integer in that bit order (more than a byte,
+it is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">bit-order-scope</span></tt> says, or, not whole
+bytes, <tt class="docutils literal"><span class="pre">lsb-partial</span></tt>, each refused by default). The demo's
+<tt class="docutils literal">LsbBytes</tt> starts
 <tt class="docutils literal">LsbName</tt>, <tt class="docutils literal">LsbBlob</tt> and the 4-bit size tag of <tt class="docutils literal">LsbTagged</tt> 4 bits
 into a byte.</p>
 </dd>
@@ -5261,9 +5264,23 @@ of <tt class="docutils literal"><span class="pre">lsb-partial</span></tt>'s read
 most significant bit to order by.</p>
 </li>
 <li><p id="reading-undefined-4"><strong>Bit and byte order on strings and binary</strong> (<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>).
-tcs-xtce: <tt class="docutils literal">leastSignificantBitFirst</tt> makes each byte, and the size
-tag, least significant bit first; <tt class="docutils literal">leastSignificantByteFirst</tt> makes
-<tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> little endian after their byte order mark.</p>
+XTCE describes <tt class="docutils literal">bitOrder</tt> only for numbers, so by default tcs-xtce
+refuses a string or binary encoding with <tt class="docutils literal">leastSignificantBitFirst</tt>
+as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-bit-order:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">string-bit-order:per-byte</span></tt> makes each byte least significant bit
+first, so <tt class="docutils literal">AC</tt>, <tt class="docutils literal">41 43</tt>, is sent as <tt class="docutils literal">82 C2</tt>, and reads a string's
+size tag as an integer in that bit order, laid out as
+<tt class="docutils literal"><span class="pre">bit-order-scope</span></tt> (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>) or, for a tag that isn't
+whole bytes, <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> (<a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>) says;
+<tt class="docutils literal"><span class="pre">string-bit-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. It is
+tcs-xtce's own reading: it applies the Element Description's
+<tt class="docutils literal">bitOrder</tt>, &quot;whether the Most Significant Bit (MSB) or Least
+Significant Bit (LSB) is the first bit in the stream&quot; (4.3.2.2.5.2,
+p. 4-24), to each byte, as a number of 8 bits, and the schema's &quot;SizeTag
+must be an unsigned Integer&quot; to the tag (<tt class="docutils literal">LeadingSizeType</tt>), but no
+document says a string's or binary data's bytes are numbers.
+<tt class="docutils literal">leastSignificantByteFirst</tt> makes <tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> little
+endian after their byte order mark.</p>
 </li>
 <li><p id="reading-undefined-5"><strong>Binary values that aren't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-5">undefined 5</a>). tcs-xtce
 holds them right-aligned, as a number is: the first byte has zeros
@@ -6268,8 +6285,11 @@ and refused by neither.</p>
 which is an integer in the string's bit order, its bytes most
 significant first. A value or size tag of more than a byte that isn't
 whole bytes is governed by <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> instead
-(<a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). A string's characters and binary data are
-bytes, not numbers, and are read as <a class="reference internal" href="#reading-undefined-4">reading-undefined-4</a> says.</p>
+(<a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). A string's characters and binary data,
+which are bytes, not numbers, are governed by <tt class="docutils literal"><span class="pre">string-bit-order</span></tt>
+(<a class="reference internal" href="#reading-undefined-4">reading-undefined-4</a>), which says whether a
+<tt class="docutils literal">leastSignificantBitFirst</tt> one is read at all; its size tag is then
+laid out as <tt class="docutils literal"><span class="pre">bit-order-scope</span></tt> or <tt class="docutils literal"><span class="pre">lsb-partial</span></tt> says.</p>
 </li>
 <li><p id="reading-ambiguous-3"><tt class="docutils literal">FixedValueEntry</tt> <strong>values</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). tcs-xtce reads the
 value as a big-endian number and keeps its low <tt class="docutils literal">sizeInBits</tt> bits, so
@@ -8310,6 +8330,21 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">string-bit-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A string or binary encoding whose <tt class="docutils literal">bitOrder</tt> is
+<tt class="docutils literal">leastSignificantBitFirst</tt> is refused as unsupported, as XTCE
+describes <tt class="docutils literal">bitOrder</tt> only for numbers (<a class="reference external" href="xtce-issues.html#undefined-4">undefined 4</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">per-byte</span></tt></td>
+<td>Each byte is least significant bit first, and a string's size tag
+is an integer in that bit order, laid out as <tt class="docutils literal"><span class="pre">bit-order-scope</span></tt> or
+<tt class="docutils literal"><span class="pre">lsb-partial</span></tt> says. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, applying the
+Element Description's <tt class="docutils literal">bitOrder</tt> (4.3.2.2.5.2, p. 4-24) to each
+byte as a number.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

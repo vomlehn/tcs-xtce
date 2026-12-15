@@ -2931,12 +2931,15 @@ Bit and byte order
    differently, and Yamcs reads a little-endian field that isn't whole
    bytes starting on a byte boundary differently too (see `Where XTCE
    is undefined, incomplete, ambiguous or contradictory`_). String and binary
-   encodings are bytes: a
-   ``leastSignificantBitFirst`` string or binary value is a group of 8
+   encodings are bytes, and XTCE describes ``bitOrder`` only for numbers
+   (`undefined 4`_), so by default tcs-xtce refuses a
+   ``leastSignificantBitFirst`` string or binary value. Under
+   ``--resolve-open string-bit-order:per-byte`` it is a group of 8
    bits per byte, first bit least significant, wherever it starts, and a
-   string's size tag is an integer in that bit order (more than a byte and
-   not whole bytes, it is read as ``--resolve-open lsb-partial`` says, and
-   refused by default). The demo's ``LsbBytes`` starts
+   string's size tag is an integer in that bit order (more than a byte,
+   it is read as ``--resolve-open bit-order-scope`` says, or, not whole
+   bytes, ``lsb-partial``, each refused by default). The demo's
+   ``LsbBytes`` starts
    ``LsbName``, ``LsbBlob`` and the 4-bit size tag of ``LsbTagged`` 4 bits
    into a byte.
 
@@ -5002,9 +5005,23 @@ Bit layout
 4. .. _reading-undefined-4:
 
    **Bit and byte order on strings and binary** (`undefined 4`_).
-   tcs-xtce: ``leastSignificantBitFirst`` makes each byte, and the size
-   tag, least significant bit first; ``leastSignificantByteFirst`` makes
-   ``UTF-16`` and ``UTF-32`` little endian after their byte order mark.
+   XTCE describes ``bitOrder`` only for numbers, so by default tcs-xtce
+   refuses a string or binary encoding with ``leastSignificantBitFirst``
+   as unsupported (``--resolve-open string-bit-order:reject``).
+   ``string-bit-order:per-byte`` makes each byte least significant bit
+   first, so ``AC``, ``41 43``, is sent as ``82 C2``, and reads a string's
+   size tag as an integer in that bit order, laid out as
+   ``bit-order-scope`` (`reading-ambiguous-2`_) or, for a tag that isn't
+   whole bytes, ``lsb-partial`` (`reading-undefined-3`_) says;
+   ``string-bit-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. It is
+   tcs-xtce's own reading: it applies the Element Description's
+   ``bitOrder``, "whether the Most Significant Bit (MSB) or Least
+   Significant Bit (LSB) is the first bit in the stream" (4.3.2.2.5.2,
+   p. 4-24), to each byte, as a number of 8 bits, and the schema's "SizeTag
+   must be an unsigned Integer" to the tag (``LeadingSizeType``), but no
+   document says a string's or binary data's bytes are numbers.
+   ``leastSignificantByteFirst`` makes ``UTF-16`` and ``UTF-32`` little
+   endian after their byte order mark.
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). tcs-xtce
@@ -6089,8 +6106,11 @@ Bit layout
    which is an integer in the string's bit order, its bytes most
    significant first. A value or size tag of more than a byte that isn't
    whole bytes is governed by ``lsb-partial`` instead
-   (`reading-undefined-3`_). A string's characters and binary data are
-   bytes, not numbers, and are read as `reading-undefined-4`_ says.
+   (`reading-undefined-3`_). A string's characters and binary data,
+   which are bytes, not numbers, are governed by ``string-bit-order``
+   (`reading-undefined-4`_), which says whether a
+   ``leastSignificantBitFirst`` one is read at all; its size tag is then
+   laid out as ``bit-order-scope`` or ``lsb-partial`` says.
 3. .. _reading-ambiguous-3:
 
    ``FixedValueEntry`` **values** (`ambiguous 3`_). tcs-xtce reads the
@@ -8204,6 +8224,19 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``string-bit-order``
+     - ``reject``
+     - A string or binary encoding whose ``bitOrder`` is
+       ``leastSignificantBitFirst`` is refused as unsupported, as XTCE
+       describes ``bitOrder`` only for numbers (`undefined 4`_).
+   * -
+     - ``per-byte``
+     - Each byte is least significant bit first, and a string's size tag
+       is an integer in that bit order, laid out as ``bit-order-scope`` or
+       ``lsb-partial`` says. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: tcs-xtce's own, applying the
+       Element Description's ``bitOrder`` (4.3.2.2.5.2, p. 4-24) to each
+       byte as a number.
    * - ``string-escapes``
      - ``reject``
      - A string ``initialValue`` may have C's simple escapes and ``\0``;

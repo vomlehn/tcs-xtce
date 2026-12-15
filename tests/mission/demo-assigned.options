@@ -9,6 +9,7 @@
 --resolve-open float-size:green-book
 --resolve-open number-text:xsd
 --resolve-open lsb-partial:groups
+--resolve-open string-bit-order:per-byte
 --resolve-open little-endian:spp
 --resolve-open time-scale-order:after-transform
 --resolve-open size-value:whole
