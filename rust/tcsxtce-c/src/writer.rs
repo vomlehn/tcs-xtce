@@ -616,7 +616,7 @@ pub fn xtce_pk_write_transform<'a>(
 /// # Returns
 ///
 /// 0, or an `XTCE_PK_*` error code.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_write_transform_ctx<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -686,7 +686,7 @@ pub fn xtce_pk_write_binary_to<'a>(
 /// # Returns
 ///
 /// 0, or an `XTCE_PK_*` error code.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_write_binary_to_ctx<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -756,7 +756,7 @@ pub fn xtce_pk_write_time_to<'a>(
 /// # Returns
 ///
 /// 0, or an `XTCE_PK_*` error code.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_write_time_to_ctx<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -869,7 +869,7 @@ pub fn xtce_pk_write_read_back<'a>(
 /// # Returns
 ///
 /// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_be_or_le`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_patch_checksum<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -916,7 +916,7 @@ pub fn xtce_pk_patch_checksum<'a>(
 ///
 /// 0, `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL, or an error from
 /// `xtce_pk_write_be_or_le`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_patch_checksum_ctx<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -958,7 +958,7 @@ pub fn xtce_pk_patch_checksum_ctx<'a>(
 /// # Returns
 ///
 /// 0, or an error from `xtce_pk_checksum` or `xtce_pk_write_be`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_patch_checksum_part<'a>(
     w: &'a mut xtce_pk_writer<'a>,
@@ -1104,7 +1104,7 @@ pub fn xtce_pk_write_overlay_close<'a>(
 /// # Returns
 ///
 /// 0, or an `XTCE_PK_*` error code.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_patch_transformed_checksum<'a>(
     w: &'a mut xtce_pk_writer<'a>,

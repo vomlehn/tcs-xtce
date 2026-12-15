@@ -453,7 +453,7 @@ pub fn xtce_pk_char_bytes(
 /// terminator of more than 16 bytes; or `XTCE_PK_NO_SPACE` when the
 /// buffer can't hold the bytes.
 #[ffi_export]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 pub fn xtce_pk_wire_bytes<'a, 's>(
     cs: c_int,
     s: c_slice::Ref<'_, u8>,

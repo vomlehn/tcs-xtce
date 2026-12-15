@@ -384,7 +384,7 @@ pub fn xtce_pk_span_bits(count: usize, each: usize, gap: usize) -> usize {
 ///
 /// 0, or `XTCE_PK_BAD_SIZE` unless the size is a whole number of units
 /// from 0 to `max`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_dynamic_size(
     x: f64,
@@ -437,7 +437,7 @@ pub fn xtce_pk_positive(
 /// # Returns
 ///
 /// 0, or `XTCE_PK_BAD_SIZE` if no field value gives the size exactly.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_size_source(
     n: usize,

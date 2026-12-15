@@ -2332,7 +2332,7 @@ impl<'m> CEmitter<'m> {
     /// * `f`     - The C string literal naming the field, for errors.
     /// * `depth` - The indentation level.
     /// * `r`     - Gives the Acc of a Local the calibrator uses.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the C emitted and its context
     fn calibrate(
         &mut self,
         vt: &VType,
@@ -2521,7 +2521,7 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local that the calibrator uses.
     /// * `err`   - The C expression for the xtce_pk_error to fail with, for
     ///             a spline that doesn't cover the value.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the C emitted and its context
     fn apply_cal(
         &mut self,
         cal: Option<&Calibrator>,
@@ -2601,7 +2601,7 @@ impl<'m> CEmitter<'m> {
     /// * `depth` - The indentation level.
     /// * `place` - Gives the Acc of a Local that the calibrator uses.
     /// * `err`   - The C expression for the xtce_pk_error to fail with.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the C emitted and its context
     fn invert_cal(
         &mut self,
         cal: Option<&Calibrator>,
@@ -5130,7 +5130,7 @@ impl<'m> CEmitter<'m> {
     /// # Returns
     ///
     /// The expression.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the C emitted and its context
     fn amount(
         &mut self,
         a: &Amount<'_>,

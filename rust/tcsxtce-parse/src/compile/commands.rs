@@ -1413,7 +1413,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if an entry uses something not supported; Cycle, if a
     /// container includes itself.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
     fn tc_items(
         &mut self,
         entries: &[Entry<'a>],
@@ -1686,7 +1686,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if a base of a command has ErrorDetectCorrect or
     /// transform algorithms (undefined 81); Cycle, if a container includes
     /// itself.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
     fn tc_include(
         &mut self,
         ckey: &Key,
@@ -1864,7 +1864,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::tc_size_pad`] and [`Compiler::wrap_transform`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
     fn pad_and_wrap(
         &mut self,
         be: Bin<'a>,
@@ -2366,7 +2366,7 @@ impl<'a> Compiler<'a> {
     /// hasn't; Unsupported, if the meta-command has a BaseMetaCommand,
     /// whose assignments the reading doesn't place, or its container has
     /// ErrorDetectCorrect; Cycle, if it extends itself.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
     fn foreign_include(
         &mut self,
         owner: &Key,

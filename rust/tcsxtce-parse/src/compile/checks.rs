@@ -138,7 +138,7 @@ impl<'a> Compiler<'a> {
     /// unsigned integer, is split into segments or is already computed,
     /// a CRC isn't 1 to 64 bits, or a custom checksum checked where a
     /// container ends has inputs.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a check and where it applies
     pub fn check(
         &mut self,
         name: &str,

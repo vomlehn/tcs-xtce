@@ -109,7 +109,7 @@ impl AlarmState {
     ///
     /// The change, or `None` when there is no such sample, or no change
     /// can be worked out (no time between them, or a percentage of 0).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a change range's parts and sample
     pub fn change(
         &self,
         values: &[f64],

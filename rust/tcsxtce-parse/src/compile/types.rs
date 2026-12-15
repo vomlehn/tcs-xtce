@@ -2146,7 +2146,7 @@ impl Compiler<'_> {
     /// a string or binary time has units, scale or offset, or an argument
     /// type's calibrator is refused as `command-calibrator` says.
     #[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a time type's parts and context
     fn time_type(
         &mut self,
         key: &Key,

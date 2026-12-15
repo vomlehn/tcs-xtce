@@ -1659,6 +1659,16 @@ fn digits(s: &str) -> (&str, &str) {
     s.split_at(n)
 }
 
+/// An xs:duration's parts, as [`xs_duration`] reads them, each borrowed
+/// from the text:
+///
+/// * `.0` - Whether it is negative.
+/// * `.1` - The digits of its years, months, days, hours and minutes, in
+///          that order, each `None` where it has none.
+/// * `.2` - The digits of its seconds, with any fraction, or `None` where
+///          it has none.
+pub type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
+
 /// Reads an xs:duration.
 ///
 /// # Arguments
@@ -1669,8 +1679,7 @@ fn digits(s: &str) -> (&str, &str) {
 ///
 /// Whether it is negative, the digits of its years, months, days, hours
 /// and minutes, and those of its seconds, or `None` if it isn't one.
-#[allow(clippy::type_complexity)]
-pub fn xs_duration(s: &str) -> Option<(bool, [Option<&str>; 5], Option<&str>)> {
+pub fn xs_duration(s: &str) -> Option<XsDuration<'_>> {
     if s.ends_with('P') || s.ends_with('T') {
         return None;
     }
@@ -2972,7 +2981,7 @@ impl Compiler<'_> {
     /// compared with another has an IncludeCondition, the comparison is
     /// of a raw value tcs-xtce doesn't keep, or it orders a label of more
     /// than one raw value.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a comparison and its context
     pub fn comparison(
         &mut self,
         r: &XRef,
@@ -3828,7 +3837,7 @@ impl Compiler<'_> {
     /// function, its raw value is one tcs-xtce doesn't keep, or the
     /// inputs differ from those of the algorithm's first use; what
     /// [`Compiler::side`] refuses otherwise.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn hook_inputs(
         &mut self,
         hook: Shared<Hook>,
@@ -3973,7 +3982,7 @@ impl Compiler<'_> {
     /// computes only once the packet is written (undefined 88,
     /// `--resolve-open checksum-input:reject`), or is refused as
     /// [`Compiler::hook_inputs`] refuses it.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn bytes_hook_inputs(
         &mut self,
         hook: Shared<Hook>,

@@ -165,7 +165,7 @@ impl FrameSync {
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
                         pcm = "NRZL", inverted = false))]
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
         pattern: &Bound<'_, PyAny>,

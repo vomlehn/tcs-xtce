@@ -1556,7 +1556,7 @@ impl Writer {
     /// # Errors
     ///
     /// As `checksum`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn patch_checksum(
         &mut self,
         spec: &Bound<'_, PyAny>,
@@ -1594,7 +1594,7 @@ impl Writer {
     /// # Errors
     ///
     /// As `checksum`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn patch_checksum_part(
         &mut self,
         spec: &Bound<'_, PyAny>,
@@ -1756,7 +1756,7 @@ impl Writer {
     /// # Errors
     ///
     /// As `checksum` and `transform`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn patch_transformed_checksum(
         &mut self,
         spec: &Bound<'_, PyAny>,

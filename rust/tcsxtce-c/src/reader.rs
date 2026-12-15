@@ -458,7 +458,7 @@ pub fn xtce_pk_shr128(hi: u64, lo: u64, shift: u32) -> u64 {
 /// # Returns
 ///
 /// 0, or `XTCE_PK_TRUNCATED` if the packet ends first.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_read_ordered<'a>(
     r: &'a mut xtce_pk_reader<'a>,
@@ -815,7 +815,7 @@ pub fn xtce_pk_read_binary_from<'a>(
 /// # Returns
 ///
 /// 0, or an `XTCE_PK_*` error code.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_read_binary_from_ctx<'a>(
     r: &'a mut xtce_pk_reader<'a>,
