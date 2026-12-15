@@ -36,8 +36,13 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::Text;
-use tcsxtce::packet::PacketError;
+use tcsxtce::packet::{Derived, OutputError, PacketError};
 use tcsxtce_c::error as pk;
+use tcsxtce_c::int128::xtce_i128;
+use tcsxtce_c::text::XTCE_PK_OUTPUT_FLOAT;
+use tcsxtce_c::text::{
+    XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
+};
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::{
@@ -4652,14 +4657,87 @@ pub type xtce_dyn_level_fn = extern "C" fn(
     level: c_int,
 );
 
+/// The value of an algorithm's output, as `xtce_dyn_derived` gives it:
+/// what `xtce_pk_output` holds but the output's name, with an
+/// enumeration's label given by its bytes.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_output {
+    /// Whether it has a value.
+    pub present: bool,
+    /// The double, if `present`: a float's value. Under `--resolve-open
+    /// algorithm-output:typed` an integer, enumeration or boolean has the
+    /// value of `integer` here too.
+    pub value: f64,
+    /// What it is: `XTCE_PK_OUTPUT_FLOAT`, `XTCE_PK_OUTPUT_INT`,
+    /// `XTCE_PK_OUTPUT_ENUM` or `XTCE_PK_OUTPUT_BOOL`.
+    pub form: c_int,
+    /// An integer's value, an enumeration's value, or a boolean's 1 or 0,
+    /// if `present`.
+    pub integer: xtce_i128,
+    /// An enumeration's label, `label_len` bytes without a NUL, if
+    /// `present`; NULL otherwise.
+    pub label: *const c_char,
+    /// The bytes of `label`.
+    pub label_len: usize,
+    /// 0; or, when the double isn't a value of the parameter's type,
+    /// `XTCE_PK_OUT_OF_RANGE` for an integer, or `XTCE_PK_INVALID_VALUE`
+    /// for an enumeration no label of which lists it.
+    pub error: c_int,
+}
+
+impl xtce_dyn_output {
+    /// Gives an output to C.
+    ///
+    /// # Arguments
+    ///
+    /// * `d` - The output.
+    ///
+    /// # Returns
+    ///
+    /// What C is given, its label borrowing the output's.
+    fn of(d: Derived<'_>) -> Self {
+        let mut o = xtce_dyn_output {
+            present: d.present(),
+            value: 0.0,
+            form: XTCE_PK_OUTPUT_FLOAT,
+            integer: xtce_i128::from(0),
+            label: std::ptr::null(),
+            label_len: 0,
+            error: 0,
+        };
+        let int = |o: &mut Self, form, i: i128| {
+            o.form = form;
+            o.integer = xtce_i128::from(i);
+            o.value = i as f64;
+        };
+        match d {
+            Derived::Float(x) => o.value = x,
+            Derived::Int(i) => int(&mut o, XTCE_PK_OUTPUT_INT, i),
+            Derived::Enum(v, l) => {
+                int(&mut o, XTCE_PK_OUTPUT_ENUM, i128::from(v));
+                o.label = l.as_ptr().cast();
+                o.label_len = l.len();
+            }
+            Derived::Bool(b) => int(&mut o, XTCE_PK_OUTPUT_BOOL, i128::from(b)),
+            Derived::Failed(OutputError::InvalidValue) => {
+                o.error = pk::XTCE_PK_INVALID_VALUE
+            }
+            Derived::Failed(_) => o.error = pk::XTCE_PK_OUT_OF_RANGE,
+            _ => {}
+        }
+        o
+    }
+}
+
 /// Called with each output of an algorithm: its name, `len` bytes
-/// without a NUL, whether it has a value, and the value.
+/// without a NUL, and its value, which lasts only for the call.
 pub type xtce_dyn_output_fn = extern "C" fn(
     ctx: *mut c_void,
     name: *const c_char,
     len: usize,
-    present: bool,
-    value: f64,
+    o: *const xtce_dyn_output,
 );
 
 /// Called with each field's validity: the field's name, `len` bytes
@@ -4858,7 +4936,7 @@ pub fn xtce_dyn_derived(
     guard(|| {
         let r = m.m.derived(&scratch.s, |n, v| {
             let (p, l) = (n.as_ptr().cast(), n.len());
-            f(ctx, p, l, v.is_some(), v.unwrap_or(0.0))
+            f(ctx, p, l, &xtce_dyn_output::of(v))
         });
         match r {
             Ok(()) => OK,

@@ -3521,16 +3521,104 @@ size_t xtce_pk_describe_validity(xtce_pk_validity_ref v, xtce_bytes_mut buf);
 		XTCE_LIT_(xtce_pk_validity_ref, (v), (size_t)(n)),         \
 		XTCE_MUTN_(buf, cap))
 
-/* The output of one MathAlgorithm: its value, unless an input is
- * absent. */
+/* What an algorithm's output is: a double, as every output of a float
+ * parameter is and every output under --resolve-open
+ * algorithm-output:double; or, under algorithm-output:typed, an integer,
+ * an enumeration's value and label, or a boolean. */
+#define XTCE_PK_OUTPUT_FLOAT 0
+#define XTCE_PK_OUTPUT_INT 1
+#define XTCE_PK_OUTPUT_ENUM 2
+#define XTCE_PK_OUTPUT_BOOL 3
+
+/* The output of one MathAlgorithm or CustomAlgorithm: its value, unless
+ * an input is absent or, under --resolve-open algorithm-output:typed, the
+ * double the algorithm gave isn't a value of its parameter's type. */
 typedef struct xtce_pk_output {
 	/* The output's name, a string constant. */
 	const char* name;
 	/* Whether it has a value. */
 	bool present;
-	/* Its value, if `present`. */
+	/* The double the algorithm gave, if `present` or `error` is set: a
+	 * float's value, and what the other forms were made of. */
 	double value;
+	/* What it is: XTCE_PK_OUTPUT_FLOAT, XTCE_PK_OUTPUT_INT,
+	 * XTCE_PK_OUTPUT_ENUM or XTCE_PK_OUTPUT_BOOL. */
+	int form;
+	/* An integer's value, an enumeration's value, or a boolean's 1 or 0,
+	 * if `present`. */
+	xtce_i128 integer;
+	/* An enumeration's label, a string constant, if `present`; NULL
+	 * otherwise. */
+	const char* label;
+	/* 0; or, when the double isn't a value of the parameter's type,
+	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
+	 * an enumeration no label of which lists it. */
+	int error;
 } xtce_pk_output;
+
+/* A label of an enumeration: the values `lo` to `hi` are `label`. */
+typedef struct xtce_pk_label {
+	/* The first value. */
+	int64_t lo;
+	/* The last value. */
+	int64_t hi;
+	/* The label, a string constant. */
+	const char* label;
+} xtce_pk_label;
+
+/* Labels the library reads: `len` of them at `ptr`, which is never
+ * NULL. */
+typedef struct xtce_pk_labels_ref {
+	/* The first. */
+	const xtce_pk_label* ptr;
+	/* How many there are. */
+	size_t len;
+} xtce_pk_labels_ref;
+
+/** Makes an output whose `present` and `value` are set a double, as every
+ * output of a float parameter is, and every output under --resolve-open
+ * algorithm-output:double: sets its `form`, `integer`, `label` and
+ * `error`.
+ *
+ * @param o  The output. */
+void xtce_pk_output_float(xtce_pk_output* o);
+
+/** Makes the double of an output whose `present` and `value` are set an
+ * integer of its parameter's type, under --resolve-open
+ * algorithm-output:typed: rounded, then refused, with `error`
+ * XTCE_PK_OUT_OF_RANGE and `present` false, unless it lies from `lo` to
+ * `hi`.
+ *
+ * @param o     The output.
+ * @param lo    The type's least integer, as the least double not below
+ *              it.
+ * @param hi    Its greatest, as the greatest double not above it.
+ * @param mode  How the double is rounded, an XTCE_PK_ROUND_*. */
+void xtce_pk_output_int(xtce_pk_output* o, double lo, double hi, int mode);
+
+/** Makes the double of an output whose `present` and `value` are set a
+ * value of its enumerated parameter's type, under --resolve-open
+ * algorithm-output:typed: rounded, then named by the first label holding
+ * it, and refused, with `error` XTCE_PK_INVALID_VALUE and `present` false,
+ * if none does; called as (o, mode, labels, n).
+ *
+ * @param o       The output.
+ * @param mode    How the double is rounded, an XTCE_PK_ROUND_*.
+ * @param labels  The enumeration's labels, `n` of them, in the order it
+ *                lists them. */
+void xtce_pk_output_enum(xtce_pk_output* o, int mode,
+			 xtce_pk_labels_ref labels);
+#define xtce_pk_output_enum(o, mode, labels, n)                            \
+	xtce_pk_output_enum((o), (mode),                                   \
+			    XTCE_LIT_(xtce_pk_labels_ref, (labels),        \
+				      (size_t)(n)))
+
+/** Makes the double of an output whose `present` and `value` are set a
+ * boolean, under --resolve-open algorithm-output:typed: true for any
+ * value but 0.
+ *
+ * @param o  The output. */
+void xtce_pk_output_bool(xtce_pk_output* o);
 
 /* Outputs the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -3541,9 +3629,11 @@ typedef struct xtce_pk_outputs_ref {
 	size_t len;
 } xtce_pk_outputs_ref;
 
-/** Writes `name=value` for each output, `none` for one that is absent,
- * separated by ", ", as every runtime writes them, like snprintf; called
- * as (o, n, buf, cap), where `buf` may be NULL when `cap` is 0.
+/** Writes `name=value` for each output, separated by ", ", as every
+ * runtime writes them, like snprintf: `none` for one that is absent, an
+ * integer in decimal, an enumeration's label, `true` or `false`, and
+ * `error(OutOfRange)` or `error(InvalidValue)` for one that failed;
+ * called as (o, n, buf, cap), where `buf` may be NULL when `cap` is 0.
  *
  * @param o    The outputs.
  * @param buf  Where the text goes, NUL-terminated.
@@ -15196,15 +15286,41 @@ typedef void (*xtce_dyn_level_fn)(void* ctx, const char* pattern,
 				  size_t len, const unsigned* index,
 				  size_t rank, int level);
 
+/* The value of an algorithm's output, as xtce_dyn_derived gives it: what
+ * xtce_pk_output holds but the output's name, with an enumeration's label
+ * given by its bytes. */
+typedef struct xtce_dyn_output {
+	/* Whether it has a value. */
+	bool present;
+	/* The double, if `present`: a float's value.  Under --resolve-open
+	 * algorithm-output:typed an integer, enumeration or boolean has the
+	 * value of `integer` here too. */
+	double value;
+	/* What it is: XTCE_PK_OUTPUT_FLOAT, XTCE_PK_OUTPUT_INT,
+	 * XTCE_PK_OUTPUT_ENUM or XTCE_PK_OUTPUT_BOOL. */
+	int form;
+	/* An integer's value, an enumeration's value, or a boolean's 1 or 0,
+	 * if `present`. */
+	xtce_i128 integer;
+	/* An enumeration's label, `label_len` bytes without a NUL, if
+	 * `present`; NULL otherwise. */
+	const char* label;
+	/* The bytes of `label`. */
+	size_t label_len;
+	/* 0; or, when the double isn't a value of the parameter's type,
+	 * XTCE_PK_OUT_OF_RANGE for an integer, or XTCE_PK_INVALID_VALUE for
+	 * an enumeration no label of which lists it. */
+	int error;
+} xtce_dyn_output;
+
 /** Called with each output of an algorithm.
  *
- * @param ctx      The context.
- * @param name     The output's name, without a NUL.
- * @param len      Its bytes.
- * @param present  Whether it has a value.
- * @param value    The value. */
+ * @param ctx   The context.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param o     Its value, which lasts only for the call. */
 typedef void (*xtce_dyn_output_fn)(void* ctx, const char* name, size_t len,
-				   bool present, double value);
+				   const xtce_dyn_output* o);
 
 /** Called with each field's validity.
  *
@@ -17933,20 +18049,18 @@ Result<void> validity(const Mission& m, const Scratch& scratch, F&& f) {
  *
  * @param m        The mission.
  * @param scratch  The scratch.
- * @param f        Called with each output's name and value, nothing if
- *                 it has none.
+ * @param f        Called with each output's name and value, which lasts
+ *                 only for the call.
  * @return         Nothing, or why they couldn't be given. */
 template <class F>
 Result<void> derived(const Mission& m, const Scratch& scratch, F&& f) {
 	using Fn = std::remove_reference_t<F>;
 	return check(xtce_dyn_derived(
 		m.get(), scratch.get(),
-		[](void* ctx, const char* name, std::size_t len, bool present,
-		   double value) {
-			std::optional<double> v;
-			if (present) v = value;
+		[](void* ctx, const char* name, std::size_t len,
+		   const xtce_dyn_output* o) {
 			(*static_cast<Fn*>(ctx))(std::string_view(name, len),
-						 v);
+						 *o);
 		},
 		const_cast<void*>(static_cast<const void*>(&f))));
 }

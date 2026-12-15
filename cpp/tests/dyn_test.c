@@ -1037,44 +1037,43 @@ struct outputs {
 	double max;
 };
 
-/** Keeps the outputs of Hooked's algorithms.
+/** Keeps the outputs of Hooked's algorithms, which are doubles.
  *
- * @param ctx      The outputs.
- * @param name     The output's name, without a NUL.
- * @param len      Its bytes.
- * @param present  Whether it has a value.
- * @param value    The value. */
+ * @param ctx   The outputs.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
 static void keep_output(void *ctx, const char *name, size_t len,
-			bool present, double value)
+			const xtce_dyn_output *v)
 {
 	struct outputs *o = ctx;
+	bool present = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 
 	o->count++;
 	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
 		o->has_min = present;
-		o->min = value;
+		o->min = v->value;
 	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
 		o->has_max = present;
-		o->max = value;
+		o->max = v->value;
 	}
 }
 
-/** Keeps the output of Typed's Total, in `min`.
+/** Keeps the output of Typed's Total, a double, in `min`.
  *
- * @param ctx      The outputs.
- * @param name     The output's name, without a NUL.
- * @param len      Its bytes.
- * @param present  Whether it has a value.
- * @param value    The value. */
+ * @param ctx   The outputs.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
 static void keep_total(void *ctx, const char *name, size_t len,
-		       bool present, double value)
+		       const xtce_dyn_output *v)
 {
 	struct outputs *o = ctx;
 
 	o->count++;
 	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
-		o->has_min = present;
-		o->min = value;
+		o->has_min = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
+		o->min = v->value;
 	}
 }
 

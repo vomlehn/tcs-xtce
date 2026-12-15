@@ -268,7 +268,7 @@ fn encoding(enc: &str) -> PyResult<IntEncoding> {
 /// # Errors
 ///
 /// `ValueError` for any other mode.
-fn rounding(mode: u8) -> PyResult<Rounding> {
+pub(crate) fn rounding(mode: u8) -> PyResult<Rounding> {
     match mode {
         0 => Ok(Rounding::HalfAway),
         1 => Ok(Rounding::HalfUp),

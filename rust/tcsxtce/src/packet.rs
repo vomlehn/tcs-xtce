@@ -7521,14 +7521,217 @@ pub fn validity_name(valid: Option<bool>) -> &'static str {
     }
 }
 
-/// The output of one MathAlgorithm: its value, or `None` when an input is
-/// absent.
+/// Why an algorithm's output has no value of its parameter's type, under
+/// tcs-xtce's `--resolve-open algorithm-output:typed`. Each is named as
+/// the [`PacketError`] of the same failure in decoding is.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputError {
+    /// Rounded, the value is outside the integer type's range, or isn't a
+    /// number.
+    OutOfRange,
+    /// Rounded, the value is one that no label of the enumeration lists.
+    InvalidValue,
+}
+
+impl OutputError {
+    /// Names the failure as [`PacketError::kind`] names the same one.
+    ///
+    /// # Returns
+    ///
+    /// `OutOfRange` or `InvalidValue`.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::OutOfRange => "OutOfRange",
+            Self::InvalidValue => "InvalidValue",
+        }
+    }
+}
+
+/// The value of an algorithm's output: a double, as every output was
+/// before `--resolve-open algorithm-output` and is under its `double`
+/// reading, or, under `typed`, a value of its parameter's type.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Derived<'a> {
+    /// No value: an input is absent, or a custom algorithm's function
+    /// isn't set or gives none.
+    Absent,
+    /// A double: the output of a float parameter, or of any parameter
+    /// under `algorithm-output:double`.
+    Float(f64),
+    /// An integer parameter's output, rounded and in its type's range.
+    Int(i128),
+    /// An enumerated parameter's output: its value, rounded, and the
+    /// label that lists it.
+    Enum(i64, &'a str),
+    /// A boolean parameter's output: true for any value but 0.
+    Bool(bool),
+    /// No value, as the double the algorithm gave isn't one of its
+    /// parameter's type.
+    Failed(OutputError),
+}
+
+impl<'a> Derived<'a> {
+    /// Gives a double output, or none.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The double, or `None` when the output has no value.
+    ///
+    /// # Returns
+    ///
+    /// `Float`, or `Absent`.
+    pub fn float(x: Option<f64>) -> Self {
+        x.map_or(Self::Absent, Self::Float)
+    }
+
+    /// Says whether the output has a value.
+    ///
+    /// # Returns
+    ///
+    /// False when it is `Absent` or `Failed`.
+    pub fn present(&self) -> bool {
+        !matches!(self, Self::Absent | Self::Failed(_))
+    }
+}
+
+/// `none` for an absent output, the value as every runtime describes it,
+/// or `error(<kind>)` for a failed one, as every runtime writes it.
+impl fmt::Display for Derived<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_derived(*self, f)
+    }
+}
+
+/// Writes an algorithm's output as every runtime describes it: `none`
+/// when it is absent, a double as [`describe_f64`] writes it, an integer
+/// in decimal, an enumeration's label, `true` or `false`, and
+/// `error(OutOfRange)` or `error(InvalidValue)` when it failed.
+///
+/// # Arguments
+///
+/// * `v` - The output.
+/// * `f` - Where it is written.
+///
+/// # Returns
+///
+/// `Ok(())` once it is written.
+///
+/// # Errors
+///
+/// Fails if `f` does.
+pub fn write_derived<W: fmt::Write + ?Sized>(
+    v: Derived<'_>,
+    f: &mut W,
+) -> fmt::Result {
+    match v {
+        Derived::Absent => f.write_str(DESCRIBE_NONE),
+        Derived::Float(x) => write_double(x, f),
+        Derived::Int(i) => write!(f, "{i}"),
+        Derived::Enum(_, label) => f.write_str(label),
+        Derived::Bool(b) => f.write_str(if b { "true" } else { "false" }),
+        Derived::Failed(e) => write!(f, "error({})", e.kind()),
+    }
+}
+
+/// Makes the double an algorithm gave an integer of its parameter's
+/// type, as `algorithm-output:typed` does: rounded, then refused unless
+/// it lies from `lo` to `hi`.
+///
+/// # Arguments
+///
+/// * `x`    - The double, or `None` when the output has no value.
+/// * `lo`   - The least integer of the type, as the least double that
+///            isn't below it, which an integer of the type is exactly.
+/// * `hi`   - The greatest, as the greatest double that isn't above it.
+/// * `mode` - How the double is rounded, as `--resolve-open rounding`
+///            says.
+///
+/// # Returns
+///
+/// `Int`; `Absent` when `x` is `None`; or `Failed(OutOfRange)` when the
+/// rounded value is outside the range or isn't a number.
+pub fn derive_int(
+    x: Option<f64>,
+    lo: f64,
+    hi: f64,
+    mode: Rounding,
+) -> Derived<'static> {
+    let Some(x) = x else {
+        return Derived::Absent;
+    };
+    let r = rounded(x, mode, lo >= 0.0);
+    // NaN fails both, and the parser keeps the range inside i128's.
+    if r >= lo && r <= hi {
+        Derived::Int(r as i128)
+    } else {
+        Derived::Failed(OutputError::OutOfRange)
+    }
+}
+
+/// Makes the double an algorithm gave a value of its enumerated
+/// parameter's type, as `algorithm-output:typed` does: rounded, then
+/// named by the first label whose values hold it.
+///
+/// # Arguments
+///
+/// * `x`      - The double, or `None` when the output has no value.
+/// * `mode`   - How the double is rounded, as `--resolve-open rounding`
+///              says.
+/// * `labels` - Each label's first value, last value and name, in the
+///              order the enumeration lists them.
+///
+/// # Returns
+///
+/// `Enum`; `Absent` when `x` is `None`; or `Failed(InvalidValue)` when no
+/// label lists the rounded value, or it isn't a number.
+pub fn derive_enum<'a>(
+    x: Option<f64>,
+    mode: Rounding,
+    labels: impl IntoIterator<Item = (i64, i64, &'a str)>,
+) -> Derived<'a> {
+    let Some(x) = x else {
+        return Derived::Absent;
+    };
+    let r = rounded(x, mode, false);
+    // 2^63, which no i64 reaches; a label's values are i64s.
+    let top = 9223372036854775808.0;
+    if !(r >= -top && r < top) {
+        return Derived::Failed(OutputError::InvalidValue);
+    }
+    let v = r as i64;
+    labels
+        .into_iter()
+        .find(|(lo, hi, _)| *lo <= v && v <= *hi)
+        .map_or(Derived::Failed(OutputError::InvalidValue), |(_, _, l)| {
+            Derived::Enum(v, l)
+        })
+}
+
+/// Makes the double an algorithm gave a value of its boolean parameter's
+/// type, as `algorithm-output:typed` does: true for any value but 0, as
+/// MathOperation's logical operators take an operand and an integer
+/// encoding a raw value.
+///
+/// # Arguments
+///
+/// * `x` - The double, or `None` when the output has no value.
+///
+/// # Returns
+///
+/// `Bool`, or `Absent` when `x` is `None`.
+pub fn derive_bool(x: Option<f64>) -> Derived<'static> {
+    x.map_or(Derived::Absent, |x| Derived::Bool(x != 0.0))
+}
+
+/// The output of one MathAlgorithm or CustomAlgorithm.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
     /// The output's name.
     pub name: &'static str,
-    /// Its value, `None` when an input is absent.
-    pub value: Option<f64>,
+    /// Its value.
+    pub value: Derived<'static>,
 }
 
 /// The outputs of the MathAlgorithms a packet evaluates, at most `N`.
@@ -7554,7 +7757,7 @@ impl<const N: usize> Outputs<N> {
         Self {
             list: Bounded::new(Output {
                 name: "",
-                value: None,
+                value: Derived::Absent,
             }),
         }
     }
@@ -7564,12 +7767,12 @@ impl<const N: usize> Outputs<N> {
     /// # Arguments
     ///
     /// * `name`  - The output's name.
-    /// * `value` - Its value, `None` when an input is absent.
+    /// * `value` - Its value.
     ///
     /// # Panics
     ///
     /// If the list already holds `N`.
-    pub fn push(&mut self, name: &'static str, value: Option<f64>) {
+    pub fn push(&mut self, name: &'static str, value: Derived<'static>) {
         self.list.push(Output { name, value });
     }
 
@@ -7591,9 +7794,9 @@ impl<const N: usize> fmt::Display for Outputs<N> {
     }
 }
 
-/// Writes MathAlgorithm outputs as [`Outputs`] describes them,
-/// `name=value` (`none` when it is absent) for each, separated by `, `:
-/// for outputs named at run time, such as Python's.
+/// Writes algorithm outputs as [`Outputs`] describes them, `name=value`
+/// (the value as [`write_derived`] writes it) for each, separated by
+/// `, `: for outputs named at run time, such as Python's.
 ///
 /// # Arguments
 ///
@@ -7607,16 +7810,13 @@ impl<const N: usize> fmt::Display for Outputs<N> {
 /// # Errors
 ///
 /// Fails if `f` does.
-pub fn write_outputs<'a, W: fmt::Write + ?Sized>(
-    outputs: impl IntoIterator<Item = (&'a str, Option<f64>)>,
+pub fn write_outputs<'a, 'b, W: fmt::Write + ?Sized>(
+    outputs: impl IntoIterator<Item = (&'a str, Derived<'b>)>,
     f: &mut W,
 ) -> fmt::Result {
     write_joined(outputs, f, |f, (name, value)| {
         write!(f, "{name}=")?;
-        match value {
-            Some(v) => write_double(v, f),
-            None => f.write_str(DESCRIBE_NONE),
-        }
+        write_derived(value, f)
     })
 }
 
@@ -7821,6 +8021,55 @@ mod tests {
             assert_eq!(e.kind(), k);
         }
         assert_eq!(PacketError::from_kind("Nothing", "a", "b"), None);
+    }
+
+    #[test]
+    fn outputs_take_their_types() {
+        use Rounding::*;
+        let fail = |e| Derived::Failed(e);
+        assert_eq!(derive_int(None, 0.0, 255.0, Trunc), Derived::Absent);
+        assert_eq!(derive_int(Some(2.7), 0.0, 255.0, Trunc), Derived::Int(2));
+        assert_eq!(
+            derive_int(Some(2.5), 0.0, 255.0, HalfAway),
+            Derived::Int(3)
+        );
+        assert_eq!(
+            derive_int(Some(-2.5), -128.0, 127.0, HalfAway),
+            Derived::Int(-3)
+        );
+        assert_eq!(
+            derive_int(Some(255.4), 0.0, 255.0, Trunc),
+            Derived::Int(255)
+        );
+        let out = fail(OutputError::OutOfRange);
+        assert_eq!(derive_int(Some(256.0), 0.0, 255.0, Trunc), out);
+        assert_eq!(derive_int(Some(-1.0), 0.0, 255.0, Trunc), out);
+        assert_eq!(derive_int(Some(f64::NAN), 0.0, 255.0, Trunc), out);
+        let labels = [(0, 0, "OFF"), (1, 3, "ON"), (1, 1, "LATER")];
+        assert_eq!(derive_enum(None, Trunc, labels), Derived::Absent);
+        assert_eq!(
+            derive_enum(Some(2.9), Trunc, labels),
+            Derived::Enum(2, "ON")
+        );
+        assert_eq!(
+            derive_enum(Some(0.5), HalfAway, labels),
+            Derived::Enum(1, "ON")
+        );
+        let none = fail(OutputError::InvalidValue);
+        assert_eq!(derive_enum(Some(4.0), Trunc, labels), none);
+        assert_eq!(derive_enum(Some(1e300), Trunc, labels), none);
+        assert_eq!(derive_enum(Some(f64::NAN), Trunc, labels), none);
+        assert_eq!(derive_bool(None), Derived::Absent);
+        assert_eq!(derive_bool(Some(0.0)), Derived::Bool(false));
+        assert_eq!(derive_bool(Some(-0.0)), Derived::Bool(false));
+        assert_eq!(derive_bool(Some(0.25)), Derived::Bool(true));
+        assert!(Derived::Float(1.0).present());
+        assert!(!out.present() && !Derived::Absent.present());
+        let mut o = Outputs::<3>::new();
+        o.push("a", Derived::Int(7));
+        o.push("b", Derived::Bool(false));
+        o.push("c", none);
+        assert_eq!(o.to_string(), "a=7, b=false, c=error(InvalidValue)");
     }
 
     #[test]

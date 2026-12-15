@@ -349,11 +349,11 @@ Everything installs under ``/opt/tcs``, the tree the TCS packages share
      - Links those three into ``/usr/local/bin``, or removes the links
    * - ``include/tcsxtce.h``, ``include/tcsccsds-time.h``
      - The C and C++ headers
-   * - ``lib/libtcsxtce.so.1``, ``lib/libtcsxtce.so``,
+   * - ``lib/libtcsxtce.so.2``, ``lib/libtcsxtce.so``,
        ``lib/libtcsxtce.a``
      - The packet runtime for C and C++, shared, under its soname with
        the name programs link with a link to it, and static
-   * - ``lib/libtcsxtce-parse.so.1``, ``lib/libtcsxtce-parse.so``,
+   * - ``lib/libtcsxtce-parse.so.2``, ``lib/libtcsxtce-parse.so``,
        ``lib/libtcsxtce-parse.a``
      - Reading XTCE, the digest and the run-time codec for C and C++,
        shared and static as libtcsxtce is, with the packet runtime's

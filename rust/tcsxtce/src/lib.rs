@@ -95,6 +95,8 @@ const _: () = {
     assert_send_sync::<FrameSync<'static, 1, 1>>();
     assert_send_sync::<FlagSpec>();
     assert_send_sync::<FlagSync<1, 1>>();
+    assert_send_sync::<OutputError>();
+    assert_send_sync::<Derived<'static>>();
     assert_send_sync::<Output>();
     assert_send_sync::<Outputs<1>>();
     assert_send_sync::<Dfa>();

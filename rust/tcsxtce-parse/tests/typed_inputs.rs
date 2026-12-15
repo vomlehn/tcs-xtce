@@ -165,9 +165,11 @@ fn inputs_of(hex: &str) -> String {
     let mut scratch = m.scratch();
     m.unpack(p, &data, &mut scratch).unwrap();
     let mut outputs = Vec::new();
-    m.derived(&scratch, |n, v| outputs.push((n.to_string(), v)))
-        .unwrap();
-    assert_eq!(outputs, [("o".to_string(), Some(1.0))]);
+    m.derived(&scratch, |n, v| {
+        outputs.push((n.to_string(), v.to_string()))
+    })
+    .unwrap();
+    assert_eq!(outputs, [("o".to_string(), "1.0".to_string())]);
     let got = seen.lock().unwrap().clone();
     got
 }

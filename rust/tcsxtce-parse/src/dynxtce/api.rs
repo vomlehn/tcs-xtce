@@ -22,7 +22,7 @@ use std::sync::Mutex;
 use crate::buffer::Buffer;
 use crate::dump::Shared;
 use crate::model::{Count, Encoding, Lit, Local, Node, VType};
-use crate::packet::PacketError;
+use crate::packet::{Derived, PacketError};
 use num_traits::ToPrimitive;
 use tcsxtce::flat::text::Text;
 
@@ -2653,10 +2653,12 @@ impl Mission {
     /// # Arguments
     ///
     /// * `scratch` - What unpacking gave.
-    /// * `f`       - Called with each output's name and value: `None` when
-    ///               an input is absent, or a custom algorithm's function
-    ///               isn't set or gives none. Nothing is called if the last
-    ///               unpacking failed.
+    /// * `f`       - Called with each output's name and value: `Absent`
+    ///               when an input is absent, or a custom algorithm's
+    ///               function isn't set or gives none; a value of the
+    ///               output parameter's type, or `Failed`, under
+    ///               `--resolve-open algorithm-output:typed`. Nothing is
+    ///               called if the last unpacking failed.
     ///
     /// # Errors
     ///
@@ -2664,7 +2666,7 @@ impl Mission {
     pub fn derived(
         &self,
         scratch: &Scratch,
-        mut f: impl FnMut(&str, Option<f64>),
+        mut f: impl FnMut(&str, Derived<'_>),
     ) -> Result<(), RunError> {
         if scratch.mission != self.id {
             return Err(RunError::Foreign);

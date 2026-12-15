@@ -129,6 +129,55 @@ fn run_error_in(
     }
 }
 
+/// Gives the Python value of an algorithm's output.
+///
+/// # Arguments
+///
+/// * `py`   - The Python interpreter.
+/// * `name` - The output's name, which the error of one that failed names.
+/// * `d`    - The output.
+///
+/// # Returns
+///
+/// None, a float, an int, an enumeration's label, a bool, or, for one
+/// that failed, the `PacketError` that says why.
+///
+/// # Errors
+///
+/// Fails only if Python can't make the value.
+fn output_py<'py>(
+    py: Python<'py>,
+    name: &str,
+    d: xd::Derived<'_>,
+) -> PyResult<Bound<'py, PyAny>> {
+    use xd::{Derived as D, OutputError as E};
+    Ok(match d {
+        D::Float(x) => x.into_pyobject(py)?.into_any(),
+        D::Int(i) => i.into_pyobject(py)?.into_any(),
+        D::Enum(_, l) => l.into_pyobject(py)?.into_any(),
+        D::Bool(b) => b.into_pyobject(py)?.to_owned().into_any(),
+        D::Failed(e) => {
+            let why = match e {
+                E::InvalidValue => {
+                    "is one that no label of its output parameter's \
+                     enumeration lists"
+                }
+                _ => {
+                    "is outside the range of its output parameter's integer \
+                      type"
+                }
+            };
+            let m = format!(
+                "algorithm output {name}: the algorithm's value, rounded, \
+                 {why} ({})",
+                e.kind()
+            );
+            PacketError::new_err(m).value(py).clone().into_any()
+        }
+        _ => py.None().into_bound(py),
+    })
+}
+
 /// Gives the Python exception of a value that couldn't be set or
 /// encoded: the one an application's function raised, if it raised one.
 ///
@@ -2362,24 +2411,37 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     ///
     /// # Returns
     ///
-    /// Each output's name and value, `None` when it has none.
+    /// Each output's name and value: None when it has none; a float; or,
+    /// under `--resolve-open algorithm-output:typed`, an int, an
+    /// enumeration's label, a bool, or the `PacketError` that says why the
+    /// algorithm's value isn't one of its parameter's type, returned, not
+    /// raised.
     ///
     /// # Errors
     ///
     /// What a supplied function raised.
-    fn derived(
+    fn derived<'py>(
         &self,
+        py: Python<'py>,
         scratch: &Scratch,
-    ) -> PyResult<Vec<(String, Option<f64>)>> {
+    ) -> PyResult<Vec<(String, Bound<'py, PyAny>)>> {
         let mut v = Vec::new();
+        let mut bad = None;
         self.m
-            .derived(&scratch.s, |n, x| v.push((n.to_string(), x)))
+            .derived(&scratch.s, |n, x| match output_py(py, n, x) {
+                Ok(o) => v.push((n.to_string(), o)),
+                Err(e) => bad = bad.take().or(Some(e)),
+            })
             .map_err(|e| run_error(&self.m, e))?;
         raise_kept()?;
+        if let Some(e) = bad {
+            return Err(e);
+        }
         Ok(v)
     }
 

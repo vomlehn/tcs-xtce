@@ -321,25 +321,22 @@ pub fn describe_validity<'x>(
     });
 }
 
-/// Writes `name=value` for each output of the MathAlgorithms, `none` for
-/// one that is absent, separated by ", ", as every runtime writes them.
+/// Writes `name=value` for each output of the algorithms, the value as
+/// [`crate::packet::write_derived`] writes it, separated by ", ", as
+/// every runtime writes them.
 ///
 /// # Arguments
 ///
 /// * `t`       - Where the text goes.
-/// * `outputs` - Each output's name and value, or `None` if it is absent.
-pub fn describe_outputs<'x>(
+/// * `outputs` - Each output's name and value.
+pub fn describe_outputs<'x, 'v>(
     t: &mut Text,
-    outputs: impl IntoIterator<Item = (&'x [u8], Option<f64>)>,
+    outputs: impl IntoIterator<Item = (&'x [u8], crate::packet::Derived<'v>)>,
 ) {
     let _ = write_joined(outputs, t, |t, (name, value)| {
         t.put(name);
         t.put(b"=");
-        match value {
-            Some(v) => t.double(v),
-            None => t.put(crate::packet::DESCRIBE_NONE.as_bytes()),
-        }
-        Ok(())
+        crate::packet::write_derived(value, t)
     });
 }
 
@@ -358,6 +355,7 @@ impl fmt::Write for Text<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::{Derived, OutputError};
 
     /// Gives what a function writes into a text.
     ///
@@ -433,9 +431,16 @@ mod tests {
         assert_eq!(
             text(|t| describe_outputs(
                 t,
-                [(&b"x"[..], Some(2.0)), (b"y", None)]
+                [
+                    (&b"x"[..], Derived::Float(2.0)),
+                    (b"y", Derived::Absent),
+                    (b"i", Derived::Int(-3)),
+                    (b"e", Derived::Enum(1, "ON")),
+                    (b"b", Derived::Bool(true)),
+                    (b"f", Derived::Failed(OutputError::OutOfRange)),
+                ]
             )),
-            "x=2.0, y=none"
+            "x=2.0, y=none, i=-3, e=ON, b=true, f=error(OutOfRange)"
         );
     }
 

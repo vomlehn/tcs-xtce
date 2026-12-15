@@ -23,7 +23,7 @@ use crate::model::{
     Encoding, Expr, Hook, Input, Item, Kind, Lit, Local, Mission, Node, Result,
     SiteStep, Spec, Term, VType, ValueRef, Watched, MAX_ALARM_RANK,
 };
-use crate::model::{Criterion, Dfa, Key, Member, PathStep, Records};
+use crate::model::{Criterion, Dfa, Key, Member, OutForm, PathStep, Records};
 use crate::model::{Error, MAX_FIELD_BITS};
 use crate::names::{camel, snake, Namer, RUNTIME_NAMES};
 use crate::xml::Pos;
@@ -2402,6 +2402,7 @@ impl<'a> Compiler<'a> {
                         hook: None,
                         inputs: Vec::new(),
                         index: 0,
+                        form: OutForm::Double,
                     });
                 }
                 Err(e) => {
@@ -2514,6 +2515,7 @@ impl<'a> Compiler<'a> {
                 hook: Some(hook),
                 inputs: inputs.clone(),
                 index: i as i64,
+                form: OutForm::Double,
             });
         }
         Ok(())

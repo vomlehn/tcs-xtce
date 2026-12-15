@@ -18,12 +18,13 @@ use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{
-    stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite, ArrayEnc,
-    Band, CalCase, Calibrator, Check, ContextCal, CopyField, Count, Criterion,
-    Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook, HookInput, Index, Input,
-    Item, Kind, Lit, Local, Member, MemberFill, Mission, Node, Num, Order,
-    PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
-    TailSeek, Term, Transform, VType, NARROW_MAX_BYTES,
+    stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
+    Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
+    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member, MemberFill,
+    Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
+    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType,
+    NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 
@@ -4995,7 +4996,8 @@ impl<'m> CEmitter<'m> {
         );
         let algs_out = format!(
             "Receives the output of each, {t}_ALGORITHMS of them at most; one \
-             that can't be computed is marked not present."
+             that can't be computed is marked not present, and its form \
+             says which of its fields holds its value."
         );
         self.doc(
             &format!("Evaluates the MathAlgorithms that a {what} triggers."),
@@ -6631,6 +6633,70 @@ impl<'m> CEmitter<'m> {
         self.alarms(n, &t);
     }
 
+    /// Writes the statements that make the double an algorithm gave, in
+    /// an output whose `present` and `value` are set, what the output
+    /// becomes, as `--resolve-open algorithm-output` says.
+    ///
+    /// # Arguments
+    ///
+    /// * `alg` - The algorithm's output.
+    /// * `i`   - Its place in `out`.
+    fn derive(&mut self, alg: &Algorithm, i: usize) {
+        let mode = |half_away: bool| {
+            if half_away {
+                "XTCE_PK_ROUND_HALF_AWAY"
+            } else {
+                "XTCE_PK_ROUND_TRUNC"
+            }
+        };
+        match &alg.form {
+            OutForm::Double => {
+                self.line(&format!("xtce_pk_output_float(&out[{i}]);"), 1)
+            }
+            OutForm::Int { lo, hi, half_away } => self.line(
+                &format!(
+                    "xtce_pk_output_int(&out[{i}], {}, {}, {});",
+                    flt(*lo),
+                    flt(*hi),
+                    mode(*half_away)
+                ),
+                1,
+            ),
+            OutForm::Enum { labels, half_away } => {
+                self.line("{", 1);
+                self.line("static const xtce_pk_label labels[] = {", 2);
+                for l in labels {
+                    self.line(
+                        &format!(
+                            "{{{}, {}, {}}},",
+                            islit(l.value),
+                            islit(l.max_value),
+                            cs(&l.label)
+                        ),
+                        3,
+                    );
+                }
+                if labels.is_empty() {
+                    // C has no empty array: a label that holds no value.
+                    self.line("{1, 0, NULL},", 3);
+                }
+                self.line("};", 2);
+                self.line(
+                    &format!(
+                        "xtce_pk_output_enum(&out[{i}], {}, labels, {});",
+                        mode(*half_away),
+                        labels.len().max(1)
+                    ),
+                    2,
+                );
+                self.line("}", 1);
+            }
+            OutForm::Bool => {
+                self.line(&format!("xtce_pk_output_bool(&out[{i}]);"), 1)
+            }
+        }
+    }
+
     /// Writes the definitions of a packet's _algorithms, _alarms and
     /// _monitor functions.
     ///
@@ -6674,6 +6740,7 @@ impl<'m> CEmitter<'m> {
                     2,
                 );
                 self.line("}", 1);
+                self.derive(alg, i);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
@@ -6699,6 +6766,7 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             }
+            self.derive(alg, i);
         }
         self.line(&format!("return {};", n.algorithms.len()), 1);
         self.line("}", 0);

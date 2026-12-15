@@ -10,7 +10,8 @@ use std::collections::HashMap;
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Input, Local, Node, Num, SiteStep, Term, VType, Watched, MAX_ALARM_RANK,
+    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Watched,
+    MAX_ALARM_RANK,
 };
 use crate::packet::{self as pk, AlarmLevel};
 use num_bigint::Sign;
@@ -782,6 +783,41 @@ pub(crate) fn levels(
 /// one with more gathers them on the heap.
 const OUTPUTS: usize = 32;
 
+/// Makes the double an algorithm gave what its output becomes, as
+/// `--resolve-open algorithm-output` says (undefined 48).
+///
+/// # Arguments
+///
+/// * `form` - What the output becomes.
+/// * `x`    - The double, or `None` when the output has none.
+///
+/// # Returns
+///
+/// The output's value, an enumeration's label borrowed from `form`.
+pub(crate) fn derive(form: &OutForm, x: Option<f64>) -> pk::Derived<'_> {
+    let mode = |half_away: bool| {
+        if half_away {
+            pk::Rounding::HalfAway
+        } else {
+            pk::Rounding::Trunc
+        }
+    };
+    match form {
+        OutForm::Double => pk::Derived::float(x),
+        OutForm::Int { lo, hi, half_away } => {
+            pk::derive_int(x, *lo, *hi, mode(*half_away))
+        }
+        OutForm::Enum { labels, half_away } => pk::derive_enum(
+            x,
+            mode(*half_away),
+            labels
+                .iter()
+                .map(|l| (l.value, l.max_value, l.label.as_str())),
+        ),
+        OutForm::Bool => pk::derive_bool(x),
+    }
+}
+
 /// Gives the output of each MathAlgorithm and CustomAlgorithm a packet
 /// triggers.
 ///
@@ -789,13 +825,13 @@ const OUTPUTS: usize = 32;
 ///
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
-/// * `f`    - Called with each output's name and value, `None` when an
+/// * `f`    - Called with each output's name and value: `Absent` when an
 ///            input is absent or a custom algorithm's function isn't set or
 ///            gives none.
 pub(crate) fn outputs(
     n: &Node,
     vals: &dyn Look,
-    f: &mut dyn FnMut(&str, Option<f64>),
+    f: &mut dyn FnMut(&str, pk::Derived<'_>),
 ) {
     for alg in &n.algorithms {
         let v = match (&alg.hook, &alg.expr) {
@@ -828,6 +864,6 @@ pub(crate) fn outputs(
             (None, Some(e)) => interp::math(e, 0.0, vals).ok(),
             (None, None) => None,
         };
-        f(&alg.name, v);
+        f(&alg.name, derive(&alg.form, v));
     }
 }

@@ -210,7 +210,7 @@ The program wasn't linked with the runtime, ``libtcsxtce``: the
 XTCE or computes digests links ``tcsxtce-parse`` instead, which holds
 ``libtcsxtce`` too.
 
-"error while loading shared libraries: libtcsxtce.so.1"
+"error while loading shared libraries: libtcsxtce.so.2"
 -------------------------------------------------------
 
 The program was built, but the system can't find the library when it
