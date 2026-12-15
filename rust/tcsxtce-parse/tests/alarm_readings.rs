@@ -90,6 +90,36 @@ fn ranges_with_alarm_conditions_follow_alarm_kinds() {
     assert_eq!(levels(&m, &[5, 12, 15]), want);
 }
 
+/// ChangeAlarmRanges that raise critical on a rise of 5 or more from the
+/// sample before.
+const CHANGE_CRITICAL: &str = r#"<ChangeAlarmRanges
+    changeType="changePerSample" spanOfInterestInSamples="1"
+    rangeForm="inside"><CriticalRange minInclusive="5"/>
+    </ChangeAlarmRanges>"#;
+
+#[test]
+fn ranges_of_two_kinds_follow_alarm_kinds() {
+    // Undefined 41 covers ranges of different kinds on one alarm too.
+    let text = alarmed("", &format!("{WARNING}{CHANGE_CRITICAL}"));
+    let alone = alarmed("", CHANGE_CRITICAL);
+    assert_rejects(&text, &alone, "alarm-kinds:reject");
+    assert_eq!(
+        resolved(&alarmed("", WARNING), "alarm-kinds:reject"),
+        Ok(())
+    );
+    let got = resolved(&text, "alarm-kinds:reject").unwrap_err();
+    assert!(
+        got.contains("StaticAlarmRanges and ChangeAlarmRanges"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 41)"), "{got}");
+    // most-severe: the static warning, and the change's critical on the
+    // rise from 5 to 12.
+    let m = runtime(&text, "alarm-kinds:most-severe");
+    let want = ["Some(Normal)", "Some(Critical)", "Some(Warning)"];
+    assert_eq!(levels(&m, &[5, 12, 13]), want);
+}
+
 /// A warning range from 10 to 20 and a critical one from 15 to 20, inside.
 const TWO_LEVELS: &str = r#"<StaticAlarmRanges rangeForm="inside">
     <WarningRange minInclusive="10" maxInclusive="20"/>

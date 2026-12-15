@@ -4017,10 +4017,11 @@ Alarms
    first, by default refused where the readings differ; see
    `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
    definition gives is the most severe of
-   what the definition says (a definition with ranges, labels or
-   patterns and also ``AlarmConditions`` or a ``CustomAlarm`` only under
-   ``--resolve-open alarm-kinds:most-severe``, as XTCE doesn't say how
-   kinds of alarm combine; see `undefined 41`_):
+   what the definition says (a definition with ranges of more than one
+   kind, or with ranges, labels or patterns and also ``AlarmConditions``
+   or a ``CustomAlarm``, only under ``--resolve-open
+   alarm-kinds:most-severe``, as XTCE doesn't say how kinds of alarm
+   combine; see `undefined 41`_):
 
    * ``StaticAlarmRanges`` of integers, floats and relative times (with
      ``timeUnits``): with ``rangeForm="outside"`` (the default) a value
@@ -6424,8 +6425,10 @@ Alarms, algorithms and names
     **How kinds of alarm combine** (`undefined 41`_). tcs-xtce takes the
     most severe level any of them gives, a reading of tcs-xtce's own,
     extending the rule XTCE gives within ``AlarmConditions`` and within
-    ``AlarmMultiRanges``. The readings differ on an alarm with ranges --
-    static, change or multi-ranges, an enumeration's labels or
+    ``AlarmMultiRanges``. The readings differ on an alarm with ranges of
+    more than one kind -- static, change or multi-ranges, such as static
+    ranges with change ranges -- where one kind's alone may give the
+    level; and on one with ranges -- those, an enumeration's labels or
     ``defaultAlarmLevel``, a string's patterns -- and also
     ``AlarmConditions`` or a ``CustomAlarm``, which may instead replace
     the ranges.
@@ -8496,9 +8499,11 @@ The issues, each with its resolutions, the default first:
        or not its own does: no later context, nor the default, applies.
    * - ``alarm-kinds``
      - ``reject``
-     - An alarm with ranges, labels or patterns and also
-       ``AlarmConditions`` or a ``CustomAlarm`` is refused as unsupported
-       (`undefined 41`_).
+     - An alarm with ranges of more than one kind, of
+       ``StaticAlarmRanges``, ``ChangeAlarmRanges``,
+       ``ChangePerSecondAlarmRanges`` and ``AlarmMultiRanges``, or with
+       ranges, labels or patterns and also ``AlarmConditions`` or a
+       ``CustomAlarm``, is refused as unsupported (`undefined 41`_).
    * -
      - ``most-severe``
      - The alarm's level is the most severe that any of its kinds gives.

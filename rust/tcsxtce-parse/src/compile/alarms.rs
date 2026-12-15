@@ -986,7 +986,18 @@ impl Compiler<'_> {
             d.bands = d.bands.iter().map(|b| int_band(b, vt)).collect();
         }
         if self.resolve.is("alarm-kinds", "reject") {
-            reject_alarm_kinds(&d, where_)?;
+            // The kinds of range the alarm has, as written.
+            let kinds: Vec<&str> = [
+                (a.static_ranges.is_some(), "StaticAlarmRanges"),
+                (a.change.is_some(), "ChangeAlarmRanges"),
+                (a.change_per_second.is_some(), "ChangePerSecondAlarmRanges"),
+                (a.multi.is_some(), "AlarmMultiRanges"),
+            ]
+            .iter()
+            .filter(|(has, _)| *has)
+            .map(|(_, name)| *name)
+            .collect();
+            reject_alarm_kinds(&d, &kinds, where_)?;
         }
         if self.resolve.is("alarm-level-change", "reject") {
             reject_level_change(&d, where_)?;
@@ -996,21 +1007,42 @@ impl Compiler<'_> {
 }
 
 /// Rejects, as `alarm-kinds:reject` asks, an alarm whose kinds the
-/// readings of undefined 41 combine differently: one with ranges --
-/// static, change or multi-ranges, an enumeration's labels or default
-/// level, a string's patterns -- and also AlarmConditions or a
-/// CustomAlarm, which may give the most severe level of either or replace
-/// the ranges.
+/// readings of undefined 41 combine differently: one with ranges of more
+/// than one kind -- static, change or multi-ranges -- which may give the
+/// most severe level of any or one kind's alone; or one with ranges --
+/// those, an enumeration's labels or default level, a string's patterns
+/// -- and also AlarmConditions or a CustomAlarm, which may give the most
+/// severe level of either or replace the ranges.
 ///
 /// # Arguments
 ///
 /// * `d`      - The compiled alarm.
+/// * `kinds`  - The kinds of range it has, named as XTCE names them.
 /// * `where_` - What it is of, for the message.
 ///
 /// # Errors
 ///
 /// Unsupported, if it is rejected.
-fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
+fn reject_alarm_kinds(
+    d: &AlarmDef,
+    kinds: &[&str],
+    where_: &str,
+) -> Result<()> {
+    if let [first, rest @ ..] = kinds {
+        if !rest.is_empty() {
+            return rejected(
+                "alarm-kinds",
+                where_,
+                &format!(
+                    "an alarm has ranges of more than one kind, {first} \
+                     and {}, and XTCE doesn't say how kinds of alarm \
+                     combine: the most severe level any of them gives, or \
+                     one kind's alone (undefined 41)",
+                    rest.join(" and ")
+                ),
+            );
+        }
+    }
     let ranges = !d.bands.is_empty()
         || d.change.is_some()
         || !d.labels.is_empty()

@@ -4292,10 +4292,11 @@ definition, as <tt class="docutils literal"><span class="pre">--resolve-open</sp
 first, by default refused where the readings differ; see
 <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level a
 definition gives is the most severe of
-what the definition says (a definition with ranges, labels or
-patterns and also <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> only under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how
-kinds of alarm combine; see <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>):</p>
+what the definition says (a definition with ranges of more than one
+kind, or with ranges, labels or patterns and also <tt class="docutils literal">AlarmConditions</tt>
+or a <tt class="docutils literal">CustomAlarm</tt>, only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-kinds:most-severe</span></tt>, as XTCE doesn't say how kinds of alarm
+combine; see <a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>):</p>
 <ul class="simple">
 <li><tt class="docutils literal">StaticAlarmRanges</tt> of integers, floats and relative times (with
 <tt class="docutils literal">timeUnits</tt>): with <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt> (the default) a value
@@ -6601,8 +6602,10 @@ reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">alarm-ma
 <li><p id="reading-undefined-41"><strong>How kinds of alarm combine</strong> (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>). tcs-xtce takes the
 most severe level any of them gives, a reading of tcs-xtce's own,
 extending the rule XTCE gives within <tt class="docutils literal">AlarmConditions</tt> and within
-<tt class="docutils literal">AlarmMultiRanges</tt>. The readings differ on an alarm with ranges --
-static, change or multi-ranges, an enumeration's labels or
+<tt class="docutils literal">AlarmMultiRanges</tt>. The readings differ on an alarm with ranges of
+more than one kind -- static, change or multi-ranges, such as static
+ranges with change ranges -- where one kind's alone may give the
+level; and on one with ranges -- those, an enumeration's labels or
 <tt class="docutils literal">defaultAlarmLevel</tt>, a string's patterns -- and also
 <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt>, which may instead replace
 the ranges.</p>
@@ -8341,9 +8344,11 @@ or not its own does: no later context, nor the default, applies.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-kinds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>An alarm with ranges, labels or patterns and also
-<tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">CustomAlarm</tt> is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>).</td>
+<td>An alarm with ranges of more than one kind, of
+<tt class="docutils literal">StaticAlarmRanges</tt>, <tt class="docutils literal">ChangeAlarmRanges</tt>,
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> and <tt class="docutils literal">AlarmMultiRanges</tt>, or with
+ranges, labels or patterns and also <tt class="docutils literal">AlarmConditions</tt> or a
+<tt class="docutils literal">CustomAlarm</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-41">undefined 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
