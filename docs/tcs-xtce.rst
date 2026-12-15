@@ -6344,6 +6344,26 @@ Alarms, algorithms and names
     reasonable, as such an input has no value yet when the algorithm
     runs. Give an input decoded before the algorithm runs, or a
     ``Constant``.
+86. .. _reading-undefined-86:
+
+    **A SpaceSystem named by its own name** (`undefined 86`_). A
+    SpaceSystem other than the root is found by its name alone from
+    inside itself or below it under every reading, as an item of the
+    SpaceSystem above it. Under ``--resolve-open self-name:includes-self``
+    each SpaceSystem the search looks in counts itself as a node of the
+    tree searched, after its own items, as the Green Book's 3.3.1 a) (p.
+    3-2) may be read: the root ``T`` is then found as ``T`` from inside
+    it or below it, and under ``name-scope:local`` the SpaceSystem a
+    reference is in is found by its own name. ``name-scope:reject`` still
+    refuses a SpaceSystem so found that encloses the reference.
+
+    By default tcs-xtce refuses as unsupported an unqualified SpaceSystem
+    reference that only the name of a SpaceSystem the search looks in
+    matches (``--resolve-open self-name:reject``): name it by its path,
+    such as ``/T``. tcs-xtce 0 left such a reference unresolved, an issue
+    in the document, which ``self-name:tcsxtce-0`` and ``all:tcsxtce-0``
+    give too; that isn't a reading of its own, as it differs from
+    ``reject`` only in the kind of refusal.
 
 Incomplete
 ----------
@@ -7748,6 +7768,7 @@ Alarms, algorithms and names
 .. _undefined 83: xtce-issues.html#undefined-83
 .. _undefined 84: xtce-issues.html#undefined-84
 .. _undefined 85: xtce-issues.html#undefined-85
+.. _undefined 86: xtce-issues.html#undefined-86
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -9243,6 +9264,16 @@ The issues, each with its resolutions, the default first:
      - It covers the bits up to the field's first segment, and the value
        goes in the segments as any segmented value does (see
        `reading-undefined-83`_).
+   * - ``self-name``
+     - ``reject``
+     - An unqualified SpaceSystem reference that only the name of a
+       SpaceSystem the search looks in matches, such as ``T`` inside the
+       root ``T``, is rejected (`undefined 86`_). ``tcsxtce-0`` refuses it
+       as unresolved, an issue in the document, as tcs-xtce 0 did.
+   * -
+     - ``includes-self``
+     - Each SpaceSystem searched counts itself as a node of the tree, so
+       the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).
    * - ``sending-inheritance``
      - ``reject``
      - A meta-command whose base gives a ``TransmissionConstraintList``,

@@ -1949,22 +1949,25 @@ impl<'a> Compiler<'a> {
         // path from each enclosing SpaceSystem too, as Yamcs does.
         let upward_paths = self.resolve.departs("name-path").is_some();
         let unqualified = !r.contains('/');
+        let enclosing = |key: &Key| -> Result<Key> {
+            crate::resolve::rejected(
+                "name-scope",
+                &format!("{what} reference {} in {}", repr(r), qname(cur)),
+                &format!(
+                    "it names {} in an enclosing SpaceSystem, which one \
+                     reading looks in and another doesn't \
+                     (contradictory 29)",
+                    qname(key)
+                ),
+            )
+        };
         for (i, key) in
             candidates_with(r, cur, upward_names || reject, upward_paths)
                 .into_iter()
                 .enumerate()
         {
             if has(&key) && i > 0 && reject && unqualified {
-                return crate::resolve::rejected(
-                    "name-scope",
-                    &format!("{what} reference {} in {}", repr(r), qname(cur)),
-                    &format!(
-                        "it names {} in an enclosing SpaceSystem, which one \
-                         reading looks in and another doesn't \
-                         (contradictory 29)",
-                        qname(&key)
-                    ),
-                );
+                return enclosing(&key);
             }
             if has(&key) {
                 return Ok(key);
@@ -2001,6 +2004,50 @@ impl<'a> Compiler<'a> {
                         repr(ns)
                     ))
                 }
+            }
+        }
+        if what == "SpaceSystem" && unqualified {
+            // A SpaceSystem the search looks in may have the name itself;
+            // XTCE doesn't say whether it is in the tree searched
+            // (undefined 86). Only a root, or under name-scope:local the
+            // SpaceSystem the reference is in, isn't found as a child of
+            // the one above it, so only they are left to here.
+            let top = if upward_names || reject {
+                1
+            } else {
+                cur.len().max(1)
+            };
+            let own = (top..=cur.len()).rev().find(|&i| cur[i - 1] == r);
+            // tcs-xtce 0 left the reference unresolved, an issue in the
+            // document, and its pin does so still.
+            let pinned = self.resolve.pinned("self-name") == Some(0);
+            if let Some(i) = own.filter(|_| !pinned) {
+                let key = cur[..i].to_vec();
+                if self.resolve.is("self-name", "reject") {
+                    return crate::resolve::rejected(
+                        "self-name",
+                        &format!(
+                            "{what} reference {} in {}",
+                            repr(r),
+                            qname(cur)
+                        ),
+                        &format!(
+                            "no SpaceSystem the search looks in has a \
+                             SpaceSystem {} in it, but {} is named so \
+                             itself, and XTCE doesn't say whether a \
+                             SpaceSystem is a node of the tree its \
+                             references search (undefined 86): name it \
+                             by its path, {}",
+                            repr(r),
+                            qname(&key),
+                            qname(&key)
+                        ),
+                    );
+                }
+                if reject && i < cur.len() {
+                    return enclosing(&key);
+                }
+                return Ok(key);
             }
         }
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;

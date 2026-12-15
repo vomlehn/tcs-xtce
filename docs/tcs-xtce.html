@@ -6499,7 +6499,7 @@ to the value. With <tt class="docutils literal"><span class="pre">--skip-unsuppo
 the others drop the alarm.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="85">
+<ol class="arabic" start="85">
 <li><p id="reading-undefined-85"><strong>An algorithm's input decoded after the algorithm runs</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). tcs-xtce refuses an input of a <tt class="docutils literal">Checksum</tt>'s
 <tt class="docutils literal">InputAlgorithm</tt> or of a transform algorithm that the packet
@@ -6511,6 +6511,24 @@ packets the stream carries are decoded (<tt class="docutils literal"><span class
 reasonable, as such an input has no value yet when the algorithm
 runs. Give an input decoded before the algorithm runs, or a
 <tt class="docutils literal">Constant</tt>.</p>
+</li>
+<li><p id="reading-undefined-86"><strong>A SpaceSystem named by its own name</strong> (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). A
+SpaceSystem other than the root is found by its name alone from
+inside itself or below it under every reading, as an item of the
+SpaceSystem above it. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:includes-self</span></tt>
+each SpaceSystem the search looks in counts itself as a node of the
+tree searched, after its own items, as the Green Book's 3.3.1 a) (p.
+3-2) may be read: the root <tt class="docutils literal">T</tt> is then found as <tt class="docutils literal">T</tt> from inside
+it or below it, and under <tt class="docutils literal"><span class="pre">name-scope:local</span></tt> the SpaceSystem a
+reference is in is found by its own name. <tt class="docutils literal"><span class="pre">name-scope:reject</span></tt> still
+refuses a SpaceSystem so found that encloses the reference.</p>
+<p>By default tcs-xtce refuses as unsupported an unqualified SpaceSystem
+reference that only the name of a SpaceSystem the search looks in
+matches (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:reject</span></tt>): name it by its path,
+such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference unresolved, an issue
+in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give too; that isn't a reading of its own, as it differs from
+<tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
 </li>
 </ol>
 </div>
@@ -9346,6 +9364,18 @@ the field's places the bits it covers run up to (<a class="reference external" h
 <td>It covers the bits up to the field's first segment, and the value
 goes in the segments as any segmented value does (see
 <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">self-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An unqualified SpaceSystem reference that only the name of a
+SpaceSystem the search looks in matches, such as <tt class="docutils literal">T</tt> inside the
+root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses it
+as unresolved, an issue in the document, as tcs-xtce 0 did.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">includes-self</span></tt></td>
+<td>Each SpaceSystem searched counts itself as a node of the tree, so
+the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

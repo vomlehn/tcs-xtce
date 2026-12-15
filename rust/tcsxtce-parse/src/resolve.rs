@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 152] = [
+pub const ISSUES: [Issue; 153] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -655,6 +655,12 @@ pub const ISSUES: [Issue; 152] = [
     // A meta-command whose base gives transmission constraints, an Interlock
     // or alarm suspensions (undefined 57): refused, or inherited as the
     // Element Description's Table 4-20 says, as tcs-xtce 0 read it.
+    // An unqualified SpaceSystem reference that only the name of a
+    // SpaceSystem the search looks in itself matches (undefined 86):
+    // refused as unsupported, or that SpaceSystem, counted as a node of
+    // the tree searched. tcs-xtce 0 left it unresolved, an issue in the
+    // document, which the pin tcsxtce-0 still gives.
+    issue("self-name", &["reject", "includes-self"], &[]),
     was(
         "sending-inheritance",
         &["reject", "inherit"],
