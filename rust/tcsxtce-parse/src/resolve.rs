@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 161] = [
+pub const ISSUES: [Issue; 162] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -395,6 +395,15 @@ pub const ISSUES: [Issue; 161] = [
     // A comparison of a whole array or aggregate (undefined 77): refused,
     // or == and != with a value written as a JSON initialValue is.
     issue("compare-whole", &["reject", "json-equal"], &[]),
+    // The operator ~ (contradictory 30), a "Bitwise not operation" whose
+    // result "can only be 0 or 1": refused, or the 64-bit complement, as
+    // tcs-xtce 0 read it, or a logical not, 1 for 0 and 0 otherwise.
+    was(
+        "complement",
+        &["reject", "bitwise", "logical"],
+        &["bitwise"],
+        &[],
+    ),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or
@@ -1873,7 +1882,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 71] = [
+    const OLD_DEFAULTS: [(&str, &str); 72] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1905,6 +1914,7 @@ mod tests {
         ("command-base", "xtce"),
         ("command-calibrator", "invert"),
         ("command-criteria", "checked"),
+        ("complement", "bitwise"),
         ("context-alarms", "first-active"),
         ("crc-direction", "cancel"),
         ("derived-match", "first"),

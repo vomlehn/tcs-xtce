@@ -3110,7 +3110,9 @@ Calibrators
    * the bitwise ``<< >> & | xor`` and ``~`` (which takes one operand) on
      64-bit two's complement integers: the operands are truncated to
      integers, the result is NaN when one has no 64-bit value or a shift
-     is outside 0 to 63, ``>>`` is arithmetic, and ``<<`` wraps;
+     is outside 0 to 63, ``>>`` is arithmetic, and ``<<`` wraps; ``~`` is
+     read so under ``--resolve-open complement:bitwise``, and as ``!``
+     under ``complement:logical`` (see `reading-contradictory-30`_);
    * ``swap``, ``drop``, ``dup`` and ``over``, which rearrange the stack.
 
    A ``ContextCalibratorList`` picks the calibrator of the first
@@ -7881,7 +7883,7 @@ Alarms, algorithms and names
 30. .. _reading-contradictory-30:
 
     **The math operators** (`contradictory 30`_). tcs-xtce: ``!`` and
-    ``~`` take one operand, ``~`` gives the 64-bit complement, ``over``
+    ``~`` take one operand, ``~`` is read as ``complement`` says, ``over``
     follows its notation, and ``div`` takes two operands (see Calibrators
     under `Supported XTCE`_). The operators' number of operands and
     ``over`` have each no reasonable reading but one, so they have no
@@ -7912,6 +7914,21 @@ Alarms, algorithms and names
     one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
     which tcs-xtce reports and doesn't compute, isn't. The reading of
     tcs-xtce 0 is ``modulo-sign:floored``, which ``modulo-sign:tcsxtce-0``
+    and ``all:tcsxtce-0`` give too.
+
+    ``~`` is read two ways too. The schema calls it a "Bitwise not
+    operation" and says "The result of this can only be 0 or 1" (XTCE
+    1.3 schema, ``MathOperatorsType``, line 5244), though a bitwise
+    complement is 0 or 1 only for -1 and -2. Under ``--resolve-open
+    complement:bitwise``, tcs-xtce 0's reading, ``~`` gives the 64-bit
+    two's complement of its operand truncated to an integer: ``~0`` is
+    -1, ``~5`` is -6. Under ``complement:logical`` it gives 1 for 0 and
+    0 otherwise, as ``!`` does. By default tcs-xtce refuses as
+    unsupported every ``~`` in a calibrator or a ``MathAlgorithm``
+    (``--resolve-open complement:reject``), as the readings differ on
+    every operand but -1; one in a ``ParameterToSet``'s ``Derivation``,
+    which tcs-xtce reports and doesn't compute, isn't. The reading of
+    tcs-xtce 0 is ``complement:bitwise``, which ``complement:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
 31. .. _reading-contradictory-31:
 
@@ -9019,6 +9036,20 @@ The issues, each with its resolutions, the default first:
      - ``json-equal``
      - ``==`` and ``!=`` with a value written as a JSON ``initialValue`` is:
        equal when every element and member is.
+   * - ``complement``
+     - ``reject``
+     - A MathOperation's ``~`` is refused as unsupported, as the schema
+       calls it a bitwise not whose result "can only be 0 or 1"
+       (`contradictory 30`_).
+   * -
+     - ``bitwise``
+     - ``~`` gives the 64-bit two's complement of its operand, truncated
+       to an integer. It was the default before 1.0; ``tcsxtce-0`` takes
+       it. Source: the schema, "Bitwise not operation".
+   * -
+     - ``logical``
+     - ``~`` gives 1 for 0 and 0 otherwise, as ``!`` does. Source: the
+       schema, "The result of this can only be 0 or 1".
    * - ``context-alarms``
      - ``reject``
      - An alarm with a ``ContextAlarm`` and a ``DefaultAlarm``, or with

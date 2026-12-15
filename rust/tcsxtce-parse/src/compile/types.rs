@@ -3443,16 +3443,14 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
-                if let (Some(c), true) =
-                    (&cal, self.resolve.is("modulo-sign", "reject"))
-                {
+                if let Some(c) = &cal {
                     // An unsigned or BCD raw value is at least zero.
                     let signed = matches!(
                         kind,
                         "twosComplement" | "signMagnitude" | "onesComplement"
                     );
                     let raw = if signed { Sign::Unknown } else { Sign::NonNeg };
-                    reject_modulo_cal(c, raw, where_)?;
+                    reject_open_operators_cal(c, raw, &self.resolve, where_)?;
                 }
                 Ok((
                     Encoding::Int(IntEnc {
@@ -3523,10 +3521,13 @@ impl Compiler<'_> {
                     path,
                     where_,
                 )?;
-                if let (Some(c), true) =
-                    (&cal, self.resolve.is("modulo-sign", "reject"))
-                {
-                    reject_modulo_cal(c, Sign::Unknown, where_)?;
+                if let Some(c) = &cal {
+                    reject_open_operators_cal(
+                        c,
+                        Sign::Unknown,
+                        &self.resolve,
+                        where_,
+                    )?;
                 }
                 Ok((
                     Encoding::Float(FloatEnc {
@@ -4449,6 +4450,15 @@ impl Compiler<'_> {
                         }
                         _ if MATH_UNARY.contains(&op) => {
                             let args = pop(&mut stack, 1, op)?;
+                            // ~ read as a logical not is ! (contradictory
+                            // 30).
+                            let op = if op == "~"
+                                && self.resolve.is("complement", "logical")
+                            {
+                                "!"
+                            } else {
+                                op
+                            };
                             stack.push(Expr::Op(op.into(), args));
                         }
                         _ => {
@@ -4717,36 +4727,105 @@ pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`] does, a `%` in any MathOperation of a
-/// calibrator, a context calibrator's cases and default among them.
+/// Refuses a `~`, under `--resolve-open complement:reject`: the schema
+/// calls it a "Bitwise not operation" whose result "can only be 0 or 1"
+/// (contradictory 30), and the bitwise complement and a logical not
+/// differ on every operand but -1.
 ///
 /// # Arguments
 ///
-/// * `cal`    - The calibrator.
-/// * `raw`    - The sign of the raw value it calibrates.
-/// * `where_` - What it belongs to, for the message.
+/// * `e`      - The expression tree.
+/// * `where_` - What the expression is in, for the message.
 ///
 /// # Errors
 ///
-/// As [`reject_modulo`]'s.
-pub fn reject_modulo_cal(
-    cal: &Calibrator,
+/// Unsupported, naming `complement`, for a `~`.
+pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_complement(x, where_)?;
+    }
+    if op != "~" {
+        return Ok(());
+    }
+    rejected(
+        "complement",
+        where_,
+        "MathOperation operator ~, which the schema calls a \"Bitwise not \
+         operation\" and says \"The result of this can only be 0 or 1\" \
+         (contradictory 30): a bitwise complement gives -1 for 0, and a \
+         result of only 0 or 1 is a logical not",
+    )
+}
+
+/// Refuses, as [`reject_modulo`] and [`reject_complement`] do under
+/// `--resolve-open modulo-sign:reject` and `complement:reject`, the
+/// operators of a MathOperation whose readings differ.
+///
+/// # Arguments
+///
+/// * `e`       - The expression tree.
+/// * `raw`     - The sign of the raw value, which `Raw` stands for.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// As [`reject_modulo`]'s and [`reject_complement`]'s.
+pub fn reject_open_operators(
+    e: &Expr,
     raw: Sign,
+    resolve: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<()> {
+    if resolve.is("modulo-sign", "reject") {
+        reject_modulo(e, raw, where_)?;
+    }
+    if resolve.is("complement", "reject") {
+        reject_complement(e, where_)?;
+    }
+    Ok(())
+}
+
+/// Refuses, as [`reject_open_operators`] does, the operators in any
+/// MathOperation of a calibrator, a context calibrator's cases and
+/// default among them.
+///
+/// # Arguments
+///
+/// * `cal`     - The calibrator.
+/// * `raw`     - The sign of the raw value it calibrates.
+/// * `resolve` - The resolutions of the issues XTCE leaves open.
+/// * `where_`  - What it belongs to, for the message.
+///
+/// # Errors
+///
+/// As [`reject_open_operators`]'s.
+pub fn reject_open_operators_cal(
+    cal: &Calibrator,
+    raw: Sign,
+    resolve: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<()> {
+    let again =
+        |k: &Calibrator| reject_open_operators_cal(k, raw, resolve, where_);
     match cal {
-        Calibrator::Math(m) => reject_modulo(&m.expr, raw, where_),
+        Calibrator::Math(m) => {
+            reject_open_operators(&m.expr, raw, resolve, where_)
+        }
         Calibrator::Context(c) => {
             for case in &c.cases {
                 let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) = case;
-                reject_modulo_cal(k, raw, where_)?;
+                again(k)?;
             }
             match &c.default {
-                Some(d) => reject_modulo_cal(d, raw, where_),
+                Some(d) => again(d),
                 None => Ok(()),
             }
         }
-        Calibrator::Direct(d) => reject_modulo_cal(&d.curve, raw, where_),
+        Calibrator::Direct(d) => again(&d.curve),
         _ => Ok(()),
     }
 }
