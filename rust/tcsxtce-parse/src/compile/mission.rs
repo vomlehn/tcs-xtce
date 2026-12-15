@@ -786,6 +786,7 @@ impl<'a> Compiler<'a> {
         self.import_parameters()?;
         self.refuse_moved_imports()?;
         self.check_namespaces()?;
+        self.refuse_name_characters()?;
         self.refuse_space_systems()?;
         self.check_all()?;
         for key in self.containers.keys().to_vec() {

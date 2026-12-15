@@ -997,6 +997,16 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-85">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-86">86</a></td>
+<td>A SpaceSystem named by its own name</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-86">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-87">87</a></td>
+<td>The repeats of a segment entry with an order</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-87">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1029,6 +1039,11 @@ number leads to the issue itself.</p>
 <td>A value of a type without a data encoding in a packet</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-3">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-4">4</a></td>
+<td>How long a month and a year are</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-4">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1142,6 +1157,11 @@ number leads to the issue itself.</p>
 <td>Whether a block and a meta-command may share a name</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-20">20</a></td>
+<td>Which bits of a container a segment holds</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -4113,7 +4133,9 @@ item&quot;; <tt class="docutils literal">AliasSetType</tt> (line 4460); <tt clas
 <tt class="docutils literal">AliasSet</tt> (line 2468), without an annotation; <tt class="docutils literal">AliasSetType</tt>
 (line 2320); <tt class="docutils literal">NameReferenceType</tt> (line 2759).</li>
 <li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as
-<a class="reference internal" href="#contradictory-70">contradictory 70</a> quotes it.</li>
+<a class="reference internal" href="#contradictory-70">contradictory 70</a> quotes it: &quot;Aliases are not visible to
+NameReferences&quot;, which, if it holds of a path's steps too, makes such
+a step name nothing.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-70">undefined 70 in the manual</a>.</p>
@@ -4308,6 +4330,42 @@ with a <tt class="docutils literal">ServiceRef</tt>, nothing on streams that con
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-84">undefined 84 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-87-the-repeats-of-a-segment-entry-with-an-order">
+<span id="undefined-87"></span><h3>Undefined 87: The repeats of a segment entry with an order</h3>
+<p>A segment entry's <tt class="docutils literal">order</tt> attribute says which part of the value,
+container or stream the segment is, and its <tt class="docutils literal">RepeatEntry</tt> repeats the
+entry. Nothing says which parts the repeats of an entry with an <tt class="docutils literal">order</tt>
+are: each a part of its own, numbered up from the <tt class="docutils literal">order</tt>, or all the
+same part, which then holds them one after another, nor whether the
+other entries' orders leave room for them.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (line 629), its
+annotation (line 631), &quot;if this is not the case the order of this
+parameter segment may be supplied with the order attribute where the
+first segment order=&quot;0&quot;&quot;, and its <tt class="docutils literal">order</tt> (line 636); the same for
+<tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 506, 508 and 513) and
+<tt class="docutils literal">StreamSegmentEntryType</tt> (lines 754, 756 and 761);
+<tt class="docutils literal">SequenceEntryType</tt> (line 672), its <tt class="docutils literal">RepeatEntry</tt> (line 682);
+<tt class="docutils literal">RepeatType</tt> (line 5549), &quot;how an Entry is identically repeated&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (line 592),
+<tt class="docutils literal">SequenceEntryType</tt> (line 635), <tt class="docutils literal">RepeatEntry</tt> (line 645),
+<tt class="docutils literal">RepeatType</tt> (line 5194).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ParameterSegmentRefEntryType</tt> (line 478),
+<tt class="docutils literal">SequenceEntryType</tt> (line 356), <tt class="docutils literal">RepeatEntry</tt> (line 385),
+<tt class="docutils literal">RepeatType</tt> (line 2913).</li>
+<li>660.1-G-2: 4.3.4.8.6, &quot;ContainerSegmentRefEntry&quot;, p. 4-143, and
+4.3.4.8.7, &quot;StreamSegmentRefEntry&quot;, p. 4-144: the <tt class="docutils literal">order</tt> attribute
+&quot;is optional and is used to mark the order of the segments&quot;; 4.3.4.8.4,
+&quot;ParameterSegmentRefEntry&quot;, p. 4-141, says nothing of it;
+4.3.4.8.10.3, &quot;RepeatEntry&quot;, pp. 4-147 and 4-148, nothing of segments.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-87">undefined 87 in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-85-an-algorithm-s-input-decoded-after-the-algorithm-runs">
 <span id="undefined-85"></span><h3>Undefined 85: An algorithm's input decoded after the algorithm runs</h3>
 <p>The <tt class="docutils literal">InputSet</tt> of an algorithm that works on the bytes of a packet or a
@@ -4350,6 +4408,49 @@ they are read.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-85">undefined 85 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-86-a-spacesystem-named-by-its-own-name">
+<span id="undefined-86"></span><h3>Undefined 86: A SpaceSystem named by its own name</h3>
+<p>A reference to a SpaceSystem, such as a <tt class="docutils literal">spaceSystemAtRisk</tt> or a
+<tt class="docutils literal">scopeToSpaceSystem</tt>, may be its name alone, an unqualified reference,
+which is looked up as an item of the SpaceSystem it is in, then of each
+SpaceSystem &quot;in the SpaceSystem tree above it&quot;. A SpaceSystem is an item
+of the one it is in, so a SpaceSystem other than the root is found by its
+name from inside itself or below it. Nothing says whether the
+SpaceSystems searched count themselves as nodes of the tree: if they do,
+the root SpaceSystem <tt class="docutils literal">T</tt> is found as <tt class="docutils literal">T</tt> from inside itself or below
+it; if not, only <tt class="docutils literal">/T</tt> names it, as no SpaceSystem has it as an item.
+Under a reading that searches the local SpaceSystem alone
+(<a class="reference internal" href="#contradictory-29">contradictory 29</a>), the same question asks whether that SpaceSystem
+is found by its own name.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
+SpaceSystem&quot;, p. 5, says only that &quot;The '/' is used as the SpaceSystem
+separator&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">NameReferenceWithPathType</tt> (line 5358), its
+annotation (line 5360): &quot;The unqualified form refers to an item in the
+SpaceSystem the reference is used in&quot;; <tt class="docutils literal">spaceSystemAtRisk</tt> (line
+2120) and <tt class="docutils literal">scopeToSpaceSystem</tt> (line 2232), of that type.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">NameReferenceType</tt> (lines 5011 and
+5013); <tt class="docutils literal">spaceSystemAtRisk</tt> (line 2056), <tt class="docutils literal">scopeToSpaceSystem</tt> (line
+2168).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">NameReferenceType</tt> (lines 2759 and 2761), &quot;in
+progressively higher SpaceSystems&quot;; <tt class="docutils literal">spaceSystemAtRisk</tt> (line
+1402), <tt class="docutils literal">scopeToSpaceSystem</tt> (line 1069).</li>
+<li>660.1-G-2: 3.3.1, &quot;General&quot;, a), p. 3-2: &quot;Unqualified NameReferences
+refer first to an item in the local SpaceSystem. If the name does not
+exist, then all SpaceSystems in the SpaceSystem tree above it will be
+searched to find a match.&quot;; 4.4.5.3.3.2, &quot;spaceSystemAtRisk
+Attribute&quot;, p. 4-172: &quot;the NameReference of the SpaceSystem within the
+document that will be affected by this command&quot;; 4.4.5.3.5.2,
+&quot;scopeToSpaceSystem Attribute&quot;, p. 4-173: &quot;It is given as a
+NameReference.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-86">undefined 86 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -4449,6 +4550,44 @@ XTCE&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-3">incomplete 3 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-4-how-long-a-month-and-a-year-are">
+<span id="incomplete-4"></span><h3>Incomplete 4: How long a month and a year are</h3>
+<p>A time's units, and the <tt class="docutils literal">timeUnits</tt> of a time's alarm ranges, may be
+<tt class="docutils literal">months</tt> and <tt class="docutils literal">years</tt>, and a relative time's value, an
+<tt class="docutils literal">xs:duration</tt>, may count years and months. The schema says how long
+neither is: it asks only that &quot;the system should document how the leaps
+are handled&quot;. A month may be a calendar month, whose length depends on
+the date it is counted from, as XML Schema's own arithmetic on durations
+has it; a mean month; or a fixed one, such as 30 days; likewise a year.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TimeUnitsType</tt> (line 5626), its annotation (line
+5628): &quot;It is best practice to avoid days, months, and years due to
+ambiguity involving leap seconds and leap days. If these are used, the
+system should document how the leaps are handled.&quot;; the time
+encoding's <tt class="docutils literal">units</tt> (line 4024), <tt class="docutils literal">TimeAlarmRangesType</tt>'s
+<tt class="docutils literal">timeUnits</tt> (line 6291), and a relative time's <tt class="docutils literal">initialValue</tt> of
+type <tt class="docutils literal">duration</tt> (lines 3701 and 3711).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">TimeUnitsType</tt> (line 5271), its annotation (line
+5273): &quot;days, months, years have obvoius ambiguity and should be
+avoided&quot;; <tt class="docutils literal">units</tt> (line 3788).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">TimeUnits</tt> (line 2945), its annotation (line 2947),
+as in 1.2; <tt class="docutils literal">units</tt> (line 1968), and <tt class="docutils literal">timeUnits</tt> (lines 3187 and
+3199); <tt class="docutils literal">RelativeTimeType</tt> (lines 2907 and 2909): &quot;nY represents the
+number of years, nM the number of months&quot;, without their length.</li>
+<li>660.1-G-2: 4.3.2.4.8.2, &quot;initialValue Attribute&quot;, p. 4-101: &quot;The
+initialValue attribute is a string formatted to xsd:duration. (See
+javax.xml.datatype for an implementation of this type.)&quot; and the
+example &quot;P1Y2M3DT10H30M (1 year, 2 months, 3 days, 10 hours, and 30
+minutes)&quot;. <tt class="docutils literal">javax.xml.datatype</tt>'s <tt class="docutils literal">Duration</tt> gives a length in
+seconds only from a start instant, as calendar arithmetic does.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-4">incomplete 4 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -4887,6 +5026,43 @@ unannotated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
+</div>
+<div class="section" id="ambiguous-20-which-bits-of-a-container-a-segment-holds">
+<span id="ambiguous-20"></span><h3>Ambiguous 20: Which bits of a container a segment holds</h3>
+<p>The Element Description says of a <tt class="docutils literal">ContainerSegmentRefEntry</tt> that &quot;The
+segment size is determined by reducing from the end of the referenced
+container&quot;. That reads two ways: each segment holds the next bits of the
+container from its start, and what is left at its end is the last, short
+segment; or the segments are counted back from the container's end, so
+that one holds its last bits and a short one, if any, its first. The
+schema's annotation assumes &quot;the first part of a container is first&quot;,
+which says in what order segments come, not which bits of the container
+a segment of a given <tt class="docutils literal">order</tt> holds.</p>
+<p>The two differ only in putting a container back together from its
+segments.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (line 506), its
+annotation (line 508): &quot;An entry that is only a portion of a container
+indicating that the entire container must be assembled from other
+container segments. It is assumed that container segments happen
+sequentially in time, that is the first part of a container is
+first&quot;; its <tt class="docutils literal">sizeInBits</tt> (line 513).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 469
+and 471).</li>
+<li>XTCE 1.1 specification: not addressed; A.2, &quot;Schema Text&quot;, pp. 28 and
+29, reprints the annotation.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 500
+and 502).</li>
+<li>660.1-G-2: 4.3.4.8.6, &quot;ContainerSegmentRefEntry&quot;, p. 4-143: &quot;The
+segment size is determined by reducing from the end of the referenced
+container. If the referenced container's size underflows the specified
+segment, an error or warning should be produced.&quot;</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-20">ambiguous 20 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="commands-1">
@@ -6914,6 +7090,17 @@ but <tt class="docutils literal">StreamSegmentEntry</tt> is among them.</li>
 and 1.3 three do, <tt class="docutils literal">FailedVerifier</tt> having a <tt class="docutils literal">ReturnParmRef</tt>.</li>
 <li>4.3.4.5's <tt class="docutils literal">DefaultRateInStream</tt> example has <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span>
 <span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum.</li>
+<li>3.3.1 points to Annex B &quot;for proper 'keys' enforced by the XTCE1.1
+standard&quot;; Annex B says its keys &quot;properly enforce XTCE1.2's &#64;name
+uniqueness policy&quot; and were &quot;updated from XTCE 1.1's version, which in
+many cases were broken&quot;.</li>
+<li>5.9 says an array type gives the size of its dimensions &quot;for XTCE1.2&quot;
+and that &quot;This differs from XTCE 1.2, in which the size of each
+dimension is defined at the 'point of use'&quot;: the second is XTCE 1.1,
+as <a class="reference internal" href="#contradictory-58">contradictory 58</a> shows.</li>
+<li>4.3.2.4.2.9.4's example restricts a string of a fixed 40 bits, five
+8-bit characters, to <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt>, which only a
+string of at least eight characters matches.</li>
 </ul>
 <p>Locations:</p>
 <ul class="simple">
@@ -6943,6 +7130,19 @@ stream of the item;&quot; and &quot;length of item -1: parity location.&quot;; a
 p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;</li>
 <li>3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
 4-135.</li>
+<li>3.3.1, General, p. 3-2: &quot;(See annex B for proper 'keys' enforced by
+the XTCE1.1 standard.)&quot;; Annex B, Keys, p. B-1: &quot;The following keys
+properly enforce XTCE1.2's &#64;name uniqueness policy. These have been
+updated from XTCE 1.1's version, which in many cases were broken.&quot;;
+1.3 k), p. 1-1, calls them &quot;XTCE 1.1 schema keys that have been
+fixed&quot;;</li>
+<li>5.9, Array Parameters, p. 5-29: &quot;An ArrayParameterType defines the
+number of dimensions in an array, and for XTCE1.2, the size of
+dimension directly. This differs from XTCE 1.2, in which the size of
+each dimension is defined at the 'point of use' in a container.&quot;;</li>
+<li>4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
+<tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">&lt;xtce:FixedValue&gt;40&lt;/xtce:FixedValue&gt;</span></tt>.</li>
 </ul>
 </li>
 <li>660.0-B-2: not addressed.</li>
@@ -6955,7 +7155,8 @@ p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;</li>
 the dimension of an array parameter is set in the container. The array
 parameter should be used in several containers, with each container
 having the correct size for the dimensions&quot;, and 5.9 that in XTCE 1.2
-&quot;the size of each dimension is defined at the 'point of use'&quot;. In XTCE
+&quot;the size of each dimension is defined at the 'point of use'&quot;, where it
+means XTCE 1.1 (a slip, listed in <a class="reference internal" href="#contradictory-48">contradictory 48</a>). In XTCE
 1.2 and 1.3 the sizes are in the type, whose <tt class="docutils literal">DimensionList</tt> is
 required, and an entry's <tt class="docutils literal">DimensionList</tt> is &quot;Only used for subsetting
 an array. The array's maximum dimension sizes are set in the type&quot;,

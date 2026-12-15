@@ -393,6 +393,63 @@ pub fn check_name(name: &str, where_: &str) -> Result<()> {
     Ok(())
 }
 
+/// Checks a name that the schema's `NameType` allows against the
+/// narrower set the specification's "Note on Names" gives, under
+/// `--resolve-open name-characters:reject` (contradictory 32).
+///
+/// # Arguments
+///
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `name`    - The name.
+/// * `where_`  - What has it, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `name-characters:reject`, if it has a character
+/// the schema allows but the specification's text doesn't.
+pub fn check_name_characters(
+    resolve: &crate::resolve::Resolutions,
+    name: &str,
+    where_: &str,
+) -> Result<()> {
+    if !resolve.is("name-characters", "reject") {
+        return Ok(());
+    }
+    // The text allows "numeric, a-z letters, underscores, hyphens, or
+    // backslashes". Letters of either case are taken as its: read
+    // literally, "a-z" would refuse nearly every document.
+    let narrow = |c: &char| c.is_ascii_alphanumeric() || "_-\\".contains(*c);
+    let Some(c) = name.chars().find(|c| !narrow(c)) else {
+        return Ok(());
+    };
+    crate::resolve::rejected(
+        "name-characters",
+        where_,
+        &format!(
+            "name {} has the character {}, which the schema's NameType \
+             allows but the specification's \"Note on Names\" doesn't, as \
+             it allows only letters, digits, '_', '-' and '\\' \
+             (contradictory 32): rename it",
+            repr(name),
+            repr(&c.to_string())
+        ),
+    )
+}
+
+/// A name a definition has, kept from indexing, before the resolutions
+/// are known, for [`check_name_characters`] once they are.
+#[derive(Debug, Clone)]
+pub struct GivenName {
+    /// The name.
+    pub name: String,
+    /// What has it, for the message.
+    pub where_: String,
+    /// The key of the SpaceSystem or definition it is in, to say where.
+    pub key: Key,
+    /// Where its element starts.
+    pub at: Pos,
+}
+
 /// The names each of XTCE's keys (the `xs:key` constraints on a
 /// SpaceSystem) has seen in one SpaceSystem.
 #[derive(Default)]
@@ -400,6 +457,8 @@ struct Names {
     /// What a key names, plural, -> each name seen and where the element
     /// that has it starts.
     seen: HashMap<&'static str, HashMap<String, Pos>>,
+    /// Each name given, in the order seen.
+    given: Vec<GivenName>,
 }
 
 impl Names {
@@ -432,6 +491,12 @@ impl Names {
     ) -> Result<Key> {
         let where_ = format!("SpaceSystem {}", qname(path));
         check_name(name, &where_).map_err(|e| c.locate(e, path, at))?;
+        self.given.push(GivenName {
+            name: name.to_string(),
+            where_: where_.clone(),
+            key: path.to_vec(),
+            at,
+        });
         let seen = self.seen.entry(what).or_default();
         if let Some(&first) = seen.get(name) {
             return Err(c.duplicate(
@@ -694,6 +759,9 @@ pub struct Compiler<'a> {
     /// are kept only so that a reference path using one as a step is
     /// refused as such (undefined 70).
     pub system_aliases: Vec<(Key, String, String)>,
+    /// The names of SpaceSystems, definitions and arguments, as indexing
+    /// finds them, for [`Compiler::refuse_name_characters`].
+    pub given_names: Vec<GivenName>,
     /// The containers a CommandContainer may include or extend: those of
     /// CommandContainerSets, then telemetry's.
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
@@ -910,6 +978,7 @@ impl<'a> Compiler<'a> {
             mc_containers: HashMap::new(),
             space_systems: HashSet::new(),
             system_aliases: Vec::new(),
+            given_names: Vec::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),
             ids: 0,
@@ -964,6 +1033,23 @@ impl<'a> Compiler<'a> {
             c.tc_containers.set_default(k, (p, sc));
         }
         Ok(c)
+    }
+
+    /// Refuses, under `--resolve-open name-characters:reject`, the first
+    /// name indexing found with a character the schema allows but the
+    /// specification's text doesn't (contradictory 32), saying where it
+    /// is. A name is part of every packet's interface, so
+    /// `skip_unsupported` doesn't skip it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a name.
+    pub fn refuse_name_characters(&self) -> Result<()> {
+        for g in &self.given_names {
+            check_name_characters(&self.resolve, &g.name, &g.where_)
+                .map_err(|e| self.locate(e, &g.key, g.at))?;
+        }
+        Ok(())
     }
 
     /// Refuses AncillaryData kept for tcs-xtce in any SpaceSystem, on it
@@ -1254,8 +1340,15 @@ impl<'a> Compiler<'a> {
         parent: &[String],
     ) -> Result<()> {
         let path = child(parent, &ss.name);
-        check_name(&ss.name, &format!("SpaceSystem {}", qname(&path)))
+        let where_ = format!("SpaceSystem {}", qname(&path));
+        check_name(&ss.name, &where_)
             .map_err(|e| self.locate(e, &path, ss.at))?;
+        self.given_names.push(GivenName {
+            name: ss.name.clone(),
+            where_,
+            key: path.clone(),
+            at: ss.at,
+        });
         self.space_systems.insert(path.clone());
         for a in ss.alias_set.iter().flat_map(|s| s.alias.iter()) {
             self.system_aliases.push((
@@ -1499,6 +1592,12 @@ impl<'a> Compiler<'a> {
                     {
                         check_name(&a.name, &where_)
                             .map_err(|e| self.locate(e, &key, a.at))?;
+                        self.given_names.push(GivenName {
+                            name: a.name.clone(),
+                            where_: where_.clone(),
+                            key: key.clone(),
+                            at: a.at,
+                        });
                         if let Some(&first) = seen.get(a.name.as_str()) {
                             let doc = self.doc_of(&key);
                             return Err(self.duplicate(
@@ -1532,6 +1631,7 @@ impl<'a> Compiler<'a> {
                 self.shared_block_names(&names, &path, mcs);
             }
         }
+        self.given_names.append(&mut names.given);
         for sub in &ss.space_system {
             self.index(sub, &path)?;
         }
@@ -1745,6 +1845,9 @@ impl<'a> Compiler<'a> {
                 .map_err(|e| self.locate(e, path, r.at));
             }
             check_name(name, &where_)
+                .and_then(|()| {
+                    check_name_characters(&self.resolve, name, &where_)
+                })
                 .map_err(|e| self.locate(e, path, r.at))?;
             let key = child(path, name);
             let first = match (self.params.get(&key), named.get(&key)) {
@@ -1846,22 +1949,25 @@ impl<'a> Compiler<'a> {
         // path from each enclosing SpaceSystem too, as Yamcs does.
         let upward_paths = self.resolve.departs("name-path").is_some();
         let unqualified = !r.contains('/');
+        let enclosing = |key: &Key| -> Result<Key> {
+            crate::resolve::rejected(
+                "name-scope",
+                &format!("{what} reference {} in {}", repr(r), qname(cur)),
+                &format!(
+                    "it names {} in an enclosing SpaceSystem, which one \
+                     reading looks in and another doesn't \
+                     (contradictory 29)",
+                    qname(key)
+                ),
+            )
+        };
         for (i, key) in
             candidates_with(r, cur, upward_names || reject, upward_paths)
                 .into_iter()
                 .enumerate()
         {
             if has(&key) && i > 0 && reject && unqualified {
-                return crate::resolve::rejected(
-                    "name-scope",
-                    &format!("{what} reference {} in {}", repr(r), qname(cur)),
-                    &format!(
-                        "it names {} in an enclosing SpaceSystem, which one \
-                         reading looks in and another doesn't \
-                         (contradictory 29)",
-                        qname(&key)
-                    ),
-                );
+                return enclosing(&key);
             }
             if has(&key) {
                 return Ok(key);
@@ -1900,6 +2006,50 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
+        if what == "SpaceSystem" && unqualified {
+            // A SpaceSystem the search looks in may have the name itself;
+            // XTCE doesn't say whether it is in the tree searched
+            // (undefined 86). Only a root, or under name-scope:local the
+            // SpaceSystem the reference is in, isn't found as a child of
+            // the one above it, so only they are left to here.
+            let top = if upward_names || reject {
+                1
+            } else {
+                cur.len().max(1)
+            };
+            let own = (top..=cur.len()).rev().find(|&i| cur[i - 1] == r);
+            // tcs-xtce 0 left the reference unresolved, an issue in the
+            // document, and its pin does so still.
+            let pinned = self.resolve.pinned("self-name") == Some(0);
+            if let Some(i) = own.filter(|_| !pinned) {
+                let key = cur[..i].to_vec();
+                if self.resolve.is("self-name", "reject") {
+                    return crate::resolve::rejected(
+                        "self-name",
+                        &format!(
+                            "{what} reference {} in {}",
+                            repr(r),
+                            qname(cur)
+                        ),
+                        &format!(
+                            "no SpaceSystem the search looks in has a \
+                             SpaceSystem {} in it, but {} is named so \
+                             itself, and XTCE doesn't say whether a \
+                             SpaceSystem is a node of the tree its \
+                             references search (undefined 86): name it \
+                             by its path, {}",
+                            repr(r),
+                            qname(&key),
+                            qname(&key)
+                        ),
+                    );
+                }
+                if reject && i < cur.len() {
+                    return enclosing(&key);
+                }
+                return Ok(key);
+            }
+        }
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
             "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
@@ -1931,8 +2081,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Rejected, under `--resolve-open system-alias-path:reject`, the one
-    /// resolution, for a step that is a SpaceSystem's alias.
+    /// Rejected, under `--resolve-open system-alias-path:reject`, for a
+    /// step that is a SpaceSystem's alias; under `not-visible` the step
+    /// is left to be unresolved.
     fn refuse_system_alias_step(
         &self,
         r: &str,
@@ -1940,7 +2091,12 @@ impl<'a> Compiler<'a> {
         upward_names: bool,
         what: &str,
     ) -> Result<()> {
-        if self.system_aliases.is_empty() {
+        // Under system-alias-path:not-visible an alias names nothing, as
+        // the Green Book's note at 3.4.2.5 says, so the step is left to
+        // be unresolved, an issue in the document.
+        if self.system_aliases.is_empty()
+            || self.resolve.is("system-alias-path", "not-visible")
+        {
             return Ok(());
         }
         let upward_paths = self.resolve.departs("name-path").is_some();

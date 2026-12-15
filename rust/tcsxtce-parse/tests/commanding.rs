@@ -634,6 +634,48 @@ fn an_inherited_space_system_at_risk_is_read_on_request() {
 }
 
 #[test]
+fn self_name_reads_a_space_system_naming_itself() {
+    // Cmd, in /Sat/Sub, names /Sat by its name alone: no SpaceSystem the
+    // search looks in has a SpaceSystem Sat in it, but /Sat is named so
+    // itself (undefined 86).
+    let cmd = r#"<DefaultSignificance spaceSystemAtRisk="Sat"/>"#;
+    let text = doc("", cmd);
+    let upward = "name-scope:upward";
+    let e = read(&text, &[upward]).unwrap_err();
+    assert!(
+        e.contains("self-name:reject rejects it")
+            && e.contains("(undefined 86)")
+            && e.contains("its other resolution, includes-self"),
+        "{e}"
+    );
+    // tcs-xtce 0 left it unresolved, an issue in the document.
+    for pin in ["self-name:tcsxtce-0", "all:tcsxtce-0"] {
+        let e = read(&text, &[pin, upward]).unwrap_err();
+        assert!(e.contains("unresolved SpaceSystem reference 'Sat'"), "{e}");
+    }
+    let (m, c) = read(&text, &["self-name:includes-self", upward]).unwrap();
+    assert_eq!(m.significance(c)[0].at_risk, "/Sat");
+    // An enclosing SpaceSystem is still one under name-scope:reject.
+    let e = read(&text, &["self-name:includes-self"]).unwrap_err();
+    assert!(e.contains("name-scope:reject rejects it"), "{e}");
+    // The root naming itself, under any name-scope reading.
+    let root = doc(r#"<DefaultSignificance spaceSystemAtRisk="Sat"/>"#, "");
+    let e = read(&root, &[]).unwrap_err();
+    assert!(e.contains("self-name:reject rejects it"), "{e}");
+    for scope in ["name-scope:reject", upward, "name-scope:local"] {
+        let (m, c) = read(&root, &["self-name:includes-self", scope]).unwrap();
+        assert_eq!(m.significance(c)[0].at_risk, "/Sat", "{scope}");
+    }
+    // A child naming itself is found in the SpaceSystem above it under
+    // every reading, as before.
+    let own = doc("", r#"<DefaultSignificance spaceSystemAtRisk="Sub"/>"#);
+    for r in ["self-name:reject", "self-name:includes-self"] {
+        let (m, c) = read(&own, &[r, upward]).unwrap();
+        assert_eq!(m.significance(c)[0].at_risk, "/Sat/Sub");
+    }
+}
+
+#[test]
 fn values_and_names_are_checked() {
     let bad = |verifier: &str, says: &str| {
         let e = read(&doc("", &set(verifier)), &[]).err().unwrap();

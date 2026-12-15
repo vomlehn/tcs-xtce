@@ -1844,6 +1844,16 @@ fn time_literal(
         let Some((neg, parts, secs)) = xs_duration(s) else {
             return Ok(None);
         };
+        for (p, units) in parts.iter().zip(["years", "months"]) {
+            if p.is_some() {
+                super::types::check_calendar_unit(
+                    vx.resolve,
+                    units,
+                    where_,
+                    &format!("the duration {}, which counts", repr(s)),
+                )?;
+            }
+        }
         let mut whole: i128 = 0;
         for (p, n) in parts.iter().zip(DURATION_PARTS) {
             if let Some(p) = p {

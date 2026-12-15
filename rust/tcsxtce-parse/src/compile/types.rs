@@ -66,6 +66,47 @@ pub fn time_unit(units: &str) -> f64 {
     }
 }
 
+/// Refuses, under `--resolve-open calendar-units:reject`, months or
+/// years, whose length XTCE leaves to "the system" (incomplete 4):
+/// `mean` takes the Gregorian calendar's mean month and year, as
+/// [`time_unit`] gives them.
+///
+/// # Arguments
+///
+/// * `resolve` - How what XTCE leaves open is resolved.
+/// * `units`   - The units, as the schema spells them, or `"months"` or
+///               `"years"` for those parts of an `xs:duration`.
+/// * `where_`  - What has them, for the message.
+/// * `what`    - What gives the units, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `calendar-units:reject`, for months or years.
+pub fn check_calendar_unit(
+    resolve: &crate::resolve::Resolutions,
+    units: &str,
+    where_: &str,
+    what: &str,
+) -> Result<()> {
+    if matches!(units, "months" | "years")
+        && resolve.is("calendar-units", "reject")
+    {
+        return crate::resolve::rejected(
+            "calendar-units",
+            where_,
+            &format!(
+                "{what} in {units}, whose length in seconds XTCE leaves to \
+                 the system, which may take a calendar month or year from \
+                 some date, or a mean or fixed one (incomplete 4): give \
+                 the time in days or smaller units, or give \
+                 calendar-units:mean to take the Gregorian calendar's mean \
+                 month and year"
+            ),
+        );
+    }
+    Ok(())
+}
+
 /// The operators of a MathOperationCalibrator that take one operand.
 pub const MATH_UNARY: &[&str] = &[
     "ln", "log", "e^x", "1/x", "x!", "tan", "cos", "sin", "atan", "acos",
@@ -1870,8 +1911,21 @@ impl Compiler<'_> {
         let (enc, rt) = t.time();
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
-            // (contradictory 12): refused where a packet lays it out, and
-            // left for there while every type is checked.
+            // (contradictory 12): under time-no-encoding:invalid an issue
+            // in the document wherever the type is, used or not; else
+            // refused where a packet lays it out, and left for there while
+            // every type is checked.
+            if self.resolve.is("time-no-encoding", "invalid") {
+                return invalid(format!(
+                    "{where_}: a time type without an Encoding, which the \
+                     schema's annotation says a time type must have even \
+                     when it \"is not telemetered\", as --resolve-open \
+                     time-no-encoding:invalid reads it (contradictory \
+                     12): give the type an Encoding, or give \
+                     time-no-encoding:reject to take it where no packet \
+                     lays it out"
+                ));
+            }
             return crate::resolve::rejected(
                 "time-no-encoding",
                 where_,
@@ -1882,6 +1936,7 @@ impl Compiler<'_> {
             );
         };
         let units = enc.units.map(|u| u.as_str()).unwrap_or("seconds");
+        check_calendar_unit(&self.resolve, units, where_, "a time encoded")?;
         let scale = enc.scale.unwrap_or(1.0);
         let offset = enc.offset.unwrap_or(0.0);
         let what = if base == "AbsoluteTime" {
@@ -2510,6 +2565,7 @@ impl Compiler<'_> {
         let mut members: Vec<Member> = Vec::new();
         for m in &ml.member {
             super::check_name(&m.name, where_)?;
+            super::check_name_characters(&self.resolve, &m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mt = self.vtype(&mkey, table)?;
@@ -2523,20 +2579,27 @@ impl Compiler<'_> {
                 ));
             }
             if matches!(mt.enc, Encoding::Array(_))
+                && self.resolve.is("aggregate-array", "reject")
                 && self.resolve.departs("aggregate-array").is_none()
             {
                 // XTCE's MemberType: "References to an array data type is
                 // currently not supported", though the schema allows one
                 // (contradictory 77).
-                return unsupported(format!(
-                    "{where_}: member {} of array type {}, which the schema \
-                     allows but MemberType's documentation says is \"not \
-                     supported\" (contradictory 77): make the member not an \
-                     array, or give --match-implementation \
-                     aggregate-array:yamcs to lay it out as Yamcs does",
-                    m.name,
-                    qname(&mkey)
-                ));
+                return crate::resolve::rejected(
+                    "aggregate-array",
+                    where_,
+                    &format!(
+                        "member {} is of array type {}, which the schema \
+                         allows but MemberType's documentation says is \
+                         \"not supported\" (contradictory 77): make the \
+                         member not an array, or give --resolve-open \
+                         aggregate-array:allow or --match-implementation \
+                         aggregate-array:yamcs to lay it out packed, as \
+                         Yamcs does",
+                        m.name,
+                        qname(&mkey)
+                    ),
+                );
             }
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.

@@ -13,9 +13,9 @@ use tcsxtce_parse::model::{
     Term, Value,
 };
 use xtce::{
-    assert_refused_as, command, compile, compile_with, dynamic, field_names,
-    first, fixed, invalid, local_names, mission, param_refs, texts,
-    unsupported, Options,
+    assert_default_rejects, assert_refused_as, command, compile, compile_with,
+    dynamic, field_names, first, fixed, invalid, local_names, mission,
+    param_refs, resolved, texts, try_compile_with, unsupported, Options,
 };
 
 /// Gives the name of a value.
@@ -369,6 +369,63 @@ fn segments_repeated_with_an_order() {
             + &seg("W", 8, "1", "", "")),
     ));
     assert_eq!(shifts(&first(&m).items, &m), (vec![4, 0, 8], 16));
+}
+
+#[test]
+fn segment_repeat_order_reads_repeats_with_an_order_as_asked() {
+    // XTCE doesn't say which parts the repeats of an entry with an order
+    // are (undefined 87). Two 4-bit segments with order 1, then an 8-bit
+    // one with order 2: under same, parts 1, 1 and 2; under count-up the
+    // repeats are parts 1 and 2, and part 2 is given twice.
+    let text = segment_mission(
+        &(seg("W", 4, "1", &repeat(&fixed(2), ""), "")
+            + &seg("W", 8, "2", "", "")),
+    );
+    let got = resolved(&text, "segment-repeat-order:reject").unwrap_err();
+    assert!(
+        got.contains(r#"W with order="1" is repeated 2 times"#),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 87)"), "{got}");
+    assert!(got.contains("other resolutions, count-up, same"), "{got}");
+    // The orders count-up gives are 3, 4 and 1 here, those same gives
+    // 3, 3 and 1: both read W the same.
+    let both = segment_mission(
+        &(seg("W", 4, "3", &repeat(&fixed(2), ""), "")
+            + &seg("W", 8, "1", "", "")),
+    );
+    assert_default_rejects(&both, "segment-repeat-order");
+    let m = compile_with(
+        &[&both],
+        &Options::resolving("segment-repeat-order:same"),
+    );
+    assert_eq!(shifts(&first(&m).items, &m), (vec![4, 0, 8], 16));
+    let m = compile_with(
+        &[&text],
+        &Options::resolving("segment-repeat-order:same"),
+    );
+    assert_eq!(shifts(&first(&m).items, &m), (vec![12, 8, 0], 16));
+    let got = try_compile_with(
+        &[&text],
+        &Options::resolving("segment-repeat-order:count-up"),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(got.contains("whose order is missing or repeated"), "{got}");
+    // The readings agree on one repeat, a repeat without an order, and
+    // a raw segment, which reject therefore takes.
+    for entries in [
+        seg("W", 4, "", &repeat(&fixed(4), ""), ""),
+        seg("W", 8, "1", &repeat(&fixed(2), &fixed(1)), ""),
+        seg("W", 16, "1", &repeat(&fixed(1), ""), ""),
+    ] {
+        let doc = segment_mission(&entries);
+        assert_eq!(
+            resolved(&doc, "segment-repeat-order:reject"),
+            Ok(()),
+            "{entries}"
+        );
+    }
 }
 
 #[test]

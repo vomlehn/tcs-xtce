@@ -1,11 +1,15 @@
 //! Tests of a reference path whose step is a SpaceSystem's alias rather
 //! than its name, which XTCE doesn't say a path may use (undefined 70):
-//! refused (`--resolve-open system-alias-path:reject`), while a
-//! SpaceSystem's AliasSet is otherwise ignored.
+//! refused (`--resolve-open system-alias-path:reject`), or unresolved, as
+//! the Green Book's note says aliases are not visible to references
+//! (`not-visible`), while a SpaceSystem's AliasSet is otherwise ignored.
 
 mod xtce;
 
-use xtce::{compile, invalid, unsupported, NS};
+use tcsxtce_parse::model::Error;
+use xtce::{
+    compile, invalid, resolved, try_compile_with, unsupported, Options, NS,
+};
 
 /// Builds a mission whose root Sat holds SpaceSystem Sub, which has the
 /// alias Payload in nameSpace ops and declares parameter X, and whose
@@ -54,7 +58,28 @@ fn an_alias_as_a_path_step_is_refused() {
         assert!(got.contains(r#"its step "#), "{got}");
         assert!(got.contains("SpaceSystem /Sat/Sub"), "{got}");
         assert!(got.contains("undefined 70"), "{got}");
+        assert!(got.contains("its other resolution, not-visible"), "{got}");
     }
+}
+
+#[test]
+fn not_visible_leaves_an_alias_step_unresolved() {
+    // The Green Book's note at 3.4.2.5: "Aliases are not visible to
+    // NameReferences", so the step names nothing.
+    for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
+        let opts = Options::resolving("system-alias-path:not-visible");
+        match try_compile_with(&[&doc(entry)], &opts) {
+            Err(Error::Invalid(m)) => {
+                let m = m.to_string();
+                assert!(m.contains("unresolved"), "{m}");
+                assert!(!m.contains("system-alias-path"), "{m}");
+            }
+            Err(e) => panic!("{entry}: {}, not Invalid: {e}", e.class()),
+            Ok(_) => panic!("{entry}: compiled"),
+        }
+    }
+    let fine = resolved(&doc("Sub/X"), "system-alias-path:not-visible");
+    assert_eq!(fine, Ok(()));
 }
 
 #[test]

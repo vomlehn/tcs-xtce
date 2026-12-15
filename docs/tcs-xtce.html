@@ -1336,8 +1336,8 @@ without the prefix and any <tt class="docutils literal">_t</tt> (<tt class="docu
 member, named like packet fields (snake_case, with a trailing <tt class="docutils literal">_</tt> for
 reserved names). Members are encoded one after another in the order of
 the <tt class="docutils literal">MemberList</tt> and may have any supported type, including other
-aggregates, and arrays with <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">aggregate-array:yamcs</span></tt>. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
+aggregates, and arrays with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt> or
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt>. In Rust the struct derives <tt class="docutils literal">Debug</tt>, <tt class="docutils literal">Clone</tt>,
 <tt class="docutils literal">PartialEq</tt> and <tt class="docutils literal">Default</tt>. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -2612,7 +2612,7 @@ Line, LineCount times
 <p>An array's dimension has one size for all its elements (see &quot;Arrays&quot;
 under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so lines of different lengths can't be one
 array, and an aggregate member can't be an array without
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> (see &quot;Aggregates&quot;), so
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt> (see &quot;Aggregates&quot;), so
 each line is a copy of a container,
 <tt class="docutils literal">Line</tt>, holding <tt class="docutils literal">WordCount</tt> and the array <tt class="docutils literal">Words</tt>, which
 <tt class="docutils literal">Paragraph</tt> repeats <tt class="docutils literal">LineCount</tt> times:</p>
@@ -3052,7 +3052,8 @@ the aggregate: the demo's <tt class="docutils literal">ScaledPair</tt> has a <tt
 the XTCE 1.2 and 1.3 schemas says &quot;References to an array data type
 is currently not supported&quot;, though the schemas accept such a member
 and the Element Description allows one (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>);
-tcs-xtce refuses one as unsupported, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
+tcs-xtce refuses one as unsupported by default, and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">aggregate-array:allow</span></tt> or <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, packed. With
 <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too, a command's array may be counted by
 a member before it of its aggregate, or of an aggregate around that,
@@ -3489,9 +3490,10 @@ reads it so too. Any other negative size is refused.</p>
 <tt class="docutils literal">Encoding</tt> are seconds, as doubles: the encoding's raw value,
 calibrated if it has a calibrator, then <tt class="docutils literal">scale * value + offset</tt> in
 the <tt class="docutils literal">Encoding</tt>'s <tt class="docutils literal">units</tt>, converted to seconds. Every unit is
-supported; XTCE leaves months and years to the system, and tcs-xtce
-takes the Gregorian calendar's mean month (2,629,746 seconds) and year
-(365.2425 days). Encoding inverts the whole chain, so it needs an
+supported but months and years, whose length XTCE leaves to the
+system: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt> takes the Gregorian
+calendar's mean month (2,629,746 seconds) and year (365.2425 days),
+and they are refused by default (see <a class="reference internal" href="#reading-incomplete-4">reading-incomplete-4</a>). Encoding inverts the whole chain, so it needs an
 invertible calibrator, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
@@ -3575,7 +3577,9 @@ bits in the field (<a class="reference external" href="xtce-issues.html#undefine
 <tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
 or a derived one.</p>
-<p>The bits a value covers: with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> (the default),
+<p>The bits a value covers, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>
+reads them (by default refused where the readings differ; see
+<a class="reference internal" href="#reading-undefined-25">reading-undefined-25</a>): with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> (the default),
 from <tt class="docutils literal">bitsFromReference</tt> bits after the start of the container to its
 field, or to the end of the container if the field comes before them;
 with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the start of the container to
@@ -3762,8 +3766,8 @@ its values (any other number is refused); a boolean <tt class="docutils literal"
 <tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take, where the
 two forms differ only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values:either</span></tt>
 (see <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a>); a relative
-time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
-year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
+time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>; years and months only as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units</span></tt> reads them, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
 counted from its <tt class="docutils literal">Epoch</tt>. From <tt class="docutils literal">UNIX</tt> or an epoch given as a date,
 it is counted in the calendar, without leap seconds (one without a
 time zone is UTC). From <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">GPS</tt> or <tt class="docutils literal">J2000</tt> it is a time of
@@ -4112,7 +4116,9 @@ that thing's segments in the entry list: <tt class="docutils literal">SegPartSeg
 <tt class="docutils literal">Segmented</tt> packet splits a 16-bit word around another value and
 sends a float's halves low half first; <tt class="docutils literal">Split</tt> sends a command
 parameter's bytes the same way. <tt class="docutils literal">WideSegs</tt> sends 100 bits of binary
-data as a 70-bit segment and a 30-bit one around another value.</p>
+data as a 70-bit segment and a 30-bit one around another value. As a
+container is never put back together from its segments, which of its
+bits a segment holds (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>) doesn't arise.</p>
 <p class="last">A segment entry repeated a fixed number of times, one right after
 another, is that many segments, so they can still make up a value.
 One whose <tt class="docutils literal">RepeatEntry</tt> count another value gives, or with an
@@ -4120,9 +4126,11 @@ One whose <tt class="docutils literal">RepeatEntry</tt> count another value give
 array. A repeated segment located from the end of its container takes
 its repeats' bits and the gaps between them, which may be fixed or
 given by values decoded before it. XTCE doesn't say which parts of a
-value the repeats of an entry with an <tt class="docutils literal">order</tt> are; here an
-<tt class="docutils literal">order</tt> of N numbers its first repeat, and the rest are N + 1 and
-on, so no other entry of the value may have those orders. The demo's
+value the repeats of an entry with an <tt class="docutils literal">order</tt> are; by default such
+an entry is refused, and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">segment-repeat-order:count-up</span></tt> an <tt class="docutils literal">order</tt> of N numbers its first
+repeat, and the rest are N + 1 and on, so no other entry of the value
+may have those orders (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>). The demo's
 <tt class="docutils literal">Repeated</tt> packet assembles <tt class="docutils literal">RepWord</tt> from four repeated 8-bit
 segments, sends <tt class="docutils literal">RepCount</tt> 4-bit segments of <tt class="docutils literal">RepTail</tt>, and two
 segments of <tt class="docutils literal">Section</tt> 4 bits apart. In <tt class="docutils literal">EndSegs</tt>, two 4-bit
@@ -4857,7 +4865,9 @@ slips, bit errors, inversions and aborts.</p>
 container with no entries of its own, so decoding the container's kind
 gives the message when its criteria hold, and <tt class="docutils literal">==</tt> comparisons fix
 their values when encoding. The demo's <tt class="docutils literal">PulseStart</tt> and
-<tt class="docutils literal">PulseStop</tt> are <tt class="docutils literal">Pulse</tt> packets of two kinds.</dd>
+<tt class="docutils literal">PulseStop</tt> are <tt class="docutils literal">Pulse</tt> packets of two kinds. A message whose
+container has a <tt class="docutils literal">BaseContainer</tt> is refused by default where its
+base lays out values or has criteria (see <a class="reference internal" href="#reading-contradictory-60">reading-contradictory-60</a>).</dd>
 <dt>Instances</dt>
 <dd>A <tt class="docutils literal">ParameterInstanceRef</tt> (in a criterion, a size, a location or a
 calibrator) names the value of a parameter decoded last before it, its
@@ -5774,11 +5784,33 @@ matches, decoding fails with <tt class="docutils literal">NoMatch</tt> rather th
 The <tt class="docutils literal">Message</tt>s on a container are tried after the containers derived
 from it.</p>
 </li>
-<li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). tcs-xtce: with
+<li><p id="reading-undefined-25"><strong>What an error check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:to-field</span></tt>, tcs-xtce 0's reading: with
 <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, from <tt class="docutils literal">bitsFromReference</tt> bits after the
-container's start to the field; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
+container's start to the field, or to the container's end if the
+field comes before them; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
 container's start to <tt class="docutils literal">bitsFromReference</tt> bits before its end (see
-Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). The field is never among the
+bits.</p>
+<p>By default tcs-xtce refuses as unsupported a check the readings may
+give different bits (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-span:reject</span></tt>): with
+<tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, one whose field may have bits after it in the
+container the check covers, which <tt class="docutils literal"><span class="pre">to-field</span></tt> leaves out and the
+Element Description's rule for a parity in an encoding (660.1-G-2,
+4.3.2.2.5.3, p. 4-25), &quot;to the last bit of the item, not including
+the parity bit itself&quot;, takes in; with
+<tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, one whose field isn't surely the container's
+last <tt class="docutils literal">bitsFromReference</tt> bits, where the bits up to the field and
+those up to <tt class="docutils literal">bitsFromReference</tt> bits before the end part. A field
+last in its container, with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt> a
+<tt class="docutils literal">bitsFromReference</tt> of its size, is taken. The reading of tcs-xtce
+0 is <tt class="docutils literal"><span class="pre">check-span:to-field</span></tt>, which <tt class="docutils literal"><span class="pre">check-span:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The parity rule isn't offered as a reading: the Element Description
+gives it only for a parity in an encoding, whose item is a single
+value, and leaves a container's checks &quot;similar&quot;. Taking the field
+into the bits isn't offered either, as a CRC or checksum can't cover
+its own value.</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
 By default tcs-xtce refuses a CRC's or checksum's field that is larger
@@ -6122,6 +6154,26 @@ the bytes of two sources would combine. To work around it, have the
 with another name, so that each stream has one source.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="87">
+<li><p id="reading-undefined-87"><strong>The repeats of a segment entry with an order</strong> (<a class="reference external" href="xtce-issues.html#undefined-87">undefined 87</a>).
+By default tcs-xtce refuses as unsupported a parameter's segment
+entry with an <tt class="docutils literal">order</tt> attribute that a <tt class="docutils literal">RepeatEntry</tt> repeats a
+fixed number of times, more than once (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">segment-repeat-order:reject</span></tt>); a container's or stream's segments,
+and a parameter's under an <tt class="docutils literal">IncludeCondition</tt> or repeated a number
+of times another value gives, are fields of their own, which the
+<tt class="docutils literal">order</tt> only names, so the readings don't differ for them. Under
+<tt class="docutils literal"><span class="pre">segment-repeat-order:count-up</span></tt>, tcs-xtce 0's reading, an
+<tt class="docutils literal">order</tt> of N numbers the entry's first repeat, and the rest are
+N + 1 and on, so no other entry of the value may have those orders;
+<tt class="docutils literal"><span class="pre">segment-repeat-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it
+too. Under <tt class="docutils literal"><span class="pre">segment-repeat-order:same</span></tt> every repeat is the part
+numbered N, the repeats one after another in the order the packet
+holds them, so another entry may have the order N + 1. Both are
+tcs-xtce's own readings; the fields are named N, N + 1 and on under
+either.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -6444,13 +6496,18 @@ through an alias's namespace (<tt class="docutils literal"><span class="pre">--r
 is not implemented, as its name isn't known until it is resolved.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). tcs-xtce rejects a reference whose path has a step
-that names no SpaceSystem but is the alias of one at that place,
-written alone or after its <tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the
-SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
-<tt class="docutils literal">AliasSet</tt> is ignored: a step that is no SpaceSystem's name or alias
-names nothing, as before. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path</span></tt> has
-only <tt class="docutils literal">reject</tt> for now.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
+reference whose path has a step that names no SpaceSystem but is the
+alias of one at that place, written alone or after its
+<tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the SpaceSystem; name it by its name
+instead (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path:reject</span></tt>, as tcs-xtce 0
+did, which <tt class="docutils literal"><span class="pre">system-alias-path:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too). Under <tt class="docutils literal"><span class="pre">system-alias-path:not-visible</span></tt> such a step names
+nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, &quot;Aliases
+are not visible to NameReferences&quot;, so the reference is unresolved, an
+issue in the document, which <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> doesn't skip.
+Otherwise a SpaceSystem's <tt class="docutils literal">AliasSet</tt> is ignored: a step that is no
+SpaceSystem's name or alias names nothing, as before.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="77">
@@ -6491,7 +6548,7 @@ to the value. With <tt class="docutils literal"><span class="pre">--skip-unsuppo
 the others drop the alarm.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="85">
+<ol class="arabic" start="85">
 <li><p id="reading-undefined-85"><strong>An algorithm's input decoded after the algorithm runs</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). tcs-xtce refuses an input of a <tt class="docutils literal">Checksum</tt>'s
 <tt class="docutils literal">InputAlgorithm</tt> or of a transform algorithm that the packet
@@ -6504,6 +6561,24 @@ reasonable, as such an input has no value yet when the algorithm
 runs. Give an input decoded before the algorithm runs, or a
 <tt class="docutils literal">Constant</tt>.</p>
 </li>
+<li><p id="reading-undefined-86"><strong>A SpaceSystem named by its own name</strong> (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). A
+SpaceSystem other than the root is found by its name alone from
+inside itself or below it under every reading, as an item of the
+SpaceSystem above it. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:includes-self</span></tt>
+each SpaceSystem the search looks in counts itself as a node of the
+tree searched, after its own items, as the Green Book's 3.3.1 a) (p.
+3-2) may be read: the root <tt class="docutils literal">T</tt> is then found as <tt class="docutils literal">T</tt> from inside
+it or below it, and under <tt class="docutils literal"><span class="pre">name-scope:local</span></tt> the SpaceSystem a
+reference is in is found by its own name. <tt class="docutils literal"><span class="pre">name-scope:reject</span></tt> still
+refuses a SpaceSystem so found that encloses the reference.</p>
+<p>By default tcs-xtce refuses as unsupported an unqualified SpaceSystem
+reference that only the name of a SpaceSystem the search looks in
+matches (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:reject</span></tt>): name it by its path,
+such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference unresolved, an issue
+in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give too; that isn't a reading of its own, as it differs from
+<tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
+</li>
 </ol>
 </div>
 </div>
@@ -6513,7 +6588,7 @@ runs. Give an input decoded before the algorithm runs, or a
 the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
-<ol class="arabic simple">
+<ol class="arabic">
 <li><p id="reading-incomplete-1"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>whose size another value gives</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>). By default, tcs-xtce refuses one as unsupported.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> reads it as XTCE's
@@ -6564,6 +6639,29 @@ naming the issue, a container or command that lays one out
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-encoding:reject</span></tt>, its only resolution): give the
 type a data encoding. No reasonable reading exists, as any size or
 layout given to such a value would be invented.</p>
+</li>
+<li><p id="reading-incomplete-4"><strong>How long a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a month
+is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
+its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
+a time type's <tt class="docutils literal">Encoding</tt> <tt class="docutils literal">units</tt>, the <tt class="docutils literal">timeUnits</tt> of a time
+type's <tt class="docutils literal">StaticAlarmRanges</tt> and <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, and
+the years and months of an <tt class="docutils literal">xs:duration</tt> that gives a relative
+time's value (an <tt class="docutils literal">initialValue</tt>, or a value a comparison or an
+assignment gives). Leap seconds and leap days are left out of them,
+as they are of a day, 86,400 seconds.</p>
+<p>By default tcs-xtce refuses as unsupported each of those in months or
+years (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:reject</span></tt>). The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">calendar-units:mean</span></tt>, which
+<tt class="docutils literal"><span class="pre">calendar-units:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A
+<tt class="docutils literal">CheckWindow</tt>'s times, also <tt class="docutils literal">xs:duration</tt> values, are only checked
+and passed on as written, so tcs-xtce takes years and months in them
+under every reading.</p>
+<p>Two other readings are possible, and may be added if a document needs
+them: calendar arithmetic, which adds a duration to a date as the
+Green Book's pointer to <tt class="docutils literal">javax.xml.datatype</tt> suggests, and so needs
+the date it starts from, such as an absolute time's epoch; and a
+month of 30 days with a year of 365.</p>
 </li>
 </ol>
 </div>
@@ -6743,6 +6841,19 @@ isn't offered yet.</p>
 <li><p id="reading-ambiguous-11"><strong>What</strong> <tt class="docutils literal">reflectData</tt> <strong>reflects</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>). tcs-xtce
 takes it as the usual model of CRCs does, reflecting the bits of each
 byte.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="20">
+<li><p id="reading-ambiguous-20"><strong>Which bits of a container a segment holds</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-20">ambiguous 20</a>). No
+reading needed: whether a <tt class="docutils literal">ContainerSegmentRefEntry</tt> holds the
+first bits of its container or its last matters only to what puts the
+segments back together into the container, and tcs-xtce never does;
+each segment is a field of its own that holds its bits as they are
+(see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A segment with more bits than
+its container is refused as an issue, whichever end it is counted
+from. So there is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it. Should
+tcs-xtce come to assemble containers from their segments, it will
+need one.</p>
 </li>
 </ol>
 </div>
@@ -6967,12 +7078,21 @@ unsigned value is refused (see Criteria under <a class="reference internal" href
 as the <tt class="docutils literal">ComparisonType</tt> annotation says.</p>
 </li>
 <li><p id="reading-contradictory-12"><strong>Whether a time type needs an encoding</strong> (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>).
-tcs-xtce takes a time type without an <tt class="docutils literal">Encoding</tt> where no packet
-lays it out, as for a local value, and refuses as unsupported a
-packet that lays one out (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-no-encoding:reject</span></tt>,
-its only resolution); it supports all four encodings. No reasonable
-reading exists, as nothing gives the bits of a time without an
-encoding.</p>
+By default tcs-xtce takes a time type without an <tt class="docutils literal">Encoding</tt> where
+no packet lays it out, as for a local value, as the Element
+Description's <tt class="docutils literal">MissionTimeType</tt> (9.2.1.3, p. 9-3) has none, and
+refuses as unsupported a packet that lays one out (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">time-no-encoding:reject</span></tt>), as tcs-xtce 0 did, which
+<tt class="docutils literal"><span class="pre">time-no-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+Under <tt class="docutils literal"><span class="pre">time-no-encoding:invalid</span></tt> every time type without an
+<tt class="docutils literal">Encoding</tt> is an issue in the document, used or not, local or laid
+out, as the schema's annotation of <tt class="docutils literal">BaseTimeDataType</tt> says: &quot;if the
+time data type is not telemetered, it still must have a data encoding
+set&quot;. tcs-xtce supports all four encodings.</p>
+<p>No reading lays such a type out in a packet: one would have to invent
+its bits, such as 8 of them, which nothing in XTCE gives, or read it
+as <a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a> leaves any type without an encoding, which has no
+reading either.</p>
 </li>
 <li><p id="reading-contradictory-13"><strong>A context with no calibrator</strong> (<a class="reference external" href="xtce-issues.html#contradictory-13">contradictory 13</a>). tcs-xtce
 follows the schema, which requires the context's <tt class="docutils literal">Calibrator</tt>.</p>
@@ -7101,11 +7221,17 @@ reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">command-
 </ol>
 <ol class="arabic simple" start="77">
 <li><p id="reading-contradictory-77"><strong>An aggregate member that is an array</strong> (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).
-tcs-xtce follows the schema's annotation, and refuses such a member as
-unsupported, naming the issue. <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">aggregate-array:yamcs</span></tt> lays it out as Yamcs does, and as the Element
-Description allows: packed, with no alignment or padding, as any
-member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). Its size may come from a parameter or
+By default tcs-xtce refuses such a member as unsupported, naming the
+issue (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:reject</span></tt>), as the schema's
+annotation of <tt class="docutils literal">MemberType</tt> says it is &quot;not supported&quot;; tcs-xtce 0
+refused it too, and <tt class="docutils literal"><span class="pre">aggregate-array:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give that. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt>
+lays it out as the Element Description allows (660.1-G-2,
+4.3.2.4.11.2, p. 4-110): packed, with no alignment or padding, as any
+member (<a class="reference external" href="xtce-issues.html#ambiguous-4">ambiguous 4</a>). <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">aggregate-array:yamcs</span></tt> does the same, as Yamcs does; as the two
+agree, both may be given, though <tt class="docutils literal"><span class="pre">aggregate-array:reject</span></tt> given
+with it is refused as giving the issue twice. Its size may come from a parameter or
 argument decoded before the aggregate, as any member's may; from
 another member of the same aggregate, or of one around it, only with
 <tt class="docutils literal"><span class="pre">member-reference:yamcs</span></tt> too (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
@@ -7214,7 +7340,7 @@ included (see Include conditions under <a class="reference internal" href="#supp
 reading needed: editorial.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="58">
+<ol class="arabic" start="58">
 <li><p id="reading-contradictory-58"><strong>Where an array's dimensions are sized</strong> (<a class="reference external" href="xtce-issues.html#contradictory-58">contradictory 58</a>). tcs-xtce
 follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
 sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a subset of them.</p>
@@ -7223,8 +7349,22 @@ sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a su
 the schema: the polynomial is <tt class="docutils literal">hexBinary</tt>.</p>
 </li>
 <li><p id="reading-contradictory-60"><strong>A message's container and its</strong> <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).
-tcs-xtce follows the schema: a message is its container, with that
-container's bases' entries.</p>
+By default tcs-xtce refuses as unsupported a message whose container
+has a <tt class="docutils literal">BaseContainer</tt> that lays out values or has
+<tt class="docutils literal">RestrictionCriteria</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">message-container:reject</span></tt>),
+where the readings differ: the schema's, that the message is its
+container with its bases' entries, and the Element Description's,
+that a <tt class="docutils literal">BaseContainer</tt> &quot;should be ignored for Message&quot; (660.1-G-2,
+4.3.5, p. 4-155). A base that lays out nothing and has no criteria
+reads the same either way, and is taken.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">message-container:with-base</span></tt> takes the schema's
+reading, tcs-xtce 0's: the message is generated as a packet derived
+from its container, with the bases' entries and criteria.
+<tt class="docutils literal"><span class="pre">message-container:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</p>
+<p>The Element Description's reading, the container's own entries alone,
+is not offered yet: the message would be a packet of its own, chosen
+by criteria on its own values, which the generated code and the
+run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
 tcs-xtce follows the schema: an abstract container is never a packet.</p>
@@ -7501,9 +7641,22 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 <li><p id="reading-contradictory-31"><strong>What a math algorithm is</strong> (<a class="reference external" href="xtce-issues.html#contradictory-31">contradictory 31</a>). tcs-xtce follows
 the schema: a whole postfix expression.</p>
 </li>
-<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). tcs-xtce follows the
-XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt>: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>,
-<tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space, or an empty one, is an issue.</p>
+<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
+follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it
+goes: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space,
+or an empty one, is an issue. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">name-characters:permissive</span></tt>, tcs-xtce 0's reading, a name may hold
+any other character, as <tt class="docutils literal">NameType</tt> says.</p>
+<p>By default tcs-xtce refuses as unsupported a name with a character
+the schema allows and the specification's text doesn't
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-characters:reject</span></tt>): any but the letters of
+either case, digits, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> and <tt class="docutils literal">\</tt>. The reading of tcs-xtce
+0 is <tt class="docutils literal"><span class="pre">name-characters:permissive</span></tt>, which
+<tt class="docutils literal"><span class="pre">name-characters:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>The specification's own set isn't offered as a reading: read
+literally, its &quot;numeric, a-z letters, underscores, hyphens, or
+backslashes&quot; refuses an uppercase letter, and so almost every
+document.</p>
 </li>
 <li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce follows
 the schema, <tt class="docutils literal">outside</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>
@@ -7765,6 +7918,17 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
 <tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An aggregate's member of an array type is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">allow</tt></td>
+<td>It is laid out packed, with no alignment or padding, as any
+member, as <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> lays
+it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8167,6 +8331,18 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">calendar-units</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A time encoded in <tt class="docutils literal">months</tt> or <tt class="docutils literal">years</tt>, alarm ranges in them, or
+an <tt class="docutils literal">xs:duration</tt> with years or months, is rejected, as XTCE leaves
+their length to the system (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">mean</tt></td>
+<td>The Gregorian calendar's mean month, 2,629,746 seconds, and year,
+365.2425 days. Source: tcs-xtce's own. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibration-precision</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A document that uses an elementary function -- a power, a logarithm, a
@@ -8305,6 +8481,21 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 above it, a larger one cut to the field's size, as CRC tools hold
 a truncated CRC. It was the default before 1.0, for a smaller
 value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An error check with <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt> whose field may have bits
+after it in what the check covers, or with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>
+whose field isn't surely the last <tt class="docutils literal">bitsFromReference</tt> bits, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">to-field</span></tt></td>
+<td>With <tt class="docutils literal"><span class="pre">reference=&quot;start&quot;</span></tt>, the bits from <tt class="docutils literal">bitsFromReference</tt>
+after the start up to the field; with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>, from the
+start to <tt class="docutils literal">bitsFromReference</tt> bits before the end. Source:
+tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8901,6 +9092,19 @@ which lays a value out as <tt class="docutils literal"><span class="pre">whole-v
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">message-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A message whose container has a <tt class="docutils literal">BaseContainer</tt> that lays out
+values or has <tt class="docutils literal">RestrictionCriteria</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">with-base</span></tt></td>
+<td>The message is a packet derived from its container, with its bases'
+entries and criteria. Source: the schema, <tt class="docutils literal">MessageType</tt>'s
+<tt class="docutils literal">ContainerRef</tt>. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">meta-command-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">MetaCommandRef</tt> whose meta-command makes a reference by path
@@ -8982,6 +9186,18 @@ any value.</td>
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
 <td>It is at that level. Normal isn't offered, as the schema says
 such a value isn't normal.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">name-characters</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A name with a character other than a letter of either case, a
+digit, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> or <tt class="docutils literal">\</tt> is rejected, as the schema allows it
+and the specification's text doesn't (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">permissive</tt></td>
+<td>A name may hold any character but <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>,
+<tt class="docutils literal">/</tt> and white space. Source: the schema, <tt class="docutils literal">NameType</tt>. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9245,6 +9461,23 @@ was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxt
 <td><tt class="docutils literal"><span class="pre">lsb-first</span></tt></td>
 <td>It holds its least significant bits.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">segment-repeat-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A parameter's segment entry with an <tt class="docutils literal">order</tt> that a
+<tt class="docutils literal">RepeatEntry</tt> repeats a fixed number of times, more than once, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-87">undefined 87</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">count-up</span></tt></td>
+<td>The repeats are the parts numbered up from the <tt class="docutils literal">order</tt>. Source:
+tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">same</tt></td>
+<td>Every repeat is the part the <tt class="docutils literal">order</tt> numbers, the repeats one
+after another in packet order. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">segmented-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A check whose field is split into <tt class="docutils literal">ParameterSegmentRefEntry</tt>
@@ -9256,6 +9489,18 @@ the field's places the bits it covers run up to (<a class="reference external" h
 <td>It covers the bits up to the field's first segment, and the value
 goes in the segments as any segmented value does (see
 <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">self-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An unqualified SpaceSystem reference that only the name of a
+SpaceSystem the search looks in matches, such as <tt class="docutils literal">T</tt> inside the
+root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses it
+as unresolved, an issue in the document, as tcs-xtce 0 did.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">includes-self</span></tt></td>
+<td>Each SpaceSystem searched counts itself as a node of the tree, so
+the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9476,6 +9721,12 @@ Source: tcs-xtce's own, after the attribute's name.</td>
 rejected, as XTCE doesn't say whether a step may be one
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>).</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-visible</span></tt></td>
+<td>Such a step names nothing, so the reference is unresolved, an
+issue in the document. Source: the Green Book, 3.4.2.5, its note
+(p. 3-5).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">telemetry-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A telemetry <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a
@@ -9486,8 +9737,16 @@ reading exists (see <a class="reference internal" href="#reading-contradictory-2
 <tr><td><tt class="docutils literal"><span class="pre">time-no-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A time type without an <tt class="docutils literal">Encoding</tt> that a packet lays out is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>). It is the only resolution, as no
-reasonable reading exists (see <a class="reference internal" href="#reading-contradictory-12">reading-contradictory-12</a>).</td>
+unsupported (<a class="reference external" href="xtce-issues.html#contradictory-12">contradictory 12</a>); one no packet lays out is taken,
+as a local value. No reading lays one out (see
+<a class="reference internal" href="#reading-contradictory-12">reading-contradictory-12</a>). It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">invalid</tt></td>
+<td>Every time type without an <tt class="docutils literal">Encoding</tt> is an issue in the
+document, used or not. Source: the schema, <tt class="docutils literal">BaseTimeDataType</tt>'s
+annotation.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">time-operand</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -9788,7 +10047,8 @@ documents' parameters.</td>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>Lays out an aggregate's member of an array type, packed, with no
-alignment or padding, as Yamcs does. Without it, such a member is
+alignment or padding, as Yamcs does, and as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">aggregate-array:allow</span></tt> does too. Without either, such a member is
 refused as unsupported, as <tt class="docutils literal">MemberType</tt>'s documentation says it
 is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>).</td>
 </tr>
@@ -9797,8 +10057,9 @@ is &quot;not supported&quot; (<a class="reference external" href="xtce-issues.ht
 <td>In a command, an <tt class="docutils literal">ArgumentInstanceRef</tt> that gives the count of an
 array in an aggregate, naming a member of an aggregate around the
 array, is read as that member of each value of the aggregate, as
-Yamcs does since 5.11.9 (with <tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, as only an
-array member has such a count): the aggregates are searched
+Yamcs does since 5.11.9 (with <tt class="docutils literal"><span class="pre">aggregate-array:yamcs</span></tt>, or
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">aggregate-array:allow</span></tt>, as only an array member
+has such a count): the aggregates are searched
 innermost first, and a member found is used even if an argument
 has the same name. A member given must match its array's length;
 one left out (<tt class="docutils literal">None</tt>, or its <tt class="docutils literal">has_</tt> flag false in C) is filled

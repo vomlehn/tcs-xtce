@@ -915,8 +915,8 @@ without the prefix and any ``_t`` (``demo_int16_list6``,
 member, named like packet fields (snake_case, with a trailing ``_`` for
 reserved names). Members are encoded one after another in the order of
 the ``MemberList`` and may have any supported type, including other
-aggregates, and arrays with ``--match-implementation
-aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
+aggregates, and arrays with ``--resolve-open aggregate-array:allow`` or
+``--match-implementation aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
 ``PartialEq`` and ``Default``. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -2225,7 +2225,7 @@ words:
 An array's dimension has one size for all its elements (see "Arrays"
 under `Supported XTCE`_), so lines of different lengths can't be one
 array, and an aggregate member can't be an array without
-``--match-implementation aggregate-array:yamcs`` (see "Aggregates"), so
+``--resolve-open aggregate-array:allow`` (see "Aggregates"), so
 each line is a copy of a container,
 ``Line``, holding ``WordCount`` and the array ``Words``, which
 ``Paragraph`` repeats ``LineCount`` times:
@@ -2716,7 +2716,8 @@ Aggregates
    the XTCE 1.2 and 1.3 schemas says "References to an array data type
    is currently not supported", though the schemas accept such a member
    and the Element Description allows one (`contradictory 77`_);
-   tcs-xtce refuses one as unsupported, and ``--match-implementation
+   tcs-xtce refuses one as unsupported by default, and ``--resolve-open
+   aggregate-array:allow`` or ``--match-implementation
    aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
    ``member-reference:yamcs`` too, a command's array may be counted by
    a member before it of its aggregate, or of an aggregate around that,
@@ -3176,9 +3177,10 @@ Times
    ``Encoding`` are seconds, as doubles: the encoding's raw value,
    calibrated if it has a calibrator, then ``scale * value + offset`` in
    the ``Encoding``'s ``units``, converted to seconds. Every unit is
-   supported; XTCE leaves months and years to the system, and tcs-xtce
-   takes the Gregorian calendar's mean month (2,629,746 seconds) and year
-   (365.2425 days). Encoding inverts the whole chain, so it needs an
+   supported but months and years, whose length XTCE leaves to the
+   system: ``--resolve-open calendar-units:mean`` takes the Gregorian
+   calendar's mean month (2,629,746 seconds) and year (365.2425 days),
+   and they are refused by default (see `reading-incomplete-4`_). Encoding inverts the whole chain, so it needs an
    invertible calibrator, as for other values. A time's value is a double,
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
@@ -3266,7 +3268,9 @@ Error detection
    For a check in a base container, the field may be in that container
    or a derived one.
 
-   The bits a value covers: with ``reference="start"`` (the default),
+   The bits a value covers, as ``--resolve-open check-span:to-field``
+   reads them (by default refused where the readings differ; see
+   `reading-undefined-25`_): with ``reference="start"`` (the default),
    from ``bitsFromReference`` bits after the start of the container to its
    field, or to the end of the container if the field comes before them;
    with ``reference="end"``, from the start of the container to
@@ -3463,8 +3467,8 @@ Criteria
    ``zeroStringValue``, the form XTCE's initial values take, where the
    two forms differ only under ``--resolve-open boolean-values:either``
    (see `reading-ambiguous-8`_); a relative
-   time an ``xs:duration`` (``PT1M30.5S``, with XTCE's mean month and
-   year, as for time units); and an absolute time an ``xs:dateTime``,
+   time an ``xs:duration`` (``PT1M30.5S``; years and months only as
+   ``--resolve-open calendar-units`` reads them, as for time units); and an absolute time an ``xs:dateTime``,
    counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
    it is counted in the calendar, without leap seconds (one without a
    time zone is UTC). From ``TAI``, ``GPS`` or ``J2000`` it is a time of
@@ -3829,7 +3833,9 @@ Segments
    ``Segmented`` packet splits a 16-bit word around another value and
    sends a float's halves low half first; ``Split`` sends a command
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
-   data as a 70-bit segment and a 30-bit one around another value.
+   data as a 70-bit segment and a 30-bit one around another value. As a
+   container is never put back together from its segments, which of its
+   bits a segment holds (`ambiguous 20`_) doesn't arise.
 
    A segment entry repeated a fixed number of times, one right after
    another, is that many segments, so they can still make up a value.
@@ -3838,9 +3844,11 @@ Segments
    array. A repeated segment located from the end of its container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
-   value the repeats of an entry with an ``order`` are; here an
-   ``order`` of N numbers its first repeat, and the rest are N + 1 and
-   on, so no other entry of the value may have those orders. The demo's
+   value the repeats of an entry with an ``order`` are; by default such
+   an entry is refused, and under ``--resolve-open
+   segment-repeat-order:count-up`` an ``order`` of N numbers its first
+   repeat, and the rest are N + 1 and on, so no other entry of the value
+   may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
    segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and two
    segments of ``Section`` 4 bits apart. In ``EndSegs``, two 4-bit
@@ -4573,7 +4581,9 @@ Messages
    container with no entries of its own, so decoding the container's kind
    gives the message when its criteria hold, and ``==`` comparisons fix
    their values when encoding. The demo's ``PulseStart`` and
-   ``PulseStop`` are ``Pulse`` packets of two kinds.
+   ``PulseStop`` are ``Pulse`` packets of two kinds. A message whose
+   container has a ``BaseContainer`` is refused by default where its
+   base lays out values or has criteria (see `reading-contradictory-60`_).
 
 Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
@@ -5547,11 +5557,35 @@ Containers and streams
     from it.
 25. .. _reading-undefined-25:
 
-    **What an error check covers** (`undefined 25`_). tcs-xtce: with
+    **What an error check covers** (`undefined 25`_). Under
+    ``--resolve-open check-span:to-field``, tcs-xtce 0's reading: with
     ``reference="start"``, from ``bitsFromReference`` bits after the
-    container's start to the field; with ``reference="end"``, from the
+    container's start to the field, or to the container's end if the
+    field comes before them; with ``reference="end"``, from the
     container's start to ``bitsFromReference`` bits before its end (see
-    Error detection under `Supported XTCE`_).
+    Error detection under `Supported XTCE`_). The field is never among the
+    bits.
+
+    By default tcs-xtce refuses as unsupported a check the readings may
+    give different bits (``--resolve-open check-span:reject``): with
+    ``reference="start"``, one whose field may have bits after it in the
+    container the check covers, which ``to-field`` leaves out and the
+    Element Description's rule for a parity in an encoding (660.1-G-2,
+    4.3.2.2.5.3, p. 4-25), "to the last bit of the item, not including
+    the parity bit itself", takes in; with
+    ``reference="end"``, one whose field isn't surely the container's
+    last ``bitsFromReference`` bits, where the bits up to the field and
+    those up to ``bitsFromReference`` bits before the end part. A field
+    last in its container, with ``reference="end"`` a
+    ``bitsFromReference`` of its size, is taken. The reading of tcs-xtce
+    0 is ``check-span:to-field``, which ``check-span:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give too.
+
+    The parity rule isn't offered as a reading: the Element Description
+    gives it only for a parity in an encoding, whose item is a single
+    value, and leaves a container's checks "similar". Taking the field
+    into the bits isn't offered either, as a CRC or checksum can't cover
+    its own value.
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
@@ -5920,6 +5954,26 @@ Containers and streams
     ``CustomStream`` decode into a stream of its own, a copy of the other
     with another name, so that each stream has one source.
 
+87. .. _reading-undefined-87:
+
+    **The repeats of a segment entry with an order** (`undefined 87`_).
+    By default tcs-xtce refuses as unsupported a parameter's segment
+    entry with an ``order`` attribute that a ``RepeatEntry`` repeats a
+    fixed number of times, more than once (``--resolve-open
+    segment-repeat-order:reject``); a container's or stream's segments,
+    and a parameter's under an ``IncludeCondition`` or repeated a number
+    of times another value gives, are fields of their own, which the
+    ``order`` only names, so the readings don't differ for them. Under
+    ``segment-repeat-order:count-up``, tcs-xtce 0's reading, an
+    ``order`` of N numbers the entry's first repeat, and the rest are
+    N + 1 and on, so no other entry of the value may have those orders;
+    ``segment-repeat-order:tcsxtce-0`` and ``all:tcsxtce-0`` give it
+    too. Under ``segment-repeat-order:same`` every repeat is the part
+    numbered N, the repeats one after another in the order the packet
+    holds them, so another entry may have the order N + 1. Both are
+    tcs-xtce's own readings; the fields are named N, N + 1 and on under
+    either.
+
 Commands
 ~~~~~~~~
 
@@ -6273,13 +6327,18 @@ Alarms, algorithms and names
 70. .. _reading-undefined-70:
 
     **A SpaceSystem's alias as a step of a reference path**
-    (`undefined 70`_). tcs-xtce rejects a reference whose path has a step
-    that names no SpaceSystem but is the alias of one at that place,
-    written alone or after its ``nameSpace`` and ``:``, naming the
-    SpaceSystem; name it by its name instead. Otherwise a SpaceSystem's
-    ``AliasSet`` is ignored: a step that is no SpaceSystem's name or alias
-    names nothing, as before. ``--resolve-open system-alias-path`` has
-    only ``reject`` for now.
+    (`undefined 70`_). By default tcs-xtce rejects as unsupported a
+    reference whose path has a step that names no SpaceSystem but is the
+    alias of one at that place, written alone or after its
+    ``nameSpace`` and ``:``, naming the SpaceSystem; name it by its name
+    instead (``--resolve-open system-alias-path:reject``, as tcs-xtce 0
+    did, which ``system-alias-path:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    too). Under ``system-alias-path:not-visible`` such a step names
+    nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, "Aliases
+    are not visible to NameReferences", so the reference is unresolved, an
+    issue in the document, which ``--skip-unsupported`` doesn't skip.
+    Otherwise a SpaceSystem's ``AliasSet`` is ignored: a step that is no
+    SpaceSystem's name or alias names nothing, as before.
 
 77. .. _reading-undefined-77:
 
@@ -6336,6 +6395,26 @@ Alarms, algorithms and names
     reasonable, as such an input has no value yet when the algorithm
     runs. Give an input decoded before the algorithm runs, or a
     ``Constant``.
+86. .. _reading-undefined-86:
+
+    **A SpaceSystem named by its own name** (`undefined 86`_). A
+    SpaceSystem other than the root is found by its name alone from
+    inside itself or below it under every reading, as an item of the
+    SpaceSystem above it. Under ``--resolve-open self-name:includes-self``
+    each SpaceSystem the search looks in counts itself as a node of the
+    tree searched, after its own items, as the Green Book's 3.3.1 a) (p.
+    3-2) may be read: the root ``T`` is then found as ``T`` from inside
+    it or below it, and under ``name-scope:local`` the SpaceSystem a
+    reference is in is found by its own name. ``name-scope:reject`` still
+    refuses a SpaceSystem so found that encloses the reference.
+
+    By default tcs-xtce refuses as unsupported an unqualified SpaceSystem
+    reference that only the name of a SpaceSystem the search looks in
+    matches (``--resolve-open self-name:reject``): name it by its path,
+    such as ``/T``. tcs-xtce 0 left such a reference unresolved, an issue
+    in the document, which ``self-name:tcsxtce-0`` and ``all:tcsxtce-0``
+    give too; that isn't a reading of its own, as it differs from
+    ``reject`` only in the kind of refusal.
 
 Incomplete
 ----------
@@ -6400,6 +6479,32 @@ Types and encodings
    (``--resolve-open no-encoding:reject``, its only resolution): give the
    type a data encoding. No reasonable reading exists, as any size or
    layout given to such a value would be invented.
+4. .. _reading-incomplete-4:
+
+   **How long a month and a year are** (`incomplete 4`_). Under
+   ``--resolve-open calendar-units:mean``, tcs-xtce 0's reading, a month
+   is the Gregorian calendar's mean month, 2,629,746 seconds, and a year
+   its mean year, 365.2425 days, 31,556,952 seconds, wherever they are:
+   a time type's ``Encoding`` ``units``, the ``timeUnits`` of a time
+   type's ``StaticAlarmRanges`` and ``ChangePerSecondAlarmRanges``, and
+   the years and months of an ``xs:duration`` that gives a relative
+   time's value (an ``initialValue``, or a value a comparison or an
+   assignment gives). Leap seconds and leap days are left out of them,
+   as they are of a day, 86,400 seconds.
+
+   By default tcs-xtce refuses as unsupported each of those in months or
+   years (``--resolve-open calendar-units:reject``). The reading of
+   tcs-xtce 0 is ``calendar-units:mean``, which
+   ``calendar-units:tcsxtce-0`` and ``all:tcsxtce-0`` give too. A
+   ``CheckWindow``'s times, also ``xs:duration`` values, are only checked
+   and passed on as written, so tcs-xtce takes years and months in them
+   under every reading.
+
+   Two other readings are possible, and may be added if a document needs
+   them: calendar arithmetic, which adds a duration to a date as the
+   Green Book's pointer to ``javax.xml.datatype`` suggests, and so needs
+   the date it starts from, such as an absolute time's epoch; and a
+   month of 30 days with a year of 365.
 
 Ambiguous
 ---------
@@ -6596,6 +6701,19 @@ Containers and streams
     **What** ``reflectData`` **reflects** (`ambiguous 11`_). tcs-xtce
     takes it as the usual model of CRCs does, reflecting the bits of each
     byte.
+
+20. .. _reading-ambiguous-20:
+
+    **Which bits of a container a segment holds** (`ambiguous 20`_). No
+    reading needed: whether a ``ContainerSegmentRefEntry`` holds the
+    first bits of its container or its last matters only to what puts the
+    segments back together into the container, and tcs-xtce never does;
+    each segment is a field of its own that holds its bits as they are
+    (see Segments under `Supported XTCE`_). A segment with more bits than
+    its container is refused as an issue, whichever end it is counted
+    from. So there is no ``--resolve-open`` option for it. Should
+    tcs-xtce come to assemble containers from their segments, it will
+    need one.
 
 Commands
 ~~~~~~~~
@@ -6843,12 +6961,22 @@ Types and encodings
 12. .. _reading-contradictory-12:
 
     **Whether a time type needs an encoding** (`contradictory 12`_).
-    tcs-xtce takes a time type without an ``Encoding`` where no packet
-    lays it out, as for a local value, and refuses as unsupported a
-    packet that lays one out (``--resolve-open time-no-encoding:reject``,
-    its only resolution); it supports all four encodings. No reasonable
-    reading exists, as nothing gives the bits of a time without an
-    encoding.
+    By default tcs-xtce takes a time type without an ``Encoding`` where
+    no packet lays it out, as for a local value, as the Element
+    Description's ``MissionTimeType`` (9.2.1.3, p. 9-3) has none, and
+    refuses as unsupported a packet that lays one out (``--resolve-open
+    time-no-encoding:reject``), as tcs-xtce 0 did, which
+    ``time-no-encoding:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Under ``time-no-encoding:invalid`` every time type without an
+    ``Encoding`` is an issue in the document, used or not, local or laid
+    out, as the schema's annotation of ``BaseTimeDataType`` says: "if the
+    time data type is not telemetered, it still must have a data encoding
+    set". tcs-xtce supports all four encodings.
+
+    No reading lays such a type out in a packet: one would have to invent
+    its bits, such as 8 of them, which nothing in XTCE gives, or read it
+    as `incomplete 3`_ leaves any type without an encoding, which has no
+    reading either.
 13. .. _reading-contradictory-13:
 
     **A context with no calibrator** (`contradictory 13`_). tcs-xtce
@@ -6993,11 +7121,17 @@ Types and encodings
 77. .. _reading-contradictory-77:
 
     **An aggregate member that is an array** (`contradictory 77`_).
-    tcs-xtce follows the schema's annotation, and refuses such a member as
-    unsupported, naming the issue. ``--match-implementation
-    aggregate-array:yamcs`` lays it out as Yamcs does, and as the Element
-    Description allows: packed, with no alignment or padding, as any
-    member (`ambiguous 4`_). Its size may come from a parameter or
+    By default tcs-xtce refuses such a member as unsupported, naming the
+    issue (``--resolve-open aggregate-array:reject``), as the schema's
+    annotation of ``MemberType`` says it is "not supported"; tcs-xtce 0
+    refused it too, and ``aggregate-array:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give that. ``--resolve-open aggregate-array:allow``
+    lays it out as the Element Description allows (660.1-G-2,
+    4.3.2.4.11.2, p. 4-110): packed, with no alignment or padding, as any
+    member (`ambiguous 4`_). ``--match-implementation
+    aggregate-array:yamcs`` does the same, as Yamcs does; as the two
+    agree, both may be given, though ``aggregate-array:reject`` given
+    with it is refused as giving the issue twice. Its size may come from a parameter or
     argument decoded before the aggregate, as any member's may; from
     another member of the same aggregate, or of one around it, only with
     ``member-reference:yamcs`` too (see `Matching other implementations: --match-implementation`_).
@@ -7128,8 +7262,24 @@ Containers and streams
 60. .. _reading-contradictory-60:
 
     **A message's container and its** ``BaseContainer`` (`contradictory 60`_).
-    tcs-xtce follows the schema: a message is its container, with that
-    container's bases' entries.
+    By default tcs-xtce refuses as unsupported a message whose container
+    has a ``BaseContainer`` that lays out values or has
+    ``RestrictionCriteria`` (``--resolve-open message-container:reject``),
+    where the readings differ: the schema's, that the message is its
+    container with its bases' entries, and the Element Description's,
+    that a ``BaseContainer`` "should be ignored for Message" (660.1-G-2,
+    4.3.5, p. 4-155). A base that lays out nothing and has no criteria
+    reads the same either way, and is taken.
+
+    ``--resolve-open message-container:with-base`` takes the schema's
+    reading, tcs-xtce 0's: the message is generated as a packet derived
+    from its container, with the bases' entries and criteria.
+    ``message-container:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+
+    The Element Description's reading, the container's own entries alone,
+    is not offered yet: the message would be a packet of its own, chosen
+    by criteria on its own values, which the generated code and the
+    run-time codec don't yet check after a packet's entries.
 61. .. _reading-contradictory-61:
 
     **The inheritance example's abstract packet** (`contradictory 61`_).
@@ -7434,9 +7584,24 @@ Alarms, algorithms and names
     the schema: a whole postfix expression.
 32. .. _reading-contradictory-32:
 
-    **What a name may hold** (`contradictory 32`_). tcs-xtce follows the
-    XTCE 1.2 and 1.3 schemas' ``NameType``: a name with ``.``, ``[``,
-    ``]``, ``:``, ``/`` or white space, or an empty one, is an issue.
+    **What a name may hold** (`contradictory 32`_). Every reading
+    follows the XTCE 1.2 and 1.3 schemas' ``NameType`` as far as it
+    goes: a name with ``.``, ``[``, ``]``, ``:``, ``/`` or white space,
+    or an empty one, is an issue. Under ``--resolve-open
+    name-characters:permissive``, tcs-xtce 0's reading, a name may hold
+    any other character, as ``NameType`` says.
+
+    By default tcs-xtce refuses as unsupported a name with a character
+    the schema allows and the specification's text doesn't
+    (``--resolve-open name-characters:reject``): any but the letters of
+    either case, digits, ``_``, ``-`` and ``\``. The reading of tcs-xtce
+    0 is ``name-characters:permissive``, which
+    ``name-characters:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+
+    The specification's own set isn't offered as a reading: read
+    literally, its "numeric, a-z letters, underscores, hyphens, or
+    backslashes" refuses an uppercase letter, and so almost every
+    document.
 33. .. _reading-contradictory-33:
 
     **The default** ``rangeForm`` (`contradictory 33`_). tcs-xtce follows
@@ -7676,9 +7841,12 @@ Alarms, algorithms and names
 .. _undefined 83: xtce-issues.html#undefined-83
 .. _undefined 84: xtce-issues.html#undefined-84
 .. _undefined 85: xtce-issues.html#undefined-85
+.. _undefined 86: xtce-issues.html#undefined-86
+.. _undefined 87: xtce-issues.html#undefined-87
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
+.. _incomplete 4: xtce-issues.html#incomplete-4
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -7709,6 +7877,7 @@ Alarms, algorithms and names
 .. _ambiguous 17: xtce-issues.html#ambiguous-17
 .. _ambiguous 18: xtce-issues.html#ambiguous-18
 .. _ambiguous 19: xtce-issues.html#ambiguous-19
+.. _ambiguous 20: xtce-issues.html#ambiguous-20
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -7899,6 +8068,15 @@ The issues, each with its resolutions, the default first:
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
        ``NULL`` compares. Source: tcs-xtce's own.
+   * - ``aggregate-array``
+     - ``reject``
+     - An aggregate's member of an array type is refused as unsupported
+       (`contradictory 77`_). ``tcsxtce-0`` takes it.
+   * -
+     - ``allow``
+     - It is laid out packed, with no alignment or padding, as any
+       member, as ``--match-implementation aggregate-array:yamcs`` lays
+       it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.
    * - ``alarm-bounds``
      - ``reject``
      - An alarm range of the outside form with a bound is rejected; an inside
@@ -8237,6 +8415,16 @@ The issues, each with its resolutions, the default first:
      - They are written big endian after the mark, whatever ``byteOrder``
        says, as Java, and so Yamcs, writes ``UTF-16``. Either way they are
        read in the order the mark gives.
+   * - ``calendar-units``
+     - ``reject``
+     - A time encoded in ``months`` or ``years``, alarm ranges in them, or
+       an ``xs:duration`` with years or months, is rejected, as XTCE leaves
+       their length to the system (`incomplete 4`_).
+   * -
+     - ``mean``
+     - The Gregorian calendar's mean month, 2,629,746 seconds, and year,
+       365.2425 days. Source: tcs-xtce's own. It was the default before
+       1.0; ``tcsxtce-0`` takes it.
    * - ``calibration-precision``
      - ``reject``
      - A document that uses an elementary function -- a power, a logarithm, a
@@ -8354,6 +8542,19 @@ The issues, each with its resolutions, the default first:
        above it, a larger one cut to the field's size, as CRC tools hold
        a truncated CRC. It was the default before 1.0, for a smaller
        value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+   * - ``check-span``
+     - ``reject``
+     - An error check with ``reference="start"`` whose field may have bits
+       after it in what the check covers, or with ``reference="end"``
+       whose field isn't surely the last ``bitsFromReference`` bits, is
+       refused as unsupported (`undefined 25`_).
+   * -
+     - ``to-field``
+     - With ``reference="start"``, the bits from ``bitsFromReference``
+       after the start up to the field; with ``reference="end"``, from the
+       start to ``bitsFromReference`` bits before the end. Source:
+       tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command
@@ -8854,6 +9055,17 @@ The issues, each with its resolutions, the default first:
        ``leastSignificantBitFirst``, is refused as unsupported (`undefined 3`_).
        It is the only resolution, as no reasonable reading exists (see
        `reading-undefined-3`_).
+   * - ``message-container``
+     - ``reject``
+     - A message whose container has a ``BaseContainer`` that lays out
+       values or has ``RestrictionCriteria`` is refused as unsupported
+       (`contradictory 60`_).
+   * -
+     - ``with-base``
+     - The message is a packet derived from its container, with its bases'
+       entries and criteria. Source: the schema, ``MessageType``'s
+       ``ContainerRef``. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
    * - ``meta-command-ref``
      - ``reject``
      - A ``MetaCommandRef`` whose meta-command makes a reference by path
@@ -8923,6 +9135,16 @@ The issues, each with its resolutions, the default first:
      - ``warning``, ``distress``, ``critical``, ``severe``
      - It is at that level. Normal isn't offered, as the schema says
        such a value isn't normal.
+   * - ``name-characters``
+     - ``reject``
+     - A name with a character other than a letter of either case, a
+       digit, ``_``, ``-`` or ``\`` is rejected, as the schema allows it
+       and the specification's text doesn't (`contradictory 32`_).
+   * -
+     - ``permissive``
+     - A name may hold any character but ``.``, ``[``, ``]``, ``:``,
+       ``/`` and white space. Source: the schema, ``NameType``. It was the
+       default before 1.0; ``tcsxtce-0`` takes it.
    * - ``name-scope``
      - ``reject``
      - A name found only in an enclosing SpaceSystem is rejected.
@@ -9139,6 +9361,20 @@ The issues, each with its resolutions, the default first:
    * -
      - ``lsb-first``
      - It holds its least significant bits.
+   * - ``segment-repeat-order``
+     - ``reject``
+     - A parameter's segment entry with an ``order`` that a
+       ``RepeatEntry`` repeats a fixed number of times, more than once, is
+       refused as unsupported (`undefined 87`_).
+   * -
+     - ``count-up``
+     - The repeats are the parts numbered up from the ``order``. Source:
+       tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
+   * -
+     - ``same``
+     - Every repeat is the part the ``order`` numbers, the repeats one
+       after another in packet order. Source: tcs-xtce's own.
    * - ``segmented-check``
      - ``reject``
      - A check whose field is split into ``ParameterSegmentRefEntry``
@@ -9149,6 +9385,16 @@ The issues, each with its resolutions, the default first:
      - It covers the bits up to the field's first segment, and the value
        goes in the segments as any segmented value does (see
        `reading-undefined-83`_).
+   * - ``self-name``
+     - ``reject``
+     - An unqualified SpaceSystem reference that only the name of a
+       SpaceSystem the search looks in matches, such as ``T`` inside the
+       root ``T``, is rejected (`undefined 86`_). ``tcsxtce-0`` refuses it
+       as unresolved, an issue in the document, as tcs-xtce 0 did.
+   * -
+     - ``includes-self``
+     - Each SpaceSystem searched counts itself as a node of the tree, so
+       the reference names it. Source: the Green Book, 3.3.1 a) (p. 3-2).
    * - ``sending-inheritance``
      - ``reject``
      - A meta-command whose base gives a ``TransmissionConstraintList``,
@@ -9333,6 +9579,11 @@ The issues, each with its resolutions, the default first:
      - A reference whose path uses a SpaceSystem's alias as a step is
        rejected, as XTCE doesn't say whether a step may be one
        (`undefined 70`_).
+   * -
+     - ``not-visible``
+     - Such a step names nothing, so the reference is unresolved, an
+       issue in the document. Source: the Green Book, 3.4.2.5, its note
+       (p. 3-5).
    * - ``telemetry-command-container``
      - ``reject``
      - A telemetry ``ContainerRefEntry`` or ``BaseContainer`` that names a
@@ -9342,8 +9593,15 @@ The issues, each with its resolutions, the default first:
    * - ``time-no-encoding``
      - ``reject``
      - A time type without an ``Encoding`` that a packet lays out is refused as
-       unsupported (`contradictory 12`_). It is the only resolution, as no
-       reasonable reading exists (see `reading-contradictory-12`_).
+       unsupported (`contradictory 12`_); one no packet lays out is taken,
+       as a local value. No reading lays one out (see
+       `reading-contradictory-12`_). It was the default before 1.0;
+       ``tcsxtce-0`` takes it.
+   * -
+     - ``invalid``
+     - Every time type without an ``Encoding`` is an issue in the
+       document, used or not. Source: the schema, ``BaseTimeDataType``'s
+       annotation.
    * - ``time-operand``
      - ``reject``
      - An absolute time as an operand of a ``MathOperation`` or
@@ -9595,7 +9853,8 @@ departure given two implementations that depart differently.
    * - ``aggregate-array``
      - ``yamcs``
      - Lays out an aggregate's member of an array type, packed, with no
-       alignment or padding, as Yamcs does. Without it, such a member is
+       alignment or padding, as Yamcs does, and as ``--resolve-open
+       aggregate-array:allow`` does too. Without either, such a member is
        refused as unsupported, as ``MemberType``'s documentation says it
        is "not supported" (`contradictory 77`_).
    * - ``member-reference``
@@ -9603,8 +9862,9 @@ departure given two implementations that depart differently.
      - In a command, an ``ArgumentInstanceRef`` that gives the count of an
        array in an aggregate, naming a member of an aggregate around the
        array, is read as that member of each value of the aggregate, as
-       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, as only an
-       array member has such a count): the aggregates are searched
+       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, or
+       ``--resolve-open aggregate-array:allow``, as only an array member
+       has such a count): the aggregates are searched
        innermost first, and a member found is used even if an argument
        has the same name. A member given must match its array's length;
        one left out (``None``, or its ``has_`` flag false in C) is filled

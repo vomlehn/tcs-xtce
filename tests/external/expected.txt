@@ -19,7 +19,7 @@ yamcs/array-arg.xml: schema valid; loaded by the binding
   digest db63d2ac9e4f6475456c7f956c48fa43
 yamcs/array-in-array-arg.xml: schema valid; loaded by the binding
   0 packets, 1 not supported
-    unsupported: 54:13: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array of array type /ArrayInArrayArgTest/inner_array, which the schema allows but MemberType's documentation says is "not supported" (contradictory 77): make the member not an array, or give --match-implementation aggregate-array:yamcs to lay it out as Yamcs does
+    unsupported: 54:13: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array is of array type /ArrayInArrayArgTest/inner_array, which the schema allows but MemberType's documentation says is "not supported" (contradictory 77): make the member not an array, or give --resolve-open aggregate-array:allow or --match-implementation aggregate-array:yamcs to lay it out packed, as Yamcs does. XTCE leaves how to read this open; --resolve-open aggregate-array:reject rejects it: change the document, or give aggregate-array its other resolution, allow
   digest 0e619e214ae176428e20314d56278a5c
 yamcs/array-tm.xml: schema valid; loaded by the binding
   4 packets, 0 not supported

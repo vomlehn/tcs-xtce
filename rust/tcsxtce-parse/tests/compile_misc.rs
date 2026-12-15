@@ -1405,6 +1405,96 @@ fn message_unknown_container() {
     assert_invalid(&message_mission("Q"), "unresolved container reference 'Q'");
 }
 
+/// A mission with a message M on container C, derived from B, whose
+/// entries are given.
+///
+/// # Arguments
+///
+/// * `base` - B's entries and its BaseContainer's criteria, as C's
+///            BaseContainer element's contents.
+/// * `b`    - B's EntryList contents.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn derived_message(base: &str, b: &str) -> String {
+    mission(
+        &format!(
+            r#"
+            <ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+              <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="H" parameterTypeRef="U8"/>
+              <Parameter name="K" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet>
+              <SequenceContainer name="B"><EntryList>{b}</EntryList>
+              </SequenceContainer>
+              <SequenceContainer name="C"><EntryList>
+                <ParameterRefEntry parameterRef="K"/></EntryList>
+                <BaseContainer containerRef="B">{base}</BaseContainer>
+              </SequenceContainer></ContainerSet>
+            <MessageSet><Message name="M"><MatchCriteria>
+              <Comparison parameterRef="K" value="4"/></MatchCriteria>
+              <ContainerRef containerRef="C"/></Message>
+            </MessageSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn message_container_reads_a_derived_container_as_asked() {
+    // The schema puts a derived container's base's entries in a message,
+    // the Element Description leaves them out (contradictory 60).
+    let header = r#"<ParameterRefEntry parameterRef="H"/>"#;
+    let text = derived_message("", header);
+    let got = resolved(&text, "message-container:reject").unwrap_err();
+    assert!(
+        got.contains("its container /Sat/C has a BaseContainer"),
+        "{got}"
+    );
+    assert!(got.contains("(contradictory 60)"), "{got}");
+    assert!(got.contains("its other resolution, with-base"), "{got}");
+    assert_default_rejects(&text, "message-container");
+    // A base that lays out nothing and has no criteria reads the same.
+    resolved(&derived_message("", ""), "message-container:reject").unwrap();
+    let crit = r#"<RestrictionCriteria><Comparison parameterRef="K"
+        value="4"/></RestrictionCriteria>"#;
+    let got = resolved(&derived_message(crit, ""), "message-container:reject");
+    assert!(got.is_err(), "{got:?}");
+    let message = |flags: &'static str| {
+        let m = compile_with(&[&text], &Options::resolving(flags));
+        let msg = *m
+            .nodes
+            .iter()
+            .find(|n| n.get(&m.recs).key == "/Sat/M")
+            .unwrap();
+        let n = msg.get(&m.recs);
+        let names: Vec<String> = walk(&msg.all_items(&m.recs), true, &m.recs)
+            .iter()
+            .filter_map(|i| match i {
+                Item::Value(v) => Some(v.local.get(&m.recs).name.clone()),
+                _ => None,
+            })
+            .collect();
+        (
+            n.base.map(|b| b.get(&m.recs).key.clone()),
+            names,
+            n.criteria.len(),
+        )
+    };
+    // with-base: a container derived from C, with H from B.
+    assert_eq!(
+        message("message-container:with-base"),
+        (Some("/Sat/C".to_string()), vec!["H".into(), "K".into()], 1)
+    );
+    assert_eq!(
+        message("all:tcsxtce-0"),
+        message("message-container:with-base")
+    );
+}
+
 #[test]
 fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
     // Nothing says how they combine (undefined 51).

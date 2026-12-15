@@ -505,6 +505,14 @@ number leads to the issue itself.
      - An algorithm's input decoded after the algorithm runs
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-85>`__
+   * - `86 <undefined 86_>`__
+     - A SpaceSystem named by its own name
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-86>`__
+   * - `87 <undefined 87_>`__
+     - The repeats of a segment entry with an order
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-87>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -526,6 +534,10 @@ number leads to the issue itself.
      - A value of a type without a data encoding in a packet
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-3>`__
+   * - `4 <incomplete 4_>`__
+     - How long a month and a year are
+     - Types and encodings
+     - `reading <tcs-xtce.html#reading-incomplete-4>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -611,6 +623,10 @@ number leads to the issue itself.
      - Whether a block and a meta-command may share a name
      - Commands
      - `reading <tcs-xtce.html#reading-ambiguous-19>`__
+   * - `20 <ambiguous 20_>`__
+     - Which bits of a container a segment holds
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-20>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -3876,7 +3892,9 @@ Locations:
   ``AliasSet`` (line 2468), without an annotation; ``AliasSetType``
   (line 2320); ``NameReferenceType`` (line 2759).
 * 660.1-G-2: 3.4.2.5, "AliasSet Element", p. 3-5, its note, as
-  `contradictory 70`_ quotes it.
+  `contradictory 70`_ quotes it: "Aliases are not visible to
+  NameReferences", which, if it holds of a path's steps too, makes such
+  a step name nothing.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 70 in the manual
@@ -4102,6 +4120,47 @@ Locations:
 tcs-xtce's reading: `undefined 84 in the manual
 <tcs-xtce.html#reading-undefined-84>`__.
 
+.. _undefined 87:
+
+Undefined 87: The repeats of a segment entry with an order
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A segment entry's ``order`` attribute says which part of the value,
+container or stream the segment is, and its ``RepeatEntry`` repeats the
+entry. Nothing says which parts the repeats of an entry with an ``order``
+are: each a part of its own, numbered up from the ``order``, or all the
+same part, which then holds them one after another, nor whether the
+other entries' orders leave room for them.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ParameterSegmentRefEntryType`` (line 629), its
+  annotation (line 631), "if this is not the case the order of this
+  parameter segment may be supplied with the order attribute where the
+  first segment order="0"", and its ``order`` (line 636); the same for
+  ``ContainerSegmentRefEntryType`` (lines 506, 508 and 513) and
+  ``StreamSegmentEntryType`` (lines 754, 756 and 761);
+  ``SequenceEntryType`` (line 672), its ``RepeatEntry`` (line 682);
+  ``RepeatType`` (line 5549), "how an Entry is identically repeated".
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ParameterSegmentRefEntryType`` (line 592),
+  ``SequenceEntryType`` (line 635), ``RepeatEntry`` (line 645),
+  ``RepeatType`` (line 5194).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: the same, ``ParameterSegmentRefEntryType`` (line 478),
+  ``SequenceEntryType`` (line 356), ``RepeatEntry`` (line 385),
+  ``RepeatType`` (line 2913).
+* 660.1-G-2: 4.3.4.8.6, "ContainerSegmentRefEntry", p. 4-143, and
+  4.3.4.8.7, "StreamSegmentRefEntry", p. 4-144: the ``order`` attribute
+  "is optional and is used to mark the order of the segments"; 4.3.4.8.4,
+  "ParameterSegmentRefEntry", p. 4-141, says nothing of it;
+  4.3.4.8.10.3, "RepeatEntry", pp. 4-147 and 4-148, nothing of segments.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 87 in the manual
+<tcs-xtce.html#reading-undefined-87>`__.
+
 .. _undefined 85:
 
 Undefined 85: An algorithm's input decoded after the algorithm runs
@@ -4149,6 +4208,54 @@ Locations:
 
 tcs-xtce's reading: `undefined 85 in the manual
 <tcs-xtce.html#reading-undefined-85>`__.
+
+.. _undefined 86:
+
+Undefined 86: A SpaceSystem named by its own name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A reference to a SpaceSystem, such as a ``spaceSystemAtRisk`` or a
+``scopeToSpaceSystem``, may be its name alone, an unqualified reference,
+which is looked up as an item of the SpaceSystem it is in, then of each
+SpaceSystem "in the SpaceSystem tree above it". A SpaceSystem is an item
+of the one it is in, so a SpaceSystem other than the root is found by its
+name from inside itself or below it. Nothing says whether the
+SpaceSystems searched count themselves as nodes of the tree: if they do,
+the root SpaceSystem ``T`` is found as ``T`` from inside itself or below
+it; if not, only ``/T`` names it, as no SpaceSystem has it as an item.
+Under a reading that searches the local SpaceSystem alone
+(`contradictory 29`_), the same question asks whether that SpaceSystem
+is found by its own name.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1, "The Root Object - The
+  SpaceSystem", p. 5, says only that "The '/' is used as the SpaceSystem
+  separator".
+* XTCE 1.3 schema: ``NameReferenceWithPathType`` (line 5358), its
+  annotation (line 5360): "The unqualified form refers to an item in the
+  SpaceSystem the reference is used in"; ``spaceSystemAtRisk`` (line
+  2120) and ``scopeToSpaceSystem`` (line 2232), of that type.
+* XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.
+* XTCE 1.2 schema: the same, ``NameReferenceType`` (lines 5011 and
+  5013); ``spaceSystemAtRisk`` (line 2056), ``scopeToSpaceSystem`` (line
+  2168).
+* XTCE 1.1 specification: not addressed; 7.1, p. 5, as in 1.3.
+* XTCE 1.1 schema: ``NameReferenceType`` (lines 2759 and 2761), "in
+  progressively higher SpaceSystems"; ``spaceSystemAtRisk`` (line
+  1402), ``scopeToSpaceSystem`` (line 1069).
+* 660.1-G-2: 3.3.1, "General", a), p. 3-2: "Unqualified NameReferences
+  refer first to an item in the local SpaceSystem. If the name does not
+  exist, then all SpaceSystems in the SpaceSystem tree above it will be
+  searched to find a match."; 4.4.5.3.3.2, "spaceSystemAtRisk
+  Attribute", p. 4-172: "the NameReference of the SpaceSystem within the
+  document that will be affected by this command"; 4.4.5.3.5.2,
+  "scopeToSpaceSystem Attribute", p. 4-173: "It is given as a
+  NameReference."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 86 in the manual
+<tcs-xtce.html#reading-undefined-86>`__.
 
 Incomplete
 ==========
@@ -4263,6 +4370,49 @@ Locations:
 
 tcs-xtce's reading: `incomplete 3 in the manual
 <tcs-xtce.html#reading-incomplete-3>`__.
+
+.. _incomplete 4:
+
+Incomplete 4: How long a month and a year are
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A time's units, and the ``timeUnits`` of a time's alarm ranges, may be
+``months`` and ``years``, and a relative time's value, an
+``xs:duration``, may count years and months. The schema says how long
+neither is: it asks only that "the system should document how the leaps
+are handled". A month may be a calendar month, whose length depends on
+the date it is counted from, as XML Schema's own arithmetic on durations
+has it; a mean month; or a fixed one, such as 30 days; likewise a year.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``TimeUnitsType`` (line 5626), its annotation (line
+  5628): "It is best practice to avoid days, months, and years due to
+  ambiguity involving leap seconds and leap days. If these are used, the
+  system should document how the leaps are handled."; the time
+  encoding's ``units`` (line 4024), ``TimeAlarmRangesType``'s
+  ``timeUnits`` (line 6291), and a relative time's ``initialValue`` of
+  type ``duration`` (lines 3701 and 3711).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``TimeUnitsType`` (line 5271), its annotation (line
+  5273): "days, months, years have obvoius ambiguity and should be
+  avoided"; ``units`` (line 3788).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: ``TimeUnits`` (line 2945), its annotation (line 2947),
+  as in 1.2; ``units`` (line 1968), and ``timeUnits`` (lines 3187 and
+  3199); ``RelativeTimeType`` (lines 2907 and 2909): "nY represents the
+  number of years, nM the number of months", without their length.
+* 660.1-G-2: 4.3.2.4.8.2, "initialValue Attribute", p. 4-101: "The
+  initialValue attribute is a string formatted to xsd:duration. (See
+  javax.xml.datatype for an implementation of this type.)" and the
+  example "P1Y2M3DT10H30M (1 year, 2 months, 3 days, 10 hours, and 30
+  minutes)". ``javax.xml.datatype``'s ``Duration`` gives a length in
+  seconds only from a start instant, as calendar arithmetic does.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 4 in the manual
+<tcs-xtce.html#reading-incomplete-4>`__.
 
 Ambiguous
 =========
@@ -4761,6 +4911,49 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
+
+.. _ambiguous 20:
+
+Ambiguous 20: Which bits of a container a segment holds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Element Description says of a ``ContainerSegmentRefEntry`` that "The
+segment size is determined by reducing from the end of the referenced
+container". That reads two ways: each segment holds the next bits of the
+container from its start, and what is left at its end is the last, short
+segment; or the segments are counted back from the container's end, so
+that one holds its last bits and a short one, if any, its first. The
+schema's annotation assumes "the first part of a container is first",
+which says in what order segments come, not which bits of the container
+a segment of a given ``order`` holds.
+
+The two differ only in putting a container back together from its
+segments.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ContainerSegmentRefEntryType`` (line 506), its
+  annotation (line 508): "An entry that is only a portion of a container
+  indicating that the entire container must be assembled from other
+  container segments. It is assumed that container segments happen
+  sequentially in time, that is the first part of a container is
+  first"; its ``sizeInBits`` (line 513).
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same, ``ContainerSegmentRefEntryType`` (lines 469
+  and 471).
+* XTCE 1.1 specification: not addressed; A.2, "Schema Text", pp. 28 and
+  29, reprints the annotation.
+* XTCE 1.1 schema: the same, ``ContainerSegmentRefEntryType`` (lines 500
+  and 502).
+* 660.1-G-2: 4.3.4.8.6, "ContainerSegmentRefEntry", p. 4-143: "The
+  segment size is determined by reducing from the end of the referenced
+  container. If the referenced container's size underflows the specified
+  segment, an error or warning should be produced."
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 20 in the manual
+<tcs-xtce.html#reading-ambiguous-20>`__.
 
 Commands
 --------
@@ -7050,6 +7243,17 @@ or the schema, in small ways:
   and 1.3 three do, ``FailedVerifier`` having a ``ReturnParmRef``.
 * 4.3.4.5's ``DefaultRateInStream`` example has ``minimumValue="1.5"
   maximumValue="0.5"``, a minimum rate above its maximum.
+* 3.3.1 points to Annex B "for proper 'keys' enforced by the XTCE1.1
+  standard"; Annex B says its keys "properly enforce XTCE1.2's @name
+  uniqueness policy" and were "updated from XTCE 1.1's version, which in
+  many cases were broken".
+* 5.9 says an array type gives the size of its dimensions "for XTCE1.2"
+  and that "This differs from XTCE 1.2, in which the size of each
+  dimension is defined at the 'point of use'": the second is XTCE 1.1,
+  as `contradictory 58`_ shows.
+* 4.3.2.4.2.9.4's example restricts a string of a fixed 40 bits, five
+  8-bit characters, to ``restrictionPattern="^REDALERT"``, which only a
+  string of at least eight characters matches.
 
 Locations:
 
@@ -7080,6 +7284,19 @@ Locations:
     p. 4-177; p. 4-175; 4.4.5.3.1, p. 4-170, and Table 4-20, p. 4-165;
   * 3.4.3.2.6, p. 3-8; 4.3.2.4.1, p. 4-65; 4.3.4.8.2, p. 4-139; 4.3.4.5, p.
     4-135.
+  * 3.3.1, General, p. 3-2: "(See annex B for proper 'keys' enforced by
+    the XTCE1.1 standard.)"; Annex B, Keys, p. B-1: "The following keys
+    properly enforce XTCE1.2's @name uniqueness policy. These have been
+    updated from XTCE 1.1's version, which in many cases were broken.";
+    1.3 k), p. 1-1, calls them "XTCE 1.1 schema keys that have been
+    fixed";
+  * 5.9, Array Parameters, p. 5-29: "An ArrayParameterType defines the
+    number of dimensions in an array, and for XTCE1.2, the size of
+    dimension directly. This differs from XTCE 1.2, in which the size of
+    each dimension is defined at the 'point of use' in a container.";
+  * 4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
+    ``restrictionPattern="^REDALERT"`` and
+    ``<xtce:FixedValue>40</xtce:FixedValue>``.
 
 * 660.0-B-2: not addressed.
 
@@ -7095,7 +7312,8 @@ The Element Description says "For ArrayInstanceReferences, the size of
 the dimension of an array parameter is set in the container. The array
 parameter should be used in several containers, with each container
 having the correct size for the dimensions", and 5.9 that in XTCE 1.2
-"the size of each dimension is defined at the 'point of use'". In XTCE
+"the size of each dimension is defined at the 'point of use'", where it
+means XTCE 1.1 (a slip, listed in `contradictory 48`_). In XTCE
 1.2 and 1.3 the sizes are in the type, whose ``DimensionList`` is
 required, and an entry's ``DimensionList`` is "Only used for subsetting
 an array. The array's maximum dimension sizes are set in the type",

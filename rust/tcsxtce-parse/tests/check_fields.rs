@@ -141,8 +141,9 @@ fn gated_sum(sum: &str) -> String {
 #[test]
 fn a_conditional_checksum_field_in_transformed_data_is_checked() {
     // The sum covers C, before Q: Q's transform computes it first. Before,
-    // the field's IncludeCondition was refused as unsupported.
-    let m = run_time(&gated_sum(""), &[]);
+    // the field's IncludeCondition was refused as unsupported. F and D
+    // follow the field, so where the bits stop is read as up to it.
+    let m = run_time(&gated_sum(""), &["check-span:to-field"]);
     // C 1: A is C's sum, 1, 0x5B on the wire; F 7, 0x5D; D 9.
     let with = [1, 0x5B, 0x5D, 9];
     assert_eq!(round_trip(&m, &with).unwrap(), with);
@@ -368,4 +369,82 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
     assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x11])));
     let m = run_time(&text, &[xtce::TCSXTCE_0]);
     assert_eq!(round_trip(&m, &p).unwrap(), p);
+}
+
+/// A mission whose packet P holds A, a checksum field S and B, in the
+/// order given, with a sum8 over P.
+///
+/// # Arguments
+///
+/// * `order`     - The ParameterRefEntry elements of P, in order.
+/// * `reference` - The checksum's reference and bitsFromReference
+///                 attributes.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn spanned(order: &str, reference: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="U8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType></ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="S" parameterTypeRef="U8"/>
+              <Parameter name="B" parameterTypeRef="U8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
+              <ErrorDetectCorrect><Checksum name="sum8"
+              parameterRef="S" {reference}/></ErrorDetectCorrect>
+              </BinaryEncoding><EntryList>{order}</EntryList>
+            </SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn check_span_rejects_bits_after_a_checks_field() {
+    // XTCE doesn't say where an error check stops (undefined 25): up to
+    // its field, as check-span:to-field reads it, or to the container's
+    // end, leaving the field out, as the Element Description's parity.
+    let e = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| format!(r#"<ParameterRefEntry parameterRef="{n}"/>"#))
+            .collect::<String>()
+    };
+    let last = e(&["A", "B", "S"]);
+    let inside = e(&["A", "S", "B"]);
+    let start = r#"reference="start""#;
+    let end = r#"reference="end" bitsFromReference="8""#;
+    let doc = |o: &str, r: &str| spanned(o, r);
+    xtce::assert_rejects(
+        &doc(&inside, start),
+        &doc(&last, start),
+        "check-span:reject",
+    );
+    let got =
+        xtce::resolved(&doc(&inside, start), "check-span:reject").unwrap_err();
+    assert!(got.contains("(undefined 25)"), "{got}");
+    assert!(got.contains("its other resolution, to-field"), "{got}");
+    // From the end, the field must be the last bitsFromReference bits.
+    xtce::assert_rejects(
+        &doc(&inside, end),
+        &doc(&last, end),
+        "check-span:reject",
+    );
+    let wide = r#"reference="end" bitsFromReference="16""#;
+    xtce::assert_rejected(&doc(&last, wide), "check-span:reject");
+    // A field before the bits start is outside them either way.
+    let before = e(&["S", "A", "B"]);
+    let skip = r#"reference="start" bitsFromReference="8""#;
+    assert_eq!(
+        xtce::resolved(&doc(&before, skip), "check-span:reject"),
+        Ok(())
+    );
+    // Under to-field each is taken.
+    for (o, r) in [(&inside, start), (&inside, end), (&last, wide)] {
+        let ok = xtce::resolved(&doc(o, r), "check-span:to-field");
+        assert_eq!(ok, Ok(()), "{o} {r}");
+    }
 }
