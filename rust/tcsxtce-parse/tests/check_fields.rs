@@ -321,3 +321,51 @@ fn a_wide_little_endian_checksum_field_is_read_back_after_packing() {
         &[0x5A, 0x01, 0x5C, 0, 0, 0, 0, 0, 0, 0, 0]
     )));
 }
+
+/// Builds a packet P of A, B and K, K holding the sum16 of A and B in 8
+/// bits: a check wider than its field.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn wide_sum() -> String {
+    xtce::mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="K" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="K"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="A"/>
+            <ParameterRefEntry parameterRef="B"/>
+            <ParameterRefEntry parameterRef="K"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
+    // Undefined 26: check-size:low-bits holds a 16-bit sum's low 8 bits
+    // in an 8-bit field, as CRC tools hold a truncated CRC.
+    let text = wide_sum();
+    xtce::assert_rejected(&text, "check-size:reject");
+    let got = xtce::resolved(&text, "check-size:reject").unwrap_err();
+    assert!(got.contains("larger than its 8-bit field"), "{got}");
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "check-size:low-bits"]);
+    // 0xF0 + 0x20 is 0x110: the field holds 0x10.
+    let p = [0xF0, 0x20, 0x10];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x11])));
+    let m = run_time(&text, &[xtce::TCSXTCE_0]);
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+}

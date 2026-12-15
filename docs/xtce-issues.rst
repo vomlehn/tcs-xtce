@@ -482,10 +482,9 @@ number leads to the issue itself.
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-79>`__
    * - `80 <undefined 80_>`__
-     - A ``CommandContainer`` extending another than its
-       ``BaseMetaCommand``'s
+     - Moved to contradictory 80
      - Commands
-     - `reading <tcs-xtce.html#reading-undefined-80>`__
+     - `reading <tcs-xtce.html#reading-contradictory-80>`__
    * - `81 <undefined 81_>`__
      - Checks and transforms in a command's base containers
      - Commands
@@ -498,6 +497,14 @@ number leads to the issue itself.
      - A checksum field split into segments
      - Containers and streams
      - `reading <tcs-xtce.html#reading-undefined-83>`__
+   * - `84 <undefined 84_>`__
+     - A stream fed from two places
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-84>`__
+   * - `85 <undefined 85_>`__
+     - An algorithm's input decoded after the algorithm runs
+     - Alarms, algorithms and names
+     - `reading <tcs-xtce.html#reading-undefined-85>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -925,6 +932,11 @@ number leads to the issue itself.
      - A condition on a value that comes later
      - Containers and streams
      - `reading <tcs-xtce.html#reading-contradictory-79>`__
+   * - `80 <contradictory 80_>`__
+     - A ``CommandContainer`` extending another than its
+       ``BaseMetaCommand``'s
+     - Commands
+     - `reading <tcs-xtce.html#reading-contradictory-80>`__
 
 Undefined
 =========
@@ -3332,48 +3344,14 @@ tcs-xtce's reading: `undefined 73 in the manual
 
 .. _undefined 80:
 
-Undefined 80: A ``CommandContainer`` extending another than its ``BaseMetaCommand``'s
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Undefined 80: Moved to contradictory 80
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A meta-command with a ``BaseMetaCommand`` may have a ``CommandContainer``
-whose ``BaseContainer`` names a container other than its
-``BaseMetaCommand``'s ``CommandContainer``: another meta-command's, or one
-of a ``CommandContainerSet`` or of telemetry. The schema allows it; its
-annotation and the Element Description describe the ``BaseContainer`` of
-such a meta-command only as naming its ``BaseMetaCommand``'s container.
-Nothing says whether the ``BaseMetaCommand``'s container is then included
-too, and where, or only the container named.
-
-Locations:
-
-* XTCE 1.3 specification: not addressed; 6.1.3.2.1, "BaseMetaCommand",
-  p. 14: "Arguments of the BaseMetaCommand are inherited by this
-  MetaCommand", nothing on its container; 6.1.3.2.3, "CommandContainer",
-  p. 15: "CommandContainers may also be constructed using inheritance".
-* XTCE 1.3 schema: ``CommandContainerType`` (line 1869), its
-  ``BaseContainer`` (line 1881), annotation (line 1883): "When a
-  MetaCommand inherits/extends another MetaCommand, this references the
-  CommandContainer from the BaseMetaCommand"; its type,
-  ``BaseContainerType`` (line 442), takes any container's name.
-* XTCE 1.2 specification: not addressed, as in 1.3.
-* XTCE 1.2 schema: the same, ``CommandContainerType`` (line 1810), its
-  ``BaseContainer`` (line 1822).
-* XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: not addressed; ``CommandContainerType`` (line 1275),
-  its ``BaseContainer`` (line 1283), unannotated but for its
-  ``RestrictionCriteria``.
-* 660.1-G-2: 4.4.5.2.4.1, "General", p. 4-165: "When a MetaCommand
-  extends another MetaCommand, it is required by the XTCE syntax to
-  specify MetaCommand/CommandContainer/BaseContainer to the other
-  MetaCommand/CommandContainer", while the schema accepts another;
-  4.4.5.2.3.4, "MetaCommand Inheritance", p. 4-164: "Its
-  CommandContainer is only inherited if the BaseContainer is explicitly
-  set between the child and parent", with nothing on a ``BaseContainer``
-  set to another container.
-* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
-
-tcs-xtce's reading: `undefined 80 in the manual
-<tcs-xtce.html#reading-undefined-80>`__.
+A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand`` that
+extends a container other than its ``BaseMetaCommand``'s was listed here,
+but the schema and the Green Book each say both that it may and that it
+may not, so it is `contradictory 80`_ now. The number is kept, so that
+the others don't change.
 
 .. _undefined 81:
 
@@ -4078,6 +4056,91 @@ Locations:
 
 tcs-xtce's reading: `undefined 83 in the manual
 <tcs-xtce.html#reading-undefined-83>`__.
+
+.. _undefined 84:
+
+Undefined 84: A stream fed from two places
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A stream takes its bytes from the stream its ``StreamRef`` names, or from
+a ``CustomStream`` whose ``decodedStreamRef`` names it, and a
+``CustomStream`` from the stream its ``encodedStreamRef`` names. Nothing
+stops two of these from naming one stream: a ``FixedFrameStream`` or
+``VariableFrameStream`` with a ``StreamRef`` that a ``CustomStream`` also
+decodes into, two ``CustomStream`` elements decoding into one stream, or a
+``CustomStream`` that reads one stream and that another decodes into.
+Nothing says how the bytes of the two sources would combine: in turn,
+frame by frame, or in some other order.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.5, "StreamSet", p. 10,
+  describes the kinds of stream, not how they connect.
+* XTCE 1.3 schema: ``CustomStreamType`` (line 2941), its
+  ``encodedStreamRef`` and ``decodedStreamRef`` (lines 2956 and 2957),
+  and the ``StreamRef`` of ``FrameStreamType`` (line 2989), "a reference
+  to a connecting stream - say a custom stream", with nothing on a
+  stream that two of them name.
+* XTCE 1.2 specification: the same, 6.1.2.5, p. 10.
+* XTCE 1.2 schema: the same, ``encodedStreamRef`` and
+  ``decodedStreamRef`` (lines 2813 and 2814), ``StreamRef`` (line 2846).
+* XTCE 1.1 specification: the same, 7.1.2.5, "StreamSet", p. 12.
+* XTCE 1.1 schema: the same, ``StreamRef`` (line 1679),
+  ``encodedStreamRef`` and ``decodedStreamRef`` (lines 1791 and 1792).
+* 660.1-G-2: not addressed; 4.3.6, "STREAMSET", p. 4-156, shows a stream
+  with a ``ServiceRef``, nothing on streams that connect.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 84 in the manual
+<tcs-xtce.html#reading-undefined-84>`__.
+
+.. _undefined 85:
+
+Undefined 85: An algorithm's input decoded after the algorithm runs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``InputSet`` of an algorithm that works on the bytes of a packet or a
+stream may name a parameter: a ``Checksum``'s ``InputAlgorithm``, a
+type's or a container's ``FromBinaryTransformAlgorithm`` and
+``ToBinaryTransformAlgorithm``, an ``AutoInvert``'s ``InvertAlgorithm``
+and a ``CustomStream``'s ``DecodingAlgorithm``. Such an algorithm runs
+at a set point: a transform as the bytes it transforms are decoded, and
+a stream's algorithms before the packets the stream carries are. A
+parameter decoded after that point, later in the packet or in a packet
+the stream carries, has no value yet when the algorithm runs, and
+nothing says what the input is then: an earlier packet's value, none, or
+a refusal.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.2.6.3, "InputAlgorithm",
+  p. 11: "These inputs may be named Parameter Instances or constants",
+  nothing on when they are read.
+* XTCE 1.3 schema: ``InputAlgorithmType`` (line 2586), its ``InputSet``
+  (line 2593): "the list of parameters that should be made available as
+  input arguments to the algorithm"; used by ``ChecksumType``'s
+  ``InputAlgorithm`` (line 2493), the ``FromBinaryTransformAlgorithm``
+  and ``ToBinaryTransformAlgorithm`` of a parameter type's encoding
+  (lines 3868 and 3873) and of a container (lines 3907 and 3912), an
+  ``AutoInvert``'s ``InvertAlgorithm`` (line 2937), and a
+  ``CustomStream``'s ``DecodingAlgorithm`` (line 2950), with nothing on
+  an input decoded after the algorithm runs.
+* XTCE 1.2 specification: the same, 6.1.2.6.3, "InputAlgorithm", p. 11.
+* XTCE 1.2 schema: the same, ``InputAlgorithmType`` (line 2451), its
+  ``InputSet`` (line 2458); ``InputAlgorithm`` (line 2383), transforms
+  (lines 3707 and 3712), ``InvertAlgorithm`` (line 2794),
+  ``DecodingAlgorithm`` (line 2807).
+* XTCE 1.1 specification: the same, 7.1.2.6.3, "InputAlgorithm", p. 13.
+* XTCE 1.1 schema: the same, ``InputAlgorithmType`` (line 1484), its
+  ``InputSet`` (line 1491); transforms (lines 2290 and 2295),
+  ``DecodingAlgorithm`` (line 1785), ``InvertAlgorithm`` (line 1850).
+* 660.1-G-2: not addressed; 3.4.3.5, pp. 3-13 to 3-15, 4.3.2.2.5.8.2,
+  p. 4-37, and 4.3.2.4.5.3.3, p. 4-90, describe the inputs, not when
+  they are read.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 85 in the manual
+<tcs-xtce.html#reading-undefined-85>`__.
 
 Incomplete
 ==========
@@ -7550,6 +7613,65 @@ Locations:
 
 tcs-xtce's reading: `contradictory 76 in the manual
 <tcs-xtce.html#reading-contradictory-76>`__.
+
+.. _contradictory 80:
+
+Contradictory 80: A ``CommandContainer`` extending another than its ``BaseMetaCommand``'s
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A meta-command with a ``BaseMetaCommand`` may have a ``CommandContainer``
+whose ``BaseContainer`` names a container other than its
+``BaseMetaCommand``'s ``CommandContainer``: another meta-command's, or one
+of a ``CommandContainerSet`` or of telemetry. The documents say two
+things of it:
+
+* It may: the ``BaseContainer``'s type takes any container's name, and
+  the Green Book says a ``CommandContainer`` can extend any of them.
+* It may not: the ``BaseContainer``'s annotation, and the Green Book in
+  the same paragraph, say that the ``BaseContainer`` of a meta-command
+  that extends another names that meta-command's ``CommandContainer``,
+  and the Green Book's inheritance rules inherit the
+  ``BaseMetaCommand``'s container only through such a ``BaseContainer``.
+
+Where it may, nothing says whether the ``BaseMetaCommand``'s container is
+then included too, and where, or only the container named.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed; 6.1.3.2.1, "BaseMetaCommand",
+  p. 14: "Arguments of the BaseMetaCommand are inherited by this
+  MetaCommand", nothing on its container; 6.1.3.2.3, "CommandContainer",
+  p. 15: "CommandContainers may also be constructed using inheritance".
+* XTCE 1.3 schema: it may: ``CommandContainerType`` (line 1869), its
+  ``BaseContainer`` of ``BaseContainerType`` (line 442), whose
+  ``containerRef`` takes any container's name. It may not: that
+  ``BaseContainer``'s annotation (line 1883): "When a MetaCommand
+  inherits/extends another MetaCommand, this references the
+  CommandContainer from the BaseMetaCommand".
+* XTCE 1.2 specification: not addressed, as in 1.3.
+* XTCE 1.2 schema: the same, ``CommandContainerType`` (line 1810), its
+  ``BaseContainer`` of ``BaseContainerType`` (line 405), and the
+  annotation (line 1824).
+* XTCE 1.1 specification: not addressed.
+* XTCE 1.1 schema: not addressed; ``CommandContainerType`` (line 1275),
+  its ``BaseContainer`` (line 1283), unannotated but for its
+  ``RestrictionCriteria``.
+* 660.1-G-2: it may: 4.4.5.2.4.1, "General", p. 4-165: "A
+  MetaCommand/CommandContainer can extend another
+  MetaCommand/CommandContainer, CommandContainerSet, or ContainerSet
+  container." It may not: the same paragraph: "When a MetaCommand
+  extends another MetaCommand, it is required by the XTCE syntax to
+  specify MetaCommand/CommandContainer/BaseContainer to the other
+  MetaCommand/CommandContainer"; 4.4.5.2.3.4, "MetaCommand Inheritance",
+  p. 4-164, rule c): "Its CommandContainer is only inherited if the
+  BaseContainer is explicitly set between the child and parent", and
+  its Table 4-20, "MetaCommand Inheritance Rules", for
+  ``CommandContainer``: "inherited like other containers if
+  CommandContainer/BaseContainer set. Otherwise, it is not inherited".
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `contradictory 80 in the manual
+<tcs-xtce.html#reading-contradictory-80>`__.
 
 Alarms, algorithms and names
 ----------------------------

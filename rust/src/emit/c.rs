@@ -1173,7 +1173,7 @@ impl<'m> Cx<'m> {
     /// # Returns
     ///
     /// The condition. An absent optional value compares as
-    /// std::optional's empty value does (see [`empty`]); a constant
+    /// `--resolve-open absent-compare` says (see [`empty`]); a constant
     /// outside the field's range gives a constant result.
     fn condition(
         &self,
@@ -1259,7 +1259,7 @@ impl<'m> Cx<'m> {
         };
         match &acc.present {
             None => cond,
-            Some(p) if empty(op) => format!("!{p} || ({cond})"),
+            Some(p) if empty(self.m, op) => format!("!{p} || ({cond})"),
             Some(p) => format!("{p} && ({cond})"),
         }
     }

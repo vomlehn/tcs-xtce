@@ -2615,13 +2615,13 @@ Arrays whose layout several values give
 Inputs of checksums and transforms
    An input of a ``Checksum``'s ``InputAlgorithm``, or of a
    ``FromBinaryTransformAlgorithm`` or ``ToBinaryTransformAlgorithm``,
-   that there is no value of when its hook runs is refused as
-   unsupported: a value decoded after a type's or a container's transform
-   runs, or one the packet doesn't hold (a parameter in a command); and a
-   checksum field, which encoding computes only once the packet is
-   written. XTCE doesn't say what value such an input has (see Custom
-   algorithms, under `Supported XTCE`_); give an input decoded before the algorithm runs, or a
-   ``Constant``. Where tcs-xtce makes a check or a transform in a way
+   that the packet decodes after the algorithm runs is an issue
+   (`undefined 85`_). One there is otherwise no value of when its hook
+   runs is refused as unsupported: one the packet doesn't hold (a
+   parameter in a command), and a checksum field, which encoding computes
+   only once the packet is written. XTCE doesn't say what value such an
+   input has (see Custom algorithms, under `Supported XTCE`_); give an
+   input decoded before the algorithm runs, or a ``Constant``. Where tcs-xtce makes a check or a transform in a way
    that doesn't yet pass inputs, their ``InputSet`` is refused as well:
    a checksum checked where its container ends (a container with an
    ``IncludeCondition``, a repeated one, or one with transform
@@ -2630,14 +2630,6 @@ Inputs of checksums and transforms
    transform algorithms of a repeated container, or of one in a repeated
    container. XTCE sets no such limit; remove the ``InputSet``, or move
    the check or transform where it is passed.
-
-Inputs of stream algorithms
-   A ``CustomStream``'s ``DecodingAlgorithm`` and an ``AutoInvert``'s
-   ``InvertAlgorithm`` may be given ``Constant`` inputs, but a
-   parameter's value (an ``InputParameterInstanceRef``) is refused as
-   unsupported: a stream is decoded outside any packet, where tcs-xtce
-   has no value of a parameter to give. XTCE's schema allows one; give
-   the algorithm ``Constant`` inputs only.
 
 Batches
    A ``Batch`` holds at most 4294967295 bytes, as its length prefix is
@@ -3230,9 +3222,10 @@ Error detection
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
    the check (`undefined 75`_); nothing may take a size from it, and
    only ``--resolve-open check-criteria:computed`` lets a criterion read it
-   (`undefined 31`_). A value wider than its field (a 16-bit CRC in an 8-bit
-   field, say) is unsupported, since XTCE doesn't say how it would fit;
-   a wider field holds the value with zeros above it. A check digit
+   (`undefined 31`_). A value wider or narrower than its field (a 16-bit
+   CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
+   would fit, unless ``--resolve-open check-size:low-bits`` holds its low
+   bits in the field (`undefined 26`_). A check digit
    (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
    ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
@@ -3453,14 +3446,17 @@ Criteria
    ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
    fails on invalid data.
 
-   A comparison with a constant may read a value that may be absent.
-   As with C++'s ``std::optional``, an absent value is below every
-   value: it is ``!=``, ``<`` and ``<=`` any constant, and not ``==``,
-   ``>`` or ``>=`` it. ``Compared``'s ``CmpFive`` is included when
-   ``CmpOpt`` is present and 5, and ``CmpNotFive`` otherwise. Values that
-   may be absent can't be used by a calibrator, nor compared with another
-   value of the packet unless ``--resolve-open absent-compare`` says how
-   (`undefined 34`_). Only a plain ``==``
+   A comparison of a value that may be absent, with a constant or with
+   another value of the packet, is refused unless ``--resolve-open
+   absent-compare`` says how (`undefined 34`_). Under
+   ``absent-compare:optional``, as with C++'s ``std::optional``, an
+   absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
+   constant, and not ``==``, ``>`` or ``>=`` it; under
+   ``absent-compare:false`` every comparison with it is false.
+   ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
+   5, and ``CmpNotFive`` otherwise, as the demo reads it with
+   ``absent-compare:optional``. Values that may be absent can't be used
+   by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 
@@ -3662,7 +3658,7 @@ Commands
    A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
    that extends a container other than its ``BaseMetaCommand``'s is
    refused unless ``--resolve-open command-base-other:named`` takes the
-   container it names as its only base (see `reading-undefined-80`_).
+   container it names as its only base (see `reading-contradictory-80`_).
    Both readings, and ``command-base``'s, hold for an included
    meta-command's container as for a command's own.
 
@@ -4362,9 +4358,10 @@ Custom algorithms
      once it is written, so its inputs may be any of the packet's values,
      but not a checksum field, which encoding computes only after.
 
-   Each ``Constant`` is its text. An input there is no value of when the
-   hook runs is refused as unsupported, as are the other cases that
-   Inputs of checksums and transforms, under `Limitations`_, lists: XTCE
+   Each ``Constant`` is its text. An input decoded after the hook runs is
+   refused (`undefined 85`_), and so is one there is otherwise no value
+   of when the hook runs, as are the other cases that Inputs of
+   checksums and transforms, under `Limitations`_, lists: XTCE
    (6.1.2.6.3, XTCE 1.3 p. 11) says only that an ``InputAlgorithm``'s
    inputs are "named Parameter Instances or constants", and neither it
    nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, p. 4-37;
@@ -4484,7 +4481,8 @@ Streams
    void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``uint8_t f(const
    P_unveiled_invert_inputs*, uint8_t bit)``; in Python as keyword
    arguments after the others. A stream's algorithm given a parameter's
-   value is refused (see Inputs of stream algorithms, under `Limitations`_).
+   value is refused, as it has none yet when the algorithm runs
+   (`undefined 85`_).
 
    The demo's ``Scrambled`` stream XORs each byte with 0x55; its
    ``Descramble`` gives the ``Clear`` stream, whose frames carry the
@@ -4686,7 +4684,7 @@ Medium priority
    None left.
 
 Low priority
-   * A check value wider than its field (`undefined 26`_).
+   None left.
 
 Not planned
 ~~~~~~~~~~~
@@ -4852,13 +4850,6 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
-* A stream takes its bytes from one place only. A stream that a
-  ``CustomStream`` decodes into and that another stream also feeds,
-  through its ``StreamRef`` or a second ``CustomStream``'s
-  ``decodedStreamRef``, is refused as unsupported, as are the streams it
-  feeds: two paths to one stream, which isn't a loop. To work around
-  it, have the ``CustomStream`` decode into a stream of its own, a copy
-  of the other with another name, so that each stream has one source.
 
 
 XTCE extensions
@@ -5435,13 +5426,14 @@ Containers and streams
 26. .. _reading-undefined-26:
 
     **A check value of another size than its field** (`undefined 26`_).
-    tcs-xtce: the field holds the value's low bits, with zeros above them;
-    ``--resolve-open check-size:reject`` refuses such a field.
-
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open check-size:reject``); the reading above is
-    ``check-size:low-bits``, which ``check-size:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    By default tcs-xtce refuses a CRC's or checksum's field that is larger
+    or smaller than its value as unsupported (``--resolve-open
+    check-size:reject``). ``check-size:low-bits`` holds the value's low
+    bits in the field: a smaller value with zeros above it, and a larger
+    one cut to the field's size, as CRC tools hold a truncated CRC, and
+    a decoded field is checked against those bits of the value computed.
+    ``check-size:tcsxtce-0`` and ``all:tcsxtce-0`` give it too; tcs-xtce 0
+    refused a larger value. It is tcs-xtce's own reading.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -5558,16 +5550,19 @@ Containers and streams
     parameter's name or alias.
 34. .. _reading-undefined-34:
 
-    **Comparing a value that may be absent** (`undefined 34`_). tcs-xtce:
-    as with C++'s ``std::optional``, an absent value is below every
-    constant (see Comparisons under `Supported XTCE`_). Comparing one with
-    another value of the packet is refused by default (``--resolve-open
-    absent-compare:reject``), naming the issue; ``absent-compare:optional``
-    compares as with a constant, an absent value below any value and equal
-    to another absent one, and ``absent-compare:false`` makes any such
-    comparison false, as SQL's ``NULL`` does, ``!=`` too. Under either, the
-    raw text of a boolean that may be absent isn't compared with another
-    value.
+    **Comparing a value that may be absent** (`undefined 34`_). By
+    default tcs-xtce refuses a comparison of a value that may be absent,
+    with a constant or with another value of the packet, as unsupported
+    (``--resolve-open absent-compare:reject``), naming the issue.
+    ``absent-compare:optional`` compares as C++'s ``std::optional`` does,
+    an absent value below any value and equal to another absent one, and
+    ``absent-compare:false`` makes any such comparison false, as SQL's
+    ``NULL`` does, ``!=`` too. Under either, the raw text of a boolean
+    that may be absent isn't compared with another value. Both are
+    tcs-xtce's own readings, after those languages.
+    ``absent-compare:tcsxtce-0`` and ``all:tcsxtce-0`` read a comparison
+    with a constant as ``optional`` does, and refuse one with another
+    value, as tcs-xtce 0 did.
 35. .. _reading-undefined-35:
 
     **Moved to contradictory 79** (`undefined 35`_). See
@@ -5749,6 +5744,18 @@ Containers and streams
     ``segment-order:msb-first``, which ``segment-order:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.
 
+84. .. _reading-undefined-84:
+
+    **A stream fed from two places** (`undefined 84`_). tcs-xtce refuses
+    a stream that two others feed, through a ``StreamRef``, a
+    ``CustomStream``'s ``decodedStreamRef`` or its ``encodedStreamRef``,
+    as unsupported (``--resolve-open stream-sources:reject``, its only
+    resolution), and the streams it feeds with it; two paths to one
+    stream aren't a loop. No reading is reasonable, as nothing says how
+    the bytes of two sources would combine. To work around it, have the
+    ``CustomStream`` decode into a stream of its own, a copy of the other
+    with another name, so that each stream has one source.
+
 Commands
 ~~~~~~~~
 
@@ -5833,19 +5840,8 @@ Commands
 
 80. .. _reading-undefined-80:
 
-    ``CommandContainer`` **extending another than its**
-    ``BaseMetaCommand``'s (`undefined 80`_). A ``CommandContainer`` of a
-    meta-command with a ``BaseMetaCommand`` whose ``BaseContainer`` names a
-    container other than its ``BaseMetaCommand``'s (or, through bases
-    with no ``CommandContainer`` of their own, theirs) is rejected by
-    default (``--resolve-open command-base-other:reject``).
-    ``command-base-other:named`` takes the container it names as its only
-    base: the packet is that container's entries, then its own, and the
-    ``BaseMetaCommand``'s container isn't included, though its arguments
-    and argument assignments are still inherited. Another meta-command's
-    container named so is then read as `undefined 73`_ says, under
-    ``foreign-command-container``. A command that includes such a
-    meta-command's container reads it the same way.
+    **Moved to contradictory 80** (`undefined 80`_). See
+    `reading-contradictory-80`_.
 
 81. .. _reading-undefined-81:
 
@@ -6032,6 +6028,20 @@ Alarms, algorithms and names
     yet decoded, and nothing in XTCE says how one would be taken relative
     to the value. With ``--skip-unsupported`` a context is dropped, and
     the others drop the alarm.
+
+85. .. _reading-undefined-85:
+
+    **An algorithm's input decoded after the algorithm runs**
+    (`undefined 85`_). tcs-xtce refuses an input of a ``Checksum``'s
+    ``InputAlgorithm`` or of a transform algorithm that the packet
+    decodes after the algorithm runs, and a parameter's value as an
+    input of an ``AutoInvert``'s ``InvertAlgorithm`` or a
+    ``CustomStream``'s ``DecodingAlgorithm``, which run before the
+    packets the stream carries are decoded (``--resolve-open
+    hook-input-order:reject``, its only resolution). No reading is
+    reasonable, as such an input has no value yet when the algorithm
+    runs. Give an input decoded before the algorithm runs, or a
+    ``Constant``.
 
 Incomplete
 ----------
@@ -6825,6 +6835,26 @@ Commands
     ``ArgumentList`` is refused, with a message that says it is that
     example's form and what to write instead.
 
+80. .. _reading-contradictory-80:
+
+    ``CommandContainer`` **extending another than its**
+    ``BaseMetaCommand``'s (`contradictory 80`_). A ``CommandContainer`` of
+    a meta-command with a ``BaseMetaCommand`` whose ``BaseContainer``
+    names a container other than its ``BaseMetaCommand``'s (or, through
+    bases with no ``CommandContainer`` of their own, theirs) is rejected
+    by default (``--resolve-open command-base-other:reject``), as the
+    schema's annotation and the Green Book (4.4.5.2.4.1, p. 4-165) say
+    it names the ``BaseMetaCommand``'s, while the schema's type and the
+    same paragraph allow any container. ``command-base-other:named``
+    follows the schema's type: it takes the container named as its only
+    base, a reading of tcs-xtce's own where nothing says more: the packet
+    is that container's entries, then its own, and the
+    ``BaseMetaCommand``'s container isn't included, though its arguments
+    and argument assignments are still inherited. Another meta-command's
+    container named so is then read as `undefined 73`_ says, under
+    ``foreign-command-container``. A command that includes such a
+    meta-command's container reads it the same way.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -7042,6 +7072,8 @@ Alarms, algorithms and names
 .. _undefined 81: xtce-issues.html#undefined-81
 .. _undefined 82: xtce-issues.html#undefined-82
 .. _undefined 83: xtce-issues.html#undefined-83
+.. _undefined 84: xtce-issues.html#undefined-84
+.. _undefined 85: xtce-issues.html#undefined-85
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -7153,6 +7185,7 @@ Alarms, algorithms and names
 .. _contradictory 76: xtce-issues.html#contradictory-76
 .. _contradictory 77: xtce-issues.html#contradictory-77
 .. _contradictory 79: xtce-issues.html#contradictory-79
+.. _contradictory 80: xtce-issues.html#contradictory-80
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7248,17 +7281,20 @@ The issues, each with its resolutions, the default first:
      - Meaning
    * - ``absent-compare``
      - ``reject``
-     - A comparison of a value that may be absent with another value of the
-       packet is refused as unsupported, as XTCE doesn't say what it gives
-       (`undefined 34`_).
+     - A comparison of a value that may be absent with a constant or
+       with another value of the packet is refused as unsupported, as
+       XTCE doesn't say what it gives (`undefined 34`_).
    * -
      - ``optional``
      - An absent value is below any value and equal to another absent one,
-       as with a constant and C++'s ``std::optional``.
+       as C++'s ``std::optional`` compares. It was the default before 1.0
+       for a comparison with a constant; ``tcsxtce-0`` takes it there,
+       and refuses a comparison with another value, as tcs-xtce 0 did.
+       Source: tcs-xtce's own.
    * -
      - ``false``
      - A comparison with an absent value is false, ``!=`` too, as SQL's
-       ``NULL`` compares.
+       ``NULL`` compares. Source: tcs-xtce's own.
    * - ``alarm-bounds``
      - ``reject``
      - An alarm range of the outside form with a bound is rejected; an inside
@@ -7539,13 +7575,14 @@ The issues, each with its resolutions, the default first:
        `reading-undefined-74`_ for why).
    * - ``check-size``
      - ``reject``
-     - A CRC's or checksum's field larger than its value is refused as
-       unsupported (`undefined 26`_).
+     - A CRC's or checksum's field larger or smaller than its value is
+       refused as unsupported (`undefined 26`_).
    * -
      - ``low-bits``
-     - A CRC's or checksum's value smaller than its field is held in the field's
-       low bits, with zeros above them (`undefined 26`_). It was the default
-       before 1.0; ``tcsxtce-0`` takes it.
+     - The field holds the value's low bits: a smaller value with zeros
+       above it, a larger one cut to the field's size, as CRC tools hold
+       a truncated CRC. It was the default before 1.0, for a smaller
+       value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
    * - ``command-base``
      - ``reject``
      - A ``CommandContainer`` without a ``BaseContainer`` in a meta- command
@@ -7570,14 +7607,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A ``CommandContainer`` of a meta-command with a
        ``BaseMetaCommand`` that extends a container other than its
-       ``BaseMetaCommand``'s is refused as unsupported, as XTCE doesn't
-       say whether the ``BaseMetaCommand``'s container is included too
-       (`undefined 80`_).
+       ``BaseMetaCommand``'s is refused as unsupported, as XTCE's
+       documents disagree on whether it is allowed, and don't say
+       whether the ``BaseMetaCommand``'s container is then included too
+       (`contradictory 80`_).
    * -
      - ``named``
      - The container it names is its only base; the
        ``BaseMetaCommand``'s container isn't included (see
-       `reading-undefined-80`_).
+       `reading-contradictory-80`_). Source: the schema's type of
+       ``BaseContainer``, which takes any container, and tcs-xtce's own
+       for what it includes.
    * - ``command-next-container``
      - ``reject``
      - A ``NextContainer`` in a ``CommandContainer``'s ``RestrictionCriteria``
@@ -7814,6 +7854,14 @@ The issues, each with its resolutions, the default first:
        (`contradictory 79`_). It is the only resolution, as no reading is
        reasonable: the Green Book says such a reference can't be made, and
        the value isn't known when the condition is.
+   * - ``hook-input-order``
+     - ``reject``
+     - An input of a checksum's or transform's algorithm that the packet
+       decodes after the algorithm runs, or a parameter's value as an
+       input of a stream's ``InvertAlgorithm`` or ``DecodingAlgorithm``,
+       is refused as unsupported (`undefined 85`_). It is the only
+       resolution, as no reading is reasonable (see
+       `reading-undefined-85`_).
    * - ``included-assignment``
      - ``reject``
      - A value an argument assignment fixes in a conditional or repeated copy of
@@ -8277,6 +8325,12 @@ The issues, each with its resolutions, the default first:
    * -
      - ``issuing``
      - The derived meta-command's SpaceSystem, whose issuance it is.
+   * - ``stream-sources``
+     - ``reject``
+     - A stream fed from two places, through a ``StreamRef`` or a
+       ``CustomStream``, is refused as unsupported, with the streams it
+       feeds (`undefined 84`_). It is the only resolution, as no reading
+       is reasonable (see `reading-undefined-84`_).
    * - ``string-bit-order``
      - ``reject``
      - A string or binary encoding whose ``bitOrder`` is

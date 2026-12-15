@@ -689,9 +689,10 @@ fn a_repeat_count_of_zero_is_refused() {
 }
 
 #[test]
-fn a_check_wider_than_its_field_is_refused() {
-    let msg = refusal(
-        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+fn a_check_wider_than_its_field_is_refused_on_request() {
+    // Undefined 26: check-size:reject refuses it; low-bits, which
+    // tcsxtce-0 gives, cuts it to the field.
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
              name="Sat"><TelemetryMetaData>
            <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
              <IntegerDataEncoding sizeInBits="8"/>
@@ -706,14 +707,23 @@ fn a_check_wider_than_its_field_is_refused() {
              <EntryList><ParameterRefEntry parameterRef="A"/>
                <ParameterRefEntry parameterRef="K"/></EntryList>
            </SequenceContainer></ContainerSet>
-         </TelemetryMetaData></SpaceSystem>"#,
-    );
+         </TelemetryMetaData></SpaceSystem>"#;
+    let reject = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "all:tcsxtce-0",
+        "check-size:reject",
+    ])
+    .unwrap();
+    let msg = match Mission::read_from_with([text.as_bytes()], &reject) {
+        Ok(m) => m.unsupported().join("\n"),
+        Err(e) => e.to_string(),
+    };
     assert!(
         msg.contains(
-            "the 16-bit value of its CRC doesn't fit its 8-bit field K"
+            "the 16-bit value of its CRC is larger than its 8-bit field K"
         ),
         "{msg}"
     );
+    assert_eq!(refusal(text), "");
 }
 
 #[test]

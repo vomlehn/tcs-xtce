@@ -61,13 +61,16 @@
 
      Telemetry: Raw's checksum field RawSum is a signed byte holding the
      XOR of RawData, which the resolution check-field:raw (also in the
-     Makefile) takes in its raw bits. Picked's IndirectParameterRefEntry
+     Makefile) takes in its raw bits. Cut's checksum field CutSum is a
+     byte holding the low 8 bits of the sum16 of CutA and CutB, as the
+     resolution check-size:low-bits (also in the Makefile) cuts a check
+     wider than its field. Picked's IndirectParameterRefEntry
      is chosen by the boolean PickSel, whose oneStringValue and
      zeroStringValue name PickTemp and PickVolt, as the resolution
      indirect-boolean:string reads them. Absent includes AbsLow when
      AbsOpt, which may be absent, is below AbsRef, and AbsDiff when they
-     differ: the resolution absent-compare:false makes both false when
-     AbsOpt is absent. Whole includes WholeHit when the array WholeArr is
+     differ, and AbsNot when AbsOpt isn't 9: the resolution
+     absent-compare:false makes all three false when AbsOpt is absent. Whole includes WholeHit when the array WholeArr is
      [1, 2] and WholeAggHit when the aggregate WholeAgg is {"Lo": 3,
      "Hi": 4}, which the resolution compare-whole:json-equal compares
      element by element. Ordered includes OrdText when OrdName is before
@@ -258,6 +261,9 @@
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
       <Parameter name="RawSum" parameterTypeRef="S8"/>
+      <Parameter name="CutA" parameterTypeRef="U8"/>
+      <Parameter name="CutB" parameterTypeRef="U8"/>
+      <Parameter name="CutSum" parameterTypeRef="U8"/>
       <Parameter name="PickSel" parameterTypeRef="Pick"/>
       <Parameter name="PickTemp" parameterTypeRef="U8"/>
       <Parameter name="PickVolt" parameterTypeRef="U16"/>
@@ -266,6 +272,7 @@
       <Parameter name="AbsRef" parameterTypeRef="U8"/>
       <Parameter name="AbsLow" parameterTypeRef="U8"/>
       <Parameter name="AbsDiff" parameterTypeRef="U8"/>
+      <Parameter name="AbsNot" parameterTypeRef="U8"/>
       <Parameter name="WholeArr" parameterTypeRef="Pair"/>
       <Parameter name="WholeAgg" parameterTypeRef="LoHi"/>
       <Parameter name="WholeHit" parameterTypeRef="U8"/>
@@ -343,6 +350,18 @@
           <ParameterRefEntry parameterRef="RawSum"/>
         </EntryList>
       </SequenceContainer>
+      <SequenceContainer name="Cut">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <Checksum name="sum16" parameterRef="CutSum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="CutA"/>
+          <ParameterRefEntry parameterRef="CutB"/>
+          <ParameterRefEntry parameterRef="CutSum"/>
+        </EntryList>
+      </SequenceContainer>
       <SequenceContainer name="Picked">
         <EntryList>
           <ParameterRefEntry parameterRef="PickSel"/>
@@ -380,6 +399,12 @@
                   <ParameterInstanceRef parameterRef="AbsRef"/>
                 </Condition>
               </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="AbsNot">
+            <IncludeCondition>
+              <Comparison parameterRef="AbsOpt" value="9"
+                  comparisonOperator="!="/>
             </IncludeCondition>
           </ParameterRefEntry>
         </EntryList>

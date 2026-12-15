@@ -1989,12 +1989,15 @@ pub fn hex_items(b: &[u8]) -> String {
         .join(", ")
 }
 
-/// Says what `<absent value> op <value>` gives, as with `std::optional`
-/// in C++: an absent value is less than any.
+/// Says what `<absent value> op <constant>` gives, as `--resolve-open
+/// absent-compare` says: false, under `false`; or as with `std::optional`
+/// in C++, an absent value less than any, under `optional`, which
+/// `tcsxtce-0` gives too.
 ///
 /// # Arguments
 ///
-/// * `op` - The comparison operator.
+/// * `mission` - The compiled mission.
+/// * `op`      - The comparison operator.
 ///
 /// # Returns
 ///
@@ -2003,12 +2006,13 @@ pub fn hex_items(b: &[u8]) -> String {
 /// # Panics
 ///
 /// For an operator criteria don't have.
-pub fn empty(op: &str) -> bool {
-    match op {
+pub fn empty(mission: &Mission, op: &str) -> bool {
+    let holds = match op {
         "==" | ">" | ">=" => false,
         "!=" | "<" | "<=" => true,
         o => panic!("unknown comparison {o}"),
-    }
+    };
+    holds && !resolved(mission, "absent-compare:false")
 }
 
 /// Says whether a comparison operator orders, rather than tests

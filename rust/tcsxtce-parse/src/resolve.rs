@@ -96,11 +96,18 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 118] = [
+pub const ISSUES: [Issue; 120] = [
     // A comparison of a value that may be absent with another value of
-    // the packet (undefined 34): refused, absent below every value as
-    // with a constant, or false.
-    issue("absent-compare", &["reject", "optional", "false"], &[]),
+    // the packet or with a constant (undefined 34): refused, absent below
+    // every value and equal to another absent one, or false. tcs-xtce 0
+    // read a comparison with a constant as optional does, and refused one
+    // with another value, which tcsxtce-0 still does.
+    was(
+        "absent-compare",
+        &["reject", "optional", "false"],
+        &["optional"],
+        &[],
+    ),
     was(
         "alarm-bounds",
         &["reject", "green-book", "yamcs"],
@@ -222,8 +229,8 @@ pub const ISSUES: [Issue; 118] = [
     // the only reading.
     issue("command-base-check-transform", &["reject"], &[]),
     // A CommandContainer of a meta-command with a BaseMetaCommand that
-    // extends a container other than its BaseMetaCommand's (undefined 80):
-    // refused, or the container it names taken as its only base.
+    // extends a container other than its BaseMetaCommand's (contradictory
+    // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
     // A NextContainer in a CommandContainer's RestrictionCriteria
     // (contradictory 18): refused, the only reading.
@@ -305,6 +312,10 @@ pub const ISSUES: [Issue; 118] = [
     // A criterion or IncludeCondition on a value the packet decodes after
     // it (contradictory 79): refused, the only reading so far.
     issue("forward-condition", &["reject"], &[]),
+    // An input of a checksum's, transform's, inversion's or stream's
+    // algorithm decoded after the algorithm runs (undefined 85): refused,
+    // the only reading, as it has no value yet.
+    issue("hook-input-order", &["reject"], &[]),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],
@@ -486,6 +497,9 @@ pub const ISSUES: [Issue; 118] = [
         &["reject", "defining", "issuing"],
         &[],
     ),
+    // A stream fed from two places (undefined 84): refused, the only
+    // reading, as nothing says how their bytes would combine.
+    issue("stream-sources", &["reject"], &[]),
     // A string or binary encoding with bitOrder leastSignificantBitFirst
     // (undefined 4): refused, or each byte's bits reversed, the size
     // tag's as an integer, as tcs-xtce 0 read it.
@@ -716,6 +730,31 @@ fn invalid(text: String) -> Error {
 ///
 /// If the issue is unknown.
 pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
+    rejection_as(tag, where_, what, false)
+}
+
+/// Words the refusal of an issue's `reject` resolution, or of its
+/// `tcsxtce-<major>` pin where the version it names refused the construct
+/// too.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why the readings differ on it.
+/// * `pinned` - Whether the issue's pin refuses it, rather than `reject`;
+///              the pin is then not offered as what relaxes it.
+///
+/// # Returns
+///
+/// The message, naming the issue, its other resolutions and, where
+/// tcs-xtce 0 read it otherwise and `pinned` is false, the pins that take
+/// that reading.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
     let others: Vec<&str> = is
         .resolutions
@@ -731,7 +770,8 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
             others.join(", ")
         ),
     };
-    if let Some(old) = is.versions.first().filter(|v| **v != "reject") {
+    let old = is.versions.first().filter(|v| **v != "reject" && !pinned);
+    if let Some(old) = old {
         let v = is.since;
         instead.push_str(&format!(
             "; or, for the reading tcs-xtce {v} took by default, {old}, \
@@ -743,10 +783,14 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
     } else {
         ""
     };
+    let by = if pinned {
+        format!("{PIN}{} rejects it, as tcs-xtce {} did", is.since, is.since)
+    } else {
+        "reject rejects it".to_string()
+    };
     format!(
         "{where_}: {what}. XTCE leaves how to read this open;{none} \
-         --resolve-open {tag}:reject rejects it: change the \
-         document{instead}"
+         --resolve-open {tag}:{by}: change the document{instead}"
     )
 }
 
@@ -775,6 +819,38 @@ pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
 /// If the issue is unknown.
 pub fn rejected<T>(tag: &str, where_: &str, what: &str) -> Result<T, Error> {
     crate::model::unsupported(rejection(tag, where_, what))
+}
+
+/// Refuses a construct as unsupported, as [`rejected`] does, or as the
+/// issue's `tcsxtce-<major>` pin does where the version it names refused
+/// the construct, though it read the issue otherwise elsewhere.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why the readings differ on it.
+/// * `pinned` - Whether the issue's pin refuses it, rather than `reject`.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue and the resolutions that relax
+/// it.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejected_as<T>(
+    tag: &str,
+    where_: &str,
+    what: &str,
+    pinned: bool,
+) -> Result<T, Error> {
+    crate::model::unsupported(rejection_as(tag, where_, what, pinned))
 }
 
 /// How each issue XTCE leaves open is resolved.
@@ -1203,6 +1279,25 @@ impl Resolutions {
         self.chosen[i] == resolution
     }
 
+    /// Says whether a `tcsxtce-<major>` pin chose an issue's resolution,
+    /// and which version it named, for an issue whose pinned reading
+    /// differs from the resolution it gives in some case.
+    ///
+    /// # Arguments
+    ///
+    /// * `issue` - The issue's tag, one of [`ISSUES`].
+    ///
+    /// # Returns
+    ///
+    /// The major version, if a pin chose it.
+    ///
+    /// # Panics
+    ///
+    /// If the issue is unknown.
+    pub fn pinned(&self, issue: &str) -> Option<u32> {
+        self.pinned[Self::index(issue)]
+    }
+
     /// Lists the resolutions that aren't the defaults.
     ///
     /// # Returns
@@ -1383,7 +1478,8 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 36] = [
+    const OLD_DEFAULTS: [(&str, &str); 37] = [
+        ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
         ("alarm-nesting", "most-severe"),
@@ -1461,6 +1557,10 @@ mod tests {
         let m = rejection("negative-size", "P", "it is -1");
         assert!(m.contains("its other resolution, yamcs"), "{m}");
         assert!(!m.contains("tcsxtce-0"), "{m}");
+        let m = rejection_as("absent-compare", "P", "it may be absent", true);
+        assert!(m.contains("absent-compare:tcsxtce-0 rejects it"), "{m}");
+        assert!(m.contains("as tcs-xtce 0 did"), "{m}");
+        assert!(!m.contains("all:tcsxtce-0"), "{m}");
         let m = rejection("transform-size", "P", "it isn't bytes");
         assert!(m.contains("tcs-xtce has no reading of it"), "{m}");
         assert!(m.ends_with("change the document"), "{m}");

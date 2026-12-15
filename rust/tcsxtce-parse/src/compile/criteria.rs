@@ -2875,6 +2875,26 @@ impl Compiler<'_> {
             let b = self.side(o, path, scope, where_, arg_key, false)?;
             return self.two_values(a, b, op, where_);
         }
+        // Nothing says what a comparison of an absent value with a
+        // constant gives (undefined 34): refused, absent below every
+        // value, as tcs-xtce 0 read it, or false.
+        if a.local.get(&self.recs).optional
+            && self.resolve.is("absent-compare", "reject")
+        {
+            return crate::resolve::rejected(
+                "absent-compare",
+                where_,
+                &format!(
+                    "comparison {} {op} {}, where {} has an \
+                     IncludeCondition, so may be absent, and XTCE doesn't \
+                     say what a comparison of an absent value with a \
+                     constant gives (undefined 34)",
+                    a.name,
+                    text.unwrap_or(""),
+                    a.name
+                ),
+            );
+        }
         if matches!(a.vt.kind.as_str(), "array" | "aggregate") {
             let lit = text.expect("a value to compare with");
             return self.whole_compare(&a, op, lit, where_);
@@ -3369,16 +3389,20 @@ impl Compiler<'_> {
         if let Some(name) = absent {
             // Nothing says what a comparison with an absent value gives
             // (undefined 34): refused, absent below every value, or false.
-            if self.resolve.is("absent-compare", "reject") {
-                return crate::resolve::rejected(
+            // tcs-xtce 0 refused it, though it read a comparison with a
+            // constant as optional does, and so its pin refuses it.
+            let pinned = self.resolve.pinned("absent-compare") == Some(0);
+            if pinned || self.resolve.is("absent-compare", "reject") {
+                return crate::resolve::rejected_as(
                     "absent-compare",
                     where_,
                     &format!(
                         "comparison {text}, where {name} has an \
-                     IncludeCondition, so may be absent, and XTCE \
-                     doesn't say what a comparison with an absent value \
-                     gives (undefined 34)"
+                         IncludeCondition, so may be absent, and XTCE \
+                         doesn't say what a comparison with an absent \
+                         value gives (undefined 34)"
                     ),
+                    pinned,
                 );
             }
             if a.is_text() || b.is_text() {
@@ -3823,10 +3847,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an input isn't decoded before the function is
-    /// called, is a checksum field, which encoding computes only once the
-    /// packet is written, or is refused as [`Compiler::hook_inputs`]
-    /// refuses it.
+    /// Unsupported, if an input is decoded after the function is called
+    /// (undefined 85, `--resolve-open hook-input-order:reject`), isn't
+    /// in the packet before then, is a checksum field, which encoding
+    /// computes only once the packet is written, or is refused as
+    /// [`Compiler::hook_inputs`] refuses it.
     #[allow(clippy::too_many_arguments)]
     pub fn bytes_hook_inputs(
         &mut self,
@@ -3845,17 +3870,28 @@ impl Compiler<'_> {
             let (found, pkey, _) =
                 self.ref_local(&r, path, scope, where_, arg_key)?;
             let Some(local) = found else {
-                let when = if !r.arg && self.ahead.contains(&pkey) {
-                    "which the packet decodes after that"
-                } else {
-                    "which the packet doesn't hold before then"
-                };
+                if !r.arg && self.ahead.contains(&pkey) {
+                    // An input decoded after the hook runs has no value
+                    // yet (undefined 85): refused, the only reading.
+                    return crate::resolve::rejected(
+                        "hook-input-order",
+                        where_,
+                        &format!(
+                            "{runs}, and its input {pkey} is a value which \
+                             the packet decodes after that, so it has no \
+                             value yet when the algorithm runs (undefined \
+                             85); give an input decoded before the \
+                             algorithm runs, or a Constant"
+                        ),
+                    );
+                }
                 return unsupported(format!(
                     "{where_}: {runs}, and its input {pkey} is a value \
-                     {when}; XTCE doesn't say what value such an input has, \
-                     so tcs-xtce doesn't pass it (see Limitations in the \
-                     manual): give an input decoded before the algorithm \
-                     runs, or a Constant"
+                     which the packet doesn't hold before then; XTCE \
+                     doesn't say what value such an input has, so tcs-xtce \
+                     doesn't pass it (see Limitations in the manual): give \
+                     an input decoded before the algorithm runs, or a \
+                     Constant"
                 ));
             };
             if local.get(&self.recs).computed() {

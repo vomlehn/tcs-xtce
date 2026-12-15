@@ -2956,13 +2956,13 @@ An aggregate member's array may take only one dimension's
 <dt>Inputs of checksums and transforms</dt>
 <dd>An input of a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, or of a
 <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>,
-that there is no value of when its hook runs is refused as
-unsupported: a value decoded after a type's or a container's transform
-runs, or one the packet doesn't hold (a parameter in a command); and a
-checksum field, which encoding computes only once the packet is
-written. XTCE doesn't say what value such an input has (see Custom
-algorithms, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); give an input decoded before the algorithm runs, or a
-<tt class="docutils literal">Constant</tt>. Where tcs-xtce makes a check or a transform in a way
+that the packet decodes after the algorithm runs is an issue
+(<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). One there is otherwise no value of when its hook
+runs is refused as unsupported: one the packet doesn't hold (a
+parameter in a command), and a checksum field, which encoding computes
+only once the packet is written. XTCE doesn't say what value such an
+input has (see Custom algorithms, under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>); give an
+input decoded before the algorithm runs, or a <tt class="docutils literal">Constant</tt>. Where tcs-xtce makes a check or a transform in a way
 that doesn't yet pass inputs, their <tt class="docutils literal">InputSet</tt> is refused as well:
 a checksum checked where its container ends (a container with an
 <tt class="docutils literal">IncludeCondition</tt>, a repeated one, or one with transform
@@ -2971,13 +2971,6 @@ transformed data whose bits after it the check covers, and the
 transform algorithms of a repeated container, or of one in a repeated
 container. XTCE sets no such limit; remove the <tt class="docutils literal">InputSet</tt>, or move
 the check or transform where it is passed.</dd>
-<dt>Inputs of stream algorithms</dt>
-<dd>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> and an <tt class="docutils literal">AutoInvert</tt>'s
-<tt class="docutils literal">InvertAlgorithm</tt> may be given <tt class="docutils literal">Constant</tt> inputs, but a
-parameter's value (an <tt class="docutils literal">InputParameterInstanceRef</tt>) is refused as
-unsupported: a stream is decoded outside any packet, where tcs-xtce
-has no value of a parameter to give. XTCE's schema allows one; give
-the algorithm <tt class="docutils literal">Constant</tt> inputs only.</dd>
 <dt>Batches</dt>
 <dd>A <tt class="docutils literal">Batch</tt> holds at most 4294967295 bytes, as its length prefix is
 32 bits. A larger capacity is refused: Rust's <tt class="docutils literal"><span class="pre">Batch::with_capacity</span></tt>
@@ -3540,9 +3533,10 @@ unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
 the check (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>); nothing may take a size from it, and
 only <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-criteria:computed</span></tt> lets a criterion read it
-(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider than its field (a 16-bit CRC in an 8-bit
-field, say) is unsupported, since XTCE doesn't say how it would fit;
-a wider field holds the value with zeros above it. A check digit
+(<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider or narrower than its field (a 16-bit
+CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
+would fit, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:low-bits</span></tt> holds its low
+bits in the field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). A check digit
 (<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
 <tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
@@ -3751,14 +3745,17 @@ type&quot;, though the same schema also says a comparison's value &quot;is
 truncated to use the least significant bits&quot;, which would make
 <tt class="docutils literal">300</tt> on an 8-bit value 44; tcs-xtce takes the first reading, which
 fails on invalid data.</p>
-<p class="last">A comparison with a constant may read a value that may be absent.
-As with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
-value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any constant, and not <tt class="docutils literal">==</tt>,
-<tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it. <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when
-<tt class="docutils literal">CmpOpt</tt> is present and 5, and <tt class="docutils literal">CmpNotFive</tt> otherwise. Values that
-may be absent can't be used by a calibrator, nor compared with another
-value of the packet unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare</span></tt> says how
-(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Only a plain <tt class="docutils literal">==</tt>
+<p class="last">A comparison of a value that may be absent, with a constant or with
+another value of the packet, is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">absent-compare</span></tt> says how (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). Under
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>, as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an
+absent value is below every value: it is <tt class="docutils literal">!=</tt>, <tt class="docutils literal">&lt;</tt> and <tt class="docutils literal">&lt;=</tt> any
+constant, and not <tt class="docutils literal">==</tt>, <tt class="docutils literal">&gt;</tt> or <tt class="docutils literal">&gt;=</tt> it; under
+<tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> every comparison with it is false.
+<tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpFive</tt> is included when <tt class="docutils literal">CmpOpt</tt> is present and
+5, and <tt class="docutils literal">CmpNotFive</tt> otherwise, as the demo reads it with
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>. Values that may be absent can't be used
+by a calibrator. Only a plain <tt class="docutils literal">==</tt>
 comparison with a constant fixes a field's value, so derived packets
 chosen by other criteria keep those fields, and encoding checks them.</p>
 </dd>
@@ -3951,7 +3948,7 @@ extending meta-command's, by name (see <a class="reference internal" href="#read
 A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt>
 that extends a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s is
 refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:named</span></tt> takes the
-container it names as its only base (see <a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).
+container it names as its only base (see <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>).
 Both readings, and <tt class="docutils literal"><span class="pre">command-base</span></tt>'s, hold for an included
 meta-command's container as for a command's own.</p>
 <p class="last">The <tt class="docutils literal">ErrorDetectCorrect</tt> checks of a container a command includes,
@@ -4649,9 +4646,10 @@ values decoded before the container;</li>
 once it is written, so its inputs may be any of the packet's values,
 but not a checksum field, which encoding computes only after.</li>
 </ul>
-<p class="last">Each <tt class="docutils literal">Constant</tt> is its text. An input there is no value of when the
-hook runs is refused as unsupported, as are the other cases that
-Inputs of checksums and transforms, under <a class="reference internal" href="#limitations">Limitations</a>, lists: XTCE
+<p class="last">Each <tt class="docutils literal">Constant</tt> is its text. An input decoded after the hook runs is
+refused (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>), and so is one there is otherwise no value
+of when the hook runs, as are the other cases that Inputs of
+checksums and transforms, under <a class="reference internal" href="#limitations">Limitations</a>, lists: XTCE
 (6.1.2.6.3, XTCE 1.3 p. 11) says only that an <tt class="docutils literal">InputAlgorithm</tt>'s
 inputs are &quot;named Parameter Instances or constants&quot;, and neither it
 nor the Green Book (3.4.3.5, pp. 3-13 to 3-15; 4.3.2.2.5.8.2, p. 4-37;
@@ -4770,7 +4768,8 @@ in C <tt class="docutils literal">P_veiled_decode_fn</tt>, <tt class="docutils l
 void* ctx, <span class="pre">...)</span></tt>, and <tt class="docutils literal">P_unveiled_invert_fn</tt>, <tt class="docutils literal">uint8_t f(const
 P_unveiled_invert_inputs*, uint8_t bit)</tt>; in Python as keyword
 arguments after the others. A stream's algorithm given a parameter's
-value is refused (see Inputs of stream algorithms, under <a class="reference internal" href="#limitations">Limitations</a>).</p>
+value is refused, as it has none yet when the algorithm runs
+(<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>).</p>
 <p>The demo's <tt class="docutils literal">Scrambled</tt> stream XORs each byte with 0x55; its
 <tt class="docutils literal">Descramble</tt> gives the <tt class="docutils literal">Clear</tt> stream, whose frames carry the
 <tt class="docutils literal">Nested</tt> stream's HDLC frames. <tt class="docutils literal">Veiled</tt> XORs each byte with its
@@ -4957,10 +4956,7 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dt>Medium priority</dt>
 <dd>None left.</dd>
 <dt>Low priority</dt>
-<dd><ul class="first last simple">
-<li>A check value wider than its field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</li>
-</ul>
-</dd>
+<dd>None left.</dd>
 </dl>
 </div>
 <div class="section" id="not-planned">
@@ -5129,13 +5125,6 @@ which no packet holds as a field of its own, has no slots, as no
 packet gives the array a largest size; one held only in a repeated
 container's copies, as <tt class="docutils literal">BatchValues</tt> is in <tt class="docutils literal">Batches</tt>, is reached
 through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[0].BatchValues[1]</span></tt>).</li>
-<li>A stream takes its bytes from one place only. A stream that a
-<tt class="docutils literal">CustomStream</tt> decodes into and that another stream also feeds,
-through its <tt class="docutils literal">StreamRef</tt> or a second <tt class="docutils literal">CustomStream</tt>'s
-<tt class="docutils literal">decodedStreamRef</tt>, is refused as unsupported, as are the streams it
-feeds: two paths to one stream, which isn't a loop. To work around
-it, have the <tt class="docutils literal">CustomStream</tt> decode into a stream of its own, a copy
-of the other with another name, so that each stream has one source.</li>
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
@@ -5665,12 +5654,14 @@ container's start to <tt class="docutils literal">bitsFromReference</tt> bits be
 Error detection under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
 <li><p id="reading-undefined-26"><strong>A check value of another size than its field</strong> (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).
-tcs-xtce: the field holds the value's low bits, with zeros above them;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt> refuses such a field.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt>, which <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+By default tcs-xtce refuses a CRC's or checksum's field that is larger
+or smaller than its value as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-size:reject</span></tt>). <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> holds the value's low
+bits in the field: a smaller value with zeros above it, and a larger
+one cut to the field's size, as CRC tools hold a truncated CRC, and
+a decoded field is checked against those bits of the value computed.
+<tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too; tcs-xtce 0
+refused a larger value. It is tcs-xtce's own reading.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -5778,16 +5769,19 @@ and one that names no parameter is an issue. A float, binary data, a
 time, an array or an aggregate is an issue, as none of them can be a
 parameter's name or alias.</p>
 </li>
-<li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). tcs-xtce:
-as with C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>, an absent value is below every
-constant (see Comparisons under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Comparing one with
-another value of the packet is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">absent-compare:reject</span></tt>), naming the issue; <tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt>
-compares as with a constant, an absent value below any value and equal
-to another absent one, and <tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such
-comparison false, as SQL's <tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the
-raw text of a boolean that may be absent isn't compared with another
-value.</p>
+<li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). By
+default tcs-xtce refuses a comparison of a value that may be absent,
+with a constant or with another value of the packet, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-compare:reject</span></tt>), naming the issue.
+<tt class="docutils literal"><span class="pre">absent-compare:optional</span></tt> compares as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> does,
+an absent value below any value and equal to another absent one, and
+<tt class="docutils literal"><span class="pre">absent-compare:false</span></tt> makes any such comparison false, as SQL's
+<tt class="docutils literal">NULL</tt> does, <tt class="docutils literal">!=</tt> too. Under either, the raw text of a boolean
+that may be absent isn't compared with another value. Both are
+tcs-xtce's own readings, after those languages.
+<tt class="docutils literal"><span class="pre">absent-compare:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read a comparison
+with a constant as <tt class="docutils literal">optional</tt> does, and refuse one with another
+value, as tcs-xtce 0 did.</p>
 </li>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
@@ -5957,6 +5951,16 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 <tt class="docutils literal"><span class="pre">segment-order:msb-first</span></tt>, which <tt class="docutils literal"><span class="pre">segment-order:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+<li><p id="reading-undefined-84"><strong>A stream fed from two places</strong> (<a class="reference external" href="xtce-issues.html#undefined-84">undefined 84</a>). tcs-xtce refuses
+a stream that two others feed, through a <tt class="docutils literal">StreamRef</tt>, a
+<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">decodedStreamRef</tt> or its <tt class="docutils literal">encodedStreamRef</tt>,
+as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stream-sources:reject</span></tt>, its only
+resolution), and the streams it feeds with it; two paths to one
+stream aren't a loop. No reading is reasonable, as nothing says how
+the bytes of two sources would combine. To work around it, have the
+<tt class="docutils literal">CustomStream</tt> decode into a stream of its own, a copy of the other
+with another name, so that each stream has one source.</p>
+</li>
 </ol>
 </div>
 <div class="section" id="commands">
@@ -6038,19 +6042,8 @@ same way.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="80">
-<li><p id="reading-undefined-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
-<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). A <tt class="docutils literal">CommandContainer</tt> of a
-meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt> names a
-container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through bases
-with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected by
-default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>).
-<tt class="docutils literal"><span class="pre">command-base-other:named</span></tt> takes the container it names as its only
-base: the packet is that container's entries, then its own, and the
-<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
-and argument assignments are still inherited. Another meta-command's
-container named so is then read as <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a> says, under
-<tt class="docutils literal"><span class="pre">foreign-command-container</span></tt>. A command that includes such a
-meta-command's container reads it the same way.</p>
+<li><p id="reading-undefined-80"><strong>Moved to contradictory 80</strong> (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). See
+<a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>.</p>
 </li>
 <li><p id="reading-undefined-81"><strong>Checks and transforms in a command's base containers</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
@@ -6217,6 +6210,20 @@ element's alarm, an element that may come after the value and isn't
 yet decoded, and nothing in XTCE says how one would be taken relative
 to the value. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> a context is dropped, and
 the others drop the alarm.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="85">
+<li><p id="reading-undefined-85"><strong>An algorithm's input decoded after the algorithm runs</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). tcs-xtce refuses an input of a <tt class="docutils literal">Checksum</tt>'s
+<tt class="docutils literal">InputAlgorithm</tt> or of a transform algorithm that the packet
+decodes after the algorithm runs, and a parameter's value as an
+input of an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> or a
+<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>, which run before the
+packets the stream carries are decoded (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">hook-input-order:reject</span></tt>, its only resolution). No reading is
+reasonable, as such an input has no value yet when the algorithm
+runs. Give an input decoded before the algorithm runs, or a
+<tt class="docutils literal">Constant</tt>.</p>
 </li>
 </ol>
 </div>
@@ -6936,6 +6943,26 @@ tcs-xtce follows the schemas: a step's values are in an
 example's form and what to write instead.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="80">
+<li><p id="reading-contradictory-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
+<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>). A <tt class="docutils literal">CommandContainer</tt> of
+a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt>
+names a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through
+bases with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected
+by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>), as the
+schema's annotation and the Green Book (4.4.5.2.4.1, p. 4-165) say
+it names the <tt class="docutils literal">BaseMetaCommand</tt>'s, while the schema's type and the
+same paragraph allow any container. <tt class="docutils literal"><span class="pre">command-base-other:named</span></tt>
+follows the schema's type: it takes the container named as its only
+base, a reading of tcs-xtce's own where nothing says more: the packet
+is that container's entries, then its own, and the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
+and argument assignments are still inherited. Another meta-command's
+container named so is then read as <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a> says, under
+<tt class="docutils literal"><span class="pre">foreign-command-container</span></tt>. A command that includes such a
+meta-command's container reads it the same way.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
 <h3>Alarms, algorithms and names</h3>
@@ -7155,19 +7182,22 @@ so now: <tt class="docutils literal"><span class="pre">bit-order:ignore</span></
 <tbody valign="top">
 <tr><td><tt class="docutils literal"><span class="pre">absent-compare</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A comparison of a value that may be absent with another value of the
-packet is refused as unsupported, as XTCE doesn't say what it gives
-(<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
+<td>A comparison of a value that may be absent with a constant or
+with another value of the packet is refused as unsupported, as
+XTCE doesn't say what it gives (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">optional</tt></td>
 <td>An absent value is below any value and equal to another absent one,
-as with a constant and C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt>.</td>
+as C++'s <tt class="docutils literal"><span class="pre">std::optional</span></tt> compares. It was the default before 1.0
+for a comparison with a constant; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it there,
+and refuses a comparison with another value, as tcs-xtce 0 did.
+Source: tcs-xtce's own.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">false</tt></td>
 <td>A comparison with an absent value is false, <tt class="docutils literal">!=</tt> too, as SQL's
-<tt class="docutils literal">NULL</tt> compares.</td>
+<tt class="docutils literal">NULL</tt> compares. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7501,14 +7531,15 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-74">
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A CRC's or checksum's field larger than its value is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
+<td>A CRC's or checksum's field larger or smaller than its value is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">low-bits</span></tt></td>
-<td>A CRC's or checksum's value smaller than its field is held in the field's
-low bits, with zeros above them (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>The field holds the value's low bits: a smaller value with zeros
+above it, a larger one cut to the field's size, as CRC tools hold
+a truncated CRC. It was the default before 1.0, for a smaller
+value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7538,15 +7569,18 @@ resolution, as a reading would cost too much (see
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a
 <tt class="docutils literal">BaseMetaCommand</tt> that extends a container other than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE doesn't
-say whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is included too
-(<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>).</td>
+<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE's
+documents disagree on whether it is allowed, and don't say
+whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is then included too
+(<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">named</tt></td>
 <td>The container it names is its only base; the
 <tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included (see
-<a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).</td>
+<a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>). Source: the schema's type of
+<tt class="docutils literal">BaseContainer</tt>, which takes any container, and tcs-xtce's own
+for what it includes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -7828,6 +7862,15 @@ a value the telemetry packet decodes after it is refused as unsupported
 (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). It is the only resolution, as no reading is
 reasonable: the Green Book says such a reference can't be made, and
 the value isn't known when the condition is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An input of a checksum's or transform's algorithm that the packet
+decodes after the algorithm runs, or a parameter's value as an
+input of a stream's <tt class="docutils literal">InvertAlgorithm</tt> or <tt class="docutils literal">DecodingAlgorithm</tt>,
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). It is the only
+resolution, as no reading is reasonable (see
+<a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -8387,6 +8430,13 @@ SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">stream-sources</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A stream fed from two places, through a <tt class="docutils literal">StreamRef</tt> or a
+<tt class="docutils literal">CustomStream</tt>, is refused as unsupported, with the streams it
+feeds (<a class="reference external" href="xtce-issues.html#undefined-84">undefined 84</a>). It is the only resolution, as no reading
+is reasonable (see <a class="reference internal" href="#reading-undefined-84">reading-undefined-84</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-bit-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

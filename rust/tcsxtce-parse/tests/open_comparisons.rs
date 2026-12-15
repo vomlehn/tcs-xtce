@@ -519,6 +519,101 @@ fn an_absent_value_is_below_any_or_compares_false() {
     }
 }
 
+/// A document whose P holds F, then B when F is 1, then C when the
+/// comparison `B <op> 5` holds.
+///
+/// # Arguments
+///
+/// * `op` - The operator, as XML writes it.
+///
+/// # Returns
+///
+/// The document.
+fn absent_constant(op: &str) -> String {
+    packet(
+        "",
+        r#"<Parameter name="F" parameterTypeRef="U8"/>
+           <Parameter name="B" parameterTypeRef="U8"/>
+           <Parameter name="C" parameterTypeRef="U8"/>"#,
+        "",
+        &format!(
+            r#"<ParameterRefEntry parameterRef="F"/>
+           <ParameterRefEntry parameterRef="B"><IncludeCondition>
+             <Comparison parameterRef="F" value="1"/></IncludeCondition>
+           </ParameterRefEntry>
+           <ParameterRefEntry parameterRef="C"><IncludeCondition>
+             <Comparison parameterRef="B" value="5"
+                 comparisonOperator="{op}"/></IncludeCondition>
+           </ParameterRefEntry>"#
+        ),
+    )
+}
+
+#[test]
+fn comparing_a_value_that_may_be_absent_with_a_constant_is_rejected() {
+    // Undefined 34: by default; tcs-xtce 0 read it as optional does.
+    let text = absent_constant("&lt;");
+    xtce::assert_rejected(&text, "absent-compare:reject");
+    let got = resolved(&text, "absent-compare:reject").unwrap_err();
+    assert!(got.contains("with a constant"), "{got}");
+    assert!(got.contains("(undefined 34)"), "{got}");
+    // A value that is always there is compared as before.
+    let there = text.replace(
+        r#"<IncludeCondition>
+             <Comparison parameterRef="F" value="1"/></IncludeCondition>"#,
+        "",
+    );
+    assert_eq!(resolved(&there, "absent-compare:reject"), Ok(()));
+}
+
+#[test]
+fn an_absent_value_compared_with_a_constant_is_below_it_or_false() {
+    let names = ["B", "C"];
+    let some = |v: &[&str]| Ok(v.iter().map(|s| s.to_string()).collect());
+    for (op, reading, data, want) in [
+        // B absent: below 5 under optional and the tcs-xtce 0 pin, and
+        // != it; false under false, != too.
+        ("&lt;", "optional", &[0u8, 7][..], ["absent", "Int(7)"]),
+        ("&lt;", "tcsxtce-0", &[0, 7], ["absent", "Int(7)"]),
+        ("&lt;", "false", &[0], ["absent", "absent"]),
+        ("!=", "optional", &[0, 7], ["absent", "Int(7)"]),
+        ("!=", "false", &[0], ["absent", "absent"]),
+        ("==", "optional", &[0], ["absent", "absent"]),
+        ("&gt;", "false", &[0], ["absent", "absent"]),
+        // B there: compared as any value is.
+        ("&lt;", "false", &[1, 4, 7], ["Int(4)", "Int(7)"]),
+        ("!=", "false", &[1, 5], ["Int(5)", "absent"]),
+    ] {
+        let flag = format!("absent-compare:{reading}");
+        let m = runtime(&absent_constant(op), &flag);
+        assert_eq!(decoded(&m, data, &names), some(&want), "{op} {flag}");
+    }
+}
+
+#[test]
+fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
+    // tcs-xtce 0 read a comparison with a constant as optional does, but
+    // refused a value that may be absent compared with another value.
+    for pin in ["absent-compare:tcsxtce-0", "all:tcsxtce-0"] {
+        let got =
+            try_compile_with(&[&absent_pair("&lt;")], &Options::current(pin))
+                .unwrap_err()
+                .to_string();
+        assert!(got.contains("absent-compare:tcsxtce-0 rejects it"), "{got}");
+        assert!(got.contains("optional, false"), "{got}");
+        assert_eq!(
+            try_compile_with(
+                &[&absent_constant("&lt;")],
+                &Options::current(pin)
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string()),
+            Ok(()),
+            "{pin}"
+        );
+    }
+}
+
 /// A document whose P holds Arr, two bytes, then X when Arr compares so
 /// with a value.
 ///

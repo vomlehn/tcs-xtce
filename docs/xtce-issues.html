@@ -968,10 +968,9 @@ number leads to the issue itself.</p>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-79">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-80">80</a></td>
-<td>A <tt class="docutils literal">CommandContainer</tt> extending another than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s</td>
+<td>Moved to contradictory 80</td>
 <td>Commands</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-undefined-80">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-80">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-81">81</a></td>
 <td>Checks and transforms in a command's base containers</td>
@@ -987,6 +986,16 @@ number leads to the issue itself.</p>
 <td>A checksum field split into segments</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-83">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-84">84</a></td>
+<td>A stream fed from two places</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-84">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-85">85</a></td>
+<td>An algorithm's input decoded after the algorithm runs</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-85">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -1541,6 +1550,12 @@ number leads to the issue itself.</p>
 <td>A condition on a value that comes later</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-79">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-80">80</a></td>
+<td>A <tt class="docutils literal">CommandContainer</tt> extending another than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-80">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -3639,45 +3654,13 @@ says whose arguments the other container's entries are when no
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-73">undefined 73 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-80-a-commandcontainer-extending-another-than-its-basemetacommand-s">
-<span id="undefined-80"></span><h3>Undefined 80: A <tt class="docutils literal">CommandContainer</tt> extending another than its <tt class="docutils literal">BaseMetaCommand</tt>'s</h3>
-<p>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> may have a <tt class="docutils literal">CommandContainer</tt>
-whose <tt class="docutils literal">BaseContainer</tt> names a container other than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">CommandContainer</tt>: another meta-command's, or one
-of a <tt class="docutils literal">CommandContainerSet</tt> or of telemetry. The schema allows it; its
-annotation and the Element Description describe the <tt class="docutils literal">BaseContainer</tt> of
-such a meta-command only as naming its <tt class="docutils literal">BaseMetaCommand</tt>'s container.
-Nothing says whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is then included
-too, and where, or only the container named.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: not addressed; 6.1.3.2.1, &quot;BaseMetaCommand&quot;,
-p. 14: &quot;Arguments of the BaseMetaCommand are inherited by this
-MetaCommand&quot;, nothing on its container; 6.1.3.2.3, &quot;CommandContainer&quot;,
-p. 15: &quot;CommandContainers may also be constructed using inheritance&quot;.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">CommandContainerType</tt> (line 1869), its
-<tt class="docutils literal">BaseContainer</tt> (line 1881), annotation (line 1883): &quot;When a
-MetaCommand inherits/extends another MetaCommand, this references the
-CommandContainer from the BaseMetaCommand&quot;; its type,
-<tt class="docutils literal">BaseContainerType</tt> (line 442), takes any container's name.</li>
-<li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandContainerType</tt> (line 1810), its
-<tt class="docutils literal">BaseContainer</tt> (line 1822).</li>
-<li>XTCE 1.1 specification: not addressed.</li>
-<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandContainerType</tt> (line 1275),
-its <tt class="docutils literal">BaseContainer</tt> (line 1283), unannotated but for its
-<tt class="docutils literal">RestrictionCriteria</tt>.</li>
-<li>660.1-G-2: 4.4.5.2.4.1, &quot;General&quot;, p. 4-165: &quot;When a MetaCommand
-extends another MetaCommand, it is required by the XTCE syntax to
-specify MetaCommand/CommandContainer/BaseContainer to the other
-MetaCommand/CommandContainer&quot;, while the schema accepts another;
-4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p. 4-164: &quot;Its
-CommandContainer is only inherited if the BaseContainer is explicitly
-set between the child and parent&quot;, with nothing on a <tt class="docutils literal">BaseContainer</tt>
-set to another container.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-80">undefined 80 in the manual</a>.</p>
+<div class="section" id="undefined-80-moved-to-contradictory-80">
+<span id="undefined-80"></span><h3>Undefined 80: Moved to contradictory 80</h3>
+<p>A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> that
+extends a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s was listed here,
+but the schema and the Green Book each say both that it may and that it
+may not, so it is <a class="reference internal" href="#contradictory-80">contradictory 80</a> now. The number is kept, so that
+the others don't change.</p>
 </div>
 <div class="section" id="undefined-81-checks-and-transforms-in-a-command-s-base-containers">
 <span id="undefined-81"></span><h3>Undefined 81: Checks and transforms in a command's base containers</h3>
@@ -4282,6 +4265,81 @@ of the item, not including the parity bit itself&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-83">undefined 83 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-84-a-stream-fed-from-two-places">
+<span id="undefined-84"></span><h3>Undefined 84: A stream fed from two places</h3>
+<p>A stream takes its bytes from the stream its <tt class="docutils literal">StreamRef</tt> names, or from
+a <tt class="docutils literal">CustomStream</tt> whose <tt class="docutils literal">decodedStreamRef</tt> names it, and a
+<tt class="docutils literal">CustomStream</tt> from the stream its <tt class="docutils literal">encodedStreamRef</tt> names. Nothing
+stops two of these from naming one stream: a <tt class="docutils literal">FixedFrameStream</tt> or
+<tt class="docutils literal">VariableFrameStream</tt> with a <tt class="docutils literal">StreamRef</tt> that a <tt class="docutils literal">CustomStream</tt> also
+decodes into, two <tt class="docutils literal">CustomStream</tt> elements decoding into one stream, or a
+<tt class="docutils literal">CustomStream</tt> that reads one stream and that another decodes into.
+Nothing says how the bytes of the two sources would combine: in turn,
+frame by frame, or in some other order.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+describes the kinds of stream, not how they connect.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CustomStreamType</tt> (line 2941), its
+<tt class="docutils literal">encodedStreamRef</tt> and <tt class="docutils literal">decodedStreamRef</tt> (lines 2956 and 2957),
+and the <tt class="docutils literal">StreamRef</tt> of <tt class="docutils literal">FrameStreamType</tt> (line 2989), &quot;a reference
+to a connecting stream - say a custom stream&quot;, with nothing on a
+stream that two of them name.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.5, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">encodedStreamRef</tt> and
+<tt class="docutils literal">decodedStreamRef</tt> (lines 2813 and 2814), <tt class="docutils literal">StreamRef</tt> (line 2846).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.5, &quot;StreamSet&quot;, p. 12.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">StreamRef</tt> (line 1679),
+<tt class="docutils literal">encodedStreamRef</tt> and <tt class="docutils literal">decodedStreamRef</tt> (lines 1791 and 1792).</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;STREAMSET&quot;, p. 4-156, shows a stream
+with a <tt class="docutils literal">ServiceRef</tt>, nothing on streams that connect.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-84">undefined 84 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-85-an-algorithm-s-input-decoded-after-the-algorithm-runs">
+<span id="undefined-85"></span><h3>Undefined 85: An algorithm's input decoded after the algorithm runs</h3>
+<p>The <tt class="docutils literal">InputSet</tt> of an algorithm that works on the bytes of a packet or a
+stream may name a parameter: a <tt class="docutils literal">Checksum</tt>'s <tt class="docutils literal">InputAlgorithm</tt>, a
+type's or a container's <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> and
+<tt class="docutils literal">ToBinaryTransformAlgorithm</tt>, an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt>
+and a <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt>. Such an algorithm runs
+at a set point: a transform as the bytes it transforms are decoded, and
+a stream's algorithms before the packets the stream carries are. A
+parameter decoded after that point, later in the packet or in a packet
+the stream carries, has no value yet when the algorithm runs, and
+nothing says what the input is then: an earlier packet's value, none, or
+a refusal.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.6.3, &quot;InputAlgorithm&quot;,
+p. 11: &quot;These inputs may be named Parameter Instances or constants&quot;,
+nothing on when they are read.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InputAlgorithmType</tt> (line 2586), its <tt class="docutils literal">InputSet</tt>
+(line 2593): &quot;the list of parameters that should be made available as
+input arguments to the algorithm&quot;; used by <tt class="docutils literal">ChecksumType</tt>'s
+<tt class="docutils literal">InputAlgorithm</tt> (line 2493), the <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>
+and <tt class="docutils literal">ToBinaryTransformAlgorithm</tt> of a parameter type's encoding
+(lines 3868 and 3873) and of a container (lines 3907 and 3912), an
+<tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils literal">InvertAlgorithm</tt> (line 2937), and a
+<tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> (line 2950), with nothing on
+an input decoded after the algorithm runs.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.3, &quot;InputAlgorithm&quot;, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 2451), its
+<tt class="docutils literal">InputSet</tt> (line 2458); <tt class="docutils literal">InputAlgorithm</tt> (line 2383), transforms
+(lines 3707 and 3712), <tt class="docutils literal">InvertAlgorithm</tt> (line 2794),
+<tt class="docutils literal">DecodingAlgorithm</tt> (line 2807).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.3, &quot;InputAlgorithm&quot;, p. 13.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">InputAlgorithmType</tt> (line 1484), its
+<tt class="docutils literal">InputSet</tt> (line 1491); transforms (lines 2290 and 2295),
+<tt class="docutils literal">DecodingAlgorithm</tt> (line 1785), <tt class="docutils literal">InvertAlgorithm</tt> (line 1850).</li>
+<li>660.1-G-2: not addressed; 3.4.3.5, pp. 3-13 to 3-15, 4.3.2.2.5.8.2,
+p. 4-37, and 4.3.2.4.5.3.3, p. 4-90, describe the inputs, not when
+they are read.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-85">undefined 85 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -7335,6 +7393,60 @@ element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-76">contradictory 76 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-80-a-commandcontainer-extending-another-than-its-basemetacommand-s">
+<span id="contradictory-80"></span><h3>Contradictory 80: A <tt class="docutils literal">CommandContainer</tt> extending another than its <tt class="docutils literal">BaseMetaCommand</tt>'s</h3>
+<p>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> may have a <tt class="docutils literal">CommandContainer</tt>
+whose <tt class="docutils literal">BaseContainer</tt> names a container other than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">CommandContainer</tt>: another meta-command's, or one
+of a <tt class="docutils literal">CommandContainerSet</tt> or of telemetry. The documents say two
+things of it:</p>
+<ul class="simple">
+<li>It may: the <tt class="docutils literal">BaseContainer</tt>'s type takes any container's name, and
+the Green Book says a <tt class="docutils literal">CommandContainer</tt> can extend any of them.</li>
+<li>It may not: the <tt class="docutils literal">BaseContainer</tt>'s annotation, and the Green Book in
+the same paragraph, say that the <tt class="docutils literal">BaseContainer</tt> of a meta-command
+that extends another names that meta-command's <tt class="docutils literal">CommandContainer</tt>,
+and the Green Book's inheritance rules inherit the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container only through such a <tt class="docutils literal">BaseContainer</tt>.</li>
+</ul>
+<p>Where it may, nothing says whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is
+then included too, and where, or only the container named.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.1, &quot;BaseMetaCommand&quot;,
+p. 14: &quot;Arguments of the BaseMetaCommand are inherited by this
+MetaCommand&quot;, nothing on its container; 6.1.3.2.3, &quot;CommandContainer&quot;,
+p. 15: &quot;CommandContainers may also be constructed using inheritance&quot;.</li>
+<li>XTCE 1.3 schema: it may: <tt class="docutils literal">CommandContainerType</tt> (line 1869), its
+<tt class="docutils literal">BaseContainer</tt> of <tt class="docutils literal">BaseContainerType</tt> (line 442), whose
+<tt class="docutils literal">containerRef</tt> takes any container's name. It may not: that
+<tt class="docutils literal">BaseContainer</tt>'s annotation (line 1883): &quot;When a MetaCommand
+inherits/extends another MetaCommand, this references the
+CommandContainer from the BaseMetaCommand&quot;.</li>
+<li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandContainerType</tt> (line 1810), its
+<tt class="docutils literal">BaseContainer</tt> of <tt class="docutils literal">BaseContainerType</tt> (line 405), and the
+annotation (line 1824).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandContainerType</tt> (line 1275),
+its <tt class="docutils literal">BaseContainer</tt> (line 1283), unannotated but for its
+<tt class="docutils literal">RestrictionCriteria</tt>.</li>
+<li>660.1-G-2: it may: 4.4.5.2.4.1, &quot;General&quot;, p. 4-165: &quot;A
+MetaCommand/CommandContainer can extend another
+MetaCommand/CommandContainer, CommandContainerSet, or ContainerSet
+container.&quot; It may not: the same paragraph: &quot;When a MetaCommand
+extends another MetaCommand, it is required by the XTCE syntax to
+specify MetaCommand/CommandContainer/BaseContainer to the other
+MetaCommand/CommandContainer&quot;; 4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;,
+p. 4-164, rule c): &quot;Its CommandContainer is only inherited if the
+BaseContainer is explicitly set between the child and parent&quot;, and
+its Table 4-20, &quot;MetaCommand Inheritance Rules&quot;, for
+<tt class="docutils literal">CommandContainer</tt>: &quot;inherited like other containers if
+CommandContainer/BaseContainer set. Otherwise, it is not inherited&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-80">contradictory 80 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">

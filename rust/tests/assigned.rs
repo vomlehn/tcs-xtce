@@ -622,6 +622,22 @@ fn a_signed_checksum_field_holds_the_check_in_its_raw_bits() {
 }
 
 #[test]
+fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
+    // check-size:low-bits: CutSum is the low byte of the sum16 of CutA and
+    // CutB, 0xF0 + 0x20 = 0x110.
+    let p = Cut {
+        cut_a: 0xf0,
+        cut_b: 0x20,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0xf0, 0x20, 0x10]);
+    assert_eq!(Cut::decode(&[0xf0, 0x20, 0x10]).unwrap(), p);
+    assert!(matches!(
+        Cut::decode(&[0xf0, 0x20, 0x11]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_base_size_is_shared_with_derived_packets() {
     // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
     let hdr = Hdr { hdr_i: 2 };
@@ -688,29 +704,35 @@ fn a_boolean_names_the_parameter_an_indirect_entry_holds() {
 
 #[test]
 fn a_comparison_with_an_absent_value_is_false() {
-    // absent-compare:false: AbsOpt absent, so neither < nor != holds.
+    // absent-compare:false: AbsOpt absent, so neither < nor != holds, with
+    // AbsRef or with the constant 9.
     let none = Absent {
         abs_flag: 0,
         abs_opt: None,
         abs_ref: 5,
         abs_low: None,
         abs_diff: None,
+        abs_not: None,
     };
     assert_eq!(none.to_bytes().unwrap(), [0, 5]);
     assert_eq!(Absent::decode(&[0, 5]).unwrap(), none);
-    // AbsOpt 3 is below AbsRef 5, and differs from it.
+    // AbsOpt 3 is below AbsRef 5, and differs from it and from 9.
     let both = Absent {
         abs_flag: 1,
         abs_opt: Some(3),
         abs_ref: 5,
         abs_low: Some(7),
         abs_diff: Some(8),
+        abs_not: Some(6),
     };
-    assert_eq!(both.to_bytes().unwrap(), [1, 3, 5, 7, 8]);
-    assert_eq!(Absent::decode(&[1, 3, 5, 7, 8]).unwrap(), both);
-    // AbsOpt 5 is neither.
-    let same = Absent::decode(&[1, 5, 5]).unwrap();
-    assert_eq!((same.abs_low, same.abs_diff), (None, None));
+    assert_eq!(both.to_bytes().unwrap(), [1, 3, 5, 7, 8, 6]);
+    assert_eq!(Absent::decode(&[1, 3, 5, 7, 8, 6]).unwrap(), both);
+    // AbsOpt 5 is neither below nor other than AbsRef, but isn't 9.
+    let same = Absent::decode(&[1, 5, 5, 6]).unwrap();
+    assert_eq!(
+        (same.abs_low, same.abs_diff, same.abs_not),
+        (None, None, Some(6))
+    );
 }
 
 #[test]
@@ -816,7 +838,7 @@ fn a_criterion_on_a_checksum_field_reads_the_value_computed() {
 #[test]
 fn an_absent_value_is_below_any_other() {
     // absent-compare:optional: AbsOpt absent is below AbsRef, and differs
-    // from it.
+    // from it and from the constant 9.
     use demo_assigned_optional::Absent;
     let none = Absent {
         abs_flag: 0,
@@ -824,13 +846,18 @@ fn an_absent_value_is_below_any_other() {
         abs_ref: 5,
         abs_low: Some(7),
         abs_diff: Some(8),
+        abs_not: Some(6),
     };
-    assert_eq!(none.to_bytes().unwrap(), [0, 5, 7, 8]);
-    assert_eq!(Absent::decode(&[0, 5, 7, 8]).unwrap(), none);
-    // Present, AbsOpt compares as any value does: 5 is neither.
-    let same = Absent::decode(&[1, 5, 5]).unwrap();
-    assert_eq!((same.abs_low, same.abs_diff), (None, None));
-    let both = Absent::decode(&[1, 3, 5, 7, 8]).unwrap();
+    assert_eq!(none.to_bytes().unwrap(), [0, 5, 7, 8, 6]);
+    assert_eq!(Absent::decode(&[0, 5, 7, 8, 6]).unwrap(), none);
+    // Present, AbsOpt compares as any value does: 5 is neither below nor
+    // other than AbsRef, but isn't 9.
+    let same = Absent::decode(&[1, 5, 5, 6]).unwrap();
+    assert_eq!(
+        (same.abs_low, same.abs_diff, same.abs_not),
+        (None, None, Some(6))
+    );
+    let both = Absent::decode(&[1, 3, 5, 7, 8, 6]).unwrap();
     assert_eq!((both.abs_low, both.abs_diff), (Some(7), Some(8)));
 }
 

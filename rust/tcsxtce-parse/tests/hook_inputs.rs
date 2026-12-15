@@ -9,7 +9,9 @@
 
 mod xtce;
 
-use xtce::{assert_unsupported, command, compile, mission, resolved};
+use xtce::{
+    assert_reject_only, assert_unsupported, command, compile, mission, resolved,
+};
 
 /// An InputSet with one input, parameter A's value.
 const INPUTS: &str =
@@ -24,8 +26,8 @@ const CONSTANT: &str =
     r#"<InputSet><Constant constantName="k" value="3"/></InputSet>"#;
 
 /// What a refusal of an input decoded after the algorithm runs says.
-const AFTER: &str = "which the packet decodes after that; XTCE doesn't say \
-                     what value such an input has";
+const AFTER: &str = "which the packet decodes after that, so it has no \
+                     value yet when the algorithm runs (undefined 85)";
 
 /// Builds telemetry with U8 parameter A, `types` and `params` beside it,
 /// container P holding A and then `entries`, with `encoding`, and
@@ -240,6 +242,9 @@ fn on_a_parameter_types_transforms() {
             &transformed(time, "", AFTER_B),
             &format!("its input /Sat/C is a value {AFTER}"),
         );
+        // Undefined 85: refused, with no reading.
+        let got = resolved(&transformed(time, AFTER_B, ""), "").unwrap_err();
+        assert_reject_only(&got, "hook-input-order");
     }
 }
 
@@ -397,4 +402,11 @@ fn on_a_streams_algorithms() {
         "its DecodingAlgorithm D has input A, a parameter's value, but a \
          stream is decoded outside any packet",
     );
+    // Undefined 85: the parameter has no value yet when the algorithm
+    // runs; refused, with no reading.
+    for doc in [streams(INPUTS, ""), streams("", INPUTS)] {
+        let got = resolved(&doc, "").unwrap_err();
+        assert!(got.contains("(undefined 85)"), "{got}");
+        assert_reject_only(&got, "hook-input-order");
+    }
 }

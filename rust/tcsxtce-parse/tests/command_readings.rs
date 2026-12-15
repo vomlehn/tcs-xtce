@@ -1,6 +1,6 @@
 //! Tests of the command containers that XTCE leaves open or that tcs-xtce
 //! once refused: a CommandContainer that extends a container other than
-//! its BaseMetaCommand's (undefined 80), NextContainer on one
+//! its BaseMetaCommand's (contradictory 80), NextContainer on one
 //! (contradictory 18), checks and transforms in a command's base
 //! containers (undefined 81), and checks in a container a command
 //! includes, which are built as telemetry's are. Each reading's refusal
@@ -82,10 +82,11 @@ fn other_base() -> String {
 
 #[test]
 fn a_base_other_than_the_base_meta_commands_is_rejected_by_default() {
-    // Undefined 80: whether Base's container comes first too.
+    // Contradictory 80: whether another container may be named, and
+    // whether Base's container comes first too.
     assert_rejected(&other_base(), "command-base-other:reject");
     let got = resolved(&other_base(), "").unwrap_err();
-    assert!(got.contains("(undefined 80)"), "{got}");
+    assert!(got.contains("(contradictory 80)"), "{got}");
 }
 
 #[test]

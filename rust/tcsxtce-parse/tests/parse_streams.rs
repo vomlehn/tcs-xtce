@@ -6,8 +6,8 @@ mod xtce;
 
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
 use xtce::{
-    assert_invalid, assert_loop, assert_rejected, assert_unsupported, compile,
-    mission, resolved,
+    assert_invalid, assert_loop, assert_reject_only, assert_rejected,
+    assert_unsupported, compile, mission, resolved,
 };
 
 /// Builds telemetry with a container F and a StreamSet.
@@ -411,12 +411,49 @@ fn a_stream_decoded_into_by_two_is_refused_in_either_order() {
         r#"<Flag/></SyncStrategy></VariableFrameStream>"#,
     );
     for streams in [format!("{custom}{x}{t}"), format!("{x}{t}{custom}")] {
-        assert_unsupported(
-            &stream_mission(&streams),
-            "stream /Sat/C: decodes into /Sat/T, which /Sat/X feeds too; \
-             tcs-xtce takes a stream's bytes from one place only. Have it \
-             decode into a stream of its own instead, a copy of /Sat/T with \
-             another name",
+        let doc = stream_mission(&streams);
+        assert_reject_only(&resolved(&doc, "").unwrap_err(), "stream-sources");
+        let got = resolved(&doc, "").unwrap_err();
+        assert!(
+            got.contains(
+                "stream /Sat/T is fed by both /Sat/C and /Sat/X, and XTCE \
+                 doesn't say how the bytes of two sources would combine \
+                 (undefined 84)"
+            ),
+            "{got}"
         );
+        assert!(got.contains("a copy of /Sat/T with another name"), "{got}");
+    }
+}
+
+#[test]
+fn a_custom_stream_fed_by_another_and_its_own_input_is_refused() {
+    // D reads X and is decoded into by C too: two sources, whichever is
+    // linked first. Before, C written before D was taken, D's input
+    // replacing C silently.
+    let c = concat!(
+        r#"<CustomStream name="C" encodedStreamRef="X" "#,
+        r#"decodedStreamRef="D"><EncodingAlgorithm name="E"/>"#,
+        r#"<DecodingAlgorithm name="Dc"/></CustomStream>"#,
+    );
+    let d = concat!(
+        r#"<CustomStream name="D" encodedStreamRef="X" "#,
+        r#"decodedStreamRef="T"><EncodingAlgorithm name="E2"/>"#,
+        r#"<DecodingAlgorithm name="Dd"/></CustomStream>"#,
+    );
+    let x = concat!(
+        r#"<VariableFrameStream name="X"><ContainerRef "#,
+        r#"containerRef="F"/><SyncStrategy><Flag/></SyncStrategy>"#,
+        r#"</VariableFrameStream>"#,
+    );
+    let t = concat!(
+        r#"<VariableFrameStream name="T"><ContainerRef "#,
+        r#"containerRef="F"/><SyncStrategy><Flag/></SyncStrategy>"#,
+        r#"</VariableFrameStream>"#,
+    );
+    for streams in [format!("{c}{d}{x}{t}"), format!("{d}{c}{x}{t}")] {
+        let got = resolved(&stream_mission(&streams), "").unwrap_err();
+        assert!(got.contains("stream /Sat/D is fed by both"), "{got}");
+        assert!(got.contains("stream-sources:reject rejects it"), "{got}");
     }
 }
