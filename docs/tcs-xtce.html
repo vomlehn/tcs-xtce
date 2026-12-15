@@ -5998,8 +5998,10 @@ or smaller than its value as unsupported (<tt class="docutils literal"><span cla
 bits in the field: a smaller value with zeros above it, and a larger
 one cut to the field's size, as CRC tools hold a truncated CRC, and
 a decoded field is checked against those bits of the value computed.
-<tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too; tcs-xtce 0
-refused a larger value. It is tcs-xtce's own reading.</p>
+It is tcs-xtce's own reading. <tt class="docutils literal"><span class="pre">check-size:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give tcs-xtce 0's behaviour exactly: <tt class="docutils literal"><span class="pre">low-bits</span></tt>
+for a smaller value, and a refusal, as unsupported, of a larger one,
+as tcs-xtce 0 refused it; <tt class="docutils literal"><span class="pre">check-size:low-bits</span></tt> takes it.</p>
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -8791,7 +8793,8 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#und
 <td>The field holds the value's low bits: a smaller value with zeros
 above it, a larger one cut to the field's size, as CRC tools hold
 a truncated CRC. It was the default before 1.0, for a smaller
-value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+value; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it for a smaller value, and refuses a
+larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

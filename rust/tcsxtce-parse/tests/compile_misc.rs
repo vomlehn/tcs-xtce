@@ -1070,8 +1070,19 @@ fn a_check_larger_than_its_field_is_refused_on_request() {
         let got = resolved(&text, "check-size:reject").unwrap_err();
         let want = format!("{what} is larger than its {field}-bit field K");
         assert!(got.contains(&want), "{got}");
-        assert_default_rejects(&text, "check-size");
         assert_eq!(resolved(&text, "check-size:low-bits"), Ok(()));
+        // tcs-xtce 0 refused a larger value, and so its pins do, naming
+        // the reading that takes it.
+        for pin in ["", "check-size:tcsxtce-0", "all:tcsxtce-0"] {
+            let got = try_compile_with(&[&text], &Options::current(pin))
+                .unwrap_err()
+                .to_string();
+            assert!(got.contains(&want), "{pin}: {got}");
+            let by = if pin.is_empty() { "reject" } else { "tcsxtce-0" };
+            let by = format!("check-size:{by} rejects it");
+            assert!(got.contains(&by), "{pin}: {got}");
+            assert!(got.contains("other resolution, low-bits"), "{got}");
+        }
     }
 }
 

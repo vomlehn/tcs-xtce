@@ -343,14 +343,21 @@ impl<'a> Compiler<'a> {
             // fills it (undefined 26): refused, or its low bits, the
             // field's zero-extended or the value's cut, as CRC tools hold
             // a truncated CRC.
+            // tcs-xtce 0 refused a value wider than its field, though it
+            // read a narrower one as low-bits does, and so its pin
+            // refuses a wider one.
             let field = vt.enc.bits();
-            if bits != field && self.resolve.is("check-size", "reject") {
+            let pinned =
+                bits > field && self.resolve.pinned("check-size") == Some(0);
+            if pinned
+                || bits != field && self.resolve.is("check-size", "reject")
+            {
                 let (size, fill) = if bits < field {
                     ("smaller than", "fills")
                 } else {
                     ("larger than", "is cut to")
                 };
-                return crate::resolve::rejected(
+                return crate::resolve::rejected_as(
                     "check-size",
                     where_,
                     &format!(
@@ -359,6 +366,7 @@ impl<'a> Compiler<'a> {
                          how it {fill} the field (undefined 26); make the \
                          field {bits} bits"
                     ),
+                    pinned,
                 );
             }
         }

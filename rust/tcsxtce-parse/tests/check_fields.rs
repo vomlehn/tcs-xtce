@@ -359,16 +359,17 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
     // Undefined 26: check-size:low-bits holds a 16-bit sum's low 8 bits
     // in an 8-bit field, as CRC tools hold a truncated CRC.
     let text = wide_sum();
-    xtce::assert_rejected(&text, "check-size:reject");
     let got = xtce::resolved(&text, "check-size:reject").unwrap_err();
     assert!(got.contains("larger than its 8-bit field"), "{got}");
+    assert!(got.contains("check-size:reject rejects it"), "{got}");
     let m = run_time(&text, &[xtce::TCSXTCE_0, "check-size:low-bits"]);
     // 0xF0 + 0x20 is 0x110: the field holds 0x10.
     let p = [0xF0, 0x20, 0x10];
     assert_eq!(round_trip(&m, &p).unwrap(), p);
     assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x11])));
-    let m = run_time(&text, &[xtce::TCSXTCE_0]);
-    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    // tcs-xtce 0 refused it, and so its pin does.
+    let got = xtce::resolved(&text, "check-size:tcsxtce-0").unwrap_err();
+    assert!(got.contains("check-size:tcsxtce-0 rejects it"), "{got}");
 }
 
 /// A mission whose packet P holds A, a checksum field S and B, in the

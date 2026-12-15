@@ -5781,8 +5781,10 @@ Containers and streams
     bits in the field: a smaller value with zeros above it, and a larger
     one cut to the field's size, as CRC tools hold a truncated CRC, and
     a decoded field is checked against those bits of the value computed.
-    ``check-size:tcsxtce-0`` and ``all:tcsxtce-0`` give it too; tcs-xtce 0
-    refused a larger value. It is tcs-xtce's own reading.
+    It is tcs-xtce's own reading. ``check-size:tcsxtce-0`` and
+    ``all:tcsxtce-0`` give tcs-xtce 0's behaviour exactly: ``low-bits``
+    for a smaller value, and a refusal, as unsupported, of a larger one,
+    as tcs-xtce 0 refused it; ``check-size:low-bits`` takes it.
 27. .. _reading-undefined-27:
 
     **Checks on a transformed container** (`undefined 27`_). tcs-xtce: the
@@ -8861,7 +8863,8 @@ The issues, each with its resolutions, the default first:
      - The field holds the value's low bits: a smaller value with zeros
        above it, a larger one cut to the field's size, as CRC tools hold
        a truncated CRC. It was the default before 1.0, for a smaller
-       value; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.
+       value; ``tcsxtce-0`` takes it for a smaller value, and refuses a
+       larger one, as tcs-xtce 0 did. Source: tcs-xtce's own.
    * - ``check-span``
      - ``reject``
      - An error check with ``reference="start"`` whose field may have bits
