@@ -11,6 +11,7 @@ argument-calibrated:schema
 argument-no-value:zero
 binary-partial:right-aligned
 boolean-strings:schema
+boolean-values:either
 calibration-precision:libm
 calibrator-this:raw
 change-sign:signed

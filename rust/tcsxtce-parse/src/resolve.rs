@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 139] = [
+pub const ISSUES: [Issue; 140] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -238,6 +238,11 @@ pub const ISSUES: [Issue; 139] = [
         &["schema"],
         &[],
     ),
+    // A boolean value written in a document (ambiguous 8): refused where
+    // it is an xs:boolean and not one of the type's strings, or the other
+    // way round, or the two give it different values; or either form
+    // taken, as tcs-xtce 0 read it.
+    was("boolean-values", &["reject", "either"], &["either"], &[]),
     was(
         "byte-order-mark",
         &["reject", "xtce", "big-endian"],
@@ -1608,7 +1613,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 52] = [
+    const OLD_DEFAULTS: [(&str, &str); 53] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1624,6 +1629,7 @@ mod tests {
         ("bit-order-scope", "per-byte"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "schema"),
+        ("boolean-values", "either"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),

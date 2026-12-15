@@ -3739,7 +3739,9 @@ enumeration one of its labels, or, as the Green Book's examples have
 it, one of
 its values (any other number is refused); a boolean <tt class="docutils literal">true</tt>,
 <tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, or the type's <tt class="docutils literal">oneStringValue</tt> or
-<tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take; a relative
+<tt class="docutils literal">zeroStringValue</tt>, the form XTCE's initial values take, where the
+two forms differ only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values:either</span></tt>
+(see <a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a>); a relative
 time an <tt class="docutils literal">xs:duration</tt> (<tt class="docutils literal">PT1M30.5S</tt>, with XTCE's mean month and
 year, as for time units); and an absolute time an <tt class="docutils literal">xs:dateTime</tt>,
 counted from its <tt class="docutils literal">Epoch</tt>. From <tt class="docutils literal">UNIX</tt> or an epoch given as a date,
@@ -6586,9 +6588,29 @@ among them, as that value may not be 0; the reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">starting-index:offset</span></tt>, which <tt class="docutils literal"><span class="pre">starting-index:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-ambiguous-8"><strong>Boolean values written in a document</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>). tcs-xtce
-accepts both <tt class="docutils literal">xs:boolean</tt>'s values and the type's <tt class="docutils literal">oneStringValue</tt>
-and <tt class="docutils literal">zeroStringValue</tt>.</p>
+<li><p id="reading-ambiguous-8"><strong>Boolean values written in a document</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>). The
+schema writes a comparison's, an assignment's and a <tt class="docutils literal">NewValue</tt>'s
+value as &quot;boolean=xs:boolean&quot; (XTCE 1.3 schema, <tt class="docutils literal">ComparisonType</tt>,
+line 4697), <tt class="docutils literal">true</tt>, <tt class="docutils literal">false</tt>, <tt class="docutils literal">1</tt> or <tt class="docutils literal">0</tt>, as the Element
+Description does (660.1-G-2, 3.4.3.2.6, p. 3-9); but a boolean type
+names its values with <tt class="docutils literal">oneStringValue</tt> and <tt class="docutils literal">zeroStringValue</tt>, and
+its <tt class="docutils literal">initialValue</tt> &quot;must match either the oneStringValue or the
+zeroStringValue&quot; (XTCE 1.3 schema, <tt class="docutils literal">BooleanDataType</tt>, line 3404).
+The two forms agree on a value that is one of the type's strings and
+the same value as an <tt class="docutils literal">xs:boolean</tt>, as <tt class="docutils literal">true</tt> is where the type's
+strings are <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt>. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">boolean-values:either</span></tt>, tcs-xtce 0's reading, tcs-xtce's own, every
+value written in a document, an <tt class="docutils literal">initialValue</tt> among them, may take
+either form: the type's <tt class="docutils literal">oneStringValue</tt> or an <tt class="docutils literal">xs:boolean</tt> true
+value is true, and otherwise its <tt class="docutils literal">zeroStringValue</tt> or an
+<tt class="docutils literal">xs:boolean</tt> false value is false.</p>
+<p>By default tcs-xtce refuses a value that is in one form and not the
+other, or that the two forms give different values, as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values:reject</span></tt>): with the schema's default
+strings, <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt>, that is every value. The reading of
+tcs-xtce 0 is <tt class="docutils literal"><span class="pre">boolean-values:either</span></tt>, which
+<tt class="docutils literal"><span class="pre">boolean-values:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. A value
+in neither form is an issue under both.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="18">
@@ -7852,6 +7874,20 @@ schema says (<a class="reference external" href="xtce-issues.html#contradictory-
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">green-book</span></tt></td>
 <td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">boolean-values</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A boolean value written in a document that is an <tt class="docutils literal">xs:boolean</tt>
+and not one of the type's strings, or the other way round, or that
+the two give different values, is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#ambiguous-8">ambiguous 8</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">either</tt></td>
+<td>Either form is taken, the type's own strings first. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's
+own, which takes both the schema's <tt class="docutils literal">xs:boolean</tt> and its
+<tt class="docutils literal">initialValue</tt>'s strings.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">byte-order-mark</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

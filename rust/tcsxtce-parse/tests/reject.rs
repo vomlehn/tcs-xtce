@@ -122,6 +122,36 @@ fn boolean_strings_rejects_where_a_default_string_is_needed() {
 }
 
 #[test]
+fn boolean_values_rejects_a_value_the_two_forms_differ_on() {
+    // An xs:boolean, or one of the type's strings (ambiguous 8).
+    let with = |one: &str, zero: &str, v: &str| {
+        let t = format!(
+            r#"<BooleanParameterType name="T" oneStringValue="{one}"
+            zeroStringValue="{zero}"><IntegerDataEncoding sizeInBits="8"/>
+            </BooleanParameterType>"#
+        );
+        let q = format!(
+            r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList><BaseContainer containerRef="P">
+            <RestrictionCriteria><Comparison parameterRef="X" value="{v}"/>
+            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        );
+        one_param(&t, &q)
+    };
+    let fine = with("true", "false", "false");
+    // A string of the type's only, an xs:boolean only, and one that is
+    // true as a string and false as an xs:boolean.
+    for bad in [
+        with("on", "off", "on"),
+        with("on", "off", "1"),
+        with("true", "false", "0"),
+        with("0", "1", "0"),
+    ] {
+        assert_rejects(&bad, &fine, "boolean-values:reject");
+    }
+}
+
+#[test]
 fn base_type_rejects_what_the_two_inheritances_differ_on() {
     // A data encoding restated in part: replaced whole by the Element
     // Description's tables, attribute by attribute by the schema's

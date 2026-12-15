@@ -852,6 +852,44 @@ pub fn literal(
             Ok(Lit::Int(v))
         }
         "bool" => {
+            // xs:boolean, or the type's own strings (ambiguous 8): where
+            // the value is in one form and not the other, or the two give
+            // it different values, the readings differ.
+            let xs = match s {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            };
+            let own = (s == vt.one_string)
+                .then_some(true)
+                .or((s == vt.zero_string).then_some(false));
+            if (xs.is_some() || own.is_some())
+                && xs != own
+                && vx.resolve.is("boolean-values", "reject")
+            {
+                let form = |v: Option<bool>| match v {
+                    Some(true) => "true",
+                    Some(false) => "false",
+                    None => "not a value",
+                };
+                return crate::resolve::rejected(
+                    "boolean-values",
+                    where_,
+                    &format!(
+                        "value {} of boolean type {}, whose strings are {} \
+                         and {}, is {} as an xs:boolean and {} as one of \
+                         the type's strings, and XTCE doesn't say which \
+                         form a boolean written in a document takes \
+                         (ambiguous 8)",
+                        repr(text),
+                        vt.key,
+                        repr(&vt.one_string),
+                        repr(&vt.zero_string),
+                        form(xs),
+                        form(own)
+                    ),
+                );
+            }
             if s == vt.one_string || s == "true" || s == "1" {
                 Ok(Lit::Bool(true))
             } else if s == vt.zero_string || s == "false" || s == "0" {
