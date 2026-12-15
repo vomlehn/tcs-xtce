@@ -3191,9 +3191,9 @@ impl Alts {
     ///
     /// # Returns
     ///
-    /// Where the group ends, the furthest its alternatives taken reach,
-    /// for the walk to move to; `None` if no group ends.
-    fn ended(&mut self, next: Option<&Item>) -> Option<usize> {
+    /// The group that ends, and where: the furthest its alternatives
+    /// taken reach, for the walk to move to; `None` if no group ends.
+    fn ended(&mut self, next: Option<&Item>) -> Option<(i64, usize)> {
         let (g, _, far) = self.overlay?;
         let goes_on = matches!(next, Some(Item::Cond(c))
             if c.choice == Choice::Overlay && c.group == g);
@@ -3201,7 +3201,25 @@ impl Alts {
             return None;
         }
         self.overlay = None;
-        Some(far)
+        Some((g, far))
+    }
+}
+
+/// Says whether two decoded values are the same, a float the same as
+/// another with the same bits, so that a NaN decoded twice is the same.
+///
+/// # Arguments
+///
+/// * `x` - One value.
+/// * `y` - The other.
+///
+/// # Returns
+///
+/// Whether they are.
+fn same_value(x: &Val, y: &Val) -> bool {
+    match (x, y) {
+        (Val::Float(a), Val::Float(b)) => a.to_bits() == b.to_bits(),
+        _ => x == y,
     }
 }
 
@@ -3728,6 +3746,14 @@ pub struct Plan {
     /// others (`--resolve-open dynamic-match:overlay`), in any packet; 0 if
     /// none lays any so.
     overlay: usize,
+    /// For each group of alternatives laid over one another, by its
+    /// number, the values of one parameter that two of them both hold:
+    /// where both are decoded they must agree.
+    twins: HashMap<i64, Vec<(i64, i64)>>,
+    /// The values of each alternative laid over others, for `twins`: the
+    /// group, then each value's parameter and local, in the order the
+    /// alternatives are found.
+    arms: Vec<(i64, Vec<(String, i64)>)>,
 }
 
 /// What the interpreter knows of a node.
@@ -3849,6 +3875,8 @@ impl Plan {
             },
             transforms: Vec::new(),
             overlay: 0,
+            twins: HashMap::new(),
+            arms: Vec::new(),
         };
         for h in hooks {
             p.register(&h.get(recs).name);
@@ -3885,10 +3913,79 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
+            p.find_arms(&m.items, recs);
             let saved = most_overlay_bytes(&m.items, recs);
             p.overlay = p.overlay.max(saved as usize);
         }
+        p.pair_twins();
         p
+    }
+
+    /// Finds the alternatives laid over one another among items, in
+    /// conditions, transformed data and the copies of repeated containers
+    /// too, with the values each holds,
+    /// for `pair_twins`.
+    ///
+    /// # Arguments
+    ///
+    /// * `items` - The items.
+    /// * `recs`  - The records of the model.
+    fn find_arms(&mut self, items: &[Item], recs: &Records) {
+        for it in items {
+            match it {
+                Item::Cond(c) => {
+                    if c.choice == Choice::Overlay {
+                        let vals = walk(&c.items, true, recs)
+                            .into_iter()
+                            .filter_map(|it| match it {
+                                Item::Value(v) => {
+                                    let l = v.local.get(recs);
+                                    Some((l.key.clone(), l.id))
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        self.arms.push((c.group, vals));
+                    }
+                    self.find_arms(&c.items, recs);
+                }
+                Item::Transform(t) => self.find_arms(&t.get(recs).items, recs),
+                Item::Value(v) => {
+                    let vt = v.local.get(recs).vtype.as_deref();
+                    if let Some((_, _, b)) = vt.and_then(copy_parts) {
+                        self.find_arms(&b.items, recs);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Finds, for each group of alternatives laid over one another, the
+    /// values of one parameter that two of them both hold, from the
+    /// alternatives `find_arms` found, and forgets those.
+    fn pair_twins(&mut self) {
+        let arms = std::mem::take(&mut self.arms);
+        for (i, (g, vals)) in arms.iter().enumerate() {
+            for (h, before) in &arms[..i] {
+                if h != g {
+                    continue;
+                }
+                for (key, id) in vals {
+                    for (k, was) in before {
+                        // The same alternative is found again in each
+                        // packet that includes it.
+                        let pairs = self.twins.entry(*g).or_default();
+                        if k == key
+                            && was != id
+                            && !pairs.contains(&(*was, *id))
+                        {
+                            pairs.push((*was, *id));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Numbers the names errors about some items can be about, and makes
@@ -4820,8 +4917,8 @@ impl Dec<'_, '_, '_> {
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
         let mut alts = Alts::default();
         for it in items {
-            if let Some(far) = alts.ended(Some(it)) {
-                self.r.seek(far, 0, F).map_err(at(self.plan, where_))?;
+            if let Some((g, far)) = alts.ended(Some(it)) {
+                self.overlaid(g, far, where_)?;
             }
             match it {
                 Item::Seek(s) => {
@@ -4958,10 +5055,40 @@ impl Dec<'_, '_, '_> {
                 _ => unreachable!("a supported item"),
             }
         }
-        if let Some(far) = alts.ended(None) {
-            self.r.seek(far, 0, F).map_err(at(self.plan, where_))?;
+        if let Some((g, far)) = alts.ended(None) {
+            self.overlaid(g, far, where_)?;
         }
         Ok(())
+    }
+
+    /// Ends a group of alternatives laid over one another: checks that
+    /// those taken agree on the parameters they both hold, and moves on to
+    /// where the furthest of them ends.
+    ///
+    /// # Arguments
+    ///
+    /// * `g`      - The group.
+    /// * `far`    - Where the furthest taken ends, in bits.
+    /// * `where_` - The container they are in, for errors.
+    ///
+    /// # Errors
+    ///
+    /// BadOverlay if two hold one parameter with different values.
+    fn overlaid(
+        &mut self,
+        g: i64,
+        far: usize,
+        where_: &str,
+    ) -> CodecResult<()> {
+        let pairs = self.plan.twins.get(&g).map_or(&[][..], |p| &p[..]);
+        for &(a, b) in pairs {
+            let (x, y) = (self.ws.vals.val(a), self.ws.vals.val(b));
+            if x.zip(y).is_some_and(|(x, y)| !same_value(x, y)) {
+                return Err(PacketError::BadOverlay { container: F })
+                    .map_err(at(self.plan, where_));
+            }
+        }
+        self.r.seek(far, 0, F).map_err(at(self.plan, where_))
     }
 
     /// Reads a transformed container's items from what its decoding
@@ -6805,7 +6932,7 @@ impl Enc<'_, '_> {
     fn items(&mut self, items: &[Item], where_: &str) -> CodecResult<()> {
         let mut alts = Alts::default();
         for it in items {
-            if let Some(far) = alts.ended(Some(it)) {
+            if let Some((_, far)) = alts.ended(Some(it)) {
                 self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
             }
             match it {
@@ -6980,6 +7107,9 @@ impl Enc<'_, '_> {
                 }
                 _ => unreachable!("a supported item"),
             }
+        }
+        if let Some((_, far)) = alts.ended(None) {
+            self.w.seek(far, 0, F).map_err(at(self.plan, where_))?;
         }
         Ok(())
     }

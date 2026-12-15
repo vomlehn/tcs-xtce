@@ -57,8 +57,10 @@ pub const XTCE_PK_NO_SPACE: c_int = 17;
 /// Not 18, which the run-time codec's C bridge gives a field with no
 /// value (`XTCE_DYN_PACKET_UNSET`).
 pub const XTCE_PK_AMBIGUOUS: c_int = 19;
-/// The derived containers whose criteria hold give different bits where
-/// `--resolve-open dynamic-match:overlay` lays them over one another.
+/// The derived containers whose criteria hold, which `--resolve-open
+/// dynamic-match:overlay` lays over one another, disagree: in the bits
+/// they give where they overlap, or in the values of a parameter they
+/// both hold.
 pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out

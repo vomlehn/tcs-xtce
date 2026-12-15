@@ -1569,10 +1569,11 @@ formats the message.
        one hold; with ``derived-match:most-derived``, two of the deepest
        hold (``XTCE_PK_AMBIGUOUS``, 19, in C)
    * - ``BadOverlay``
-     - With ``--resolve-open dynamic-match:overlay``, encoding: the
-       containers derived from an included abstract one whose criteria
-       hold give different bits where they are laid over one another
-       (``XTCE_PK_BAD_OVERLAY``, 20, in C)
+     - With ``--resolve-open dynamic-match:overlay``, the containers
+       derived from an included abstract one whose criteria hold, laid
+       over one another, disagree: when encoding, in the bits they give
+       where they overlap; when the run-time codec decodes, in the values
+       of a parameter they both hold (``XTCE_PK_BAD_OVERLAY``, 20, in C)
 
 
 Canonical text
@@ -7636,8 +7637,9 @@ Containers and streams
     the same start, and refuses the packet with ``BadOverlay`` where
     their bits differ, as the Green Book doesn't say which wins; bits a
     match leaves unused count as zeros there. In the run-time codec, a
-    parameter that two matches both hold has one value, the one decoded
-    last.
+    parameter that two matches both hold has one value: decoding fails
+    with ``BadOverlay`` where the two values decoded differ. The
+    generated code keeps each as a field of its own.
 
     Under both, a container derived from the abstract one that is
     abstract itself, or that others derive from in turn, is refused as

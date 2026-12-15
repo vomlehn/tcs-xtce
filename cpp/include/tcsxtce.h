@@ -491,9 +491,10 @@ enum {
 	 * hold, under --resolve-open derived-match:runtime-error.  Not 18,
 	 * which is XTCE_DYN_PACKET_UNSET. */
 	XTCE_PK_AMBIGUOUS = 19,
-	/* The derived containers whose criteria hold give different bits
-	 * where --resolve-open dynamic-match:overlay lays them over one
-	 * another, when encoding. */
+	/* The derived containers whose criteria hold, which --resolve-open
+	 * dynamic-match:overlay lays over one another, disagree: in the bits
+	 * they give where they overlap, or in the values of a parameter
+	 * they both hold. */
 	XTCE_PK_BAD_OVERLAY = 20,
 };
 

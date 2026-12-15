@@ -2048,7 +2048,7 @@ fn dynamic_container_matching_lays_every_match_over_the_others_on_request() {
     store.set(slot("A"), Datum::Int(8)).unwrap();
     let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
     let e = m.pack(node, &store, &mut out).unwrap_err().to_string();
-    assert!(e.contains("lays them over one another"), "{e}");
+    assert!(e.contains("lays over one another"), "{e}");
     // The generated Python decodes and encodes the same.
     let script = r#"
 for h in ["010709ee", "02080911", "0011"]:
@@ -2077,6 +2077,37 @@ except pk.PacketError as e:
         assert!(code.contains("xtce_pk_write_overlay_close"), "{code}");
         assert_compiles(&code, &["c", "c++"]);
     }
+    // CA holding C, which CB holds too, after B: where both hold, the
+    // two values of C must agree.
+    let twin = doc.replace(
+        r#"<ParameterRefEntry parameterRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="C"/>"#,
+    );
+    assert_ne!(twin, doc);
+    let m = runtime(&twin, "dynamic-match:overlay");
+    let node = m.container(m.top(), "/Sat/Main").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(node, &unhex("010707ee"), &mut scratch).unwrap();
+    let e = m
+        .unpack(node, &unhex("010709ee"), &mut scratch)
+        .unwrap_err();
+    let got = m.describe(&e);
+    assert!(got.contains("dynamic-match:overlay"), "{got}");
+    // With nothing after Abs, the packet still ends where CB, the
+    // furthest, does, though CA is laid last.
+    let last = doc.replace(
+        r#"<ParameterRefEntry parameterRef="T"/></EntryList>"#,
+        "</EntryList>",
+    );
+    assert_ne!(last, doc);
+    let m = runtime(&last, "dynamic-match:overlay");
+    let node = m.container(m.top(), "/Sat/Main").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(node, &unhex("010709"), &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+    assert_eq!(m.pack(node, &store, &mut out).unwrap(), unhex("010709"));
     // A located from CA's start, after X, where B is: the arms start
     // where the group does, so that it lies over no bit placed before
     // the group.

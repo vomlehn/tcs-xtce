@@ -94,9 +94,11 @@ pub enum PacketError {
     /// derived-match:runtime-error`.
     Ambiguous { container: &'static str },
     /// In `container`, the containers derived from an abstract one it
-    /// includes whose criteria hold give different bits where
-    /// `--resolve-open dynamic-match:overlay` lays them over one another,
-    /// when encoding.
+    /// includes whose criteria hold, which `--resolve-open
+    /// dynamic-match:overlay` lays over one another, disagree: when
+    /// encoding, in the bits they give where they overlap; when the
+    /// run-time codec decodes, in the values of a parameter they both
+    /// hold.
     BadOverlay { container: &'static str },
 }
 
@@ -275,9 +277,11 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
         "BadOverlay" => write!(
             f,
             "in {n}, the containers derived from an abstract one it \
-             includes whose criteria hold give different bits where \
-             --resolve-open dynamic-match:overlay lays them over one \
-             another: give their fields values on which they agree"
+             includes whose criteria hold, which --resolve-open \
+             dynamic-match:overlay lays over one another, disagree, in the \
+             bits they give where they overlap or in the values of a \
+             parameter they both hold: give their fields values on which \
+             they agree"
         ),
         "Mismatch" => write!(f, "{n} requires {second}"),
         "OutOfRange" => write!(

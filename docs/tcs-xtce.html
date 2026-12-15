@@ -1999,10 +1999,11 @@ one hold; with <tt class="docutils literal"><span class="pre">derived-match:most
 hold (<tt class="docutils literal">XTCE_PK_AMBIGUOUS</tt>, 19, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">BadOverlay</tt></td>
-<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, encoding: the
-containers derived from an included abstract one whose criteria
-hold give different bits where they are laid over one another
-(<tt class="docutils literal">XTCE_PK_BAD_OVERLAY</tt>, 20, in C)</td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>, the containers
+derived from an included abstract one whose criteria hold, laid
+over one another, disagree: when encoding, in the bits they give
+where they overlap; when the run-time codec decodes, in the values
+of a parameter they both hold (<tt class="docutils literal">XTCE_PK_BAD_OVERLAY</tt>, 20, in C)</td>
 </tr>
 </tbody>
 </table>
@@ -7714,8 +7715,9 @@ matches give several sets of fields. Encoding writes each match from
 the same start, and refuses the packet with <tt class="docutils literal">BadOverlay</tt> where
 their bits differ, as the Green Book doesn't say which wins; bits a
 match leaves unused count as zeros there. In the run-time codec, a
-parameter that two matches both hold has one value, the one decoded
-last.</p>
+parameter that two matches both hold has one value: decoding fails
+with <tt class="docutils literal">BadOverlay</tt> where the two values decoded differ. The
+generated code keeps each as a field of its own.</p>
 <p>Under both, a container derived from the abstract one that is
 abstract itself, or that others derive from in turn, is refused as
 unsupported, as the Element Description speaks only of the &quot;derived
