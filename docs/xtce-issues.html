@@ -6624,9 +6624,14 @@ parameter types do, and Table 4-2 has a parameter type's
 <tt class="docutils literal">ValidRangeSet</tt> as a difference, &quot;Child items are to be prefixed to
 any parent content&quot;.</li>
 </ul>
-<p>The two differ wherever both types have ranges: replaced, a value in the
-base type's ranges and not in the derived type's is invalid; prefixed,
-it is valid.</p>
+<p>The XTCE 1.1 schema suggests a third: an argument type's
+<tt class="docutils literal">ValidRangeSet</tt> is &quot;Used to further bound argument values inside the
+ValidRange for the overall Data Type&quot;, so that its ranges are bounded by
+the base type's, a value being valid only where it lies in both.</p>
+<p>The three differ wherever both types have ranges: replaced, a value in
+the base type's ranges and not in the derived type's is invalid;
+prefixed, it is valid; bounded, a value in the derived type's ranges and
+not in the base type's is invalid too.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -6640,7 +6645,7 @@ which may be redefined in this type definition&quot;.</li>
 1894) and <tt class="docutils literal">IntegerArgumentType</tt> (line 1910), and <tt class="docutils literal">baseType</tt> (line
 1940).</li>
 <li>XTCE 1.1 specification: not addressed.</li>
-<li>XTCE 1.1 schema: not addressed for a <tt class="docutils literal">baseType</tt>;
+<li>XTCE 1.1 schema: bounded, though not said for a <tt class="docutils literal">baseType</tt>:
 <tt class="docutils literal">IntegerArgumentType</tt> (line 896) and <tt class="docutils literal">FloatArgumentType</tt> (line
 918) have a <tt class="docutils literal">ValidRangeSet</tt> whose annotation (lines 903 and 925)
 says it is &quot;Used to further bound argument values inside the

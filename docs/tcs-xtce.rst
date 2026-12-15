@@ -2763,9 +2763,9 @@ Parameter and argument types
    ``Encoding`` is likewise its base type's. ``--resolve-open
    base-type:yamcs`` inherits as Yamcs does instead (see `Resolving open
    issues: --resolve-open`_). An integer or float argument type's
-   ``ValidRangeSet``, where its base type has one too, replaces it or
-   comes before it as ``--resolve-open valid-range-inheritance`` says
-   (see `reading-contradictory-81`_).
+   ``ValidRangeSet``, where its base type has one too, replaces it, comes
+   before it or is bounded by it as ``--resolve-open
+   valid-range-inheritance`` says (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated", so two entries of one value, or whose
@@ -7421,7 +7421,15 @@ Types and encodings
     ``valid-range-inheritance:prepend`` its ranges come before its base
     type's, and a value is valid in any of them, as the same 4.4.4.2 says
     of the ``ValidRangeSet``: "Child items are to be prefixed to any
-    parent content". The schema says nothing of it. Either way a type
+    parent content". Under ``valid-range-inheritance:intersect`` its
+    ranges further bound its base type's, as the XTCE 1.1 schema's
+    annotation of an argument type's ``ValidRangeSet`` says, "Used to
+    further bound argument values inside the ValidRange for the overall
+    Data Type" (XTCE 1.1 schema, lines 903 and 925): a value is valid
+    where it lies in one of the type's ranges and in one of its base
+    type's, and a type none of whose ranges overlaps any of its base
+    type's is refused as invalid, as no value would be valid. The XTCE
+    1.3 schema says nothing of it. In every reading a type
     whose ``ValidRangeSet`` has no ranges has its base type's, and its
     ``validRangeAppliesToCalibrated`` is its base type's.
 
@@ -10129,8 +10137,18 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - An integer or float argument type with a ``ValidRangeSet``, whose
        base type has one with ranges, is rejected, as its ranges replace
-       its base type's by one reading and come before them by another
-       (`contradictory 81`_).
+       its base type's by one reading, come before them by another and
+       bound them by a third (`contradictory 81`_).
+   * -
+     - ``intersect``
+     - Its ranges further bound its base type's: a value is valid where it
+       lies in one of its ranges and in one of its base type's; a type
+       none of whose ranges overlaps any of its base type's is refused as
+       invalid. Source: the XTCE 1.1 schema, the annotation of
+       ``IntegerArgumentType``'s and ``FloatArgumentType``'s
+       ``ValidRangeSet`` (lines 903 and 925), "Used to further bound
+       argument values inside the ValidRange for the overall Data
+       Type".
    * -
      - ``override``
      - Its ranges replace its base type's. Source: the Green Book, Table

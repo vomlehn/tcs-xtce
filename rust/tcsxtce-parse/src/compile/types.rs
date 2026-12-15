@@ -2059,11 +2059,11 @@ impl Compiler<'_> {
         }
         let mut out = out?;
         // Contradictory 81: an argument type's ValidRanges override its
-        // base type's, or come before them.
+        // base type's, come before them, or are bounded by them.
         let ranges = self.resolve.get("valid-range-inheritance");
         if ranges != "override" {
-            let mut prepended = out.clone();
-            if super::inherit::prepend_valid_ranges(&t, &base, &mut prepended) {
+            let mut merged = out.clone();
+            if super::inherit::prepend_valid_ranges(&t, &base, &mut merged) {
                 if ranges == "reject" {
                     return rejected(
                         "valid-range-inheritance",
@@ -2071,13 +2071,33 @@ impl Compiler<'_> {
                         &format!(
                             "both it and its baseType {} have a \
                              ValidRangeSet, whose ranges replace the base \
-                             type's by one reading and come before them by \
-                             another (contradictory 81)",
+                             type's by one reading, come before them by \
+                             another and are bounded by them by a third \
+                             (contradictory 81)",
                             qname(&bkey)
                         ),
                     );
                 }
-                out = prepended;
+                if ranges == "intersect" {
+                    merged = out.clone();
+                    let left = super::inherit::intersect_valid_ranges(
+                        &t,
+                        &base,
+                        &mut merged,
+                    );
+                    if !left {
+                        return invalid(format!(
+                            "{where_}: none of its ValidRangeSet's ranges \
+                             overlaps any of its baseType {}'s, so under \
+                             --resolve-open valid-range-inheritance:intersect, \
+                             which bounds its ranges by its base type's, no \
+                             value would be valid; widen a range so that the \
+                             two overlap",
+                            qname(&bkey)
+                        ));
+                    }
+                }
+                out = merged;
             }
         }
         for w in notes.warnings {

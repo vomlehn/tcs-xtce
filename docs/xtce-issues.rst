@@ -6715,9 +6715,15 @@ Book says two things of it, in one paragraph:
   ``ValidRangeSet`` as a difference, "Child items are to be prefixed to
   any parent content".
 
-The two differ wherever both types have ranges: replaced, a value in the
-base type's ranges and not in the derived type's is invalid; prefixed,
-it is valid.
+The XTCE 1.1 schema suggests a third: an argument type's
+``ValidRangeSet`` is "Used to further bound argument values inside the
+ValidRange for the overall Data Type", so that its ranges are bounded by
+the base type's, a value being valid only where it lies in both.
+
+The three differ wherever both types have ranges: replaced, a value in
+the base type's ranges and not in the derived type's is invalid;
+prefixed, it is valid; bounded, a value in the derived type's ranges and
+not in the base type's is invalid too.
 
 Locations:
 
@@ -6732,7 +6738,7 @@ Locations:
   1894) and ``IntegerArgumentType`` (line 1910), and ``baseType`` (line
   1940).
 * XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: not addressed for a ``baseType``;
+* XTCE 1.1 schema: bounded, though not said for a ``baseType``:
   ``IntegerArgumentType`` (line 896) and ``FloatArgumentType`` (line
   918) have a ``ValidRangeSet`` whose annotation (lines 903 and 925)
   says it is "Used to further bound argument values inside the

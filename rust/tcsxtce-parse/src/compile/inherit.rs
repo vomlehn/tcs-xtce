@@ -794,6 +794,155 @@ fn green_book(
     out
 }
 
+/// Bounds an argument type's ValidRanges further by its base type's, as
+/// the XTCE 1.1 schema's annotation of an argument type's ValidRangeSet
+/// says, "Used to further bound argument values inside the ValidRange for
+/// the overall Data Type" (`--resolve-open
+/// valid-range-inheritance:intersect`): a value is valid where it lies in
+/// one of the type's ranges and in one of its base type's, so the ranges
+/// become the overlap of each of the type's with each of its base's.
+///
+/// # Arguments
+///
+/// * `t`    - The type, as written.
+/// * `base` - Its base type, with what it inherits filled in.
+/// * `out`  - The type inherited by the base-type reading, whose
+///            ValidRangeSet becomes those overlaps, where both the type and
+///            its base type have a ValidRangeSet.
+///
+/// # Returns
+///
+/// Whether any value is left valid: false where no range of the type
+/// overlaps any of its base type's, and `out` is left with none.
+pub fn intersect_valid_ranges(
+    t: &XType,
+    base: &XType,
+    out: &mut XType,
+) -> bool {
+    use x::ArgumentTypeSetChoice as A;
+    /// Sets `$o`'s ranges to the overlaps of `$t`'s with `$b`'s, each
+    /// made by `$both`, saying whether any is left.
+    macro_rules! intersect {
+        ($o:ident, $t:ident, $b:ident, $both:expr) => {{
+            let (Some(o), Some(t), Some(b)) = (
+                &mut $o.valid_range_set,
+                &$t.valid_range_set,
+                &$b.valid_range_set,
+            ) else {
+                return true;
+            };
+            o.valid_range = t
+                .valid_range
+                .iter()
+                .flat_map(|r| b.valid_range.iter().filter_map(|s| $both(r, s)))
+                .collect();
+            !o.valid_range.is_empty()
+        }};
+    }
+    let (XType::A(o), XType::A(t), XType::A(b)) = (out, t, base) else {
+        return true;
+    };
+    match (&mut **o, &**t, &**b) {
+        (
+            A::IntegerArgumentType(o),
+            A::IntegerArgumentType(t),
+            A::IntegerArgumentType(b),
+        ) => intersect!(o, t, b, integer_overlap),
+        (
+            A::FloatArgumentType(o),
+            A::FloatArgumentType(t),
+            A::FloatArgumentType(b),
+        ) => intersect!(o, t, b, float_overlap),
+        _ => true,
+    }
+}
+
+/// Gives the values two integer ranges share.
+///
+/// # Arguments
+///
+/// * `r` - One range; a bound left out is unbounded.
+/// * `s` - The other.
+///
+/// # Returns
+///
+/// The range of the values in both, or `None` if there are none.
+fn integer_overlap(
+    r: &x::IntegerRangeType,
+    s: &x::IntegerRangeType,
+) -> Option<x::IntegerRangeType> {
+    let lo = r.min_inclusive.max(s.min_inclusive);
+    let hi = match (r.max_inclusive, s.max_inclusive) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    if let (Some(lo), Some(hi)) = (lo, hi) {
+        if lo > hi {
+            return None;
+        }
+    }
+    Some(x::IntegerRangeType {
+        at: r.at,
+        min_inclusive: lo,
+        max_inclusive: hi,
+    })
+}
+
+/// Gives the values two float ranges share.
+///
+/// # Arguments
+///
+/// * `r` - One range; a bound left out is unbounded, and of two bounds
+///         given on one side, the narrower holds.
+/// * `s` - The other.
+///
+/// # Returns
+///
+/// The range of the values in both, or `None` if there are none.
+fn float_overlap(
+    r: &x::FloatRangeType,
+    s: &x::FloatRangeType,
+) -> Option<x::FloatRangeType> {
+    // Each bound as (value, exclusive), the narrower of a range's two
+    // on a side, then of both ranges'.
+    let low = |a: Option<(f64, bool)>, b: Option<(f64, bool)>| match (a, b) {
+        (Some(a), Some(b)) if a.0 == b.0 => Some((a.0, a.1 || b.1)),
+        (Some(a), Some(b)) => Some(if a.0 > b.0 { a } else { b }),
+        (a, b) => a.or(b),
+    };
+    let high = |a: Option<(f64, bool)>, b: Option<(f64, bool)>| match (a, b) {
+        (Some(a), Some(b)) if a.0 == b.0 => Some((a.0, a.1 || b.1)),
+        (Some(a), Some(b)) => Some(if a.0 < b.0 { a } else { b }),
+        (a, b) => a.or(b),
+    };
+    let lo_of = |r: &x::FloatRangeType| {
+        low(
+            r.min_inclusive.map(|v| (v, false)),
+            r.min_exclusive.map(|v| (v, true)),
+        )
+    };
+    let hi_of = |r: &x::FloatRangeType| {
+        high(
+            r.max_inclusive.map(|v| (v, false)),
+            r.max_exclusive.map(|v| (v, true)),
+        )
+    };
+    let lo = low(lo_of(r), lo_of(s));
+    let hi = high(hi_of(r), hi_of(s));
+    if let (Some(l), Some(h)) = (lo, hi) {
+        if l.0 > h.0 || l.0 == h.0 && (l.1 || h.1) {
+            return None;
+        }
+    }
+    Some(x::FloatRangeType {
+        at: r.at,
+        min_inclusive: lo.filter(|b| !b.1).map(|b| b.0),
+        min_exclusive: lo.filter(|b| b.1).map(|b| b.0),
+        max_inclusive: hi.filter(|b| !b.1).map(|b| b.0),
+        max_exclusive: hi.filter(|b| b.1).map(|b| b.0),
+    })
+}
+
 /// Puts an argument type's ValidRanges before its base type's, as the
 /// Green Book's 4.4.4.2 (p. 4-161) has an argument type inherit them
 /// (`--resolve-open valid-range-inheritance:prepend`), in place of the

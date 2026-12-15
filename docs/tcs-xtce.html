@@ -3097,9 +3097,9 @@ encoding where its base type has none is refused. A time type's
 <tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type:yamcs</span></tt> inherits as Yamcs does instead (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
 issues: --resolve-open</a>). An integer or float argument type's
-<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it or
-comes before it as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">valid-range-inheritance</span></tt> says
-(see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
+<tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it, comes
+before it or is bounded by it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-inheritance</span></tt> says (see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
 &quot;values cannot be duplicated&quot;, so two entries of one value, or whose
 <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
@@ -7513,7 +7513,15 @@ types inherit as parameter types do. Under
 <tt class="docutils literal"><span class="pre">valid-range-inheritance:prepend</span></tt> its ranges come before its base
 type's, and a value is valid in any of them, as the same 4.4.4.2 says
 of the <tt class="docutils literal">ValidRangeSet</tt>: &quot;Child items are to be prefixed to any
-parent content&quot;. The schema says nothing of it. Either way a type
+parent content&quot;. Under <tt class="docutils literal"><span class="pre">valid-range-inheritance:intersect</span></tt> its
+ranges further bound its base type's, as the XTCE 1.1 schema's
+annotation of an argument type's <tt class="docutils literal">ValidRangeSet</tt> says, &quot;Used to
+further bound argument values inside the ValidRange for the overall
+Data Type&quot; (XTCE 1.1 schema, lines 903 and 925): a value is valid
+where it lies in one of the type's ranges and in one of its base
+type's, and a type none of whose ranges overlaps any of its base
+type's is refused as invalid, as no value would be valid. The XTCE
+1.3 schema says nothing of it. In every reading a type
 whose <tt class="docutils literal">ValidRangeSet</tt> has no ranges has its base type's, and its
 <tt class="docutils literal">validRangeAppliesToCalibrated</tt> is its base type's.</p>
 <p>By default tcs-xtce refuses as unsupported an argument type that has
@@ -10299,8 +10307,19 @@ value as its encoding rounds it. Source: the Green Book, 4.3.2.4.4.2
 <td><tt class="docutils literal">reject</tt></td>
 <td>An integer or float argument type with a <tt class="docutils literal">ValidRangeSet</tt>, whose
 base type has one with ranges, is rejected, as its ranges replace
-its base type's by one reading and come before them by another
-(<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>).</td>
+its base type's by one reading, come before them by another and
+bound them by a third (<a class="reference external" href="xtce-issues.html#contradictory-81">contradictory 81</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">intersect</tt></td>
+<td>Its ranges further bound its base type's: a value is valid where it
+lies in one of its ranges and in one of its base type's; a type
+none of whose ranges overlaps any of its base type's is refused as
+invalid. Source: the XTCE 1.1 schema, the annotation of
+<tt class="docutils literal">IntegerArgumentType</tt>'s and <tt class="docutils literal">FloatArgumentType</tt>'s
+<tt class="docutils literal">ValidRangeSet</tt> (lines 903 and 925), &quot;Used to further bound
+argument values inside the ValidRange for the overall Data
+Type&quot;.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">override</tt></td>

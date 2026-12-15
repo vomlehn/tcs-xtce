@@ -9,13 +9,13 @@ mod xtce;
 
 use tcsxtce_parse::compile::types::{eng_limits, item_bits, value_range};
 use tcsxtce_parse::model::{
-    Count, DynSize, Encoding, Int, Local, Mission, Num, MAX_FIELD_BITS,
+    Count, DynSize, Encoding, Error, Int, Local, Mission, Num, MAX_FIELD_BITS,
 };
 use xtce::{
     aggregate, aggregate_mission, array, array_mission, assert_default_rejects,
     assert_loop, assert_refused_as, assert_rejected, assert_rejects, command,
     compile, compile_with, dim, dynamic_with, field_vt, first, fixed, invalid,
-    last_vt, mission, unsupported, Options, COUNT_THEN_ARRAY,
+    last_vt, mission, try_compile_with, unsupported, Options, COUNT_THEN_ARRAY,
 };
 
 /// Gives a field of a mission's first node by its name.
@@ -513,6 +513,69 @@ fn valid_range_inheritance() {
         "valid-range-inheritance:reject",
     );
     assert_default_rejects(&both, "valid-range-inheritance");
+}
+
+#[test]
+fn valid_range_inheritance_intersect() {
+    // Contradictory 81, as the XTCE 1.1 schema has it: D's ranges further
+    // bound B's 1..3, each of D's cut to the part inside B's.
+    let bounds = |own: &str| {
+        let text =
+            inherited_ranges(&format!("<ValidRangeSet>{own}</ValidRangeSet>"));
+        let opts = Options::resolving("valid-range-inheritance:intersect");
+        try_compile_with(&[&text], &opts).map(|m| {
+            field_vt(&m, 0)
+                .valid
+                .iter()
+                .map(|b| format!("{:?}..{:?}", b.lo, b.hi))
+                .collect::<Vec<_>>()
+        })
+    };
+    let band = |lo: i64, hi: i64| {
+        let n = |v: i64| Some(Num::Int(v.into()));
+        format!("{:?}..{:?}", n(lo), n(hi))
+    };
+    assert_eq!(
+        bounds(
+            r#"<ValidRange minInclusive="2" maxInclusive="9"/>
+               <ValidRange minInclusive="0" maxInclusive="1"/>
+               <ValidRange maxInclusive="0"/>"#
+        )
+        .unwrap(),
+        [band(2, 3), band(1, 1)]
+    );
+    let got = bounds(r#"<ValidRange minInclusive="10" maxInclusive="20"/>"#)
+        .unwrap_err();
+    assert!(
+        matches!(got, Error::Invalid(_)) && got.to_string().contains(
+            "none of its ValidRangeSet's ranges overlaps any of its baseType"
+        ),
+        "{got}"
+    );
+    // A float range's exclusive bound holds where it meets an inclusive
+    // one: B's 1..3 with D's (3, 5] leaves nothing, with D's (2, 3) the
+    // part between.
+    let floats = |own: &str| {
+        let text =
+            inherited_ranges(&format!("<ValidRangeSet>{own}</ValidRangeSet>"))
+                .replace("IntegerArgumentType", "FloatArgumentType")
+                .replace(r#"signed="false""#, "");
+        let opts = Options::resolving("valid-range-inheritance:intersect");
+        try_compile_with(&[&text], &opts).map(|m| {
+            field_vt(&m, 0)
+                .valid
+                .iter()
+                .map(|b| (b.lo.clone(), b.lo_incl, b.hi.clone(), b.hi_incl))
+                .collect::<Vec<_>>()
+        })
+    };
+    let open = floats(r#"<ValidRange minExclusive="3" maxInclusive="5"/>"#);
+    assert!(matches!(open, Err(Error::Invalid(_))), "{open:?}");
+    let f = |v: f64| Some(Num::Float(v));
+    assert_eq!(
+        floats(r#"<ValidRange minExclusive="2" maxExclusive="3"/>"#).unwrap(),
+        [(f(2.0), false, f(3.0), false)]
+    );
 }
 
 #[test]
