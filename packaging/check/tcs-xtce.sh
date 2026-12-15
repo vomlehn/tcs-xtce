@@ -39,14 +39,18 @@ sed 's/parameterRef="Text"/parameterRef="Txet"/' "$files/string.xtce" \
 printf '<SpaceSystem' > "$files/broken.xtce"
 
 # The parser: its help, the code it writes in two languages, and its
-# refusal of a reference to nothing.
+# refusal of a reference to nothing. The string's size holds its
+# terminator, which XTCE leaves open (undefined 12): it is read as
+# examples/simple-string reads it.
 check_tcs_xtce() {
 	check_output tcs-xtce "--help" "usage: tcs-xtce" --help
 	check tcs-xtce "parses a document into C" \
-		"$files/string.xtce" "$files/string.h" --lang c
+		"$files/string.xtce" "$files/string.h" --lang c \
+		--resolve-open string-size-includes:inside
 	check_file tcs-xtce "wrote the C header" "$files/string.h"
 	check tcs-xtce "parses a document into Python" \
-		"$files/string.xtce" "$files/string.py" --lang python
+		"$files/string.xtce" "$files/string.py" --lang python \
+		--resolve-open string-size-includes:inside
 	check_file tcs-xtce "wrote the Python module" "$files/string.py"
 	check_refusal tcs-xtce "refuses a reference to nothing" \
 		"unresolved parameter reference 'Txet'" \
