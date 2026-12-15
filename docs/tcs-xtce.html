@@ -4862,7 +4862,9 @@ slips, bit errors, inversions and aborts.</p>
 container with no entries of its own, so decoding the container's kind
 gives the message when its criteria hold, and <tt class="docutils literal">==</tt> comparisons fix
 their values when encoding. The demo's <tt class="docutils literal">PulseStart</tt> and
-<tt class="docutils literal">PulseStop</tt> are <tt class="docutils literal">Pulse</tt> packets of two kinds.</dd>
+<tt class="docutils literal">PulseStop</tt> are <tt class="docutils literal">Pulse</tt> packets of two kinds. A message whose
+container has a <tt class="docutils literal">BaseContainer</tt> is refused by default where its
+base lays out values or has criteria (see <a class="reference internal" href="#reading-contradictory-60">reading-contradictory-60</a>).</dd>
 <dt>Instances</dt>
 <dd>A <tt class="docutils literal">ParameterInstanceRef</tt> (in a criterion, a size, a location or a
 calibrator) names the value of a parameter decoded last before it, its
@@ -7309,7 +7311,7 @@ included (see Include conditions under <a class="reference internal" href="#supp
 reading needed: editorial.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="58">
+<ol class="arabic" start="58">
 <li><p id="reading-contradictory-58"><strong>Where an array's dimensions are sized</strong> (<a class="reference external" href="xtce-issues.html#contradictory-58">contradictory 58</a>). tcs-xtce
 follows the XTCE 1.2 and 1.3 schemas: an array type gives its dimensions'
 sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a subset of them.</p>
@@ -7318,8 +7320,22 @@ sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a su
 the schema: the polynomial is <tt class="docutils literal">hexBinary</tt>.</p>
 </li>
 <li><p id="reading-contradictory-60"><strong>A message's container and its</strong> <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).
-tcs-xtce follows the schema: a message is its container, with that
-container's bases' entries.</p>
+By default tcs-xtce refuses as unsupported a message whose container
+has a <tt class="docutils literal">BaseContainer</tt> that lays out values or has
+<tt class="docutils literal">RestrictionCriteria</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">message-container:reject</span></tt>),
+where the readings differ: the schema's, that the message is its
+container with its bases' entries, and the Element Description's,
+that a <tt class="docutils literal">BaseContainer</tt> &quot;should be ignored for Message&quot; (660.1-G-2,
+4.3.5, p. 4-155). A base that lays out nothing and has no criteria
+reads the same either way, and is taken.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">message-container:with-base</span></tt> takes the schema's
+reading, tcs-xtce 0's: the message is generated as a packet derived
+from its container, with the bases' entries and criteria.
+<tt class="docutils literal"><span class="pre">message-container:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</p>
+<p>The Element Description's reading, the container's own entries alone,
+is not offered yet: the message would be a packet of its own, chosen
+by criteria on its own values, which the generated code and the
+run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
 tcs-xtce follows the schema: an abstract container is never a packet.</p>
@@ -9035,6 +9051,19 @@ which lays a value out as <tt class="docutils literal"><span class="pre">whole-v
 <tt class="docutils literal">leastSignificantBitFirst</tt>, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>).
 It is the only resolution, as no reasonable reading exists (see
 <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">message-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A message whose container has a <tt class="docutils literal">BaseContainer</tt> that lays out
+values or has <tt class="docutils literal">RestrictionCriteria</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">with-base</span></tt></td>
+<td>The message is a packet derived from its container, with its bases'
+entries and criteria. Source: the schema, <tt class="docutils literal">MessageType</tt>'s
+<tt class="docutils literal">ContainerRef</tt>. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">meta-command-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

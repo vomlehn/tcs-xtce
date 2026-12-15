@@ -767,9 +767,12 @@ impl<'a> Compiler<'a> {
         Ok(local)
     }
 
-    /// Compiles a Message: the root container it names, chosen by its
+    /// Compiles a Message: the container it names, chosen by its
     /// MatchCriteria, like a container derived from it with no entries of
-    /// its own.
+    /// its own. Where that container has a BaseContainer, XTCE reads the
+    /// message both with the base's entries and without (contradictory
+    /// 60): `--resolve-open message-container:with-base` takes them, as
+    /// for a container derived from it; `reject` refuses it.
     ///
     /// # Arguments
     ///
@@ -808,6 +811,7 @@ impl<'a> Compiler<'a> {
             let ckey =
                 self.container_key(&m.container_ref.container_ref, &path)?;
             let base = self.tm_node(&ckey)?;
+            self.message_base(&ckey, &base, &where_)?;
             if base.get(&self.recs).error.is_some() {
                 return unsupported(format!(
                     "base container {} is not supported",
@@ -842,6 +846,50 @@ impl<'a> Compiler<'a> {
         }
         self.order.push(node);
         Ok(node)
+    }
+
+    /// Refuses, under `--resolve-open message-container:reject`, a
+    /// message whose container's BaseContainer the schema and the
+    /// Element Description read differently (contradictory 60): one whose
+    /// base lays out values, or that has RestrictionCriteria.
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The key of the message's container.
+    /// * `cont`   - The container's node.
+    /// * `where_` - What the message is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for such a message.
+    fn message_base(
+        &self,
+        ckey: &Key,
+        cont: &Shared<Node>,
+        where_: &str,
+    ) -> Result<()> {
+        let (_, sc) = self.containers.get(ckey).unwrap();
+        if sc.base_container.is_none()
+            || !self.resolve.is("message-container", "reject")
+        {
+            return Ok(());
+        }
+        let c = cont.get(&self.recs);
+        let laid = c.base.is_some_and(|b| !b.all_items(&self.recs).is_empty());
+        if !laid && c.criteria.is_empty() {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "message-container",
+            where_,
+            &format!(
+                "its container {} has a BaseContainer, whose entries and \
+                 criteria the schema puts in the message and the Element \
+                 Description leaves out (contradictory 60): name a container \
+                 without one, or one whose base lays out nothing",
+                c.key
+            ),
+        )
     }
 
     /// Compiles a MetaCommand, and its bases, once.

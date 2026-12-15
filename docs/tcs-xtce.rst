@@ -4578,7 +4578,9 @@ Messages
    container with no entries of its own, so decoding the container's kind
    gives the message when its criteria hold, and ``==`` comparisons fix
    their values when encoding. The demo's ``PulseStart`` and
-   ``PulseStop`` are ``Pulse`` packets of two kinds.
+   ``PulseStop`` are ``Pulse`` packets of two kinds. A message whose
+   container has a ``BaseContainer`` is refused by default where its
+   base lays out values or has criteria (see `reading-contradictory-60`_).
 
 Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
@@ -7231,8 +7233,24 @@ Containers and streams
 60. .. _reading-contradictory-60:
 
     **A message's container and its** ``BaseContainer`` (`contradictory 60`_).
-    tcs-xtce follows the schema: a message is its container, with that
-    container's bases' entries.
+    By default tcs-xtce refuses as unsupported a message whose container
+    has a ``BaseContainer`` that lays out values or has
+    ``RestrictionCriteria`` (``--resolve-open message-container:reject``),
+    where the readings differ: the schema's, that the message is its
+    container with its bases' entries, and the Element Description's,
+    that a ``BaseContainer`` "should be ignored for Message" (660.1-G-2,
+    4.3.5, p. 4-155). A base that lays out nothing and has no criteria
+    reads the same either way, and is taken.
+
+    ``--resolve-open message-container:with-base`` takes the schema's
+    reading, tcs-xtce 0's: the message is generated as a packet derived
+    from its container, with the bases' entries and criteria.
+    ``message-container:tcsxtce-0`` and ``all:tcsxtce-0`` give it too.
+
+    The Element Description's reading, the container's own entries alone,
+    is not offered yet: the message would be a packet of its own, chosen
+    by criteria on its own values, which the generated code and the
+    run-time codec don't yet check after a packet's entries.
 61. .. _reading-contradictory-61:
 
     **The inheritance example's abstract packet** (`contradictory 61`_).
@@ -8998,6 +9016,17 @@ The issues, each with its resolutions, the default first:
        ``leastSignificantBitFirst``, is refused as unsupported (`undefined 3`_).
        It is the only resolution, as no reasonable reading exists (see
        `reading-undefined-3`_).
+   * - ``message-container``
+     - ``reject``
+     - A message whose container has a ``BaseContainer`` that lays out
+       values or has ``RestrictionCriteria`` is refused as unsupported
+       (`contradictory 60`_).
+   * -
+     - ``with-base``
+     - The message is a packet derived from its container, with its bases'
+       entries and criteria. Source: the schema, ``MessageType``'s
+       ``ContainerRef``. It was the default before 1.0; ``tcsxtce-0`` takes
+       it.
    * - ``meta-command-ref``
      - ``reject``
      - A ``MetaCommandRef`` whose meta-command makes a reference by path

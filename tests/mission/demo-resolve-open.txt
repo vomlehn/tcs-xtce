@@ -21,6 +21,7 @@ change-rate-span:samples
 change-sign:signed
 check-size:low-bits
 check-span:to-field
+message-container:with-base
 command-calibrator:invert
 context-alarms:first-active
 fixed-string:field
