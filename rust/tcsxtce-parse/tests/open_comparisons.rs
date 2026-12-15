@@ -438,7 +438,11 @@ fn restriction_criteria_on_the_derived_containers_own_entry_are_an_issue() {
         ),
         "",
     );
-    assert_unsupported(&text, "(contradictory 79)");
+    assert_unsupported(&text, "contradictory 17 and 79)");
+    // Decoding ID first and then testing it reads them as the Green Book
+    // does.
+    let got = resolved(&text, "forward-condition:decode-then-test");
+    assert_eq!(got, Ok(()));
 }
 
 /// A document whose P holds F, then B when F is 1, then A, then C when the

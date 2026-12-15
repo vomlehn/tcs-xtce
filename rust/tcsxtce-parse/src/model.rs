@@ -3526,6 +3526,11 @@ pub struct Node {
     /// meta-command derived from its base. Not part of the canonical
     /// text.
     pub message: bool,
+    /// Whether its criteria compare its own entries, and so are tested
+    /// once those are decoded, as `--resolve-open
+    /// forward-condition:decode-then-test` reads them (contradictory 17),
+    /// rather than before. Not part of the canonical text.
+    pub criteria_after: bool,
 }
 shared_record!(
     Node,
@@ -3556,6 +3561,60 @@ shared_record!(
         hooks
     ]
 );
+
+/// How decoding picks the packet among the containers or meta-commands
+/// derived from one whose criteria hold, as `--resolve-open
+/// derived-match` reads it (undefined 24 and 36).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DerivedPick {
+    /// The first in document order, as `first` reads it, and `reject`,
+    /// under which no two may both hold.
+    First,
+    /// The first in document order, failing with Ambiguous first where
+    /// the criteria of more than one hold, as `runtime-error` reads it.
+    RuntimeError,
+    /// The one reached through the most derivations, each tried with its
+    /// own entries decoded, failing with Ambiguous where two are equally
+    /// deep, as `most-derived` reads it.
+    MostDerived,
+}
+
+impl DerivedPick {
+    /// Gives the pick a `derived-match` resolution makes.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolution` - The resolution's name.
+    ///
+    /// # Returns
+    ///
+    /// The pick: `First` for `reject` and `first`.
+    pub fn of(resolution: &str) -> Self {
+        match resolution {
+            "runtime-error" => Self::RuntimeError,
+            "most-derived" => Self::MostDerived,
+            _ => Self::First,
+        }
+    }
+}
+
+/// What decoding does when reading the entries of a container or
+/// meta-command fails (Truncated and the like) while it is tried as the
+/// packet, before its criteria are known to hold: under `--resolve-open
+/// forward-condition:decode-then-test`, or `derived-match:most-derived`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrialError {
+    /// The packet fails with that error: the restrictive choice.
+    FailsPacket,
+    /// The one tried counts as not matching, and the next is tried.
+    CountsAsNoMatch,
+}
+
+/// What decoding does when reading a candidate's entries fails while it
+/// is tried. Which of the two is meant is not yet decided; this one
+/// constant chooses it for the run-time codec and for the generators,
+/// which write only [`TrialError::FailsPacket`].
+pub const TRIAL_ERROR: TrialError = TrialError::FailsPacket;
 
 /// Writes a reference as XTCE does.
 ///
