@@ -5,14 +5,17 @@
 //! A step names a concrete MetaCommand, or a MetaCommandRef, which is
 //! followed to the meta-command it imports; a BlockMetaCommand or an
 //! abstract meta-command is refused. Every argument of the step's
-//! meta-command needs a value: from the step, from an ArgumentAssignment
-//! of the meta-command or its bases, or its initialValue; a step may not
+//! meta-command needs a value: from the step, or, as `--resolve-open
+//! block-step-values:any-source` reads it, from an ArgumentAssignment of
+//! the meta-command or its bases, or its initialValue; a step may not
 //! give one an ArgumentAssignment fixes (undefined 60).
 
 use crate::model::{Block, BlockStep};
 use crate::pyfmt::repr;
+use crate::resolve::rejected;
 use crate::xml::XmlElement;
 
+use super::commands::{ArgScope, Assigned};
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
 
 impl Compiler<'_> {
@@ -79,30 +82,7 @@ impl Compiler<'_> {
                 }
                 arguments.push((name.clone(), a.argument_value.clone()));
             }
-            let mut missing: Vec<&str> = scope
-                .iter()
-                .filter(|(name, (_, a))| {
-                    a.initial_value.is_none()
-                        && !fixed.iter().any(|f| f.1 == **name)
-                        && !arguments.iter().any(|(n, _)| n == *name)
-                })
-                .map(|(name, _)| name.as_str())
-                .collect();
-            if !missing.is_empty() {
-                missing.sort_unstable();
-                let names: Vec<String> =
-                    missing.iter().map(|n| repr(n)).collect();
-                return invalid(format!(
-                    "{here}: the meta-command {} has no value for its \
-                     argument{} {}, which has no initialValue and no \
-                     ArgumentAssignment: give {} in the step's \
-                     ArgumentAssignmentList",
-                    qname(&command),
-                    if names.len() == 1 { "" } else { "s" },
-                    names.join(", "),
-                    if names.len() == 1 { "it" } else { "each" }
-                ));
-            }
+            self.step_sources(&command, &scope, &fixed, &arguments, &here)?;
             steps.push(BlockStep { command, arguments });
         }
         Ok(Block {
@@ -110,6 +90,95 @@ impl Compiler<'_> {
             path: qname(key),
             steps,
         })
+    }
+
+    /// Checks where a step's meta-command's arguments get their values:
+    /// each needs one, and one the step leaves to an ArgumentAssignment or
+    /// an initialValue is read as `--resolve-open block-step-values` says,
+    /// as the schema's "argument values fully specified" may mean the
+    /// step gives every value itself (undefined 60).
+    ///
+    /// # Arguments
+    ///
+    /// * `command`   - The key of the step's meta-command.
+    /// * `scope`     - Its arguments, with its bases'.
+    /// * `fixed`     - The ArgumentAssignments that hold for it.
+    /// * `arguments` - The values the step gives, as `(argument, value)`.
+    /// * `here`      - Which step it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for an argument with no value from anywhere, or, under
+    /// `step-only`, one the step leaves to another; Unsupported, under
+    /// `reject`, for one the step leaves to another.
+    fn step_sources(
+        &self,
+        command: &Key,
+        scope: &ArgScope<'_>,
+        fixed: &Assigned,
+        arguments: &[(String, String)],
+        here: &str,
+    ) -> Result<()> {
+        // Each argument the step leaves out, with where its value comes
+        // from, if anywhere, by name.
+        let mut left: Vec<(&str, Option<&str>)> = scope
+            .iter()
+            .filter(|(name, _)| !arguments.iter().any(|(n, _)| n == *name))
+            .map(|(name, (_, a))| {
+                let from = if fixed.iter().any(|f| f.1 == **name) {
+                    Some("an ArgumentAssignment")
+                } else if a.initial_value.is_some() {
+                    Some("its initialValue")
+                } else {
+                    None
+                };
+                (name.as_str(), from)
+            })
+            .collect();
+        left.sort_unstable();
+        let missing: Vec<String> = left
+            .iter()
+            .filter(|(_, from)| from.is_none())
+            .map(|(n, _)| repr(n))
+            .collect();
+        if !missing.is_empty() {
+            return invalid(format!(
+                "{here}: the meta-command {} has no value for its \
+                 argument{} {}, which has no initialValue and no \
+                 ArgumentAssignment: give {} in the step's \
+                 ArgumentAssignmentList",
+                qname(command),
+                if missing.len() == 1 { "" } else { "s" },
+                missing.join(", "),
+                if missing.len() == 1 { "it" } else { "each" }
+            ));
+        }
+        let Some((name, Some(from))) = left.first() else {
+            return Ok(());
+        };
+        let what = format!(
+            "it leaves the argument {} of the meta-command {} to {from}, \
+             while the schema says a block's argument values are \
+             \"fully specified\", which may mean that the step gives \
+             every one itself (undefined 60)",
+            repr(name),
+            qname(command)
+        );
+        match self.resolve.get("block-step-values") {
+            "reject" => rejected("block-step-values", here, &what),
+            "step-only" => invalid(format!(
+                "{here}: it leaves the argument {} of the meta-command {} \
+                 to {from}, but under --resolve-open \
+                 block-step-values:step-only each step gives every \
+                 argument its value: give {} a value in the step's \
+                 ArgumentAssignmentList, or give \
+                 block-step-values:any-source to take it from {from}",
+                repr(name),
+                qname(command),
+                repr(name)
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Resolves the meta-command a block's step names.

@@ -3757,9 +3757,9 @@ Block commands and imported meta-commands
    gives each step's meta-command and the argument values the step
    gives, in order, and ``Mission::block_step_command`` the step's
    meta-command's handle. Each step names a concrete meta-command, and
-   each of its arguments has a value, from the step, an
-   ``ArgumentAssignment`` or an ``initialValue`` (see
-   `reading-undefined-60`_). Sending the steps is the application's. A
+   each of its arguments has a value, from the step, or, as
+   ``--resolve-open block-step-values`` allows, an ``ArgumentAssignment``
+   or an ``initialValue`` (see `reading-undefined-60`_). Sending the steps is the application's. A
    ``MetaCommandRef`` gives the meta-command it names a second name in
    its SpaceSystem, which references and ``Mission::meta_command``
    follow to it (see `reading-undefined-61`_). The C and Python bridges
@@ -5884,12 +5884,31 @@ Commands
     (`undefined 60`_). A step names a concrete ``MetaCommand``, or a
     ``MetaCommandRef``, which is followed to the meta-command it imports;
     one naming an abstract meta-command or a ``BlockMetaCommand`` is an
-    issue. Each argument of its meta-command needs a value: one the step
-    gives, one an ``ArgumentAssignment`` of the meta-command or its bases
-    fixes, or its ``initialValue``; one with none is an issue, and so is
-    a step value for an argument an ``ArgumentAssignment`` fixes, or two
-    for one argument. The step's values are checked against the
-    arguments' types.
+    issue. A step value for an argument an ``ArgumentAssignment`` fixes is
+    an issue. The step's values are checked against the arguments' types,
+    and two for one argument are an issue.
+
+    *Where a step's argument values come from.* The schema says a block
+    "contains argument values fully specified" (XTCE 1.3 schema,
+    ``BlockMetaCommandType``, line 1782), and the Element Description that
+    "the argument list and the necessary argument values may be specified
+    as well" (660.1-G-2, 4.4.5.4.3, p. 4-180); neither says whether a
+    value may come from anywhere but the step. Under ``--resolve-open
+    block-step-values:any-source``, tcs-xtce 0's reading, an argument's
+    value comes from the step, from an ``ArgumentAssignment`` of the
+    meta-command or its bases, or from its ``initialValue``, as the
+    Element Description's "may be specified" allows. Under
+    ``block-step-values:step-only``, which reads the schema's "fully
+    specified" as the step giving them all, the step gives every argument
+    its value, and a step that leaves one to an ``ArgumentAssignment`` or
+    an ``initialValue`` is an issue. An argument with no value from
+    anywhere is an issue under both.
+
+    By default tcs-xtce refuses a step that leaves a value to an
+    ``ArgumentAssignment`` or an ``initialValue`` as unsupported
+    (``--resolve-open block-step-values:reject``); the reading of
+    tcs-xtce 0 is ``block-step-values:any-source``, which
+    ``block-step-values:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
 
 61. .. _reading-undefined-61:
 
@@ -7719,6 +7738,22 @@ The issues, each with its resolutions, the default first:
      - ``separate``
      - Their names are kept apart; a step or reference with the name
        means the meta-command.
+   * - ``block-step-values``
+     - ``reject``
+     - A ``BlockMetaCommand``'s step that leaves an argument's value to an
+       ``ArgumentAssignment`` or an ``initialValue`` is refused as
+       unsupported (`undefined 60`_).
+   * -
+     - ``any-source``
+     - An argument's value comes from the step, an ``ArgumentAssignment``
+       or its ``initialValue``. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: the Element Description
+       (4.4.5.4.3, p. 4-180), whose values "may be specified".
+   * -
+     - ``step-only``
+     - The step gives every argument its value; one it leaves out is an
+       issue. Source: the schema's ``BlockMetaCommandType``, whose values
+       are "fully specified".
    * - ``boolean-strings``
      - ``reject``
      - A boolean held as a string without a ``oneStringValue`` or a

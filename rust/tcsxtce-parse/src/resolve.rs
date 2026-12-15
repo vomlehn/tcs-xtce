@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 131] = [
+pub const ISSUES: [Issue; 132] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -210,6 +210,16 @@ pub const ISSUES: [Issue; 131] = [
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
     issue("block-names", &["reject", "separate"], &[]),
+    // Where a BlockMetaCommand's step's argument values come from
+    // (undefined 60): refused where the step leaves one to an
+    // ArgumentAssignment or an initialValue; taken from any of them, as
+    // tcs-xtce 0 read it; or from the step only.
+    was(
+        "block-step-values",
+        &["reject", "any-source", "step-only"],
+        &["any-source"],
+        &[],
+    ),
     was(
         "boolean-strings",
         &["reject", "schema", "green-book"],
@@ -1559,7 +1569,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 48] = [
+    const OLD_DEFAULTS: [(&str, &str); 49] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1573,6 +1583,7 @@ mod tests {
         ("base-type", "green-book"),
         ("binary-partial", "right-aligned"),
         ("bit-order-scope", "per-byte"),
+        ("block-step-values", "any-source"),
         ("boolean-strings", "schema"),
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),

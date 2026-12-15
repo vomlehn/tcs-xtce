@@ -1,8 +1,11 @@
 //! BlockMetaCommands, reported as data by the run-time codec, and the
 //! names MetaCommandRefs give meta-commands.
 
+mod xtce;
+
 use tcsxtce_parse::dynxtce::{Mission, Options};
 use tcsxtce_parse::resolve::Resolutions;
+use xtce::{assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
 /// argument `State` with no value), `Noop` (no arguments), an abstract
@@ -124,9 +127,8 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
     )
 }
 
-/// Reads a document, resolving open issues as given, and an argument
-/// with no value, such as `Valve`'s `State`, as tcs-xtce 0 read it
-/// (`argument-no-value:zero`).
+/// Reads a document, resolving open issues as tcs-xtce 0 did by default,
+/// which these tests were written for, and then as given.
 ///
 /// # Arguments
 ///
@@ -141,12 +143,9 @@ fn step(command: &str, values: &[(&str, &str)]) -> String {
 ///
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
+    let given = std::iter::once(TCSXTCE_0).chain(resolve.iter().copied());
     let opts = Options {
-        resolve: Resolutions::parse(
-            std::iter::once("argument-no-value:zero")
-                .chain(resolve.iter().copied()),
-        )
-        .unwrap(),
+        resolve: Resolutions::parse(given).unwrap(),
         ..Options::default()
     };
     Mission::read_from_opts([text.as_bytes()], &opts).map_err(|e| e.to_string())
@@ -166,7 +165,26 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
 ///
 /// If the document is read.
 fn refused(text: &str) -> String {
-    match read(text, &[]) {
+    refused_under(text, &[])
+}
+
+/// Reads a document that must be refused, resolving open issues as
+/// [`read`] does.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+///
+/// # Returns
+///
+/// The error's text.
+///
+/// # Panics
+///
+/// If the document is read.
+fn refused_under(text: &str, resolve: &[&str]) -> String {
+    match read(text, resolve) {
         Ok(_) => panic!("the document was read"),
         Err(e) => e,
     }
@@ -371,4 +389,67 @@ fn a_block_and_a_meta_command_share_a_name_only_on_request() {
     let b = m.block(m.top(), "/Sat/Other").unwrap();
     let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
     assert_eq!(m.block_step_command(b, 0), noop);
+}
+
+/// Makes a document of [`doc`]'s, with Init, a meta-command whose one
+/// argument, L, has an initialValue, in `Sat`.
+///
+/// # Arguments
+///
+/// * `sat` - More of `Sat`'s MetaCommandSet.
+///
+/// # Returns
+///
+/// The document's XML.
+fn with_init(sat: &str) -> String {
+    let init = r#"<MetaCommand name="Init"><ArgumentList>
+        <Argument name="L" argumentTypeRef="A8" initialValue="3"/>
+        </ArgumentList></MetaCommand>"#;
+    doc(&format!("{init}{sat}"), "")
+}
+
+#[test]
+fn a_step_leaving_a_value_to_another_is_rejected_by_default() {
+    // Undefined 60: Set assigns Op, and Init's L has an initialValue;
+    // Valve's State, given in the step, is "fully specified" either way.
+    let fine = with_init(&block("B", &step("Valve", &[("State", "1")])));
+    for leaves in [step("Set", &[("Level", "1")]), step("Init", &[])] {
+        let bad = with_init(&block("B", &leaves));
+        assert_rejects(&bad, &fine, "block-step-values:reject");
+        let got = resolved(&bad, "block-step-values:reject").unwrap_err();
+        assert!(got.contains("(undefined 60)"), "{got}");
+    }
+}
+
+#[test]
+fn any_source_takes_a_value_from_an_assignment_or_an_initial_value() {
+    let steps = [step("Set", &[("Level", "1")]), step("Init", &[])].concat();
+    let m = read(&with_init(&block("B", &steps)), &[]).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b).len(), 2);
+}
+
+#[test]
+fn step_only_needs_every_value_in_the_step() {
+    let flags = ["block-step-values:step-only"];
+    let init = with_init(&block("B", &step("Init", &[])));
+    let e = refused_under(&init, &flags);
+    assert!(
+        e.contains(
+            "BlockMetaCommand /Sat/B, step 1: it leaves the argument 'L' \
+             of the meta-command /Sat/Init to its initialValue"
+        ),
+        "{e}"
+    );
+    assert!(e.contains("block-step-values:any-source"), "{e}");
+    let e = refused_under(
+        &with_init(&block("B", &step("Set", &[("Level", "1")]))),
+        &flags,
+    );
+    let want = "'Op' of the meta-command /Sat/Set to an ArgumentAssignment";
+    assert!(e.contains(want), "{e}");
+    let given = step("Init", &[("L", "4")]);
+    let m = read(&with_init(&block("B", &given)), &flags).unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(m.block_steps(b)[0].arguments, [("L".into(), "4".into())]);
 }
