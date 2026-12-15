@@ -3116,7 +3116,11 @@ Calibrators
    A ``ContextCalibratorList`` picks the calibrator of the first
    ``ContextCalibrator`` whose ``ContextMatch`` holds, on values decoded
    before this one, and the ``DefaultCalibrator`` (or none) when none
-   does. Encoding evaluates the same criteria on the packet's fields and
+   does. Where several hold, the first is used, as the schema says of
+   ``ContextCalibratorList``: "The first in the list to match takes
+   precedence" (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
+   nothing open here, so it is not one of the issues ``--resolve-open``
+   resolves. Encoding evaluates the same criteria on the packet's fields and
    inverts the calibrator they pick, failing with ``NotInvertible`` only
    if that one can't be inverted. In the demo, ``Calibrated`` picks by
    ``CalMode`` and ``CalFlag``, and ``Derived`` has math operations on

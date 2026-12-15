@@ -18,8 +18,9 @@ use tcsxtce_parse::model::{
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
     assert_reject_only, assert_rejected, command, command_with, compile,
-    compile_with, field_vt, invalid, last_vt, mission, node, param_refs,
-    resolved, try_compile_with, typed, unsupported, Options, U8_ARG,
+    compile_with, decoded, field_vt, invalid, last_vt, mission, node,
+    param_refs, resolved, runtime, try_compile_with, typed, unsupported,
+    Options, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
@@ -766,6 +767,39 @@ fn context_calibrators_pick_by_earlier_values() {
 }
 
 #[test]
+fn the_first_context_calibrator_to_match_is_used() {
+    // The schema: "The first in the list to match takes precedence". M is
+    // 1, so both contexts match, and the first, x2, calibrates raw 5.
+    let poly = |c: i64| {
+        format!(
+            r#"<PolynomialCalibrator><Term coefficient="{c}" exponent="1"/>
+            </PolynomialCalibrator>"#
+        )
+    };
+    let context = |op: &str, c: i64| {
+        format!(
+            r#"<ContextCalibrator><ContextMatch><Comparison
+            parameterRef="M" value="0" comparisonOperator="{op}"/>
+            </ContextMatch><Calibrator>{}</Calibrator></ContextCalibrator>"#,
+            poly(c)
+        )
+    };
+    let text = calibrated_by(
+        &format!(
+            "<DefaultCalibrator>{}</DefaultCalibrator>\
+             <ContextCalibratorList>{}{}</ContextCalibratorList>",
+            poly(1),
+            context("&gt;", 2),
+            context("!=", 3)
+        ),
+        &["M"],
+    );
+    let m = runtime(&text, "");
+    assert_eq!(decoded(&m, &[1, 5]), Ok("Float(10.0)".into()));
+    assert_eq!(decoded(&m, &[0, 5]), Ok("Float(5.0)".into()));
+}
+
+#[test]
 fn spline_orders() {
     /// Builds a default SplineCalibrator.
     ///
@@ -1078,7 +1112,11 @@ fn a_check_larger_than_its_field_is_refused_on_request() {
                 .unwrap_err()
                 .to_string();
             assert!(got.contains(&want), "{pin}: {got}");
-            let by = if pin.is_empty() { "reject" } else { "tcsxtce-0" };
+            let by = if pin.is_empty() {
+                "reject"
+            } else {
+                "tcsxtce-0"
+            };
             let by = format!("check-size:{by} rejects it");
             assert!(got.contains(&by), "{pin}: {got}");
             assert!(got.contains("other resolution, low-bits"), "{got}");

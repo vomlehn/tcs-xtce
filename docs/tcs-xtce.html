@@ -3432,7 +3432,11 @@ is outside 0 to 63, <tt class="docutils literal">&gt;&gt;</tt> is arithmetic, an
 <p>A <tt class="docutils literal">ContextCalibratorList</tt> picks the calibrator of the first
 <tt class="docutils literal">ContextCalibrator</tt> whose <tt class="docutils literal">ContextMatch</tt> holds, on values decoded
 before this one, and the <tt class="docutils literal">DefaultCalibrator</tt> (or none) when none
-does. Encoding evaluates the same criteria on the packet's fields and
+does. Where several hold, the first is used, as the schema says of
+<tt class="docutils literal">ContextCalibratorList</tt>: &quot;The first in the list to match takes
+precedence&quot; (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
+nothing open here, so it is not one of the issues <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+resolves. Encoding evaluates the same criteria on the packet's fields and
 inverts the calibrator they pick, failing with <tt class="docutils literal">NotInvertible</tt> only
 if that one can't be inverted. In the demo, <tt class="docutils literal">Calibrated</tt> picks by
 <tt class="docutils literal">CalMode</tt> and <tt class="docutils literal">CalFlag</tt>, and <tt class="docutils literal">Derived</tt> has math operations on
