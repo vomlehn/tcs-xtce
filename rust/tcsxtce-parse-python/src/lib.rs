@@ -14,6 +14,8 @@
 // own: PyO3's macros compile under this.
 #![forbid(unsafe_code)]
 
+use std::borrow::Cow;
+
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
@@ -135,9 +137,9 @@ impl<T: FromPy> FromPy for Box<T> {
 
 /// A document as Python gives it, held as its bytes.
 pub(crate) enum Doc<'py> {
-    /// A `bytes` object, read where it is.
+    /// A `bytes` object, read where it is: UTF-8 or UTF-16.
     Bytes(Bound<'py, PyBytes>),
-    /// A `str`, as UTF-8.
+    /// A `str`, text already decoded.
     Str(Bound<'py, PyString>),
 }
 
@@ -146,15 +148,16 @@ impl Doc<'_> {
     ///
     /// # Returns
     ///
-    /// The bytes: a `str`'s as UTF-8.
+    /// The bytes: a `str`'s encoded as its XML declaration names, so that
+    /// reading them finds the declaration agrees.
     ///
     /// # Errors
     ///
     /// Fails if a `str` holds a lone surrogate, which UTF-8 can't encode.
-    pub(crate) fn bytes(&self) -> PyResult<&[u8]> {
+    pub(crate) fn bytes(&self) -> PyResult<Cow<'_, [u8]>> {
         match self {
-            Doc::Bytes(b) => Ok(b.as_bytes()),
-            Doc::Str(s) => Ok(s.to_str()?.as_bytes()),
+            Doc::Bytes(b) => Ok(Cow::Borrowed(b.as_bytes())),
+            Doc::Str(s) => Ok(tcsxtce_parse::xml::declared_bytes(s.to_str()?)),
         }
     }
 }

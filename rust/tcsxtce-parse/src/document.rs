@@ -2,7 +2,7 @@
 
 use crate::buffer::{Buffer, DEFAULT_CAPACITY};
 use crate::generated::{SpaceSystemType, NAMESPACE, ROOT_ELEMENT};
-use crate::xml::{Error, Reader, Result, Writer, XmlElement};
+use crate::xml::{decode, Error, Reader, Result, Writer, XmlElement};
 
 /// Serializes `value` as the element `tag` into `buf`, replacing its contents.
 ///
@@ -35,7 +35,8 @@ pub fn to_xml<T: XmlElement>(
 ///
 /// # Arguments
 ///
-/// * `bytes` - The XML text of a whole document.
+/// * `bytes` - The XML text of a whole document, in UTF-8 or UTF-16, as
+///             [`decode`] reads it.
 /// * `tag`   - The local name the root element must have.
 ///
 /// # Returns
@@ -47,7 +48,8 @@ pub fn to_xml<T: XmlElement>(
 /// Fails if the XML is malformed, the root element is not `tag`, the
 /// element is not a valid `T`, or anything follows it.
 pub fn from_xml<T: XmlElement>(bytes: &[u8], tag: &str) -> Result<T> {
-    let mut r = Reader::new(bytes)?;
+    let text = decode(bytes)?;
+    let mut r = Reader::new(&text)?;
     let root = r.root()?;
     if root.local_name() != tag {
         return Err(Error::new(format!(

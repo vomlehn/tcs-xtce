@@ -439,6 +439,38 @@ fn significances_are_listed_along_the_chain_its_own_first() {
     assert_eq!(m.default_significance(c).unwrap().reason, "base");
 }
 
+/// A significance level the schema doesn't allow is refused, naming the
+/// attribute, its element and the values the schema allows; one that an
+/// XTCE document other than the schema gives says where it comes from.
+#[test]
+fn a_significance_level_the_schema_refuses_lists_the_allowed() {
+    let allowed = "which are \"normal\", \"vital\", \"critical\", \
+                   \"forbidden\", \"user1\" and \"user2\"; use one of them";
+    for (level, from) in [
+        ("watch", Some("the Green Book's example (CCSDS 660.1-G-2")),
+        ("severe", Some("the XTCE specification's text (6.1.3.2.5)")),
+        ("bad", None),
+    ] {
+        let base =
+            format!(r#"<DefaultSignificance consequenceLevel="{level}"/>"#);
+        let e = read(&doc(&base, ""), &[]).unwrap_err();
+        let found = format!(
+            "attribute consequenceLevel on <DefaultSignificance>: \
+             \"{level}\" is not one of the values the XTCE 1.3 schema \
+             allows for ConsequenceLevelType"
+        );
+        assert!(e.contains(&found), "{e}");
+        assert!(e.contains(allowed), "{e}");
+        match from {
+            Some(f) => {
+                assert!(e.contains(f), "{e}");
+                assert!(e.contains("(contradictory 63 in xtce-issues)"), "{e}");
+            }
+            None => assert!(!e.contains("contradictory"), "{e}"),
+        }
+    }
+}
+
 #[test]
 fn an_inherited_space_system_at_risk_is_read_on_request() {
     // Base is in /Sat, Cmd in /Sat/Sub: which is "the current

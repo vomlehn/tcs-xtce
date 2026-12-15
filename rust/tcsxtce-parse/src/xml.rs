@@ -379,6 +379,8 @@ impl std::hash::Hash for Pos {
 /// Turns byte offsets in a document into lines and columns.
 #[derive(Debug, Clone, Default)]
 pub struct Lines {
+    /// The document's text, whose characters the columns count.
+    text: String,
     /// The offset at which each line starts, the first 0.
     starts: Vec<usize>,
 }
@@ -401,7 +403,10 @@ impl Lines {
                 .filter(|(_, b)| *b == b'\n')
                 .map(|(i, _)| i + 1),
         );
-        Lines { starts }
+        Lines {
+            text: text.to_owned(),
+            starts,
+        }
     }
 
     /// Gives the line and column of a byte offset, as the reader's errors
@@ -413,10 +418,13 @@ impl Lines {
     ///
     /// # Returns
     ///
-    /// The 1-based line and column; the column counts bytes.
+    /// The 1-based line and column; the column counts characters.
     pub fn at(&self, offset: usize) -> (usize, usize) {
         let i = self.starts.partition_point(|&s| s <= offset) - 1;
-        (i + 1, offset - self.starts[i] + 1)
+        let line = &self.text[self.starts[i]..];
+        let to = (offset - self.starts[i]).min(line.len());
+        let column = line.char_indices().take_while(|&(j, _)| j < to).count();
+        (i + 1, column + 1)
     }
 }
 
@@ -506,6 +514,96 @@ pub fn is_xml_char(c: char) -> bool {
         | 0x10000..=0x10FFFF)
 }
 
+/// Says that a value is not one of those of an enumerated type of the
+/// XTCE schema, listing those it allows.
+///
+/// # Arguments
+///
+/// * `found`   - The value, as written.
+/// * `name`    - The type's name in the schema.
+/// * `allowed` - The values the schema allows, in its order.
+///
+/// # Returns
+///
+/// The message.
+pub fn not_one_of<'v>(
+    found: &str,
+    name: &str,
+    allowed: impl IntoIterator<Item = &'v str>,
+) -> String {
+    let allowed: Vec<String> =
+        allowed.into_iter().map(|v| format!("{v:?}")).collect();
+    let list = match allowed.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    format!(
+        "{found:?} is not one of the values the XTCE 1.3 schema allows for \
+         {name}, which are {list}; use one of them"
+    )
+}
+
+/// The values of attributes that an XTCE document other than the 1.3
+/// schema gives, and the schema refuses: the attribute's local name, the
+/// value, and where it comes from.
+const DEPARTURES: [(&str, &str, &str); 5] = [
+    (
+        "consequenceLevel",
+        "distress",
+        "\"distress\" is one of the significance levels of the XTCE \
+         specification's text (6.1.3.2.5), but not of the XTCE 1.3 schema \
+         (contradictory 63 in xtce-issues)",
+    ),
+    (
+        "consequenceLevel",
+        "none",
+        "\"none\" is one of the significance levels of the XTCE \
+         specification's text (6.1.3.2.5), but not of the XTCE 1.3 schema \
+         (contradictory 63 in xtce-issues)",
+    ),
+    (
+        "consequenceLevel",
+        "severe",
+        "\"severe\" is one of the significance levels of the XTCE \
+         specification's text (6.1.3.2.5), but not of the XTCE 1.3 schema \
+         (contradictory 63 in xtce-issues)",
+    ),
+    (
+        "consequenceLevel",
+        "warning",
+        "\"warning\" is one of the significance levels of the XTCE \
+         specification's text (6.1.3.2.5), but not of the XTCE 1.3 schema \
+         (contradictory 63 in xtce-issues)",
+    ),
+    (
+        "consequenceLevel",
+        "watch",
+        "\"watch\" appears in the Green Book's example (CCSDS 660.1-G-2, \
+         4.4.5.3.3.4, p. 4-172) and the XTCE specification's text \
+         (6.1.3.2.5), but not in the XTCE 1.3 schema (contradictory 63 in \
+         xtce-issues)",
+    ),
+];
+
+/// Finds where a value the schema refuses comes from, if an XTCE
+/// document other than the schema gives it.
+///
+/// # Arguments
+///
+/// * `attr`  - The attribute's local name.
+/// * `value` - The value the schema refuses.
+///
+/// # Returns
+///
+/// Where the value comes from, or `None`.
+fn departure(attr: &str, value: &str) -> Option<&'static str> {
+    DEPARTURES
+        .iter()
+        .find(|(a, v, _)| *a == attr && *v == value)
+        .map(|(_, _, note)| *note)
+}
+
 /// Finds the value of `name="..."` in an XML declaration.
 ///
 /// # Arguments
@@ -583,6 +681,544 @@ impl<'a> Iterator for Attrs<'a> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Decoding
+// ---------------------------------------------------------------------------
+
+/// The character encoding a document's bytes were found to be in, from
+/// their first bytes as XML 1.0's Appendix F finds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Encoding {
+    /// UTF-8, with or without its byte order mark.
+    Utf8,
+    /// UTF-16 after a byte order mark, which gives the byte order.
+    Utf16Marked {
+        /// Whether the mark was FE FF, big endian, rather than FF FE.
+        big: bool,
+    },
+    /// UTF-16 without a byte order mark, its byte order found from the
+    /// `<?` the document starts with: UTF-16BE or UTF-16LE.
+    Utf16Bare {
+        /// Whether `<?` was 00 3C 00 3F, big endian, rather than
+        /// 3C 00 3F 00.
+        big: bool,
+    },
+}
+
+impl Encoding {
+    /// Says what the encoding is and how it was found, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The description.
+    fn describe(self) -> &'static str {
+        match self {
+            Encoding::Utf8 => {
+                "UTF-8 (they start with no UTF-16 byte order mark)"
+            }
+            Encoding::Utf16Marked { big: true } => {
+                "UTF-16 big endian (they start with the byte order mark \
+                 FE FF)"
+            }
+            Encoding::Utf16Marked { big: false } => {
+                "UTF-16 little endian (they start with the byte order mark \
+                 FF FE)"
+            }
+            Encoding::Utf16Bare { big: true } => {
+                "UTF-16 big endian without a byte order mark (they start \
+                 00 3C 00 3F, \"<?\")"
+            }
+            Encoding::Utf16Bare { big: false } => {
+                "UTF-16 little endian without a byte order mark (they \
+                 start 3C 00 3F 00, \"<?\")"
+            }
+        }
+    }
+
+    /// Gives the name an encoding declaration gives the encoding.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    fn name(self) -> &'static str {
+        match self {
+            Encoding::Utf8 => "UTF-8",
+            Encoding::Utf16Marked { .. } => "UTF-16",
+            Encoding::Utf16Bare { big: true } => "UTF-16BE",
+            Encoding::Utf16Bare { big: false } => "UTF-16LE",
+        }
+    }
+
+    /// Finds the encoding a name in an encoding declaration names, of
+    /// those this reader reads; names are compared ignoring case, as XML
+    /// 1.0 (section 4.3.3) says.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name, as the declaration gives it.
+    ///
+    /// # Returns
+    ///
+    /// The encoding, or `None` for one this reader doesn't read.
+    fn named(name: &str) -> Option<Encoding> {
+        let is = |n: &str| name.eq_ignore_ascii_case(n);
+        if is("UTF-8") || is("UTF8") {
+            Some(Encoding::Utf8)
+        } else if is("UTF-16") {
+            // The byte order is the mark's; this one stands for either.
+            Some(Encoding::Utf16Marked { big: false })
+        } else if is("UTF-16BE") {
+            Some(Encoding::Utf16Bare { big: true })
+        } else if is("UTF-16LE") {
+            Some(Encoding::Utf16Bare { big: false })
+        } else {
+            None
+        }
+    }
+}
+
+/// A document's text, decoded from its bytes in the encoding they were
+/// found to be in, which its XML declaration agrees with.
+#[derive(Debug, Clone)]
+pub struct Decoded<'a> {
+    /// The text, without a byte order mark: borrowed from bytes of
+    /// UTF-8, owned when decoded from UTF-16.
+    text: Cow<'a, str>,
+}
+
+impl Decoded<'_> {
+    /// Gives the document's text.
+    ///
+    /// # Returns
+    ///
+    /// The text, without a byte order mark.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Replaces the text with a version of it that keeps its XML
+    /// declaration, such as one with its line ends normalized.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The new text.
+    ///
+    /// # Returns
+    ///
+    /// The document with the new text.
+    pub(crate) fn replaced(text: String) -> Decoded<'static> {
+        Decoded {
+            text: Cow::Owned(text),
+        }
+    }
+}
+
+/// Gives the 1-based line and column of a place in text, the column
+/// counting characters.
+///
+/// # Arguments
+///
+/// * `text`   - The text.
+/// * `offset` - The place, as a byte offset into `text`; one past its
+///              end, or one inside a character, counts as the end, or
+///              that character.
+///
+/// # Returns
+///
+/// The line and column.
+fn line_column(text: &str, offset: usize) -> (usize, usize) {
+    let mut end = offset.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let before = &text[..end];
+    let line = before.bytes().filter(|&b| b == b'\n').count() + 1;
+    let start = before.rfind('\n').map_or(0, |i| i + 1);
+    (line, before[start..].chars().count() + 1)
+}
+
+/// Builds an error at a place in text.
+///
+/// # Arguments
+///
+/// * `text`    - The text.
+/// * `offset`  - The place, as a byte offset into `text`.
+/// * `message` - What is wrong.
+///
+/// # Returns
+///
+/// The error, with the line and column of the place.
+fn error_in(text: &str, offset: usize, message: String) -> Error {
+    let (line, column) = line_column(text, offset);
+    Error {
+        message,
+        line,
+        column,
+    }
+}
+
+/// Finds the encoding of a document from its first bytes, as XML 1.0's
+/// Appendix F does.
+///
+/// # Arguments
+///
+/// * `bytes` - The document's bytes.
+///
+/// # Returns
+///
+/// The encoding, and the bytes after any byte order mark.
+///
+/// # Errors
+///
+/// Fails if the first bytes are those of UTF-32 (UCS-4) or EBCDIC, which
+/// this reader doesn't read.
+fn detect(bytes: &[u8]) -> Result<(Encoding, &[u8])> {
+    let first: &[&[u8]] = &[
+        b"\x00\x00\xFE\xFF",
+        b"\xFF\xFE\x00\x00",
+        b"\x00\x00\x00\x3C",
+        b"\x3C\x00\x00\x00",
+        b"\x00\x00\x3C\x00",
+        b"\x00\x3C\x00\x00",
+    ];
+    if first.iter().any(|f| bytes.starts_with(f)) {
+        return Err(Error {
+            message: "the document's first four bytes are those of UTF-32 \
+                      (UCS-4), which tcs-xtce doesn't read: it reads UTF-8 \
+                      and UTF-16, the two that XML 1.0 requires every reader \
+                      to accept; convert the document to UTF-8"
+                .into(),
+            line: 1,
+            column: 1,
+        });
+    }
+    if bytes.starts_with(b"\x4C\x6F\xA7\x94") {
+        return Err(Error {
+            message: "the document's first four bytes are \"<?xm\" in \
+                      EBCDIC, which tcs-xtce doesn't read: it reads UTF-8 \
+                      and UTF-16, the two that XML 1.0 requires every reader \
+                      to accept; convert the document to UTF-8"
+                .into(),
+            line: 1,
+            column: 1,
+        });
+    }
+    Ok(if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        (Encoding::Utf8, rest)
+    } else if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        (Encoding::Utf16Marked { big: true }, rest)
+    } else if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        (Encoding::Utf16Marked { big: false }, rest)
+    } else if bytes.starts_with(b"\x00\x3C\x00\x3F") {
+        (Encoding::Utf16Bare { big: true }, bytes)
+    } else if bytes.starts_with(b"\x3C\x00\x3F\x00") {
+        (Encoding::Utf16Bare { big: false }, bytes)
+    } else {
+        (Encoding::Utf8, bytes)
+    })
+}
+
+/// Decodes UTF-8, as far as it is valid.
+///
+/// # Arguments
+///
+/// * `body`    - The bytes, after any byte order mark.
+/// * `skipped` - The bytes of the byte order mark before `body`.
+///
+/// # Returns
+///
+/// The text.
+///
+/// # Errors
+///
+/// The text up to the first byte that isn't UTF-8, and the error naming
+/// that byte.
+fn utf8(
+    body: &[u8],
+    skipped: usize,
+) -> std::result::Result<&str, (&str, Error)> {
+    std::str::from_utf8(body).map_err(|e| {
+        let n = e.valid_up_to();
+        // Valid up to n, by what from_utf8 found.
+        let good = std::str::from_utf8(&body[..n]).unwrap_or("");
+        let message = format!(
+            "byte 0x{:02X}, at byte offset {} of the document, is not part \
+             of a UTF-8 character; a document without a UTF-16 byte order \
+             mark is read as UTF-8, so save it as UTF-8, or as UTF-16 with \
+             a byte order mark",
+            body[n],
+            skipped + n
+        );
+        (good, error_in(good, n, message))
+    })
+}
+
+/// Decodes UTF-16, as far as it is valid.
+///
+/// # Arguments
+///
+/// * `body`     - The bytes, after any byte order mark.
+/// * `encoding` - The encoding they were found to be in, which is one
+///                of UTF-16's.
+/// * `skipped`  - The bytes of the byte order mark before `body`.
+///
+/// # Returns
+///
+/// The text.
+///
+/// # Errors
+///
+/// The text up to the first fault, and the error naming it: an unpaired
+/// surrogate, or a last byte with no partner.
+fn utf16(
+    body: &[u8],
+    encoding: Encoding,
+    skipped: usize,
+) -> std::result::Result<String, (String, Error)> {
+    let big = matches!(
+        encoding,
+        Encoding::Utf16Marked { big: true } | Encoding::Utf16Bare { big: true }
+    );
+    let units = body.as_chunks::<2>().0.iter().map(|&u| {
+        if big {
+            u16::from_be_bytes(u)
+        } else {
+            u16::from_le_bytes(u)
+        }
+    });
+    let mut text = String::with_capacity(body.len() / 2);
+    let mut at = 0;
+    for c in char::decode_utf16(units) {
+        match c {
+            Ok(c) => {
+                text.push(c);
+                at += c.len_utf16();
+            }
+            Err(e) => {
+                let message = format!(
+                    "the UTF-16 code unit 0x{:04X}, at byte offset {} of \
+                     the document, is a surrogate without its partner: a \
+                     high surrogate (D800 to DBFF) must be followed by a \
+                     low one (DC00 to DFFF), and a low one must follow a \
+                     high one; the document's bytes are {}, and are \
+                     damaged or not UTF-16, so write the document again",
+                    e.unpaired_surrogate(),
+                    skipped + 2 * at,
+                    encoding.describe()
+                );
+                let e = error_in(&text, text.len(), message);
+                return Err((text, e));
+            }
+        }
+    }
+    if !body.len().is_multiple_of(2) {
+        let message = format!(
+            "the document's bytes are {}, which takes two bytes for each \
+             code unit, but it has an odd number of bytes, {}: the last \
+             byte has no partner, so the document is cut short or \
+             damaged; write it again",
+            encoding.describe(),
+            skipped + body.len()
+        );
+        let e = error_in(&text, text.len(), message);
+        return Err((text, e));
+    }
+    Ok(text)
+}
+
+/// Finds the encoding an XML declaration at the start of a document
+/// names.
+///
+/// # Arguments
+///
+/// * `text` - The document's text, after any byte order mark.
+///
+/// # Returns
+///
+/// The name, as written, or `None` if the document doesn't start with a
+/// whole XML declaration or the declaration names no encoding.
+fn declared_encoding(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("<?xml")?;
+    if !rest.starts_with(|c: char| c.is_ascii_whitespace()) {
+        return None;
+    }
+    let end = rest.find("?>")?;
+    pseudo_attr(&rest[..end], "encoding")
+}
+
+/// Checks that the encoding a document's XML declaration names agrees
+/// with the one its bytes were found to be in.
+///
+/// # Arguments
+///
+/// * `text`     - The document's text, after any byte order mark, or as
+///                much of it as could be decoded.
+/// * `encoding` - The encoding its bytes were found to be in.
+///
+/// # Errors
+///
+/// Fails if the declaration names an encoding this reader doesn't read,
+/// or one that disagrees with `encoding`, or names none when the bytes
+/// are UTF-16 without a byte order mark.
+fn check_declaration(text: &str, encoding: Encoding) -> Result<()> {
+    let Some(name) = declared_encoding(text) else {
+        if let Encoding::Utf16Bare { .. } = encoding {
+            return Err(error_in(
+                text,
+                0,
+                format!(
+                    "the document's bytes are {}, which XML 1.0 (Appendix F) \
+                     reads only with an XML declaration naming the encoding, \
+                     and there is none; start the document with <?xml \
+                     version=\"1.0\" encoding=\"{}\"?>, or with a byte order \
+                     mark",
+                    encoding.describe(),
+                    encoding.name()
+                ),
+            ));
+        }
+        return Ok(());
+    };
+    // name is a slice of text, so this is its offset there.
+    let at = name.as_ptr() as usize - text.as_ptr() as usize;
+    let Some(named) = Encoding::named(name) else {
+        return Err(error_in(
+            text,
+            at,
+            format!(
+                "the XML declaration gives encoding=\"{name}\", which \
+                 tcs-xtce doesn't read: it reads UTF-8 and UTF-16, the two \
+                 that XML 1.0 requires every reader to accept; convert the \
+                 document to UTF-8 (for example with iconv -f {name} -t \
+                 UTF-8) and declare encoding=\"UTF-8\""
+            ),
+        ));
+    };
+    let agrees = match (named, encoding) {
+        (Encoding::Utf16Marked { .. }, Encoding::Utf16Marked { .. }) => true,
+        (n, e) => n == e,
+    };
+    if agrees {
+        return Ok(());
+    }
+    let hint = match (named, encoding) {
+        (Encoding::Utf16Marked { .. }, Encoding::Utf16Bare { big }) => {
+            format!(
+                "XML 1.0 (section 4.3.3) requires a document in UTF-16 to \
+                 begin with a byte order mark; add the mark {}, or declare \
+                 encoding=\"{}\"",
+                if big { "FE FF" } else { "FF FE" },
+                encoding.name()
+            )
+        }
+        (Encoding::Utf16Bare { .. }, Encoding::Utf16Marked { .. }) => {
+            format!(
+                "{name} is UTF-16 without a byte order mark, and the \
+                 document begins with one; declare encoding=\"UTF-16\", \
+                 or remove the mark if its byte order is {name}'s"
+            )
+        }
+        _ => format!(
+            "make the two agree: declare encoding=\"{}\", or save the \
+             document in {name}{}",
+            encoding.name(),
+            match named {
+                Encoding::Utf16Marked { .. } => " with a byte order mark",
+                _ => "",
+            }
+        ),
+    };
+    Err(error_in(
+        text,
+        at,
+        format!(
+            "the XML declaration gives encoding=\"{name}\", but the \
+             document's bytes are {}; {hint}",
+            encoding.describe()
+        ),
+    ))
+}
+
+/// Decodes a document's bytes, as XML 1.0 (section 4.3.3 and Appendix F)
+/// requires every reader to: UTF-8, or UTF-16 after a byte order mark,
+/// or UTF-16 without one when the document starts with `<?xml` and its
+/// XML declaration names UTF-16BE or UTF-16LE.  The encoding an XML
+/// declaration names must agree with the bytes.
+///
+/// # Arguments
+///
+/// * `bytes` - The document's bytes.
+///
+/// # Returns
+///
+/// The document's text.
+///
+/// # Errors
+///
+/// Fails if the bytes are in neither UTF-8 nor UTF-16, if they are not
+/// valid in the encoding they were found to be in (a byte that isn't
+/// UTF-8, an unpaired UTF-16 surrogate, an odd number of bytes in
+/// UTF-16), or if the XML declaration names another encoding, or none
+/// when the bytes are UTF-16 without a byte order mark.
+pub fn decode(bytes: &[u8]) -> Result<Decoded<'_>> {
+    let (encoding, body) = detect(bytes)?;
+    let skipped = bytes.len() - body.len();
+    let text = match encoding {
+        Encoding::Utf8 => utf8(body, skipped)
+            .map(Cow::Borrowed)
+            .map_err(|(t, e)| (Cow::Borrowed(t), e)),
+        _ => utf16(body, encoding, skipped)
+            .map(Cow::Owned)
+            .map_err(|(t, e)| (Cow::Owned(t), e)),
+    };
+    match text {
+        Ok(text) => {
+            check_declaration(&text, encoding)?;
+            Ok(Decoded { text })
+        }
+        Err((text, e)) => {
+            // A declaration that names another encoding explains a fault
+            // in decoding, so it is reported first.
+            check_declaration(&text, encoding)?;
+            Err(e)
+        }
+    }
+}
+
+/// Gives the bytes of a document already decoded to text, such as a
+/// Python `str`, encoded as its XML declaration names, so that
+/// [`decode`] finds the declaration agrees: UTF-16 after a little-endian
+/// byte order mark, UTF-16BE or UTF-16LE without one, and UTF-8
+/// otherwise, which [`decode`] refuses if the declaration names an
+/// encoding it doesn't read.
+///
+/// # Arguments
+///
+/// * `text` - The document's text.
+///
+/// # Returns
+///
+/// The bytes.
+pub fn declared_bytes(text: &str) -> Cow<'_, [u8]> {
+    let bare = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let named = declared_encoding(bare).and_then(Encoding::named);
+    let (mark, big): (&[u8], bool) = match named {
+        Some(Encoding::Utf16Marked { .. }) => (b"\xFF\xFE", false),
+        Some(Encoding::Utf16Bare { big }) => (b"", big),
+        _ => return Cow::Borrowed(text.as_bytes()),
+    };
+    let mut out = Vec::with_capacity(mark.len() + 2 * bare.len());
+    out.extend_from_slice(mark);
+    for u in bare.encode_utf16() {
+        out.extend_from_slice(&if big {
+            u.to_be_bytes()
+        } else {
+            u.to_le_bytes()
+        });
+    }
+    Cow::Owned(out)
+}
+
 enum Token<'a> {
     Start(Tag<'a>),
     End(&'a str),
@@ -605,7 +1241,8 @@ pub enum Event<'a> {
     Text(Cow<'a, str>),
 }
 
-/// Pull reader over a complete UTF-8 document held in memory.
+/// Pull reader over a complete document held in memory, as [`decode`]
+/// gives its text.
 pub struct Reader<'a> {
     /// The document's text.
     src: &'a str,
@@ -633,11 +1270,11 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// Makes a reader over a whole document, skipping a byte order mark.
+    /// Makes a reader over a whole document.
     ///
     /// # Arguments
     ///
-    /// * `src` - The document's bytes.
+    /// * `doc` - The document's text, as [`decode`] gives it.
     ///
     /// # Returns
     ///
@@ -645,17 +1282,25 @@ impl<'a> Reader<'a> {
     ///
     /// # Errors
     ///
-    /// Fails if `src` is not UTF-8.
-    pub fn new(src: &'a [u8]) -> Result<Self> {
-        let src = std::str::from_utf8(src)
-            .map_err(|e| Error::new(format!("input is not UTF-8: {e}")))?;
-        let src = src.strip_prefix('\u{feff}').unwrap_or(src);
+    /// Fails if the text holds a character XML doesn't allow.
+    pub fn new(doc: &'a Decoded<'_>) -> Result<Self> {
+        let src: &'a str = &doc.text;
         if let Some((i, c)) = src.char_indices().find(|&(_, c)| !is_xml_char(c))
         {
             let r = Self::over(src);
+            // A NUL is most often UTF-16 read as UTF-8.
+            let hint = if c == '\0' {
+                "; a document in UTF-16 must start with a byte order mark, \
+                 or with an XML declaration that names its encoding"
+            } else {
+                ""
+            };
             return Err(r.error_at(
                 i,
-                format!("character U+{:04X} is not allowed in XML", c as u32),
+                format!(
+                    "character U+{:04X} is not allowed in XML{hint}",
+                    c as u32
+                ),
             ));
         }
         Ok(Self::over(src))
@@ -693,16 +1338,10 @@ impl<'a> Reader<'a> {
     ///
     /// # Returns
     ///
-    /// The error, with the 1-based line and column of `offset`.
+    /// The error, with the 1-based line and column of `offset`, the
+    /// column counting characters.
     pub fn error_at(&self, offset: usize, message: impl Into<String>) -> Error {
-        let before = &self.src[..offset.min(self.src.len())];
-        let line = before.bytes().filter(|&b| b == b'\n').count() + 1;
-        let column = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
-        Error {
-            message: message.into(),
-            line,
-            column,
-        }
+        error_in(self.src, offset, message.into())
     }
 
     fn error(&self, message: impl Into<String>) -> Error {
@@ -791,22 +1430,8 @@ impl<'a> Reader<'a> {
                 return Ok((start, Token::Text(&self.src[start..end])));
             }
             if rest.starts_with("<?") {
+                // decode checked the XML declaration's encoding.
                 self.pos = self.skip_past(start, "?>")?;
-                if start == 0
-                    && rest.starts_with("<?xml")
-                    && rest[5..].starts_with(|c: char| c.is_ascii_whitespace())
-                {
-                    let decl = &self.src[5..self.pos - 2];
-                    if let Some(enc) = pseudo_attr(decl, "encoding") {
-                        let e = enc.to_ascii_lowercase();
-                        if e != "utf-8" && e != "utf8" {
-                            return Err(self.error_at(
-                                start,
-                                format!("encoding {enc} is not UTF-8"),
-                            ));
-                        }
-                    }
-                }
             } else if rest.starts_with("<!--") {
                 let end = self.skip_past(start + 4, "-->")?;
                 self.pos = end;
@@ -1212,14 +1837,38 @@ impl<'a> Reader<'a> {
     }
 
     /// Parses an attribute's raw value.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The start tag the attribute is on.
+    /// * `name` - The attribute's name, as written.
+    /// * `raw`  - Its value, as written, between its quotes.
+    ///
+    /// # Returns
+    ///
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// Fails, at the start tag, naming the attribute and the element, if
+    /// the value holds a malformed reference or isn't a valid `V`; for a
+    /// value that an XTCE document other than the schema gives, the
+    /// message says where it comes from.
     pub fn attr_value<V: Value>(
         &self,
         tag: &Tag<'a>,
+        name: &str,
         raw: &'a str,
     ) -> Result<V> {
-        let s =
-            unescape(raw, true).map_err(|m| self.error_at(tag.offset, m))?;
-        V::parse_xml(&s).map_err(|m| self.error_at(tag.offset, m))
+        let on = |m: String, note: Option<&str>| {
+            let note = note.map_or(String::new(), |n| format!(". {n}"));
+            self.error_at(
+                tag.offset,
+                format!("attribute {name} on <{}>: {m}{note}", tag.name),
+            )
+        };
+        let s = unescape(raw, true).map_err(|m| on(m, None))?;
+        V::parse_xml(&s).map_err(|m| on(m, departure(local_name(name), &s)))
     }
 
     /// Gives the namespace a prefix is bound to on a start tag: by the
@@ -1592,7 +2241,8 @@ mod tests {
     ///
     /// The first thing in it that is not well-formed.
     fn read_all(src: &[u8]) -> Result<()> {
-        let mut r = Reader::new(src)?;
+        let text = decode(src)?;
+        let mut r = Reader::new(&text)?;
         r.root()?;
         // Elements whose end is still to come, the root's among them: an
         // empty element's end comes as an event too.
@@ -1652,7 +2302,8 @@ mod tests {
         let src =
             b"<?xml version='1.0'?><!-- c --><x:A xmlns:x='u' a=\"1 &gt; 0\">\
                     <B>t<![CDATA[<raw>]]></B><C/></x:A>";
-        let mut r = Reader::new(src).unwrap();
+        let text = decode(src).unwrap();
+        let mut r = Reader::new(&text).unwrap();
         let root = r.root().unwrap();
         assert_eq!(root.local_name(), "A");
         let attrs: Vec<_> = root.attrs().map(|a| a.unwrap()).collect();
@@ -1671,13 +2322,15 @@ mod tests {
     #[test]
     fn reader_refuses_a_repeated_attribute() {
         let src = b"<A>\n  <B a='1' b='2' a='3'/></A>";
-        let mut r = Reader::new(src).unwrap();
+        let text = decode(src).unwrap();
+        let mut r = Reader::new(&text).unwrap();
         r.root().unwrap();
         let e = r.peek_child().unwrap_err();
         assert_eq!(e.message, "duplicate attribute \"a\" on <B>");
         assert_eq!(e.line, 2);
         // A prefix makes another name, as XML compares them.
-        let mut r = Reader::new(b"<A x:a='1' a='2'/>").unwrap();
+        let text = decode(b"<A x:a='1' a='2'/>").unwrap();
+        let mut r = Reader::new(&text).unwrap();
         assert!(r.root().is_ok());
     }
 
@@ -1691,7 +2344,8 @@ mod tests {
         let src = b"<A xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' \
             xmlns:i='http://www.w3.org/2001/XMLSchema&#x2D;instance' \
             xmlns:o='urn:other'/>";
-        let mut r = Reader::new(src).unwrap();
+        let text = decode(src).unwrap();
+        let mut r = Reader::new(&text).unwrap();
         let tag = r.root().unwrap();
         for ok in [
             "xmlns",
@@ -1733,7 +2387,8 @@ mod tests {
         assert_eq!(e.message, "unexpected attribute \"colour\" on <A>");
         // xsi bound to another namespace is not XML Schema's.
         let src = b"<A xmlns:xsi='urn:other'/>";
-        let mut r = Reader::new(src).unwrap();
+        let text = decode(src).unwrap();
+        let mut r = Reader::new(&text).unwrap();
         let tag = r.root().unwrap();
         let e = r.unknown_attr(&tag, "xsi:schemaLocation").unwrap_err();
         assert!(
@@ -1755,7 +2410,8 @@ mod tests {
             b"<A>\x01</A>",
         ];
         for src in bad {
-            let refused = Reader::new(src).and_then(|mut r| {
+            let refused = decode(src).and_then(|text| {
+                let mut r = Reader::new(&text)?;
                 let tag = r.root()?;
                 tag.attrs().try_for_each(|a| {
                     let (_, v) = a?;
@@ -1771,7 +2427,8 @@ mod tests {
     #[test]
     fn events_walk_a_document() {
         let src = b"<A><B x='1'/>t<![CDATA[<c>]]></A>";
-        let mut r = Reader::new(src).unwrap();
+        let text = decode(src).unwrap();
+        let mut r = Reader::new(&text).unwrap();
         r.root().unwrap();
         let mut seen = Vec::new();
         loop {

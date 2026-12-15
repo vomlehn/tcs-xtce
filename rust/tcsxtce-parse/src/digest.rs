@@ -14,11 +14,13 @@
 //! order of the children of elements that hold unordered collections
 //! ([`UNORDERED`]), such as the parameters of a `ParameterSet`.
 //!
-//! The document is read as XML 1.0 in UTF-8.  It is an error for it to be
-//! malformed, to declare another encoding, to have a DOCTYPE, or to have a
-//! root element other than `SpaceSystem`.  Computing the digest allocates
-//! memory, so do it at start-up, not in code that must not allocate.  It
-//! is the MD5 digest of this encoding of the root element ([`encoding`]):
+//! The document is read as XML 1.0 in UTF-8 or UTF-16, as
+//! [`decode`](crate::xml::decode) reads it, and gives the same digest in
+//! either.  It is an error for it to be malformed, to declare another
+//! encoding, to have a DOCTYPE, or to have a root element other than
+//! `SpaceSystem`.  Computing the digest allocates memory, so do it at
+//! start-up, not in code that must not allocate.  It is the MD5 digest
+//! of this encoding of the root element ([`encoding`]):
 //!
 //! * an element is `E` followed by three fields: its name, its attributes
 //!   and its content;
@@ -100,7 +102,7 @@ const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 ///
 /// # Arguments
 ///
-/// * `data` - The document's bytes, UTF-8.
+/// * `data` - The document's bytes, UTF-8 or UTF-16.
 ///
 /// # Returns
 ///
@@ -114,7 +116,7 @@ pub fn digest_bytes(data: &[u8]) -> Result<[u8; 16]> {
     Ok(md5(&encoding(data)?))
 }
 
-/// The MD5 digest of the XTCE document `data` (UTF-8 bytes), in lowercase
+/// The MD5 digest of the XTCE document `data` (UTF-8 or UTF-16), in lowercase
 /// hex.
 pub fn digest(data: &[u8]) -> Result<String> {
     Ok(hex(&digest_bytes(data)?))
@@ -153,7 +155,7 @@ pub fn digest_file(path: impl AsRef<Path>) -> Result<String> {
 }
 
 /// Computes the MD5 digest of the set of XTCE documents `documents` (each
-/// UTF-8 bytes), as 16 bytes.
+/// UTF-8 or UTF-16), as 16 bytes.
 ///
 /// # Arguments
 ///
@@ -218,7 +220,7 @@ pub fn digest_files<P: AsRef<Path>>(paths: &[P]) -> Result<String> {
 ///
 /// # Arguments
 ///
-/// * `data` - The document's bytes, UTF-8.
+/// * `data` - The document's bytes, UTF-8 or UTF-16.
 ///
 /// # Returns
 ///
@@ -243,25 +245,26 @@ pub fn hex(d: &[u8; 16]) -> String {
 ///
 /// # Arguments
 ///
-/// * `data` - The document's bytes, UTF-8 with or without a byte order
-///            mark.
+/// * `data` - The document's bytes, UTF-8 or UTF-16 as
+///            [`decode`](crate::xml::decode) reads them.
 ///
 /// # Returns
 ///
-/// The encoding.
+/// The encoding, the same whichever of UTF-8 and UTF-16 the document is
+/// in.
 ///
 /// # Errors
 ///
-/// Fails if the document isn't UTF-8, holds a character XML forbids, is
-/// malformed, declares another encoding, has a DOCTYPE or has a root
-/// element other than `SpaceSystem`.
+/// Fails if the document is in neither UTF-8 nor UTF-16, holds a
+/// character XML forbids, is malformed, declares another encoding, has a
+/// DOCTYPE or has a root element other than `SpaceSystem`.
 pub fn encoding(data: &[u8]) -> Result<Vec<u8>> {
-    let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
-    let text = std::str::from_utf8(data)
-        .map_err(|_| Error::new("the document is not UTF-8"))?;
+    let text = crate::xml::decode(data)?;
     // XML normalizes every line end to a line feed before anything else.
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut r = Reader::new(text.as_bytes())?;
+    let text = crate::xml::Decoded::replaced(
+        text.text().replace("\r\n", "\n").replace('\r', "\n"),
+    );
+    let mut r = Reader::new(&text)?;
     let root = r.root()?;
     let mut scopes = Vec::new();
     let encoded = element(&mut r, &root, true, &mut scopes)?;

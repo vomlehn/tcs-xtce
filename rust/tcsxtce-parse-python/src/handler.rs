@@ -95,7 +95,7 @@ impl<'py> PyObserver<'py> {
 ///
 /// * `py`      - The Python interpreter.
 /// * `data`    - The XML of the whole document, as `str` or bytes-like
-///               UTF-8.
+///               UTF-8 or UTF-16.
 /// * `handler` - The handler: any object, whose methods are named as
 ///               `OBSERVED` names them.
 ///
@@ -115,7 +115,7 @@ fn parse<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let data = doc(data)?;
     let mut o = Observing(PyObserver::new(handler)?);
-    match read(data.bytes()?, &mut o) {
+    match read(&data.bytes()?, &mut o) {
         Ok(root) => root.to_py(py),
         Err(e) => Err(o.0.raised.take().unwrap_or_else(|| error(e))),
     }

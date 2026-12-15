@@ -50,7 +50,11 @@ impl Value for bool {
         match s.trim() {
             "true" | "1" => Ok(true),
             "false" | "0" => Ok(false),
-            other => Err(format!("invalid boolean {other:?}")),
+            other => Err(format!(
+                "{other:?} is not one of the values XML Schema allows for a \
+                 boolean, which are \"true\", \"false\", \"1\" and \"0\"; \
+                 use one of them"
+            )),
         }
     }
 
@@ -238,5 +242,17 @@ mod tests {
         assert!(f64::parse_xml("inf").is_err());
         assert_eq!(f64::parse_xml(" -INF ").unwrap(), f64::NEG_INFINITY);
         assert_eq!(f64::parse_xml("1E3").unwrap(), 1000.0);
+    }
+
+    /// A boolean that is none of XML Schema's four is refused, listing
+    /// them.
+    #[test]
+    fn a_bad_boolean_lists_the_allowed() {
+        assert_eq!(
+            bool::parse_xml("yes").unwrap_err(),
+            "\"yes\" is not one of the values XML Schema allows for a \
+             boolean, which are \"true\", \"false\", \"1\" and \"0\"; use \
+             one of them"
+        );
     }
 }

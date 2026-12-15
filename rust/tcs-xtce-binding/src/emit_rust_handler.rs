@@ -305,7 +305,8 @@ impl<'b> HandlerEmitter<'b> {
             "    pub fn parse<H: Handler + ?Sized>(bytes: &[u8], h: &mut H) \
              -> Result<H::{root}> {{"
         );
-        w!(o, "        let mut r = Reader::new(bytes)?;");
+        w!(o, "        let text = crate::xml::decode(bytes)?;");
+        w!(o, "        let mut r = Reader::new(&text)?;");
         w!(o, "        let root = r.root()?;");
         w!(o, "        if root.local_name() != {} {{", lit(tag));
         w!(o, "            return Err(crate::xml::Error::new(format!(");
@@ -510,7 +511,7 @@ impl<'b> HandlerEmitter<'b> {
                 w!(
                     o,
                     "                {} => a_{} = \
-                     Some(r.attr_value(tag, raw)?),",
+                     Some(r.attr_value(tag, k, raw)?),",
                     lit(&a.xml),
                     a.ident
                 );

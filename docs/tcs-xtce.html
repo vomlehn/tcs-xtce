@@ -2228,8 +2228,8 @@ module)</td>
 <tt class="docutils literal">digest_set_bytes(documents)</tt>, <tt class="docutils literal">digest_set(documents)</tt>,
 <tt class="docutils literal">digest_files_bytes(paths)</tt> and <tt class="docutils literal">digest_files(paths)</tt>;
 <tt class="docutils literal">checked_digest(data)</tt>, <tt class="docutils literal">encoding(data)</tt> and <tt class="docutils literal">UNORDERED</tt>, as
-in Rust. A document is <tt class="docutils literal">str</tt> or bytes-like UTF-8, a path <tt class="docutils literal">str</tt>
-or <tt class="docutils literal">os.PathLike</tt>, and a set any iterable</td>
+in Rust. A document is <tt class="docutils literal">str</tt>, or bytes-like UTF-8 or UTF-16, a
+path <tt class="docutils literal">str</tt> or <tt class="docutils literal">os.PathLike</tt>, and a set any iterable</td>
 <td><tt class="docutils literal">XtceError</tt>, and <tt class="docutils literal">OSError</tt> for a file that can't be read</td>
 </tr>
 </tbody>
@@ -2240,9 +2240,18 @@ or <tt class="docutils literal">os.PathLike</tt>, and a set any iterable</td>
 </span><span class="name">digest_file</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>        <span class="comment single"># '6d2d1d775d75a68089fddade8e95c585'</span><span class="whitespace">
 </span><span class="name">digest_file_bytes</span><span class="punctuation">(</span><span class="literal string double">&quot;tests/mission/demo.xtce&quot;</span><span class="punctuation">)</span>  <span class="comment single"># the same 16 bytes</span>
 </pre>
-<p>The document must be well-formed XML 1.0 in UTF-8 whose root element is
-<tt class="docutils literal">SpaceSystem</tt>; a document that declares another encoding, or has a
-DOCTYPE, is rejected. The functions but <tt class="docutils literal">checked_digest</tt> don't check
+<p>The document must be well-formed XML 1.0 whose root element is
+<tt class="docutils literal">SpaceSystem</tt>, in UTF-8 or UTF-16, the two encodings XML 1.0 requires
+every reader to accept, and it gives the same digest in either. UTF-16
+is found from a byte order mark (FE FF or FF FE), or, without one, from
+a document that starts <tt class="docutils literal"><span class="pre">&lt;?xml</span></tt> and declares <tt class="docutils literal"><span class="pre">encoding=&quot;UTF-16BE&quot;</span></tt> or
+<tt class="docutils literal"><span class="pre">&quot;UTF-16LE&quot;</span></tt>, as Appendix F of XML 1.0 finds it; any other document is
+read as UTF-8. A document that declares an encoding its bytes are not
+in, such as <tt class="docutils literal"><span class="pre">UTF-16</span></tt> without a byte order mark (section 4.3.3), or
+another encoding, such as <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt>, is rejected, as is one that
+has a DOCTYPE. A Python <tt class="docutils literal">str</tt> is text already decoded: its
+declaration may name UTF-8 or UTF-16, and it is read as that. Line and
+column numbers in errors count characters. The functions but <tt class="docutils literal">checked_digest</tt> don't check
 the document against the XTCE schema: <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> does, before it
 digests each file. Computing
 a digest allocates memory, so programs that must not allocate compute it
@@ -8926,7 +8935,8 @@ test the callbacks and the tree too.</p>
 <caption>Python's parse functions</caption>
 <tbody valign="top">
 <tr><td><tt class="docutils literal">parse(data, handler)</tt>, <tt class="docutils literal">parse_file(path, handler)</tt></td>
-<td>Read a document, given as <tt class="docutils literal">str</tt> or bytes-like UTF-8, or the one
+<td>Read a document, given as <tt class="docutils literal">str</tt> or bytes-like UTF-8 or UTF-16,
+or the one
 in a file, calling the handler's methods, and give its root
 <tt class="docutils literal">SpaceSystemType</tt>, as <tt class="docutils literal">Document</tt> reads it</td>
 </tr>
