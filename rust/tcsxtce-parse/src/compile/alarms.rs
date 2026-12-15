@@ -543,6 +543,30 @@ impl Compiler<'_> {
                      (ambiguous 14)",
                 );
             }
+            // A run of samples counted towards minViolations or
+            // minConformance may carry across a change of context or not
+            // (contradictory 83); the readings differ only where there
+            // are two definitions and one counts more than one sample.
+            let counts = |a: &AlarmView<'_>| {
+                a.min_violations.is_some_and(|n| n > 1)
+                    || a.min_conformance.is_some_and(|n| n > 1)
+            };
+            let defs = all.len() + usize::from(da.is_some());
+            if defs > 1
+                && (da.as_ref().is_some_and(counts)
+                    || all.iter().any(|a| counts(a)))
+                && self.resolve.is("alarm-context-count", "reject")
+            {
+                return rejected(
+                    "alarm-context-count",
+                    where_,
+                    "an alarm with more than one definition (ContextAlarm \
+                     or DefaultAlarm), one of them with minViolations or \
+                     minConformance above 1, and whether a run of samples \
+                     carries across a change of context is read both ways \
+                     (contradictory 83)",
+                );
+            }
             let mut contexts = Vec::new();
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
