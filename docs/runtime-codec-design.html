@@ -1242,9 +1242,11 @@ flattened in pre-order, each node with its number of children, by
 <tt class="docutils literal">xtce_dyn_verifier_condition</tt> and
 <tt class="docutils literal">xtce_dyn_significance_condition</tt> and their <tt class="docutils literal">_text</tt> partners;
 <tt class="docutils literal">xtce_dyn_verifier_argument</tt> gives a verifier's argument
-restrictions, and <tt class="docutils literal">xtce_dyn_default_significance</tt> the place of the
-default significance among them all, so that nothing is copied twice
-and nothing allocates.
+restrictions, <tt class="docutils literal">xtce_dyn_default_significance</tt> the place of the
+default significance among them all, and
+<tt class="docutils literal">xtce_dyn_default_significance_at</tt> the place of each that
+<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives, so that nothing is copied
+twice and nothing allocates.
 A meta-command's transmission constraints, parameters to set and
 alarm suspensions, from <tt class="docutils literal"><span class="pre">Mission::constraints</span></tt>,
 <tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> and <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt>, are
@@ -1318,7 +1320,8 @@ without allocating or as a string; for a lookup or a read, the string
 is the whole message the call gave. A lookup gives the C call room on
 the stack for its message, so that success allocates nothing, and asks
 again only for a message longer than that. <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>,
-<tt class="docutils literal">significance</tt>, <tt class="docutils literal">default_significance</tt>, <tt class="docutils literal">constraints</tt>,
+<tt class="docutils literal">significance</tt>, <tt class="docutils literal">default_significance</tt>,
+<tt class="docutils literal">default_significances</tt>, <tt class="docutils literal">constraints</tt>,
 <tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt>, <tt class="docutils literal">alarm_suspensions</tt> and
 <tt class="docutils literal">block_steps</tt> rebuild the C calls' data as structs, each condition a
 tree again.
@@ -1354,8 +1357,9 @@ each enumeration's label, as <tt class="docutils literal"><span class="pre">Type
 interface to give. A <tt class="docutils literal">Deframer</tt>, from <tt class="docutils literal">Mission.stream</tt>, keeps its
 mission alive through <tt class="docutils literal"><span class="pre">Mission::owned_stream</span></tt>, as C's stream does.
 <tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt>,
-<tt class="docutils literal">Mission.default_significance</tt>, <tt class="docutils literal">Mission.constraints</tt>,
-<tt class="docutils literal">Mission.interlock</tt>, <tt class="docutils literal">Mission.parameters_to_set</tt> and
+<tt class="docutils literal">Mission.default_significance</tt>, <tt class="docutils literal">Mission.default_significances</tt>,
+<tt class="docutils literal">Mission.constraints</tt>, <tt class="docutils literal">Mission.interlock</tt>,
+<tt class="docutils literal">Mission.parameters_to_set</tt> and
 <tt class="docutils literal">Mission.alarm_suspensions</tt>, and <tt class="docutils literal">Mission.block_steps</tt> for a
 <tt class="docutils literal">Block</tt> from <tt class="docutils literal">Mission.block</tt>, give the Rust codec's data as
 <tt class="docutils literal">dict</tt> objects keyed by its field names, each enum's variant named by

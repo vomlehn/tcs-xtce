@@ -1127,6 +1127,10 @@ void run_commanding(const std::string& dir) {
 	      "the significances, its own first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");
+	// significance-inheritance:override, as the readings say.
+	auto ds = m->default_significances(*cmd);
+	check(ds && ds->size() == 1 && (*ds)[0].reason == "own",
+	      "the nearest default significance alone");
 	auto ack = m->container(m->top(), "/Sat/Ack");
 	if (!expect(ack, "the container", &*m)) return;
 	auto none = m->default_significance(*ack);

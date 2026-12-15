@@ -2650,6 +2650,16 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(ok(xtce_dyn_default_significance(m, cmd, &i, &has), m,
 		 "the default significance")
 	      && has && i == 0, "its own default");
+	/* significance-inheritance:override, as the readings say: the
+	 * nearest DefaultSignificance alone. */
+	i = 99;
+	check(xtce_dyn_default_significance_count(m, cmd) == 1
+	      && ok(xtce_dyn_default_significance_at(m, cmd, 0, &i), m,
+		    "the first default significance")
+	      && i == 0, "one default significance, its own");
+	check(xtce_dyn_default_significance_at(m, cmd, 1, NULL).error
+	      == XTCE_DYN_ERROR_NO_SIGNIFICANCE,
+	      "past the last default significance");
 }
 
 /** Checks a meta-command's transmission constraints, as commanding.xtce
@@ -2955,6 +2965,8 @@ static void run_commanding(const char *dir)
 		check(ok(xtce_dyn_default_significance(m, ack, &i, &has), m,
 			 "a container's default significance")
 		      && !has && i == 99, "a container has none");
+		check(xtce_dyn_default_significance_count(m, ack) == 0,
+		      "a container has no default significances");
 		check(xtce_dyn_constraint_count(m, ack) == 0
 		      && xtce_dyn_parameter_to_set_count(m, ack) == 0
 		      && xtce_dyn_alarm_suspension_count(m, ack) == 0,
@@ -2975,6 +2987,9 @@ static void run_commanding(const char *dir)
 	      && r.error == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_verifier_count(m, other) == 0
 	      && xtce_dyn_default_significance(m, other, NULL, NULL).error
+		 == XTCE_DYN_ERROR_FOREIGN
+	      && xtce_dyn_default_significance_count(m, other) == 0
+	      && xtce_dyn_default_significance_at(m, other, 0, NULL).error
 		 == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_constraint(m, other, 0, NULL).error
 		 == XTCE_DYN_ERROR_FOREIGN

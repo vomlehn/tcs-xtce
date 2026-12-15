@@ -14232,6 +14232,34 @@ xtce_dyn_result xtce_dyn_default_significance(const xtce_dyn_mission* m,
 					      xtce_dyn_node h, size_t* i,
 					      bool* has);
 
+/** Gives how many significances a meta-command has when no context's
+ * holds, as --resolve-open significance-inheritance reads inheritance
+ * (contradictory 74): under override, its own DefaultSignificance, else
+ * its nearest base's, as xtce_dyn_default_significance gives it; under
+ * additive, every DefaultSignificance on its chain of bases.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container or a handle that isn't the
+ *           mission's. */
+size_t xtce_dyn_default_significance_count(const xtce_dyn_mission* m,
+					   xtce_dyn_node h);
+
+/** Gives one of the significances a meta-command has when no context's
+ * holds, as xtce_dyn_default_significance_count counts them, by its place
+ * among xtce_dyn_significance's, its own first.
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @param k  Which of them, from 0.
+ * @param i  Where its place among xtce_dyn_significance's goes, or NULL.
+ * @return   Success; XTCE_DYN_STATUS_ARGUMENT with XTCE_DYN_ERROR_FOREIGN
+ *           for a handle that isn't the mission's, or with
+ *           XTCE_DYN_ERROR_NO_SIGNIFICANCE past the last of them. */
+xtce_dyn_result xtce_dyn_default_significance_at(const xtce_dyn_mission* m,
+						 xtce_dyn_node h, size_t k,
+						 size_t* i);
+
 /** Gives how many transmission constraints a meta-command has: its own
  * first, then each base's in turn.
  *
@@ -16740,6 +16768,30 @@ public:
 		auto s = significance_at(h, i);
 		if (!s) return std::unexpected(s.error());
 		return std::optional<Significance>(std::move(*s));
+	}
+
+	/** Gives the significances a meta-command has when no context's
+	 * holds, as --resolve-open significance-inheritance reads
+	 * inheritance: under override, the one default_significance gives;
+	 * under additive, every DefaultSignificance on its chain of bases,
+	 * its own first.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The significances, none for a container, or why they
+	 *           can't be given. */
+	Result<std::vector<Significance>>
+	default_significances(xtce_dyn_node h) const {
+		return all<Significance>(
+			xtce_dyn_default_significance_count(get(), h),
+			[&](std::size_t k) -> Result<Significance> {
+				std::size_t i = 0;
+				xtce_dyn_result r =
+					xtce_dyn_default_significance_at(
+						get(), h, k, &i);
+				if (r.status != XTCE_DYN_STATUS_OK)
+					return std::unexpected(Error(r));
+				return significance_at(h, i);
+			});
 	}
 
 	/** Gives a meta-command's transmission constraints, as data: its

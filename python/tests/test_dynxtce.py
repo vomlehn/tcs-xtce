@@ -1080,6 +1080,18 @@ class CommandingTest(unittest.TestCase):
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
         self.assertEqual(self.m.default_significance(self.cmd), s[0])
+        # significance-inheritance:override, as the readings say: the
+        # nearest DefaultSignificance alone.
+        self.assertEqual(self.m.default_significances(self.cmd), [s[0]])
+
+    def test_additive_default_significances(self):
+        m = Mission([(MISSION / "commanding.xtce").read_bytes()],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "significance-inheritance:additive"])
+        cmd = m.meta_command(m.top, "/Sat/Sub/Cmd")
+        s = m.significance(cmd)
+        self.assertEqual(m.default_significances(cmd), [s[0], s[2]])
+        self.assertEqual(m.default_significance(cmd), s[0])
 
     def test_constraints_its_own_first(self):
         c = self.m.constraints(self.cmd)
@@ -1155,6 +1167,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(self.m.verifiers(ack), [])
         self.assertEqual(self.m.significance(ack), [])
         self.assertIsNone(self.m.default_significance(ack))
+        self.assertEqual(self.m.default_significances(ack), [])
         self.assertEqual(self.m.constraints(ack), [])
         self.assertIsNone(self.m.interlock(ack))
         self.assertEqual(self.m.parameters_to_set(ack), [])
@@ -1164,8 +1177,8 @@ class CommandingTest(unittest.TestCase):
         other = Mission([(MISSION / "commanding.xtce").read_bytes()],
                         resolve_open=COMMANDING_READINGS)
         for f in (other.verifiers, other.significance,
-                  other.default_significance, other.constraints,
-                  other.interlock, other.parameters_to_set,
+                  other.default_significance, other.default_significances,
+                  other.constraints, other.interlock, other.parameters_to_set,
                   other.alarm_suspensions):
             with self.assertRaises(ValueError):
                 f(self.cmd)

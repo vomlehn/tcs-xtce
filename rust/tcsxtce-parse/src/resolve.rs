@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 163] = [
+pub const ISSUES: [Issue; 164] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -759,6 +759,19 @@ pub const ISSUES: [Issue; 163] = [
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"], &[]),
+    // Whether a base meta-command's DefaultSignificance adds to a derived
+    // one's (contradictory 74): refused where more than one is on the
+    // chain of bases, or the nearest overriding the others, as the
+    // Element Description's Table 4-20 says and tcs-xtce 0's
+    // default_significance read it, or every one holding, as the
+    // specification's text may mean. Every significance on the chain is
+    // reported under each.
+    was(
+        "significance-inheritance",
+        &["reject", "override", "additive"],
+        &["override"],
+        &[],
+    ),
     // A size or count from a value with an IncludeCondition (undefined
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
@@ -1896,7 +1909,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 73] = [
+    const OLD_DEFAULTS: [(&str, &str); 74] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1957,6 +1970,7 @@ mod tests {
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
+        ("significance-inheritance", "override"),
         ("size-tag-unit", "bytes"),
         ("spline-order", "local"),
         ("starting-index", "offset"),

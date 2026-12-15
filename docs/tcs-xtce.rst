@@ -3842,8 +3842,10 @@ Verifiers and significance
    significance along the chain of base meta-commands, its own first,
    with its context's condition, ``reasonForWarning``,
    ``consequenceLevel`` (see `reading-contradictory-63`_) and the
-   SpaceSystem at risk (see `reading-undefined-54`_), and
-   ``Mission::default_significance`` the one that holds by default (see
+   SpaceSystem at risk (see `reading-undefined-54`_),
+   ``Mission::default_significance`` the one that holds by default, and
+   ``Mission::default_significances`` those that do as ``--resolve-open
+   significance-inheritance`` reads inheritance (see
    `reading-contradictory-74`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
    duration as its ``xs:duration``. A parameter, container or
@@ -3857,10 +3859,12 @@ Verifiers and significance
    ``constantName``, its value as written). Such an algorithm's
    ``ExternalAlgorithmSet`` must agree with any other algorithm's of the
    same name, as an ``AlgorithmSet``'s must (see
-   `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier`` and
-   ``xtce_dyn_significance``, with ``xtce_dyn_verifier_condition_input``
-   and ``xtce_dyn_verifier_window_input`` for the inputs) and the Python
-   one (``verifiers`` and ``significance``) give the same.
+   `reading-ambiguous-17`_). The C bridge (``xtce_dyn_verifier``,
+   ``xtce_dyn_significance`` and ``xtce_dyn_default_significance_at``,
+   with ``xtce_dyn_verifier_condition_input`` and
+   ``xtce_dyn_verifier_window_input`` for the inputs) and the Python one
+   (``verifiers``, ``significance`` and ``default_significances``) give
+   the same.
 
 Sending a command
    A meta-command's ``TransmissionConstraintList``, ``Interlock``,
@@ -5276,6 +5280,7 @@ Bit layout
    document says a string's or binary data's bytes are numbers.
    ``leastSignificantByteFirst`` makes ``UTF-16`` and ``UTF-32`` little
    endian after their byte order mark.
+
 5. .. _reading-undefined-5:
 
    **Binary values that aren't whole bytes** (`undefined 5`_). By
@@ -7805,6 +7810,25 @@ Commands
     read either way. ``Mission::default_significance`` gives the Element
     Description's reading of the default: the command's own
     ``DefaultSignificance``, else its nearest base's.
+    ``Mission::default_significances`` gives the defaults as
+    ``--resolve-open significance-inheritance`` reads them: under
+    ``override``, the Element Description's reading, that one alone;
+    under ``additive``, the specification's, every
+    ``DefaultSignificance`` on the chain, the command's own first. The C
+    bridge (``xtce_dyn_default_significance_count`` and
+    ``xtce_dyn_default_significance_at``, which give each one's place
+    among ``xtce_dyn_significance``'s), the C++ wrapper and the Python
+    bridge (``default_significances``) give the same. No order of the
+    levels is needed, which XTCE doesn't give (`contradictory 63`_);
+    deciding what several defaults mean together is the application's.
+
+    By default tcs-xtce refuses a meta-command with more than one
+    ``DefaultSignificance`` on its chain of bases as unsupported
+    (``--resolve-open significance-inheritance:reject``), where the
+    readings differ; ``significance-inheritance:override``, the reading
+    of tcs-xtce 0's ``default_significance``, is what
+    ``significance-inheritance:tcsxtce-0`` and ``all:tcsxtce-0`` give.
+    Every significance is reported under each reading.
 75. .. _reading-contradictory-75:
 
     **Where a base meta-command's parameters to set go**
@@ -9920,6 +9944,24 @@ The issues, each with its resolutions, the default first:
        under ``twos``; sign-magnitude and ones' complement read either bit
        as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
        with ``OutOfRange``.
+   * - ``significance-inheritance``
+     - ``reject``
+     - A meta-command with more than one ``DefaultSignificance`` on its
+       chain of base meta-commands, its own included, is refused as
+       unsupported, with those derived from it (`contradictory 74`_).
+   * -
+     - ``override``
+     - The nearest ``DefaultSignificance``, the command's own, else its
+       nearest base's, overrides the others: ``default_significances``
+       gives it alone. It was the default before 1.0, as
+       ``default_significance`` read it; ``tcsxtce-0`` takes it. Source:
+       the Element Description's Table 4-20.
+   * -
+     - ``additive``
+     - Every ``DefaultSignificance`` on the chain holds:
+       ``default_significances`` gives each, the command's own first.
+       Source: the specification's text (6.1.3.2.5), "MetaCommands will
+       also inherit any Significance defined in the Base MetaCommand".
    * - ``size-absent``
      - ``reject``
      - A size, count or index from a value with an ``IncludeCondition`` is

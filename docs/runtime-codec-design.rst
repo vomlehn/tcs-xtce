@@ -876,9 +876,11 @@ it:
   ``xtce_dyn_verifier_condition`` and
   ``xtce_dyn_significance_condition`` and their ``_text`` partners;
   ``xtce_dyn_verifier_argument`` gives a verifier's argument
-  restrictions, and ``xtce_dyn_default_significance`` the place of the
-  default significance among them all, so that nothing is copied twice
-  and nothing allocates.
+  restrictions, ``xtce_dyn_default_significance`` the place of the
+  default significance among them all, and
+  ``xtce_dyn_default_significance_at`` the place of each that
+  ``Mission::default_significances`` gives, so that nothing is copied
+  twice and nothing allocates.
   A meta-command's transmission constraints, parameters to set and
   alarm suspensions, from ``Mission::constraints``,
   ``Mission::parameters_to_set`` and ``Mission::alarm_suspensions``, are
@@ -952,7 +954,8 @@ it:
   is the whole message the call gave. A lookup gives the C call room on
   the stack for its message, so that success allocates nothing, and asks
   again only for a message longer than that. ``Mission::verifiers``,
-  ``significance``, ``default_significance``, ``constraints``,
+  ``significance``, ``default_significance``,
+  ``default_significances``, ``constraints``,
   ``interlock``, ``parameters_to_set``, ``alarm_suspensions`` and
   ``block_steps`` rebuild the C calls' data as structs, each condition a
   tree again.
@@ -988,8 +991,9 @@ it:
   interface to give. A ``Deframer``, from ``Mission.stream``, keeps its
   mission alive through ``Mission::owned_stream``, as C's stream does.
   ``Mission.verifiers``, ``Mission.significance``,
-  ``Mission.default_significance``, ``Mission.constraints``,
-  ``Mission.interlock``, ``Mission.parameters_to_set`` and
+  ``Mission.default_significance``, ``Mission.default_significances``,
+  ``Mission.constraints``, ``Mission.interlock``,
+  ``Mission.parameters_to_set`` and
   ``Mission.alarm_suspensions``, and ``Mission.block_steps`` for a
   ``Block`` from ``Mission.block``, give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by

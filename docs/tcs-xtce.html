@@ -4125,8 +4125,10 @@ verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution veri
 significance along the chain of base meta-commands, its own first,
 with its context's condition, <tt class="docutils literal">reasonForWarning</tt>,
 <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
-SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>), and
-<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default (see
+SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>),
+<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default, and
+<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> those that do as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">significance-inheritance</span></tt> reads inheritance (see
 <a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a>). A comparison's value is given as
 written, after checking that it fits the parameter's type; a
 duration as its <tt class="docutils literal">xs:duration</tt>. A parameter, container or
@@ -4140,10 +4142,12 @@ else by the parameter's name) or a <tt class="docutils literal">Constant</tt> (n
 <tt class="docutils literal">constantName</tt>, its value as written). Such an algorithm's
 <tt class="docutils literal">ExternalAlgorithmSet</tt> must agree with any other algorithm's of the
 same name, as an <tt class="docutils literal">AlgorithmSet</tt>'s must (see
-<a class="reference internal" href="#reading-ambiguous-17">reading-ambiguous-17</a>). The C bridge (<tt class="docutils literal">xtce_dyn_verifier</tt> and
-<tt class="docutils literal">xtce_dyn_significance</tt>, with <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt>
-and <tt class="docutils literal">xtce_dyn_verifier_window_input</tt> for the inputs) and the Python
-one (<tt class="docutils literal">verifiers</tt> and <tt class="docutils literal">significance</tt>) give the same.</dd>
+<a class="reference internal" href="#reading-ambiguous-17">reading-ambiguous-17</a>). The C bridge (<tt class="docutils literal">xtce_dyn_verifier</tt>,
+<tt class="docutils literal">xtce_dyn_significance</tt> and <tt class="docutils literal">xtce_dyn_default_significance_at</tt>,
+with <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt> and
+<tt class="docutils literal">xtce_dyn_verifier_window_input</tt> for the inputs) and the Python one
+(<tt class="docutils literal">verifiers</tt>, <tt class="docutils literal">significance</tt> and <tt class="docutils literal">default_significances</tt>) give
+the same.</dd>
 <dt>Sending a command</dt>
 <dd>A meta-command's <tt class="docutils literal">TransmissionConstraintList</tt>, <tt class="docutils literal">Interlock</tt>,
 <tt class="docutils literal">ParameterToSetList</tt> and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>,
@@ -7858,14 +7862,32 @@ says, or as starting its check, as the Element Description's example
 does.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="74">
+<ol class="arabic" start="74">
 <li><p id="reading-contradictory-74"><strong>Whether a base meta-command's significance adds to its own</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>). tcs-xtce reports every significance along the
 chain of base meta-commands, the derived command's own first, each
 marked with the meta-command that gives it, so the application may
 read either way. <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> gives the Element
 Description's reading of the default: the command's own
-<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's.</p>
+<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's.
+<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives the defaults as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">significance-inheritance</span></tt> reads them: under
+<tt class="docutils literal">override</tt>, the Element Description's reading, that one alone;
+under <tt class="docutils literal">additive</tt>, the specification's, every
+<tt class="docutils literal">DefaultSignificance</tt> on the chain, the command's own first. The C
+bridge (<tt class="docutils literal">xtce_dyn_default_significance_count</tt> and
+<tt class="docutils literal">xtce_dyn_default_significance_at</tt>, which give each one's place
+among <tt class="docutils literal">xtce_dyn_significance</tt>'s), the C++ wrapper and the Python
+bridge (<tt class="docutils literal">default_significances</tt>) give the same. No order of the
+levels is needed, which XTCE doesn't give (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>);
+deciding what several defaults mean together is the application's.</p>
+<p>By default tcs-xtce refuses a meta-command with more than one
+<tt class="docutils literal">DefaultSignificance</tt> on its chain of bases as unsupported
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">significance-inheritance:reject</span></tt>), where the
+readings differ; <tt class="docutils literal"><span class="pre">significance-inheritance:override</span></tt>, the reading
+of tcs-xtce 0's <tt class="docutils literal">default_significance</tt>, is what
+<tt class="docutils literal"><span class="pre">significance-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.
+Every significance is reported under each reading.</p>
 </li>
 <li><p id="reading-contradictory-75"><strong>Where a base meta-command's parameters to set go</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>). Where only one meta-command along the chain
@@ -10034,6 +10056,27 @@ are still refused, as each would hold only 0.</td>
 under <tt class="docutils literal">twos</tt>; sign-magnitude and ones' complement read either bit
 as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
 with <tt class="docutils literal">OutOfRange</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">significance-inheritance</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with more than one <tt class="docutils literal">DefaultSignificance</tt> on its
+chain of base meta-commands, its own included, is refused as
+unsupported, with those derived from it (<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">override</tt></td>
+<td>The nearest <tt class="docutils literal">DefaultSignificance</tt>, the command's own, else its
+nearest base's, overrides the others: <tt class="docutils literal">default_significances</tt>
+gives it alone. It was the default before 1.0, as
+<tt class="docutils literal">default_significance</tt> read it; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+the Element Description's Table 4-20.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">additive</tt></td>
+<td>Every <tt class="docutils literal">DefaultSignificance</tt> on the chain holds:
+<tt class="docutils literal">default_significances</tt> gives each, the command's own first.
+Source: the specification's text (6.1.3.2.5), &quot;MetaCommands will
+also inherit any Significance defined in the Base MetaCommand&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-absent</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

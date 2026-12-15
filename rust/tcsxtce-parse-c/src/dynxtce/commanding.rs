@@ -4,8 +4,9 @@
 //! `xtce_dyn_interlock`, `xtce_dyn_parameter_to_set` and
 //! `xtce_dyn_alarm_suspension` functions, over [`Mission::verifiers`],
 //! [`Mission::significance`], [`Mission::default_significance`],
-//! [`Mission::constraints`], [`Mission::interlock`],
-//! [`Mission::parameters_to_set`] and [`Mission::alarm_suspensions`].
+//! [`Mission::default_significances`], [`Mission::constraints`],
+//! [`Mission::interlock`], [`Mission::parameters_to_set`] and
+//! [`Mission::alarm_suspensions`].
 //!
 //! Each one's numbers, and each node's of a condition or item's of a
 //! derivation, go into a struct the caller gives; each of its texts is
@@ -21,6 +22,8 @@
 //! [`Mission::significance`]: tcsxtce_parse::dynxtce::Mission::significance
 //! [`Mission::default_significance`]:
 //!     tcsxtce_parse::dynxtce::Mission::default_significance
+//! [`Mission::default_significances`]:
+//!     tcsxtce_parse::dynxtce::Mission::default_significances
 //! [`Mission::constraints`]: tcsxtce_parse::dynxtce::Mission::constraints
 //! [`Mission::interlock`]: tcsxtce_parse::dynxtce::Mission::interlock
 //! [`Mission::parameters_to_set`]:
@@ -1882,6 +1885,68 @@ pub fn xtce_dyn_default_significance(
         give(i, p);
     }
     give(has, at.is_some());
+    OK
+}
+
+/// Gives how many significances a meta-command has when no context's
+/// holds, as `--resolve-open significance-inheritance` reads
+/// inheritance (contradictory 74): under `override`, its own
+/// DefaultSignificance, else its nearest base's, as
+/// `xtce_dyn_default_significance` gives it; under `additive`, every
+/// DefaultSignificance on its chain of bases.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+///
+/// # Returns
+///
+/// The count; 0 for a container or a handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_default_significance_count(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+) -> usize {
+    node(&m.m, h).map_or(0, |n| m.m.default_significances(n).count())
+}
+
+/// Gives one of the significances a meta-command has when no context's
+/// holds, as `xtce_dyn_default_significance_count` counts them, by its
+/// place among `xtce_dyn_significance`'s, own first.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `h` - The meta-command.
+/// * `k` - Which of them, from 0.
+/// * `i` - Where its place among `xtce_dyn_significance`'s goes, or NULL.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
+/// handle that isn't the mission's, or with
+/// `XTCE_DYN_ERROR_NO_SIGNIFICANCE` past the last of them.
+#[ffi_export]
+pub fn xtce_dyn_default_significance_at(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_node,
+    k: usize,
+    i: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let Some(n) = node(&m.m, h) else {
+        return FOREIGN;
+    };
+    // Found by the Rust codec, then placed among all of them.
+    let all = m.m.significance(n);
+    let at =
+        m.m.default_significances(n)
+            .nth(k)
+            .and_then(|d| all.iter().position(|s| core::ptr::eq(s, d)));
+    let Some(p) = at else {
+        return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NO_SIGNIFICANCE);
+    };
+    give(i, p);
     OK
 }
 

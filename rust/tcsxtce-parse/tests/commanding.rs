@@ -584,6 +584,55 @@ fn significances_are_listed_along_the_chain_its_own_first() {
     assert_eq!(m.default_significance(c).unwrap().reason, "base");
 }
 
+/// Gives the reasons of the significances a meta-command has when no
+/// context's holds, as `Mission::default_significances` gives them.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `reading` - The significance-inheritance reading.
+///
+/// # Returns
+///
+/// Each one's reasonForWarning.
+fn defaults(text: &str, reading: &str) -> Vec<String> {
+    let (m, c) = read(text, &[reading]).unwrap();
+    m.default_significances(c)
+        .map(|s| s.reason.clone())
+        .collect()
+}
+
+#[test]
+fn default_significances_follow_significance_inheritance() {
+    // Contradictory 74: a base's DefaultSignificance overrides or adds.
+    let base = r#"<DefaultSignificance consequenceLevel="vital"
+        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
+    let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
+    let both = doc(base, own);
+    let reject = "significance-inheritance:reject";
+    let got = read(&both, &[reject]).map(|_| ()).unwrap_err();
+    assert!(got.contains("meta-command /Sat/Sub/Cmd"), "{got}");
+    assert!(got.contains("from its base /Sat/Base"), "{got}");
+    assert!(got.contains("(contradictory 74)"), "{got}");
+    assert!(got.contains("override, additive"), "{got}");
+    // One along the chain is read the same either way.
+    assert_eq!(defaults(&doc(base, ""), reject), ["base"]);
+    assert_eq!(defaults(&doc("", own), reject), ["own"]);
+    assert!(defaults(&doc("", ""), reject).is_empty());
+    // override: the nearest; additive: each, its own first.
+    let over = "significance-inheritance:override";
+    assert_eq!(defaults(&both, over), ["own"]);
+    let add = "significance-inheritance:additive";
+    assert_eq!(defaults(&both, add), ["own", "base"]);
+    // Every significance is reported under each, and the default alone is
+    // the nearest's.
+    for reading in [over, add] {
+        let (m, c) = read(&both, &[reading]).unwrap();
+        assert_eq!(m.significance(c).len(), 2, "{reading}");
+        assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    }
+}
+
 /// A significance level the schema doesn't allow is refused, naming the
 /// attribute, its element and the values the schema allows; one that an
 /// XTCE document other than the schema gives says where it comes from.
