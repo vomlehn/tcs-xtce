@@ -4133,10 +4133,11 @@ Alarms
      a row are in alarm; ``minConformance``: it is cleared only once that
      many in a row are not. In between, the last level raised stands.
      Once raised, each sample in alarm sets its level at once, higher or
-     lower; an alarm with ``minViolations`` above 1 that can raise more
-     than one level is refused by default, as XTCE doesn't say whether
-     the count applies again at each change of level (`undefined 44`_),
-     and read so under ``--resolve-open alarm-level-change:immediate``.
+     lower; an alarm with ``minViolations`` or ``minConformance`` above 1
+     that can raise more than one level is refused by default, as XTCE
+     doesn't say whether the count applies again at each change of
+     level, up or down (`undefined 44`_), and read so under
+     ``--resolve-open alarm-level-change:immediate``.
    * ``ChangeAlarmRanges``: the ranges apply to how much the value
      changed since the sample ``spanOfInterestInSamples`` before it,
      per sample or (``changePerSecond``, the default) per second between
@@ -6457,8 +6458,10 @@ Alarms, algorithms and names
     tcs-xtce's own; each parameter has one state, which all its contexts
     share, each with its own counts. The readings differ on an alarm with
     ``minViolations`` above 1 that can raise more than one level, where
-    the count may apply again at each change of level; a ``CustomAlarm``
-    may give any level.
+    the count may apply again at each change of level, and on one with
+    ``minConformance`` above 1 that can, where it may apply when the
+    level goes down to another that isn't normal, rather than only when
+    the alarm clears; a ``CustomAlarm`` may give any level.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open alarm-level-change:reject``); the
@@ -8504,12 +8507,14 @@ The issues, each with its resolutions, the default first:
        ``AlarmConditions`` and within ``AlarmMultiRanges``.
    * - ``alarm-level-change``
      - ``reject``
-     - An alarm with ``minViolations`` above 1 that can raise more than one
-       level is refused as unsupported (`undefined 44`_).
+     - An alarm with ``minViolations`` or ``minConformance`` above 1 that
+       can raise more than one level is refused as unsupported
+       (`undefined 44`_).
    * -
      - ``immediate``
      - Once the alarm is raised, each sample in alarm sets its level at
-       once, higher or lower, without counting ``minViolations`` again. It
+       once, higher or lower, without counting ``minViolations`` again;
+       ``minConformance`` counts only on the way back to normal. It
        was the default before 1.0; ``tcsxtce-0`` takes it. Source:
        tcs-xtce's own.
    * - ``alarm-match``

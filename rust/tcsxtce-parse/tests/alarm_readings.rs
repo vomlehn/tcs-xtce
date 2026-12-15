@@ -1,9 +1,10 @@
 //! Checks the readings of points XTCE leaves open about alarms that
 //! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
-//! minViolations when the level changes (`alarm-level-change`), the
-//! sign of a change alarm's change (`change-sign`) and whether a string
-//! alarm's pattern matches the whole string (`alarm-match`): each default
-//! refusal, and each other reading's effect on the run-time codec.
+//! minViolations and minConformance when the level changes
+//! (`alarm-level-change`), the sign of a change alarm's change
+//! (`change-sign`) and whether a string alarm's pattern matches the whole
+//! string (`alarm-match`): each default refusal, and each other reading's
+//! effect on the run-time codec.
 
 mod xtce;
 
@@ -117,6 +118,29 @@ fn min_violations_with_two_levels_follow_alarm_level_change() {
         "Some(Warning)",
     ];
     assert_eq!(levels(&m, &[12, 12, 17, 12]), want);
+}
+
+#[test]
+fn min_conformance_with_two_levels_follows_alarm_level_change() {
+    // Undefined 44: nor whether minConformance counts when the level goes
+    // down to another level that isn't normal.
+    let text = alarmed(r#"minConformance="2""#, TWO_LEVELS);
+    let one = alarmed(r#"minConformance="2""#, WARNING);
+    assert_rejects(&text, &one, "alarm-level-change:reject");
+    let got = resolved(&text, "alarm-level-change:reject").unwrap_err();
+    assert!(got.contains("minConformance 2"), "{got}");
+    assert!(got.contains("to lower it"), "{got}");
+    assert!(got.contains("(undefined 44)"), "{got}");
+    // immediate: the sample at warning after critical lowers the level at
+    // once; minConformance counts only on the way back to normal.
+    let m = runtime(&text, "alarm-level-change:immediate");
+    let want = [
+        "Some(Critical)",
+        "Some(Warning)",
+        "Some(Warning)",
+        "Some(Normal)",
+    ];
+    assert_eq!(levels(&m, &[17, 12, 5, 5]), want);
 }
 
 /// ChangeAlarmRanges on the change from the sample before, with a

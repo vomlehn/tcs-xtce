@@ -4418,10 +4418,11 @@ it was.</p>
 a row are in alarm; <tt class="docutils literal">minConformance</tt>: it is cleared only once that
 many in a row are not. In between, the last level raised stands.
 Once raised, each sample in alarm sets its level at once, higher or
-lower; an alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more
-than one level is refused by default, as XTCE doesn't say whether
-the count applies again at each change of level (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>),
-and read so under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
+lower; an alarm with <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> above 1
+that can raise more than one level is refused by default, as XTCE
+doesn't say whether the count applies again at each change of
+level, up or down (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>), and read so under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:immediate</span></tt>.</li>
 <li><tt class="docutils literal">ChangeAlarmRanges</tt>: the ranges apply to how much the value
 changed since the sample <tt class="docutils literal">spanOfInterestInSamples</tt> before it,
 per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) per second between
@@ -6629,8 +6630,10 @@ alarm sets its level at once, higher or lower, a reading of
 tcs-xtce's own; each parameter has one state, which all its contexts
 share, each with its own counts. The readings differ on an alarm with
 <tt class="docutils literal">minViolations</tt> above 1 that can raise more than one level, where
-the count may apply again at each change of level; a <tt class="docutils literal">CustomAlarm</tt>
-may give any level.</p>
+the count may apply again at each change of level, and on one with
+<tt class="docutils literal">minConformance</tt> above 1 that can, where it may apply when the
+level goes down to another that isn't normal, rather than only when
+the alarm clears; a <tt class="docutils literal">CustomAlarm</tt> may give any level.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-level-change:reject</span></tt>); the
 reading above is <tt class="docutils literal"><span class="pre">alarm-level-change:immediate</span></tt>, which
@@ -8351,13 +8354,15 @@ tcs-xtce's own, as XTCE gives that rule within
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-level-change</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>An alarm with <tt class="docutils literal">minViolations</tt> above 1 that can raise more than one
-level is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>).</td>
+<td>An alarm with <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> above 1 that
+can raise more than one level is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-44">undefined 44</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">immediate</tt></td>
 <td>Once the alarm is raised, each sample in alarm sets its level at
-once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again. It
+once, higher or lower, without counting <tt class="docutils literal">minViolations</tt> again;
+<tt class="docutils literal">minConformance</tt> counts only on the way back to normal. It
 was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
 tcs-xtce's own.</td>
 </tr>

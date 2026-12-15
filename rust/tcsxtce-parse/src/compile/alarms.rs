@@ -1038,8 +1038,9 @@ fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
 
 /// Rejects, as `alarm-level-change:reject` asks, an alarm whose level
 /// the readings of undefined 44 change differently: one with
-/// minViolations above 1 that can raise more than one level, as the
-/// count may apply again at each change of level, or not.
+/// minViolations or minConformance above 1 that can raise more than one
+/// level, as the count may apply again at each change of level, up or
+/// down, or not.
 ///
 /// # Arguments
 ///
@@ -1050,7 +1051,7 @@ fn reject_alarm_kinds(d: &AlarmDef, where_: &str) -> Result<()> {
 ///
 /// Unsupported, if it is rejected.
 fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
-    if d.min_violations <= 1 {
+    if d.min_violations <= 1 && d.min_conformance <= 1 {
         return Ok(());
     }
     let mut levels: Vec<i64> = d
@@ -1070,15 +1071,20 @@ fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
     if levels.len() < 2 && d.custom.is_none() {
         return Ok(());
     }
+    // The count that applies again, as the first above 1: minViolations
+    // to go up a level, minConformance to come down one.
+    let (name, n, way) = if d.min_violations > 1 {
+        ("minViolations", d.min_violations, "raise")
+    } else {
+        ("minConformance", d.min_conformance, "lower")
+    };
     rejected(
         "alarm-level-change",
         where_,
         &format!(
-            "an alarm with minViolations {} can raise more than one level, \
-             and XTCE doesn't say whether that many samples in a row are \
-             needed again to change from one level to another (undefined \
-             44)",
-            d.min_violations
+            "an alarm with {name} {n} can raise more than one level, and \
+             XTCE doesn't say whether that many samples in a row are needed \
+             again to {way} it from one level to another (undefined 44)"
         ),
     )
 }
