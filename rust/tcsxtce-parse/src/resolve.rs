@@ -229,8 +229,8 @@ pub const ISSUES: [Issue; 118] = [
     // the only reading.
     issue("command-base-check-transform", &["reject"], &[]),
     // A CommandContainer of a meta-command with a BaseMetaCommand that
-    // extends a container other than its BaseMetaCommand's (undefined 80):
-    // refused, or the container it names taken as its only base.
+    // extends a container other than its BaseMetaCommand's (contradictory
+    // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
     // A NextContainer in a CommandContainer's RestrictionCriteria
     // (contradictory 18): refused, the only reading.

@@ -980,7 +980,7 @@ impl<'a> Compiler<'a> {
             if self.other_base_container(cc, path, base_key.as_ref(), &what)? {
                 // Under command-base-other:named, the container it names
                 // is its base, and its BaseMetaCommand's isn't included
-                // (undefined 80).
+                // (contradictory 80).
                 base = None;
                 node.get_mut(&mut self.recs).base = None;
             }
@@ -1946,7 +1946,8 @@ impl<'a> Compiler<'a> {
 
     /// Finds whether a CommandContainer of a meta-command with a
     /// BaseMetaCommand extends a container other than its
-    /// BaseMetaCommand's, which XTCE leaves undefined (undefined 80).
+    /// BaseMetaCommand's, which XTCE's documents both allow and forbid
+    /// (contradictory 80).
     ///
     /// # Arguments
     ///
@@ -1986,9 +1987,10 @@ impl<'a> Compiler<'a> {
                 what,
                 &format!(
                     "it extends {}, which isn't the CommandContainer of its \
-                     BaseMetaCommand {}, and XTCE doesn't say whether the \
+                     BaseMetaCommand {}; XTCE's documents disagree on \
+                     whether it may, and don't say whether the \
                      BaseMetaCommand's container is then included too \
-                     (undefined 80)",
+                     (contradictory 80)",
                     b.container_ref,
                     qname(base)
                 ),
@@ -2061,7 +2063,7 @@ impl<'a> Compiler<'a> {
         };
         let what = format!("{where_}: the CommandContainer of {}", qname(key));
         if self.other_base_container(cc, &path, bkey.as_ref(), &what)? {
-            // The container it names is its base (undefined 80).
+            // The container it names is its base (contradictory 80).
             bkey = None;
         }
         if bkey.is_some() && cc.base_container.is_none() {

@@ -3955,7 +3955,7 @@ extending meta-command's, by name (see <a class="reference internal" href="#read
 A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt>
 that extends a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s is
 refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:named</span></tt> takes the
-container it names as its only base (see <a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).
+container it names as its only base (see <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>).
 Both readings, and <tt class="docutils literal"><span class="pre">command-base</span></tt>'s, hold for an included
 meta-command's container as for a command's own.</p>
 <p class="last">The <tt class="docutils literal">ErrorDetectCorrect</tt> checks of a container a command includes,
@@ -6044,19 +6044,8 @@ same way.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="80">
-<li><p id="reading-undefined-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
-<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). A <tt class="docutils literal">CommandContainer</tt> of a
-meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt> names a
-container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through bases
-with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected by
-default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>).
-<tt class="docutils literal"><span class="pre">command-base-other:named</span></tt> takes the container it names as its only
-base: the packet is that container's entries, then its own, and the
-<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
-and argument assignments are still inherited. Another meta-command's
-container named so is then read as <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a> says, under
-<tt class="docutils literal"><span class="pre">foreign-command-container</span></tt>. A command that includes such a
-meta-command's container reads it the same way.</p>
+<li><p id="reading-undefined-80"><strong>Moved to contradictory 80</strong> (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). See
+<a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>.</p>
 </li>
 <li><p id="reading-undefined-81"><strong>Checks and transforms in a command's base containers</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-81">undefined 81</a>). tcs-xtce rejects an <tt class="docutils literal">ErrorDetectCorrect</tt> check
@@ -6942,6 +6931,26 @@ tcs-xtce follows the schemas: a step's values are in an
 example's form and what to write instead.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="80">
+<li><p id="reading-contradictory-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
+<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>). A <tt class="docutils literal">CommandContainer</tt> of
+a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt>
+names a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through
+bases with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected
+by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>), as the
+schema's annotation and the Green Book (4.4.5.2.4.1, p. 4-165) say
+it names the <tt class="docutils literal">BaseMetaCommand</tt>'s, while the schema's type and the
+same paragraph allow any container. <tt class="docutils literal"><span class="pre">command-base-other:named</span></tt>
+follows the schema's type: it takes the container named as its only
+base, a reading of tcs-xtce's own where nothing says more: the packet
+is that container's entries, then its own, and the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
+and argument assignments are still inherited. Another meta-command's
+container named so is then read as <a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a> says, under
+<tt class="docutils literal"><span class="pre">foreign-command-container</span></tt>. A command that includes such a
+meta-command's container reads it the same way.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
 <h3>Alarms, algorithms and names</h3>
@@ -7548,15 +7557,18 @@ resolution, as a reading would cost too much (see
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a
 <tt class="docutils literal">BaseMetaCommand</tt> that extends a container other than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE doesn't
-say whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is included too
-(<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>).</td>
+<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE's
+documents disagree on whether it is allowed, and don't say
+whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is then included too
+(<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">named</tt></td>
 <td>The container it names is its only base; the
 <tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included (see
-<a class="reference internal" href="#reading-undefined-80">reading-undefined-80</a>).</td>
+<a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>). Source: the schema's type of
+<tt class="docutils literal">BaseContainer</tt>, which takes any container, and tcs-xtce's own
+for what it includes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

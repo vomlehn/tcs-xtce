@@ -3666,7 +3666,7 @@ Commands
    A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
    that extends a container other than its ``BaseMetaCommand``'s is
    refused unless ``--resolve-open command-base-other:named`` takes the
-   container it names as its only base (see `reading-undefined-80`_).
+   container it names as its only base (see `reading-contradictory-80`_).
    Both readings, and ``command-base``'s, hold for an included
    meta-command's container as for a command's own.
 
@@ -5841,19 +5841,8 @@ Commands
 
 80. .. _reading-undefined-80:
 
-    ``CommandContainer`` **extending another than its**
-    ``BaseMetaCommand``'s (`undefined 80`_). A ``CommandContainer`` of a
-    meta-command with a ``BaseMetaCommand`` whose ``BaseContainer`` names a
-    container other than its ``BaseMetaCommand``'s (or, through bases
-    with no ``CommandContainer`` of their own, theirs) is rejected by
-    default (``--resolve-open command-base-other:reject``).
-    ``command-base-other:named`` takes the container it names as its only
-    base: the packet is that container's entries, then its own, and the
-    ``BaseMetaCommand``'s container isn't included, though its arguments
-    and argument assignments are still inherited. Another meta-command's
-    container named so is then read as `undefined 73`_ says, under
-    ``foreign-command-container``. A command that includes such a
-    meta-command's container reads it the same way.
+    **Moved to contradictory 80** (`undefined 80`_). See
+    `reading-contradictory-80`_.
 
 81. .. _reading-undefined-81:
 
@@ -6833,6 +6822,26 @@ Commands
     ``ArgumentList`` is refused, with a message that says it is that
     example's form and what to write instead.
 
+80. .. _reading-contradictory-80:
+
+    ``CommandContainer`` **extending another than its**
+    ``BaseMetaCommand``'s (`contradictory 80`_). A ``CommandContainer`` of
+    a meta-command with a ``BaseMetaCommand`` whose ``BaseContainer``
+    names a container other than its ``BaseMetaCommand``'s (or, through
+    bases with no ``CommandContainer`` of their own, theirs) is rejected
+    by default (``--resolve-open command-base-other:reject``), as the
+    schema's annotation and the Green Book (4.4.5.2.4.1, p. 4-165) say
+    it names the ``BaseMetaCommand``'s, while the schema's type and the
+    same paragraph allow any container. ``command-base-other:named``
+    follows the schema's type: it takes the container named as its only
+    base, a reading of tcs-xtce's own where nothing says more: the packet
+    is that container's entries, then its own, and the
+    ``BaseMetaCommand``'s container isn't included, though its arguments
+    and argument assignments are still inherited. Another meta-command's
+    container named so is then read as `undefined 73`_ says, under
+    ``foreign-command-container``. A command that includes such a
+    meta-command's container reads it the same way.
+
 Alarms, algorithms and names
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -7161,6 +7170,7 @@ Alarms, algorithms and names
 .. _contradictory 76: xtce-issues.html#contradictory-76
 .. _contradictory 77: xtce-issues.html#contradictory-77
 .. _contradictory 79: xtce-issues.html#contradictory-79
+.. _contradictory 80: xtce-issues.html#contradictory-80
 
 Resolving open issues: --resolve-open
 -------------------------------------
@@ -7582,14 +7592,17 @@ The issues, each with its resolutions, the default first:
      - ``reject``
      - A ``CommandContainer`` of a meta-command with a
        ``BaseMetaCommand`` that extends a container other than its
-       ``BaseMetaCommand``'s is refused as unsupported, as XTCE doesn't
-       say whether the ``BaseMetaCommand``'s container is included too
-       (`undefined 80`_).
+       ``BaseMetaCommand``'s is refused as unsupported, as XTCE's
+       documents disagree on whether it is allowed, and don't say
+       whether the ``BaseMetaCommand``'s container is then included too
+       (`contradictory 80`_).
    * -
      - ``named``
      - The container it names is its only base; the
        ``BaseMetaCommand``'s container isn't included (see
-       `reading-undefined-80`_).
+       `reading-contradictory-80`_). Source: the schema's type of
+       ``BaseContainer``, which takes any container, and tcs-xtce's own
+       for what it includes.
    * - ``command-next-container``
      - ``reject``
      - A ``NextContainer`` in a ``CommandContainer``'s ``RestrictionCriteria``
