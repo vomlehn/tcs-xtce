@@ -763,6 +763,7 @@ impl Compiler<'_> {
                      spanOfInterestInSeconds"
                 ));
             }
+            let absolute = change_sign(cr, &self.resolve, where_)?;
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second: cr
@@ -774,6 +775,7 @@ impl Compiler<'_> {
                     .span_of_interest_in_samples
                     .filter(|n| *n != 0)
                     .unwrap_or(1),
+                absolute,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -815,6 +817,7 @@ impl Compiler<'_> {
                 per_second: true,
                 percent: false,
                 samples: 1,
+                absolute: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1027,6 +1030,103 @@ fn reject_level_change(d: &AlarmDef, where_: &str) -> Result<()> {
             d.min_violations
         ),
     )
+}
+
+/// Says whether a range is symmetric about zero: its minimum the negative
+/// of its maximum, both inclusive or both exclusive, or no bound at all.
+/// Such a range holds a change exactly when it holds the change's absolute
+/// value.
+///
+/// # Arguments
+///
+/// * `r` - The range.
+///
+/// # Returns
+///
+/// Whether it is.
+fn symmetric(r: &x::FloatRangeType) -> bool {
+    let neg = |v: Option<f64>| v.map(|v| -v);
+    let none = r.min_inclusive.is_none()
+        && r.min_exclusive.is_none()
+        && r.max_inclusive.is_none()
+        && r.max_exclusive.is_none();
+    let inclusive = r.min_inclusive.is_some()
+        && r.min_inclusive == neg(r.max_inclusive)
+        && r.min_exclusive.is_none()
+        && r.max_exclusive.is_none();
+    let exclusive = r.min_exclusive.is_some()
+        && r.min_exclusive == neg(r.max_exclusive)
+        && r.min_inclusive.is_none()
+        && r.max_inclusive.is_none();
+    none || inclusive || exclusive
+}
+
+/// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
+/// change-sign` says (contradictory 27): the schema takes "the absolute
+/// value of each range and sampled value", the Element Description's
+/// examples compare the signed change.
+///
+/// # Arguments
+///
+/// * `cr`     - The ranges.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has them, for the message.
+///
+/// # Returns
+///
+/// Whether the change's absolute value is compared with the ranges.
+///
+/// # Errors
+///
+/// Unsupported, under `change-sign:reject`, for a range that isn't
+/// symmetric about zero, which the readings judge differently; and under
+/// `change-sign:absolute`, for one with a negative bound that isn't, whose
+/// absolute value can be read several ways.
+fn change_sign(
+    cr: &x::ChangeAlarmRangesType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<bool> {
+    let ranges = RangesRef::Change(cr).levels();
+    let odd = ranges.iter().flatten().find(|r| !symmetric(r));
+    match res.get("change-sign") {
+        "reject" => match odd {
+            Some(_) => rejected(
+                "change-sign",
+                where_,
+                "a ChangeAlarmRanges range isn't symmetric about zero, \
+                 and the schema compares the change's absolute value with \
+                 it, the Element Description's examples the signed change \
+                 (contradictory 27)",
+            ),
+            None => Ok(false),
+        },
+        "absolute" => {
+            let negative = |r: &x::FloatRangeType| {
+                [
+                    r.min_inclusive,
+                    r.min_exclusive,
+                    r.max_inclusive,
+                    r.max_exclusive,
+                ]
+                .iter()
+                .flatten()
+                .any(|v| *v < 0.0)
+            };
+            if odd.is_some_and(|r| negative(r)) {
+                return unsupported(format!(
+                    "{where_}: a ChangeAlarmRanges range has a negative bound \
+                     and isn't symmetric about zero, and under \
+                     --resolve-open change-sign:absolute nothing says what \
+                     the absolute value of such a range is (contradictory \
+                     27): give the range bounds of 0 or more, or make it \
+                     symmetric about zero, or give change-sign:signed"
+                ));
+            }
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
 }
 
 /// Gives a level's index in [`LEVELS`].

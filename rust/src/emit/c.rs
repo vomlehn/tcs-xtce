@@ -7036,6 +7036,10 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth + 1,
                     );
+                    if c.absolute {
+                        // change-sign:absolute compares the change's size.
+                        self.line("if (d < 0) d = -d;", depth + 2);
+                    }
                     for b in &c.bands {
                         self.band(b, "d", vt, depth + 2, true);
                     }

@@ -1881,8 +1881,16 @@ pub struct Change {
     pub percent: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
+    /// Whether the bands are compared with the change's absolute value,
+    /// as `--resolve-open change-sign:absolute` reads ChangeAlarmRanges,
+    /// rather than with the signed change.
+    pub absolute: bool,
 }
-value_record!(Change, "Change", [bands, per_second, percent, samples]);
+value_record!(
+    Change,
+    "Change",
+    [bands, per_second, percent, samples, absolute]
+);
 
 /// The criteria of an AlarmConditions level.
 #[derive(Debug, Clone)]

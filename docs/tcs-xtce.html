@@ -4266,7 +4266,11 @@ per sample or (<tt class="docutils literal">changePerSecond</tt>, the default) p
 the two samples' times, and with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>
 as a percentage of the earlier value. Until there is such a sample,
 or when the times are equal or the earlier value is 0, the change
-raises nothing.</li>
+raises nothing. A range that isn't symmetric about zero is refused
+by default, as the schema compares the change's absolute value with
+it and the Element Description's examples the signed change
+(<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>): <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:signed</span></tt> compares
+the signed change, <tt class="docutils literal"><span class="pre">change-sign:absolute</span></tt> its absolute value.</li>
 <li><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> of relative times: the same, per
 second, in <tt class="docutils literal">timeUnits</tt>.</li>
 </ul>
@@ -7029,7 +7033,26 @@ is <tt class="docutils literal"><span class="pre">min-conformance:one</span></tt
 </li>
 <li><p id="reading-contradictory-27"><strong>Change alarms: absolute or signed</strong> (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>). tcs-xtce
 compares the signed change with the ranges as given, as the Element
-Description's examples do.</p>
+Description's examples do: &quot;severe range: x &lt;= -10 and x &gt;= 10&quot;
+(660.1-G-2, 4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5, p. 4-62).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:absolute</span></tt> compares the change's absolute
+value with them, as the schema says: &quot;it is further assumed the
+absolute value of each range and sampled value it taken to evaluate
+the alarm&quot; (XTCE 1.3 schema, <tt class="docutils literal">ChangeAlarmRangesType</tt>, line 5920).
+The two agree on a range symmetric about zero, its minimum the
+negative of its maximum, both inclusive or both exclusive: such a
+range holds a change exactly when it holds the change's absolute
+value. On any other range they differ, for changes of one sign at
+least. Under <tt class="docutils literal">absolute</tt>, a range with a negative bound that isn't
+symmetric about zero is refused as unsupported, as nothing says what
+the absolute value of such a range is; ranges with bounds of 0 or
+more, as the schema's annotation sets them with <tt class="docutils literal">maxInclusive</tt>, are
+compared as given. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, whose type says
+nothing of absolute values, compares the signed change.</p>
+<p>By default tcs-xtce refuses a document that relies on this point as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:reject</span></tt>); the reading above
+is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>, which <tt class="docutils literal"><span class="pre">change-sign:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-contradictory-28"><strong>Instance 0</strong> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). tcs-xtce: the value decoded last
 before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first</span></tt> takes the
@@ -7564,6 +7587,24 @@ calibrator computes it. It was the default before 1.0;
 <td><tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). It is the only resolution, as a reading
 would cost too much (see <a class="reference internal" href="#reading-undefined-19">reading-undefined-19</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-sign</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> range that isn't symmetric about zero is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">signed</tt></td>
+<td>The signed change is compared with the ranges as given. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element
+Description's examples (4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5,
+p. 4-62).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absolute</tt></td>
+<td>The change's absolute value is compared with the ranges; a range
+with a negative bound that isn't symmetric about zero is refused
+as unsupported. Source: the schema's <tt class="docutils literal">ChangeAlarmRangesType</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

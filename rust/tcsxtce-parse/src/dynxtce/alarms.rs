@@ -452,7 +452,9 @@ fn alarm_def(
     if let Some(l) = live {
         if let (Some(c), Ok(v)) = (&ad.change, interp::math_value(x)) {
             let k = c.samples.max(0) as usize;
-            if let Some(d) = l.s.change(v, l.t, k, c.per_second, c.percent) {
+            let d = l.s.change(v, l.t, k, c.per_second, c.percent);
+            // change-sign:absolute compares the change's size.
+            if let Some(d) = d.map(|d| if c.absolute { d.abs() } else { d }) {
                 for b in &c.bands {
                     band_f64(b, d, lv);
                 }

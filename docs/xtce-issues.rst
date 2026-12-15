@@ -7716,13 +7716,16 @@ change is taken to evaluate a change alarm. The Element Description's
 examples have signed ranges, a negative bound for a fall and a positive
 one for a rise. Read one way, a change of -12 against a range of 10 is
 in alarm; read the other, the ranges are compared with the signed change.
+The schema's annotation sets the ranges with ``maxInclusive`` alone, and
+doesn't say what the absolute value of a range with a negative bound is.
 
 Locations:
 
 * XTCE 1.3 specification: not addressed.
 * XTCE 1.3 schema: ``ChangeAlarmRangesType`` (line 5918), its annotation
-  (line 5920): "it is further assumed the absolute value of each range
-  and sampled value it taken to evaluate the alarm".
+  (line 5920): "To set the ranges use maxInclusive" and "it is further
+  assumed the absolute value of each range and sampled value it taken to
+  evaluate the alarm".
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same annotation, ``ChangeAlarmRangesType`` (lines
   5524 and 5526).

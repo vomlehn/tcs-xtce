@@ -12,6 +12,7 @@ binary-partial:right-aligned
 boolean-strings:schema
 calibration-precision:libm
 calibrator-this:raw
+change-sign:signed
 check-size:low-bits
 fixed-string:field
 included-assignment:checked

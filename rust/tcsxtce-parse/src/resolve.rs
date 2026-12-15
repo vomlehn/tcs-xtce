@@ -96,7 +96,7 @@ const REFUSE_RUNTIME: &[(&str, &str)] = &[("refuse", "runtime-error")];
 
 /// Each issue, alphabetically by tag, as the manual's table of
 /// `--resolve-open` lists them.
-pub const ISSUES: [Issue; 124] = [
+pub const ISSUES: [Issue; 125] = [
     // A comparison of a value that may be absent with another value of
     // the packet or with a constant (undefined 34): refused, absent below
     // every value and equal to another absent one, or false. tcs-xtce 0
@@ -222,6 +222,16 @@ pub const ISSUES: [Issue; 124] = [
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"], &[]),
+    // Whether a ChangeAlarmRanges compares the signed change or its
+    // absolute value (contradictory 27): refused unless every range is
+    // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
+    // the absolute value.
+    was(
+        "change-sign",
+        &["reject", "signed", "absolute"],
+        &["signed"],
+        &[],
+    ),
     was(
         "charset-byte-order",
         &["reject", "charset", "byte-order"],
@@ -1504,7 +1514,7 @@ mod tests {
 
     /// The issues whose default was another reading before `reject`
     /// became every issue's default, each with that reading.
-    const OLD_DEFAULTS: [(&str, &str); 41] = [
+    const OLD_DEFAULTS: [(&str, &str); 42] = [
         ("absent-compare", "optional"),
         ("alarm-bounds", "green-book"),
         ("alarm-disabled", "chosen"),
@@ -1520,6 +1530,7 @@ mod tests {
         ("byte-order-mark", "xtce"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
+        ("change-sign", "signed"),
         ("charset-byte-order", "charset"),
         ("check-size", "low-bits"),
         ("command-base", "xtce"),

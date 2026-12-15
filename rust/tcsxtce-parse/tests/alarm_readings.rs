@@ -1,7 +1,8 @@
 //! Checks the readings of points XTCE leaves open about alarms that
-//! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`)
-//! and minViolations when the level changes (`alarm-level-change`): each
-//! default refusal, and each other reading's effect on the run-time codec.
+//! `--resolve-open` chooses: how kinds of alarm combine (`alarm-kinds`),
+//! minViolations when the level changes (`alarm-level-change`) and the
+//! sign of a change alarm's change (`change-sign`): each default refusal,
+//! and each other reading's effect on the run-time codec.
 
 mod xtce;
 
@@ -115,4 +116,55 @@ fn min_violations_with_two_levels_follow_alarm_level_change() {
         "Some(Warning)",
     ];
     assert_eq!(levels(&m, &[12, 12, 17, 12]), want);
+}
+
+/// ChangeAlarmRanges on the change from the sample before, with a
+/// warning range, inside.
+///
+/// # Arguments
+///
+/// * `bounds` - The WarningRange's attributes.
+///
+/// # Returns
+///
+/// The ranges.
+fn change(bounds: &str) -> String {
+    format!(
+        r#"<ChangeAlarmRanges changeType="changePerSample"
+             spanOfInterestInSamples="1" rangeForm="inside">
+             <WarningRange {bounds}/></ChangeAlarmRanges>"#
+    )
+}
+
+#[test]
+fn change_alarms_follow_change_sign() {
+    // Contradictory 27: the schema takes the change's absolute value, the
+    // Element Description's examples the signed change.
+    let rise = alarmed("", &change(r#"minInclusive="5""#));
+    let both = r#"minInclusive="-5" maxInclusive="5""#;
+    let symmetric = alarmed("", &change(both));
+    assert_rejects(&rise, &symmetric, "change-sign:reject");
+    let got = resolved(&rise, "change-sign:reject").unwrap_err();
+    assert!(got.contains("isn't symmetric about zero"), "{got}");
+    assert!(got.contains("(contradictory 27)"), "{got}");
+    assert!(got.contains("signed, absolute"), "{got}");
+    // A fall of 7 is in the range only as an absolute value.
+    let signed = runtime(&rise, "change-sign:signed");
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(&signed, &[10, 3, 20]), want);
+    let absolute = runtime(&rise, "change-sign:absolute");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
+    assert_eq!(levels(&absolute, &[10, 3, 20]), want);
+    // A symmetric range gives the same either way.
+    for reading in ["change-sign:signed", "change-sign:absolute"] {
+        let m = runtime(&symmetric, reading);
+        let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
+        assert_eq!(levels(&m, &[10, 30, 27]), want, "{reading}");
+    }
+    // Nothing says what the absolute value of a range with a negative
+    // bound is, unless the range is symmetric about zero.
+    let fall = alarmed("", &change(r#"maxInclusive="-5""#));
+    let got = resolved(&fall, "change-sign:absolute").unwrap_err();
+    assert!(got.contains("give change-sign:signed"), "{got}");
+    assert!(got.contains("(contradictory 27)"), "{got}");
 }

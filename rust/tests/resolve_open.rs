@@ -933,6 +933,47 @@ fn alarm_bounds() {
 }
 
 #[test]
+fn change_sign() {
+    // Contradictory 27: a change alarm's range of 5 and up, inside, holds
+    // a fall of 7 only as an absolute value.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample" rangeForm="inside">
+            <WarningRange minInclusive="5"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let script = r#"m = sat.AlarmMonitor()
+for t, x in enumerate((10, 3, 20)):
+    ((_, level),) = sat.P.decode(bytes([x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    for (flags, want, abs) in [
+        ("change-sign:signed", ["NORMAL", "NORMAL", "WARNING"], false),
+        (
+            "change-sign:absolute",
+            ["NORMAL", "WARNING", "WARNING"],
+            true,
+        ),
+    ] {
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let m = generated(&doc, flags);
+        let rs = rust::emit(&m, "test.xtce", true);
+        let cs = c::emit(&m, "test.xtce", None).unwrap();
+        assert_eq!(rs.contains(".map(f64::abs)"), abs, "{flags}");
+        assert_eq!(cs.contains("if (d < 0) d = -d;"), abs, "{flags}");
+        if support::have_cc() {
+            support::assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
+}
+
+#[test]
 fn command_base() {
     // Ping derives from Cmd, which places Op, and assigns Op 1, but its
     // CommandContainer has no BaseContainer.
