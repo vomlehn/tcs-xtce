@@ -359,7 +359,8 @@ pub const ISSUES: [Issue; 163] = [
     // extends a container other than its BaseMetaCommand's (contradictory
     // 80): refused, or the container it names taken as its only base.
     issue("command-base-other", &["reject", "named"], &[]),
-    // Which way an argument type's calibrator runs (contradictory 57):
+    // Which way the calibrator of an argument type, or of a parameter type
+    // in a CommandMetaData, runs (contradictory 57):
     // refused unless it is its own inverse, from the raw value to the
     // engineering value, inverted to encode, as tcs-xtce 0 read it, or
     // from the engineering value to the raw value.

@@ -3057,8 +3057,9 @@ Calibrators
    fails with ``NotInvertible``. Engineering values are rounded to a raw
    integer as "Rounding to an integer" below says.
 
-   An argument type's calibrator is refused by default, as XTCE's
-   documents disagree on which way it runs (`contradictory 57`_), unless
+   The calibrator of an argument type, or of a parameter type in a
+   ``CommandMetaData``, is refused by default, as XTCE's documents
+   disagree on which way it runs (`contradictory 57`_), unless
    it is its own inverse. Under ``--resolve-open
    command-calibrator:invert`` it runs from the raw value to the
    engineering value, as above; under ``command-calibrator:direct`` it
@@ -5082,8 +5083,9 @@ Known limitations
   ``CommandContainer`` is refused as unsupported where a command repeats
   it: tcs-xtce doesn't yet place that container's arguments in each
   copy.
-* Under ``--resolve-open command-calibrator:direct``, a time argument
-  type with a calibrator is refused as unsupported: its units, ``scale``
+* Under ``--resolve-open command-calibrator:direct``, a command's time
+  type, an argument type or a ``CommandMetaData``'s parameter type, with
+  a calibrator is refused as unsupported: its units, ``scale``
   and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
   them with a calibrator read from the engineering value to the raw
   value. A calibrator that is its own inverse is read either way.
@@ -7393,7 +7395,12 @@ Types and encodings
     command calibrators "take values that are already in their proper
     units and convert them to an encoding for uplink" (660.1-G-2,
     4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
-    value to give the raw value, and decoding inverts it.
+    value to give the raw value, and decoding inverts it. The issue, and
+    each reading, covers the calibrators of a command's types: an
+    argument type's, and a parameter type's in a ``CommandMetaData``'s
+    ``ParameterTypeSet``, as the Element Description's text on command
+    calibrators covers both. A ``TelemetryMetaData``'s parameter types
+    are always read as the schema says, whatever packet uses them.
 
     The two give the same bits only for a calibrator that is its own
     inverse, on an argument held as an integer: a polynomial ``x``, or,
@@ -8990,10 +8997,11 @@ The issues, each with its resolutions, the default first:
        for what it includes.
    * - ``command-calibrator``
      - ``reject``
-     - An argument type's calibrator is refused as unsupported
-       (`contradictory 57`_), unless it is its own inverse on an argument
+     - The calibrator of an argument type, or of a parameter type in a
+       ``CommandMetaData``, is refused as unsupported
+       (`contradictory 57`_), unless it is its own inverse on a value
        held as an integer: a polynomial ``x``, or ``a - x`` on an
-       integer argument.
+       integer value.
    * -
      - ``invert``
      - It maps the raw value to the engineering value, and encoding

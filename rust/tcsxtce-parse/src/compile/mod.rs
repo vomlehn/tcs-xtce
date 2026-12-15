@@ -686,6 +686,10 @@ pub struct Compiler<'a> {
     pub params: Table<(Key, &'a x::ParameterType)>,
     /// The argument types.
     pub atypes: Table<(Key, XType)>,
+    /// The keys of the parameter types a CommandMetaData defines, whose
+    /// calibrators `--resolve-open command-calibrator` reads as it reads
+    /// an argument type's.
+    pub command_ptypes: std::collections::HashSet<Key>,
     /// The sequence containers.
     pub containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The messages.
@@ -959,6 +963,7 @@ impl<'a> Compiler<'a> {
             ptypes: Table::default(),
             params: Table::default(),
             atypes: Table::default(),
+            command_ptypes: std::collections::HashSet::new(),
             containers: Table::default(),
             messages: Table::default(),
             algorithms: Table::default(),
@@ -1441,6 +1446,9 @@ impl<'a> Compiler<'a> {
                         t.at(),
                     )?;
                     self.alias(&key, t.aliases());
+                    if !is_tm {
+                        self.command_ptypes.insert(key.clone());
+                    }
                     self.ptypes.insert(key, (path.clone(), t));
                 }
             }

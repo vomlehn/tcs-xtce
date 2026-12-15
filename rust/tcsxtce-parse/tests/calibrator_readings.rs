@@ -255,6 +255,86 @@ fn a_calibrated_argument_follows_command_calibrator() {
     assert_eq!(received(&m, &[15]), Ok("Float(7.0)".into()));
 }
 
+/// A mission with a meta-command C that sends parameter P, a float held
+/// as an 8-bit unsigned integer, 1 + 2 times its raw value.
+///
+/// # Arguments
+///
+/// * `in_commands` - Whether P's type is in CommandMetaData, rather than
+///                   TelemetryMetaData.
+///
+/// # Returns
+///
+/// The document.
+fn command_parameter(in_commands: bool) -> String {
+    let types = format!(
+        r#"<ParameterTypeSet><FloatParameterType name="PT">
+             <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>{}
+             </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>
+           </ParameterTypeSet>"#,
+        poly(&[(1.0, 0), (2.0, 1)])
+    );
+    let c = command("C", "", r#"<ParameterRefEntry parameterRef="P"/>"#);
+    let set = r#"<ParameterSet><Parameter name="P" parameterTypeRef="PT"/>
+                 </ParameterSet>"#;
+    let commands = format!("<MetaCommandSet>{c}</MetaCommandSet>");
+    if in_commands {
+        mission("", &format!("{types}{set}{commands}"))
+    } else {
+        mission(&format!("{types}{set}"), &commands)
+    }
+}
+
+/// Encodes meta-command C with its parameter P set to a value.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `p` - P's value.
+///
+/// # Returns
+///
+/// The command's bytes.
+///
+/// # Errors
+///
+/// Why encoding failed, as text.
+fn sent_parameter(m: &Mission, p: f64) -> Result<Vec<u8>, String> {
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut store = m.store();
+    store
+        .set(m.entry(c, "P").unwrap(), Datum::Float(p))
+        .unwrap();
+    let mut out = Buffer::with_capacity(8);
+    m.pack(c, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_command_parameter_types_calibrator_follows_command_calibrator() {
+    // Contradictory 57 covers the parameter types of CommandMetaData too:
+    // the Element Description's command calibrators are theirs as well.
+    let text = command_parameter(true);
+    let telemetry = command_parameter(false);
+    assert_rejects(&text, &telemetry, "command-calibrator:reject");
+    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
+    assert!(
+        got.contains("a parameter type in a CommandMetaData"),
+        "{got}"
+    );
+    assert!(got.contains("(contradictory 57)"), "{got}");
+    // invert: 1 + 2 * raw is 7 for raw 3.
+    let m = runtime(&text, "command-calibrator:invert");
+    assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
+    // direct: raw is 1 + 2 * 7.
+    let m = runtime(&text, "command-calibrator:direct");
+    assert_eq!(sent_parameter(&m, 7.0), Ok(vec![15]));
+    // A TelemetryMetaData parameter type's is always inverted to encode.
+    let m = runtime(&telemetry, "command-calibrator:direct");
+    assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
+}
+
 #[test]
 fn a_direct_calibrator_need_not_invert_to_encode() {
     // direct evaluates the curve to encode, so a square encodes, and

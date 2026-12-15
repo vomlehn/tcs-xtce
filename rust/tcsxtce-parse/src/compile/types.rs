@@ -1742,7 +1742,7 @@ impl Compiler<'_> {
         };
         let enc_name = e.name();
         let (mut enc, cal) = self.encoding(e, &path, &where_)?;
-        let cal = if table == TypeTable::Arg {
+        let cal = if self.commanded(key, table) {
             let int = base == "Integer";
             self.command_calibrator(cal, &enc, int, false, &where_)?
         } else {
@@ -2125,8 +2125,9 @@ impl Compiler<'_> {
     /// # Arguments
     ///
     /// * `key`    - The type's key.
-    /// * `table`  - The table it is in: an argument type's calibrator is
-    ///              read as `--resolve-open command-calibrator` says.
+    /// * `table`  - The table it is in: an argument type's calibrator, or
+    ///              a CommandMetaData parameter type's, is read as
+    ///              `--resolve-open command-calibrator` says.
     /// * `base`   - `AbsoluteTime` or `RelativeTime`.
     /// * `t`      - The XTCE type, with what it inherits.
     /// * `path`   - The key of the SpaceSystem it is defined in.
@@ -2204,7 +2205,7 @@ impl Compiler<'_> {
             x::EncodingChoice::StringDataEncoding(e) => EncRef::Str(e),
         };
         let (mut enc_v, cal) = self.encoding(e, path, where_)?;
-        let cal = if table == TypeTable::Arg {
+        let cal = if self.commanded(key, table) {
             self.command_calibrator(cal, &enc_v, false, true, where_)?
         } else {
             cal
@@ -4160,7 +4161,29 @@ impl Compiler<'_> {
         })))
     }
 
-    /// Reads an argument type's calibrator as `--resolve-open
+    /// Says whether a type is a command's, whose calibrator
+    /// `--resolve-open command-calibrator` reads (contradictory 57): an
+    /// argument type, or a parameter type a CommandMetaData defines, as
+    /// the Element Description's text on command calibrators covers
+    /// both.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    fn commanded(&self, key: &Key, table: TypeTable) -> bool {
+        match table {
+            TypeTable::Arg => true,
+            TypeTable::Param => self.command_ptypes.contains(key),
+        }
+    }
+
+    /// Reads a command's type's calibrator, an argument type's or a
+    /// CommandMetaData parameter type's, as `--resolve-open
     /// command-calibrator` says (contradictory 57): the schema maps the
     /// raw value to the engineering value, so that encoding inverts the
     /// curve (`invert`); the Element Description maps the engineering
@@ -4206,8 +4229,9 @@ impl Compiler<'_> {
             return rejected(
                 "command-calibrator",
                 where_,
-                "an argument type has a calibrator, which the schema reads \
-                 from the raw value to the engineering value, so that \
+                "a command's type, an argument type or a parameter type \
+                 in a CommandMetaData, has a calibrator, which the schema \
+                 reads from the raw value to the engineering value, so that \
                  encoding inverts it, and the Element Description from the \
                  engineering value to the raw value, so that encoding \
                  evaluates it, which gives other bits unless it is its own \
@@ -4216,7 +4240,7 @@ impl Compiler<'_> {
         }
         if time {
             return unsupported(format!(
-                "{where_}: a time argument type with a calibrator, under \
+                "{where_}: a command's time type with a calibrator, under \
                  --resolve-open command-calibrator:direct: tcs-xtce can't \
                  yet apply a time's units, scale and offset to a calibrator \
                  read from the engineering value to the raw value; give \

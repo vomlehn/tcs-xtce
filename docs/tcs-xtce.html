@@ -3375,8 +3375,9 @@ non-zero slope, and for linear splines whose calibrated values strictly
 increase or decrease. Other calibrators are decode-only: encoding them
 fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
 integer as &quot;Rounding to an integer&quot; below says.</p>
-<p>An argument type's calibrator is refused by default, as XTCE's
-documents disagree on which way it runs (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless
+<p>The calibrator of an argument type, or of a parameter type in a
+<tt class="docutils literal">CommandMetaData</tt>, is refused by default, as XTCE's documents
+disagree on which way it runs (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless
 it is its own inverse. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">command-calibrator:invert</span></tt> it runs from the raw value to the
 engineering value, as above; under <tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> it
@@ -5357,8 +5358,9 @@ through the copies' slots (<tt class="docutils literal"><span class="pre">Batch[
 <tt class="docutils literal">CommandContainer</tt> is refused as unsupported where a command repeats
 it: tcs-xtce doesn't yet place that container's arguments in each
 copy.</li>
-<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a time argument
-type with a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
+<li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>, a command's time
+type, an argument type or a <tt class="docutils literal">CommandMetaData</tt>'s parameter type, with
+a calibrator is refused as unsupported: its units, <tt class="docutils literal">scale</tt>
 and <tt class="docutils literal">offset</tt> follow the calibrator, and tcs-xtce can't yet combine
 them with a calibrator read from the engineering value to the raw
 value. A calibrator that is its own inverse is read either way.</li>
@@ -7487,7 +7489,12 @@ unit/calibrated value&quot; (XTCE 1.3 schema, line 2815). This is
 command calibrators &quot;take values that are already in their proper
 units and convert them to an encoding for uplink&quot; (660.1-G-2,
 4.4.2.1, p. 4-160): the calibrator is evaluated on the engineering
-value to give the raw value, and decoding inverts it.</p>
+value to give the raw value, and decoding inverts it. The issue, and
+each reading, covers the calibrators of a command's types: an
+argument type's, and a parameter type's in a <tt class="docutils literal">CommandMetaData</tt>'s
+<tt class="docutils literal">ParameterTypeSet</tt>, as the Element Description's text on command
+calibrators covers both. A <tt class="docutils literal">TelemetryMetaData</tt>'s parameter types
+are always read as the schema says, whatever packet uses them.</p>
 <p>The two give the same bits only for a calibrator that is its own
 inverse, on an argument held as an integer: a polynomial <tt class="docutils literal">x</tt>, or,
 on an integer argument, <tt class="docutils literal">a - x</tt>, each exponent's term given at most
@@ -8927,10 +8934,11 @@ for what it includes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-calibrator</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>An argument type's calibrator is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless it is its own inverse on an argument
+<td>The calibrator of an argument type, or of a parameter type in a
+<tt class="docutils literal">CommandMetaData</tt>, is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless it is its own inverse on a value
 held as an integer: a polynomial <tt class="docutils literal">x</tt>, or <tt class="docutils literal">a - x</tt> on an
-integer argument.</td>
+integer value.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">invert</tt></td>
