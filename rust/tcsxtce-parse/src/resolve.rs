@@ -562,7 +562,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 9] = [
+pub const DEPARTURES: [Departure; 10] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -610,6 +610,13 @@ pub const DEPARTURES: [Departure; 9] = [
         implementations: &[("yamcs", "sibling")],
         statement: "a DynamicValue's reference names a parameter or an \
                     argument",
+    },
+    Departure {
+        tag: "verifier-inheritance",
+        implementations: &[("yamcs", "first-found")],
+        statement: "a meta-command keeps all its Complete verifiers, and \
+                    its own verifier of a stage that has one takes the \
+                    place of its base's",
     },
 ];
 

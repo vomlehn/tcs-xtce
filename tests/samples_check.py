@@ -425,17 +425,18 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
         and each build failure; or only that it wasn't compiled.
     """
     # The documents are Yamcs's: it reads elements by their names alone,
-    # has system parameters under /yamcs/, and documents the Element
-    # Description's rule for combining a base's verifiers. Where XTCE
+    # has system parameters under /yamcs/, and keeps the first verifier
+    # of each stage it finds from the root of a command's inheritance
+    # down (its code; its documentation says otherwise). Where XTCE
     # leaves a point open, they are read as Yamcs reads it, as the manual
     # lists its readings, and as tcs-xtce read it by default before 1.0
     # where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
-              "element-namespace:yamcs,system-parameters:yamcs",
+              "element-namespace:yamcs,system-parameters:yamcs,"
+              "verifier-inheritance:yamcs",
               "--resolve-open",
-              ",".join(["all:tcsxtce-0", *YAMCS_READINGS,
-                        "verifier-inheritance:green-book"])])
+              ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:
         text = parse(cmd, ["-", "--size-report"])
     except Unsupported as e:

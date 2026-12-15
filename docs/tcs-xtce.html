@@ -6801,7 +6801,10 @@ rejects the meta-command; <tt class="docutils literal"><span class="pre">--resol
 combines them as the schema, the specification or the Element
 Description says (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>).
 Yamcs keeps the base's verifier of a stage and
-drops the derived command's, against all three, and isn't copied.
+drops the derived command's, against all three, and keeps only the
+first of several Complete verifiers with no names, taking a named
+verifier's stage to be its name;
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">verifier-inheritance:yamcs</span></tt> copies it.
 tcs-xtce reports transmission constraints and parameters to set as
 data (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): a meta-command's
 transmission constraints come first, then each base's in turn, as
@@ -8593,6 +8596,25 @@ Yamcs. Without it, the reference names an argument, as XTCE says,
 and one naming a member but no argument of the command is refused,
 naming this option.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes a verifier's stage, as Yamcs does, to be its <tt class="docutils literal">name</tt>, or
+its element's stage where it has no name, and keeps at most one
+verifier of each: going from the root of the meta-command's
+inheritance down, and through each meta-command's verifiers in
+the order given, a verifier is kept only if none of its stage was
+kept before. So a base's verifier takes the place of a derived
+meta-command's, and of several Complete verifiers with no names
+only the first is kept, as Yamcs's code does
+(<tt class="docutils literal">XtceStaxReader.readVerifier</tt> and
+<tt class="docutils literal">CommandVerificationHandler.collectCmdVerifiers</tt>, checked at
+Yamcs 5.14.2). Yamcs's documentation says otherwise, but its code
+does this. Yamcs's other parts of that step, verifiers that need
+command attributes and verifiers changed when the command is sent,
+are Yamcs's own and not copied. Without it, verifiers are combined
+as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> says
+(<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); the two can't both be given.</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -8765,8 +8787,9 @@ space_packet_parser gave for every packet of <tt class="docutils literal">tests/
 </table>
 <p><tt class="docutils literal">make <span class="pre">samples-check</span></tt> reads the public documents that page lists, and
 <tt class="docutils literal">tests/external/expected.txt</tt> records what tcs-xtce makes of each, with
-Yamcs's readings above, <tt class="docutils literal"><span class="pre">verifier-inheritance:green-book</span></tt>, which Yamcs
-documents, and, for the other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
+Yamcs's readings above, <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">verifier-inheritance:yamcs</span></tt>, which copies Yamcs's code, and, for the
+other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
 <table border="1" class="docutils">
 <caption>What tcs-xtce makes of the public documents' departures</caption>
 <colgroup>
